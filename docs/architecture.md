@@ -30,10 +30,15 @@ src/
   inference/predict.py       chemin UNIQUE de prévision (CLI, API, UI)
   serve/api.py, schemas.py   API FastAPI
   ui/app.py                  interface Streamlit unique
+  workspace/
+    store.py                 espaces entreprise (un dossier isolé par entreprise)
+    ingest.py                import guidé : correspondance, normalisation, découpage automatique, config
+    jobs.py                  entraînement en tâche de fond (état, étapes, battement, journal)
   utils/logging.py           journalisation
 notebooks/01_eda.ipynb       exploration (train seul)
 notebooks/02_results.ipynb   lecture des artefacts (n'entraîne rien)
 models/runs/<run_id>/        artefacts d'un run (non versionnés)
+workspaces/<espace>/         données, config, runs et rapports d'une entreprise (non versionnés)
 reports/<run_id>/            rapport d'évaluation (versionné, sauf test_predictions.csv)
 tests/unit, tests/integration
 ```

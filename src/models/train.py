@@ -25,7 +25,7 @@ import datetime
 import shutil
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import pandas as pd
 
@@ -41,6 +41,9 @@ from src.models.registry import (library_versions, load_json, load_model, make_m
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+Progress = Optional[Callable[[str], None]]
 
 
 def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
@@ -60,7 +63,8 @@ def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
             "best_score_model": best_name, "selected": chosen, "reason": reason}
 
 
-def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = None) -> Path:
+def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = None,
+                 progress: Progress = None) -> Path:
     cfg = cfg or load_config()
     spec = FeatureSpec.from_config(cfg)
     names = models or cfg.candidates
@@ -83,7 +87,9 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
 
     # 2. Validation de chaque candidat dans les mêmes conditions
     results, preds_all, fitted = {}, [], {}
-    for name in names:
+    for i, name in enumerate(names, 1):
+        if progress:
+            progress(f"validation {i}/{len(names)} : {name}")
         t0 = time.time()
         model = make_model(name, cfg).fit(train)
         preds = backtest(model, panel, origins, cfg.horizon, v_end, spec)
@@ -106,6 +112,8 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     logger.info("sélection : %s", selection["reason"])
 
     # 4. Ré-entraînement de chaque candidat sur train + validation
+    if progress:
+        progress("ré-entraînement des candidats sur train + validation")
     for name, model in fitted.items():
         save_model(model.refit(panel), run_dir / "candidates" / f"{name}.pkl")
 

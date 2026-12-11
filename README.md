@@ -28,6 +28,13 @@ WAPE = somme des erreurs absolues / somme des ventes (« part du volume mal pré
   période nouvelle (T1 2026) pourra le confirmer ;
 - la série S001/P002 (données corrompues, niveau ×10⁶) est exclue et n'est pas prévue de façon fiable.
 
+## Avec les données d'une entreprise
+
+Créez un **espace** dans l'interface, déposez l'historique de ventes (CSV quotidien, idéalement 2 à
+3 ans, avec stock si possible), validez la correspondance des colonnes et l'audit qualité, puis lancez
+l'entraînement. Le pipeline complet est rejoué sur **ses** données, et les prévisions portent sur
+**ses** produits. Guide : [docs/entreprise.md](docs/entreprise.md).
+
 ## Démarrage rapide
 
 ```bash
@@ -40,7 +47,7 @@ uvicorn src.serve.api:app --port 8000      # API
 
 Ou avec Docker : `docker compose up` (entraîne si aucun modèle n'existe, puis lance l'API sur :8000 et l'UI sur :8501).
 
-Tests : `pip install -r requirements-dev.txt && pytest` (47 tests, données synthétiques, ~40 s).
+Tests : `pip install -r requirements-dev.txt && pytest` (66 tests, données synthétiques, ~35 s).
 
 ## Documentation
 
@@ -48,6 +55,7 @@ Tests : `pip install -r requirements-dev.txt && pytest` (47 tests, données synt
 |---|---|
 | [docs/methodology.md](docs/methodology.md) | Problème, découpage, backtest, variables, modèles, métriques, sélection |
 | [docs/architecture.md](docs/architecture.md) | Arborescence, flux de données, artefacts d'un run |
+| [docs/entreprise.md](docs/entreprise.md) | Utilisation avec les données d'une entreprise : import, ruptures, découpage automatique, volume nécessaire |
 | [docs/run.md](docs/run.md) | Toutes les commandes (pipeline, prévision, API, UI, Docker, tests) |
 | [docs/audit.md](docs/audit.md) | Audit, erreurs de l'ancien projet, corrections, avant/après, limites |
 | [reports/20261211-204020/evaluation.md](reports/20261211-204020/evaluation.md) | Rapport d'évaluation finale (généré) |

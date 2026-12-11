@@ -54,7 +54,7 @@ def test_ui_renders_and_forecasts(trained_run):
     from src.config import ROOT
     at = AppTest.from_file(str(ROOT / "src" / "ui" / "app.py"), default_timeout=120).run()
     assert not at.exception, [e.value for e in at.exception]
-    assert [t.label for t in at.tabs] == ["Données", "Validation & sélection", "Évaluation test", "Prévision"]
-    at.button[0].click().run()
+    assert [t.label for t in at.tabs] == ["1. Données", "2. Entraînement", "3. Résultats", "4. Prévision"]
+    [b for b in at.button if b.label == "Prévoir"][0].click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert any(m.label == "Unités prévues" for m in at.metric)

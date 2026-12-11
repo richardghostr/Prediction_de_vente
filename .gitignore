@@ -23,6 +23,10 @@ data/**
 # Artefacts : runs de modèles (binaires) ; les rapports (markdown, figures,
 # métriques) restent versionnés.
 models/runs/
+models/jobs/
+
+# Espaces entreprise : données clients, jamais versionnées
+workspaces/
 reports/*/test_predictions.csv
 
 # Anciennes sorties archivées localement (non suivies)

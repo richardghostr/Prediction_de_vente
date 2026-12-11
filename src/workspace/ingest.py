@@ -1,0 +1,312 @@
+"""Import guidé de l'historique de ventes d'une entreprise.
+
+1. `suggest_mapping` propose une correspondance colonnes du fichier → champs
+   attendus ; l'utilisateur la confirme (rien n'est deviné en silence).
+2. `normalize` produit un historique quotidien canonique :
+   - lignes multiples d'un même jour/produit (tickets, retours) agrégées :
+     quantité sommée, prix moyen pondéré par les quantités, promo max, stock = dernière valeur ;
+   - total journalier négatif (plus de retours que de ventes) → quantité inconnue ;
+   - jours absents : « zéro vente » (exports qui n'écrivent que les jours vendus)
+     ou « inconnus », au choix explicite de l'utilisateur ;
+   chaque transformation est comptée et reportée dans `notes`.
+3. `plan_splits` découpe chronologiquement selon la durée d'historique (les
+   dernières semaines = test, les précédentes = validation) et adapte la config.
+4. `ingest` enchaîne le tout dans un espace : fichier déposé conservé tel quel,
+   configuration générée, empreintes, audit qualité.
+"""
+from __future__ import annotations
+
+import json
+import re
+import unicodedata
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+import pandas as pd
+import yaml
+
+from src.config import DEFAULT_CONFIG, load_config
+from src.data.load import DataValidationError, import_sources, validate_frame
+from src.data.quality import quality_report
+from src.workspace.store import Workspace
+
+# champ canonique : (libellé, obligatoire, synonymes reconnus)
+FIELDS: Dict[str, Tuple[str, bool, List[str]]] = {
+    "date": ("Date", True, ["date", "jour", "day", "ds", "fecha", "datevente", "orderdate", "salesdate"]),
+    "product_id": ("Produit / article / famille", True,
+                   ["productid", "product", "produit", "article", "item", "itemid", "itemnbr", "sku", "ean",
+                    "family", "famille", "codearticle", "reference"]),
+    "quantity": ("Quantité vendue (unités)", True,
+                 ["quantity", "quantite", "qty", "qte", "units", "unitsales", "sales", "ventes", "volume"]),
+    "store_id": ("Magasin (facultatif)", False,
+                 ["storeid", "store", "storenbr", "magasin", "shop", "boutique", "site", "pointdevente"]),
+    "price": ("Prix unitaire (facultatif)", False, ["price", "prix", "unitprice", "prixunitaire", "sellprice"]),
+    "on_promo": ("Promotion (facultatif)", False,
+                 ["onpromo", "promo", "promotion", "onpromotion", "ispromo", "enpromo"]),
+    "stock": ("Stock fin de journée (facultatif)", False,
+              ["stock", "stocklevel", "inventory", "onhand", "stockfin", "stockfinjournee"]),
+}
+SINGLE_STORE = "MAGASIN"
+MIN_DAYS = 140
+TRUE_WORDS = {"true", "vrai", "yes", "oui", "y", "o", "x"}
+FALSE_WORDS = {"false", "faux", "no", "non", "n", ""}
+
+
+def _norm(name: str) -> str:
+    s = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def suggest_mapping(columns: List[str]) -> Dict[str, Optional[str]]:
+    """Correspondance proposée (champ → colonne du fichier), sur noms exacts normalisés."""
+    by_norm = {_norm(c): c for c in columns}
+    used, out = set(), {}
+    for field, (_, _, synonyms) in FIELDS.items():
+        out[field] = None
+        for syn in [field.replace("_", ""), *synonyms]:
+            col = by_norm.get(syn)
+            if col is not None and col not in used:
+                out[field] = col
+                used.add(col)
+                break
+    return out
+
+
+# ---------------------------------------------------------------------------
+def _to_number(s: pd.Series) -> pd.Series:
+    if s.dtype == object:
+        s = s.astype(str).str.strip().str.replace(" ", "", regex=False).str.replace(" ", "", regex=False)
+        s = s.str.replace(",", ".", regex=False).replace({"": np.nan, "nan": np.nan, "None": np.nan})
+    return pd.to_numeric(s, errors="coerce")
+
+
+def _to_promo(s: pd.Series) -> pd.Series:
+    if s.dtype == bool:
+        return s.astype(float)
+    txt = s.astype(str).str.strip().str.lower()
+    out = _to_number(s)
+    out[txt.isin(TRUE_WORDS)] = 1.0
+    out[txt.isin(FALSE_WORDS) | s.isna()] = 0.0
+    return out
+
+
+def _parse_dates(s: pd.Series) -> Tuple[pd.Series, str]:
+    txt = s.astype(str).str.strip()
+    if txt.str.match(r"^\d{4}-\d{1,2}-\d{1,2}").mean() > 0.9:
+        return pd.to_datetime(txt.str[:10], errors="coerce", format="%Y-%m-%d"), "AAAA-MM-JJ"
+    return pd.to_datetime(txt, errors="coerce", dayfirst=True, format="mixed"), "JJ/MM/AAAA (jour en premier)"
+
+
+def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
+              missing_days: str = "zero") -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Historique quotidien canonique + rapport des transformations."""
+    if missing_days not in ("zero", "unknown"):
+        raise ValueError("missing_days doit valoir 'zero' ou 'unknown'")
+    missing = [FIELDS[f][0] for f, (_, req, _) in FIELDS.items() if req and not mapping.get(f)]
+    if missing:
+        raise DataValidationError(f"Champs obligatoires non associés : {missing}")
+    cols = [c for c in mapping.values() if c]
+    if len(set(cols)) != len(cols):
+        raise DataValidationError("Une même colonne du fichier est associée à plusieurs champs.")
+    for f, c in mapping.items():
+        if c and c not in raw.columns:
+            raise DataValidationError(f"Colonne {c!r} absente du fichier")
+
+    notes: List[str] = []
+    n_in = len(raw)
+    df = pd.DataFrame({f: raw[c] for f, c in mapping.items() if c})
+    if "store_id" not in df:
+        df["store_id"] = SINGLE_STORE
+        notes.append(f"Pas de colonne magasin : un magasin unique « {SINGLE_STORE} » est supposé.")
+
+    df["date"], fmt = _parse_dates(df["date"])
+    bad = int(df["date"].isna().sum())
+    if bad > 0.01 * n_in:
+        raise DataValidationError(f"{bad} dates illisibles sur {n_in} lignes (format détecté : {fmt}).")
+    if bad:
+        notes.append(f"{bad} ligne(s) à date illisible ignorée(s).")
+        df = df[df["date"].notna()]
+    notes.append(f"Format de date : {fmt}.")
+    for c in ("store_id", "product_id"):
+        df[c] = df[c].astype(str).str.strip()
+    df = df[(df["product_id"] != "") & (df["product_id"].str.lower() != "nan")]
+
+    df["quantity"] = _to_number(df["quantity"])
+    bad_q = int(df["quantity"].isna().sum())
+    if bad_q:
+        notes.append(f"{bad_q} quantité(s) vide(s) ou illisible(s) : laissées inconnues.")
+    if "price" in df:
+        df["price"] = _to_number(df["price"])
+        bad_p = int((df["price"] <= 0).sum())
+        if bad_p:
+            notes.append(f"{bad_p} prix nul(s) ou négatif(s) considérés comme inconnus.")
+            df.loc[df["price"] <= 0, "price"] = np.nan
+    if "on_promo" in df:
+        df["on_promo"] = _to_promo(df["on_promo"])
+        if (df["on_promo"] < 0).any():
+            raise DataValidationError("Valeurs de promotion négatives.")
+    if "stock" in df:
+        df["stock"] = _to_number(df["stock"])
+
+    # Agrégation au jour (tickets, retours, doublons)
+    keys = ["store_id", "product_id", "date"]
+    dup = int(df.duplicated(keys).sum())
+    if dup:
+        agg: Dict[str, Any] = {"quantity": lambda s: s.sum(min_count=1)}
+        if "price" in df:
+            df["_rev"] = df["price"] * df["quantity"].clip(lower=0)
+            df["_qp"] = df["quantity"].clip(lower=0).where(df["price"].notna())
+            agg.update(_rev="sum", _qp="sum", price="mean")
+        if "on_promo" in df:
+            agg["on_promo"] = "max"
+        if "stock" in df:
+            agg["stock"] = "last"
+        df = df.groupby(keys, sort=False).agg(agg).reset_index()
+        if "price" in df:
+            w = df["_rev"] / df["_qp"].replace(0, np.nan)
+            df["price"] = w.fillna(df["price"])
+            df = df.drop(columns=["_rev", "_qp"])
+        notes.append(f"{dup} ligne(s) d'un même jour et produit agrégée(s) (quantités sommées).")
+    neg = int((df["quantity"] < 0).sum())
+    if neg:
+        df.loc[df["quantity"] < 0, "quantity"] = np.nan
+        notes.append(f"{neg} jour(s) au total négatif (retours > ventes) : quantité considérée inconnue.")
+
+    # Fréquence : quotidienne obligatoire
+    gaps = df.sort_values(keys).groupby(["store_id", "product_id"])["date"].diff().dt.days.dropna()
+    if len(gaps) and gaps.median() >= 6:
+        raise DataValidationError("Les données semblent hebdomadaires ou mensuelles : seul le quotidien "
+                                  "est pris en charge pour l'instant.")
+
+    # Jours absents
+    end = df["date"].max()
+    df["_orig"] = True
+    parts, added = [], 0
+    for (store, prod), g in df.groupby(["store_id", "product_id"], sort=True):
+        full = pd.date_range(g["date"].min(), end, freq="D")
+        if len(full) != len(g):
+            added += len(full) - len(g)
+            g = g.set_index("date").reindex(full).rename_axis("date").reset_index()
+            g["store_id"], g["product_id"] = store, prod
+            if missing_days == "zero":
+                g.loc[g["_orig"].isna(), "quantity"] = 0.0
+            if "price" in g:
+                g["price"] = g["price"].ffill().bfill()
+            if "on_promo" in g:
+                g["on_promo"] = g["on_promo"].fillna(0.0)
+            if "stock" in g:
+                g["stock"] = g["stock"].ffill()
+        parts.append(g)
+    df = pd.concat(parts, ignore_index=True).drop(columns="_orig")
+    if added:
+        what = "comptés comme zéro vente" if missing_days == "zero" else "laissés inconnus"
+        notes.append(f"{added} jour(s) absent(s) du fichier (entre la 1re vente de chaque série et la fin) {what}.")
+
+    order = ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock"]
+    df = df[[c for c in order if c in df.columns]].sort_values(["store_id", "product_id", "date"])
+    stats = {
+        "rows_in": n_in, "rows_out": len(df),
+        "n_series": int(df.groupby(["store_id", "product_id"]).ngroups),
+        "n_stores": int(df["store_id"].nunique()), "n_products": int(df["product_id"].nunique()),
+        "start": str(df["date"].min().date()), "end": str(end.date()),
+        "days": int((end - df["date"].min()).days) + 1,
+        "zero_share": round(float((df["quantity"] == 0).mean()), 4),
+        "stockout_days": int((df["stock"] <= 0).sum()) if "stock" in df else None,
+    }
+    return df.reset_index(drop=True), {"notes": notes, "stats": stats}
+
+
+# ---------------------------------------------------------------------------
+PROFILES = [
+    # (historique minimal en jours, nom, jours de validation, jours de test, ajustements de config)
+    (730, "long (≥ 2 ans)", 91, 91, {}),
+    (365, "moyen (1 à 2 ans)", 56, 56, {}),
+    (MIN_DAYS, "court (< 1 an)", 28, 28,
+     {"features": {"lags": [7, 14], "windows": [7]}, "validation": {"inner_holdout_days": 14}}),
+]
+
+
+def plan_splits(start: pd.Timestamp, end: pd.Timestamp) -> Dict[str, Any]:
+    days = int((end - start).days) + 1
+    if days < MIN_DAYS:
+        raise DataValidationError(f"Historique de {days} jours : il en faut au moins {MIN_DAYS} (20 semaines) "
+                                  "pour entraîner, valider et tester honnêtement.")
+    for min_days, name, v, t, overrides in PROFILES:
+        if days >= min_days:
+            break
+    test_start = end - pd.Timedelta(days=t - 1)
+    val_start = test_start - pd.Timedelta(days=v)
+    d = lambda x: str(pd.Timestamp(x).date())  # noqa: E731
+    return {"profile": name, "days": days, "overrides": overrides,
+            "train": [d(start), d(val_start - pd.Timedelta(days=1))],
+            "validation": [d(val_start), d(test_start - pd.Timedelta(days=1))],
+            "test": [d(test_start), d(end)]}
+
+
+def _merge(base: Dict, over: Dict) -> Dict:
+    for k, v in over.items():
+        base[k] = _merge(dict(base.get(k) or {}), v) if isinstance(v, dict) else v
+    return base
+
+
+def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holidays: str) -> Dict[str, Any]:
+    raw = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    raw["data"] = {
+        "original_dir": str(ws.path / "data" / "original"),
+        "sources_dir": str(ws.path / "data" / "sources"),
+        "files": {"train": "train.csv", "validation": "validation.csv", "test": "test.csv"},
+        "date_col": "date", "series_cols": ["store_id", "product_id"], "target": "quantity",
+        "known_future": [c for c in ("price", "on_promo") if c in columns],
+        "stock_col": "stock" if "stock" in columns else None,
+        "excluded_series": [],
+    }
+    raw["features"]["calendar_events"] = holidays == "FR"
+    raw["paths"] = {"runs_dir": str(ws.path / "runs"), "reports_dir": str(ws.path / "reports")}
+    return _merge(raw, plan["overrides"])
+
+
+def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], *,
+           missing_days: str = "zero", holidays: str = "FR",
+           upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None) -> Dict[str, Any]:
+    """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer)."""
+    df, report = normalize(raw, mapping, missing_days)
+    plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
+
+    up = ws.path / "upload" / re.sub(r"[^\w.\-]", "_", upload_name)
+    if upload_bytes is not None:
+        up.write_bytes(upload_bytes)
+    else:
+        raw.to_csv(up, index=False)
+
+    raw_cfg = build_config(ws, list(df.columns), plan, holidays)
+    ws.config_path.write_text(yaml.safe_dump(raw_cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    cfg = load_config(ws.config_path)
+
+    out = df.assign(date=df["date"].dt.strftime("%Y-%m-%d"))
+    for split in ("train", "validation", "test"):
+        a, b = plan[split]
+        part = out[(out["date"] >= a) & (out["date"] <= b)]
+        part.to_csv(cfg.data.original_dir / f"{split}.csv", index=False)
+    import_sources(cfg, force=True)
+
+    train = df[df["date"] <= pd.Timestamp(plan["train"][1])]
+    train, _ = validate_frame(train, cfg, "train")
+    quality = quality_report(train, cfg)
+    (ws.path / "quality.json").write_text(
+        json.dumps(quality, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+
+    ws.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
+                   plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
+                   notes=report["notes"], proposed_exclusions=quality["corrupted"])
+    return {"plan": plan, **report, "quality": quality}
+
+
+def set_exclusions(ws: Workspace, keys: List[str], reason: str = "exclue par l'utilisateur après l'audit qualité"):
+    """Écrit la quarantaine décidée par l'utilisateur dans la configuration de l'espace."""
+    raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
+    excl = []
+    for k in keys:
+        store, prod = k.split(" / ", 1)
+        excl.append({"store_id": store, "product_id": prod, "reason": reason})
+    raw["data"]["excluded_series"] = excl
+    ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")

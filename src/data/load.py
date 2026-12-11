@@ -20,6 +20,7 @@ import shutil
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Tuple
 
+import numpy as np
 import pandas as pd
 
 from src.config import SPLITS, Config, load_config
@@ -136,6 +137,21 @@ def validate_frame(df: pd.DataFrame, cfg: Config, name: str = "données") -> Tup
     return df, warnings
 
 
+def censor_stockouts(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
+    """Jours en rupture (stock de fin de journée <= 0) : la vente observée n'est qu'une
+    borne basse de la demande. La cible de ces jours est rendue inconnue (NaN) : elle
+    n'entre ni dans l'apprentissage ni dans les métriques. Sans colonne de stock : rien."""
+    col = cfg.data.stock_col
+    if not col or col not in df.columns:
+        return df, 0
+    stock = pd.to_numeric(df[col], errors="coerce")
+    mask = (stock <= 0) & df[cfg.data.target].notna()
+    if mask.any():
+        df = df.copy()
+        df.loc[mask, cfg.data.target] = np.nan
+    return df, int(mask.sum())
+
+
 def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
     """Calendrier quotidien continu par série. Les jours ajoutés ont une cible
     vide (NaN) : on ne fabrique pas de ventes. Les variables connues à l'avance
@@ -207,6 +223,9 @@ def load_sales(
     for split in splits:
         df, w = validate_frame(read_split(cfg, split), cfg, name=d.files[split])
         warnings += w
+        df, n_out = censor_stockouts(df, cfg)
+        if n_out:
+            warnings.append(f"{d.files[split]} : {n_out} jour(s) en rupture de stock exclus (demande inconnue)")
         df["split"] = split
         df["split_order"] = SPLITS.index(split)
         boundaries[split] = (df[d.date_col].min(), df[d.date_col].max())

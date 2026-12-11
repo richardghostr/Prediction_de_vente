@@ -57,7 +57,19 @@ def series_quality(train: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     else:
         out["level_vs_peers"] = np.nan
 
-    out["flag_corrupted"] = out["level_vs_peers"] > ratio_max
+    # Croissance interne : médiane (jours > 0) des 90 derniers jours / des 90 premiers.
+    # Indépendant des autres magasins (utile avec un seul magasin).
+    growth_max = float(q.get("growth_ratio_max", 50))
+    growth = []
+    for _, s in g:
+        s = s.sort_values(d.date_col)
+        first = s[s[d.date_col] < s[d.date_col].min() + pd.Timedelta(days=90)][d.target]
+        last = s[s[d.date_col] > s[d.date_col].max() - pd.Timedelta(days=90)][d.target]
+        a, b = first[first > 0].median(), last[last > 0].median()
+        growth.append(float(b / a) if a and a > 0 and pd.notna(b) else np.nan)
+    out["growth_ratio"] = growth
+
+    out["flag_corrupted"] = (out["level_vs_peers"] > ratio_max) | (out["growth_ratio"] > growth_max)
     out["flag_inactive"] = out["recent_sales"].fillna(0) == 0
     excluded = {tuple(k) for k in cfg.data.excluded_keys()}
     out["excluded"] = [tuple(map(str, k)) in excluded for k in out.index]

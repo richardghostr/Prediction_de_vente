@@ -33,6 +33,7 @@ class DataConfig:
     target: str
     known_future: List[str]
     excluded_series: List[Dict[str, str]]
+    stock_col: Optional[str] = None   # stock de fin de journée (facultatif) : jours en rupture censurés
 
     def source_path(self, split: str) -> Path:
         return self.sources_dir / self.files[split]
@@ -78,6 +79,7 @@ def load_config(path: Optional[os.PathLike] = None) -> Config:
         target=d["target"],
         known_future=list(d.get("known_future") or []),
         excluded_series=list(d.get("excluded_series") or []),
+        stock_col=d.get("stock_col") or None,
     )
     horizon = int(raw["forecast"]["horizon"])
     lags = sorted(int(x) for x in raw["features"]["lags"])

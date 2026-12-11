@@ -22,12 +22,14 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def run_pipeline(cfg=None) -> str:
+def run_pipeline(cfg=None, progress=None) -> str:
     cfg = cfg or load_config()
     if not (cfg.data.sources_dir / "checksums.json").exists():
         import_sources(cfg)
-    run_dir = run_training(cfg)
-    evaluate_test(cfg, run_dir.name)
+    run_dir = run_training(cfg, progress=progress)
+    evaluate_test(cfg, run_dir.name, progress=progress)
+    if progress:
+        progress("modèle de production (toutes les données)")
     fit_production(cfg, run_dir.name)
     logger.info("pipeline terminé : run %s", run_dir.name)
     return run_dir.name

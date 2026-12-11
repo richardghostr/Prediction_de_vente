@@ -90,10 +90,25 @@ docker compose run --rm trainer python -m src.pipeline   # réentraînement expl
 L'image installe `requirements.lock` et embarque `data/raw/sales`. Les runs et les rapports sont
 montés depuis l'hôte (`./models`, `./reports`).
 
+## Espaces entreprise
+
+Tout se fait dans l'interface (voir [entreprise.md](entreprise.md)). En Python :
+
+```python
+from src.workspace.store import create_workspace
+from src.workspace.ingest import suggest_mapping, ingest, set_exclusions
+from src.workspace.jobs import start_job, job_status
+ws = create_workspace("Mon supermarché")
+mapping = suggest_mapping(list(raw.columns))          # à vérifier
+summary = ingest(ws, raw, mapping, missing_days="zero", holidays="FR")
+set_exclusions(ws, summary["quality"]["corrupted"])   # décision de l'utilisateur
+start_job(ws.config_path); job_status(ws.config_path)
+```
+
 ## Tests et notebooks
 
 ```bash
-pytest                                   # 47 tests, données synthétiques, ~40 s
+pytest                                   # 66 tests, données synthétiques, ~40 s
 flake8 src tests --max-line-length=120
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb notebooks/02_results.ipynb
 ```
