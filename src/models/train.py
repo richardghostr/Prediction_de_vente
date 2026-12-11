@@ -1,105 +1,173 @@
-"""Orchestrator d'entraînement centralisé.
+"""Entraînement : comparaison des modèles sur la validation, sélection, ré-entraînement.
 
-Usage:
-    python train.py
+Étapes (le jeu de TEST n'est jamais chargé ici) :
+1. Chargement des périodes train + validation, audit qualité sur le train.
+2. Chaque candidat (baselines, ETS, LightGBM, XGBoost) est entraîné sur le
+   train puis évalué par backtest à origine glissante (une origine par semaine)
+   sur la validation : mêmes données, mêmes origines, mêmes métriques.
+3. Sélection selon la règle fixée dans la configuration : WAPE de validation
+   la plus faible ; à moins de `tolerance` près, le modèle le plus simple.
+4. Chaque candidat est ré-entraîné sur train + validation (mêmes
+   hyperparamètres) et sauvegardé, prêt pour l'évaluation finale unique.
 
-Ce script lance l'entraînement pour LightGBM, XGBoost et Prophet (si disponibles),
-enregistre les artefacts et affiche un tableau comparatif des métriques.
+Puis, APRÈS l'évaluation sur le test (`python -m src.evaluation.report`) :
+    python -m src.models.train --production [--run RUN_ID]
+ré-entraîne le modèle retenu sur toutes les données (train + validation + test).
+
+Usage :
+    python -m src.models.train                 # étapes 1-4, crée models/runs/<run_id>
+    python -m src.models.train --models naive,lightgbm
 """
-from pathlib import Path
+from __future__ import annotations
+
+import argparse
 import datetime
-import json
-import sys
-import asyncio
 import shutil
-import warnings
+import time
+from pathlib import Path
+from typing import Dict, List, Optional
 
-# On Windows, the default ProactorEventLoop doesn't implement add_reader which
-# pyzmq/tornado expect. Previously we set the Selector policy to avoid a
-# RuntimeWarning, but the call can emit a DeprecationWarning on newer Python
-# versions. Silence DeprecationWarning only for this call so users don't see
-# the noisy deprecation while preserving the selector policy behavior.
-if sys.platform.startswith("win"):
-    try:
-        with warnings.catch_warnings():
-            warnings.filterwarnings('ignore', category=DeprecationWarning)
-            asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    except Exception:
-        # WindowsSelectorEventLoopPolicy may not be available in some envs;
-        # ignore and continue (the warning will persist).
-        pass
+import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[0]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+from src.config import Config, load_config
+from src.data.load import load_sales, series_key
+from src.data.quality import quality_report
+from src.data.split import rolling_origins
+from src.evaluation.backtest import backtest
+from src.evaluation.metrics import by_group, mase_scales, summarize
+from src.features.build import FeatureSpec
+from src.models.registry import (library_versions, load_json, load_model, make_model, new_run_dir,
+                                 get_run, save_json, save_model)
+from src.utils.logging import get_logger
 
-from src.models.train_lightgbm import train_lightgbm
-from src.models.train_xgboost import train_xgboost
-from src.models.train_prophet import train_prophet
+logger = get_logger(__name__)
 
 
-def now_str():
-    return datetime.datetime.now().strftime("%Y%m%dT%H%M%S")
+def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
+    """Règle fixée à l'avance : meilleure métrique, puis le plus simple à `tolerance` près."""
+    metric = cfg.selection_metric
+    scores = {name: r["overall"][metric] for name, r in results.items()}
+    best_name = min(scores, key=scores.get)
+    best = scores[best_name]
+    eligible = [m for m in cfg.complexity_order if m in scores and scores[m] <= best + cfg.selection_tolerance]
+    chosen = eligible[0]
+    reason = (
+        f"{metric} de validation la plus faible : {best_name} ({best:.4f}). "
+        + (f"{chosen} ({scores[chosen]:.4f}) est à moins de {cfg.selection_tolerance:.2f} et plus simple : retenu."
+           if chosen != best_name else "Aucun modèle plus simple à moins de la tolérance : retenu.")
+    )
+    return {"metric": metric, "tolerance": cfg.selection_tolerance, "scores": scores,
+            "best_score_model": best_name, "selected": chosen, "reason": reason}
 
 
-def main():
-    # Clear old artifacts/metrics so training produces only the latest outputs
-    def _clear_dir(path: Path):
-        if not path.exists():
-            return
-        for p in path.iterdir():
-            try:
-                if p.is_file() or p.is_symlink():
-                    p.unlink()
-                elif p.is_dir():
-                    shutil.rmtree(p)
-            except Exception:
-                print(f"[train-all] Warning: failed to remove {p}")
+def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = None) -> Path:
+    cfg = cfg or load_config()
+    spec = FeatureSpec.from_config(cfg)
+    names = models or cfg.candidates
+    run_dir = new_run_dir(cfg)
+    logger.info("run %s", run_dir.name)
 
-    artifacts_dir = Path('models') / 'artifacts'
-    metrics_dir = Path('models') / 'metrics'
-    print(f"[train-all] Clearing old artifacts in {artifacts_dir} and metrics in {metrics_dir}")
-    _clear_dir(artifacts_dir)
-    _clear_dir(metrics_dir)
+    # 1. Données : le test n'est PAS chargé
+    data = load_sales(cfg, splits=("train", "validation"))
+    raw_train = load_sales(cfg, splits=("train",), drop_excluded=False).period("train")
+    quality = quality_report(raw_train, cfg)
+    if quality["corrupted_not_excluded"]:
+        logger.warning("Séries suspectes non exclues : %s", quality["corrupted_not_excluded"])
+    train, panel = data.period("train"), data.df
+    v_start, v_end = data.boundaries["validation"]
+    origins = rolling_origins(v_start, v_end, cfg.step_days)
+    scales = mase_scales(train, spec.series_cols, spec.date_col, spec.target)
+    logger.info("train %s -> %s | validation %s -> %s | %d origines | %d séries",
+                *[x.date() for x in data.boundaries["train"]], v_start.date(), v_end.date(),
+                len(origins), train.groupby(spec.series_cols).ngroups)
 
-    out = {}
-    timestamp = now_str()
+    # 2. Validation de chaque candidat dans les mêmes conditions
+    results, preds_all, fitted = {}, [], {}
+    for name in names:
+        t0 = time.time()
+        model = make_model(name, cfg).fit(train)
+        preds = backtest(model, panel, origins, cfg.horizon, v_end, spec)
+        preds["model"] = name
+        preds_all.append(preds)
+        fitted[name] = model
+        results[name] = {
+            "overall": summarize(preds, scales),
+            "by_horizon": by_group(preds, ["h"]).to_dict("records"),
+            "by_series": by_group(preds, ["series_key"]).to_dict("records"),
+            "model": model.describe(),
+            "seconds": round(time.time() - t0, 1),
+        }
+        o = results[name]["overall"]
+        logger.info("%-15s WAPE=%.4f  MAE=%.2f  biais=%+.1f%%  MASE=%.3f  (%.1fs)", name, o["WAPE"], o["MAE"],
+                    100 * o["bias_pct"], o.get("MASE", float("nan")), results[name]["seconds"])
 
-    print("[train-all] Start training LightGBM")
-    try:
-        lgm = train_lightgbm(timestamp=timestamp)
-        out['LightGBM'] = lgm
-    except Exception as e:
-        print(f"[train-all] LightGBM failed: {e}")
+    # 3. Sélection
+    selection = select_model(results, cfg)
+    logger.info("sélection : %s", selection["reason"])
 
-    print("[train-all] Start training XGBoost")
-    try:
-        xgb = train_xgboost(timestamp=timestamp)
-        out['XGBoost'] = xgb
-    except Exception as e:
-        print(f"[train-all] XGBoost failed: {e}")
+    # 4. Ré-entraînement de chaque candidat sur train + validation
+    for name, model in fitted.items():
+        save_model(model.refit(panel), run_dir / "candidates" / f"{name}.pkl")
 
-    print("[train-all] Start training Prophet")
-    try:
-        pr = train_prophet(timestamp=timestamp)
-        out['Prophet'] = pr
-    except Exception as e:
-        print(f"[train-all] Prophet failed: {e}")
-
-    # Save summary
-    artifacts = Path('models') / 'artifacts'
-    artifacts.mkdir(parents=True, exist_ok=True)
-    summary_path = artifacts / f"training_summary_{timestamp}.json"
-    with summary_path.open('w', encoding='utf-8') as fh:
-        json.dump(out, fh, indent=2)
-
-    # Print comparative table
-    print("\nTraining summary:")
-    for name, info in out.items():
-        print(f"- {name}:")
-        for k, v in (info or {}).items():
-            print(f"    {k}: {v}")
+    shutil.copy2(cfg.source_file, run_dir / "config.yaml")
+    save_json(run_dir / "data_quality.json", quality)
+    save_json(run_dir / "validation_metrics.json", results)
+    save_json(run_dir / "selection.json", selection)
+    pd.concat(preds_all, ignore_index=True).to_csv(run_dir / "validation_predictions.csv", index=False)
+    save_json(run_dir / "run.json", {
+        "run_id": run_dir.name,
+        "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+        "stage": "validated",
+        "selected": selection["selected"],
+        "candidates": names,
+        "spec": spec.to_dict(),
+        "series": sorted(set(series_key(data.df, cfg))),
+        "periods": {k: [str(a.date()), str(b.date())] for k, (a, b) in data.boundaries.items()},
+        "validation_origins": [str(o.date()) for o in origins],
+        "mase_scales": scales,
+        "data_checksums": data.checksums,
+        "excluded_series": [" / ".join(k) for k in cfg.data.excluded_keys()],
+        "versions": library_versions(),
+        "test_evaluated": False,
+    })
+    logger.info("artefacts : %s", run_dir)
+    return run_dir
 
 
-if __name__ == '__main__':
-    main()
+def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None) -> Path:
+    """Ré-entraîne le modèle retenu sur toutes les données (après l'évaluation test)."""
+    cfg = cfg or load_config()
+    run_dir = get_run(cfg, run_id)
+    run = load_json(run_dir / "run.json")
+    if not run.get("test_evaluated"):
+        raise RuntimeError("Évaluez d'abord le run sur le test : python -m src.evaluation.report")
+    data = load_sales(cfg)
+    changed = [k for k, v in run["data_checksums"].items() if data.checksums.get(k) != v]
+    if changed:
+        raise RuntimeError(f"Données sources modifiées depuis l'entraînement de ce run : {changed}")
+    model = load_model(run_dir / "candidates" / f"{run['selected']}.pkl").refit(data.df)
+    save_model(model, run_dir / "model_production.pkl")
+    run.update(stage="production", production_trained_through=str(data.df[cfg.data.date_col].max().date()),
+               production_at=datetime.datetime.now().isoformat(timespec="seconds"))
+    save_json(run_dir / "run.json", run)
+    logger.info("modèle de production (%s) : %s", run["selected"], run_dir / "model_production.pkl")
+    return run_dir
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Validation, sélection et ré-entraînement des modèles.")
+    p.add_argument("--models", help="Sous-ensemble de candidats, ex. naive,lightgbm")
+    p.add_argument("--production", action="store_true", help="Ré-entraîner le modèle retenu sur toutes les données")
+    p.add_argument("--run", help="Run ciblé (défaut : le plus récent)")
+    args = p.parse_args(argv)
+    cfg = load_config()
+    if args.production:
+        fit_production(cfg, args.run)
+    else:
+        models = [m.strip() for m in args.models.split(",")] if args.models else None
+        run_training(cfg, models)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

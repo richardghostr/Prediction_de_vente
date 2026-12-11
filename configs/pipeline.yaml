@@ -1,0 +1,93 @@
+# Paramètres UNIQUES du pipeline de prévision des ventes.
+# Tous les composants (entraînement, évaluation, inférence, API, interface,
+# notebooks) les lisent via `src/config.py`. Aucun paramètre ne doit être
+# dupliqué ailleurs. Justification des choix : docs/methodology.md.
+seed: 42
+
+data:
+  # Données d'origine : jamais modifiées. Elles sont copiées une fois dans
+  # `sources_dir` (python -m src.data.load --import-sources) avec leur empreinte
+  # SHA-256, vérifiée à chaque chargement.
+  original_dir: data/interim
+  sources_dir: data/raw/sales
+  files:
+    train: train.csv            # 2024-01-01 -> 2025-06-30 (18 mois)
+    validation: validation.csv  # 2025-07-01 -> 2025-09-30 (3 mois) : sélection des modèles
+    test: test.csv              # 2025-10-01 -> 2025-12-31 (3 mois) : évaluation finale unique
+  date_col: date
+  series_cols: [store_id, product_id]
+  target: quantity              # unités vendues ; le CA (value = quantity x price) s'en déduit
+  known_future: [price, on_promo]   # hypothèse : tarifs et promotions sont planifiés à l'avance
+  # Quarantaine décidée après l'audit qualité (reports/data_quality.json, docs/audit.md).
+  # Ces séries sont exclues de l'entraînement ET des métriques : leur vérité terrain
+  # n'est pas fiable, l'imputer reviendrait à inventer des ventes.
+  excluded_series:
+    - store_id: S001
+      product_id: P002
+      reason: "croissance exponentielle impossible des quantités (jusqu'à ~1e19 unités/jour)"
+
+quality:
+  # Détection automatique (informative ; la décision d'exclusion reste dans excluded_series)
+  level_ratio_vs_peers: 20      # médiane d'une série > 20x la médiane du même produit ailleurs
+  inactive_days: 90             # 0 vente sur les N derniers jours du train -> série inactive
+
+forecast:
+  horizon: 7                    # besoin métier : commandes et planning de la semaine
+
+features:
+  # Stratégie directe : toute feature d'un jour t n'utilise que des ventes <= t - horizon.
+  lags: [7, 14, 21, 28]
+  windows: [7, 28]
+  # Jours fériés français + Black Friday, Fête de la musique, 31 décembre.
+  # Ajouté au run 2 après l'EDA du train (effondrements le 1/5, 14/7, 25/12, 1/1 ;
+  # pics Black Friday et 21/6). Voir docs/audit.md (section « test consommé »).
+  calendar_events: true
+
+validation:
+  step_days: 7                  # une origine de prévision par semaine
+  inner_holdout_days: 56        # fin du train réservée à l'early stopping / la grille des GBM
+
+selection:
+  metric: WAPE                  # critère fixé AVANT de regarder les résultats
+  tolerance: 0.01               # écart < 1 point de WAPE -> on préfère le modèle le plus simple
+  complexity_order: [naive, seasonal_naive, weekday_mean, ets, lightgbm, xgboost]
+
+models:
+  naive: {}
+  seasonal_naive: {}
+  weekday_mean:
+    weeks: 4
+  ets:
+    fit_window_days: 365
+  lightgbm:
+    params:
+      objective: poisson        # ventes = comptages >= 0 avec des zéros
+      n_estimators: 3000        # plafond ; le nombre réel vient de l'early stopping
+      learning_rate: 0.03
+      num_leaves: 31
+      min_child_samples: 20
+      subsample: 0.8
+      subsample_freq: 1
+      colsample_bytree: 0.8
+      reg_lambda: 1.0
+    grid:
+      num_leaves: [15, 31, 63]
+      min_child_samples: [10, 40]
+  xgboost:
+    params:
+      objective: "count:poisson"
+      n_estimators: 3000
+      learning_rate: 0.03
+      max_depth: 6
+      min_child_weight: 1
+      subsample: 0.8
+      colsample_bytree: 0.8
+      reg_lambda: 1.0
+      tree_method: hist
+    grid:
+      max_depth: [4, 6, 8]
+      min_child_weight: [1, 5]
+
+paths:
+  runs_dir: models/runs
+  reports_dir: reports

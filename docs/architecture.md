@@ -1,0 +1,85 @@
+# Architecture
+
+## Arborescence
+
+```
+configs/pipeline.yaml        seule source de paramètres
+data/
+  interim/                   ORIGINAUX train/validation/test.csv (jamais modifiés, non versionnés)
+  raw/sales/                 copie de travail + checksums.json (seul fichier de données versionné)
+src/
+  config.py                  lecture et validation de pipeline.yaml → Config (dataclass figée)
+  pipeline.py                orchestration : import → validation/sélection → test → production
+  data/
+    load.py                  import + empreintes, validation du schéma, calendrier, chargement par période
+    quality.py               audit qualité (série corrompue / inactive) sur le train
+    split.py                 origines du backtest glissant
+  features/
+    build.py                 FeatureSpec, encodeurs (appris sur le train), variables sans fuite
+    calendar.py              fériés français, Pâques, Black Friday, événements
+  models/
+    base.py                  interface Forecaster : fit / refit / predict / describe
+    baselines.py             naïf, naïf saisonnier, moyenne jour de semaine, ETS
+    gbm.py                   LightGBM / XGBoost (Poisson, grille + arrêt anticipé)
+    registry.py              fabrique de modèles, runs versionnés, sauvegarde/chargement
+    train.py                 backtest validation → sélection → réentraînement ; --production
+  evaluation/
+    metrics.py               WAPE, MAE, RMSE, biais, MASE, WAPE hebdo
+    backtest.py              protocole commun à tous les modèles (masquage du futur)
+    report.py                évaluation unique du test, analyse d'erreurs, figures, evaluation.md
+  inference/predict.py       chemin UNIQUE de prévision (CLI, API, UI)
+  serve/api.py, schemas.py   API FastAPI
+  ui/app.py                  interface Streamlit unique
+  utils/logging.py           journalisation
+notebooks/01_eda.ipynb       exploration (train seul)
+notebooks/02_results.ipynb   lecture des artefacts (n'entraîne rien)
+models/runs/<run_id>/        artefacts d'un run (non versionnés)
+reports/<run_id>/            rapport d'évaluation (versionné, sauf test_predictions.csv)
+tests/unit, tests/integration
+```
+
+## Flux
+
+```
+data/interim/*.csv ──import + SHA-256──▶ data/raw/sales/*.csv
+                                              │ load_sales (empreintes, schéma, chronologie)
+                       ┌──────────────────────┴──────────────────────┐
+             train + validation                                     test (scellé)
+                       │                                                │
+   quality_report(train) → data_quality.json                            │
+   pour chaque candidat : fit(train) → backtest(validation)             │
+   select_model (règle fixée) → selection.json                          │
+   refit(train+validation) → candidates/<nom>.pkl ───────────────▶ report : backtest(test)
+                                                                         │ metrics_test.json, figures,
+                                                                         │ evaluation.md, test_evaluated
+                                          fit_production(train+val+test) ◀┘
+                                                   │
+                                         model_production.pkl
+                                                   │
+                         src.inference.predict.forecast ◀── CLI · API · UI
+```
+
+## Artefacts d'un run (`models/runs/<run_id>/`)
+
+| Fichier | Contenu |
+|---|---|
+| `run.json` | étape (`validated` → `production`), modèle retenu, spécification des variables, périodes, origines, séries, empreintes des données, versions des bibliothèques, `test_evaluated` |
+| `config.yaml` | copie exacte de la configuration utilisée |
+| `data_quality.json` | audit qualité du train |
+| `validation_metrics.json` | métriques globales, par horizon et par série, hyperparamètres retenus et importance des variables, pour chaque candidat |
+| `validation_predictions.csv` | toutes les prévisions de validation (tous modèles) |
+| `selection.json` | scores, règle, justification |
+| `candidates/<nom>.pkl` | chaque candidat réentraîné sur train + validation |
+| `model_production.pkl` | modèle retenu réentraîné sur toutes les données |
+
+Un run n'est jamais écrasé : chaque entraînement crée un nouveau dossier. L'API et l'UI utilisent
+le plus récent ; l'UI permet d'en choisir un autre.
+
+## Choix de conception
+
+- **Une seule interface `Forecaster`** pour les 6 modèles : le backtest, le réentraînement, la
+  sauvegarde et l'inférence sont écrits une fois. C'est ce qui garantit l'égalité de traitement.
+- **Pas de couche superflue** : pas de base de données, de registre externe ni d'orchestrateur.
+  Des fichiers versionnés par run suffisent à cette échelle (15 séries, 11 000 lignes).
+- **Pas de repli silencieux** : si le modèle manque ou si les données sont invalides, l'API répond
+  503 ou 422 avec un message explicite. L'ancienne API renvoyait une prévision naïve sans le dire.

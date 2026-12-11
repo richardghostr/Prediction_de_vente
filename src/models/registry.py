@@ -1,0 +1,103 @@
+"""Création des modèles et gestion des exécutions (« runs ») versionnées.
+
+Chaque exécution d'entraînement crée `models/runs/<run_id>/` (jamais écrasé) :
+
+    run.json                 métadonnées : étape, modèle retenu, empreintes des données, versions
+    config.yaml              copie exacte de la configuration utilisée
+    data_quality.json        audit qualité (période d'entraînement)
+    validation_metrics.json  métriques de validation de chaque candidat
+    validation_predictions.csv
+    selection.json           règle de sélection et justification
+    candidates/<nom>.pkl     chaque candidat ré-entraîné sur train + validation
+    model_production.pkl     modèle retenu ré-entraîné sur toutes les données (après l'évaluation test)
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import platform
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import joblib
+
+from src.config import Config
+from src.features.build import FeatureSpec
+from src.models.base import Forecaster
+from src.models.baselines import (ETSForecaster, NaiveForecaster, SeasonalNaiveForecaster,
+                                  WeekdayMeanForecaster)
+from src.models.gbm import LightGBMForecaster, XGBoostForecaster
+
+MODEL_CLASSES = {
+    "naive": NaiveForecaster,
+    "seasonal_naive": SeasonalNaiveForecaster,
+    "weekday_mean": WeekdayMeanForecaster,
+    "ets": ETSForecaster,
+    "lightgbm": LightGBMForecaster,
+    "xgboost": XGBoostForecaster,
+}
+
+
+def make_model(name: str, cfg: Config) -> Forecaster:
+    cls = MODEL_CLASSES[name]
+    spec = FeatureSpec.from_config(cfg)
+    if name in ("lightgbm", "xgboost"):
+        return cls(spec, cfg.models[name], seed=cfg.seed, inner_holdout_days=cfg.inner_holdout_days)
+    return cls(spec, cfg.models.get(name), seed=cfg.seed)
+
+
+def library_versions() -> Dict[str, str]:
+    out = {"python": platform.python_version()}
+    for mod in ("pandas", "numpy", "sklearn", "lightgbm", "xgboost", "statsmodels"):
+        try:
+            out[mod] = __import__(mod).__version__
+        except Exception:
+            out[mod] = "absent"
+    return out
+
+
+def new_run_dir(cfg: Config) -> Path:
+    run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = cfg.runs_dir / run_id
+    i = 1
+    while path.exists():
+        path = cfg.runs_dir / f"{run_id}-{i}"
+        i += 1
+    (path / "candidates").mkdir(parents=True)
+    return path
+
+
+def save_json(path: Path, obj: Any) -> None:
+    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+
+
+def load_json(path: Path) -> Any:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def list_runs(cfg: Config) -> list:
+    if not cfg.runs_dir.exists():
+        return []
+    return sorted(p for p in cfg.runs_dir.iterdir() if (p / "run.json").exists())
+
+
+def get_run(cfg: Config, run_id: Optional[str] = None, require_production: bool = False) -> Path:
+    runs = list_runs(cfg)
+    if run_id:
+        runs = [p for p in runs if p.name == run_id]
+    if require_production:
+        runs = [p for p in runs if (p / "model_production.pkl").exists()]
+    if not runs:
+        what = "avec modèle de production " if require_production else ""
+        raise FileNotFoundError(
+            f"Aucune exécution {what}dans {cfg.runs_dir}. Lancez : python -m src.pipeline"
+        )
+    return runs[-1]
+
+
+def save_model(model: Forecaster, path: Path) -> None:
+    joblib.dump(model, path)
+
+
+def load_model(path: Path) -> Forecaster:
+    return joblib.load(path)

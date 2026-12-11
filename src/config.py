@@ -1,75 +1,109 @@
+"""Chargement de la configuration unique du pipeline (`configs/pipeline.yaml`).
 
-"""Configuration partagée du projet.
-
-Contient chemins, constantes et utilitaire minimal pour créer les dossiers attendus.
-Ce fichier doit rester léger et stable : les changements importants doivent faire l'objet
-d'une petite PR coordonnée entre Personne A et Personne B.
+Le fichier utilisé peut être remplacé par la variable d'environnement
+`PIPELINE_CONFIG` (utilisé par les tests). Les chemins relatifs sont résolus
+par rapport à la racine du projet.
 """
-from pathlib import Path
-from datetime import datetime
-import os
+from __future__ import annotations
 
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-
-# Data directories
-DATA_DIR = ROOT / "data"
-RAW_DIR = DATA_DIR / "raw"
-INTERIM_DIR = DATA_DIR / "interim"
-PROCESSED_DIR = DATA_DIR / "processed"
-
-# Default interim split files (expected to be created by the pipeline)
-TRAIN_CSV = INTERIM_DIR / "train.csv"
-VALIDATION_CSV = INTERIM_DIR / "validation.csv"
-TEST_CSV = INTERIM_DIR / "test.csv"
-
-# Models and artifacts
-MODELS_DIR = ROOT / "models"
-MODELS_ARTIFACTS_DIR = MODELS_DIR / "artifacts"
-MODELS_METRICS_DIR = MODELS_DIR / "metrics"
-ARCHIVE_DIR = ROOT / "archive"
-
-# Reproducibility
-RANDOM_SEED = 42
-
-# Feature config (must match between train and predict)
-PREDICT_LAGS = [1, 2, 3, 7, 14, 21, 28]
-PREDICT_WINDOWS = [7, 14, 28]
-
-# Group columns: each unique (store, product) combination is a separate time series.
-# Lags and rolling features MUST be computed within each group to avoid data leakage.
-GROUP_COLS = ["store_id", "product_id"]
-
-# Columns that are label-encoded and used as model features
-CATEGORICAL_FEATURES = ["store_id", "product_id"]
-
-# Binary features kept as-is
-BINARY_FEATURES = ["on_promo"]
-
-# Columns to exclude from model features (identifiers / targets that would cause leakage)
-# NOTE: store_id and product_id are ENCODED separately, their raw text is excluded here.
-FEATURE_EXCLUDE = {"value", "date", "id", "category", "revenue", "unit_price", "email", "quantity"}
-
-# Date formatting
-DATE_FORMAT = "%Y-%m-%d"
-
-# Naming templates
-def model_filename(date: str, tag: str) -> str:
-	return f"model_{date}_{tag}.pkl"
-
-def metadata_filename(date: str, tag: str) -> str:
-	return f"model_{date}_{tag}.json"
+DEFAULT_CONFIG = ROOT / "configs" / "pipeline.yaml"
+SPLITS = ("train", "validation", "test")
 
 
-def ensure_dirs():
-	"""Create required directories if they do not exist."""
-	for d in (RAW_DIR, INTERIM_DIR, PROCESSED_DIR, MODELS_ARTIFACTS_DIR, MODELS_METRICS_DIR, ARCHIVE_DIR):
-		os.makedirs(d, exist_ok=True)
+def _resolve(p: str) -> Path:
+    path = Path(p)
+    return path if path.is_absolute() else ROOT / path
 
 
-if __name__ == "__main__":
-	ensure_dirs()
-	now = datetime.now().strftime(DATE_FORMAT)
-	print(f"Project directories ensured. DATE={now}")
+@dataclass(frozen=True)
+class DataConfig:
+    original_dir: Path
+    sources_dir: Path
+    files: Dict[str, str]
+    date_col: str
+    series_cols: List[str]
+    target: str
+    known_future: List[str]
+    excluded_series: List[Dict[str, str]]
+
+    def source_path(self, split: str) -> Path:
+        return self.sources_dir / self.files[split]
+
+    def excluded_keys(self) -> List[Tuple[str, ...]]:
+        return [tuple(str(e[c]) for c in self.series_cols) for e in self.excluded_series]
 
 
+@dataclass(frozen=True)
+class Config:
+    seed: int
+    data: DataConfig
+    quality: Dict[str, Any]
+    horizon: int
+    lags: List[int]
+    windows: List[int]
+    step_days: int
+    inner_holdout_days: int
+    selection_metric: str
+    selection_tolerance: float
+    complexity_order: List[str]
+    models: Dict[str, Dict[str, Any]]
+    runs_dir: Path
+    reports_dir: Path
+    source_file: Path
+    raw: Dict[str, Any] = field(repr=False, default_factory=dict)
+
+    @property
+    def candidates(self) -> List[str]:
+        return [m for m in self.complexity_order if m in self.models]
+
+
+def load_config(path: Optional[os.PathLike] = None) -> Config:
+    cfg_path = Path(path or os.environ.get("PIPELINE_CONFIG") or DEFAULT_CONFIG)
+    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    d = raw["data"]
+    data = DataConfig(
+        original_dir=_resolve(d["original_dir"]),
+        sources_dir=_resolve(d["sources_dir"]),
+        files=dict(d["files"]),
+        date_col=d["date_col"],
+        series_cols=list(d["series_cols"]),
+        target=d["target"],
+        known_future=list(d.get("known_future") or []),
+        excluded_series=list(d.get("excluded_series") or []),
+    )
+    horizon = int(raw["forecast"]["horizon"])
+    lags = sorted(int(x) for x in raw["features"]["lags"])
+    if min(lags) < horizon:
+        raise ValueError(
+            f"Lags {lags} invalides : un lag < horizon ({horizon}) utiliserait des ventes "
+            "inconnues au moment de la prévision."
+        )
+    unknown = set(raw["selection"]["complexity_order"]) - set(raw["models"])
+    if unknown:
+        raise ValueError(f"Modèles sans configuration : {sorted(unknown)}")
+    return Config(
+        seed=int(raw.get("seed", 42)),
+        data=data,
+        quality=dict(raw.get("quality") or {}),
+        horizon=horizon,
+        lags=lags,
+        windows=sorted(int(x) for x in raw["features"]["windows"]),
+        step_days=int(raw["validation"]["step_days"]),
+        inner_holdout_days=int(raw["validation"]["inner_holdout_days"]),
+        selection_metric=str(raw["selection"]["metric"]),
+        selection_tolerance=float(raw["selection"]["tolerance"]),
+        complexity_order=list(raw["selection"]["complexity_order"]),
+        models={k: dict(v or {}) for k, v in raw["models"].items()},
+        runs_dir=_resolve(raw["paths"]["runs_dir"]),
+        reports_dir=_resolve(raw["paths"]["reports_dir"]),
+        source_file=cfg_path.resolve(),
+        raw=raw,
+    )

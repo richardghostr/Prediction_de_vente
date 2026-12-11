@@ -1,0 +1,50 @@
+"""Pipeline complet, dans l'ordre imposé par la méthodologie.
+
+    1. import des sources (si absent) + vérification des empreintes
+    2. validation (backtest) de tous les candidats, sélection, ré-entraînement train+validation
+    3. évaluation unique sur le test + rapport
+    4. modèle de production ré-entraîné sur toutes les données
+
+    python -m src.pipeline            # tout
+    python -m src.pipeline --if-missing   # ne fait rien si un modèle de production existe déjà
+"""
+from __future__ import annotations
+
+import argparse
+
+from src.config import load_config
+from src.data.load import import_sources
+from src.evaluation.report import evaluate_test
+from src.models.registry import list_runs
+from src.models.train import fit_production, run_training
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+def run_pipeline(cfg=None) -> str:
+    cfg = cfg or load_config()
+    if not (cfg.data.sources_dir / "checksums.json").exists():
+        import_sources(cfg)
+    run_dir = run_training(cfg)
+    evaluate_test(cfg, run_dir.name)
+    fit_production(cfg, run_dir.name)
+    logger.info("pipeline terminé : run %s", run_dir.name)
+    return run_dir.name
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--if-missing", action="store_true",
+                   help="Ne rien faire si un modèle de production existe déjà")
+    args = p.parse_args(argv)
+    cfg = load_config()
+    if args.if_missing and any((r / "model_production.pkl").exists() for r in list_runs(cfg)):
+        logger.info("modèle de production présent : rien à faire")
+        return 0
+    run_pipeline(cfg)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
