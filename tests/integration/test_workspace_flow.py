@@ -63,17 +63,3 @@ def test_forecast_on_company_products(company):
     res = forecast(hist, 14, cfg=cfg)
     assert len(res.per_series) == 14 * 4 and res.per_series["quantity_pred"].ge(0).all()
     assert res.model_info["run_id"] == ws.path.joinpath("runs").iterdir().__next__().name
-
-
-def test_ui_workspace_smoke(company):
-    from streamlit.testing.v1 import AppTest
-
-    from src.config import ROOT
-    ws, _, _ = company
-    at = AppTest.from_file(str(ROOT / "src" / "ui" / "app.py"), default_timeout=120)
-    at.session_state["space"] = ws.slug
-    at.run()
-    assert not at.exception, [e.value for e in at.exception]
-    [b for b in at.button if b.label == "Prévoir"][0].click().run()
-    assert not at.exception, [e.value for e in at.exception]
-    assert any(m.label == "Unités prévues" for m in at.metric)

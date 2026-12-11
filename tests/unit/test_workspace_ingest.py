@@ -107,3 +107,39 @@ def test_workspaces_are_isolated():
     assert a.slug == "epicerie-du-coin" and b.slug == "epicerie-du-coin-2" and a.path != b.path
     assert {w.slug for w in list_workspaces()} >= {a.slug, b.slug}
     assert slugify("  ") == "espace"
+
+
+def test_series_start_at_first_sale_and_dead_series_are_dropped():
+    raw = pd.concat([_raw(days=200), _raw(days=200, Article="DORMANT", **{"Qté": "0"})])
+    raw = raw.reset_index(drop=True)
+    raw.loc[:29, "Qté"] = "0"                     # A1 : 30 premiers jours à zéro (pas encore en rayon)
+    df, rep = normalize(raw, MAP)
+    assert set(df["product_id"]) == {"A1"}
+    assert df["date"].min() == pd.Timestamp("2024-01-31") and len(df) == 170
+    assert any("sans aucune vente" in n for n in rep["notes"]) and any("première vente" in n for n in rep["notes"])
+
+
+def test_recording_gaps_are_detected_but_discontinued_products_are_not(cfg):
+    from src.data.quality import collapsed_periods
+    dates = pd.date_range("2023-01-01", "2023-12-31")
+    gap = pd.DataFrame({"date": dates, "store_id": "S1", "product_id": "GAP", "quantity": 50.0})
+    gap.loc[gap.date.dt.month == 5, "quantity"] = 0.0            # mai non enregistré, puis reprise
+    stop = pd.DataFrame({"date": dates, "store_id": "S1", "product_id": "STOP", "quantity": 50.0})
+    stop.loc[stop.date >= "2023-10-01", "quantity"] = 0.0         # arrêt définitif
+    periods = collapsed_periods(pd.concat([gap, stop]), cfg)
+    assert periods == [{"store_id": "S1", "product_id": "GAP", "start": "2023-05-01", "end": "2023-05-31"}]
+
+
+def test_unreliable_periods_mask_only_their_series_and_dates(cfg):
+    from dataclasses import replace
+
+    from src.data.load import mask_unreliable
+    df = pd.DataFrame({"date": pd.to_datetime(["2023-05-02", "2023-05-02", "2023-06-01"]),
+                       "store_id": ["S1", "S2", "S1"], "product_id": ["P1", "P1", "P1"], "quantity": [1.0, 2.0, 3.0]})
+    c = replace(cfg, data=replace(cfg.data, unreliable_periods=[
+        {"store_id": "S1", "product_id": "P1", "start": "2023-05-01", "end": "2023-05-31"}]))
+    out, n = mask_unreliable(df, c)
+    assert n == 1 and np.isnan(out.loc[0, "quantity"]) and out.loc[1:, "quantity"].tolist() == [2.0, 3.0]
+    wide = replace(cfg, data=replace(cfg.data, unreliable_periods=[
+        {"product_id": "P1", "start": "2023-05-01", "end": "2023-05-31"}]))      # toute la famille
+    assert mask_unreliable(df, wide)[1] == 2

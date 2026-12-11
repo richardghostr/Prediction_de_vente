@@ -12,26 +12,27 @@ dépôt du fichier → correspondance des colonnes → normalisation → audit q
 sélection → test unique → modèle de production → prévisions sur SES produits
 ```
 
-## Pas à pas (interface)
+## Pas à pas (application)
 
 ```bash
-streamlit run src/ui/app.py
+uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
 ```
 
-1. Barre latérale → **Nouvel espace** → nom de l'entreprise.
-2. Onglet **1. Données** :
-   1. déposez le CSV ;
-   2. vérifiez la correspondance des colonnes ;
+1. Sélecteur d'espace (en haut de la barre latérale) → **Nouvel espace entreprise** → nom.
+2. **Données** → assistant en 4 étapes :
+   1. déposez le CSV (glisser-déposer, progression affichée) ;
+   2. vérifiez la correspondance des colonnes (pré-remplie, aperçu surligné) ;
    3. choisissez le sens des jours absents et le calendrier des fériés ;
-   4. cliquez sur **Importer et analyser** ;
-   5. relisez l'audit qualité et confirmez ou corrigez les séries à mettre en quarantaine.
-3. Onglet **2. Entraînement** → **Lancer l'entraînement**. La tâche tourne en arrière-plan (environ
-   2 min pour 15 séries ; les étapes et le journal s'affichent).
-4. Onglet **3. Résultats** : comparaison des modèles, justification du choix, erreur mesurée au test.
-5. Onglet **4. Prévision** :
-   1. choisissez les magasins et les produits, l'horizon, l'affichage au jour ou à la semaine ;
-   2. saisissez les jours de promotion prévus et un éventuel nouveau prix ;
-   3. lancez la prévision et exportez le CSV.
+   4. relisez le résultat (séries suspectes, inactives, périodes non enregistrées).
+3. **Données** → santé : confirmez ou corrigez la quarantaine, écartez ou non les périodes non
+   enregistrées.
+4. **Lancer l'entraînement** : la tâche tourne en arrière-plan. Les étapes s'affichent en direct
+   dans **Modèles** et dans la barre latérale, et une notification signale la fin.
+5. **Modèles** : comparaison des méthodes, justification du choix, erreur mesurée au test.
+6. **Tableau de bord** et **Prévisions** :
+   1. lisez la semaine à venir (fourchette 80 %, alertes, variations) ;
+   2. ouvrez une série pour planifier prix et promotions et simuler un scénario ;
+   3. exportez le CSV.
 
 Pour intégrer de nouvelles ventes, réimportez l'historique complet puis relancez l'entraînement.
 
@@ -110,8 +111,9 @@ L'emplacement peut être changé par la variable `WORKSPACES_DIR`.
 
 - **Pas de comptes utilisateurs ni de droits** : tout utilisateur de l'application voit tous les
   espaces. C'est indispensable avant une mise en ligne.
-- **L'API REST ne sert que l'espace Démo** ; les espaces entreprise sont calculés dans l'interface.
-- **Pas de fourchette de prévision** (stock de sécurité) ni de suivi « prévu / réel » : prochaines étapes.
+- **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
+- **Fourchette 80 % empirique** (erreurs observées au test) : indicative au-delà de l'horizon évalué,
+  et non recalibrée dans le temps. Pas encore de suivi « prévu / réel » après coup.
 - **Calendrier** : fériés français, ou aucun. Les autres pays (par exemple l'Équateur pour Favorita)
   et les événements propres au client (soldes, fête locale) ne sont pas encore pris en charge.
 - **Le classement des modèles peut dépendre des dates exactes du test.** Exemple : décaler le test

@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import Config, load_config
-from src.data.load import (censor_stockouts, complete_calendar, excluded_mask, series_key,
+from src.data.load import (censor_stockouts, complete_calendar, excluded_mask, mask_unreliable, series_key,
                            validate_frame)
 from src.models.registry import get_run, library_versions, load_json, load_model
 from src.utils.logging import get_logger
@@ -115,6 +115,7 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     H = int(run["spec"]["horizon"])
 
     hist, warnings = validate_frame(history, cfg, "historique")
+    hist, _ = mask_unreliable(hist, cfg)
     hist, n_out = censor_stockouts(hist, cfg)
     if n_out:
         warnings.append(f"{n_out} jour(s) en rupture de stock ignorés dans l'historique (demande inconnue).")

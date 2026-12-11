@@ -28,8 +28,10 @@ src/
     backtest.py              protocole commun à tous les modèles (masquage du futur)
     report.py                évaluation unique du test, analyse d'erreurs, figures, evaluation.md
   inference/predict.py       chemin UNIQUE de prévision (CLI, API, UI)
-  serve/api.py, schemas.py   API FastAPI
-  ui/app.py                  interface Streamlit unique
+  serve/api.py, schemas.py   API FastAPI de prévision (/health, /model-info, /metrics, /predict)
+  serve/web.py               API de l'application (/api/...) + service de l'interface
+  serve/service.py           calculs de l'application : tableau de bord, fourchettes, simulation
+  web/                       application web (HTML/CSS/JS sans étape de build, ECharts embarqué)
   workspace/
     store.py                 espaces entreprise (un dossier isolé par entreprise)
     ingest.py                import guidé : correspondance, normalisation, découpage automatique, config

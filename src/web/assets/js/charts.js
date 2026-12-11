@@ -1,0 +1,193 @@
+// Graphiques ECharts lus depuis les jetons CSS (clair/sombre sélectionnés).
+// Règles : traits 2 px, voile 10 %, grille fine pleine, un seul axe Y,
+// textes dans les encres (jamais la couleur de la série), info-bulle au survol.
+import { dateShort, dateWeek, esc, num } from "./ui.js";
+
+const live = new Set();
+
+export function tokens() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  return {
+    s1: v("--series-1"), s2: v("--series-2"), s3: v("--series-3"),
+    ink: v("--ink"), ink2: v("--ink-2"), ink3: v("--ink-3"), grid: v("--grid"),
+    surface: v("--surface"), surface2: v("--surface-2"), border: v("--border"), font: v("--font"),
+  };
+}
+
+const alpha = (hex, a) => {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
+
+/** Monte un graphique ; `build(tokens)` renvoie l'option ECharts. */
+export function mount(el, build) {
+  if (!el || !window.echarts) return null;
+  const chart = window.echarts.init(el, null, { renderer: "svg" });
+  const entry = { el, chart, build };
+  const render = () => chart.setOption(build(tokens()), true);
+  entry.render = render;
+  render();
+  entry.ro = new ResizeObserver(() => chart.resize());
+  entry.ro.observe(el);
+  live.add(entry);
+  return chart;
+}
+
+/** Détruit les graphiques dont l'élément a quitté le document. */
+export function sweep(all = false) {
+  for (const e of live) {
+    if (all || !document.body.contains(e.el)) { e.ro.disconnect(); e.chart.dispose(); live.delete(e); }
+  }
+}
+export const rerenderAll = () => { sweep(); live.forEach((e) => e.render()); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerenderAll);
+
+function base(t) {
+  return {
+    animationDuration: 350,
+    textStyle: { fontFamily: t.font, color: t.ink3, fontSize: 12 },
+    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: "axis", confine: true, backgroundColor: t.surface, borderColor: t.border, borderWidth: 1,
+      padding: [8, 10], textStyle: { color: t.ink, fontSize: 12.5 },
+      extraCssText: "box-shadow:0 8px 24px rgba(0,0,0,.14);border-radius:8px;",
+      axisPointer: { type: "line", lineStyle: { color: t.ink3, width: 1, type: "solid" } },
+    },
+  };
+}
+const axisCommon = (t) => ({
+  axisLine: { lineStyle: { color: t.grid } }, axisTick: { show: false },
+  axisLabel: { color: t.ink3, hideOverlap: true }, splitLine: { show: false },
+});
+const valueAxis = (t, fmt = (v) => num(v)) => ({
+  type: "value", axisLabel: { color: t.ink3, formatter: fmt }, splitLine: { lineStyle: { color: t.grid, width: 1 } },
+  axisLine: { show: false }, axisTick: { show: false },
+});
+const row = (color, label, value, band = false) =>
+  `<div style="display:flex;align-items:center;gap:8px;margin-top:3px">
+     <span style="width:10px;height:${band ? 8 : 3}px;border-radius:2px;background:${color};${band ? "opacity:.35" : ""}"></span>
+     <span style="flex:1">${esc(label)}</span><b style="font-variant-numeric:tabular-nums">${value}</b></div>`;
+
+/**
+ * Réel + prévision avec fourchette 80 % (et scénario optionnel).
+ * history : [{date, y}] ; forecast : [{date, y, lo, hi}] ; scenario : [{date, y}]
+ */
+export function forecastChart(el, { history, forecast, scenario = null, unit = "unités", markToday = true }) {
+  const dates = [...history.map((d) => d.date), ...forecast.map((d) => d.date)];
+  const nH = history.length;
+  const pad = (arr, off) => [...Array(off).fill(null), ...arr];
+  const hist = history.map((d) => d.y);
+  // la prévision part du dernier point réel pour une lecture continue
+  const lastY = hist.length ? hist[hist.length - 1] : null;
+  const fc = pad([lastY, ...forecast.map((d) => d.y)], nH - 1);
+  const lo = pad([lastY, ...forecast.map((d) => d.lo)], nH - 1);
+  const hiMinusLo = pad([0, ...forecast.map((d) => (d.hi ?? d.y) - (d.lo ?? d.y))], nH - 1);
+  const sc = scenario ? pad([lastY, ...scenario.map((d) => d.y)], nH - 1) : null;
+  const byDate = Object.fromEntries(forecast.map((d) => [d.date, d]));
+  const scBy = scenario ? Object.fromEntries(scenario.map((d) => [d.date, d])) : {};
+
+  return mount(el, (t) => ({
+    ...base(t),
+    grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
+    tooltip: {
+      ...base(t).tooltip,
+      formatter: (ps) => {
+        const d = dates[ps[0].dataIndex];
+        const i = ps[0].dataIndex;
+        let html = `<div style="font-weight:600;margin-bottom:2px">${dateWeek(d)}</div>`;
+        if (i < nH) html += row(t.s1, "Réel", num(hist[i]));
+        const f = byDate[d];
+        if (f) {
+          html += row(t.s2, "Prévision", num(f.y));
+          if (f.lo != null) html += row(t.s2, "Fourchette 80 %", `${num(f.lo)} – ${num(f.hi)}`, true);
+          if (scBy[d]) html += row(t.s3, "Scénario", num(scBy[d].y));
+        }
+        return html;
+      },
+    },
+    xAxis: { type: "category", data: dates, boundaryGap: false, ...axisCommon(t),
+      axisLabel: { color: t.ink3, hideOverlap: true, formatter: (v) => dateShort(v) } },
+    yAxis: valueAxis(t),
+    series: [
+      { name: "Réel", type: "line", data: [...hist, ...Array(forecast.length).fill(null)], showSymbol: false, symbolSize: 8,
+        lineStyle: { width: 2, color: t.s1 }, itemStyle: { color: t.s1 }, areaStyle: { color: alpha(t.s1, 0.1) },
+        emphasis: { disabled: true },
+        markArea: markToday && forecast.length ? { silent: true, itemStyle: { color: alpha(t.ink3, 0.06) },
+          label: { show: true, position: "insideTopRight", color: t.ink3, fontSize: 11, formatter: "Prévision" },
+          data: [[{ xAxis: dates[nH - 1] }, { xAxis: dates[dates.length - 1] }]] } : undefined },
+      { name: "_lo", type: "line", data: lo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 }, silent: true,
+        tooltip: { show: false }, emphasis: { disabled: true } },
+      { name: "Fourchette 80 %", type: "line", data: hiMinusLo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 },
+        areaStyle: { color: alpha(t.s2, 0.18) }, silent: true, emphasis: { disabled: true } },
+      { name: "Prévision", type: "line", data: fc, showSymbol: false, symbolSize: 8,
+        lineStyle: { width: 2, color: t.s2 }, itemStyle: { color: t.s2 }, emphasis: { disabled: true } },
+      ...(sc ? [{ name: "Scénario", type: "line", data: sc, showSymbol: false, symbolSize: 8,
+        lineStyle: { width: 2, color: t.s3 }, itemStyle: { color: t.s3 }, emphasis: { disabled: true } }] : []),
+    ],
+  }));
+}
+
+/** Barres horizontales groupées : période précédente (réel) vs prévision. */
+export function compareBars(el, rows, { onClick } = {}) {
+  const r = [...rows].reverse();
+  const chart = mount(el, (t) => ({
+    ...base(t),
+    grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+    tooltip: { ...base(t).tooltip, axisPointer: { type: "shadow", shadowStyle: { color: alpha(t.ink3, 0.08) } },
+      formatter: (ps) => {
+        const x = r[ps[0].dataIndex];
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(x.name)}</div>` +
+          row(t.s1, "Période précédente", num(x.previous)) + row(t.s2, "Prévision", num(x.forecast)) +
+          (x.delta_pct != null ? `<div style="margin-top:4px;color:${t.ink3}">Variation ${(x.delta_pct > 0 ? "+" : "") + (x.delta_pct * 100).toFixed(1).replace(".", ",")} %</div>` : "");
+      } },
+    xAxis: valueAxis(t),
+    yAxis: { type: "category", data: r.map((x) => x.name), ...axisCommon(t), axisLabel: { color: t.ink2, width: 120, overflow: "truncate" } },
+    series: [
+      { name: "Période précédente", type: "bar", data: r.map((x) => x.previous), barGap: "12%", barCategoryGap: "32%",
+        itemStyle: { color: t.s1, borderRadius: [0, 4, 4, 0] } },
+      { name: "Prévision", type: "bar", data: r.map((x) => x.forecast),
+        itemStyle: { color: t.s2, borderRadius: [0, 4, 4, 0] } },
+    ],
+  }));
+  if (chart && onClick) chart.on("click", (p) => onClick(r[p.dataIndex]));
+  return chart;
+}
+
+/** Courbes (≤ 3) sur catégories ; `series` = [{name, data, slot}] */
+export function lines(el, categories, series, { yFmt = (v) => num(v), xFmt = (v) => v, valueFmt = yFmt } = {}) {
+  return mount(el, (t) => {
+    const col = [t.s1, t.s2, t.s3];
+    return {
+      ...base(t),
+      tooltip: { ...base(t).tooltip, formatter: (ps) =>
+        `<div style="font-weight:600;margin-bottom:2px">${esc(xFmt(categories[ps[0].dataIndex]))}</div>` +
+        ps.map((p) => row(col[series[p.seriesIndex].slot ?? p.seriesIndex], p.seriesName, valueFmt(p.value))).join("") },
+      xAxis: { type: "category", data: categories, boundaryGap: false, ...axisCommon(t), axisLabel: { color: t.ink3, formatter: xFmt } },
+      yAxis: valueAxis(t, yFmt),
+      series: series.map((s, i) => ({
+        name: s.name, type: "line", data: s.data, symbol: "circle", symbolSize: 8, showSymbol: true,
+        lineStyle: { width: 2, color: col[s.slot ?? i] }, itemStyle: { color: col[s.slot ?? i], borderColor: t.surface, borderWidth: 2 },
+        emphasis: { disabled: true },
+      })),
+    };
+  });
+}
+
+/** Colonnes simples (une série) ; valeurs étiquetées. */
+export function columns(el, categories, values, { yFmt = (v) => num(v), name = "", slot = 0, labelFmt = yFmt } = {}) {
+  return mount(el, (t) => {
+    const c = [t.s1, t.s2, t.s3][slot];
+    return {
+      ...base(t),
+      grid: { left: 8, right: 8, top: 22, bottom: 8, containLabel: true },
+      tooltip: { ...base(t).tooltip, axisPointer: { type: "shadow", shadowStyle: { color: alpha(t.ink3, 0.08) } },
+        formatter: (ps) => `<div style="font-weight:600;margin-bottom:2px">${esc(categories[ps[0].dataIndex])}</div>` + row(c, name, labelFmt(ps[0].value)) },
+      xAxis: { type: "category", data: categories, ...axisCommon(t) },
+      yAxis: valueAxis(t, yFmt),
+      series: [{ name, type: "bar", data: values, barCategoryGap: "38%", itemStyle: { color: c, borderRadius: [4, 4, 0, 0] },
+        label: { show: true, position: "top", color: t.ink2, fontSize: 11, formatter: (p) => labelFmt(p.value) } }],
+    };
+  });
+}

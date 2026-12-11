@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Horizon · Prévision des ventes</title>
+  <meta name="description" content="Prévision des ventes par magasin et produit : tableau de bord, prévisions, données et modèles.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <script>
+    try { var t = localStorage.getItem("horizon.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/vendor/echarts.min.js" defer></script>
+  <script type="module" src="/assets/js/app.js"></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <noscript><div class="content"><p>Cette application nécessite JavaScript.</p></div></noscript>
+  </div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

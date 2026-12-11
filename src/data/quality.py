@@ -9,10 +9,13 @@ Signaux :
   autres magasins. Un niveau 20x supérieur trahit une corruption.
 - `inactive` : aucune vente sur les `inactive_days` derniers jours (produit arrêté).
 - `value_consistency` : part des lignes où value = quantity x price.
+- `collapsed_periods` : mois où une série tombe sous 5 % de son niveau mensuel habituel
+  PUIS revient à la normale (ventes non enregistrées). Un effondrement qui dure jusqu'à
+  la fin n'est pas signalé : c'est un produit arrêté (vrai zéro).
 """
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import numpy as np
 import pandas as pd
@@ -47,12 +50,14 @@ def series_quality(train: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     # = magasin, dernier = produit dans la config par défaut)
     if len(d.series_cols) >= 2:
         prod = d.series_cols[-1]
-        med = out["median"]
-        peers = []
-        for key in out.index:
-            others = med[(med.index.get_level_values(prod) == key[-1]) & (med.index != key)]
-            ref = others[others > 0].median()
-            peers.append(float(med[key] / ref) if ref and ref > 0 else np.nan)
+        peers = pd.Series(np.nan, index=out.index)
+        for _, med in out["median"].groupby(level=prod):   # même produit, autres magasins
+            vals = med.to_numpy(dtype=float)
+            for i, key in enumerate(med.index):
+                others = np.delete(vals, i)
+                others = others[others > 0]
+                ref = np.median(others) if len(others) else np.nan
+                peers[key] = vals[i] / ref if ref and ref > 0 else np.nan
         out["level_vs_peers"] = peers
     else:
         out["level_vs_peers"] = np.nan
@@ -76,7 +81,44 @@ def series_quality(train: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     return out.reset_index()
 
 
+def collapsed_periods(train: pd.DataFrame, cfg: Config, ratio: float = 0.05,
+                      min_monthly: float = 30.0) -> List[Dict[str, str]]:
+    """Mois effondrés (< ratio x médiane mensuelle de la série) suivis d'un mois normal."""
+    d = cfg.data
+    out: List[Dict[str, str]] = []
+    month = train[d.date_col].dt.to_period("M")
+    # moyenne journalière du mois : les mois partiels (début/fin de série) restent comparables
+    monthly = train.groupby([*d.series_cols, month])[d.target].mean()
+    for key, s in monthly.groupby(level=list(range(len(d.series_cols)))):
+        s = s.droplevel(list(range(len(d.series_cols)))).sort_index().dropna()
+        med = s.median()
+        if not med or med * 30 < min_monthly or len(s) < 6:
+            continue
+        low = (s < ratio * med).to_numpy()
+        i, n = 0, len(s)
+        while i < n:
+            if low[i]:
+                j = i
+                while j + 1 < n and low[j + 1]:
+                    j += 1
+                if j + 1 < n:                  # retour à la normale ensuite
+                    key_t = key if isinstance(key, tuple) else (key,)
+                    out.append({**{c: str(v) for c, v in zip(d.series_cols, key_t)},
+                                "start": str(s.index[i].start_time.date()),
+                                "end": str(s.index[j].end_time.date())})
+                i = j + 1
+            else:
+                i += 1
+    return out
+
+
 def quality_report(train: pd.DataFrame, cfg: Config) -> Dict[str, Any]:
+    collapsed = collapsed_periods(train, cfg)
+    if collapsed:   # niveau et croissance calculés hors périodes non enregistrées
+        from dataclasses import replace
+
+        from src.data.load import mask_unreliable
+        train, _ = mask_unreliable(train, replace(cfg, data=replace(cfg.data, unreliable_periods=collapsed)))
     table = series_quality(train, cfg)
     flagged = table[table["flag_corrupted"]]
     not_excluded = flagged[~flagged["excluded"]]
@@ -87,6 +129,7 @@ def quality_report(train: pd.DataFrame, cfg: Config) -> Dict[str, Any]:
         "corrupted": [key(r) for _, r in flagged.iterrows()],
         "corrupted_not_excluded": [key(r) for _, r in not_excluded.iterrows()],
         "inactive": [key(r) for _, r in table[table["flag_inactive"]].iterrows()],
+        "collapsed_periods": collapsed,
         "excluded": [key(r) for _, r in table[table["excluded"]].iterrows()],
         "series": table.replace({np.nan: None}).to_dict("records"),
     }

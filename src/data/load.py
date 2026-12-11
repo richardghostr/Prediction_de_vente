@@ -152,6 +152,38 @@ def censor_stockouts(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
     return df, int(mask.sum())
 
 
+def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
+    """Périodes déclarées non fiables (ventes mal enregistrées) : cible inconnue (NaN).
+    Chaque période : identifiants de série (tous facultatifs : absent = toutes), start, end."""
+    d = cfg.data
+    if not d.unreliable_periods:
+        return df, 0
+    mask = pd.Series(False, index=df.index)
+    periods = pd.DataFrame(d.unreliable_periods)
+    for c in d.series_cols:
+        if c not in periods:
+            periods[c] = None
+    full = periods[d.series_cols].notna().all(axis=1)
+    dates = df[d.date_col]
+    if full.any():   # périodes propres à une série : jointure (vectorisée)
+        per = periods[full].astype({c: str for c in d.series_cols})
+        left = df[d.series_cols].astype(str).assign(_row=np.arange(len(df)), _date=dates.to_numpy())
+        j = left.merge(per, on=d.series_cols, how="inner")
+        hit = j[(j["_date"] >= pd.to_datetime(j["start"])) & (j["_date"] <= pd.to_datetime(j["end"]))]["_row"]
+        mask.iloc[hit.unique()] = True
+    for _, p in periods[~full].iterrows():   # périodes larges (une famille, tout le magasin…)
+        m = (dates >= pd.Timestamp(p["start"])) & (dates <= pd.Timestamp(p["end"]))
+        for c in d.series_cols:
+            if p[c] is not None and pd.notna(p[c]):
+                m &= df[c].astype(str) == str(p[c])
+        mask |= m
+    mask &= df[d.target].notna()
+    if mask.any():
+        df = df.copy()
+        df.loc[mask, d.target] = np.nan
+    return df, int(mask.sum())
+
+
 def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
     """Calendrier quotidien continu par série. Les jours ajoutés ont une cible
     vide (NaN) : on ne fabrique pas de ventes. Les variables connues à l'avance
@@ -226,6 +258,9 @@ def load_sales(
         df, n_out = censor_stockouts(df, cfg)
         if n_out:
             warnings.append(f"{d.files[split]} : {n_out} jour(s) en rupture de stock exclus (demande inconnue)")
+        df, n_bad = mask_unreliable(df, cfg)
+        if n_bad:
+            warnings.append(f"{d.files[split]} : {n_bad} jour(s) en période non fiable exclus")
         df["split"] = split
         df["split_order"] = SPLITS.index(split)
         boundaries[split] = (df[d.date_col].min(), df[d.date_col].max())

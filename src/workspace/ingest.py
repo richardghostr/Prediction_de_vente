@@ -172,6 +172,22 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         df.loc[df["quantity"] < 0, "quantity"] = np.nan
         notes.append(f"{neg} jour(s) au total négatif (retours > ventes) : quantité considérée inconnue.")
 
+    # Une série commence à sa première vente : les zéros antérieurs (article pas encore
+    # référencé, magasin pas encore ouvert) ne sont pas des « ventes nulles ».
+    first_sale = df[df["quantity"] > 0].groupby(["store_id", "product_id"])["date"].min().rename("_first")
+    df = df.join(first_sale, on=["store_id", "product_id"])
+    never = df["_first"].isna()
+    n_never = int(df[never].groupby(["store_id", "product_id"]).ngroups)
+    lead = int((~never & (df["date"] < df["_first"])).sum())
+    df = df[~never & (df["date"] >= df["_first"])].drop(columns="_first")
+    if n_never:
+        notes.append(f"{n_never} série(s) sans aucune vente écartée(s) (rien à prévoir).")
+    if lead:
+        notes.append(f"{lead} ligne(s) antérieure(s) à la première vente de leur série ignorée(s) "
+                     "(article pas encore référencé ou magasin pas encore ouvert).")
+    if df.empty:
+        raise DataValidationError("Aucune vente positive dans le fichier.")
+
     # Fréquence : quotidienne obligatoire
     gaps = df.sort_values(keys).groupby(["store_id", "product_id"])["date"].diff().dt.days.dropna()
     if len(gaps) and gaps.median() >= 6:
@@ -297,8 +313,16 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
 
     ws.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
                    plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
-                   notes=report["notes"], proposed_exclusions=quality["corrupted"])
+                   notes=report["notes"], proposed_exclusions=quality["corrupted"],
+                   proposed_unreliable=quality.get("collapsed_periods", []))
     return {"plan": plan, **report, "quality": quality}
+
+
+def set_unreliable(ws: Workspace, periods: List[Dict[str, str]]) -> None:
+    """Écrit les périodes non fiables validées par l'utilisateur (cible inconnue sur ces jours)."""
+    raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
+    raw["data"]["unreliable_periods"] = [dict(p) for p in periods]
+    ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
 
 
 def set_exclusions(ws: Workspace, keys: List[str], reason: str = "exclue par l'utilisateur après l'audit qualité"):
