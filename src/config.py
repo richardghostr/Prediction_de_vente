@@ -32,9 +32,21 @@ ARCHIVE_DIR = ROOT / "archive"
 # Reproducibility
 RANDOM_SEED = 42
 
-# Feature config (must match between train and predict)
+# Prediction logs written by the API (kept apart from training metrics)
+PREDICTIONS_LOG_DIR = MODELS_DIR / "predictions"
+
+# Feature config used by the standalone features CLI (one-step-ahead features)
 PREDICT_LAGS = [1, 2, 3, 7, 14, 21, 28]
 PREDICT_WINDOWS = [7, 14, 28]
+
+# Training config (direct multi-horizon strategy).
+# A model trained with horizon H only uses information that is at least H days
+# old, so it can forecast J+1..J+H in one shot from the last observed day J.
+# The exact lags/windows/horizon used are saved in each model's config JSON
+# and re-read at inference time.
+TRAIN_HORIZON = 14
+TRAIN_LAGS = [14, 21, 28, 35, 42]
+TRAIN_WINDOWS = [7, 14, 28]
 
 # Group columns: each unique (store, product) combination is a separate time series.
 # Lags and rolling features MUST be computed within each group to avoid data leakage.
@@ -48,6 +60,7 @@ BINARY_FEATURES = ["on_promo"]
 
 # Columns to exclude from model features (identifiers / targets that would cause leakage)
 # NOTE: store_id and product_id are ENCODED separately, their raw text is excluded here.
+# `quantity` is excluded because value = quantity * price (direct target leakage).
 FEATURE_EXCLUDE = {"value", "date", "id", "category", "revenue", "unit_price", "email", "quantity"}
 
 # Date formatting
@@ -63,7 +76,7 @@ def metadata_filename(date: str, tag: str) -> str:
 
 def ensure_dirs():
 	"""Create required directories if they do not exist."""
-	for d in (RAW_DIR, INTERIM_DIR, PROCESSED_DIR, MODELS_ARTIFACTS_DIR, MODELS_METRICS_DIR, ARCHIVE_DIR):
+	for d in (RAW_DIR, INTERIM_DIR, PROCESSED_DIR, MODELS_ARTIFACTS_DIR, MODELS_METRICS_DIR, PREDICTIONS_LOG_DIR, ARCHIVE_DIR):
 		os.makedirs(d, exist_ok=True)
 
 

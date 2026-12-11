@@ -47,3 +47,51 @@ def test_encode_categorical():
     enc = features.encode_categorical(df, cols=["category"])
     assert enc["category"].dtype.kind in "iu"
 
+
+
+def _two_series():
+    dates = pd.date_range("2024-01-01", periods=60, freq="D")
+    a = pd.DataFrame({"date": dates, "store_id": "S1", "product_id": "P1", "value": range(60)})
+    b = pd.DataFrame({"date": dates, "store_id": "S2", "product_id": "P1", "value": [1000 + i for i in range(60)]})
+    return pd.concat([a, b], ignore_index=True)
+
+
+def test_horizon_shifts_every_history_feature():
+    df = _two_series()
+    feat, _ = features.build_feature_pipeline(df, lags=[1, 3, 7, 14], windows=[7], horizon=7)
+    # lags shorter than the horizon are dropped (they would not be known at forecast time)
+    assert "lag_1" not in feat.columns and "lag_3" not in feat.columns
+    assert "lag_7" in feat.columns and "lag_14" in feat.columns
+    s1 = feat[feat["value"] < 1000].sort_values("date").reset_index(drop=True)
+    # day 30 (value 30): rolling mean over the 7 values ending 7 days earlier = 17..23
+    row = s1[s1["value"] == 30].iloc[0]
+    assert row["roll_mean_7"] == sum(range(17, 24)) / 7
+    assert row["lag_7"] == 23
+
+
+def test_features_never_mix_series():
+    feat, _ = features.build_feature_pipeline(_two_series(), lags=[1], windows=[7], horizon=1)
+    s2 = feat[feat["value"] >= 1000]
+    assert s2["lag_1"].dropna().min() >= 1000
+
+
+def test_target_encoding_only_uses_training_period():
+    df = _two_series()
+    cutoff = pd.Timestamp("2024-02-01")
+    _, enc_a = features.build_feature_pipeline(df, lags=[7], windows=[7], horizon=7, fit_end_date=cutoff)
+    df2 = df.copy()
+    df2.loc[df2["date"] >= cutoff, "value"] = 1e9  # future values must not matter
+    _, enc_b = features.build_feature_pipeline(df2, lags=[7], windows=[7], horizon=7, fit_end_date=cutoff)
+    assert enc_a["store_id_target"] == enc_b["store_id_target"]
+
+
+def test_encoders_survive_json_round_trip():
+    import json
+
+    df = _two_series()
+    feat_train, enc = features.build_feature_pipeline(df, lags=[7], windows=[7], horizon=7)
+    enc_json = json.loads(json.dumps(enc))
+    feat_inf, _ = features.build_feature_pipeline(df, lags=[7], windows=[7], horizon=7,
+                                                  encoders=enc_json, is_train=False)
+    for col in ("store_id", "product_id", "store_id_target_enc", "store_dayofweek"):
+        assert (feat_train[col].values == feat_inf[col].values).all(), col

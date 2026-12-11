@@ -14,12 +14,13 @@ Le projet est organisé pour être léger, reproductible et exécutable en local
 
 **Contenu principal**
 
-- `src/data/ingest.py` : ingestion de CSV bruts depuis `data/raw`, calcule checksum et écrit `<stem>_ingest.csv` (option `--write-meta` pour la métadonnée JSON).
-- `src/data/clean.py` : nettoyage et heuristiques simples (normalisation des dates, remplissage, détection/suppression d'outliers), écrit `<stem>_clean.csv`.
-- `src/data/features.py` : création de variables temporelles, lags, roulings et encodages, écrit `<stem>_features.csv`.
-- `src/models/train.py` : script d'entraînement (ex. XGBoost), sauvegarde d'artefacts dans `models/artifacts/`.
-- `src/models/predict.py` et `src/serve/api.py` : prédiction / point d'entrée API pour servir un modèle entraîné.
-- `notebooks/` : notebooks d'EDA et d'expérimentation.
+- `src/data/ingest.py` : ingestion de CSV bruts (détection des colonnes `id`/`date`/`value`, les autres colonnes gardent leur nom), écrit `<stem>_ingest.csv` (option `--write-meta` pour la métadonnée JSON).
+- `src/data/clean.py` : nettoyage série par série (dates, calendrier quotidien complet, remplissage, plafonnement des outliers, réparation des quantités corrompues), écrit `<stem>_clean.csv`.
+- `src/data/features.py` : variables calendaires, lags, statistiques glissantes, EWMA et encodages, calculés par série et décalés selon l'horizon ; écrit `<stem>_features.csv`.
+- `src/models/train.py` : entraînement LightGBM / XGBoost (stratégie directe multi-horizon, découpage temporel train/validation/test), artefacts versionnés dans `models/artifacts/`.
+- `src/models/predict.py` : module d'inférence **unique**, utilisé par l'API et par les interfaces Streamlit.
+- `src/serve/api.py` : API FastAPI.
+- `notebooks/` : notebooks d'EDA et d'expérimentation (non utilisés en production).
 
 Structure de dossier (extrait)
 
@@ -43,9 +44,9 @@ Utilisation rapide (local)
 1) Ingestion (depuis `data/raw` ou un fichier CSV)
 
 ```bash
-python src/data/ingest.py --in data/raw --out data/raw
+python src/data/ingest.py chemin/vers/dossier_source --output data/raw
 # ou pour un fichier unique
-python src/data/ingest.py --in data/raw/train.csv --out data/raw
+python src/data/ingest.py chemin/vers/ventes.csv --output data/raw
 ```
 
 Sortie : `data/raw/<stem>_ingest.csv` (et optionnellement `<stem>_ingest.csv.metadata.json` si `--write-meta`).
@@ -70,16 +71,28 @@ Sortie : `data/processed/<stem>_features.csv`.
 
 4) Entraînement et évaluation
 
-```bash
-python src/models/train.py --in data/processed --out models/artifacts
-python src/models/evaluate.py --pred models/artifacts/pred.csv --truth data/processed/...
-```
-
-5) Servir le modèle (exemple: API)
+L'entraînement part du CSV nettoyé par série (`date`, `store_id`, `product_id`, `value`, et si disponibles `price`, `on_promo`, `quantity`) ; il applique lui-même le nettoyage et les features.
 
 ```bash
-python src/serve/api.py --model models/artifacts/model.pkl --port 8000
+python -m src.models.train                          # LightGBM + XGBoost sur data/interim/train.csv
+python -m src.models.train --optuna-trials 30       # avec recherche d'hyperparamètres
+python -m src.models.train --horizon 7              # modèle spécialisé court terme
+python -m src.models.evaluate --all                 # résumé des métriques enregistrées
 ```
+
+- Horizon par défaut : 14 jours. Chaque feature d'un jour t n'utilise que des valeurs jusqu'à t-14, donc le modèle prévoit J+1..J+14 d'un coup. Au-delà, les prévisions réutilisent des valeurs prédites.
+- Les métriques affichées sont mesurées sur la période de test (les 28 derniers jours), jamais vue pendant l'entraînement, et comparées à une baseline naïve.
+- Chaque entraînement écrit `<modele>_<horodatage>.pkl` et `<modele>_<horodatage>_config.json` (lags, encodeurs, features, correction de biais). Les anciens artefacts ne sont jamais supprimés ; l'inférence prend le plus récent (`Auto` = meilleure MAE de test).
+
+5) Servir le modèle (API)
+
+```bash
+uvicorn src.serve.api:app --port 8000
+# POST /predict?horizon=14&model=Auto        une série (un couple magasin/produit)
+# POST /predict/batch?horizon=14             plusieurs séries
+```
+
+Les modèles entraînés sont utilisés par défaut (`ALLOW_NATIVE_MODELS=false` force le repli naïf).
 
 Tests
 
@@ -89,7 +102,7 @@ pytest -q
 
 Docker & déploiement
 
-- `Dockerfile` et `docker-compose.yml` sont fournis pour construire et exécuter le service. Voir `docs/run.md` pour les instructions détaillées.
+- `docker compose up --build` : le service `trainer` entraîne un modèle une seule fois s'il n'en existe pas (`--if-missing`), puis l'API (port 8000) et les interfaces (8501, 8502) démarrent. Voir `docs/run.md`.
 
 Conventions & contrats de fichiers
 
@@ -110,13 +123,3 @@ Contacts / documentation
 
 - Documentation d'exécution : [docs/run.md](docs/run.md)
 - Conception : [docs/design.md](docs/design.md)
-
----
-
-Si vous voulez, je peux :
-
-- Exécuter les commandes `--help` pour chaque CLI et ajouter des exemples concrets en sortie.
-- Ajouter une section « Quick start » plus courte pour faire tourner le pipeline en 3 commandes.
-- Traduire ce README en anglais.
-
-Dites-moi quelle option vous préférez.

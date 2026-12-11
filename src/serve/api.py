@@ -10,7 +10,7 @@ Endpoints:
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List, Optional
+from typing import List
 from datetime import timedelta, datetime, timezone
 import json
 from pathlib import Path
@@ -36,13 +36,13 @@ logger = get_logger("serve.api")
 app = FastAPI(
     title="Sales Prediction API",
     version="1.0.0",
-    description="API for time-series sales forecasting using XGBoost models.",
+    description="API for time-series sales forecasting (LightGBM / XGBoost, direct multi-horizon).",
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -58,9 +58,13 @@ except Exception as e:
     logger.warning("Could not import predict module: %s", e)
     PREDICT_MODULE = None
 
-# Control whether the server should attempt to load/run native model binaries
-# Set environment variable `ALLOW_NATIVE_MODELS=true` to enable attempts (default: false)
-ALLOW_NATIVE_MODELS = os.environ.get("ALLOW_NATIVE_MODELS", "false").lower() in ("1", "true", "yes")
+# Trained models are used by default. Set ALLOW_NATIVE_MODELS=false to force the
+# naive fallback (e.g. on a system where the LightGBM/XGBoost runtime is missing).
+ALLOW_NATIVE_MODELS = os.environ.get("ALLOW_NATIVE_MODELS", "true").lower() in ("1", "true", "yes")
+
+# Prediction logs go to models/predictions (not models/metrics, reserved for
+# training metrics). Set PREDICTION_LOG_ENABLED=false to disable them.
+PREDICTION_LOG_ENABLED = os.environ.get("PREDICTION_LOG_ENABLED", "true").lower() in ("1", "true", "yes")
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +114,7 @@ def _naive_forecast(series_payload: List[dict], horizon: int = 7) -> dict:
     return {"id": None, "forecast": forecast, "metrics": {"method": "naive_last_value"}}
 
 
-def _predict_single(request: SeriesRequest, horizon: int) -> ForecastResponse:
+def _predict_single(request: SeriesRequest, horizon: int, model_name: str = "Auto") -> ForecastResponse:
     """Run prediction for a single series with model fallback."""
     series_payload = _series_to_payload(request)
     result = None
@@ -120,17 +124,13 @@ def _predict_single(request: SeriesRequest, horizon: int) -> ForecastResponse:
     # Only attempt to use the predict module if present and native models are allowed.
     if PREDICT_MODULE and hasattr(PREDICT_MODULE, "predict_series") and ALLOW_NATIVE_MODELS:
         try:
-            result = PREDICT_MODULE.predict_series(series_payload, horizon=horizon)
-            # Gather model info (include method and warning from predict_series)
-            method = result.get("method", "xgboost")
-            warning = result.get("warning")
-            try:
-                mp = PREDICT_MODULE.get_model_path()
-                model_info = {"model_path": mp, "method": method}
-            except Exception:
-                model_info = {"method": method}
-            if warning:
-                model_info["warning"] = warning
+            result = PREDICT_MODULE.predict_series(series_payload, horizon=horizon, model_name=model_name)
+            model_info = dict(result.get("model_info") or {})
+            model_info["method"] = result.get("method", model_info.get("method"))
+            if result.get("warning"):
+                model_info["warning"] = result["warning"]
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except FileNotFoundError as e:
             logger.warning("Model artifact not found, falling back to naive: %s", e)
         except Exception as e:
@@ -177,8 +177,10 @@ def _predict_single(request: SeriesRequest, horizon: int) -> ForecastResponse:
 
 def _save_prediction_log(response: ForecastResponse, horizon: int, n_input: int) -> None:
     """Persist a lightweight prediction log to disk (best-effort)."""
+    if not PREDICTION_LOG_ENABLED:
+        return
     try:
-        metrics_dir = Path(config.MODELS_METRICS_DIR)
+        metrics_dir = Path(config.PREDICTIONS_LOG_DIR)
         metrics_dir.mkdir(parents=True, exist_ok=True)
         ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         series_id = response.id or "anon"
@@ -205,10 +207,16 @@ def _save_prediction_log(response: ForecastResponse, horizon: int, n_input: int)
 @app.get("/health")
 def health():
     """Health check endpoint."""
-    model_available = PREDICT_MODULE is not None and hasattr(PREDICT_MODULE, "predict_series")
+    model_path = None
+    if PREDICT_MODULE is not None and ALLOW_NATIVE_MODELS:
+        try:
+            model_path = PREDICT_MODULE.get_model_path()
+        except Exception:
+            model_path = None
     return JSONResponse({
         "status": "ok",
-        "model_loaded": model_available,
+        "model_loaded": model_path is not None,
+        "model_path": model_path,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     })
 
@@ -263,10 +271,14 @@ def metrics():
 
 
 @app.post("/predict", response_model=ForecastResponse)
-def predict(request: SeriesRequest, horizon: int = Query(7, ge=1, le=365)):
-    """Generate a forecast for a single time series."""
+def predict(
+    request: SeriesRequest,
+    horizon: int = Query(7, ge=1, le=365),
+    model: str = Query("Auto", description="Auto | LightGBM | XGBoost"),
+):
+    """Generate a forecast for a single time series (one store/product)."""
     start = time.time()
-    response = _predict_single(request, horizon)
+    response = _predict_single(request, horizon, model)
     elapsed = time.time() - start
 
     # Add timing to model_info
@@ -284,14 +296,15 @@ def predict(request: SeriesRequest, horizon: int = Query(7, ge=1, le=365)):
 def predict_batch(
     batch: BatchSeriesRequest,
     horizon: int = Query(7, ge=1, le=365),
+    model: str = Query("Auto", description="Auto | LightGBM | XGBoost"),
 ):
-    """Generate forecasts for multiple series in one call."""
+    """Generate forecasts for multiple series in one call (one request per series)."""
     responses = []
     errors = []
 
     for i, req in enumerate(batch.requests):
         try:
-            resp = _predict_single(req, horizon)
+            resp = _predict_single(req, horizon, model)
             responses.append(resp)
         except HTTPException as e:
             errors.append({

@@ -30,7 +30,6 @@ aliases:
     - jour
     - date_commande
     - date_vente
-    - sale_date
     - datetime
     - date_achat
     - POSTING_DATE
@@ -42,7 +41,6 @@ aliases:
     - value
     - sales
     - amount
-    - price
     - total
     - ventes
     - montant

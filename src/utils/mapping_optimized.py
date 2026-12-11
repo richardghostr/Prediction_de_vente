@@ -127,10 +127,12 @@ def apply_mapping_and_transform(
                 if col == 'value':
                     transformed_df[col] = clean_numeric_column(transformed_df[col])
                 elif col == 'id':
-                    extracted = transformed_df[col].astype(str).str.extract(r"(\d+)")[0]
-                    transformed_df[col] = pd.to_numeric(extracted, errors='coerce', downcast='integer')
+                    # Keep identifiers as-is (stripped strings): extracting digits
+                    # would merge distinct ids such as 'S1' and 'P1'.
+                    ids = transformed_df[col]
+                    transformed_df[col] = ids.astype(str).str.strip().where(ids.notna())
                 elif 'datetime' in dtype_str:
-                    transformed_df[col] = pd.to_datetime(transformed_df[col], errors='coerce', dayfirst=True, infer_datetime_format=True)
+                    transformed_df[col] = pd.to_datetime(transformed_df[col], errors='coerce', dayfirst=True)
                 elif dtype_str == 'category':
                     transformed_df[col] = transformed_df[col].astype('category')
                 else:

@@ -43,22 +43,15 @@ jobs:
             echo "No requirements.txt found — skipping dependency installation"
           fi
 
-      - name: Run unit tests (if any)
+      - name: Lint with flake8 (blocking on real errors)
         run: |
-          if [ -d "tests" ]; then
-            # Allow pytest exit code 5 (no tests collected) to be treated as success
-            pytest -q || test $? -eq 5
-          else
-            echo "No tests/ directory — skipping tests"
-          fi
+          python -m pip install flake8
+          # Syntax errors, undefined names and other errors that break at runtime
+          flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics
+          # Style report (non-blocking)
+          flake8 src tests --count --exit-zero --max-line-length=120 --statistics
 
-      - name: Lint with flake8 (only if configured)
-        run: |
-          # Run lint only if flake8 appears in requirements.txt to avoid unexpected installs
-          if [ -f requirements.txt ] && grep -qE '(^|[[:space:]])flake8' requirements.txt; then
-            python -m pip install flake8
-            flake8 src tests || true
-          else
-            echo "flake8 not listed in requirements.txt — skipping lint"
-          fi
-
+      - name: Run tests
+        env:
+          PREDICTION_LOG_ENABLED: "false"
+        run: pytest -q

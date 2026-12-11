@@ -21,19 +21,25 @@ pip install -r requirements.txt
 python -c "from src.config import ensure_dirs; ensure_dirs()"
 ```
 
-4) Lancer l'API (développement)
+4) Entraîner les modèles
+
+```powershell
+python -m src.models.train
+```
+
+5) Lancer l'API (développement)
 
 ```powershell
 uvicorn src.serve.api:app --reload --port 8000
 ```
 
-5) Lancer l'UI (Streamlit)
+6) Lancer l'UI (Streamlit)
 
 ```powershell
 streamlit run src/ui/streamlit_app.py
 ```
 
-Note: The Streamlit UI propose un mode "Offline". Si l'API n'est pas démarrée, cochez "Offline mode" pour utiliser un fallback simple (last-value carry‑forward) afin d'obtenir un forecast local.
+Note : en mode « Hors-ligne », l'UI utilise directement le modèle local (même code que l'API). Les fichiers contenant plusieurs séries (store_id / product_id) sont prévus série par série, puis les prévisions sont additionnées ; on peut aussi choisir une seule série. Sans modèle entraîné, l'UI retombe sur une prévision naïve (dernière valeur répétée).
 
 Notes importantes
 
@@ -48,7 +54,7 @@ pytest -q
 - Procédure courte : déposer le(s) fichier(s) source localement puis exécuter :
 
 ```powershell
-python src/data/ingest.py <chemin_vers_csv_ou_dossier> data/raw
+python src/data/ingest.py <chemin_vers_csv_ou_dossier> --output data/raw
 ```
 
 - Ajoutez des métadonnées pour chaque ingestion (voir `data/raw/README.md`).

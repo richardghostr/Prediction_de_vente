@@ -3,15 +3,21 @@
 Group-aware version: computes lags, rolling stats, and other features per group
 (store_id, product_id) to avoid leakage between different time series.
 
-Key improvements over the original:
-- Cyclical encoding for periodic features (month, dayofweek, etc.)
-- Fourier terms for capturing complex seasonality
-- Expanded lag set with more granularity
-- Rolling statistics with proper min_periods to avoid noisy early estimates
-- Exponentially weighted moving averages (EWMA)
+Horizon-aware: with ``horizon=H`` every history-based feature (lags, rolling
+statistics, EWMA) only uses values that are at least H rows old. A model trained
+on such features can forecast J+1..J+H in one shot from the last observed day J,
+and the features of the forecast rows are computed exactly like at training time.
+
+Lags/rolling windows are computed per row, so each series must be on a
+continuous daily calendar (``src.data.clean.clean_dataframe`` completes
+missing dates).
+
+Features:
+- Calendar features + cyclical sin/cos encodings + yearly Fourier terms
+- Lags, rolling mean/std/min/max, EWMA (all shifted by the horizon)
 - Lag interaction features
-- Target encoding for categorical variables (with smoothing to prevent overfitting)
-- Proper handling of min_periods to drop unreliable early window estimates
+- Bayesian target encoding of group columns (fitted on the training period only)
+- Label encoding of categorical columns (mappings are JSON-serialisable)
 
 Usage:
     python src/data/features.py --in data/interim --out data/processed --lags 1,2,3,7,14,21,28 --windows 7,14,28
@@ -20,6 +26,50 @@ Usage:
 from typing import List, Optional
 import numpy as np
 import pandas as pd
+
+
+class FeatureResult:
+    """DataFrame wrapper returned by the pipeline helpers.
+
+    Behaves like the DataFrame for read access (``res["col"]``, ``res.columns``)
+    and can be unpacked: ``df, encoders = build_feature_pipeline(...)``.
+    """
+
+    def __init__(self, df: pd.DataFrame, encoders: dict):
+        self._df = df
+        self._enc = encoders
+
+    def __getitem__(self, key):
+        return self._df.__getitem__(key)
+
+    def __getattr__(self, name):
+        return getattr(self._df, name)
+
+    def __iter__(self):
+        yield self._df
+        yield self._enc
+
+    def __len__(self):
+        return len(self._df)
+
+    def to_tuple(self):
+        return (self._df, self._enc)
+
+    def __repr__(self):
+        return repr(self._df)
+
+
+def _group_keys(df: pd.DataFrame, group_cols: Optional[List[str]]):
+    """Return a list of Series usable in groupby, or None when ungrouped."""
+    if group_cols and all(c in df.columns for c in group_cols):
+        return [df[c] for c in group_cols]
+    return None
+
+
+def _shifted(df: pd.DataFrame, value_col: str, shift: int, keys) -> pd.Series:
+    if keys is not None:
+        return df.groupby(keys, sort=False)[value_col].shift(shift)
+    return df[value_col].shift(shift)
 
 
 # ---------------------------------------------------------------------------
@@ -81,15 +131,12 @@ def add_lags(
     df = df.copy()
     if lags is None:
         lags = [1, 2, 3, 7, 14, 21, 28]
-    sort_cols = ([*group_cols, date_col] if group_cols else [date_col])
+    sort_cols = [c for c in [*(group_cols or []), date_col] if c in df.columns]
     df = df.sort_values(by=sort_cols)
+    keys = _group_keys(df, group_cols)
 
     for lag in lags:
-        col_name = f"lag_{lag}"
-        if group_cols and all(c in df.columns for c in group_cols):
-            df[col_name] = df.groupby(group_cols)[value_col].shift(lag)
-        else:
-            df[col_name] = df[value_col].shift(lag)
+        df[f"lag_{lag}"] = _shifted(df, value_col, lag, keys)
     return df
 
 
@@ -103,43 +150,32 @@ def add_rolling_features(
     windows: Optional[List[int]] = None,
     date_col: str = "date",
     group_cols: Optional[List[str]] = None,
+    shift: int = 1,
 ) -> pd.DataFrame:
-    """Rolling mean, std, min, max, and median. shift(1) avoids leakage.
-    Uses min_periods=window to ensure only complete windows produce values."""
+    """Rolling mean, std, min and max over values that are at least `shift`
+    rows old (shift=1: one-step-ahead features; shift=H: direct H-step model)."""
     df = df.copy()
     if windows is None:
         windows = [7, 14, 28]
-    sort_cols = ([*group_cols, date_col] if group_cols else [date_col])
+    sort_cols = [c for c in [*(group_cols or []), date_col] if c in df.columns]
     df = df.sort_values(by=sort_cols)
+    keys = _group_keys(df, group_cols)
+    shift = max(1, int(shift))
+    base = _shifted(df, value_col, shift, keys)
 
     for w in windows:
-        if group_cols and all(c in df.columns for c in group_cols):
-            shifted = df.groupby(group_cols)[value_col].shift(1)
-            # Group by a hashable key
-            gkey = df[group_cols].apply(lambda row: tuple(row), axis=1)
-            rolling_obj = shifted.groupby(gkey)
-            # Use min_periods = w for reliable statistics (avoids noisy early estimates)
-            mp = max(w // 2, 3)  # at least half the window or 3
+        mp = min(w, max(w // 2, 3))  # at least half the window (or 3) for reliable stats
 
-            df[f"roll_mean_{w}"] = rolling_obj.transform(
-                lambda x: x.rolling(window=w, min_periods=mp).mean()
-            )
-            df[f"roll_std_{w}"] = rolling_obj.transform(
-                lambda x: x.rolling(window=w, min_periods=mp).std()
-            ).fillna(0)
-            df[f"roll_min_{w}"] = rolling_obj.transform(
-                lambda x: x.rolling(window=w, min_periods=mp).min()
-            )
-            df[f"roll_max_{w}"] = rolling_obj.transform(
-                lambda x: x.rolling(window=w, min_periods=mp).max()
-            )
-        else:
-            shifted = df[value_col].shift(1)
-            mp = max(w // 2, 3)
-            df[f"roll_mean_{w}"] = shifted.rolling(window=w, min_periods=mp).mean()
-            df[f"roll_std_{w}"] = shifted.rolling(window=w, min_periods=mp).std().fillna(0)
-            df[f"roll_min_{w}"] = shifted.rolling(window=w, min_periods=mp).min()
-            df[f"roll_max_{w}"] = shifted.rolling(window=w, min_periods=mp).max()
+        def _roll(stat):
+            if keys is not None:
+                grouped = base.groupby([k.values for k in keys], sort=False)
+                return grouped.transform(lambda x: getattr(x.rolling(window=w, min_periods=mp), stat)())
+            return getattr(base.rolling(window=w, min_periods=mp), stat)()
+
+        df[f"roll_mean_{w}"] = _roll("mean")
+        df[f"roll_std_{w}"] = _roll("std").fillna(0)
+        df[f"roll_min_{w}"] = _roll("min")
+        df[f"roll_max_{w}"] = _roll("max")
 
     return df
 
@@ -153,23 +189,23 @@ def add_ewma_features(
     value_col: str = "value",
     spans: Optional[List[int]] = None,
     group_cols: Optional[List[str]] = None,
+    shift: int = 1,
 ) -> pd.DataFrame:
-    """Add EWMA features that give more weight to recent observations."""
+    """Add EWMA features (over values at least `shift` rows old)."""
     df = df.copy()
     if spans is None:
         spans = [7, 14, 28]
+    keys = _group_keys(df, group_cols)
+    base = _shifted(df, value_col, max(1, int(shift)), keys)
 
     for span in spans:
-        col_name = f"ewma_{span}"
-        if group_cols and all(c in df.columns for c in group_cols):
-            shifted = df.groupby(group_cols)[value_col].shift(1)
-            gkey = df[group_cols].apply(lambda row: tuple(row), axis=1)
-            df[col_name] = shifted.groupby(gkey).transform(
-                lambda x: x.ewm(span=span, min_periods=max(span // 2, 3)).mean()
+        mp = max(span // 2, 3)
+        if keys is not None:
+            df[f"ewma_{span}"] = base.groupby([k.values for k in keys], sort=False).transform(
+                lambda x: x.ewm(span=span, min_periods=mp).mean()
             )
         else:
-            shifted = df[value_col].shift(1)
-            df[col_name] = shifted.ewm(span=span, min_periods=max(span // 2, 3)).mean()
+            df[f"ewma_{span}"] = base.ewm(span=span, min_periods=mp).mean()
     return df
 
 
@@ -212,10 +248,10 @@ def add_lag_interactions(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_more_features(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
-    """Add extra engineered features: ratios, diffs, EWMA, crossed categories, and holiday flag hook.
+    """Add extra engineered features: lag ratios/diffs and crossed categories.
 
-    `horizon`: forecast horizon in days. Features based on lags shorter than
-    this value are skipped because they would not be available at inference time.
+    Only lags that already exist are used, so the features respect the horizon
+    used to build them (`horizon` is kept for backward compatibility).
     """
     df = df.copy()
 
@@ -224,26 +260,11 @@ def add_more_features(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
         df["ratio_lag7_lag14"] = df["lag_7"] / (df["lag_14"].replace(0, np.nan) + 1e-9)
         df["diff_lag7_lag14"] = df["lag_7"] - df["lag_14"]
 
-    # EWMA on value — only add if lag-7 is available (i.e. horizon <= 7)
-    # and not already present from add_ewma_features()
-    if horizon <= 7 and "ewma_7" not in df.columns and "value" in df.columns:
-        if "store_id" in df.columns:
-            df["ewma_7"] = df.groupby("store_id")["value"].transform(
-                lambda x: x.shift(1).ewm(span=7, min_periods=3).mean()
-            )
-        else:
-            df["ewma_7"] = df["value"].shift(1).ewm(span=7, min_periods=3).mean()
-
     # Crossed categorical features (string concat then label-encode later)
     if "store_id" in df.columns and "dayofweek" in df.columns:
         df["store_dayofweek"] = df["store_id"].astype(str) + "_" + df["dayofweek"].astype(str)
     if "month" in df.columns and "store_id" in df.columns:
         df["month_store"] = df["month"].astype(str) + "_" + df["store_id"].astype(str)
-
-    # Holiday hook: caller can populate a list of holiday dates and set df['is_holiday'] accordingly
-    # Example usage (outside this function):
-    # holiday_dates = {pd.Timestamp('2025-01-01'), pd.Timestamp('2025-12-25')}
-    # df['is_holiday'] = df['date'].dt.floor('D').isin(holiday_dates).astype(int)
 
     return df
 
@@ -256,9 +277,13 @@ def encode_categorical(
     df: pd.DataFrame,
     cols: Optional[List[str]] = None,
     encoders: Optional[dict] = None,
-) -> tuple:
+) -> FeatureResult:
     """Label-encode categorical columns. Returns (df, encoders_dict).
-    If `encoders` is provided, reuse existing mappings (for inference)."""
+
+    Mappings use string keys so they survive a JSON round-trip. When `encoders`
+    already holds a mapping for a column (inference), it is reused and unknown
+    categories are encoded as -1.
+    """
     df = df.copy()
     if cols is None:
         cols = df.select_dtypes(include=["object", "category"]).columns.tolist()
@@ -268,40 +293,13 @@ def encode_categorical(
     for c in cols:
         if c not in df.columns:
             continue
-        if c in encoders:
-            mapping = encoders[c]
-            df[c] = df[c].map(mapping).fillna(-1).astype(int)
-        else:
-            cat = pd.Categorical(df[c])
-            encoders[c] = {v: i for i, v in enumerate(cat.categories)}
-            df[c] = cat.codes
-    # Return a wrapper that supports dict-like access (for tests) and unpacking (for pipeline)
-    class _Result:
-        def __init__(self, df, enc):
-            self._df = df
-            self._enc = enc
+        as_str = df[c].astype(str).where(df[c].notna())
+        if c not in encoders:
+            values = sorted(as_str.dropna().unique())
+            encoders[c] = {v: i for i, v in enumerate(values)}
+        df[c] = as_str.map(encoders[c]).fillna(-1).astype(int)
 
-        def __getitem__(self, key):
-            return self._df.__getitem__(key)
-
-        def __getattr__(self, name):
-            return getattr(self._df, name)
-
-        def __iter__(self):
-            # allow unpacking: df, encoders = encode_categorical(...)
-            yield self._df
-            yield self._enc
-        
-        def __len__(self):
-            return len(self._df)
-
-        def to_tuple(self):
-            return (self._df, self._enc)
-
-        def __repr__(self):
-            return repr(self._df)
-
-    return _Result(df, encoders)
+    return FeatureResult(df, encoders)
 
 
 # ---------------------------------------------------------------------------
@@ -315,74 +313,43 @@ def add_target_encoding(
     smoothing: float = 10.0,
     encoders: Optional[dict] = None,
     is_train: bool = True,
-) -> tuple:
+    fit_mask: Optional[pd.Series] = None,
+) -> FeatureResult:
     """Bayesian target encoding: encodes categorical as smoothed target mean.
 
     For each category c: enc(c) = (n_c * mean_c + m * global_mean) / (n_c + m)
     where m = smoothing parameter.
 
-    Uses shift(1) equivalent: encoding is based on cumulative stats excluding
-    the current row (leave-one-out style for training) to prevent leakage.
-    For inference, just apply the stored encoders.
+    When training, statistics are computed only on rows where `fit_mask` is
+    True (typically the training period) so that validation/test targets never
+    leak into the features. At inference the stored encoders are applied.
     """
     df = df.copy()
     if encoders is None:
         encoders = {}
 
-    global_mean = df[target_col].mean()
+    fit_df = df if fit_mask is None else df[fit_mask]
+    fit_df = fit_df[fit_df[target_col].notna()]
+    global_mean = float(fit_df[target_col].mean()) if len(fit_df) else 0.0
 
     for c in cols:
         if c not in df.columns:
             continue
         enc_col = f"{c}_target_enc"
+        key = f"{c}_target"
 
         if is_train:
-            # Compute per-category stats
-            cat_stats = df.groupby(c)[target_col].agg(["mean", "count"])
-            cat_stats.columns = ["cat_mean", "cat_count"]
-            # Bayesian smoothing
-            cat_stats["smoothed"] = (
-                cat_stats["cat_count"] * cat_stats["cat_mean"] + smoothing * global_mean
-            ) / (cat_stats["cat_count"] + smoothing)
-            enc_map = cat_stats["smoothed"].to_dict()
-            encoders[f"{c}_target"] = {"map": enc_map, "global_mean": global_mean}
-            df[enc_col] = df[c].map(enc_map).fillna(global_mean)
+            stats = fit_df.groupby(fit_df[c].astype(str))[target_col].agg(["mean", "count"])
+            smoothed = (stats["count"] * stats["mean"] + smoothing * global_mean) / (stats["count"] + smoothing)
+            enc_map = {str(k): float(v) for k, v in smoothed.items()}
+            encoders[key] = {"map": enc_map, "global_mean": global_mean}
+        if key in encoders:
+            info = encoders[key]
+            df[enc_col] = df[c].astype(str).map(info["map"]).fillna(info["global_mean"]).astype(float)
         else:
-            if f"{c}_target" in encoders:
-                enc_info = encoders[f"{c}_target"]
-                df[enc_col] = df[c].map(enc_info["map"]).fillna(enc_info["global_mean"])
-            else:
-                df[enc_col] = global_mean
+            df[enc_col] = global_mean
 
-    # Flexible return: provide object that behaves like a DataFrame but
-    # also supports unpacking into (df, encoders) so callers can do either:
-    #   feat = build_feature_pipeline(...)
-    #   df, encoders = build_feature_pipeline(...)
-    class _PipelineResult:
-        def __init__(self, df, enc):
-            self._df = df
-            self._enc = enc
-
-        def __getitem__(self, key):
-            return self._df.__getitem__(key)
-
-        def __getattr__(self, name):
-            return getattr(self._df, name)
-
-        def __iter__(self):
-            yield self._df
-            yield self._enc
-        
-        def __len__(self):
-            return len(self._df)
-
-        def to_tuple(self):
-            return (self._df, self._enc)
-
-        def __repr__(self):
-            return repr(self._df)
-
-    return _PipelineResult(df, encoders)
+    return FeatureResult(df, encoders)
 
 
 # ---------------------------------------------------------------------------
@@ -400,23 +367,36 @@ def build_feature_pipeline(
     encoders: Optional[dict] = None,
     is_train: bool = True,
     horizon: int = 1,
-) -> tuple:
+    fit_end_date=None,
+) -> FeatureResult:
     """Full feature engineering pipeline.
+
+    Args:
+        horizon: forecast horizon H. Lags < H are dropped and rolling/EWMA
+            features are computed on values shifted by H, so every feature of
+            day t only depends on values up to t-H.
+        fit_end_date: when training, target-encoding statistics are fitted on
+            rows strictly before this date (the training period) only.
 
     Returns (df_with_features, encoders_dict) so that the same encoding
     can be reused at inference time.
     """
     df = df.copy()
+    horizon = max(1, int(horizon))
 
     if lags is None:
         lags = [1, 2, 3, 7, 14, 21, 28]
     if windows is None:
         windows = [7, 14, 28]
+    lags = sorted({int(lag) for lag in lags if int(lag) >= horizon}) or [horizon]
 
     # Normalize common column aliases
     alias_map = {}
-    if "store_id" not in df.columns and "id" in df.columns:
-        alias_map["id"] = "store_id"
+    if "id" in df.columns:
+        if "store_id" not in df.columns:
+            alias_map["id"] = "store_id"
+        elif "product_id" not in df.columns:
+            alias_map["id"] = "product_id"
     if "product_id" not in df.columns and "product" in df.columns:
         alias_map["product"] = "product_id"
     if "price" not in df.columns and "unit_price" in df.columns:
@@ -430,40 +410,49 @@ def build_feature_pipeline(
             from src.config import GROUP_COLS
             group_cols = [c for c in GROUP_COLS if c in df.columns]
         except ImportError:
-            pass
+            group_cols = [c for c in ("store_id", "product_id") if c in df.columns]
+    group_cols = [c for c in (group_cols or []) if c in df.columns]
 
-    if encoders is None:
-        encoders = {}
+    # Copy so that cached inference encoders are never mutated
+    encoders = dict(encoders) if encoders else {}
 
     # Sort by group + date for correct temporal ordering
-    sort_cols = (group_cols or []) + [date_col]
-    sort_cols = [c for c in sort_cols if c in df.columns]
+    sort_cols = [c for c in group_cols + [date_col] if c in df.columns]
     df = df.sort_values(sort_cols).reset_index(drop=True)
 
     # 1. Time features (cyclical + calendar)
     df = add_time_features(df, date_col=date_col)
 
-    # 2. Lags (group-aware)
+    # 2. Lags (group-aware, all >= horizon)
     df = add_lags(df, value_col=value_col, lags=lags, date_col=date_col, group_cols=group_cols)
 
-    # 3. Rolling features (group-aware, with proper min_periods)
-    df = add_rolling_features(df, value_col=value_col, windows=windows, date_col=date_col, group_cols=group_cols)
+    # 3. Rolling features (group-aware, shifted by the horizon)
+    df = add_rolling_features(
+        df, value_col=value_col, windows=windows, date_col=date_col, group_cols=group_cols, shift=horizon
+    )
 
-    # 4. EWMA features (group-aware)
-    df = add_ewma_features(df, value_col=value_col, spans=windows, group_cols=group_cols)
+    # 4. EWMA features (group-aware, shifted by the horizon)
+    df = add_ewma_features(df, value_col=value_col, spans=windows, group_cols=group_cols, shift=horizon)
 
     # 5. Lag interaction features
     df = add_lag_interactions(df)
 
-    # 5.5 Additional engineered features (horizon-aware: skips ewma_7 if horizon > 7)
+    # 5.5 Additional engineered features
     df = add_more_features(df, horizon=horizon)
 
-    # 6. Target encoding for categorical columns (Bayesian smoothed)
-    target_enc_cols = [c for c in (group_cols or []) if c in df.columns and df[c].dtype == "object"]
+    # 6. Target encoding for categorical group columns (Bayesian smoothed)
+    target_enc_cols = [
+        c for c in group_cols
+        if pd.api.types.is_object_dtype(df[c]) or isinstance(df[c].dtype, pd.CategoricalDtype)
+        or f"{c}_target" in encoders
+    ]
     if target_enc_cols:
+        fit_mask = None
+        if is_train and fit_end_date is not None:
+            fit_mask = df[date_col] < pd.Timestamp(fit_end_date)
         df, encoders = add_target_encoding(
             df, cols=target_enc_cols, target_col=value_col,
-            encoders=encoders, is_train=is_train,
+            encoders=encoders, is_train=is_train, fit_mask=fit_mask,
         )
 
     # 7. Label-encode categorical columns (for tree models)
@@ -471,32 +460,7 @@ def build_feature_pipeline(
         categorical_cols = df.select_dtypes(include=["object", "category"]).columns.tolist()
     df, encoders = encode_categorical(df, cols=categorical_cols, encoders=encoders)
 
-    # Return wrapper supporting both DataFrame-like access and tuple-unpacking
-    class _PipelineResult:
-        def __init__(self, df, enc):
-            self._df = df
-            self._enc = enc
-
-        def __getitem__(self, key):
-            return self._df.__getitem__(key)
-
-        def __getattr__(self, name):
-            return getattr(self._df, name)
-
-        def __iter__(self):
-            yield self._df
-            yield self._enc
-
-        def to_tuple(self):
-            return (self._df, self._enc)
-
-        def __repr__(self):
-            return repr(self._df)
-        
-        def __len__(self):
-            return len(self._df)
-
-    return _PipelineResult(df, encoders)
+    return FeatureResult(df, encoders)
 
 
 # ---------------------------------------------------------------------------
@@ -513,6 +477,7 @@ def parse_args(argv=None):
     parser.add_argument("--out", dest="output", default="data/processed")
     parser.add_argument("--lags", default="1,2,3,7,14,21,28")
     parser.add_argument("--windows", default="7,14,28")
+    parser.add_argument("--horizon", type=int, default=1)
     parser.add_argument("--pattern", default="*_clean.csv")
     parser.add_argument("--no-verbose", dest="verbose", action="store_false")
     return parser.parse_args(argv)
@@ -546,7 +511,7 @@ def main(argv=None) -> int:
                 print(f"[features] ignore {f} : {e}")
                 continue
 
-            feat, _ = build_feature_pipeline(df, lags=lags, windows=windows)
+            feat, _ = build_feature_pipeline(df, lags=lags, windows=windows, horizon=args.horizon)
             out_name = f"{f.stem.replace('_clean', '')}_features{f.suffix}"
             outp = outd / out_name
             feat.to_csv(outp, index=False)

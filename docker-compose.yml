@@ -1,54 +1,61 @@
-# Train runs on startup if no model exists (creates models/artifacts/model_*_baseline.pkl).
-# Now uses improved training with bias correction and better validation.
-# Ensure data/processed/train_features.csv exists (run features pipeline or copy training data).
+# Training runs ONCE, in its own service, before the API/UI start.
+# `--if-missing` skips training when a usable model (models/artifacts/*_config.json)
+# already exists; to retrain explicitly:
+#   docker compose run --rm trainer python -m src.models.train
+# Training never deletes previous artifacts (they are versioned by timestamp).
+# Requires data/interim/train.csv (or pass --data to the trainer).
+x-app: &app
+  build: .
+  environment:
+    - PYTHONPATH=/app
+    - MODELS_ARTIFACTS_DIR=/app/models/artifacts
+  volumes:
+    - ./:/app:cached
+
 services:
+  trainer:
+    <<: *app
+    container_name: pdv_trainer
+    command: python -m src.models.train --if-missing
+
   api:
-    build: .
+    <<: *app
     container_name: pdv_api
     ports:
       - "8000:8000"
     environment:
       - PYTHONPATH=/app
       - MODELS_ARTIFACTS_DIR=/app/models/artifacts
-    volumes:
-      - ./:/app:cached
-    command: >
-      sh -c "
-        (find /app/models/artifacts -maxdepth 1 -name 'model_*_baseline.pkl' 2>/dev/null | grep -q .) ||
-        (python -m src.models.train --tag improved || true);
-        exec uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
-      "
+      - ALLOW_NATIVE_MODELS=true
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+    command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
 
   streamlit:
-    build: .
+    <<: *app
     container_name: pdv_streamlit
     ports:
       - "8501:8501"
     environment:
       - PYTHONPATH=/app
       - MODELS_ARTIFACTS_DIR=/app/models/artifacts
-    volumes:
-      - ./:/app:cached
-    command: >
-      sh -c "
-        (find /app/models/artifacts -maxdepth 1 -name 'model_*_baseline.pkl' 2>/dev/null | grep -q .) ||
-        (python -m src.models.train || true);
-        exec streamlit run src/ui/dashboard.py --server.port 8501 --server.address 0.0.0.0
-      "
+      - API_URL=http://api:8000
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+    command: streamlit run src/ui/dashboard.py --server.port 8501 --server.address 0.0.0.0
 
   streamlit_admin:
-    build: .
+    <<: *app
     container_name: pdv_streamlit_admin
     ports:
       - "8502:8502"
     environment:
       - PYTHONPATH=/app
       - MODELS_ARTIFACTS_DIR=/app/models/artifacts
-    volumes:
-      - ./:/app:cached
-    command: >
-      sh -c "
-        (find /app/models/artifacts -maxdepth 1 -name 'model_*_baseline.pkl' 2>/dev/null | grep -q .) ||
-        (python -m src.models.train || true);
-        exec streamlit run src/ui/streamlit_app.py --server.port 8502 --server.address 0.0.0.0
-      "
+      - API_URL=http://api:8000
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+    command: streamlit run src/ui/streamlit_app.py --server.port 8502 --server.address 0.0.0.0

@@ -16,10 +16,8 @@ Usage:
 import os
 import sys
 from pathlib import Path
-from datetime import timedelta
-from typing import List, Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional
 
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
@@ -31,29 +29,21 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 try:
-    # Use the unified predictor which supports selecting a backend model name
-    from src.models import predictor as predictor_module
-    predict_series = predictor_module.predict
-    def get_model():
-        try:
-            info = predictor_module.load_model_for('Auto')
-            return info.get('model')
-        except Exception:
-            return None
-    def get_model_path():
-        try:
-            lm = predictor_module.list_models()
-            # return first non-empty path
-            for v in lm.values():
-                if v:
-                    return v
-            return None
-        except Exception:
-            return None
+    from src.models import predict as predict_module
 except Exception:
-    predict_series = None
-    get_model = None
-    get_model_path = None
+    predict_module = None
+
+from src.ui.forecast_helpers import (
+    TOTAL_LABEL,
+    build_series_payloads,
+    combine_forecasts,
+    detect_series_cols,
+    filter_series,
+    forecast_api,
+    forecast_local,
+    history_total,
+    series_labels,
+)
 
 try:
     from src.serve.schemas import SeriesRequest, ForecastResponse
@@ -80,185 +70,37 @@ PALETTE = {
 # Helpers
 # ---------------------------------------------------------------------------
 
-def build_series_from_df(
+def run_forecast(
     df: pd.DataFrame,
-    date_col: str = "date",
-    value_col: str = "value",
-    id_col: Optional[str] = None,
-) -> Tuple[List[Dict[str, Any]], Optional[str], Dict[str, int]]:
-    """Build a list of datapoints suitable for the API / predict_series."""
-    df = df.copy()
-    if date_col not in df.columns:
-        raise ValueError(f"Colonne de date manquante : {date_col}")
-    df[date_col] = pd.to_datetime(df[date_col])
-
-    series_id = None
-    if id_col and id_col in df.columns:
-        uniq = df[id_col].dropna().unique()
-        if len(uniq) == 1:
-            series_id = str(uniq[0])
-
-    agg_dict = {}
-    for c in df.columns:
-        if c in (date_col, id_col):
-            continue
-        if pd.api.types.is_numeric_dtype(df[c]):
-            agg_dict[c] = "sum"
-        else:
-            agg_dict[c] = "first"
-
-    grouped = df.groupby(df[date_col].dt.floor("D")).agg(agg_dict).reset_index()
-    grouped = grouped.sort_values(by=date_col)
-
-    series = []
-    for _, row in grouped.iterrows():
-        item = {"date": pd.to_datetime(row[date_col]).date().isoformat()}
-        if value_col in grouped.columns:
-            val = row[value_col]
-            item["value"] = None if pd.isna(val) else float(val)
-        for c in grouped.columns:
-            if c in (date_col, value_col):
-                continue
-            v = row[c]
-            if pd.isna(v):
-                continue
-            item[c] = float(v) if isinstance(v, (int, float)) else str(v)
-        series.append(item)
-
-    agg_info = {
-        "original_rows": len(df),
-        "unique_dates": int(df[date_col].dt.floor("D").nunique()),
-        "aggregated_rows": len(grouped),
-    }
-    return series, series_id, agg_info
-
-
-def run_offline_prediction(
-    series: List[Dict[str, Any]],
+    date_col: str,
+    value_col: str,
     horizon: int,
-    model_choice: Optional[str] = None,
-    allow_local_models: bool = True,
+    mode: str,
+    model_name: str = "Auto",
+    use_model: bool = True,
+    api_base: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Run prediction using the local model or naive fallback.
-
-    model_choice: optional hint from the UI; supported values: 'Auto'|'XGBoost'|'Prophet'|'LightGBM'
-    """
-    # If user requested a specific backend, attempt to honor it. Supported: 'Prophet', 'XGBoost', 'LightGBM', 'Auto'
-    # Prefer direct Prophet usage when requested and available.
-    if model_choice == "Prophet":
-        if get_model is not None:
-            try:
-                model = get_model()
-                # Prophet model objects are typically named 'Prophet'
-                if model is not None and "Prophet" in type(model).__name__:
-                    try:
-                        return _predict_with_prophet(model, series, horizon)
-                    except Exception as e:
-                        st.warning(f"Erreur lors de la prediction Prophet ({e}), repli vers predict_series.")
-            except Exception:
-                pass
-
-    # If local native models are disabled by the UI, skip calling predict_series entirely.
-    if allow_local_models and predict_series is not None:
+    """Forecast every (store, product) series of `df` separately and sum them."""
+    payloads = build_series_payloads(df, date_col=date_col, value_col=value_col)
+    if mode == "Hors-ligne":
+        if use_model and predict_module is None:
+            st.warning("Module de prediction indisponible : repli vers la prediction naive.")
+            use_model = False
         try:
-            # let predictor handle model_name selection (Auto/XGBoost/LightGBM/Prophet)
-            return predict_series(series, horizon=horizon, model_name=model_choice or 'Auto')
+            results = forecast_local(payloads, horizon, model_name=model_name, use_model=use_model)
         except Exception as e:
-            # If the failure is due to missing native runtime (eg. libgomp), show a concise message
             msg = str(e)
-            if "libgomp" in msg or "libgomp.so.1" in msg:
+            if "libgomp" in msg:
                 st.warning(
                     "Modèle natif indisponible sur ce système (erreur libgomp). "
-                    "Vous pouvez désactiver les modèles natifs dans l'UI pour éviter cette tentative."
+                    "Décochez « Utiliser le modèle entraîné » pour éviter cette tentative."
                 )
             else:
                 st.warning(f"Modele local indisponible ({e}), repli vers la prediction naive.")
-
-    last_val = None
-    last_date = None
-    for s in reversed(series):
-        if s.get("value") is not None:
-            last_val = s["value"]
-            last_date = pd.to_datetime(s["date"])
-            break
-
-    if last_val is None:
-        raise ValueError("Aucune valeur observee dans les donnees.")
-
-    forecast = []
-    for i in range(1, horizon + 1):
-        ds = (last_date + timedelta(days=i)).date().isoformat()
-        forecast.append({"ds": ds, "yhat": float(last_val)})
-
-    return {"id": None, "forecast": forecast, "metrics": {"method": "naive_last_value"}}
-
-
-def _predict_with_prophet(model, series: List[Dict[str, Any]], horizon: int) -> Dict[str, Any]:
-    """Attempt to produce a Prophet-style forecast from a loaded Prophet model.
-
-    This helper is tolerant: if it fails it will raise and caller will fallback.
-    """
-    df = pd.DataFrame(series)
-    if df.empty:
-        raise ValueError("Empty series for Prophet")
-    if "date" not in df.columns:
-        raise ValueError("`date` key required in series items")
-    df["ds"] = pd.to_datetime(df["date"]).dt.floor("D")
-    if "value" not in df.columns:
-        df["value"] = pd.NA
-
-    prop_df = df[["ds", "value"]].rename(columns={"value": "y"})
-    prop_df = prop_df.groupby("ds", as_index=False).agg({"y": "mean"})
-    prop_df = prop_df.set_index("ds").asfreq("D").interpolate(method="linear").reset_index()
-
-    last_date = prop_df["ds"].max()
-    future = pd.DataFrame({"ds": pd.date_range(start=last_date + pd.Timedelta(days=1), periods=horizon, freq="D")})
-
-    preds = model.predict(future)
-    if isinstance(preds, (list, tuple)):
-        # unexpected shape
-        raise ValueError("Prophet predict returned unexpected type")
-    if "yhat" not in preds.columns:
-        raise ValueError("Prophet predict result missing 'yhat' column")
-
-    forecast = []
-    for ds, yhat in zip(preds["ds"], preds["yhat"]):
-        forecast.append({"ds": pd.to_datetime(ds).strftime("%Y-%m-%d"), "yhat": float(yhat)})
-
-    return {"id": None, "forecast": forecast, "metrics": {"method": "prophet"}}
-
-
-def run_api_prediction(
-    series: List[Dict[str, Any]],
-    horizon: int,
-    api_base: str,
-    series_id: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Run prediction via the API endpoint."""
-    import requests as req_lib
-
-    payload = {"id": series_id, "series": series}
-
-    if SeriesRequest is not None:
-        try:
-            SeriesRequest.model_validate(payload)
-        except Exception as e:
-            raise ValueError(f"Payload invalide : {e}")
-
-    url = f"{api_base.rstrip('/')}/predict?horizon={horizon}"
-    resp = req_lib.post(url, json=payload, timeout=30)
-    if resp.status_code != 200:
-        raise RuntimeError(f"Erreur API {resp.status_code}: {resp.text}")
-
-    result = resp.json()
-
-    if ForecastResponse is not None:
-        try:
-            ForecastResponse.model_validate(result)
-        except Exception as e:
-            st.warning(f"Reponse API non conforme au schema : {e}")
-
-    return result
+            results = forecast_local(payloads, horizon, use_model=False)
+    else:
+        results = forecast_api(payloads, horizon, api_base=api_base, model_name=model_name)
+    return combine_forecasts(results)
 
 
 def display_forecast_results(
@@ -279,11 +121,14 @@ def display_forecast_results(
     warning = forecast_result.get("warning") or model_info.get("warning")
     if method == "naive":
         st.warning(
-            "**Prediction naive (valeur repetee)** : aucun modele entraine trouve. "
+            "**Prediction naive (valeur repetee)** : aucun modele entraine utilise. "
             "Executez : `python -m src.models.train` pour des previsions variables."
         )
     elif warning:
         st.warning(warning)
+    n_series = (model_info or {}).get("n_series") or len(forecast_result.get("per_series") or {})
+    if method and method != "naive":
+        st.caption(f"Modele utilise : {method}" + (f" — {n_series} series prevues puis additionnees" if n_series > 1 else ""))
 
     # Metrics
     if forecast_result.get("metrics"):
@@ -417,6 +262,17 @@ def display_forecast_results(
                 use_container_width=True,
                 hide_index=True,
             )
+
+    # Per-series detail
+    per_series = forecast_result.get("per_series") or {}
+    if len(per_series) > 1:
+        st.divider()
+        st.subheader("Detail par serie")
+        detail = pd.DataFrame({
+            label: {p["ds"][:10] if isinstance(p["ds"], str) else str(p["ds"])[:10]: p["yhat"] for p in pts}
+            for label, pts in per_series.items()
+        })
+        st.dataframe(detail.round(2), use_container_width=True)
 
     # Data table & download
     st.divider()
@@ -585,44 +441,45 @@ def render_predict_ui() -> None:
     with c2:
         mode = st.radio("Mode", options=["Hors-ligne", "En ligne (API)"], horizontal=True, key="predict_mode")
 
-    # Model status for currently selected backend
-    sel_backend = st.session_state.get("predict_model_backend", "Auto")
-    try:
-        if 'predictor_module' in globals() and predictor_module is not None:
-            models_map = predictor_module.list_models()
-            mp = models_map.get(sel_backend)
-            if mp:
-                st.markdown(
-                    f"<div style='background: #EAFAF1; border-left: 4px solid {PALETTE['success']}; "
-                    f"padding: 0.5rem 1rem; border-radius: 0 0.5rem 0.5rem 0;'>"
-                    f"<strong>Modele ({sel_backend}) :</strong> {Path(mp).name}</div>",
-                    unsafe_allow_html=True,
-                )
-            else:
-                st.warning(f"Aucun artefact de modele trouve pour '{sel_backend}'. La prediction naive sera utilisee.")
-        elif get_model_path:
-            mp = get_model_path()
-            if mp:
-                st.markdown(
-                    f"<div style='background: #EAFAF1; border-left: 4px solid {PALETTE['success']}; "
-                    f"padding: 0.5rem 1rem; border-radius: 0 0.5rem 0.5rem 0;'>"
-                    f"<strong>Modele disponible :</strong> {Path(mp).name}</div>",
-                    unsafe_allow_html=True,
-                )
-            else:
-                st.warning("Aucun artefact de modele trouve. La prediction naive sera utilisee.")
-        else:
-            st.info("Impossible de verifier le statut du modele.")
-    except Exception:
-        st.warning("Impossible de verifier le statut du modele.")
+    # Series selection: the model is trained per (store, product) series
+    series_cols = detect_series_cols(df)
+    selected_series = TOTAL_LABEL
+    if series_cols:
+        labels = series_labels(df, series_cols)
+        if len(labels) > 1:
+            selected_series = st.selectbox(
+                f"Serie a prevoir ({' / '.join(series_cols)})",
+                options=[TOTAL_LABEL] + labels,
+                key="predict_series_sel",
+                help="Chaque serie est prevue separement ; l'option 'Toutes' additionne leurs previsions.",
+            )
 
-    # Backend selection for offline prediction
+    # Backend selection
     model_backend = st.selectbox(
-        "Backend modele (hors-ligne)",
-        options=["Auto", "XGBoost", "Prophet", "LightGBM"],
+        "Modele",
+        options=["Auto", "LightGBM", "XGBoost"],
         index=0,
         key="predict_model_backend",
+        help="Auto : meilleur modele disponible (MAE de test la plus faible).",
     )
+
+    # Model status for the selected backend
+    try:
+        mp = predict_module.get_model_path(model_backend) if predict_module is not None else None
+        if mp:
+            st.markdown(
+                f"<div style='background: #EAFAF1; border-left: 4px solid {PALETTE['success']}; "
+                f"padding: 0.5rem 1rem; border-radius: 0 0.5rem 0.5rem 0;'>"
+                f"<strong>Modele ({model_backend}) :</strong> {Path(mp).name}</div>",
+                unsafe_allow_html=True,
+            )
+        else:
+            st.warning(
+                f"Aucun modele entraine trouve pour '{model_backend}'. La prediction naive sera utilisee "
+                "(lancez `python -m src.models.train`)."
+            )
+    except Exception:
+        st.warning("Impossible de verifier le statut du modele.")
 
     allow_native = st.checkbox(
         "Utiliser le modèle entraîné (XGBoost/LightGBM)",
@@ -632,15 +489,8 @@ def render_predict_ui() -> None:
     )
 
     debug_show = st.checkbox(
-        "Afficher diagnostics bruts (raw preds)", value=False, key="predict_debug_raw"
+        "Afficher diagnostics bruts", value=False, key="predict_debug_raw"
     )
-
-    # ID column detection
-    id_col = None
-    for c in df.columns:
-        if c.lower() in ("id", "store", "store_id", "storeid", "product_id", "productid", "sku"):
-            id_col = c
-            break
 
     # API settings
     api_base = None
@@ -655,53 +505,23 @@ def render_predict_ui() -> None:
     if st.button("Lancer la prediction", type="primary", use_container_width=True, key="predict_run"):
         with st.spinner("Preparation et prediction en cours..."):
             try:
-                # Clean data
-                if clean_dataframe is not None:
-                    df_clean = clean_dataframe(df, date_col=date_col, value_col=value_col)
-                else:
-                    df_clean = df.copy()
-                    df_clean[date_col] = pd.to_datetime(df_clean[date_col], errors="coerce")
-                    df_clean = df_clean.dropna(subset=[date_col]).sort_values(date_col)
+                df_sel = filter_series(df, series_cols, selected_series)
+                n_series = df_sel[series_cols].drop_duplicates().shape[0] if series_cols else 1
+                st.caption(f"Donnees : {len(df_sel)} lignes, {n_series} serie(s)")
 
-                # Build series payload
-                series, series_id, agg_info = build_series_from_df(
-                    df_clean, date_col=date_col, value_col=value_col, id_col=id_col,
+                hist_df = history_total(df_sel, date_col, value_col)
+                result = run_forecast(
+                    df_sel, date_col=date_col, value_col=value_col, horizon=horizon,
+                    mode=mode, model_name=model_backend, use_model=allow_native, api_base=api_base,
                 )
-
-                st.caption(
-                    f"Donnees : {agg_info['original_rows']} lignes -> "
-                    f"{agg_info['aggregated_rows']} dates uniques"
-                )
-
-                # Build historical df for overlay
-                hist_df = df_clean[[date_col, value_col]].dropna().copy()
-                hist_df = hist_df.rename(columns={date_col: "ds", value_col: "y"})
-                hist_df["ds"] = pd.to_datetime(hist_df["ds"])
-                if hist_df["ds"].duplicated().any():
-                    hist_df = hist_df.groupby("ds", as_index=False).agg({"y": "sum"})
-
-                # Run prediction
-                if mode == "Hors-ligne":
-                    result = run_offline_prediction(
-                        series, horizon=horizon, model_choice=model_backend, allow_local_models=allow_native
-                    )
-                else:
-                    result = run_api_prediction(
-                        series, horizon=horizon,
-                        api_base=api_base,
-                        series_id=series_id,
-                    )
 
                 st.success("Prediction terminee !")
                 display_forecast_results(result, hist_df=hist_df)
 
                 if debug_show:
-                    try:
-                        st.divider()
-                        st.subheader("Diagnostics bruts")
-                        st.json(result.get("model_info", {}))
-                    except Exception:
-                        pass
+                    st.divider()
+                    st.subheader("Diagnostics bruts")
+                    st.json({k: v for k, v in result.items() if k not in ("forecast", "per_series")})
 
             except Exception as e:
                 st.error(f"Erreur : {e}")

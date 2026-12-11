@@ -220,7 +220,7 @@ def ingest_single_csv(
             best_col = None
             best_score = 0
             for col in df_raw.columns:
-                parsed = pd.to_datetime(df_raw[col].astype(str), errors='coerce', dayfirst=True, infer_datetime_format=True)
+                parsed = pd.to_datetime(df_raw[col].astype(str), errors='coerce', dayfirst=True)
                 score = parsed.notna().mean()
                 if score > best_score and score >= 0.4:  # au moins 40% de parsable
                     best_score = score
@@ -308,37 +308,39 @@ def ingest_single_csv(
                         repair_log['date_fixed'] += 1
                         continue
             # Dernier essai: to_datetime générique dayfirst
-            parsed = pd.to_datetime(candidate, errors='coerce', dayfirst=True, infer_datetime_format=True)
+            parsed = pd.to_datetime(candidate, errors='coerce', dayfirst=True)
             if pd.notna(parsed):
                 df_clean.at[idx, 'date'] = parsed
                 repair_log['date_fixed'] += 1
 
-    # Répare les valeurs: remplace NaN par 0, transforme les négatifs en valeur absolue
+    # Répare les valeurs: les ventes négatives (retours) sont ramenées à 0.
+    # Les valeurs manquantes restent NaN : le nettoyage les remplit série par série.
     if 'value' in df_clean.columns:
-        mask_nan = df_clean['value'].isna()
-        if mask_nan.any():
-            df_clean.loc[mask_nan, 'value'] = 0
-            repair_log['value_fixed'] += int(mask_nan.sum())
         mask_neg = df_clean['value'] < 0
         if mask_neg.any():
-            df_clean.loc[mask_neg, 'value'] = df_clean.loc[mask_neg, 'value'].abs()
+            df_clean.loc[mask_neg, 'value'] = 0
             repair_log['value_fixed'] += int(mask_neg.sum())
 
-    # Remplit et nettoie les ids : fallback product_id, puis extraction de chiffres, puis synthèse
+    # Remplit les ids manquants : fallback product_id, sinon 'unknown'
     if 'id' in df_clean.columns:
         mask_id = df_clean['id'].isna()
-        if mask_id.any() and 'product_id' in df_raw.columns:
-            df_clean.loc[mask_id, 'id'] = df_raw.loc[mask_id, 'product_id']
-
-        # Extraction des chiffres pour normaliser (ex: store_1 -> 1)
-        extracted = df_clean['id'].astype(str).str.extract(r"(\d+)")[0]
-        df_clean['id'] = pd.to_numeric(extracted, errors='coerce', downcast='integer')
-
-        mask_id_after = df_clean['id'].isna()
-        if mask_id_after.any():
-            start = int((df_clean['id'].max(skipna=True) or 0) + 1)
-            df_clean.loc[mask_id_after, 'id'] = range(start, start + mask_id_after.sum())
+        if mask_id.any():
+            fallback_col = next((c for c in ('product_id', 'extra_product_id') if c in df_clean.columns), None)
+            if fallback_col is not None:
+                df_clean.loc[mask_id, 'id'] = df_clean.loc[mask_id, fallback_col].astype(str)
+            df_clean['id'] = df_clean['id'].fillna('unknown')
         repair_log['id_filled'] += int(mask_id.sum())
+
+    # Les colonnes non mappées gardent leur nom d'origine (product_id, quantity,
+    # price, on_promo...) pour que les étapes suivantes les reconnaissent.
+    rename_extra = {}
+    for col in df_clean.columns:
+        if col.startswith('extra_'):
+            original = col[len('extra_'):]
+            if original not in df_clean.columns and original not in rename_extra.values():
+                rename_extra[col] = original
+    if rename_extra:
+        df_clean = df_clean.rename(columns=rename_extra)
 
     # --- 3. Validation douce (log mais ne bloque pas) ---
     validation_issues = validate_transformed_df(df_clean, config['validation_rules'])

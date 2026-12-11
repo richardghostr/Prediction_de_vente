@@ -16,15 +16,12 @@ Lancement :
 import os
 import sys
 from pathlib import Path
-from datetime import timedelta
 import csv
 import io
 
-import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
 
 # ---------------------------------------------------------------------------
@@ -75,6 +72,15 @@ try:
     from src import config
 except Exception:
     config = None
+
+from src.ui.forecast_helpers import (  # noqa: E402
+    build_series_payloads,
+    combine_forecasts,
+    detect_series_cols,
+    forecast_api,
+    forecast_local,
+    history_total,
+)
 
 
 # =====================================================================
@@ -279,63 +285,6 @@ def prepare_time_series(
 
     ts = ts.sort_values(date_col).reset_index(drop=True)
     return ts
-
-
-def build_series_from_df(
-    df: pd.DataFrame,
-    date_col: str = "date",
-    value_col: str = "value",
-    id_col: str = None,
-):
-    """Build a list of datapoints suitable for the API / predict_series.
-
-    Mirrors the logic used in `predict_ui.py` so the payload format is identical.
-    Returns (series, series_id, agg_info).
-    """
-    df2 = df.copy()
-    if date_col not in df2.columns:
-        raise ValueError(f"Colonne de date manquante : {date_col}")
-    df2[date_col] = pd.to_datetime(df2[date_col])
-
-    series_id = None
-    if id_col and id_col in df2.columns:
-        uniq = df2[id_col].dropna().unique()
-        if len(uniq) == 1:
-            series_id = str(uniq[0])
-
-    agg_dict = {}
-    for c in df2.columns:
-        if c in (date_col, id_col):
-            continue
-        if pd.api.types.is_numeric_dtype(df2[c]):
-            agg_dict[c] = "sum"
-        else:
-            agg_dict[c] = "first"
-
-    grouped = df2.groupby(df2[date_col].dt.floor("D")).agg(agg_dict).reset_index()
-    grouped = grouped.sort_values(by=date_col)
-
-    series = []
-    for _, row in grouped.iterrows():
-        item = {"date": pd.to_datetime(row[date_col]).date().isoformat()}
-        if value_col in grouped.columns:
-            val = row[value_col]
-            item["value"] = None if pd.isna(val) else float(val)
-        for c in grouped.columns:
-            if c in (date_col, value_col):
-                continue
-            v = row[c]
-            if pd.isna(v):
-                continue
-            item[c] = float(v) if isinstance(v, (int, float)) else str(v)
-        series.append(item)
-
-    agg_info = {
-        "original_rows": len(df2),
-        "unique_dates": int(df2[date_col].dt.floor("D").nunique()),
-        "aggregated_rows": len(grouped),
-    }
-    return series, series_id, agg_info
 
 
 def format_number(n, decimals=0):
@@ -569,9 +518,10 @@ with st.sidebar:
     # Backend selection for offline prediction and native model toggle
     model_backend = st.selectbox(
         "Backend modele (hors-ligne)",
-        options=["Auto", "XGBoost", "Prophet", "LightGBM"],
+        options=["Auto", "LightGBM", "XGBoost"],
         index=0,
         key="sidebar_model_backend",
+        help="Auto : meilleur modele disponible (MAE de test la plus faible).",
     )
 
     allow_native_models = st.checkbox(
@@ -1411,127 +1361,49 @@ with tab_predict:
     )
 
     if st.button("Lancer la prediction", type="primary", use_container_width=True):
-        # Build series payload using the shared helper (same logic as predict_ui)
+        # The model is trained per (store, product) series: forecast each series
+        # of the (filtered, non-aggregated) data separately, then sum.
+        df_pred = prepare_time_series(
+            df_raw, date_col, value_col,
+            group_col=group_col if group_col != "Aucun" else None,
+            group_filter=group_filter,
+            aggregate=False,
+        )
+        series_cols = detect_series_cols(df_pred)
         try:
-            # Coerce value column to numeric before building series
-            try:
-                df_clean[value_col] = pd.to_numeric(df_clean[value_col], errors="coerce")
-            except Exception:
-                pass
-
-            series_payload, series_id, agg_info = build_series_from_df(
-                df_clean, date_col=date_col, value_col=value_col
-            )
-            st.caption(f"Aggregation: rows={agg_info['original_rows']}, unique_dates={agg_info['unique_dates']}, aggregated_rows={agg_info['aggregated_rows']}")
+            payloads = build_series_payloads(df_pred, date_col=date_col, value_col=value_col, series_cols=series_cols)
         except Exception as e:
-            st.warning(f"Construction du payload a echoue ({e}), tentative en ligne par ligne.")
-            series_payload = []
-            for _, row in df_clean.iterrows():
-                try:
-                    ds = pd.to_datetime(row[date_col])
-                    date_iso = ds.date().isoformat()
-                except Exception:
-                    date_iso = str(row[date_col])
-                item = {"date": date_iso}
-                if value_col in df_clean.columns:
-                    val = row[value_col]
-                    item["value"] = None if pd.isna(val) else float(val)
-                for c in df_clean.select_dtypes(include=["number"]).columns:
-                    if c != value_col and pd.notna(row[c]):
-                        item[c] = float(row[c])
-                series_payload.append(item)
+            st.error(f"Construction des series impossible : {e}")
+            st.stop()
+        st.caption(
+            f"{len(payloads)} serie(s) prevue(s) separement"
+            + (f" (identifiants : {', '.join(series_cols)})" if series_cols else "")
+            + (" puis additionnees" if len(payloads) > 1 else "")
+        )
 
-        # Diagnostic: show series payload stats to help debug zero predictions
-        try:
-            vals = [it.get("value") for it in series_payload]
-            non_null = [v for v in vals if v is not None]
-            st.caption(f"Payload points: {len(series_payload)}, non-null values: {len(non_null)}")
-            if len(non_null) == 0:
-                st.warning("Aucun valeur numerique disponible dans le payload de prediction. Verifiez la colonne choisie.")
-            else:
-                try:
-                    st.caption(f"Valeurs (min/max/mean): {min(non_null):.3f} / {max(non_null):.3f} / {sum(non_null)/len(non_null):.3f}")
-                except Exception:
-                    pass
-            # show first items for inspection
-            try:
-                st.write("Extrait du payload:", series_payload[:5])
-            except Exception:
-                pass
-        except Exception:
-            pass
         forecast_result = None
-
-        if offline:
-            with st.spinner("Prediction en cours (mode hors-ligne)..."):
-                # Resolve the best local predictor. Prefer the unified `src.models.predictor`
-                # which supports selecting a backend model name. Fall back to the older
-                # `src.models.predict.predict_series` if needed.
-                local_predict = predict_series
-                if local_predict is None:
+        try:
+            if offline:
+                with st.spinner("Prediction en cours (mode hors-ligne)..."):
                     try:
-                        import importlib
-                        # try predictor module first
-                        mod = importlib.import_module("src.models.predictor")
-                        local_predict = getattr(mod, "predict", None)
-                        if local_predict is None:
-                            mod2 = importlib.import_module("src.models.predict")
-                            local_predict = getattr(mod2, "predict_series", None)
-                    except Exception:
-                        local_predict = None
-
-                if local_predict is not None and allow_native_models:
-                    try:
-                        # pass selected backend so UI choice is honored (Auto/XGBoost/Prophet/LightGBM)
-                        forecast_result = local_predict(series_payload, horizon=horizon, model_name=model_backend)
+                        results = forecast_local(payloads, horizon, model_name=model_backend,
+                                                 use_model=allow_native_models and predict_series is not None)
                     except Exception as e:
-                        msg = str(e)
-                        # Hide verbose native runtime errors (libgomp) from the UI
-                        if "libgomp" in msg or "libgomp.so.1" in msg:
+                        if "libgomp" in str(e):
                             st.warning(
                                 "Modèle natif indisponible sur ce système (runtime manquant). "
-                                "Désactivez 'Autoriser modèles natifs' dans la barre latérale pour éviter cette tentative."
+                                "Désactivez 'Utiliser le modèle entraîné' dans la barre latérale."
                             )
                         else:
                             st.warning(f"Modele local echoue : {e}. Utilisation du repli naive.")
-                elif local_predict is not None and not allow_native_models:
-                    # User explicitly disabled native models; do not attempt local_predict
-                    st.info("Tentative de modèles natifs désactivée (barre latérale). Utilisation du repli naive.")
-
-                # Naive fallback
-                if forecast_result is None:
-                    last_val = None
-                    last_date = None
-                    for s in reversed(series_payload):
-                        if s.get("value") is not None:
-                            last_val = s["value"]
-                            last_date = pd.to_datetime(s["date"])
-                            break
-                    if last_val is None:
-                        st.error("Aucune valeur observee pour la prediction.")
-                        st.stop()
-                    forecast_result = {"id": "offline", "forecast": []}
-                    for i in range(1, horizon + 1):
-                        ds = (last_date + timedelta(days=i)).date().isoformat()
-                        forecast_result["forecast"].append({"ds": ds, "yhat": float(last_val)})
-        else:
-            with st.spinner("Appel API en cours..."):
-                try:
-                    import requests as req_lib
-                    api_base = os.getenv("API_URL", "http://api:8000")
-                    url = f"{api_base.rstrip('/')}/predict?horizon={horizon}"
-                    payload = {"id": "dashboard_upload", "series": series_payload}
-                    resp = req_lib.post(url, json=payload, timeout=30)
-                    if resp.status_code != 200:
-                        st.error(f"Erreur API {resp.status_code}: {resp.text}")
-                        st.stop()
-                    forecast_result = resp.json()
-                except Exception as e:
-                    st.error(f"Erreur lors de l'appel API : {e}")
-                    st.stop()
-
-        if forecast_result is None:
-            st.error("La prediction a echoue.")
+                        results = forecast_local(payloads, horizon, use_model=False)
+            else:
+                with st.spinner("Appel API en cours..."):
+                    api_base = st.session_state["user_params"].get("api_url") or os.getenv("API_URL", "http://api:8000")
+                    results = forecast_api(payloads, horizon, api_base=api_base, model_name=model_backend)
+            forecast_result = combine_forecasts(results)
+        except Exception as e:
+            st.error(f"La prediction a echoue : {e}")
             st.stop()
 
         # Parse forecast
@@ -1553,12 +1425,8 @@ with tab_predict:
 
         fc["ds"] = pd.to_datetime(fc["ds"])
 
-        # Historical data
-        hist = df_clean[[date_col, value_col]].dropna().copy()
-        hist = hist.rename(columns={date_col: "ds", value_col: "y"})
-        hist["ds"] = pd.to_datetime(hist["ds"])
-        if hist["ds"].duplicated().any():
-            hist = hist.groupby("ds", as_index=False).agg({"y": "sum"})
+        # Historical data (observed totals of the forecast series)
+        hist = history_total(df_pred, date_col, value_col)
 
         # Store in session state
         st.session_state["forecast_result"] = forecast_result
@@ -1574,13 +1442,13 @@ with tab_predict:
         warning = forecast_result.get("warning") or model_info.get("warning")
         if method == "naive":
             st.warning(
-                "**Prediction naive (valeur repetee)** : aucun modele entraine trouve. "
+                "**Prediction naive (valeur repetee)** : aucun modele entraine utilise. "
                 "Pour des previsions variables, exécutez d'abord : `python -m src.models.train`"
             )
         elif warning:
             st.warning(warning)
-        if method == "xgboost" and not warning:
-            st.caption("Modele XGBoost utilise (previsions variables).")
+        if method and method != "naive":
+            st.caption(f"Modele utilise : {method}")
 
         # Metrics (if available)
         if forecast_result.get("metrics"):
