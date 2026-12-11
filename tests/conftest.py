@@ -1,93 +1,133 @@
-"""Test config.
+"""Fixtures communes. Tous les tests utilisent des données SYNTHÉTIQUES et une
+configuration temporaire (`PIPELINE_CONFIG`) : ni les données réelles ni les
+runs réels (models/runs) ne sont lus ou modifiés.
 
-- Puts the repository root on sys.path so `import src` works without install.
-- Disables API prediction logs (they would be written into the repo).
-- Points the inference module to an empty artifacts directory by default, so
-  tests never depend on (or touch) the models in `models/artifacts`.
-- Provides synthetic sales data and a small model trained once per session.
+Panel synthétique : 4 séries quotidiennes sur 2023, saisonnalité hebdomadaire,
+effet promo connu, plus une série « corrompue » (niveau ×100) mise en
+quarantaine et une série qui cesse de vendre (inactive).
+train 2023-01-01 → 08-31 · validation 09-01 → 10-31 · test 11-01 → 12-31.
 """
+from __future__ import annotations
+
 import os
-import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
-root_str = str(ROOT)
-if root_str not in sys.path:
-    sys.path.insert(0, root_str)
+_TMP = Path(tempfile.mkdtemp(prefix="pdv_tests_"))
+CONFIG_PATH = _TMP / "pipeline.yaml"
+os.environ["PIPELINE_CONFIG"] = str(CONFIG_PATH)
 
-os.environ.setdefault("PREDICTION_LOG_ENABLED", "false")
+PERIODS = {"train": ("2023-01-01", "2023-08-31"),
+           "validation": ("2023-09-01", "2023-10-31"),
+           "test": ("2023-11-01", "2023-12-31")}
+WEEKLY = np.array([0.8, 0.9, 1.0, 1.0, 1.2, 1.5, 0.6])
 
-TEST_HORIZON = 7
 
-
-def make_sales_df(n_days: int = 240, seed: int = 0) -> pd.DataFrame:
-    """2 stores x 2 products, weekly seasonality + trend + promos.
-    S2/P2 is discontinued: zero sales over the last 100 days."""
+def make_panel(seed: int = 0) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
-    dates = pd.date_range("2024-01-01", periods=n_days, freq="D")
+    dates = pd.date_range("2023-01-01", "2023-12-31", freq="D")
     rows = []
-    for s_i, store in enumerate(["S1", "S2"]):
-        for p_i, product in enumerate(["P1", "P2"]):
-            level = 100 * (1 + s_i) + 40 * p_i
-            weekly = np.array([0.8, 0.9, 1.0, 1.0, 1.2, 1.5, 0.6])
-            promo = (rng.random(n_days) < 0.1).astype(int)
-            price = 10.0 + 2 * p_i
-            qty = level * weekly[dates.dayofweek] * (1 + 0.001 * np.arange(n_days)) * (1 + 0.3 * promo)
-            qty = np.maximum(0, qty * rng.normal(1, 0.05, n_days)).round()
-            if store == "S2" and product == "P2":
-                qty[-100:] = 0
-            for d, q, pr in zip(dates, qty, promo):
-                rows.append({"date": d.strftime("%Y-%m-%d"), "store_id": store, "product_id": product,
-                             "value": float(q * price), "quantity": int(q), "price": price, "on_promo": int(pr)})
-    return pd.DataFrame(rows)
+    series = [("S1", "P1", 20.0), ("S1", "P2", 8.0), ("S2", "P1", 12.0), ("S2", "P2", 1500.0), ("S3", "P1", 5.0)]
+    for store, prod, base in series:
+        promo = (rng.random(len(dates)) < 0.1).astype(float)
+        lam = base * WEEKLY[dates.dayofweek] * (1 + 0.5 * promo)
+        qty = rng.poisson(lam).astype(float)
+        if (store, prod) == ("S3", "P1"):
+            qty[dates >= "2023-04-01"] = 0.0            # série devenue inactive
+        rows.append(pd.DataFrame({"date": dates, "store_id": store, "product_id": prod,
+                                  "quantity": qty, "price": 10.0 + rng.normal(0, 0.1, len(dates)).round(2),
+                                  "on_promo": promo}))
+    return pd.concat(rows, ignore_index=True)
 
 
-@pytest.fixture
-def sales_df() -> pd.DataFrame:
-    return make_sales_df()
+def write_config(root: Path, **overrides) -> Path:
+    cfg = {
+        "seed": 42,
+        "data": {
+            "original_dir": str(root / "original"), "sources_dir": str(root / "sources"),
+            "files": {"train": "train.csv", "validation": "validation.csv", "test": "test.csv"},
+            "date_col": "date", "series_cols": ["store_id", "product_id"], "target": "quantity",
+            "known_future": ["price", "on_promo"],
+            "excluded_series": [{"store_id": "S2", "product_id": "P2", "reason": "niveau x100 (test)"}],
+        },
+        "quality": {"level_ratio_vs_peers": 20, "inactive_days": 90},
+        "forecast": {"horizon": 7},
+        "features": {"lags": [7, 14], "windows": [7], "calendar_events": True},
+        "validation": {"step_days": 7, "inner_holdout_days": 28},
+        "selection": {"metric": "WAPE", "tolerance": 0.01,
+                      "complexity_order": ["naive", "seasonal_naive", "weekday_mean", "ets", "lightgbm", "xgboost"]},
+        "models": {
+            "naive": {}, "seasonal_naive": {}, "weekday_mean": {"weeks": 2}, "ets": {"fit_window_days": 120},
+            "lightgbm": {"params": {"objective": "poisson", "n_estimators": 200, "learning_rate": 0.1,
+                                    "num_leaves": 7, "min_child_samples": 10},
+                         "grid": {"num_leaves": [7, 15]}},
+            "xgboost": {"params": {"objective": "count:poisson", "n_estimators": 200, "learning_rate": 0.1,
+                                   "max_depth": 3, "tree_method": "hist"},
+                        "grid": {"max_depth": [3]}},
+        },
+        "paths": {"runs_dir": str(root / "runs"), "reports_dir": str(root / "reports")},
+    }
+    for k, v in overrides.items():
+        cfg[k] = v
+    path = root / "pipeline.yaml"
+    path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    return path
 
 
-@pytest.fixture(autouse=True)
-def isolated_artifacts(tmp_path, monkeypatch):
-    """Default: no trained model available (empty artifacts dir)."""
-    from src.models import predict
+def write_dataset(root: Path, panel: pd.DataFrame) -> None:
+    (root / "original").mkdir(parents=True, exist_ok=True)
+    for split, (a, b) in PERIODS.items():
+        part = panel[(panel["date"] >= a) & (panel["date"] <= b)]
+        part.assign(date=part["date"].dt.strftime("%Y-%m-%d")).to_csv(root / "original" / f"{split}.csv", index=False)
 
-    empty = tmp_path / "no_artifacts"
-    empty.mkdir()
-    monkeypatch.setattr(predict, "ARTIFACTS_PATH", empty)
-    monkeypatch.setattr(predict, "_MODEL_CACHE", {})
-    return empty
+
+def build_env(root: Path, panel: pd.DataFrame | None = None):
+    from src.config import load_config
+    from src.data.load import import_sources
+    write_dataset(root, make_panel() if panel is None else panel)
+    path = write_config(root)
+    cfg = load_config(path)
+    import_sources(cfg)
+    return cfg
+
+
+_SESSION_CFG = build_env(_TMP)
 
 
 @pytest.fixture(scope="session")
-def trained_dirs(tmp_path_factory):
-    """Train small LightGBM + XGBoost models once on synthetic data."""
-    from src.models import train
-
-    base = tmp_path_factory.mktemp("training")
-    data_path = base / "train.csv"
-    make_sales_df().to_csv(data_path, index=False)
-    artifacts, metrics = base / "artifacts", base / "metrics"
-    artifacts.mkdir()
-    (artifacts / "keep_me.txt").write_text("must survive training")
-    code = train.main([
-        "--data", str(data_path), "--out", str(artifacts), "--metrics-dir", str(metrics),
-        "--horizon", str(TEST_HORIZON), "--valid-days", "21", "--test-days", "21",
-        "--n-estimators", "80", "--tag", "test",
-    ])
-    assert code == 0
-    return {"artifacts": artifacts, "metrics": metrics, "data": data_path}
+def cfg():
+    return _SESSION_CFG
 
 
 @pytest.fixture
-def trained_model(trained_dirs, monkeypatch):
-    """Make the inference module use the session-trained models."""
-    from src.models import predict
+def fresh_env(tmp_path):
+    """Environnement isolé (pour les tests qui modifient fichiers ou config)."""
+    return build_env(tmp_path)
 
-    monkeypatch.setattr(predict, "ARTIFACTS_PATH", trained_dirs["artifacts"])
-    monkeypatch.setattr(predict, "_MODEL_CACHE", {})
-    return trained_dirs
+
+@pytest.fixture(scope="session")
+def panel(cfg):
+    from src.data.load import load_sales
+    return load_sales(cfg).df
+
+
+@pytest.fixture(scope="session")
+def spec(cfg):
+    from src.features.build import FeatureSpec
+    return FeatureSpec.from_config(cfg)
+
+
+@pytest.fixture(scope="session")
+def trained_run(cfg):
+    """Pipeline complet exécuté une fois : validation → test → production."""
+    from src.evaluation.report import evaluate_test
+    from src.models.train import fit_production, run_training
+    run_dir = run_training(cfg)
+    evaluate_test(cfg, run_dir.name)
+    fit_production(cfg, run_dir.name)
+    return run_dir

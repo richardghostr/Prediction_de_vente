@@ -1,0 +1,111 @@
+"""Pipeline complet sur données synthétiques : validation → test → production → prévision."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.inference.predict import forecast
+from src.models.registry import load_json
+from src.models.train import fit_production, run_training
+
+
+def test_run_artifacts(trained_run, cfg):
+    for f in ["run.json", "config.yaml", "data_quality.json", "validation_metrics.json", "selection.json",
+              "validation_predictions.csv", "model_production.pkl"]:
+        assert (trained_run / f).exists(), f
+    run = load_json(trained_run / "run.json")
+    assert run["stage"] == "production" and run["test_evaluated"]
+    assert set(run["candidates"]) == set(cfg.candidates)
+    assert all((trained_run / "candidates" / f"{m}.pkl").exists() for m in run["candidates"])
+    report = cfg.reports_dir / run["run_id"]
+    assert (report / "evaluation.md").exists() and len(list((report / "figures").glob("*.png"))) == 5
+
+
+def test_validation_never_touches_test_period(trained_run):
+    preds = pd.read_csv(trained_run / "validation_predictions.csv", parse_dates=["date"])
+    assert preds["date"].min() == pd.Timestamp("2023-09-01")
+    assert preds["date"].max() == pd.Timestamp("2023-10-31")
+    run = load_json(trained_run / "run.json")
+    assert "test" not in run["periods"]
+
+
+def test_all_models_evaluated_on_identical_rows(trained_run):
+    preds = pd.read_csv(trained_run / "validation_predictions.csv")
+    keys = preds.groupby("model").apply(lambda g: tuple(sorted(zip(g.series_key, g.date, g.origin))),
+                                        include_groups=False)
+    assert keys.nunique() == 1
+
+
+def test_models_beat_naive_on_synthetic_signal(trained_run, cfg):
+    """Le signal synthétique est hebdomadaire + promo : un modèle correct doit battre le naïf."""
+    test = load_json(cfg.reports_dir / trained_run.name / "metrics_test.json")["results"]
+    assert test["seasonal_naive"]["overall"]["WAPE"] < test["naive"]["overall"]["WAPE"]
+    assert test["lightgbm"]["overall"]["WAPE"] < test["naive"]["overall"]["WAPE"]
+
+
+def test_quarantined_series_absent_from_metrics(trained_run):
+    val = load_json(trained_run / "validation_metrics.json")
+    keys = {r["series_key"] for r in val["naive"]["by_series"]}
+    assert "S2 / P2" not in keys and "S1 / P1" in keys
+
+
+def test_production_requires_test_evaluation(cfg, trained_run):
+    run_dir = run_training(cfg, models=["naive", "seasonal_naive"])
+    with pytest.raises(RuntimeError, match="test"):
+        fit_production(cfg, run_dir.name)
+
+
+def test_training_is_reproducible(cfg, trained_run):
+    again = run_training(cfg, models=["lightgbm", "xgboost", "ets"])
+    a = load_json(trained_run / "validation_metrics.json")
+    b = load_json(again / "validation_metrics.json")
+    for m in ["lightgbm", "xgboost", "ets"]:
+        assert a[m]["overall"] == b[m]["overall"], m
+
+
+# --- inférence ------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def history(panel):
+    return panel[["date", "store_id", "product_id", "quantity", "price", "on_promo"]]
+
+
+def test_forecast_shape_and_values(trained_run, cfg, history):
+    res = forecast(history, 7, cfg=cfg, run_id=trained_run.name)
+    n_series = history.groupby(["store_id", "product_id"]).ngroups
+    assert len(res.per_series) == 7 * n_series and len(res.total) == 7
+    assert (res.per_series["quantity_pred"] >= 0).all() and res.per_series["quantity_pred"].notna().all()
+    assert res.per_series["date"].min() == pd.Timestamp("2024-01-01")
+    assert np.allclose(res.per_series["revenue_pred"], res.per_series["quantity_pred"] * res.per_series["price"])
+    assert res.model_info["run_id"] == trained_run.name
+    assert any("Aucun plan futur" in w for w in res.warnings)
+
+
+def test_forecast_beyond_horizon_is_recursive_and_flagged(trained_run, cfg, history):
+    res = forecast(history, 20, cfg=cfg, run_id=trained_run.name)
+    assert res.per_series["h"].max() == 20 and res.per_series["quantity_pred"].notna().all()
+    assert any("récursive" in w for w in res.warnings)
+
+
+def test_forecast_uses_future_plan(trained_run, cfg, history):
+    s = history[(history.store_id == "S1") & (history.product_id == "P1")]
+    fut = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=7), "store_id": "S1", "product_id": "P1",
+                        "price": 7.5, "on_promo": 1.0})
+    res = forecast(s, 7, future=fut, cfg=cfg, run_id=trained_run.name)
+    assert (res.per_series["price"] == 7.5).all() and (res.per_series["on_promo"] == 1).all()
+    assert not any("plan futur" in w.lower() for w in res.warnings)
+
+
+def test_forecast_rejects_bad_input(trained_run, cfg, history):
+    from src.data.load import DataValidationError
+    with pytest.raises(DataValidationError):
+        forecast(history.drop(columns="price"), 7, cfg=cfg)
+    with pytest.raises(ValueError):
+        forecast(history, 0, cfg=cfg)
+
+
+def test_forecast_warns_on_unknown_and_short_series(trained_run, cfg):
+    h = pd.DataFrame({"date": pd.date_range("2023-12-01", periods=10), "store_id": "S77", "product_id": "P1",
+                      "quantity": 5.0, "price": 10.0, "on_promo": 0.0})
+    res = forecast(h, 7, cfg=cfg)
+    assert any("absentes de l'entraînement" in w for w in res.warnings)
+    assert any("Historique <" in w for w in res.warnings)

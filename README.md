@@ -1,125 +1,58 @@
-# Prévision des ventes - Projet
+# Prévision des ventes quotidiennes (magasin × produit)
 
-Copyright (c) 2026 richa
+Prévoit les **unités vendues** des **7 prochains jours** pour chaque couple magasin × produit,
+afin d'ajuster les commandes hebdomadaires. Le chiffre d'affaires prévu est déduit (quantité × prix).
 
-Ce dépôt contient un pipeline local de bout en bout pour la prévision des ventes : ingestion, nettoyage, génération de features, entraînement et service d'inférence.
+Le pipeline est chronologique, sans fuite et reproductible : 6 modèles (dont 4 références simples)
+sont comparés dans des conditions identiques, sélectionnés sur la validation selon une règle fixée
+à l'avance, puis évalués **une seule fois** sur un trimestre de test scellé.
 
-Le projet est organisé pour être léger, reproductible et exécutable en local (ou dans des conteneurs Docker). Les scripts sont écrits en Python et exposent des CLIs simples pour chaque étape.
+## Résultats (run `20261211-204020`, test oct.–déc. 2025, vérifiés)
 
-**Principaux objectifs**
+| Modèle | WAPE validation | WAPE test | WAPE test hebdo | Biais test | MASE test |
+|---|---|---|---|---|---|
+| naïf (dernière valeur) | 23.5 % | 26.4 % | 21.3 % | −20.3 % | 1.048 |
+| naïf saisonnier (J−7) | 16.1 % | 18.3 % | 11.7 % | −0.1 % | 0.772 |
+| moyenne par jour de semaine | 15.2 % | 15.9 % | 11.9 % | −1.4 % | 0.660 |
+| ETS (Holt-Winters) | 12.1 % | 13.6 % | 9.2 % | +1.7 % | 0.550 |
+| **LightGBM (retenu)** | 9.9 % | **15.1 %** | **10.6 %** | −5.8 % | 0.629 |
+| XGBoost | 9.6 % | 14.5 % | 10.2 % | −4.6 % | 0.583 |
 
-- Fournir un pipeline reproductible pour expérimenter des modèles de séries temporelles.
-- Séparer clairement les étapes : `ingest` -> `clean` -> `features` -> `train` -> `serve`.
-- Faciliter l'intégration dans des CI/CD et des conteneurs.
+WAPE = somme des erreurs absolues / somme des ventes (« part du volume mal prévue »).
 
-**Contenu principal**
+À lire avec ces réserves (détaillées dans [docs/audit.md](docs/audit.md)) :
+- le modèle retenu l'a été **sur la validation** ; sur le test, l'ETS fait mieux. On ne change
+  pas de modèle après coup, car ce serait sélectionner sur le test ;
+- ce run est le second : ses variables calendaires ont été ajoutées après avoir vu le test du
+  premier run (15.6 % → 15.1 %). Son score de test est donc **légèrement optimiste** ; seule une
+  période nouvelle (T1 2026) pourra le confirmer ;
+- la série S001/P002 (données corrompues, niveau ×10⁶) est exclue et n'est pas prévue de façon fiable.
 
-- `src/data/ingest.py` : ingestion de CSV bruts (détection des colonnes `id`/`date`/`value`, les autres colonnes gardent leur nom), écrit `<stem>_ingest.csv` (option `--write-meta` pour la métadonnée JSON).
-- `src/data/clean.py` : nettoyage série par série (dates, calendrier quotidien complet, remplissage, plafonnement des outliers, réparation des quantités corrompues), écrit `<stem>_clean.csv`.
-- `src/data/features.py` : variables calendaires, lags, statistiques glissantes, EWMA et encodages, calculés par série et décalés selon l'horizon ; écrit `<stem>_features.csv`.
-- `src/models/train.py` : entraînement LightGBM / XGBoost (stratégie directe multi-horizon, découpage temporel train/validation/test), artefacts versionnés dans `models/artifacts/`.
-- `src/models/predict.py` : module d'inférence **unique**, utilisé par l'API et par les interfaces Streamlit.
-- `src/serve/api.py` : API FastAPI.
-- `notebooks/` : notebooks d'EDA et d'expérimentation (non utilisés en production).
-
-Structure de dossier (extrait)
-
-- `data/` : jeux de données organisés (`raw/`, `interim/`, `processed/`, `external/`)
-- `src/` : sources Python organisés par responsabilité (`data/`, `models/`, `serve/`, `ui/`, `utils/`)
-- `models/` : artefacts, métriques et modèles sérialisés
-- `tests/` : tests unitaires et d'intégration
-- `docs/` : documentation d'utilisation et design
-
-Prérequis
-
-- Python 3.10+ (installer via `pyenv`, `venv` ou conda)
-- Installer les dépendances :
+## Démarrage rapide
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt            # Python 3.11 (versions exactes : requirements.lock)
+python -m src.data.load --import-sources   # copie data/interim/{train,validation,test}.csv + empreintes
+python -m src.pipeline                     # validation → sélection → test → modèle de production (~4 min)
+streamlit run src/ui/app.py                # interface
+uvicorn src.serve.api:app --port 8000      # API
 ```
 
-Utilisation rapide (local)
+Ou avec Docker : `docker compose up` (entraîne si aucun modèle n'existe, puis lance l'API sur :8000 et l'UI sur :8501).
 
-1) Ingestion (depuis `data/raw` ou un fichier CSV)
+Tests : `pip install -r requirements-dev.txt && pytest` (47 tests, données synthétiques, ~40 s).
 
-```bash
-python src/data/ingest.py chemin/vers/dossier_source --output data/raw
-# ou pour un fichier unique
-python src/data/ingest.py chemin/vers/ventes.csv --output data/raw
-```
+## Documentation
 
-Sortie : `data/raw/<stem>_ingest.csv` (et optionnellement `<stem>_ingest.csv.metadata.json` si `--write-meta`).
+| Document | Contenu |
+|---|---|
+| [docs/methodology.md](docs/methodology.md) | Problème, découpage, backtest, variables, modèles, métriques, sélection |
+| [docs/architecture.md](docs/architecture.md) | Arborescence, flux de données, artefacts d'un run |
+| [docs/run.md](docs/run.md) | Toutes les commandes (pipeline, prévision, API, UI, Docker, tests) |
+| [docs/audit.md](docs/audit.md) | Audit, erreurs de l'ancien projet, corrections, avant/après, limites |
+| [reports/20261211-204020/evaluation.md](reports/20261211-204020/evaluation.md) | Rapport d'évaluation finale (généré) |
+| [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb) · [02_results.ipynb](notebooks/02_results.ipynb) | Exploration (train seul) · lecture des résultats |
 
-2) Nettoyage
+## Licence
 
-```bash
-python src/data/clean.py --in data/raw --out data/interim --pattern "*_ingest.csv"
-# ou fichier unique
-python src/data/clean.py --in data/raw/train_ingest.csv --out data/interim
-```
-
-Sortie : `data/interim/<stem>_clean.csv`.
-
-3) Génération de features
-
-```bash
-python src/data/features.py --in data/interim --out data/processed --pattern "*_clean.csv"
-```
-
-Sortie : `data/processed/<stem>_features.csv`.
-
-4) Entraînement et évaluation
-
-L'entraînement part du CSV nettoyé par série (`date`, `store_id`, `product_id`, `value`, et si disponibles `price`, `on_promo`, `quantity`) ; il applique lui-même le nettoyage et les features.
-
-```bash
-python -m src.models.train                          # LightGBM + XGBoost sur data/interim/train.csv
-python -m src.models.train --optuna-trials 30       # avec recherche d'hyperparamètres
-python -m src.models.train --horizon 7              # modèle spécialisé court terme
-python -m src.models.evaluate --all                 # résumé des métriques enregistrées
-```
-
-- Horizon par défaut : 14 jours. Chaque feature d'un jour t n'utilise que des valeurs jusqu'à t-14, donc le modèle prévoit J+1..J+14 d'un coup. Au-delà, les prévisions réutilisent des valeurs prédites.
-- Les métriques affichées sont mesurées sur la période de test (les 28 derniers jours), jamais vue pendant l'entraînement, et comparées à une baseline naïve.
-- Chaque entraînement écrit `<modele>_<horodatage>.pkl` et `<modele>_<horodatage>_config.json` (lags, encodeurs, features, correction de biais). Les anciens artefacts ne sont jamais supprimés ; l'inférence prend le plus récent (`Auto` = meilleure MAE de test).
-
-5) Servir le modèle (API)
-
-```bash
-uvicorn src.serve.api:app --port 8000
-# POST /predict?horizon=14&model=Auto        une série (un couple magasin/produit)
-# POST /predict/batch?horizon=14             plusieurs séries
-```
-
-Les modèles entraînés sont utilisés par défaut (`ALLOW_NATIVE_MODELS=false` force le repli naïf).
-
-Tests
-
-```bash
-pytest -q
-```
-
-Docker & déploiement
-
-- `docker compose up --build` : le service `trainer` entraîne un modèle une seule fois s'il n'en existe pas (`--if-missing`), puis l'API (port 8000) et les interfaces (8501, 8502) démarrent. Voir `docs/run.md`.
-
-Conventions & contrats de fichiers
-
-- Les runners écrivent des fichiers avec les suffixes `_ingest`, `_clean`, `_features` pour garantir la compatibilité entre étapes.
-- Les scripts CLI acceptent un chemin fichier ou dossier. Par défaut : `data/raw -> data/interim -> data/processed`.
-
-Bonnes pratiques
-
-- Versionner les données critiques ou stocker les checksums (gestion déjà présente dans `ingest.py`).
-- Garder les transformations idempotentes et documentées dans `src/data/*`.
-
-Contribution
-
-1. Ouvrir une issue pour discuter du changement.
-2. Créer une branche dédiée et un PR contenant des tests si possible.
-
-Contacts / documentation
-
-- Documentation d'exécution : [docs/run.md](docs/run.md)
-- Conception : [docs/design.md](docs/design.md)
+Voir [LICENSE](LICENSE).

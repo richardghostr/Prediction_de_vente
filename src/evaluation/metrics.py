@@ -1,0 +1,80 @@
+"""Métriques de prévision.
+
+Critère principal : **WAPE** = somme |erreur| / somme des ventes réelles.
+- interprétable (« X % du volume vendu est mal prévu »),
+- définie malgré les jours/séries à zéro vente (contrairement au MAPE),
+- pondère naturellement par le volume (ce qui compte pour les commandes).
+
+Compléments :
+- MAE / RMSE (unités) : erreur moyenne / pénalisation des grosses erreurs.
+- Biais % = somme(prévision - réel) / somme(réel) : sur- ou sous-stockage systématique.
+- MASE : MAE / MAE de la prévision naïve saisonnière (t-7) sur l'entraînement,
+  moyenne sur les séries actives ; < 1 = meilleur que la référence.
+- WAPE hebdo : erreur sur le total de chaque semaine prévue (niveau de la commande).
+- R² et MAPE sont fournis à titre informatif seulement : le R² calculé sur des
+  séries de niveaux différents est gonflé par l'écart entre séries, le MAPE est
+  indéfini sur les zéros (calculé ici sur les jours > 0 uniquement).
+"""
+from __future__ import annotations
+
+from typing import Dict, Iterable, Optional
+
+import numpy as np
+import pandas as pd
+
+
+def wape(y: np.ndarray, p: np.ndarray) -> float:
+    y, p = np.asarray(y, float), np.asarray(p, float)
+    denom = np.abs(y).sum()
+    return float(np.abs(y - p).sum() / denom) if denom > 0 else float("nan")
+
+
+def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, season: int = 7) -> Dict[str, float]:
+    """MAE in-sample de la prévision naïve saisonnière, par série (entraînement)."""
+    d = train.sort_values([*series_cols, date_col])
+    key = d[series_cols].astype(str).agg(" / ".join, axis=1)
+    y = d[target].astype(float)
+    diff = (y - y.groupby(key).shift(season)).abs()
+    return {k: float(v) for k, v in diff.groupby(key).mean().items()}
+
+
+def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+    """`pred` : colonnes series_key, origin, y_true, y_pred (lignes sans vérité ignorées)."""
+    p = pred.dropna(subset=["y_true"])
+    y, f = p["y_true"].to_numpy(float), p["y_pred"].to_numpy(float)
+    e = f - y
+    out = {
+        "n": int(len(p)),
+        "WAPE": wape(y, f),
+        "MAE": float(np.mean(np.abs(e))) if len(p) else float("nan"),
+        "RMSE": float(np.sqrt(np.mean(e ** 2))) if len(p) else float("nan"),
+        "bias_pct": float(e.sum() / y.sum()) if y.sum() > 0 else float("nan"),
+    }
+    weekly = p.groupby(["series_key", "origin"])[["y_true", "y_pred"]].sum()
+    out["weekly_WAPE"] = wape(weekly["y_true"], weekly["y_pred"])
+    if scales:
+        ratios = []
+        for key, g in p.groupby("series_key"):
+            sc = scales.get(key)
+            if sc and sc > 0:
+                ratios.append(np.mean(np.abs(g["y_pred"] - g["y_true"])) / sc)
+        out["MASE"] = float(np.mean(ratios)) if ratios else float("nan")
+    ss_tot = float(((y - y.mean()) ** 2).sum())
+    out["R2_info"] = float(1 - (e ** 2).sum() / ss_tot) if ss_tot > 0 else float("nan")
+    pos = y > 0
+    out["MAPE_info_pos"] = float(np.mean(np.abs(e[pos]) / y[pos])) if pos.any() else float("nan")
+    return out
+
+
+def by_group(pred: pd.DataFrame, keys: Iterable[str]) -> pd.DataFrame:
+    """WAPE, MAE, biais et volume par groupe."""
+    rows = []
+    for k, g in pred.dropna(subset=["y_true"]).groupby(list(keys)):
+        y, f = g["y_true"].to_numpy(float), g["y_pred"].to_numpy(float)
+        rows.append({
+            **dict(zip(keys, k if isinstance(k, tuple) else (k,))),
+            "n": len(g), "volume": float(y.sum()), "WAPE": wape(y, f),
+            "MAE": float(np.mean(np.abs(f - y))),
+            "bias_pct": float((f - y).sum() / y.sum()) if y.sum() > 0 else float("nan"),
+        })
+    return pd.DataFrame(rows)

@@ -1,0 +1,98 @@
+"""Baselines, métriques, backtest (masquage du futur), règle de sélection."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.data.split import forecast_window, rolling_origins
+from src.evaluation.backtest import allowed_future_columns, backtest
+from src.evaluation.metrics import mase_scales, summarize, wape
+from src.models.base import Forecaster
+from src.models.baselines import NaiveForecaster, SeasonalNaiveForecaster, WeekdayMeanForecaster
+from src.models.train import select_model
+
+
+# --- découpage ----------------------------------------------------------------
+def test_origins_cover_each_day_exactly_once():
+    start, end = pd.Timestamp("2023-09-01"), pd.Timestamp("2023-10-31")
+    days = []
+    for o in rolling_origins(start, end, 7):
+        a, b = forecast_window(o, 7, end)
+        days += list(pd.date_range(a, b))
+    assert days == list(pd.date_range(start, end))
+
+
+# --- baselines ----------------------------------------------------------------
+def _toy(spec):
+    dates = pd.date_range("2023-01-01", periods=21)
+    hist = pd.DataFrame({"date": dates, "store_id": "S1", "product_id": "P1",
+                         "quantity": np.arange(21, dtype=float), "price": 10.0, "on_promo": 0.0})
+    fut = pd.DataFrame({"date": pd.date_range("2023-01-22", periods=7), "store_id": "S1", "product_id": "P1",
+                        "quantity": np.nan, "price": 10.0, "on_promo": 0.0}, index=range(100, 107))
+    return hist, fut
+
+
+def test_naive_baselines_values(spec):
+    hist, fut = _toy(spec)
+    assert (NaiveForecaster(spec).predict(hist, fut) == 20).all()
+    sn = SeasonalNaiveForecaster(spec).predict(hist, fut)
+    assert sn.index.equals(fut.index) and sn.tolist() == list(range(14, 21))
+    wm = WeekdayMeanForecaster(spec, {"weeks": 2}).predict(hist, fut)
+    assert wm.tolist() == [(14 + 7 + 2 * i) / 2 for i in range(7)]
+
+
+# --- métriques ----------------------------------------------------------------
+def test_wape_and_bias():
+    assert wape(np.array([10, 0, 10]), np.array([12, 1, 7])) == pytest.approx(6 / 20)
+    pred = pd.DataFrame({"y_true": [10.0, 10.0], "y_pred": [12.0, 12.0], "series_key": "a",
+                         "origin": pd.Timestamp("2023-01-01"), "h": [1, 2]})
+    m = summarize(pred, {"a": 2.0})
+    assert m["bias_pct"] == pytest.approx(0.2) and m["MASE"] == pytest.approx(1.0) and m["MAE"] == 2
+
+
+def test_mase_scale_is_seasonal_naive_in_sample():
+    dates = pd.date_range("2023-01-01", periods=14)
+    df = pd.DataFrame({"date": dates, "s": "a", "y": [1.0] * 7 + [3.0] * 7})
+    assert mase_scales(df, ["s"], "date", "y")["a"] == pytest.approx(2.0)
+
+
+# --- backtest : le modèle ne voit jamais le futur ------------------------------
+class SpyModel(Forecaster):
+    name = "spy"
+
+    def __init__(self, spec):
+        super().__init__(spec)
+        self.calls = []
+
+    def predict(self, history, future):
+        self.calls.append((history[self.spec.date_col].max(), future.copy(), set(history.columns)))
+        return pd.Series(1.0, index=future.index)
+
+
+def test_backtest_masks_future_targets(panel, spec):
+    spy = SpyModel(spec)
+    origins = rolling_origins(pd.Timestamp("2023-09-01"), pd.Timestamp("2023-10-31"), 7)
+    out = backtest(spy, panel, origins, 7, pd.Timestamp("2023-10-31"), spec)
+    for o, (hmax, fut, hcols) in zip(origins, spy.calls):
+        assert hmax <= o                                        # historique jusqu'à l'origine
+        assert fut[spec.target].isna().all()                    # cible future effacée
+        assert list(fut.columns) == allowed_future_columns(spec)
+        assert fut[spec.date_col].min() > o and fut[spec.date_col].max() <= o + pd.Timedelta(days=7)
+        assert "split" not in hcols
+    assert out["h"].between(1, 7).all()
+    assert out["y_true"].notna().sum() == panel[(panel.date >= "2023-09-01") & (panel.date <= "2023-10-31")
+                                                ].quantity.notna().sum()
+
+
+# --- sélection ----------------------------------------------------------------
+def _res(scores):
+    return {k: {"overall": {"WAPE": v}} for k, v in scores.items()}
+
+
+def test_selection_prefers_simplest_within_tolerance(cfg):
+    sel = select_model(_res({"ets": 0.105, "lightgbm": 0.100, "xgboost": 0.097}), cfg)
+    assert sel["best_score_model"] == "xgboost" and sel["selected"] == "ets"
+
+
+def test_selection_takes_best_when_gap_is_large(cfg):
+    sel = select_model(_res({"naive": 0.30, "ets": 0.20, "xgboost": 0.10}), cfg)
+    assert sel["selected"] == "xgboost"

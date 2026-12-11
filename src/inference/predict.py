@@ -1,0 +1,191 @@
+"""Chemin UNIQUE de prévision (CLI, API et interface l'utilisent tous).
+
+    from src.inference.predict import forecast
+    res = forecast(history_df, horizon=14)
+    res.per_series  # date, séries, quantité prévue, prix, chiffre d'affaires prévu
+    res.total       # somme par date
+
+Règles :
+- le modèle est celui du run versionné (`model_production.pkl`, à défaut le
+  candidat retenu ré-entraîné sur train + validation) ;
+- l'historique est validé (même schéma que l'entraînement) et complété en
+  calendrier continu, sans inventer de ventes ;
+- les variables connues à l'avance (prix, promo) des jours futurs viennent de
+  `future` si fourni ; sinon le dernier prix connu est prolongé et aucune promo
+  n'est supposée — hypothèse signalée dans `warnings` ;
+- au-delà de l'horizon d'entraînement H, la prévision est faite par blocs de H
+  jours en réinjectant les prévisions comme historique (récursif) : la
+  précision mesurée au test ne s'applique qu'aux H premiers jours.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from src.config import Config, load_config
+from src.data.load import complete_calendar, excluded_mask, series_key, validate_frame
+from src.models.registry import get_run, library_versions, load_json, load_model
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+MAX_HORIZON = 90
+
+
+@dataclass
+class ForecastResult:
+    per_series: pd.DataFrame
+    total: pd.DataFrame
+    model_info: Dict[str, Any]
+    warnings: List[str] = field(default_factory=list)
+
+
+def load_forecaster(cfg: Optional[Config] = None, run_id: Optional[str] = None):
+    """Renvoie (modèle, métadonnées du run, chemin du modèle)."""
+    cfg = cfg or load_config()
+    run_dir = get_run(cfg, run_id)
+    run = load_json(run_dir / "run.json")
+    path = run_dir / "model_production.pkl"
+    if not path.exists():
+        path = run_dir / "candidates" / f"{run['selected']}.pkl"
+    now = library_versions()
+    diff = {k: (v, now.get(k)) for k, v in (run.get("versions") or {}).items()
+            if k != "python" and now.get(k) != v}
+    if diff:
+        logger.warning("Versions différentes de l'entraînement (entraînement, actuel) : %s — "
+                       "vérifiez les prévisions ou ré-entraînez dans cet environnement.", diff)
+    return load_model(path), run, path
+
+
+def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame],
+                  cfg: Config, warnings: List[str]) -> pd.DataFrame:
+    d = cfg.data
+    rows = []
+    for key, part in hist.groupby(d.series_cols, sort=True):
+        key = key if isinstance(key, tuple) else (key,)
+        last = part.iloc[-1]
+        dates = pd.date_range(last[d.date_col] + pd.Timedelta(days=1), periods=horizon, freq="D")
+        f = pd.DataFrame({d.date_col: dates})
+        for c, v in zip(d.series_cols, key):
+            f[c] = v
+        f[d.target] = np.nan
+        for c in d.known_future:
+            f[c] = part[c].ffill().iloc[-1] if c == "price" else 0.0
+        rows.append(f)
+    fut = pd.concat(rows, ignore_index=True)
+
+    if future is not None and len(future):
+        given = future.copy()
+        given[d.date_col] = pd.to_datetime(given[d.date_col]).dt.normalize()
+        for c in d.series_cols:
+            given[c] = given[c].astype(str)
+        cols = [c for c in d.known_future if c in given.columns]
+        merged = fut.merge(given[[d.date_col, *d.series_cols, *cols]], how="left",
+                           on=[d.date_col, *d.series_cols], suffixes=("", "_given"))
+        for c in cols:
+            merged[c] = pd.to_numeric(merged[f"{c}_given"], errors="coerce").fillna(merged[c])
+            merged = merged.drop(columns=f"{c}_given")
+        fut = merged
+        missing = [c for c in d.known_future if c not in cols]
+        if missing:
+            defaults = {"price": "dernier prix connu prolongé", "on_promo": "aucune promotion supposée"}
+            warnings.append("Plan futur incomplet : " + " ; ".join(
+                f"{c} non fourni ({defaults.get(c, 'dernière valeur')})" for c in missing) + ".")
+    else:
+        warnings.append("Aucun plan futur fourni : dernier prix connu prolongé, aucune promotion supposée.")
+    return fut
+
+
+def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame] = None,
+             run_id: Optional[str] = None, cfg: Optional[Config] = None,
+             model=None, run: Optional[Dict[str, Any]] = None) -> ForecastResult:
+    cfg = cfg or load_config()
+    d = cfg.data
+    if not 1 <= int(horizon) <= MAX_HORIZON:
+        raise ValueError(f"horizon doit être entre 1 et {MAX_HORIZON}")
+    horizon = int(horizon)
+    if model is None or run is None:
+        model, run, _ = load_forecaster(cfg, run_id)
+    H = int(run["spec"]["horizon"])
+
+    hist, warnings = validate_frame(history, cfg, "historique")
+    hist = hist[[d.date_col, *d.series_cols, d.target, *d.known_future]]
+    hist, added = complete_calendar(hist, cfg)
+    if added:
+        warnings.append(f"{added} jour(s) absents ajoutés au calendrier (ventes inconnues, non inventées).")
+
+    keys = set(series_key(hist, cfg))
+    excl = hist[excluded_mask(hist, cfg)]
+    if len(excl):
+        warnings.append(f"Série(s) en quarantaine (données jugées corrompues) : "
+                        f"{sorted(set(series_key(excl, cfg)))} — prévision non fiable.")
+    known = set(run.get("series") or run.get("mase_scales", {}))
+    if known and keys - known:
+        warnings.append(f"Série(s) absentes de l'entraînement : {sorted(keys - known)}.")
+    min_days = int(max(run["spec"]["lags"]) + max(run["spec"]["windows"]))
+    short = hist.groupby(series_key(hist, cfg)).size()
+    short = sorted(short[short < min_days].index)
+    if short:
+        warnings.append(f"Historique < {min_days} jours pour {short} : prévision dégradée.")
+    if horizon > H:
+        warnings.append(f"Horizon {horizon} > {H} jours (horizon évalué) : au-delà de J+{H} la prévision "
+                        "est récursive et sa précision n'a pas été mesurée.")
+
+    fut = _future_frame(hist, horizon, future, cfg, warnings)
+    fut = fut.sort_values([d.date_col, *d.series_cols]).reset_index(drop=True)
+    first_day = hist.groupby(d.series_cols)[d.date_col].transform("max").max()
+    work = hist.copy()
+    preds = []
+    for start in range(0, horizon, H):
+        lo = fut[d.date_col].min() + pd.Timedelta(days=start)
+        block = fut[(fut[d.date_col] >= lo) & (fut[d.date_col] < lo + pd.Timedelta(days=H))].copy()
+        block[d.target] = np.nan
+        p = model.predict(work, block)
+        block["prediction"] = np.clip(p.values.astype(float), 0, None)
+        preds.append(block)
+        filled = block.drop(columns="prediction").assign(**{d.target: block["prediction"].values})
+        work = pd.concat([work, filled], ignore_index=True)
+    out = pd.concat(preds, ignore_index=True)
+    out = out.rename(columns={"prediction": f"{d.target}_pred"})
+    if "price" in out.columns:
+        out["revenue_pred"] = out[f"{d.target}_pred"] * out["price"]
+    out["h"] = (out[d.date_col] - first_day).dt.days
+
+    agg = {f"{d.target}_pred": "sum"}
+    if "revenue_pred" in out.columns:
+        agg["revenue_pred"] = "sum"
+    total = out.groupby(d.date_col, as_index=False).agg(agg)
+
+    info = {"run_id": run["run_id"], "model": run["selected"], "stage": run.get("stage"),
+            "trained_through": run.get("production_trained_through") or run["periods"]["validation"][1],
+            "evaluated_horizon": H, "test_evaluated": run.get("test_evaluated", False)}
+    for w in warnings:
+        logger.warning(w)
+    return ForecastResult(per_series=out, total=total, model_info=info, warnings=warnings)
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Prévision à partir d'un historique CSV.")
+    p.add_argument("history", help="CSV : date, séries, cible, prix, promo")
+    p.add_argument("--horizon", type=int, default=7)
+    p.add_argument("--future", help="CSV optionnel du plan prix/promo futur")
+    p.add_argument("--run")
+    p.add_argument("--out", default="forecast.csv")
+    a = p.parse_args(argv)
+    cfg = load_config()
+    hist = pd.read_csv(a.history, dtype={c: str for c in cfg.data.series_cols})
+    fut = pd.read_csv(a.future, dtype={c: str for c in cfg.data.series_cols}) if a.future else None
+    res = forecast(hist, a.horizon, fut, a.run, cfg)
+    res.per_series.to_csv(a.out, index=False)
+    print(res.total.to_string(index=False))
+    print(f"\n{res.model_info}\n→ {Path(a.out).resolve()}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

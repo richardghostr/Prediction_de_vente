@@ -1,22 +1,19 @@
 FROM python:3.11-slim
 
 WORKDIR /app
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app
 
-# Install system deps (if needed) and pip dependencies
-COPY requirements.txt ./
-RUN set -eux; \
-    python -m pip install --upgrade pip; \
-    apt-get update -y; \
-    apt-get install -y --no-install-recommends libgomp1 ca-certificates; \
-    rm -rf /var/lib/apt/lists/*; \
-    pip install --no-cache-dir -r requirements.txt
+# libgomp1 : runtime OpenMP requis par LightGBM / XGBoost
+RUN apt-get update -y \
+ && apt-get install -y --no-install-recommends libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
 
-# Copy project
-COPY . .
+COPY requirements.lock ./
+RUN pip install --no-cache-dir -r requirements.lock
 
-ENV PYTHONUNBUFFERED=1
+COPY configs ./configs
+COPY src ./src
+COPY data/raw/sales ./data/raw/sales
 
 EXPOSE 8000 8501
-
-# Default command runs the API; docker-compose will override for streamlit
 CMD ["uvicorn", "src.serve.api:app", "--host", "0.0.0.0", "--port", "8000"]

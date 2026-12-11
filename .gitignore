@@ -2,39 +2,28 @@
 __pycache__/
 *.py[cod]
 .venv/
-
-# Environment
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
 .env
 
-# Jupyter
-.ipynb_checkpoints/
-
-# OS
+# OS / logs
 .DS_Store
 Thumbs.db
-
-# Logs
 *.log
 
-# Data: do NOT commit large raw datasets. Keep README and small examples only.
-data/raw/*.csv
-data/raw/*.parquet
-data/raw/*.zip
-data/raw/errors/
-!data/raw/README.md
+# Données : jamais versionnées (originaux dans data/interim, copie de travail
+# dans data/raw/sales). Seules les empreintes SHA-256 le sont, pour vérifier
+# qu'une copie locale est identique à celle qui a servi aux résultats publiés.
+data/**
+!data/**/
+!data/raw/sales/checksums.json
+!data/external/.gitkeep
 
-# External/temporary sources
-data/external/
+# Artefacts : runs de modèles (binaires) ; les rapports (markdown, figures,
+# métriques) restent versionnés.
+models/runs/
+reports/*/test_predictions.csv
 
-# Processed data (optionally ignore, A may choose to commit small processed files)
-data/processed/
-data/interim/
-
-# Model artifacts: avoid committing large binary models. Keep .gitkeep if present.
-models/artifacts/*
-models/metrics/*
-!models/artifacts/.gitkeep
-
-# Archive (may contain large snapshots)
+# Anciennes sorties archivées localement (non suivies)
 archive/
-

@@ -1,61 +1,32 @@
-# Training runs ONCE, in its own service, before the API/UI start.
-# `--if-missing` skips training when a usable model (models/artifacts/*_config.json)
-# already exists; to retrain explicitly:
-#   docker compose run --rm trainer python -m src.models.train
-# Training never deletes previous artifacts (they are versioned by timestamp).
-# Requires data/interim/train.csv (or pass --data to the trainer).
+# 1. `trainer` exécute le pipeline complet (validation → test → production) si
+#    aucun modèle de production n'existe ; les runs sont conservés dans ./models.
+# 2. `api` et `ui` démarrent ensuite sur le run le plus récent.
+# Ré-entraîner explicitement : docker compose run --rm trainer python -m src.pipeline
 x-app: &app
   build: .
-  environment:
-    - PYTHONPATH=/app
-    - MODELS_ARTIFACTS_DIR=/app/models/artifacts
   volumes:
-    - ./:/app:cached
+    - ./models:/app/models
+    - ./reports:/app/reports
 
 services:
   trainer:
     <<: *app
-    container_name: pdv_trainer
-    command: python -m src.models.train --if-missing
+    command: python -m src.pipeline --if-missing
 
   api:
     <<: *app
-    container_name: pdv_api
-    ports:
-      - "8000:8000"
-    environment:
-      - PYTHONPATH=/app
-      - MODELS_ARTIFACTS_DIR=/app/models/artifacts
-      - ALLOW_NATIVE_MODELS=true
+    ports: ["8000:8000"]
     depends_on:
       trainer:
         condition: service_completed_successfully
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
 
-  streamlit:
+  ui:
     <<: *app
-    container_name: pdv_streamlit
-    ports:
-      - "8501:8501"
+    ports: ["8501:8501"]
     environment:
-      - PYTHONPATH=/app
-      - MODELS_ARTIFACTS_DIR=/app/models/artifacts
       - API_URL=http://api:8000
     depends_on:
       trainer:
         condition: service_completed_successfully
-    command: streamlit run src/ui/dashboard.py --server.port 8501 --server.address 0.0.0.0
-
-  streamlit_admin:
-    <<: *app
-    container_name: pdv_streamlit_admin
-    ports:
-      - "8502:8502"
-    environment:
-      - PYTHONPATH=/app
-      - MODELS_ARTIFACTS_DIR=/app/models/artifacts
-      - API_URL=http://api:8000
-    depends_on:
-      trainer:
-        condition: service_completed_successfully
-    command: streamlit run src/ui/streamlit_app.py --server.port 8502 --server.address 0.0.0.0
+    command: streamlit run src/ui/app.py --server.port 8501 --server.address 0.0.0.0
