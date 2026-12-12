@@ -94,6 +94,12 @@ def from_tables(tables: List["asm.Table"], memory: Optional[Dict[str, str]] = No
         base = asm._standardize(df, g, "promotions" if promo_like else "prices", ents)
         if promo_like and g.get("price"):            # prix promotionnel dans le fichier de promotions
             base["price"] = asm._standardize(df, g, "prices", ents)["price"].reindex(base.index)
+        if promo_like and g.get("promo"):
+            # un NOMBRE d'articles en promotion (ex. Favorita) est gardé tel quel : l'import des
+            # calendriers le réduit à oui/non, ce qui effacerait l'intensité apprise par le modèle
+            num = asm._num(df[g["promo"]]).reindex(base.index)
+            if (num > 1).any():
+                base["on_promo"] = num.where(num.notna(), base["on_promo"])
         if promo_like and "on_promo" not in base:
             base["on_promo"] = 1.0                   # ligne d'un fichier de promotions = en promotion
         entry["period"] = (_span(base))
@@ -287,8 +293,10 @@ def resolve(rows: pd.DataFrame, history: pd.DataFrame, data_end, plannable: List
             plan[c] = np.nan
     plan = plan[COLS].sort_values(["date", "store_id", "product_id"]).reset_index(drop=True)
     # promotion « oui » = niveau habituel de promotion de la série, quand l'historique la mesure
-    # autrement qu'en 0/1 (ex. nombre d'articles en promotion) — comme le simulateur
-    if "on_promo" in history and history["on_promo"].max() > 1:
+    # autrement qu'en 0/1 (ex. nombre d'articles en promotion) — comme le simulateur. Si le plan donne
+    # lui-même des nombres, ils sont gardés.
+    counts_given = "on_promo" in rows and (rows["on_promo"] > 1).any()
+    if not counts_given and "on_promo" in history and history["on_promo"].max() > 1:
         lvl = history[history["on_promo"] > 0].groupby(["store_id", "product_id"])["on_promo"].median()
         ref = lvl.reindex(pd.MultiIndex.from_frame(plan[["store_id", "product_id"]])).to_numpy(float)
         one = plan["on_promo"].to_numpy(float) == 1
