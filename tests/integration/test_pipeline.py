@@ -109,3 +109,27 @@ def test_forecast_warns_on_unknown_and_short_series(trained_run, cfg):
     res = forecast(h, 7, cfg=cfg)
     assert any("absentes de l'entraînement" in w for w in res.warnings)
     assert any("Historique <" in w for w in res.warnings)
+
+
+def test_pipeline_resumes_after_validation(fresh_env, monkeypatch):
+    """Un job interrompu après la validation reprend au test, sans refaire la sélection.
+    Limite aussi la figure par série à 1 panneau (sur un vrai catalogue il y en aurait des milliers)."""
+    from src.evaluation import report
+    from src.pipeline import run_pipeline
+    cfg = fresh_env
+    monkeypatch.setattr(report, "MAX_SERIES_PANELS", 1)
+    run_dir = run_training(cfg, models=["naive", "seasonal_naive"])
+    selection = (run_dir / "selection.json").read_bytes()
+    steps = []
+    assert run_pipeline(cfg, progress=steps.append, resume=run_dir.name) == run_dir.name
+    assert not any(s.startswith("validation") for s in steps)
+    assert (run_dir / "selection.json").read_bytes() == selection
+    assert (run_dir / "model_production.pkl").exists()
+
+
+def test_pipeline_refuses_to_resume_unvalidated_run(fresh_env):
+    from src.pipeline import run_pipeline
+    run_dir = run_training(fresh_env, models=["naive"])
+    (run_dir / "selection.json").unlink()
+    with pytest.raises(RuntimeError, match="validation"):
+        run_pipeline(fresh_env, resume=run_dir.name)

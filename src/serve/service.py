@@ -209,8 +209,8 @@ def summary(ctx: Ctx) -> Dict[str, Any]:
     out["data_start"] = str(h[cfg.data.date_col].min().date())
     out["n_series"] = int(h.groupby(cfg.data.series_cols).ngroups)
     js = job_status(ctx.config_path)
-    out["job"] = {k: js.get(k) for k in ("id", "state", "step", "error", "run_id", "started_at", "finished_at")} \
-        if js else None
+    keys = ("id", "state", "step", "error", "run_id", "started_at", "finished_at", "resumed_from")
+    out["job"] = {k: js.get(k) for k in keys} if js else None
     r = get_run(ctx)
     if r:
         run_dir, run = r
@@ -296,44 +296,66 @@ def dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
 
 
 def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
+    """Points d'attention rédigés pour un responsable de magasin (sans jargon)."""
     out: List[Dict[str, str]] = []
     s = summary(ctx)
     end = pd.Timestamp(s["data_end"])
     age = (pd.Timestamp(datetime.date.today()) - end).days
     if age > 7:
-        out.append({"level": "warning", "title": f"Données arrêtées au {end:%d/%m/%Y}",
-                    "detail": f"Dernière vente connue il y a {age} jours : importez l'historique récent "
-                              "pour prévoir les semaines à venir."})
+        out.append({"level": "warning", "title": f"Vos ventes s'arrêtent au {end:%d/%m/%Y}",
+                    "detail": f"La dernière vente connue date d'il y a {_int_fr(age)} jours. "
+                              "Importez vos ventes récentes pour que les prévisions portent sur les jours à venir."})
     run = s.get("run")
     if run and run.get("trained_through") and run["trained_through"] < s["data_end"]:
-        out.append({"level": "warning", "title": "Modèle antérieur aux dernières données",
-                    "detail": f"Entraîné jusqu'au {run['trained_through']} : relancez l'entraînement."})
+        out.append({"level": "warning", "title": "De nouvelles ventes n'ont pas encore été prises en compte",
+                    "detail": "Mettez à jour les prévisions (menu Fiabilité) pour qu'elles en tiennent compte."})
     if run and run.get("test"):
         w = run["test"]["WAPE"]
         if w is not None and w > 0.3:
-            out.append({"level": "serious", "title": "Précision limitée",
-                        "detail": f"Erreur au test de {_pct_fr(w, 0)} au jour : privilégiez la vue semaine."})
+            out.append({"level": "serious", "title": "Prévisions au jour le jour peu précises",
+                        "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
+                                  "Fiez-vous plutôt au total de la semaine."})
         b = run["test"].get("bias_pct")
         if b is not None and abs(b) > 0.05:
-            sens = "sous-estime" if b < 0 else "surestime"
-            out.append({"level": "warning", "title": f"Le modèle {sens} les ventes",
-                        "detail": f"Biais de {_pct_fr(b, signed=True)} mesuré au test : ajustez vos stocks de sécurité."})
+            if b < 0:
+                out.append({"level": "warning", "title": "Nos prévisions sont un peu basses",
+                            "detail": f"Elles ont été en moyenne {_pct_fr(-b)} sous les ventes réelles : "
+                                      "prévoyez un peu plus de stock que la prévision."})
+            else:
+                out.append({"level": "warning", "title": "Nos prévisions sont un peu hautes",
+                            "detail": f"Elles ont été en moyenne {_pct_fr(b)} au-dessus des ventes réelles : "
+                                      "attention au surstock."})
     if s.get("excluded"):
-        out.append({"level": "info", "title": f"{len(s['excluded'])} série(s) en quarantaine",
-                    "detail": "Exclues de l'entraînement : leurs prévisions ne sont pas fiables."})
+        n = len(s["excluded"])
+        out.append({"level": "info", "title": f"{n} produit(s) mis de côté" if n > 1 else "1 produit mis de côté",
+                    "detail": "Leurs chiffres semblaient anormaux : nous ne les prévoyons pas de façon fiable. "
+                              "Vous pouvez revoir ce choix dans Données."})
     if s.get("unreliable_applied"):
-        out.append({"level": "info", "title": f"{s['unreliable_applied']} période(s) non enregistrée(s) écartée(s)",
-                    "detail": "Ces jours ne servent ni à l'apprentissage ni à l'évaluation."})
+        n = s["unreliable_applied"]
+        if n > 1:
+            detail = f"{_int_fr(n)} périodes où les ventes n'avaient visiblement pas été enregistrées sont écartées"
+        else:
+            detail = "Une période où les ventes n'avaient visiblement pas été enregistrées est écartée"
+        out.append({"level": "info", "title": "Des périodes sans enregistrement sont ignorées",
+                    "detail": detail + " des calculs."})
     for w in warns:
         if "plan futur" in w.lower():
-            out.append({"level": "info", "title": "Hypothèse de prévision", "detail": w})
+            out.append({"level": "info", "title": "Prix actuels, sans promotion",
+                        "detail": "Nous supposons que vos prix restent les mêmes et qu'il n'y a pas de promotion. "
+                                  "Pour tester une promotion ou un prix, ouvrez un produit."})
     job = s.get("job")
     if job and job["state"] in ("running", "queued"):
-        out.append({"level": "info", "title": "Entraînement en cours", "detail": job["step"]})
+        out.append({"level": "info", "title": "Mise à jour des prévisions en cours",
+                    "detail": "Les prévisions affichées seront remplacées dès qu'elle sera terminée."})
     if job and job["state"] in ("failed", "stale"):
-        out.append({"level": "critical", "title": "Dernier entraînement en échec",
-                    "detail": job.get("error") or "Tâche interrompue."})
+        out.append({"level": "critical", "title": "La dernière mise à jour des prévisions a échoué",
+                    "detail": "Les prévisions affichées restent celles d'avant. Détail dans le menu Fiabilité."})
     return out
+
+
+def _int_fr(n) -> str:
+    """Entier au format français : 3 406 (espace fine insécable)."""
+    return f"{int(n):,}".replace(",", "\u202f")
 
 
 def _pct_fr(x: float, digits: int = 1, signed: bool = False) -> str:
@@ -488,8 +510,12 @@ def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
     periods = dict(run["periods"])
     to = run.get("test_origins") or []
     if "test" not in periods and to:
-        end = pd.Timestamp(max(to)) + pd.Timedelta(days=run["spec"]["horizon"] - 1)
-        periods["test"] = [str(pd.Timestamp(min(to)).date()), str(end.date())]
+        # une origine est le dernier jour connu : la prévision couvre origine+1 … origine+H, bornée aux données
+        end = pd.Timestamp(max(to)) + pd.Timedelta(days=run["spec"]["horizon"])
+        data_end = summary(ctx).get("data_end")
+        if data_end:
+            end = min(end, pd.Timestamp(data_end))
+        periods["test"] = [str((pd.Timestamp(min(to)) + pd.Timedelta(days=1)).date()), str(end.date())]
     board = []
     for m in run["candidates"]:
         board.append({"model": m, "validation": _overall(val.get(m)),

@@ -2,7 +2,8 @@
 import { api } from "../api.js";
 import { compareBars, forecastChart } from "../charts.js";
 import {
-  $, $$, alertItem, date, dateShort, dateWeek, delta, empty, esc, icon, money, num, pct, reliaBadge, skeleton, toast,
+  $, $$, alertItem, clock, date, dateWeek, delta, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep, plural,
+  reliaBadge, skeleton, toast,
 } from "../ui.js";
 
 export async function render(el, c, alive) {
@@ -24,7 +25,8 @@ export async function render(el, c, alive) {
   el.innerHTML = `
     <div class="page-head">
       <div><h1>Du ${dateWeek(k.start)} au ${dateWeek(k.end)}</h1>
-        <p>Prévision sur ${k.horizon} jours pour ${num(s.n_series, 0)} couples magasin × produit · modèle <b>${esc(run.selected)}</b> entraîné jusqu'au ${date(run.trained_through)}</p></div>
+        <p>${c.expert ? `Prévision sur ${k.horizon} jours pour ${num(s.n_series, 0)} couples magasin × produit · modèle <b>${esc(run.selected)}</b> entraîné jusqu'au ${date(run.trained_through)}`
+          : `Ventes attendues sur les ${k.horizon} prochains jours${s.stats?.n_stores > 1 ? `, pour ${num(s.stats.n_products, 0)} produits dans ${num(s.stats.n_stores, 0)} magasins` : `, pour ${num(s.n_series, 0)} produits`} · d'après vos ventes jusqu'au ${date(run.trained_through || hist.at(-1)?.date)}`}</p></div>
       <div class="row wrap">
         <a class="btn" href="${api.csvUrl(c.space, c.horizon)}" download>${icon("download")}Exporter CSV</a>
         <a class="btn primary" href="${c.href("forecasts")}">${icon("table")}Toutes les prévisions</a>
@@ -43,9 +45,10 @@ export async function render(el, c, alive) {
       <div class="card kpi"><div class="label">${icon("calendar")}Même période l'an dernier</div>
         <div class="value num">${k.units_ly == null ? "—" : num(k.units_ly)}${k.units_ly == null ? "" : '<span class="unit">unités</span>'}</div>
         <div class="foot">${k.units_ly == null ? "<span>historique inférieur à un an</span>" : `${delta((k.units - k.units_ly) / k.units_ly)}<span>prévu vs an dernier</span>`}</div></div>
-      <div class="card kpi"><div class="label">${icon("target")}Fiabilité du modèle</div>
-        <div class="value" style="display:flex;align-items:center;gap:10px">${reliaBadge(rel)}<span class="num" style="font-size:22px">${pct(t.WAPE)}</span></div>
-        <div class="foot"><span>erreur au jour · ${pct(t.weekly_WAPE)} à la semaine (test)</span></div></div>
+      <div class="card kpi"><div class="label">${icon("target")}Fiabilité des prévisions</div>
+        <div class="value" style="display:flex;align-items:center;gap:10px">${reliaBadge(rel)}<span class="num" style="font-size:22px">± ${pct(t.weekly_WAPE, 0)}</span></div>
+        <div class="foot"><span>${c.expert ? `WAPE test : ${pct(t.WAPE)} au jour · ${pct(t.weekly_WAPE)} à la semaine`
+          : `écart moyen constaté sur une semaine (± ${pct(t.WAPE, 0)} jour par jour)`}</span></div></div>
     </div>
 
     <div class="grid g-main" style="margin-bottom:16px">
@@ -60,7 +63,7 @@ export async function render(el, c, alive) {
           <div class="legend" style="margin-top:10px">
             <span><i class="swatch" style="background:var(--series-1)"></i>Réel</span>
             <span><i class="swatch" style="background:var(--series-2)"></i>Prévision</span>
-            <span><i class="swatch band" style="background:var(--series-2)"></i>Fourchette 80 %${d.total.band_source ? ` <span class="muted">(erreurs observées en ${d.total.band_source})</span>` : ""}</span>
+            <span><i class="swatch band" style="background:var(--series-2)"></i>${c.expert ? `Fourchette 80 %${d.total.band_source ? ` <span class="muted">(erreurs observées en ${d.total.band_source})</span>` : ""}` : `Fourchette probable <span class="muted">(8 jours sur 10)</span>`}</span>
           </div>
         </div>
       </div>
@@ -127,29 +130,66 @@ function moversCard(title, rows, dir) {
 async function onboarding(el, c, stage) {
   const s = c.summary;
   if (stage === "data") {
-    el.innerHTML = `<div class="card">${empty({ ic: "upload", title: "Bienvenue dans votre espace",
-      text: "Importez l'historique des ventes (export de caisse en CSV, idéalement 2 ans ou plus) : nous détectons les colonnes, vérifions la qualité et préparons l'entraînement.",
-      action: `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer l'historique</a>` })}</div>`;
+    el.innerHTML = `<div class="card">${empty({ ic: "upload", title: c.readOnly ? "Aucune donnée" : "Bienvenue dans votre espace",
+      text: "Pour commencer, importez l'historique de vos ventes : un simple export de votre caisse suffit. Nous vous guidons pas à pas.",
+      action: c.readOnly ? "" : `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer mes ventes</a>` })}</div>`;
     return;
   }
   const job = s.job;
   const running = job && ["running", "queued"].includes(job.state);
-  el.innerHTML = `<div class="card">${empty({ ic: running ? "clock" : "models",
-    title: running ? "Entraînement en cours" : "Données prêtes, aucun modèle encore",
-    text: running ? `Étape : <b>${esc(job.step || "démarrage")}</b>. Vous pouvez continuer à naviguer : nous vous prévenons dès que c'est terminé.`
-      : `${num(s.n_series, 0)} séries du ${date(s.data_start)} au ${date(s.data_end)}. Lancez l'entraînement : plusieurs modèles sont comparés sur des périodes jamais vues, le meilleur est retenu.`,
-    action: running ? `<a class="btn" href="${c.href("models")}">${icon("models")}Suivre l'entraînement</a>`
-      : `<button class="btn primary" id="ob-train">${icon("play")}Lancer l'entraînement</button>` })}</div>`;
+  if (running) return waiting(el, c, job);
+  const failed = job && ["failed", "stale"].includes(job.state);
+  el.innerHTML = `<div class="card">${empty({ ic: failed ? "critical" : "models",
+    title: failed ? "La préparation des prévisions a échoué" : "Vos données sont prêtes",
+    text: failed ? `${esc(job.error || "La tâche s'est interrompue.")} Vous pouvez relancer la préparation ; si l'échec se répète, le détail est dans le menu Fiabilité (mode expert).`
+      : `${plural(s.n_series, "produit", "produits")} du ${date(s.data_start)} au ${date(s.data_end)}. Il reste à préparer les prévisions : nous essayons plusieurs méthodes et gardons celle qui se trompe le moins.`,
+    action: c.readOnly ? "" : `<button class="btn primary" id="ob-train">${icon("play")}${failed ? "Relancer la préparation" : "Préparer mes prévisions"}</button>` })}</div>`;
   $("#ob-train", el)?.addEventListener("click", async (e) => {
-    e.currentTarget.disabled = true;
+    const b = e.currentTarget;
+    b.disabled = true;
     try {
       await api.train(c.space);
-      toast("Entraînement lancé", "Il tourne en tâche de fond ; vous serez prévenu à la fin.");
+      toast("Préparation lancée", "Vous pouvez continuer à utiliser l'application ; nous vous prévenons à la fin.");
       await c.reloadSummary();
-      c.go("models");
+      await c.refresh();
     } catch (err) {
       toast("Lancement impossible", err.message);
-      e.currentTarget.disabled = false;
+      b.disabled = false;
     }
   });
+}
+
+/** Écran d'attente pendant la préparation : avancement, heure de fin estimée, étapes expliquées. */
+function waiting(el, c, job0) {
+  const PHASES = [
+    ["Comparaison des méthodes", "Chaque méthode prévoit vos ventes passées semaine après semaine, comme si elle ne connaissait pas la suite."],
+    ["Consolidation", "La meilleure méthode réapprend sur tout votre historique sauf les derniers mois."],
+    ["Vérification", "Nous mesurons honnêtement sa précision sur les derniers mois, qu'elle n'a jamais vus."],
+    ["Mise en service", "Elle réapprend sur tout l'historique et calcule vos prévisions."],
+  ];
+  const draw = (job) => {
+    const p = jobProgress(job);
+    const phase = /^validation/.test(job.step || "") ? 0 : /^ré-entr/.test(job.step || "") ? 1 : /^test/.test(job.step || "") ? 2 : /^modèle de prod/.test(job.step || "") ? 3 : -1;
+    return `<div class="card" style="max-width:760px;margin:24px auto 0">
+      <div class="card-body" style="padding:32px">
+        <div class="row" style="gap:14px"><div class="space-avatar" style="width:44px;height:44px;border-radius:12px"><span class="spinner" style="width:20px;height:20px"></span></div>
+          <div><h1 style="font-size:20px">Nous préparons vos prévisions</h1>
+          <p class="muted small">Vous pouvez continuer à utiliser l'application ou fermer cette page : la préparation continue, et nous vous prévenons à la fin.</p></div></div>
+        <div class="row between" style="margin-top:24px"><span class="strong">${esc(plainStep(job.step))}</span>
+          <span class="num strong">${Math.round(p.frac * 100)} %</span></div>
+        <div class="progress" style="margin-top:8px;height:8px"><span style="width:${Math.max(2, p.frac * 100)}%"></span></div>
+        <div class="row between small muted" style="margin-top:8px"><span>Démarrée à ${clock(new Date(job.started_at))} · depuis ${duration(p.elapsed)}</span>
+          <span>${p.eta ? `Fin estimée vers <b>${clock(p.eta)}</b>` : "Estimation de la fin dans quelques minutes…"}</span></div>
+        <ol class="stack tight" style="margin:28px 0 0;padding:0;list-style:none">
+          ${PHASES.map(([t, d], i) => `<li class="row" style="align-items:flex-start;gap:12px;${i > phase && phase >= 0 ? "opacity:.55" : ""}">
+            <span class="badge ${i < phase ? "good" : i === phase ? "accent" : "info"}" style="min-width:26px;justify-content:center">${i < phase ? icon("check") : i + 1}</span>
+            <div><div class="strong small">${t}</div><div class="xs muted">${d}</div></div></li>`).join("")}
+        </ol>
+      </div></div>`;
+  };
+  el.innerHTML = draw(job0);
+  let job = job0;
+  const tick = setInterval(() => { if (!document.body.contains(el) || !el.querySelector(".progress")) return clearInterval(tick); el.innerHTML = draw(job); }, 30000);
+  const onJob = (e) => { if (!document.body.contains(el)) return document.removeEventListener("job", onJob); job = e.detail; el.innerHTML = draw(job); };
+  document.addEventListener("job", onJob);
 }

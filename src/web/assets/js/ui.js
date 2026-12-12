@@ -207,3 +207,44 @@ export const store = {
   get(k, d = null) { try { const v = localStorage.getItem("horizon." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("horizon." + k, JSON.stringify(v)); } catch { /* navigation privée */ } },
 };
+
+// ---------------------------------------------------------------- Préparation des prévisions (tâche)
+// Étapes du pipeline : 6 comparaisons (validation), consolidation, 6 vérifications
+// (test), mise en service. Poids relatifs observés : validation ≈ test, consolidation courte.
+const STEP_RE = [
+  [/^validation (\d+)\/(\d+)/, (m) => ({ i: +m[1] - 1, n: +m[2], phase: 0 }), (m) => `Comparaison des méthodes de prévision (${m[1]}/${m[2]})`],
+  [/^ré-entraînement/, () => ({ phase: 1 }), () => "Consolidation sur tout l'historique sauf les derniers mois"],
+  [/^test (\d+)\/(\d+)/, (m) => ({ i: +m[1] - 1, n: +m[2], phase: 2 }), (m) => `Vérification sur des mois jamais vus (${m[1]}/${m[2]})`],
+  [/^modèle de production/, () => ({ phase: 3 }), () => "Mise en service des prévisions"],
+  [/^terminé/, () => ({ phase: 4 }), () => "Terminé"],
+];
+export function plainStep(step) {
+  for (const [re, , lbl] of STEP_RE) { const m = re.exec(step || ""); if (m) return lbl(m); }
+  return step === "démarrage" || !step ? "Démarrage" : step;
+}
+/** Avancement (0–1) et heure de fin estimée d'une tâche en cours. */
+export function jobProgress(job) {
+  const W = [6, 0.6, 6, 1.2];                          // poids des 4 phases
+  const total = W.reduce((a, b) => a + b, 0);
+  let done = 0;
+  for (const [re, f] of STEP_RE) {
+    const m = re.exec(job?.step || "");
+    if (!m) continue;
+    const p = f(m);
+    if (p.phase === 4) return { frac: 1, eta: null };
+    done = W.slice(0, p.phase).reduce((a, b) => a + b, 0) + (p.i != null ? (W[p.phase] * p.i) / p.n : 0);
+    break;
+  }
+  const frac = done / total;
+  const elapsed = (Date.now() - new Date(job?.started_at).getTime()) / 1000;
+  // une reprise démarre après la comparaison des méthodes : la vitesse se mesure depuis ce point
+  const base = job?.resumed_from ? (W[0] + W[1]) / total : 0;
+  const rate = (frac - base) / Math.max(elapsed, 1);
+  // estimation seulement après assez d'avancement pour être crédible
+  const eta = frac - base >= 0.08 && elapsed > 60 ? new Date(Date.now() + ((1 - frac) / rate) * 1000) : null;
+  return { frac, eta, elapsed };
+}
+export const clock = (d) => d ? new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(d) : "";
+
+// ---------------------------------------------------------------- Mode d'affichage
+export const isExpert = () => store.get("mode", "simple") === "expert";

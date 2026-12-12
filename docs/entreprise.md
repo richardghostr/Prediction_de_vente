@@ -19,16 +19,20 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
 ```
 
 1. Sélecteur d'espace (en haut de la barre latérale) → **Nouvel espace entreprise** → nom.
-2. **Données** → assistant en 4 étapes :
-   1. déposez le CSV (glisser-déposer, progression affichée) ;
-   2. vérifiez la correspondance des colonnes (pré-remplie, aperçu surligné) ;
-   3. choisissez le sens des jours absents et le calendrier des fériés ;
-   4. relisez le résultat (séries suspectes, inactives, périodes non enregistrées).
-3. **Données** → santé : confirmez ou corrigez la quarantaine, écartez ou non les périodes non
-   enregistrées.
-4. **Lancer l'entraînement** : la tâche tourne en arrière-plan. Les étapes s'affichent en direct
-   dans **Modèles** et dans la barre latérale, et une notification signale la fin.
-5. **Modèles** : comparaison des méthodes, justification du choix, erreur mesurée au test.
+2. **Données** → assistant en 4 étapes, sans connaissance technique :
+   1. **Votre fichier** : déposez le CSV (glisser-déposer, progression affichée) ;
+   2. **Vérification** : l'application reformule vos premières lignes en phrases (« le 01/01/2024,
+      le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité ») ; répondez « Oui, c'est bien
+      ça » ou corrigez colonne par colonne ;
+   3. **Deux questions** : ce que signifie un jour sans ligne, et si vos magasins sont en France ;
+   4. **Validation** : les cas douteux trouvés dans vos ventes vous sont soumis sous forme de
+      questions (réponse recommandée présélectionnée, « Je ne sais pas » possible), puis
+      **Valider et préparer mes prévisions**.
+3. La préparation tourne en arrière-plan : le tableau de bord affiche l'avancement, l'heure de fin
+   estimée et ce que fait chaque phase. Une notification signale la fin.
+4. **Données → Vos choix sur ces données** : vos réponses restent modifiables à tout moment.
+5. **Fiabilité** (mode simple) ou **Modèles** (mode expert) : erreur mesurée sur des mois que le
+   modèle n'a jamais vus, comparaison des méthodes, justification du choix.
 6. **Tableau de bord** et **Prévisions** :
    1. lisez la semaine à venir (fourchette 80 %, alertes, variations) ;
    2. ouvrez une série pour planifier prix et promotions et simuler un scénario ;

@@ -8,10 +8,10 @@ const COLS = [
   { k: "product", label: "Produit" },
   { k: "spark", label: "28 derniers jours → prévision", nosort: true },
   { k: "forecast", label: "Prévu", r: true },
-  { k: "previous", label: "Période préc.", r: true },
+  { k: "previous", label: "Jours précédents", r: true },
   { k: "delta_pct", label: "Variation", r: true },
   { k: "revenue", label: "CA prévu", r: true, opt: "revenue" },
-  { k: "wape", label: "Erreur test", r: true },
+  { k: "wape", label: "Écart habituel", r: true },
   { k: "reliability", label: "Fiabilité" },
 ];
 
@@ -55,7 +55,7 @@ export async function render(el, c, alive) {
         <button class="btn ghost sm" id="f-clear">${icon("x")}Effacer</button>
       </div>
       <div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)">
-        <span class="small" id="f-sum"></span><span class="xs muted">Erreur test = écart moyen mesuré sur une période jamais vue (WAPE)</span>
+        <span class="small" id="f-sum"></span><span class="xs muted">Écart habituel : de combien nos prévisions se sont trompées, en moyenne par jour, sur des mois qu'elles n'avaient jamais vus${c.expert ? " (WAPE test)" : ""}</span>
       </div>
       <div class="table-wrap" style="max-height:calc(100vh - 330px);min-height:320px"><table class="t" id="f-table">
         <thead><tr>${cols.map((x) => `<th class="${x.r ? "r" : ""} ${x.nosort ? "" : "sortable"}" data-k="${x.k}" ${x.nosort ? "" : 'tabindex="0"'}>${x.label}${x.nosort ? "" : '<span class="arrow"></span>'}</th>`).join("")}</tr></thead>

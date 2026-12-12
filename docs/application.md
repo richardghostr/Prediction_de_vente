@@ -9,6 +9,42 @@ historique (`/predict`, `/model-info`…). Il n'y a pas d'étape de build : HTML
 JavaScript natifs dans `src/web/`, avec ECharts 5.5.1 embarqué (`assets/vendor`, licence Apache 2.0).
 L'application fonctionne donc hors ligne.
 
+## Deux modes : Simple et Expert
+
+Le sélecteur en bas de la barre latérale change le niveau de détail, pas les calculs.
+
+- **Simple** (par défaut) : pour un responsable de magasin, un acheteur, une équipe RH ou
+  finance. Tout est formulé sans jargon : « écart habituel », « fourchette probable (8 jours sur 10) »,
+  « méthode de bon sens ». La vue Modèles s'appelle **Fiabilité** et répond à une question :
+  peut-on se fier aux prévisions ? Les détails techniques restent accessibles dans des blocs
+  « Détails techniques » repliés.
+- **Expert** : noms des modèles, WAPE / MAE / MASE, découpage train / validation / test, notes
+  d'import, comparaison complète des méthodes.
+
+Le choix est mémorisé dans le navigateur.
+
+## Les validations, sous forme de questions
+
+L'utilisateur garde la main sur ce qui change le sens de ses données. Le pipeline ne décide jamais
+seul de ce qu'il ne peut pas savoir. Chaque décision est posée comme une question en français
+courant, avec :
+- un exemple tiré de **ses** ventes ;
+- la réponse recommandée présélectionnée ;
+- une option « Je ne sais pas », qui applique la recommandation.
+
+| Question posée | Ce qu'elle règle techniquement |
+|---|---|
+| « Voici comment nous lisons votre fichier : *le 01/01/2024, le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité*. Est-ce bien ça ? » | correspondance des colonnes (formulaire de correction avec exemples si « Non ») |
+| « Les jours où un produit n'apparaît pas, qu'est-ce que cela veut dire ? » | jours absents = 0 vente ou valeur manquante |
+| « Vos magasins sont-ils situés en France ? » | calendrier des jours fériés |
+| « Des mois où les ventes disparaissent : à votre avis, que s'est-il passé ? » | périodes non enregistrées : écartées ou comptées comme zéro |
+| « Des chiffres qui semblent anormaux : on met ces produits de côté ? » | quarantaine des séries corrompues |
+
+Les réponses restent modifiables ensuite dans **Données → Vos choix sur ces données**.
+La préparation des prévisions (comparaison, vérification, mise en service) s'affiche avec un
+pourcentage et une heure de fin estimée. Un entraînement interrompu après la comparaison des
+méthodes peut reprendre sans la refaire : `start_job(config, resume=<run_id>)`.
+
 ## Vues
 
 | Vue | Usage quotidien |
@@ -17,7 +53,7 @@ L'application fonctionne donc hors ligne.
 | **Prévisions** | Une ligne par couple magasin × produit : <br>• mini-courbe (28 derniers jours → prévision), quantité prévue, variation, CA, erreur au test, badge de fiabilité ; <br>• recherche, filtres, tri et pagination ; les filtres sont gardés dans l'URL ; <br>• export CSV au format Excel français. |
 | **Détail d'une série** (panneau latéral) | • Historique (4 semaines à 4 mois) et prévision avec fourchette ; <br>• plan jour par jour prix / promotion, raccourcis « promo toute la période » et « prix −10 % » ; <br>• simulation comparée à la prévision de base. |
 | **Données** | • Assistant d'import en 4 étapes ; <br>• période, séries, découpage chronologique ; <br>• notes d'import ; <br>• périodes non enregistrées (à écarter ou non) ; <br>• quarantaine modifiable. |
-| **Modèles** | • Lancement et suivi en direct de l'entraînement (étapes, durée, erreur éventuelle) ; <br>• modèle en service et raison du choix ; <br>• erreur selon l'horizon ; <br>• comparaison des méthodes (validation puis test) ; <br>• analyse des erreurs du test ; <br>• historique des entraînements. |
+| **Modèles** (« Fiabilité » en mode simple) | • Simple : écart habituel sur une semaine, gain par rapport à la méthode de bon sens, biais, écart selon le jour, produits les plus difficiles ; <br>• Expert : lancement et suivi en direct de l'entraînement (étapes, durée, erreur éventuelle) ; <br>• modèle en service et raison du choix ; <br>• erreur selon l'horizon ; <br>• comparaison des méthodes (validation puis test) ; <br>• analyse des erreurs du test ; <br>• historique des entraînements. |
 
 L'horizon (7, 14 ou 28 jours) se choisit dans la barre du haut. Au-delà de l'horizon évalué
 (7 jours), la prévision est signalée comme **indicative**.

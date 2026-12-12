@@ -172,6 +172,10 @@ def quality(space: str):
             "proposed_exclusions": meta.get("proposed_exclusions", q["corrupted"]),
             "collapsed_summary": summary, "collapsed_total": len(periods),
             "collapsed_series": len({tuple(str(p.get(k)) for k in cols) for p in periods}),
+            # exemples concrets (les plus longues périodes) pour formuler la question à l'utilisateur
+            "collapsed_examples": [{"store": str(p.get(cols[0])), "product": str(p.get(cols[-1])), "start": p["start"],
+                                    "end": p["end"]} for p in sorted(
+                periods, key=lambda p: pd.Timestamp(p["start"]) - pd.Timestamp(p["end"]))[:3]],
             "unreliable_applied": len(c.cfg.data.unreliable_periods), "editable": c.ws is not None}
 
 

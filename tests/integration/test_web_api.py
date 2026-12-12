@@ -38,8 +38,9 @@ def company(client, panel_factory):
 
     p = panel_factory(seed=5)
     p = p[p["quantity"] > 0]
-    csv = pd.DataFrame({"Jour": p["date"].dt.strftime("%d/%m/%Y"), "Magasin": p["store_id"], "Article": p["product_id"],
-                        "Qte": p["quantity"].astype(int), "Prix": p["price"].map(lambda x: f"{x:.2f}".replace(".", ",")),
+    csv = pd.DataFrame({"Jour": p["date"].dt.strftime("%d/%m/%Y"), "Magasin": p["store_id"],
+                        "Article": p["product_id"], "Qte": p["quantity"].astype(int),
+                        "Prix": p["price"].map(lambda x: f"{x:.2f}".replace(".", ",")),
                         "Promo": p["on_promo"].astype(int)}).to_csv(sep=";", index=False).encode()
 
     r = client.post("/api/spaces", json={"name": "Supérette Web"})
@@ -138,7 +139,8 @@ def test_series_detail_and_simulation(client, company):
     assert sim.status_code == 200, sim.text
     base, promo = sum(r["y"] for r in s["forecast"]), sum(r["y"] for r in sim.json()["forecast"])
     assert promo > base                               # effet promo appris sur le panel synthétique
-    bad = client.post(f"/api/spaces/{sid}/simulate", json={"store": "S1", "product": "P1", "plan": [{"date": "x", "price": -1}]})
+    bad = client.post(f"/api/spaces/{sid}/simulate",
+                      json={"store": "S1", "product": "P1", "plan": [{"date": "x", "price": -1}]})
     assert bad.status_code == 422
     assert client.get(f"/api/spaces/{sid}/series", params={"store": "S9", "product": "P1"}).status_code == 404
 

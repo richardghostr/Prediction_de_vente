@@ -1,17 +1,21 @@
-// Données : assistant d'import (dépôt → colonnes → options → résultat) et
-// santé des données (découpage, quarantaine, périodes non enregistrées).
+// Données : assistant d'import pour non-spécialistes, puis « vos choix » sur les
+// données (questions en langage courant) et détails techniques (mode expert).
+//
+// Principe : on ne demande au client que ce qu'il est seul à savoir, en langage
+// courant, avec des exemples tirés de SES données, la réponse recommandée
+// pré-cochée et un « je ne sais pas » qui retient cette recommandation.
 import { api } from "../api.js";
 import { $, $$, date, empty, esc, icon, num, pct, plural, toast } from "../ui.js";
 
-const STEPS = ["Déposer le fichier", "Associer les colonnes", "Options", "Résultat"];
-const HELP = {
-  date: "Jour de la vente (un ticket ou un total par jour).",
-  product_id: "Code article, référence ou famille de produits.",
-  quantity: "Unités vendues ; les retours (négatifs) sont acceptés.",
-  store_id: "Laissez vide si vous n'avez qu'un seul magasin.",
-  price: "Améliore la prévision et permet de simuler des prix.",
-  on_promo: "Indicateur 0/1 ou nombre d'articles en promotion.",
-  stock: "Si le stock était à 0, la vente du jour est ignorée (rupture).",
+const STEPS = ["Votre fichier", "Vérification", "Deux questions", "Validation"];
+const FIELD = {
+  date: { label: "Date de la vente", help: "Le jour où la vente a eu lieu." },
+  product_id: { label: "Produit", help: "Nom, code article ou famille de produits." },
+  quantity: { label: "Quantité vendue", help: "Nombre d'unités vendues (les retours en négatif sont acceptés)." },
+  store_id: { label: "Magasin", help: "À laisser vide si vous n'avez qu'un magasin." },
+  price: { label: "Prix de vente", help: "Prix unitaire. Permet ensuite de tester un changement de prix." },
+  on_promo: { label: "Promotion", help: "Oui/non, 0/1, ou nombre d'articles en promotion." },
+  stock: { label: "Stock restant le soir", help: "Si le stock était à 0, ce jour-là ne compte pas (rupture)." },
 };
 
 export async function render(el, c, alive) {
@@ -29,20 +33,203 @@ export async function render(el, c, alive) {
 }
 
 // ======================================================================
-// Santé des données
+// Questions de validation (partagées : assistant et « vos choix »)
+// ======================================================================
+const months = (a, b) => Math.max(1, Math.round((new Date(b) - new Date(a)) / (30.4 * 864e5)));
+/** « 33 produits dans 54 magasins » (et non 1 729 « produits » : ce sont des couples produit-magasin). */
+const catalog = (st, nSeries) => (st?.n_stores > 1 && st?.n_products
+  ? `${plural(st.n_products, "produit", "produits")} dans ${num(st.n_stores, 0)} magasins`
+  : plural(nSeries ?? st?.n_series, "produit suivi", "produits suivis"));
+const affected = (n, multi) => multi ? plural(n, "couple produit-magasin concerné", "couples produit-magasin concernés")
+  : plural(n, "produit concerné", "produits concernés");
+const seriesName = (r) => `« ${r.product} »${r.store && r.store !== "unique" ? ` au magasin ${r.store}` : ""}`;
+const years = (m) => (m >= 24 ? `${String(Math.round(m / 6) / 2).replace(".", ",")} ans` : `${m} mois`);
+
+function choice(name, value, title, text, { checked, recommended, disabled } = {}) {
+  return `<label class="choice"><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>
+    <div><div class="strong">${title}${recommended ? ` <span class="badge accent" style="margin-left:4px">Recommandé</span>` : ""}</div>
+    <div class="small muted">${text}</div></div></label>`;
+}
+
+/** Questions générées depuis l'audit qualité. `cur` : réponses actuelles (null = recommandations). */
+function decisionCards(q, cur, { disabled = false, numbered = true, multi = false } = {}) {
+  const cards = [];
+  const corrupted = q.rows.filter((r) => q.corrupted.includes(r.key));
+  if (corrupted.length) {
+    const ex = corrupted[0];
+    const peer = ex.level_vs_peers ? ex.median / ex.level_vs_peers : null;
+    const why = peer != null && ex.level_vs_peers > 1
+      ? `vend en moyenne <b>${num(ex.median)}</b> unités par jour, alors que le même produit se vend autour de <b>${num(peer)}</b> dans vos autres magasins`
+      : ex.growth_ratio ? `voit ses ventes multipliées par <b>${num(ex.growth_ratio, 0)}</b> d'un coup, sans retour à la normale`
+        : "a des ventes sans commune mesure avec le reste";
+    const sel = cur?.exclude ?? "exclude";
+    cards.push(`<div class="card" data-q="exclude">
+      <div class="card-head"><div><h2>${numbered ? `Question ${cards.length + 1} · ` : ""}Des chiffres qui semblent anormaux</h2>
+        <div class="sub">${affected(corrupted.length, multi)}</div></div>${icon("warning", "lg")}</div>
+      <div class="card-body stack tight">
+        <p>Par exemple, ${esc(seriesName(ex))} ${why}. C'est souvent une erreur de saisie ou d'unité (des grammes au lieu de pièces, un code article réutilisé…).</p>
+        <p class="strong" style="margin-top:4px">Que voulez-vous faire de ${corrupted.length > 1 ? "ces produits" : "ce produit"} ?</p>
+        ${choice("q-exclude", "exclude", "Les mettre de côté", "Ils ne serviront pas à apprendre et ne seront pas prévus. Vous pourrez revenir sur ce choix.", { checked: sel === "exclude", recommended: true, disabled })}
+        ${choice("q-exclude", "keep", "Les garder : ces chiffres sont justes", "Par exemple un très gros client ou un changement d'unité voulu.", { checked: sel === "keep", disabled })}
+        ${corrupted.length > 1 ? `<details><summary class="small muted" style="cursor:pointer">Voir les ${corrupted.length} produits</summary>
+          <ul class="small">${corrupted.map((r) => `<li>${esc(seriesName(r))} — ${num(r.median)} / jour en moyenne</li>`).join("")}</ul></details>` : ""}
+      </div></div>`);
+  }
+  if (q.collapsed_total) {
+    const ex = q.collapsed_examples?.[0];
+    const sel = cur?.unreliable ?? "ignore";
+    cards.push(`<div class="card" data-q="unreliable">
+      <div class="card-head"><div><h2>${numbered ? `Question ${cards.length + 1} · ` : ""}Des mois où les ventes disparaissent</h2>
+        <div class="sub">${affected(q.collapsed_series, multi)} · ${plural(q.collapsed_total, "période", "périodes")}</div></div>${icon("calendar", "lg")}</div>
+      <div class="card-body stack tight">
+        <p>Les ventes tombent presque à zéro pendant un mois ou plus, puis reprennent normalement.${ex ? ` Par exemple ${esc(seriesName(ex))}, du ${date(ex.start)} au ${date(ex.end)} (${months(ex.start, ex.end)} mois).` : ""}
+          Cela arrive quand les ventes n'ont pas été enregistrées : caisse en panne, export incomplet, changement de logiciel…</p>
+        <p class="strong" style="margin-top:4px">À votre avis, que s'est-il passé ?</p>
+        ${choice("q-unreliable", "ignore", "Les ventes n'ont pas été enregistrées", "Ces périodes seront ignorées : elles ne fausseront pas les prévisions.", { checked: sel === "ignore", recommended: true, disabled })}
+        ${choice("q-unreliable", "keep", "Il n'y a vraiment rien eu de vendu", "Rupture de stock, travaux, fermeture… Ces jours compteront comme zéro vente.", { checked: sel === "keep", disabled })}
+        ${choice("q-unreliable", "idk", "Je ne sais pas", "Nous retenons la réponse la plus fréquente : ventes non enregistrées.", { checked: sel === "idk", disabled })}
+      </div></div>`);
+  }
+  if (q.inactive?.length) {
+    cards.push(`<div class="alert info"><span class="ic">${icon("info")}</span><div>
+      <div class="t">${plural(q.inactive.length, "produit ne se vend plus", "produits ne se vendent plus")} depuis plusieurs mois</div>
+      <div class="d">Rien à décider : leurs prévisions resteront proches de zéro. S'ils reviennent en rayon, les prévisions suivront après la prochaine mise à jour.</div></div></div>`);
+  }
+  if (!corrupted.length && !q.collapsed_total) {
+    cards.unshift(`<div class="alert good"><span class="ic">${icon("good")}</span><div><div class="t">Nous n'avons rien trouvé d'anormal dans vos ventes</div>
+      <div class="d">Aucune question à vous poser : vos données sont prêtes.</div></div></div>`);
+  }
+  return cards.join("");
+}
+
+function readDecisions(root) {
+  const v = (n) => $(`input[name="${n}"]:checked`, root)?.value;
+  return { exclude: v("q-exclude"), unreliable: v("q-unreliable") };
+}
+
+async function applyDecisions(c, q, d) {
+  if (d.exclude) {
+    const keep = q.excluded.filter((k) => !q.corrupted.includes(k));
+    await api.setExclusions(c.space, d.exclude === "exclude" ? [...new Set([...keep, ...q.corrupted])] : keep);
+  }
+  if (d.unreliable) await api.setUnreliable(c.space, d.unreliable !== "keep");
+}
+
+const currentDecisions = (q) => ({
+  exclude: q.corrupted.length && q.corrupted.every((k) => q.excluded.includes(k)) ? "exclude" : "keep",
+  unreliable: q.unreliable_applied ? "ignore" : "keep",
+});
+
+/** Durée indicative de préparation (mesurée : ~2 min pour 10 000 lignes, ~1 h 30 pour 2,5 millions). */
+function estimate(rows) {
+  const m = 2 + (rows || 0) / 30000;
+  if (m < 5) return "quelques minutes";
+  if (m < 50) return `environ ${Math.round(m / 5) * 5} minutes`;
+  const h = m / 60;
+  return `environ ${h < 1.25 ? "1 heure" : `${String(Math.round(h * 2) / 2).replace(".", ",")} heures`}`;
+}
+
+async function prepare(c, btn) {
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>Lancement…`;
+  try {
+    await api.train(c.space);
+    toast("Préparation lancée", "Vous pouvez continuer à utiliser l'application ; nous vous prévenons à la fin.", 6000);
+    await c.reloadSummary();
+    c.go("dashboard");
+  } catch (err) {
+    toast("Lancement impossible", err.message, 7000);
+    btn.disabled = false;
+    btn.innerHTML = `${icon("play")}Réessayer`;
+  }
+}
+
+// ======================================================================
+// Vue « Données » d'un espace alimenté
 // ======================================================================
 function health(el, c, q) {
   const s = c.summary;
   const st = s.stats || {};
-  const plan = s.plan;
-  el.innerHTML = `
+  const running = s.job && ["running", "queued"].includes(s.job.state);
+  const stores = st.n_stores || 1;
+  const head = `
     <div class="page-head">
-      <div><h1>Données</h1><p>${c.readOnly ? "Espace de démonstration (lecture seule) · créez un espace entreprise pour importer vos ventes."
-        : `Fichier <b>${esc(s.upload || "—")}</b> · jours sans vente : <b>${s.missing_days === "unknown" ? "inconnus" : "comptés à zéro"}</b> · jours fériés : <b>${s.holidays === "FR" ? "France" : "aucun"}</b>`}</p></div>
-      ${c.readOnly ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { import: "1" })}">${icon("upload")}Importer un nouvel historique</a>
-        <a class="btn primary" href="${c.href("models")}">${icon("play")}Entraîner</a></div>`}
-    </div>
+      <div><h1>Vos données</h1><p>${c.readOnly ? "Espace de démonstration, en lecture seule. Créez un espace pour importer vos propres ventes."
+        : `${catalog(st, s.n_series)}, du ${date(s.data_start)} au ${date(s.data_end)}${s.upload ? ` · fichier « ${esc(s.upload)} »` : ""}`}</p></div>
+      ${c.readOnly ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { import: "1" })}">${icon("upload")}Importer des ventes plus récentes</a>
+        <button class="btn primary" id="prep" ${running ? "disabled" : ""}>${icon(running ? "clock" : "refresh")}${running ? "Préparation en cours" : "Mettre à jour les prévisions"}</button></div>`}
+    </div>`;
 
+  if (q.error) {
+    el.innerHTML = head + `<div class="card"><div class="card-body small muted">${icon("info")} Analyse des données indisponible : ${esc(q.error)}</div></div>`;
+  } else {
+    const tech = technical(q, s, st);
+    el.innerHTML = head + `
+      <div class="grid g-main" style="align-items:start;margin-bottom:16px">
+        <div class="stack" id="dec">
+          <div><h2>Vos choix sur ces données</h2><p class="small muted" style="margin-top:2px">Nous avons analysé vos ventes. ${c.readOnly ? "" : "Vous pouvez changer d'avis à tout moment."}</p></div>
+          ${decisionCards(q, currentDecisions(q), { disabled: c.readOnly, numbered: false, multi: stores > 1 })}
+          ${c.readOnly ? "" : `<div class="row hidden" id="dec-bar"><span class="small muted grow">Vos réponses ont changé.</span>
+            <button class="btn" id="dec-cancel">Annuler</button><button class="btn primary" id="dec-save">${icon("check")}Enregistrer mes choix</button></div>`}
+        </div>
+        ${summaryCard(s, st)}
+      </div>
+      ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
+        : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
+          <div style="margin-top:16px">${tech}</div></details>`}`;
+    wireDecisions(el, c, q);
+    wireQuality(el, c, q);
+  }
+  $("#prep", el)?.addEventListener("click", (e) => prepare(c, e.currentTarget));
+}
+
+function summaryCard(s, st) {
+  const span = s.data_start ? months(s.data_start, s.data_end) : 0;
+  const rows = [
+    ["Période", s.data_start ? `${date(s.data_start)} → ${date(s.data_end)} (${years(span)})` : "—"],
+    ...(st.n_stores > 1 && st.n_products ? [["Produits", num(st.n_products, 0)], ["Magasins", num(st.n_stores, 0)],
+      ["Couples produit-magasin", num(s.n_series, 0)]] : [["Produits suivis", num(s.n_series, 0)]]),
+    ["Jours sans vente", st.zero_share != null ? pct(st.zero_share) : "—"],
+    ["Prix fournis", s.known_future?.includes("price") ? "oui" : "non"],
+    ["Promotions fournies", s.known_future?.includes("on_promo") ? "oui" : "non"],
+    ["Stock fourni", s.has_stock ? "oui" : "non"],
+  ];
+  const verdict = span >= 24 ? ["good", "Historique idéal", "Au moins deux ans : les effets de saison sont bien appris."]
+    : span >= 12 ? ["warning", "Historique correct", "Entre un et deux ans : chaque saison n’a été vue qu’une fois, son effet reste approximatif."]
+      : ["serious", "Historique court", "Moins d'un an : les prévisions seront moins sûres. Ajoutez de l'historique si possible."];
+  return `<div class="card"><div class="card-head"><h2>En résumé</h2></div><div class="card-body">
+    <div class="alert ${verdict[0]}" style="margin-bottom:12px"><span class="ic">${icon(verdict[0] === "good" ? "good" : "warning")}</span><div><div class="t">${verdict[1]}</div><div class="d">${verdict[2]}</div></div></div>
+    <dl class="dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+    ${!s.has_stock ? `<p class="xs muted" style="margin-top:12px">Astuce : ajouter le stock du soir à vos exports permet d'ignorer les jours de rupture, où la vente ne reflète pas la demande.</p>` : ""}
+  </div></div>`;
+}
+
+function wireDecisions(el, c, q) {
+  const box = $("#dec", el), bar = $("#dec-bar", el);
+  if (!bar) return;
+  const init = currentDecisions(q);
+  const norm = (d) => ({ exclude: d.exclude, unreliable: d.unreliable === "idk" ? "ignore" : d.unreliable });
+  box.addEventListener("change", () => {
+    const d = norm(readDecisions(box));
+    bar.classList.toggle("hidden", (d.exclude ?? init.exclude) === init.exclude && (d.unreliable ?? init.unreliable) === init.unreliable);
+  });
+  $("#dec-cancel", el).addEventListener("click", () => c.refresh());
+  $("#dec-save", el).addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      await applyDecisions(c, q, norm(readDecisions(box)));
+      await c.reloadSummary();
+      await c.refresh();
+      toast("Choix enregistrés", "Mettez à jour les prévisions pour qu'ils soient pris en compte.", 7000);
+    } catch (err) { toast("Enregistrement impossible", err.message); b.disabled = false; }
+  });
+}
+
+// ---------------------------------------------------------------- Détails techniques
+function technical(q, s, st) {
+  const plan = s.plan;
+  return `
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("calendar")}Période couverte</div>
         <div class="value num" style="font-size:20px">${date(s.data_start)} → ${date(s.data_end)}</div>
@@ -57,20 +244,14 @@ function health(el, c, q) {
         <div class="value num">${pct(st.zero_share)}</div>
         <div class="foot">${st.stockout_days != null ? `${num(st.stockout_days, 0)} jours de rupture ignorés` : "pas de colonne stock"}</div></div>
     </div>
-
     ${plan ? timeline(plan) : ""}
     ${s.notes?.length ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Notes d'import</h2></div>
       <div class="card-body"><ul class="small" style="margin:0;padding-left:18px">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div></div>` : ""}
-
-    ${q.error ? `<div class="card"><div class="card-body small muted">${icon("info")} Audit qualité indisponible : ${esc(q.error)}</div></div>` : `
-    <div class="grid g-2" style="margin-bottom:16px;align-items:start">
-      ${unreliableCard(q, c)}
-      ${quarantineIntro(q, c)}
-    </div>
-    ${qualityTable(q, c)}`}`;
-
-  if (q.error) return;
-  wireQuality(el, c, q);
+    ${q.collapsed_total ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Périodes non enregistrées détectées</h2>
+      <div class="sub">${plural(q.collapsed_total, "période", "périodes")} · ${plural(q.collapsed_series, "série", "séries")} · ${q.unreliable_applied ? `${num(q.unreliable_applied, 0)} ignorées` : "comptées comme zéro vente"}</div></div></div>
+      <div class="card-body flush"><div class="table-wrap" style="max-height:240px"><table class="t"><thead><tr><th>Début</th><th>Fin</th><th class="r">Séries</th></tr></thead>
+      <tbody>${q.collapsed_summary.map((r) => `<tr><td>${date(r.start)}</td><td>${date(r.end)}</td><td class="r">${num(r.series, 0)}</td></tr>`).join("")}</tbody></table></div></div></div>` : ""}
+    ${qualityTable(q)}`;
 }
 
 function timeline(plan) {
@@ -89,54 +270,25 @@ function timeline(plan) {
     </div></div>`;
 }
 
-function unreliableCard(q, c) {
-  const total = q.collapsed_total || 0, applied = q.unreliable_applied || 0;
-  return `<div class="card">
-    <div class="card-head"><div><h2>Périodes non enregistrées</h2><div class="sub">Mois où les ventes s'effondrent puis reviennent : panne de caisse, export incomplet…</div></div>
-      ${total ? applied ? `<span class="badge good">${icon("good")}Écartées</span>` : `<span class="badge warning">${icon("warning")}À décider</span>` : `<span class="badge good">${icon("good")}Aucune</span>`}</div>
-    <div class="card-body">
-      ${total ? `<p class="small">${plural(total, "période détectée", "périodes détectées")} touchant ${plural(q.collapsed_series, "série", "séries")}.
-        ${applied ? `<b>${num(applied, 0)}</b> sont actuellement ignorées (ni apprises, ni évaluées).` : "Elles sont pour l'instant traitées comme de vraies ventes à zéro."}</p>
-        <div class="table-wrap" style="max-height:220px;margin-top:10px"><table class="t"><thead><tr><th>Début</th><th>Fin</th><th class="r">Séries</th></tr></thead>
-          <tbody>${q.collapsed_summary.map((r) => `<tr><td>${date(r.start)}</td><td>${date(r.end)}</td><td class="r">${num(r.series, 0)}</td></tr>`).join("")}</tbody></table></div>
-        ${q.editable ? `<div class="row" style="margin-top:12px">${applied
-          ? `<button class="btn" data-unrel="0">${icon("undo")}Les compter comme des ventes à zéro</button>`
-          : `<button class="btn primary" data-unrel="1">${icon("check")}Écarter ces périodes</button>`}</div>` : ""}`
-      : `<p class="small muted">Aucune interruption d'enregistrement détectée dans l'historique.</p>`}
-    </div></div>`;
-}
-
-function quarantineIntro(q, c) {
-  const n = q.excluded.length;
-  return `<div class="card">
-    <div class="card-head"><div><h2>Quarantaine</h2><div class="sub">Séries exclues de l'apprentissage parce que leurs chiffres sont incohérents.</div></div>
-      ${n ? `<span class="badge warning">${icon("warning")}${num(n, 0)}</span>` : `<span class="badge good">${icon("good")}Aucune</span>`}</div>
-    <div class="card-body small">
-      <p>${q.corrupted.length ? `${plural(q.corrupted.length, "série suspecte", "séries suspectes")} : niveau très éloigné des autres magasins ou saut de niveau brutal.` : "Aucune série suspecte détectée."}
-      ${q.inactive.length ? ` ${plural(q.inactive.length, "série inactive", "séries inactives")} (plus de ventes récentes).` : ""}</p>
-      <p class="muted" style="margin-top:8px">${q.editable ? "Cochez ou décochez dans le tableau ci-dessous, puis enregistrez. Relancez ensuite l'entraînement." : "Lecture seule dans l'espace de démonstration."}</p>
-    </div></div>`;
-}
-
-function qualityTable(q, c) {
+function qualityTable(q) {
   const ex = new Set(q.excluded);
   const rows = [...q.rows].sort((a, b) => (b.corrupted - a.corrupted) || (ex.has(b.key) - ex.has(a.key)) || (b.inactive - a.inactive) || (b.median - a.median));
   return `<div class="card">
     <div class="toolbar">
-      <h2 class="grow">Toutes les séries</h2>
-      <div class="search" style="width:260px">${icon("search")}<input class="input" id="qt-q" placeholder="Filtrer…" aria-label="Filtrer les séries"></div>
-      <div class="chips" id="qt-f"><button class="chip on" data-f="">Toutes</button><button class="chip" data-f="flag">À vérifier</button><button class="chip" data-f="ex">En quarantaine</button></div>
+      <h2 class="grow">Qualité série par série</h2>
+      <div class="search" style="width:240px">${icon("search")}<input class="input" id="qt-q" placeholder="Filtrer…" aria-label="Filtrer les séries"></div>
+      <div class="chips" id="qt-f"><button class="chip on" data-f="">Toutes</button><button class="chip" data-f="flag">À vérifier</button><button class="chip" data-f="ex">Mises de côté</button></div>
       ${q.editable ? `<button class="btn primary" id="qt-save" disabled>${icon("check")}Enregistrer</button>` : ""}
     </div>
     <div class="table-wrap" style="max-height:520px"><table class="t" id="qt">
-      <thead><tr>${q.editable ? '<th style="width:40px"><span class="sr-only">Quarantaine</span></th>' : ""}<th>Série</th><th>État</th>
+      <thead><tr>${q.editable ? '<th style="width:40px"><span class="sr-only">Mise de côté</span></th>' : ""}<th>Série</th><th>État</th>
         <th class="r">Médiane / jour</th><th class="r">Max</th><th class="r">Jours à zéro</th><th class="r" title="Niveau rapporté aux autres magasins du même produit">vs autres magasins</th>
         <th class="r" title="Niveau des 90 derniers jours / 90 premiers">Évolution</th><th>Période</th></tr></thead>
       <tbody>${rows.map((r) => `<tr data-key="${esc(r.key)}" data-flag="${r.corrupted || r.inactive ? 1 : 0}">
-        ${q.editable ? `<td><input type="checkbox" class="qt-x" ${ex.has(r.key) ? "checked" : ""} aria-label="Mettre ${esc(r.key)} en quarantaine"></td>` : ""}
+        ${q.editable ? `<td><input type="checkbox" class="qt-x" ${ex.has(r.key) ? "checked" : ""} aria-label="Mettre ${esc(r.key)} de côté"></td>` : ""}
         <td class="strong">${esc(r.key)}</td>
-        <td>${r.corrupted ? `<span class="badge critical">${icon("critical")}Suspecte</span>` : r.inactive ? `<span class="badge info">${icon("clock")}Inactive</span>` : `<span class="badge good">${icon("good")}Normale</span>`}
-          ${ex.has(r.key) ? ` <span class="badge warning">${icon("shield")}Quarantaine</span>` : ""}</td>
+        <td>${r.corrupted ? `<span class="badge critical">${icon("critical")}Anormale</span>` : r.inactive ? `<span class="badge info">${icon("clock")}Inactive</span>` : `<span class="badge good">${icon("good")}Normale</span>`}
+          ${ex.has(r.key) ? ` <span class="badge warning">${icon("shield")}Mise de côté</span>` : ""}</td>
         <td class="r">${num(r.median)}</td><td class="r">${num(r.max)}</td><td class="r">${pct(r.zero_share, 0)}</td>
         <td class="r">${r.level_vs_peers == null ? "—" : "×" + num(r.level_vs_peers, 1)}</td>
         <td class="r">${r.growth_ratio == null ? "—" : "×" + num(r.growth_ratio, 1)}</td>
@@ -165,7 +317,7 @@ function wireQuality(el, c, q) {
   const save = $("#qt-save", el);
   const current = () => $$(".qt-x", el).filter((x) => x.checked).map((x) => x.closest("tr").dataset.key);
   const initial = JSON.stringify([...q.excluded].sort());
-  el.addEventListener("change", (e) => {
+  $("#qt", el)?.addEventListener("change", (e) => {
     if (e.target.classList.contains("qt-x") && save) save.disabled = JSON.stringify(current().sort()) === initial;
   });
   save?.addEventListener("click", async () => {
@@ -173,56 +325,52 @@ function wireQuality(el, c, q) {
     try {
       const keys = current();
       await api.setExclusions(c.space, keys);
-      toast("Quarantaine enregistrée", `${plural(keys.length, "série exclue", "séries exclues")}. Relancez l'entraînement pour en tenir compte.`, 6000);
+      toast("Choix enregistrés", `${plural(keys.length, "série mise de côté", "séries mises de côté")}. Mettez à jour les prévisions pour en tenir compte.`, 6000);
       await c.reloadSummary();
       await c.refresh();
     } catch (err) { toast("Enregistrement impossible", err.message); save.disabled = false; }
   });
-  $$("[data-unrel]", el).forEach((b) => b.addEventListener("click", async () => {
-    b.disabled = true;
-    try {
-      const r = await api.setUnreliable(c.space, b.dataset.unrel === "1");
-      toast(r.applied ? "Périodes écartées" : "Périodes réintégrées", "Relancez l'entraînement pour en tenir compte.", 6000);
-      await c.reloadSummary();
-      await c.refresh();
-    } catch (err) { toast("Action impossible", err.message); b.disabled = false; }
-  }));
 }
 
 // ======================================================================
 // Assistant d'import
 // ======================================================================
 function wizard(el, c) {
-  const w = { step: 0, up: null, mapping: {}, missing_days: "zero", holidays: "FR", result: null };
+  const w = { step: 0, up: null, mapping: {}, missing: "zero", holidays: "FR", result: null, q: null, editing: false };
   const s = c.summary;
 
   const stepper = () => `<div class="stepper" aria-label="Étapes">${STEPS.map((x, i) =>
     `<div class="step ${i === w.step ? "on" : i < w.step ? "done" : ""}" ${i === w.step ? 'aria-current="step"' : ""}><span class="n">${i < w.step ? icon("check") : i + 1}</span><span class="lbl">${x}</span></div>`).join("")}</div>`;
 
   const frame = (body) => {
-    el.innerHTML = `<div class="page-head"><div><h1>${s.has_data ? "Importer un nouvel historique" : "Importer l'historique des ventes"}</h1>
-      <p>Export de caisse ou de l'ERP en CSV · une ligne par vente ou par total journalier · ${s.has_data ? "remplace les données actuelles de l'espace" : "idéalement 2 ans ou plus"}</p></div>
+    el.innerHTML = `<div class="page-head"><div><h1>${s.has_data ? "Importer des ventes plus récentes" : "Importons votre historique de ventes"}</h1>
+      <p>${s.has_data ? "Déposez l'historique complet, ventes récentes comprises : il remplacera l'actuel." : "Quatre petites étapes, sans connaissance technique. Comptez deux minutes."}</p></div>
       ${s.has_data ? `<a class="btn ghost" href="${c.href("data")}">${icon("x")}Annuler</a>` : ""}</div>
-      ${stepper()}<div id="wz"></div>`;
+      ${stepper()}<div id="wz" style="max-width:980px"></div>`;
     $("#wz", el).innerHTML = body;
+    window.scrollTo?.(0, 0);
     return $("#wz", el);
   };
 
+  // -------------------------------------------------------------- 1. Fichier
   const step0 = () => {
     const box = frame(`<div class="card"><div class="card-body">
       <label class="drop" id="drop" tabindex="0">
         <input type="file" id="file" accept=".csv,.txt,text/csv" class="sr-only">
         <div class="ill space-avatar" style="width:52px;height:52px;border-radius:14px">${icon("upload", "xl")}</div>
-        <h2>Glissez votre fichier CSV ici</h2>
-        <p class="muted">ou <span style="color:var(--accent);font-weight:600">parcourez vos fichiers</span> · séparateur virgule, point-virgule ou tabulation · jusqu'à 1 Go</p>
+        <h2>Glissez ici le fichier de vos ventes</h2>
+        <p class="muted">ou <span style="color:var(--accent);font-weight:600">choisissez-le sur votre ordinateur</span> · fichier CSV, même très gros</p>
       </label>
       <div id="up-prog" class="hidden" style="margin-top:16px"><div class="row between small"><span id="up-name"></span><span id="up-pct" class="num"></span></div>
         <div class="progress" style="margin-top:6px"><span id="up-bar" style="width:0"></span></div></div>
-      <div class="grid g-3" style="margin-top:20px">
-        ${[["Colonnes obligatoires", "Date, produit, quantité vendue."], ["Colonnes utiles", "Magasin, prix, promotion, stock de fin de journée."],
-          ["Vos données restent ici", "Elles sont stockées dans l'espace de l'entreprise, sur cette machine, jamais ailleurs."]]
+      <div class="grid g-3" style="margin-top:22px">
+        ${[["Quel fichier ?", "L'export des ventes de votre caisse ou de votre logiciel de gestion, au format CSV (dans Excel : « Enregistrer sous… → CSV »)."],
+          ["Que doit-il contenir ?", "Au minimum, pour chaque vente : la date, le produit et la quantité. Le magasin, le prix, les promotions et le stock sont un plus."],
+          ["Combien d'historique ?", "Idéalement 2 ans ou plus, pour que les saisons soient bien apprises. Le minimum est de 5 mois."]]
           .map(([t, d]) => `<div class="small"><div class="strong">${t}</div><div class="muted">${d}</div></div>`).join("")}
-      </div></div></div>`);
+      </div>
+      <p class="xs muted row" style="margin-top:16px">${icon("shield")} Vos données restent dans l'espace de votre entreprise, sur ce serveur, et ne sont partagées avec personne.</p>
+      </div></div>`);
     const drop = $("#drop", box), inp = $("#file", box);
     const go = async (file) => {
       if (!file) return;
@@ -232,12 +380,13 @@ function wizard(el, c) {
       try {
         w.up = await api.upload(c.space, file, (f) => {
           $("#up-bar", box).style.width = `${Math.round(f * 100)}%`;
-          $("#up-pct", box).textContent = f < 1 ? `${Math.round(f * 100)} %` : "Lecture…";
+          $("#up-pct", box).textContent = f < 1 ? `Envoi ${Math.round(f * 100)} %` : "Lecture du fichier…";
         });
         w.mapping = { ...w.up.mapping };
+        w.editing = w.up.fields.some((f) => f.required && !w.mapping[f.key]);
         w.step = 1; step1();
       } catch (e) {
-        toast("Dépôt impossible", e.message, 7000);
+        toast("Fichier refusé", e.message, 8000);
         drop.style.pointerEvents = "";
         $("#up-prog", box).classList.add("hidden");
       }
@@ -249,108 +398,148 @@ function wizard(el, c) {
     drop.addEventListener("drop", (e) => go(e.dataTransfer.files[0]));
   };
 
+  // -------------------------------------------------------------- 2. Vérification
+  const examples = (col) => [...new Set(w.up.preview.map((r) => String(r[col] ?? "").trim()).filter(Boolean))].slice(0, 3);
+  const sentence = (r) => {
+    const m = w.mapping, v = (k) => (m[k] && r ? String(r[m[k]] ?? "").trim() : "");
+    if (!v("date") || !v("product_id") || !v("quantity")) return null;
+    const promo = v("on_promo");
+    const isPromo = promo && !/^(0|0[.,]0+|non|no|false|faux|n)$/i.test(promo);
+    return `Le <b>${esc(v("date"))}</b>, ${v("store_id") ? `le magasin <b>${esc(v("store_id"))}</b>` : "vous"} a vendu <b>${esc(v("quantity"))}</b> × <b>« ${esc(v("product_id"))} »</b>`
+      + (v("price") ? ` à <b>${esc(v("price"))}</b> l'unité` : "") + (isPromo ? ", <b>en promotion</b>" : "")
+      + (v("stock") ? `. Il en restait <b>${esc(v("stock"))}</b> le soir` : "") + ".";
+  };
+
   const step1 = () => {
     const u = w.up;
-    const box = frame(`<div class="card" style="margin-bottom:16px">
-        <div class="card-head"><div><h2>Associez vos colonnes</h2><div class="sub">${esc(u.filename)} · ${num(u.rows, 0)} lignes · ${u.columns.length} colonnes · nous avons pré-rempli ce que nous avons reconnu</div></div></div>
+    const missing = u.fields.filter((f) => f.required && !w.mapping[f.key]);
+    const sentences = u.preview.slice(0, 3).map(sentence).filter(Boolean);
+    const optionalFound = u.fields.filter((f) => !f.required && w.mapping[f.key]).map((f) => FIELD[f.key].label.toLowerCase());
+    const optionalMissing = u.fields.filter((f) => !f.required && !w.mapping[f.key]).map((f) => FIELD[f.key].label.toLowerCase());
+
+    const understood = `<div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2>Voici comment nous lisons votre fichier</h2>
+          <div class="sub">${esc(u.filename)} · ${plural(u.rows, "ligne", "lignes")}</div></div>${icon("file", "lg")}</div>
+        <div class="card-body">
+          <ul class="stack tight" style="margin:0;padding-left:18px">${sentences.map((t) => `<li>${t}</li>`).join("")}</ul>
+          <p class="small muted" style="margin-top:12px">Toutes les lignes sont lues de la même façon.${optionalFound.length ? ` Nous avons aussi trouvé : ${optionalFound.join(", ")}.` : ""}${optionalMissing.length ? ` Absents (facultatifs) : ${optionalMissing.join(", ")}.` : ""}</p>
+          <p class="strong" style="margin-top:14px">Est-ce bien ça ?</p>
+          <div class="row wrap" style="margin-top:8px"><button class="btn primary" id="ok">${icon("check")}Oui, c'est bien ça</button>
+            <button class="btn" id="fix">Non, je corrige</button></div>
+        </div></div>`;
+
+    const form = `<div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h2>${missing.length ? "Aidez-nous à lire votre fichier" : "Corrigez la lecture du fichier"}</h2>
+          <div class="sub">${missing.length ? `Nous n'avons pas trouvé : <b>${missing.map((f) => FIELD[f.key].label.toLowerCase()).join(", ")}</b>. Indiquez la colonne qui contient cette information.`
+            : "Pour chaque information, choisissez la colonne de votre fichier qui la contient."}</div></div></div>
         <div class="card-body"><div class="map-grid">
-          ${u.fields.map((f) => `<label class="field">${esc(f.label.replace(" (facultatif)", ""))}${f.required ? '<span class="req" aria-hidden="true">*</span>' : '<span class="hint">facultatif</span>'}
-            <select class="select" data-field="${f.key}" ${f.required ? "required" : ""}>
-              <option value="">${f.required ? "— choisir —" : "— aucune —"}</option>
-              ${u.columns.map((col) => `<option ${w.mapping[f.key] === col ? "selected" : ""}>${esc(col)}</option>`).join("")}
-            </select><span class="hint">${HELP[f.key] || ""}</span></label>`).join("")}
-        </div><div id="map-err" class="small" style="color:var(--critical-ink);margin-top:10px"></div></div>
-      </div>
-      <div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Aperçu</h2><div class="sub">8 premières lignes · colonnes associées surlignées</div></div></div>
-        <div class="card-body flush"><div class="table-wrap" id="pv"></div></div></div>
-      <div class="row between"><button class="btn" id="back">${icon("left")}Changer de fichier</button>
-        <button class="btn primary" id="next">Continuer${icon("right")}</button></div>`);
+          ${u.fields.map((f) => `<label class="field"><span>${FIELD[f.key].label}${f.required ? '<span class="req" aria-hidden="true">*</span>' : ' <span class="hint">· facultatif</span>'}</span>
+            <select class="select" data-field="${f.key}">
+              <option value="">${f.required ? "— choisir une colonne —" : "— je n'ai pas cette information —"}</option>
+              ${u.columns.map((col) => `<option value="${esc(col)}" ${w.mapping[f.key] === col ? "selected" : ""}>${esc(col)}${examples(col).length ? ` — ex. ${esc(examples(col).join(", "))}` : ""}</option>`).join("")}
+            </select><span class="hint">${FIELD[f.key].help}</span></label>`).join("")}
+        </div>
+        <div id="live" class="alert info" style="margin-top:16px"></div>
+        <div id="map-err" class="small" style="color:var(--critical-ink);margin-top:10px"></div>
+        <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn primary" id="next">Continuer${icon("right")}</button></div></div>
+      </div>`;
+
+    const box = frame(`${w.editing ? form : understood}
+      <details class="card" style="padding:14px 18px;margin-bottom:16px" ${c.expert ? "open" : ""}><summary class="small strong" style="cursor:pointer">Voir les premières lignes du fichier</summary>
+        <div class="table-wrap" style="margin-top:12px" id="pv"></div></details>
+      <div class="row"><button class="btn ghost" id="back">${icon("left")}Choisir un autre fichier</button></div>`);
+
     const pv = () => {
       const used = new Map(Object.entries(w.mapping).filter(([, v]) => v).map(([k, v]) => [v, k]));
-      const lbl = Object.fromEntries(u.fields.map((f) => [f.key, f.label.replace(" (facultatif)", "")]));
-      $("#pv", box).innerHTML = `<table class="t"><thead><tr>${u.columns.map((col) => `<th style="${used.has(col) ? "color:var(--accent)" : ""}">${esc(col)}${used.has(col) ? `<div class="xs" style="font-weight:500">→ ${esc(lbl[used.get(col)])}</div>` : ""}</th>`).join("")}</tr></thead>
+      $("#pv", box).innerHTML = `<table class="t"><thead><tr>${u.columns.map((col) => `<th style="${used.has(col) ? "color:var(--accent)" : ""}">${esc(col)}${used.has(col) ? `<div class="xs" style="font-weight:500">→ ${esc(FIELD[used.get(col)].label)}</div>` : ""}</th>`).join("")}</tr></thead>
         <tbody>${u.preview.map((r) => `<tr>${u.columns.map((col) => `<td class="nowrap" style="${used.has(col) ? "background:var(--accent-soft)" : "color:var(--ink-3)"}">${esc(r[col])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      const live = $("#live", box);
+      if (live) {
+        const t = sentence(u.preview[0]);
+        live.innerHTML = `<span class="ic">${icon("info")}</span><div><div class="t">Lecture de la première ligne</div><div class="d">${t || "Choisissez la date, le produit et la quantité pour voir le résultat."}</div></div>`;
+      }
     };
     pv();
     $$("[data-field]", box).forEach((sel) => sel.addEventListener("change", () => { w.mapping[sel.dataset.field] = sel.value || null; pv(); }));
     $("#back", box).addEventListener("click", () => { w.step = 0; step0(); });
-    $("#next", box).addEventListener("click", () => {
-      const miss = u.fields.filter((f) => f.required && !w.mapping[f.key]).map((f) => f.label);
+    $("#ok", box)?.addEventListener("click", () => { w.step = 2; step2(); });
+    $("#fix", box)?.addEventListener("click", () => { w.editing = true; step1(); });
+    $("#next", box)?.addEventListener("click", () => {
+      const miss = u.fields.filter((f) => f.required && !w.mapping[f.key]).map((f) => FIELD[f.key].label.toLowerCase());
       const vals = Object.values(w.mapping).filter(Boolean);
       const dup = vals.filter((v, i) => vals.indexOf(v) !== i);
-      if (miss.length) { $("#map-err", box).textContent = `Champ(s) obligatoire(s) manquant(s) : ${miss.join(", ")}.`; return; }
-      if (dup.length) { $("#map-err", box).textContent = `La colonne « ${dup[0]} » est associée à plusieurs champs.`; return; }
-      w.step = 2; step2();
+      if (miss.length) { $("#map-err", box).textContent = `Il manque : ${miss.join(", ")}.`; return; }
+      if (dup.length) { $("#map-err", box).textContent = `La colonne « ${dup[0]} » est choisie pour deux informations différentes.`; return; }
+      w.editing = false; w.step = 2; step2();
     });
   };
 
+  // -------------------------------------------------------------- 3. Deux questions
   const step2 = () => {
-    const box = frame(`<div class="grid g-2" style="margin-bottom:16px;align-items:start">
-      <div class="card"><div class="card-head"><div><h2>Jours absents du fichier</h2><div class="sub">Un couple magasin × produit n'apparaît pas certains jours. Que s'est-il passé ?</div></div></div>
+    const hasStore = !!w.mapping.store_id;
+    const box = frame(`<div class="stack">
+      <div class="card"><div class="card-head"><div><h2>Question 1 · Les jours où un produit n'apparaît pas</h2>
+        <div class="sub">Certains jours, un produit${hasStore ? " d'un magasin" : ""} n'a aucune ligne dans votre fichier.</div></div></div>
         <div class="card-body stack tight">
-          <label class="choice"><input type="radio" name="md" value="zero" ${w.missing_days === "zero" ? "checked" : ""}><div><div class="strong">Aucune vente ce jour-là</div>
-            <div class="small muted">Cas habituel d'un export de tickets : pas de ligne = rien de vendu. Compté comme 0.</div></div></label>
-          <label class="choice"><input type="radio" name="md" value="unknown" ${w.missing_days === "unknown" ? "checked" : ""}><div><div class="strong">Information inconnue</div>
-            <div class="small muted">Export partiel, magasin fermé, rupture non tracée… Ces jours sont ignorés plutôt que comptés à 0.</div></div></label>
+          <p class="strong">Qu'est-ce que cela veut dire, en général ?</p>
+          ${choice("md", "zero", "Qu'il ne s'est rien vendu ce jour-là", "C'est le cas des exports de caisse : on n'y trouve que les ventes réalisées.", { checked: w.missing === "zero", recommended: true })}
+          ${choice("md", "unknown", "Que l'information manque", "Le fichier est incomplet, le magasin était fermé, ou on ne sait pas.", { checked: w.missing === "unknown" })}
+          ${choice("md", "idk", "Je ne sais pas", "Nous retenons le cas le plus courant : rien n'a été vendu.", { checked: w.missing === "idk" })}
         </div></div>
-      <div class="card"><div class="card-head"><div><h2>Calendrier</h2><div class="sub">Les jours fériés modifient la fréquentation.</div></div></div>
+      <div class="card"><div class="card-head"><div><h2>Question 2 · Vos magasins</h2>
+        <div class="sub">Les jours fériés changent la fréquentation : Noël, 14 juillet, Ascension…</div></div></div>
         <div class="card-body stack tight">
-          <label class="choice"><input type="radio" name="hol" value="FR" ${w.holidays === "FR" ? "checked" : ""}><div><div class="strong">Jours fériés français</div>
-            <div class="small muted">Pris en compte comme facteur explicatif.</div></div></label>
-          <label class="choice"><input type="radio" name="hol" value="none" ${w.holidays === "none" ? "checked" : ""}><div><div class="strong">Aucun</div>
-            <div class="small muted">Magasins hors de France, ou calendrier non pertinent.</div></div></label>
+          <p class="strong">Vos magasins sont-ils situés en France ?</p>
+          ${choice("hol", "FR", "Oui, en France", "Nous tenons compte des jours fériés français.", { checked: w.holidays === "FR" })}
+          ${choice("hol", "none", "Non, dans un autre pays", "Les jours fériés français ne seront pas utilisés.", { checked: w.holidays === "none" })}
         </div></div>
-      </div>
-      <div class="row between"><button class="btn" id="back">${icon("left")}Retour aux colonnes</button>
-        <button class="btn primary" id="next">${icon("check")}Importer et analyser</button></div>`);
-    $$("input[name=md]", box).forEach((r) => r.addEventListener("change", () => { w.missing_days = r.value; }));
+      <div class="row between"><button class="btn ghost" id="back">${icon("left")}Retour</button>
+        <button class="btn primary" id="next">${icon("upload")}Importer mon fichier</button></div></div>`);
+    $$("input[name=md]", box).forEach((r) => r.addEventListener("change", () => { w.missing = r.value; }));
     $$("input[name=hol]", box).forEach((r) => r.addEventListener("change", () => { w.holidays = r.value; }));
     $("#back", box).addEventListener("click", () => { w.step = 1; step1(); });
     $("#next", box).addEventListener("click", async () => {
       box.innerHTML = `<div class="card"><div class="empty"><div class="spinner" style="width:32px;height:32px;color:var(--accent)"></div>
-        <h2>Import et contrôle qualité en cours</h2><p>Agrégation par jour, vérification des dates, détection des séries incohérentes et des périodes non enregistrées.
-        ${w.up.rows > 1e6 ? "Pour un fichier de cette taille, comptez environ une minute." : ""}</p>
+        <h2>Nous lisons et vérifions vos ventes</h2><p>Regroupement par jour, contrôle des dates et recherche des chiffres anormaux.
+        ${w.up.rows > 1e6 ? "Pour un fichier de cette taille, comptez une minute environ." : "Quelques secondes."}</p>
         <div class="progress indet" style="width:260px"><span></span></div></div></div>`;
       try {
-        w.result = await api.importData(c.space, { upload_id: w.up.upload_id, mapping: w.mapping, missing_days: w.missing_days, holidays: w.holidays });
+        w.result = await api.importData(c.space, { upload_id: w.up.upload_id, mapping: w.mapping,
+          missing_days: w.missing === "unknown" ? "unknown" : "zero", holidays: w.holidays });
         await c.reloadSummary();
+        w.q = await api.quality(c.space);
         w.step = 3; step3();
       } catch (e) {
-        toast("Import refusé", e.message, 9000);
         w.step = 2; step2();
         const err = document.createElement("div");
         err.className = "banner critical";
-        err.innerHTML = `${icon("critical", "lg")}<div><b>Import refusé</b><div class="small">${esc(e.message)}</div></div>`;
+        err.innerHTML = `${icon("critical", "lg")}<div><b>Nous n'avons pas pu importer ce fichier</b><div class="small">${esc(e.message)}</div></div>`;
         $("#wz", el).prepend(err);
       }
     });
   };
 
+  // -------------------------------------------------------------- 4. Validation
   const step3 = () => {
-    const r = w.result, st = r.stats;
-    frame(`<div class="banner accent">${icon("good", "lg")}<div><b>Historique importé : ${num(st.n_series, 0)} séries du ${date(st.start)} au ${date(st.end)}.</b>
-        <div class="small">${num(st.rows_in, 0)} lignes lues → ${num(st.rows_out, 0)} jours × séries · profil ${esc(r.plan.profile)}</div></div></div>
-      ${timeline(r.plan)}
-      <div class="grid g-3" style="margin-bottom:16px">
-        <div class="card kpi"><div class="label">${icon("critical")}Séries suspectes</div><div class="value num">${num(r.corrupted.length, 0)}</div>
-          <div class="foot">${r.corrupted.length ? "proposées en quarantaine" : "aucune"}</div></div>
-        <div class="card kpi"><div class="label">${icon("clock")}Séries inactives</div><div class="value num">${num(r.inactive.length, 0)}</div>
-          <div class="foot">plus de ventes récentes</div></div>
-        <div class="card kpi"><div class="label">${icon("warning")}Périodes non enregistrées</div><div class="value num">${num(r.collapsed, 0)}</div>
-          <div class="foot">${r.collapsed ? "à valider dans Données" : "aucune"}</div></div>
-      </div>
-      ${r.notes?.length ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Ce que nous avons fait</h2></div>
-        <div class="card-body"><ul class="small" style="margin:0;padding-left:18px">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div></div>` : ""}
-      <div class="row between wrap"><a class="btn" href="${c.href("data")}">${icon("data")}Vérifier la santé des données</a>
-        <button class="btn primary" id="train">${icon("play")}Lancer l'entraînement</button></div>`);
-    $("#train", el).addEventListener("click", async (e) => {
-      e.currentTarget.disabled = true;
+    const r = w.result, st = r.stats, q = w.q;
+    const box = frame(`<div class="banner accent">${icon("good", "lg")}<div><b>Votre historique est importé.</b>
+        <div class="small">${catalog(st)}, du ${date(st.start)} au ${date(st.end)} (${years(months(st.start, st.end))}).</div></div></div>
+      <div class="stack" id="dec">${decisionCards(q, null, { multi: st.n_stores > 1 })}</div>
+      <div class="card" style="margin-top:16px"><div class="card-body row wrap" style="gap:16px">
+        <div class="grow"><div class="strong">Dernière étape : préparer vos prévisions</div>
+          <div class="small muted">Nous essayons plusieurs méthodes de prévision sur vos ventes et gardons celle qui se trompe le moins.
+          Durée estimée : <b>${estimate(st.rows_out)}</b>. Vous pouvez fermer cette page : la préparation continue.</div></div>
+        <button class="btn primary" id="go">${icon("play")}Valider et préparer mes prévisions</button>
+      </div></div>
+      ${c.expert ? `<details class="card" style="padding:14px 18px;margin-top:16px"><summary class="small strong" style="cursor:pointer">Notes techniques d'import</summary>
+        <ul class="small" style="margin-top:10px">${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join("")}<li>Découpage : profil ${esc(r.plan.profile)}, test ${date(r.plan.test[0])} → ${date(r.plan.test[1])}</li></ul></details>` : ""}`);
+    $("#go", box).addEventListener("click", async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
       try {
-        await api.train(c.space);
-        toast("Entraînement lancé", "Il tourne en tâche de fond ; vous serez prévenu à la fin.");
-        await c.reloadSummary();
-        c.go("models");
-      } catch (err) { toast("Lancement impossible", err.message); e.currentTarget.disabled = false; }
+        await applyDecisions(c, q, readDecisions($("#dec", box)));
+      } catch (err) { toast("Enregistrement impossible", err.message); b.disabled = false; return; }
+      prepare(c, b);
     });
   };
 

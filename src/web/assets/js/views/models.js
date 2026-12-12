@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { columns, lines } from "../charts.js";
 import {
-  $, $$, date, dateTime, duration, empty, esc, icon, num, pct, reliaBadge, spct, toast,
+  $, $$, clock, date, dateTime, duration, empty, esc, icon, jobProgress, num, pct, plainStep, reliaBadge, spct, toast,
 } from "../ui.js";
 
 const NAMES = {
@@ -34,24 +34,28 @@ export async function render(el, c, alive) {
   const job = s.job && Object.keys(s.job).length ? s.job : null;
   const running = job && ["running", "queued"].includes(job.state);
 
+  const ex = c.expert;
   el.innerHTML = `
     <div class="page-head">
-      <div><h1>Modèles</h1><p>Plusieurs méthodes sont comparées sur des semaines que le modèle n'a jamais vues ; la plus simple parmi les meilleures est retenue.</p></div>
+      <div><h1>${ex ? "Modèles" : "Fiabilité de vos prévisions"}</h1><p>${ex ? "Plusieurs méthodes sont comparées sur des semaines que le modèle n'a jamais vues ; la plus simple parmi les meilleures est retenue."
+        : "Peut-on se fier aux prévisions ? Nous l'avons vérifié sur vos derniers mois de ventes, que les prévisions n'avaient jamais vus."}</p></div>
       <div class="row wrap">
-        ${perf && perf.runs.length > 1 ? `<select class="select" id="run-sel" aria-label="Entraînement affiché">${perf.runs.map((r) => `<option value="${esc(r)}" ${r === perf.run.id ? "selected" : ""}>Entraînement du ${esc(fmtRun(r))}</option>`).join("")}</select>` : ""}
-        <button class="btn primary" id="train" ${running ? "disabled" : ""}>${icon(running ? "clock" : "play")}${running ? "Entraînement en cours" : s.run ? "Réentraîner" : "Lancer l'entraînement"}</button>
+        ${ex && perf && perf.runs.length > 1 ? `<select class="select" id="run-sel" aria-label="Entraînement affiché">${perf.runs.map((r) => `<option value="${esc(r)}" ${r === perf.run.id ? "selected" : ""}>Entraînement du ${esc(fmtRun(r))}</option>`).join("")}</select>` : ""}
+        <button class="btn primary" id="train" ${running ? "disabled" : ""}>${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : s.run ? "Mettre à jour les prévisions" : "Préparer les prévisions"}</button>
       </div>
     </div>
-    <div id="job-card">${job ? jobCard(job) : ""}</div>
-    ${perf ? perfBody(perf, s) : !running ? `<div class="card">${empty({ ic: "models", title: "Aucun modèle entraîné",
-      text: `${num(s.n_series, 0)} séries prêtes du ${date(s.data_start)} au ${date(s.data_end)}. Selon le volume, l'entraînement prend de quelques minutes à plus d'une heure ; il tourne en tâche de fond.` })}</div>` : ""}`;
+    <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex) : ""}</div>
+    ${perf ? (ex ? perfBody(perf, s) : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
+        <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
+      : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
+      text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}. La préparation prend de quelques minutes à plus d'une heure selon le volume ; elle tourne en arrière-plan.` })}</div>` : ""}`;
 
   $("#train", el).addEventListener("click", async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
     try {
       await api.train(c.space);
-      toast("Entraînement lancé", "Vous pouvez continuer à naviguer ; vous serez prévenu à la fin.");
+      toast("Préparation lancée", "Vous pouvez continuer à naviguer ; vous serez prévenu à la fin.");
       await c.reloadSummary();
       await c.refresh();
     } catch (err) { toast("Lancement impossible", err.message); b.disabled = false; }
@@ -63,11 +67,72 @@ export async function render(el, c, alive) {
     tick = setInterval(() => (document.body.contains(el) && $("#job-elapsed", el) ? upd() : clearInterval(tick)), 1000);
     const onJob = async () => {
       if (!document.body.contains(el)) return document.removeEventListener("job", onJob);
-      try { const st = await api.job(c.space); $("#job-card", el).innerHTML = jobCard(st); upd(); } catch { /* */ }
+      try { const st = await api.job(c.space); $("#job-card", el).innerHTML = jobCard(st, ex); upd(); } catch { /* */ }
     };
     document.addEventListener("job", onJob);
   }
-  if (perf) wirePerf(el, c, perf);
+  if (perf && ex) wirePerf(el, c, perf);
+  if (perf && !ex) {
+    wireSimple(el, c, perf);
+    $("#tech", el).addEventListener("toggle", (e) => {
+      if (!e.target.open || $("#tech-body", el).childElementCount) return;
+      $("#tech-body", el).innerHTML = perfBody(perf, s);
+      wirePerf($("#tech-body", el), c, perf);
+    });
+  }
+}
+
+/** Lecture simple : précision, comparaison à une méthode de bon sens, tendance, où l'on se trompe. */
+function simpleBody(p, s) {
+  const sel = p.leaderboard.find((r) => r.selected), t = sel?.test || {};
+  const ref = p.leaderboard.find((r) => r.model === "seasonal_naive")?.test?.WAPE;
+  const gain = ref && t.WAPE != null ? 1 - t.WAPE / ref : null;
+  const per = p.run.periods.test;
+  const mo = per ? Math.max(1, Math.round((new Date(per[1]) - new Date(per[0])) / (30.4 * 864e5))) : null;
+  const ta = p.test_analysis;
+  const worst = ta ? ta.by_series.filter((r) => r.WAPE != null && r.volume > 0).sort((a, b) => b.WAPE - a.WAPE).slice(0, 5) : [];
+  const b = t.bias_pct;
+  const rel = relOf(t.WAPE);
+  const verdict = { bonne: "Vous pouvez vous appuyer sur ces prévisions pour vos commandes.",
+    moyenne: "Fiables pour piloter vos commandes à la semaine ; à prendre avec prudence au jour le jour.",
+    faible: "À utiliser comme une tendance : gardez une marge de sécurité confortable.", inconnue: "" }[rel];
+  return `
+    <div class="grid g-main" style="margin-bottom:16px;align-items:start">
+      <div class="card"><div class="card-body" style="padding:24px">
+        <div class="row between"><span class="small muted strong">Vérifié sur ${mo ? `${mo} mois` : "les derniers mois"} de ventes réelles${per ? ` (${date(per[0])} → ${date(per[1])})` : ""}</span>${reliaBadge(rel)}</div>
+        <div style="font-size:34px;font-weight:700;letter-spacing:-.02em;margin-top:10px" class="num">± ${pct(t.weekly_WAPE, 0)}</div>
+        <p style="font-size:15px;margin-top:4px">C'est l'écart moyen entre nos prévisions et vos ventes réelles <b>sur une semaine</b>.
+          Jour par jour, l'écart est plus grand : <b>± ${pct(t.WAPE, 0)}</b>, car les ventes d'une journée varient davantage.</p>
+        <p class="muted" style="margin-top:10px">${verdict}</p>
+        <div class="stack tight" style="margin-top:18px">
+          ${gain != null ? `<div class="alert ${gain > 0 ? "good" : "warning"}"><span class="ic">${icon(gain > 0 ? "good" : "warning")}</span><div>
+            <div class="t">${gain > 0 ? `${pct(gain, 0)} d'erreur en moins qu'une méthode « de bon sens »` : "Pas mieux qu'une méthode « de bon sens »"}</div>
+            <div class="d">La méthode de bon sens consiste à reprendre les ventes du même jour de la semaine précédente.</div></div></div>` : ""}
+          ${b != null ? `<div class="alert ${Math.abs(b) > 0.05 ? "warning" : "good"}"><span class="ic">${icon(Math.abs(b) > 0.05 ? "warning" : "good")}</span><div>
+            <div class="t">${Math.abs(b) <= 0.03 ? "Ni trop hautes, ni trop basses en moyenne" : b < 0 ? `En moyenne ${pct(-b)} en dessous des ventes réelles` : `En moyenne ${pct(b)} au-dessus des ventes réelles`}</div>
+            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Prévoyez un peu plus de stock que la prévision pour éviter les ruptures." : "Commandez un peu moins que la prévision pour limiter le surstock."}</div></div></div>` : ""}
+        </div>
+      </div></div>
+      <div class="card"><div class="card-head"><div><h2>Selon le jour de la semaine</h2><div class="sub">Écart moyen jour par jour</div></div></div>
+        <div class="card-body"><div id="s-wd" class="chart short"></div></div></div>
+    </div>
+    ${worst.length ? `<div class="card"><div class="card-head"><div><h2>Les produits les plus difficiles à prévoir</h2>
+      <div class="sub">Ventes irrégulières ou faibles volumes : gardez une marge plus large sur ceux-là. Cliquez pour voir le détail.</div></div></div>
+      <div class="card-body flush"><table class="t"><thead><tr><th>Produit</th><th class="r">Écart habituel par jour</th><th>Fiabilité</th></tr></thead>
+        <tbody>${worst.map((r) => `<tr class="click" data-series="${esc(r.series_key)}"><td class="strong">${esc(r.series_key)}</td><td class="r">± ${pct(r.WAPE, 0)}</td><td>${reliaBadge(relOf(r.WAPE))}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+    <p class="xs muted" style="margin-top:12px">Prévisions établies le ${dateTime(p.run.created_at)} à partir de vos ventes jusqu'au ${date(s.run?.trained_through)}.</p>`;
+}
+
+function wireSimple(el, c, p) {
+  const ta = p.test_analysis;
+  if (ta) {
+    const wd = [...ta.by_weekday].sort((a, b) => a.dayofweek - b.dayofweek);
+    columns($("#s-wd", el), wd.map((r) => DAYS[r.dayofweek]), wd.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => `± ${pct(v, 0)}`, name: "Écart moyen" });
+  }
+  $$("[data-series]", el).forEach((n) => n.addEventListener("click", () => {
+    const [st, pr] = n.dataset.series.split(" / ");
+    c.openSeries(st, pr);
+  }));
 }
 
 const fmtRun = (r) => {
@@ -75,29 +140,28 @@ const fmtRun = (r) => {
   return m ? `${m[3]}/${m[2]}/${m[1]} à ${m[4]}:${m[5]}` : r;
 };
 
-function jobCard(j) {
+function jobCard(j, ex = true) {
   const running = ["running", "queued"].includes(j.state);
   const steps = j.steps || [];
-  const STATE = { running: ["accent", "clock", "En cours"], queued: ["accent", "clock", "En attente"], done: ["good", "good", "Terminé"],
-    failed: ["critical", "critical", "Échec"], stale: ["critical", "critical", "Interrompu"] }[j.state] || ["info", "info", j.state];
-  const m = /(\d+)\/(\d+)/.exec(j.step || "");
-  const frac = m ? (+m[1] - 1) / +m[2] : null;
+  const STATE = { running: ["accent", "clock", "En cours"], queued: ["accent", "clock", "En attente"], done: ["good", "good", "Terminée"],
+    failed: ["critical", "critical", "Échec"], stale: ["critical", "critical", "Interrompue"] }[j.state] || ["info", "info", j.state];
+  const p = jobProgress(j);
   return `<div class="card" style="margin-bottom:16px">
-    <div class="card-head"><div><h2>${running ? "Entraînement en cours" : "Dernier entraînement"}</h2>
-      <div class="sub">Démarré le ${dateTime(j.started_at)}${j.finished_at ? ` · durée ${duration((new Date(j.finished_at) - new Date(j.started_at)) / 1000)}` : ""}</div></div>
+    <div class="card-head"><div><h2>${running ? "Préparation des prévisions en cours" : "Dernière préparation des prévisions"}</h2>
+      <div class="sub">Démarrée le ${dateTime(j.started_at)}${j.finished_at ? ` · durée ${duration((new Date(j.finished_at) - new Date(j.started_at)) / 1000)}` : ""}</div></div>
       <span class="badge ${STATE[0]}">${icon(STATE[1])}${STATE[2]}</span></div>
     <div class="card-body">
-      ${running ? `<div class="row between small"><span class="strong">${esc(j.step || "démarrage")}</span><span class="muted">écoulé <b class="num" id="job-elapsed">${duration((Date.now() - new Date(j.started_at)) / 1000)}</b></span></div>
-        <div class="progress ${frac == null ? "indet" : ""}" style="margin-top:8px"><span style="width:${frac == null ? 35 : Math.max(4, frac * 100)}%"></span></div>
-        <p class="xs muted" style="margin-top:8px">Chaque modèle est rejoué semaine après semaine sur la période de validation, puis le retenu est évalué une seule fois sur le test et réentraîné sur tout l'historique.</p>` : ""}
-      ${j.error ? `<div class="alert critical" style="margin-top:4px"><span class="ic">${icon("critical")}</span><div><div class="t">Erreur</div><div class="d mono">${esc(j.error)}</div></div></div>` : ""}
-      ${steps.length ? `<details ${running ? "open" : ""} style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Étapes (${steps.length})</summary>
+      ${running ? `<div class="row between small"><span class="strong">${esc(plainStep(j.step))}</span><span class="muted"><b class="num">${Math.round(p.frac * 100)} %</b> · depuis <b class="num" id="job-elapsed">${duration(p.elapsed)}</b>${p.eta ? ` · fin estimée vers <b>${clock(p.eta)}</b>` : ""}</span></div>
+        <div class="progress" style="margin-top:8px"><span style="width:${Math.max(2, p.frac * 100)}%"></span></div>
+        <p class="xs muted" style="margin-top:8px">Chaque méthode est rejouée semaine après semaine sur vos ventes passées ; la meilleure est vérifiée sur des mois jamais vus, puis mise en service.</p>` : ""}
+      ${j.error ? `<div class="alert critical" style="margin-top:4px"><span class="ic">${icon("critical")}</span><div><div class="t">Erreur</div><div class="d ${ex ? "mono" : ""}">${esc(ex ? j.error : "La préparation n'a pas pu aller au bout. Relancez-la ; si le problème se répète, passez en mode expert pour voir le détail.")}</div></div></div>` : ""}
+      ${ex && steps.length ? `<details ${running ? "open" : ""} style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Étapes (${steps.length})</summary>
         <table class="t" style="margin-top:6px"><tbody>${steps.map(([t, st], i) => {
-          const next = steps[i + 1]?.[0] || j.finished_at || (running ? null : null);
+          const next = steps[i + 1]?.[0] || j.finished_at;
           return `<tr><td class="xs muted nowrap num">${new Date(t).toLocaleTimeString("fr-FR")}</td><td class="small">${esc(st)}</td>
             <td class="r xs muted num">${next ? duration((new Date(next) - new Date(t)) / 1000) : running && i === steps.length - 1 ? "en cours" : ""}</td></tr>`;
         }).join("")}</tbody></table></details>` : ""}
-      ${j.log_tail?.length && !running && j.state !== "done" ? `<pre class="log" style="margin-top:12px">${esc(j.log_tail.join("\n"))}</pre>` : ""}
+      ${ex && j.log_tail?.length && !running && j.state !== "done" ? `<pre class="log" style="margin-top:12px">${esc(j.log_tail.join("\n"))}</pre>` : ""}
     </div></div>`;
 }
 

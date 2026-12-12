@@ -44,7 +44,7 @@ function render(panel, c, d) {
   const binaryPromo = promoLevel <= 1;
   const beyond = H > d.evaluated_horizon;
 
-  $("#sd-badge", panel).innerHTML = reliaBadge(d.test.reliability, "Fiabilité mesurée sur la période de test");
+  $("#sd-badge", panel).innerHTML = reliaBadge(d.test.reliability, "Mesurée sur des mois que le modèle n'avait jamais vus");
   $("#sd-body", panel).innerHTML = `
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("forecast")}Prévu sur ${H} jours</div>
@@ -53,17 +53,17 @@ function render(panel, c, d) {
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
         <div class="value num">${rev == null ? "—" : money(rev)}</div>
         <div class="foot">${hasPrice ? "au prix planifié" : "prix non fourni"}</div></div>
-      <div class="card kpi"><div class="label">${icon("target")}Erreur au test</div>
+      <div class="card kpi"><div class="label">${icon("target")}Écart habituel</div>
         <div class="value num">${pct(d.test.wape)}</div>
-        <div class="foot">erreur absolue / volume (WAPE)</div></div>
-      <div class="card kpi"><div class="label">${icon("shield")}Biais au test</div>
+        <div class="foot">par jour, mesuré sur des mois jamais vus${c.expert ? " (WAPE test)" : ""}</div></div>
+      <div class="card kpi"><div class="label">${icon("shield")}Tendance</div>
         <div class="value num">${spct(d.test.bias)}</div>
-        <div class="foot">${d.test.bias == null ? "" : d.test.bias < -0.03 ? "tendance à sous-estimer" : d.test.bias > 0.03 ? "tendance à surestimer" : "pas de biais marqué"}</div></div>
+        <div class="foot">${d.test.bias == null ? "" : d.test.bias < -0.03 ? "nos prévisions sont plutôt basses" : d.test.bias > 0.03 ? "nos prévisions sont plutôt hautes" : "ni trop hautes, ni trop basses"}${c.expert ? " (biais test)" : ""}</div></div>
     </div>
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head">
-        <div><h2>Ventes et prévision</h2><div class="sub">Quantités journalières · fourchette où le réel est tombé 8 fois sur 10 au test</div></div>
+        <div><h2>Ventes et prévision</h2><div class="sub">Ventes par jour · la zone orange claire indique où les ventes réelles sont tombées 8 fois sur 10 lors de nos vérifications</div></div>
         <div class="seg" role="group" aria-label="Période affichée">
           <button data-span="28">4 sem.</button><button data-span="56" class="on">8 sem.</button><button data-span="120">4 mois</button></div>
       </div>

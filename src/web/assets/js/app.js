@@ -3,7 +3,8 @@
 import { api } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
-  $, $$, closeLayer, date, esc, icon, layerOpen, openModal, openPalette, pct, reliaBadge, store, toast,
+  $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
+  reliaBadge, store, toast,
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -15,8 +16,9 @@ const VIEWS = {
   dashboard: { mod: dashboard, label: "Tableau de bord", icon: "dashboard", key: "1", horizon: true },
   forecasts: { mod: forecasts, label: "Prévisions", icon: "forecast", key: "2", horizon: true },
   data: { mod: data, label: "Données", icon: "data", key: "3" },
-  models: { mod: models, label: "Modèles", icon: "models", key: "4" },
+  models: { mod: models, label: "Modèles", simpleLabel: "Fiabilité", icon: "models", key: "4" },
 };
+const viewLabel = (v) => (!isExpert() && v.simpleLabel) || v.label;
 const HORIZONS = [7, 14, 28];
 
 export const state = {
@@ -79,7 +81,7 @@ async function loadSummary() {
 export const ctx = () => ({
   // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
   space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
-  readOnly: state.summary?.kind === "demo", go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
+  readOnly: state.summary?.kind === "demo", expert: isExpert(), go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
   seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
 });
 
@@ -107,7 +109,7 @@ async function renderView() {
   sweep(true);
   el.dataset.ready = "1";
   el.scrollTop = 0;
-  document.title = `${v.label} · ${state.summary?.name || ""} · Horizon`;
+  document.title = `${viewLabel(v)} · ${state.summary?.name || ""} · Horizon`;
   try {
     await v.mod.render(el, ctx(), () => id === state.renderId);
   } catch (e) {
@@ -127,20 +129,22 @@ function initials(name) {
 function modelChip(s) {
   const job = s?.job;
   if (job && (job.state === "running" || job.state === "queued")) {
+    const p = jobProgress(job);
     return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
-      <div class="t">Entraînement en cours</div>
+      <div class="t">Préparation des prévisions</div>
       <div class="row" style="margin-top:6px"><span class="spinner" style="color:var(--accent)"></span>
-      <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(job.step || "démarrage")}</span></div>
-      <div class="progress indet" style="margin-top:8px"><span></span></div></a>`;
+      <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(plainStep(job.step))}">${esc(plainStep(job.step))}</span></div>
+      <div class="progress" style="margin-top:8px"><span style="width:${Math.max(3, p.frac * 100)}%"></span></div>
+      <div class="xs muted" style="margin-top:6px">${Math.round(p.frac * 100)} %${p.eta ? ` · fin estimée vers ${clock(p.eta)}` : ""}</div></a>`;
   }
   const run = s?.run;
   if (!run) return "";
   const w = run.test?.WAPE;
   const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : "faible";
   return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
-    <div class="t">Modèle en service</div>
-    <div class="row between" style="margin-top:4px"><span class="strong">${esc(run.selected)}</span>${reliaBadge(rel, "Fiabilité mesurée au test")}</div>
-    <div class="xs muted" style="margin-top:4px">Erreur test ${pct(w)} · données au ${date(run.trained_through)}</div></a>`;
+    <div class="t">${isExpert() ? "Modèle en service" : "Fiabilité des prévisions"}</div>
+    <div class="row between" style="margin-top:4px"><span class="strong">${isExpert() ? esc(run.selected) : `± ${pct(w, 0)} par jour`}</span>${reliaBadge(rel, "Mesurée sur des mois que le modèle n'avait jamais vus")}</div>
+    <div class="xs muted" style="margin-top:4px">${isExpert() ? `Erreur test ${pct(w)} · ` : "Ventes prises en compte jusqu'au "}${isExpert() ? "données au " : ""}${date(run.trained_through)}</div></a>`;
 }
 
 function renderShell() {
@@ -170,10 +174,13 @@ function renderShell() {
     </div>
     <nav class="nav">
       ${Object.entries(VIEWS).map(([k, x]) => `<a href="${href(k)}" class="${k === state.view ? "active" : ""}" ${k === state.view ? 'aria-current="page"' : ""}>
-        ${icon(x.icon)}<span>${x.label}</span><span class="kbd hide-sm">${x.key}</span></a>`).join("")}
+        ${icon(x.icon)}<span>${viewLabel(x)}</span><span class="kbd hide-sm">${x.key}</span></a>`).join("")}
     </nav>
     <div class="sidebar-foot">
       ${modelChip(s)}
+      <div class="seg" role="group" aria-label="Niveau de détail" title="Simple : sans jargon. Expert : détails techniques (méthodes, métriques)." style="width:100%">
+        <button style="flex:1" class="${isExpert() ? "" : "on"}" data-mode="simple" aria-pressed="${!isExpert()}">Simple</button>
+        <button style="flex:1" class="${isExpert() ? "on" : ""}" data-mode="expert" aria-pressed="${isExpert()}">Expert</button></div>
       <div class="row" style="padding:0 4px">
         <button class="btn ghost sm" data-action="theme" title="Changer de thème">${icon(isDark() ? "sun" : "moon")}<span>${isDark() ? "Thème clair" : "Thème sombre"}</span></button>
         <button class="btn ghost sm icon" data-action="shortcuts" title="Raccourcis clavier" style="margin-left:auto">${icon("keyboard")}</button>
@@ -185,7 +192,7 @@ function renderShell() {
   $("#topbar").innerHTML = `
     <button class="btn ghost icon menu-toggle" data-action="nav" aria-label="Menu">${icon("menu")}</button>
     <div class="grow" style="min-width:0">
-      <div class="title">${v.label}</div>
+      <div class="title">${viewLabel(v)}</div>
       <div class="crumb hide-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name || "")}${s.data_end ? ` · données jusqu'au ${date(s.data_end)}` : ""}</div>
     </div>
     ${hs}
@@ -348,6 +355,17 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-action]");
   const sp = e.target.closest("[data-space]");
   const hz = e.target.closest("[data-horizon]");
+  const md = e.target.closest(".sidebar [data-mode]");
+  if (md) {
+    if ((md.dataset.mode === "expert") !== isExpert()) {
+      store.set("mode", md.dataset.mode);
+      toast(md.dataset.mode === "expert" ? "Mode expert" : "Mode simple",
+        md.dataset.mode === "expert" ? "Détails techniques affichés : méthodes, métriques, tableaux complets." : "Vocabulaire courant, détails techniques repliés.");
+      renderShell();
+      renderView();
+    }
+    return;
+  }
   if (!e.target.closest(".space-switch")) toggleSpaceMenu(false);
   if (sp) { toggleSpaceMenu(false); go("dashboard", {}, sp.dataset.space); return; }
   if (hz) { setHorizon(+hz.dataset.horizon); return; }
