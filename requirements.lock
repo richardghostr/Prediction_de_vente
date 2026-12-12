@@ -13,7 +13,7 @@ fastapi==0.167.0
 fonttools==4.69.1
 formulaic==1.2.2
 h11==0.16.0
-holidays==0.89
+holidays==0.110
 httpcore==1.0.9
 httptools==0.9.0
 httpx==0.29.0
