@@ -160,7 +160,8 @@ async def upload(space: str, file: Optional[UploadFile] = File(None), files: Opt
     for i, f in enumerate(items):
         shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
         raw = await f.read()
-        (src / f"{i:03d}_{re.sub(r'[^\w.\-]', '_', shown.split('/')[-1])[:80]}").write_bytes(raw)
+        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+        (src / f"{i:03d}_{safe}").write_bytes(raw)
         received.append((shown, raw))
     try:
         tables, notes = asm.read_tables(received)
