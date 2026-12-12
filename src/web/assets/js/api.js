@@ -49,6 +49,7 @@ export const api = {
   series: (id, store, product, horizon) => request("GET", sp(id) + "/series" + q({ store, product, horizon })),
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),
   performance: (id, run) => request("GET", sp(id) + "/performance" + q({ run })),
+  tracking: (id) => request("GET", sp(id) + "/tracking"),
   quality: (id) => request("GET", sp(id) + "/quality"),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),

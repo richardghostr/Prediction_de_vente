@@ -248,3 +248,64 @@ sous-prévision** (jusqu'à −18 %, en retirant 20 % du volume appris) : sur de
 volumes, la WAPE récompense une prévision tirée vers le bas, alors que le magasin manquerait de
 stock. Ce serait améliorer le score en modifiant les données : refusé. Deviner des ruptures sans
 colonne de stock n'aide nulle part. Une colonne de stock reste le seul moyen fiable (§ 8).
+
+## 11. Suivi des prévisions dans le temps ([src/evaluation/tracking.py](../src/evaluation/tracking.py))
+
+Le modèle en service est entraîné jusqu'au dernier jour importé, T (`production_trained_through`).
+Quand l'entreprise importe ensuite ses nouvelles ventes, l'application rejoue **ce que ce modèle
+aurait prévu** chaque semaine depuis T : origines T, T+7, T+14…, historique limité à l'origine,
+7 jours prévus, comparés aux ventes réelles. Seules les semaines complètes comptent. C'est le
+protocole du test (§ 3), appliqué à des ventes que le modèle n'a jamais vues : les chiffres se
+comparent directement à ceux du test.
+
+**Vérification.** Le même code, rejoué sur la période de test de teeka-sarl avec le modèle
+entraîné jusqu'à la fin de la validation, redonne exactement les métriques du test : WAPE 0,956792,
+WAPE hebdomadaire 0,615061, biais −19,07 %, 443 482 lignes. Le calcul tourne en arrière-plan (environ
+7 minutes pour 13 semaines sur teeka-sarl) et son résultat est enregistré dans le run
+(`tracking.json`), recalculé seulement quand les données changent.
+
+**Référence.** Les semaines du test (`analysis.by_origin` de `metrics_test.json`) : moyenne et pire
+semaine de la WAPE hebdomadaire, biais.
+
+**Règle**, en WAPE hebdomadaire :
+
+| Statut | Condition |
+|---|---|
+| dégradée | moyenne des 4 dernières semaines > pire semaine du test **et** > 1,25 × moyenne du test ; ou 3 dernières semaines toutes > pire semaine du test |
+| à surveiller | 2 dernières semaines > pire semaine du test ; ou, sur 4 semaines, biais écarté de plus de 10 points de celui du test ; ou stock conseillé (quantile 90 %) suffisant moins de 75 % du temps |
+| stable | sinon ; au-delà de 8 semaines, une mise à jour est simplement conseillée |
+
+**Comment la règle a été fixée.** Une première version, écrite a priori, déclarait « dégradée »
+dès 2 semaines au-dessus de la pire semaine du test ou une moyenne de 4 semaines > 1,25 × le test,
+et « à surveiller » dès une seule semaine au-dessus de la pire. Le test de bout en bout l'a prise en
+défaut : sur des ventes **sans aucun changement**, elle concluait « dégradée ». Avec peu de séries,
+l'erreur d'une semaine varie beaucoup, et la pire semaine du test (9 à 14 semaines) est souvent
+dépassée par hasard. La règle a donc été calibrée par simulation, **uniquement sur données
+synthétiques** (jamais sur les données des entreprises). Protocole : le modèle du jeu de test est
+entraîné sur 2023, puis 9 semaines de ventes nouvelles sont ajoutées, issues du même processus avec
+un autre tirage, avec ou sans dérive. On compte les cas où le statut apparaît au moins une fois sur
+ces 9 semaines, en le recalculant après chaque semaine comme à chaque import.
+
+| Scénario (nombre de tirages) | 1re version : « dégradée » | Règle retenue : « dégradée » | Règle retenue : « à surveiller » |
+|---|---|---|---|
+| aucun changement (40) | 30 % | 5 % | 8 % |
+| ventes plus erratiques, × U(0,3 ; 1,7) (15) | 100 % | 80 % | 60 % |
+| grosses commandes aléatoires, 5 % des jours × 4 (15) | 100 % | 80 % | 73 % |
+| profil de la semaine inversé (15) | 47 % | 7 % | 20 % |
+| niveau × 3 d'un coup (5) | 100 % | 100 % | 100 % |
+
+Lecture :
+- Le profil de semaine inversé et le saut de niveau sont **absorbés** par le modèle, qui s'appuie
+  sur les ventes des semaines précédentes. Après le saut, seule la première semaine est fausse
+  (WAPE 0,68), puis l'erreur revient au niveau du test. Après 9 semaines, 60 % de ces cas sont de
+  nouveau « stables ». C'est le comportement attendu : il n'y a plus rien à corriger.
+- « À surveiller » n'est pas déclenché par une seule mauvaise semaine (50 % de fausses alertes
+  sinon).
+
+**Limites.**
+- Calibrage fait sur 4 séries synthétiques : c'est le cas le plus bruité. Avec des milliers de
+  séries, l'erreur hebdomadaire varie beaucoup moins, et la règle, relative aux semaines du test,
+  s'y adapte d'elle-même.
+- La référence vient d'un seul trimestre de test. Une saison très différente (par exemple Noël
+  absent du test) peut déclencher une alerte qui reflète la saison plus que le modèle.
+- Le suivi ne réentraîne rien : il signale. Mettre à jour reste une décision de l'utilisateur.

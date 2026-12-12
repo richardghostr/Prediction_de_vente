@@ -31,6 +31,7 @@ from src.data import demand  # noqa: E402
 from src.data.load import load_sales  # noqa: E402
 from src.data.split import rolling_origins  # noqa: E402
 from src.evaluation.backtest import backtest  # noqa: E402
+from src.evaluation import tracking  # noqa: E402
 from src.evaluation.metrics import by_group, summarize, wape  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
 from src.models import uncertainty  # noqa: E402
@@ -58,8 +59,11 @@ def extra_analysis(run_dir: Path, sel: pd.DataFrame, spec: FeatureSpec) -> dict:
     erreur du total magasin (somme des produits) au jour et à la semaine."""
     out: dict = {}
     qpath = run_dir / "quantiles.json"
-    if qpath.exists():
-        out["quantile_coverage"] = uncertainty.coverage(load_json(qpath), sel)
+    tables = load_json(qpath) if qpath.exists() else None
+    if tables:
+        out["quantile_coverage"] = uncertainty.coverage(tables, sel)
+    # erreur de chaque semaine du test : la référence du suivi dans le temps (src/evaluation/tracking.py)
+    out["by_origin"] = tracking.per_origin(sel, tables)
     dpath = run_dir / "demand.json"
     if dpath.exists():
         classes = load_json(dpath)["series"]

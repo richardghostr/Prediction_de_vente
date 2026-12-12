@@ -476,6 +476,12 @@ def performance(space: str, run: Optional[str] = None):
         raise HTTPException(404, str(e))
 
 
+@router.get("/spaces/{space}/tracking")
+def tracking(space: str):
+    """Suivi des prévisions depuis la mise en service (calcul en arrière-plan : « computing »)."""
+    return svc.tracking(ctx_or_404(space, need_run=True))
+
+
 # ---------------------------------------------------------------------------
 # Interface
 # ---------------------------------------------------------------------------

@@ -29,8 +29,10 @@ from src.config import Config, load_config
 from src.data.load import load_sales
 from src.inference.predict import forecast
 from src.data.demand import DAILY_OK
+from src.evaluation import tracking as trk
+from src.features.build import FeatureSpec
 from src.models import uncertainty
-from src.models.registry import list_runs, load_json, load_model
+from src.models.registry import list_runs, load_json, load_model, save_json
 from src.workspace.jobs import job_status
 from src.workspace.store import Workspace, get_workspace, list_workspaces
 
@@ -413,6 +415,24 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
             out.append({"level": "info", "title": "Prix actuels, sans promotion",
                         "detail": "Nous supposons que vos prix restent les mêmes et qu'il n'y a pas de promotion. "
                                   "Pour tester une promotion ou un prix, ouvrez un produit."})
+    tr = tracking(ctx)
+    n = len(tr.get("weeks") or [])
+    if tr.get("status") == "degraded":
+        out.append({"level": "critical", "title": "Les prévisions se dégradent",
+                    "detail": f"Sur les {n} semaine(s) vendue(s) depuis la mise en service, nos prévisions se "
+                              "trompent nettement plus que lors de nos vérifications : "
+                              + " ; ".join(tr.get("reasons", [])) + ". Mettez à jour les prévisions (menu Fiabilité).",
+                    "expert": f"WAPE hebdo récente {tr.get('recent_weekly_WAPE', float('nan')):.3f} ; test : moyenne "
+                              f"{tr['reference']['weekly_WAPE_mean']:.3f}, pire semaine "
+                              f"{tr['reference']['weekly_WAPE_max']:.3f}." if tr.get("reference") else None})
+    elif tr.get("status") == "watch":
+        out.append({"level": "warning", "title": "Prévisions à surveiller",
+                    "detail": "Depuis la mise en service : " + " ; ".join(tr.get("reasons", [])) + ". "
+                              "Rien d'alarmant sur une seule semaine, mais une mise à jour peut aider."})
+    elif tr.get("status") == "stable" and n >= trk.REFRESH_WEEKS:
+        out.append({"level": "info", "title": "Prévisions stables, mise à jour conseillée",
+                    "detail": f"{n} semaines de ventes depuis la mise en service, toujours conformes à nos "
+                              "vérifications. Les intégrer garderait les prévisions à jour."})
     job = s.get("job")
     if job and job["state"] in ("running", "queued"):
         out.append({"level": "info", "title": "Mise à jour des prévisions en cours",
@@ -420,7 +440,8 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     if job and job["state"] in ("failed", "stale"):
         out.append({"level": "critical", "title": "La dernière mise à jour des prévisions a échoué",
                     "detail": "Les prévisions affichées restent celles d'avant. Détail dans le menu Fiabilité."})
-    return out
+    rank = {"critical": 0, "warning": 1, "info": 2}
+    return sorted(out, key=lambda a: rank.get(a["level"], 3))     # le plus grave d'abord (tri stable)
 
 
 def _int_fr(n) -> str:
@@ -586,6 +607,69 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
 
 
 # ---------------------------------------------------------------------------
+# Suivi dans le temps (modèle en service rejoué sur les ventes arrivées après son entraînement)
+# ---------------------------------------------------------------------------
+_tracking_jobs: Dict[str, threading.Thread] = {}
+
+
+def _data_key(ctx: Ctx, data_end: str) -> str:
+    files = [ctx.cfg.data.source_path(s) for s in ("train", "validation", "test")]
+    return f"{data_end}|" + "|".join(str(p.stat().st_mtime_ns) if p.exists() else "0" for p in files)
+
+
+def _compute_tracking(ctx: Ctx, run_dir: Path, run: Dict[str, Any], key: str, base: Dict[str, Any]) -> None:
+    try:
+        spec = FeatureSpec(**run["spec"])
+        q = run_dir / "quantiles.json"
+        res = trk.track(_model(run_dir, run), load_sales(ctx.cfg).df, spec, base["trained_through"],
+                        base["data_end"], load_json(q) if q.exists() else None)
+        out = {**base, "weeks": res["weeks"], **trk.status(res["weeks"], base["reference"]), "key": key,
+               "computed_at": datetime.datetime.now().isoformat(timespec="seconds")}
+    except Exception as e:                      # le suivi ne doit jamais casser l'application
+        out = {**base, "status": "error", "error": str(e), "weeks": [], "key": key}
+    save_json(run_dir / "tracking.json", out)
+    invalidate(ctx.id)
+
+
+def tracking(ctx: Ctx, wait: bool = False) -> Dict[str, Any]:
+    """État du suivi. Le calcul (un backtest par semaine nouvelle) tourne en arrière-plan ;
+    tant qu'il n'est pas fini, le statut vaut « computing ». Résultat enregistré dans le run."""
+    r = get_run(ctx)
+    if not r:
+        return {"status": "none", "weeks": []}
+    run_dir, run = r
+    T = run.get("production_trained_through")
+    data_end = summary(ctx).get("data_end")
+    test = test_report(ctx, run["run_id"]) or {}
+    ref = trk.reference(test.get("analysis", {}).get("by_origin", []),
+                        test.get("results", {}).get(run["selected"], {}).get("overall", {}))
+    base = {"trained_through": T, "data_end": data_end, "reference": ref, "horizon": run["spec"]["horizon"],
+            "refresh_weeks": trk.REFRESH_WEEKS}
+    if not T or not data_end:
+        return {**base, "status": "none", "weeks": []}
+    if not trk.origins_after(T, data_end, run["spec"]["horizon"]):
+        nxt = pd.Timestamp(T) + pd.Timedelta(days=run["spec"]["horizon"])
+        return {**base, "status": "none", "weeks": [], "first_week_complete_on": str(nxt.date())}
+    key = _data_key(ctx, data_end)
+    path = run_dir / "tracking.json"
+    if path.exists():
+        saved = load_json(path)
+        if saved.get("key") == key:
+            return clean(saved)
+    tid = f"{ctx.id}|{run['run_id']}|{key}"
+    with _lock:
+        th = _tracking_jobs.get(tid)
+        if th is None:
+            th = threading.Thread(target=_compute_tracking, args=(ctx, run_dir, run, key, base), daemon=True)
+            _tracking_jobs[tid] = th
+            th.start()
+    if wait:
+        th.join()
+        return tracking(ctx)
+    return {**base, "status": "computing", "weeks": []}
+
+
+# ---------------------------------------------------------------------------
 # Performance des modèles
 # ---------------------------------------------------------------------------
 def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
@@ -600,8 +684,9 @@ def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
     to = run.get("test_origins") or []
     if "test" not in periods and to:
         # une origine est le dernier jour connu : la prévision couvre origine+1 … origine+H, bornée aux données
+        # disponibles LORS de l'entraînement (des ventes importées depuis ne font pas partie du test)
         end = pd.Timestamp(max(to)) + pd.Timedelta(days=run["spec"]["horizon"])
-        data_end = summary(ctx).get("data_end")
+        data_end = run.get("production_trained_through") or summary(ctx).get("data_end")
         if data_end:
             end = min(end, pd.Timestamp(data_end))
         periods["test"] = [str((pd.Timestamp(min(to)) + pd.Timedelta(days=1)).date()), str(end.date())]

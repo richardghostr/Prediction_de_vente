@@ -187,6 +187,20 @@ jours 9 fois sur 10, promesse vérifiée sur des mois jamais vus). Le tableau de
 des ventes de chaque profil et la fiabilité du total du magasin, souvent bien meilleure que celle
 de chaque produit (grossiste : 28 % d'erreur par jour sur le total, contre 96 % produit par produit).
 
+## Suivre les prévisions après la mise en service
+
+Importez vos nouvelles ventes (historique complet, nouvelles semaines comprises) **sans relancer
+l'entraînement** : la page Fiabilité rejoue ce que le modèle en service aurait prévu chaque semaine
+depuis son entraînement, et compare avec ce qui a été vendu. Chaque semaine est placée face à la
+plage d'erreur mesurée lors des vérifications. Le statut est :
+- « stable » ;
+- « à surveiller » : 2 semaines de suite hors de la plage, prévisions devenues trop basses ou trop
+  hautes, ou stock conseillé insuffisant ;
+- « dégradée » : un mois au-dessus de la pire semaine vérifiée, ou 3 semaines de suite.
+
+Le tableau de bord affiche alors une alerte. Une seule mauvaise semaine ne suffit pas : c'est le
+bruit normal. Après 8 semaines stables, une mise à jour est simplement conseillée.
+
 ## Lignes qui ne sont pas des produits
 
 L'audit repère les codes qui ressemblent à des frais ou à des écritures comptables (frais de port,
@@ -218,7 +232,9 @@ L'emplacement peut être changé par la variable `WORKSPACES_DIR`.
 - **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
 - **Fourchette 80 % et stock conseillé** : quantiles étalonnés sur la validation et vérifiés au test
   (méthodologie, § 10) ; indicatifs au-delà de l'horizon évalué et non recalibrés dans le temps.
-  Pas encore de suivi « prévu / réel » après coup.
+- **Suivi après la mise en service** : il faut réimporter tout l'historique, y compris les nouvelles
+  ventes, pour que le suivi les voie. Il ne réentraîne rien. Sa référence est un seul trimestre de
+  test (méthodologie, § 11).
 - **Données hebdomadaires ou mensuelles refusées** : tout le pipeline raisonne au jour. Des ventes
   quotidiennes rares (un produit vendu une fois par semaine, à des jours variables) sont acceptées.
 - **Calendrier** : France et Équateur détaillés ; pour tout autre pays, les jours fériés nationaux

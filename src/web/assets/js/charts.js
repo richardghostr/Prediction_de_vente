@@ -191,3 +191,30 @@ export function columns(el, categories, values, { yFmt = (v) => num(v), name = "
     };
   });
 }
+
+/**
+ * Suivi : erreur de chaque semaine vendue depuis la mise en service (barres), comparée à ce que
+ * le test promettait (zone grise = de la meilleure à la pire semaine du test, trait = moyenne).
+ */
+export function trackingChart(el, weeks, ref, { yFmt = (v) => num(v), labelFmt = yFmt, name = "" } = {}) {
+  const cats = weeks.map((w) => `${dateShort(w.start)}`);
+  return mount(el, (t) => ({
+    ...base(t),
+    grid: { left: 8, right: 8, top: 22, bottom: 8, containLabel: true },
+    tooltip: { ...base(t).tooltip, axisPointer: { type: "shadow", shadowStyle: { color: alpha(t.ink3, 0.08) } },
+      formatter: (ps) => {
+        const w = weeks[ps[0].dataIndex];
+        return `<div style="font-weight:600;margin-bottom:2px">Semaine du ${esc(dateWeek(w.start))}</div>` + row(t.s1, name, labelFmt(w.weekly_WAPE)) +
+          (ref ? row(t.ink3, "Test : moyenne", labelFmt(ref.weekly_WAPE_mean)) + row(t.ink3, "Test : pire semaine", labelFmt(ref.weekly_WAPE_max)) : "");
+      } },
+    xAxis: { type: "category", data: cats, ...axisCommon(t) },
+    yAxis: { ...valueAxis(t, yFmt), max: (v) => Math.max(v.max, ref ? ref.weekly_WAPE_max : 0) * 1.15 },
+    series: [{
+      name, type: "bar", data: weeks.map((w) => w.weekly_WAPE), barMaxWidth: 36, itemStyle: { color: t.s1, borderRadius: [4, 4, 0, 0] },
+      label: { show: weeks.length <= 16, position: "top", color: t.ink2, fontSize: 11, formatter: (p) => labelFmt(p.value) },
+      markArea: ref ? { silent: true, itemStyle: { color: alpha(t.ink3, 0.12) }, data: [[{ yAxis: ref.weekly_WAPE_min }, { yAxis: ref.weekly_WAPE_max }]] } : undefined,
+      markLine: ref ? { silent: true, symbol: "none", lineStyle: { color: t.ink3, type: "dashed", width: 1 }, label: { show: false },
+        data: [{ yAxis: ref.weekly_WAPE_mean }] } : undefined,
+    }],
+  }));
+}
