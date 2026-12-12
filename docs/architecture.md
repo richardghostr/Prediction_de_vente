@@ -97,3 +97,32 @@ le plus récent ; l'UI permet d'en choisir un autre.
   Des fichiers versionnés par run suffisent à cette échelle (15 séries, 11 000 lignes).
 - **Pas de repli silencieux** : si le modèle manque ou si les données sont invalides, l'API répond
   503 ou 422 avec un message explicite. L'ancienne API renvoyait une prévision naïve sans le dire.
+
+## Rapidité de l'application
+
+Objectif : aucune page ne fait attendre l'utilisateur, même sur un historique de plusieurs
+millions de lignes. Les accélérations ne changent aucun chiffre (vérifié à l'identique, voir
+`tests/unit/test_fast_paths.py` et `tests/integration/test_fast_pages_flow.py`).
+
+- **Calculs vectorisés.** La clé « magasin / produit » (`src/data/keys.py`), le calendrier
+  continu (chemin rapide sans jour manquant), le cadre des jours à prévoir et les colonnes du
+  tableau des prévisions sont calculés colonne par colonne et non ligne par ligne.
+- **Configuration lue une fois** par version du fichier (`src/config.py`).
+- **Cache des pages** (`src/serve/service.py`). Tableau de bord, prévisions, fiabilité, plan,
+  qualité sont gardés en mémoire tant que l'*empreinte* de l'espace (`_state`) ne change pas :
+  fichiers de données, plan, modèle en service et ses rapports, suivi, état de l'entraînement en
+  cours, date du jour. Toute modification la change, donc rien de périmé n'est servi. Un même calcul
+  demandé deux fois en parallèle n'est fait qu'une fois.
+- **Horizons 7 et 14 jours** découpés dans la prévision à 28 jours quand elle est déjà calculée :
+  la prévision avance par blocs de l'horizon évalué, les premiers jours sont donc identiques.
+- **Préparation en arrière-plan.** Au démarrage du serveur, puis après chaque import, plan ou
+  entraînement, toutes les pages de tous les espaces sont calculées avant qu'on les ouvre
+  (désactivable : `HORIZON_WARMUP=0`).
+- **Réponses** converties en JSON une seule fois par résultat, et compressées (GZip).
+- **Interface.** La coquille (menu, nom de l'espace) s'affiche immédiatement, jamais d'écran
+  vide ; une barre fine puis une fenêtre « Chargement en cours… » (avec le temps écoulé) indiquent
+  toute attente de plus de 0,6 s ; les autres rubriques de l'espace sont préchargées discrètement et
+  gardées une minute côté navigateur (le cache est vidé à chaque modification).
+
+Limite : juste après le démarrage du serveur, tant que la préparation n'est pas finie, la première
+ouverture d'un grand espace attend son calcul (une dizaine de secondes pour 2,4 millions de lignes).

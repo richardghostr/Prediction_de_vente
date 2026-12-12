@@ -66,20 +66,20 @@ def load_forecaster(cfg: Optional[Config] = None, run_id: Optional[str] = None):
 def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame],
                   cfg: Config, warnings: List[str]) -> pd.DataFrame:
     d = cfg.data
-    rows = []
-    for key, part in hist.groupby(d.series_cols, sort=True):
-        key = key if isinstance(key, tuple) else (key,)
-        last = part.iloc[-1]
-        dates = pd.date_range(last[d.date_col] + pd.Timedelta(days=1), periods=horizon, freq="D")
-        f = pd.DataFrame({d.date_col: dates})
-        for c, v in zip(d.series_cols, key):
-            f[c] = v
-        f[d.target] = np.nan
-        for c in d.known_future:
-            # prix et variables « reportées » : dernière valeur connue ; promotion : aucune supposée
-            f[c] = part[c].ffill().iloc[-1] if (c == "price" or c in d.carried_forward) else 0.0
-        rows.append(f)
-    fut = pd.concat(rows, ignore_index=True)
+    # une ligne par série (dernier jour observé), puis `horizon` jours à la suite — vectorisé
+    g = hist.groupby(d.series_cols, sort=True)
+    last = g.tail(1).set_index(d.series_cols)[[d.date_col]]
+    last = last.loc[~last.index.duplicated(keep="last")].sort_index()
+    for c in d.known_future:
+        # prix et variables « reportées » : dernière valeur connue ; promotion : aucune supposée
+        last[c] = g[c].last() if (c == "price" or c in d.carried_forward) else 0.0
+    rep = last.loc[last.index.repeat(horizon)].reset_index()
+    step = np.tile(np.arange(1, horizon + 1), len(last))
+    rep[d.date_col] = rep[d.date_col] + pd.to_timedelta(step, unit="D")
+    fut = rep[[d.date_col, *d.series_cols]].copy()
+    fut[d.target] = np.nan
+    for c in d.known_future:
+        fut[c] = rep[c].values
 
     if future is not None and len(future):
         given = future.copy()
@@ -102,6 +102,12 @@ def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFram
     else:
         warnings.append("Aucun plan futur fourni : dernier prix connu prolongé, aucune promotion supposée.")
     return fut
+
+
+def horizon_warning(horizon: int, H: int) -> str:
+    """Avertissement d'un horizon plus long que l'horizon évalué (prévision récursive au-delà)."""
+    return (f"Horizon {horizon} > {H} jours (horizon évalué) : au-delà de J+{H} la prévision "
+            "est récursive et sa précision n'a pas été mesurée.")
 
 
 def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame] = None,
@@ -140,8 +146,7 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     if short:
         warnings.append(f"Historique < {min_days} jours pour {short} : prévision dégradée.")
     if horizon > H:
-        warnings.append(f"Horizon {horizon} > {H} jours (horizon évalué) : au-delà de J+{H} la prévision "
-                        "est récursive et sa précision n'a pas été mesurée.")
+        warnings.append(horizon_warning(horizon, H))
 
     fut = _future_frame(hist, horizon, future, cfg, warnings)
     fut = fut.sort_values([d.date_col, *d.series_cols]).reset_index(drop=True)

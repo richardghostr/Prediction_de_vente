@@ -27,6 +27,7 @@ import pandas as pd
 
 from src.config import Config
 from src.features.calendar import calendar_flags, event_flags
+from src.data.keys import join_key
 
 CALENDAR = ["dayofweek", "is_weekend", "day_of_month", "month", "weekofyear", "doy_sin", "doy_cos"]
 
@@ -84,7 +85,7 @@ def fit_encoders(train: pd.DataFrame, spec: FeatureSpec) -> Dict[str, Any]:
         c: {v: i for i, v in enumerate(sorted(train[c].astype(str).unique()))} for c in spec.series_cols
     }
     if "price" in spec.known_future:
-        key = train[spec.series_cols].astype(str).agg(" / ".join, axis=1)
+        key = join_key(train, spec.series_cols)
         enc["ref_price"] = {k: float(v) for k, v in train["price"].groupby(key).median().items()}
         enc["ref_price_global"] = float(train["price"].median())
     return enc
@@ -143,7 +144,7 @@ def build_features(df: pd.DataFrame, spec: FeatureSpec, encoders: Dict[str, Any]
     for c in spec.known_future:
         out[c] = d[c].astype(float)
     if "price" in spec.known_future:
-        key = d[spec.series_cols].astype(str).agg(" / ".join, axis=1)
+        key = join_key(d, spec.series_cols)
         ref = key.map(encoders.get("ref_price", {})).fillna(encoders.get("ref_price_global", np.nan))
         out["price_rel"] = d["price"].astype(float) / ref
 

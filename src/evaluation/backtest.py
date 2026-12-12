@@ -19,6 +19,7 @@ import pandas as pd
 from src.data.split import forecast_window
 from src.features.build import FeatureSpec
 from src.models.base import Forecaster
+from src.data.keys import join_key
 
 
 def allowed_future_columns(spec: FeatureSpec) -> List[str]:
@@ -45,7 +46,7 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
             future[c] = last.reindex(k).to_numpy()
         yhat = model.predict(history[[c for c in panel.columns if c != "split"]], future)
         res = truth[[s.date_col, *s.series_cols, *s.known_future]].copy()
-        res["series_key"] = truth[s.series_cols].astype(str).agg(" / ".join, axis=1)
+        res["series_key"] = join_key(truth, s.series_cols)
         res["origin"] = o
         res["h"] = (truth[s.date_col] - o).dt.days
         res["y_true"] = truth[s.target].to_numpy(float)

@@ -1,10 +1,10 @@
 // Coquille : état, routage (#/espace/vue?param), barre latérale, palette de
 // commandes, raccourcis, thème, suivi des entraînements en tâche de fond.
-import { api } from "./api.js";
+import { api, clearCache } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
   $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
-  reliaBadge, store, toast, toastError,
+  reliaBadge, skeleton, store, toast, toastError,
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -58,7 +58,14 @@ async function route() {
   store.set("space", r.space);
   if (spaceChanged || !state.summary) {
     state.seriesIndex = null;
+    // la coquille s'affiche tout de suite (nom de l'espace connu) : jamais d'écran vide
+    state.summary = { ...known, loading: true };
+    renderShell();
+    const el = $("#view");
+    el.dataset.ready = "";
+    el.innerHTML = skeleton(2);
     await loadSummary();
+    if (state.space !== r.space) return;          // l'utilisateur est déjà passé ailleurs
   }
   renderShell();
   const serie = r.params.serie;
@@ -70,11 +77,15 @@ async function route() {
 }
 
 async function loadSummary() {
+  const space = state.space;
+  let s;
   try {
-    state.summary = await api.summary(state.space);
+    s = await api.summary(space);
   } catch (e) {
-    state.summary = { id: state.space, name: state.space, error: e.message };
+    s = { id: space, name: space, error: e.message };
   }
+  if (space !== state.space) return;      // réponse d'un espace quitté entre-temps : ignorée
+  state.summary = s;
   watchJob();
 }
 
@@ -97,6 +108,7 @@ export function setSerie(storeId, product) {
 
 export async function refresh() { await renderView(); }
 export async function reloadSummary() {
+  clearCache();
   try { state.spaces = await api.spaces(); } catch { /* garde la liste actuelle */ }
   await loadSummary();
   renderShell();
@@ -112,6 +124,7 @@ async function renderView() {
   document.title = `${viewLabel(v)} · ${state.summary?.name || ""} · Horizon`;
   try {
     await v.mod.render(el, ctx(), () => id === state.renderId);
+    if (id === state.renderId) prefetch();
   } catch (e) {
     if (id !== state.renderId) return;
     console.error(e);
@@ -119,6 +132,27 @@ async function renderView() {
       <h2>Impossible d'afficher cette vue</h2><p>${esc(e.message)}</p>
       <button class="btn" data-action="reload">${icon("refresh")}Réessayer</button></div></div>`;
   }
+}
+
+// Préchargement discret des autres vues de l'espace (après l'affichage de la vue courante) :
+// passer d'une rubrique à l'autre est alors immédiat.
+let prefetchT = 0;
+function prefetch() {
+  clearTimeout(prefetchT);
+  const s = state.summary;
+  if (!s?.has_data || s.error) return;
+  const space = state.space, h = state.horizon, quiet = { quiet: true };
+  prefetchT = setTimeout(() => {
+    if (space !== state.space) return;
+    const calls = [() => api.quality(space, quiet)];
+    if (s.run) {
+      calls.unshift(() => api.dashboard(space, h, quiet), () => api.forecasts(space, h, quiet),
+        () => api.performance(space, undefined, quiet));
+      if (s.kind !== "demo") calls.push(() => api.plan(space, quiet));
+    }
+    // l'un après l'autre : ne pas concurrencer ce que l'utilisateur demande
+    calls.reduce((p, f) => p.then(() => (space === state.space ? f().catch(() => {}) : null)), Promise.resolve());
+  }, 400);
 }
 
 // ---------------------------------------------------------------- Coquille

@@ -421,6 +421,26 @@ table.t .bar-cell { min-width: 120px; }
 .progress.indet > span { width: 35%; animation: indet 1.4s infinite ease-in-out; }
 @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 
+/* ---------- Chargement en cours (api.js → ui.js) ---------- */
+.busy-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 90; overflow: hidden; pointer-events: none;
+  opacity: 0; transition: opacity .15s; }
+.busy-bar.on { opacity: 1; }
+.busy-bar > span { display: block; width: 30%; height: 100%; background: var(--accent); border-radius: 0 3px 3px 0;
+  animation: indet 1.1s infinite ease-in-out; }
+.busy-pop { position: fixed; top: 72px; left: 50%; z-index: 85; display: flex; gap: 12px; align-items: flex-start;
+  min-width: 260px; max-width: min(460px, calc(100vw - 32px)); padding: 12px 16px; border-radius: var(--r);
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border); box-shadow: var(--shadow-lg);
+  transform: translate(-50%, -8px); opacity: 0; visibility: hidden; transition: opacity .18s, transform .18s, visibility .18s; }
+.busy-pop.on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.busy-pop .spinner { color: var(--accent); margin-top: 2px; }
+.busy-pop .t { font-weight: 600; }
+.busy-pop .d { color: var(--ink-3); font-size: 12.5px; margin-top: 2px; }
+.busy-pop .d:empty { display: none; }
+/* écran de démarrage (index.html) : visible avant même le chargement des scripts */
+.boot { grid-column: 1 / -1; min-height: 100vh; width: 100%; display: grid; place-items: center; background: var(--bg); color: var(--ink-3); }
+.boot > div { display: flex; gap: 12px; align-items: center; font-size: 15px; }
+.boot .spinner { color: var(--accent); width: 20px; height: 20px; }
+
 /* ---------- Assistant d'import ---------- */
 .stepper { display: flex; gap: 0; margin-bottom: 20px; counter-reset: step; }
 .step { flex: 1; display: flex; align-items: center; gap: 10px; color: var(--ink-4); font-weight: 550; font-size: 13px; }

@@ -11,11 +11,14 @@ modèle est absent ou les données invalides, l'API renvoie une erreur explicite
 """
 from __future__ import annotations
 
+import os
 import threading
+from contextlib import asynccontextmanager
 from typing import Any, Dict, Optional
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 
 from src.config import load_config
 from src.data.load import DataValidationError
@@ -25,7 +28,19 @@ from src.serve.schemas import ForecastRequest, ForecastResponse
 from src.utils.logging import get_logger
 
 logger = get_logger("serve.api")
-app = FastAPI(title="API de prévision des ventes", version="3.0.0")
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    """Au démarrage : préparation en arrière-plan des pages de tous les espaces, pour que la
+    première visite soit immédiate (désactivable : HORIZON_WARMUP=0, utilisé par les tests)."""
+    if os.environ.get("HORIZON_WARMUP", "1") != "0":
+        from src.serve import service
+        service.start_keeper()
+    yield
+
+
+app = FastAPI(title="API de prévision des ventes", version="3.0.0", lifespan=_lifespan)
 
 _lock = threading.Lock()
 _cache: Dict[str, Any] = {}
@@ -113,3 +128,5 @@ from src.serve.web import mount_ui, router as web_router  # noqa: E402
 
 app.include_router(web_router)
 mount_ui(app)
+# réponses JSON compressées (le tableau des prévisions passe de plusieurs Mo à quelques centaines de Ko)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
