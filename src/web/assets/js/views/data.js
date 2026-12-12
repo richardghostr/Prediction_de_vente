@@ -7,7 +7,8 @@
 import { api } from "../api.js";
 import { $, $$, date, empty, esc, icon, num, pct, plural, toast } from "../ui.js";
 
-const STEPS = ["Votre fichier", "Vérification", "Deux questions", "Validation"];
+const STEPS = ["Vos fichiers", "Vérification", "Deux questions", "Validation"];
+const ACCEPT = ".csv,.txt,.tsv,.zip,.xlsx,.xlsm";
 const FIELD = {
   date: { label: "Date de la vente", help: "Le jour où la vente a eu lieu." },
   product_id: { label: "Produit", help: "Nom, code article ou famille de produits." },
@@ -44,6 +45,22 @@ const affected = (n, multi) => multi ? plural(n, "couple produit-magasin concern
   : plural(n, "produit concerné", "produits concernés");
 const seriesName = (r) => `« ${r.product} »${r.store && r.store !== "unique" ? ` au magasin ${r.store}` : ""}`;
 const years = (m) => (m >= 24 ? `${String(Math.round(m / 6) / 2).replace(".", ",")} ans` : `${m} mois`);
+
+/** Fichiers d'un glisser-déposer, dossiers parcourus récursivement. */
+async function walk(entries, out = []) {
+  for (const en of entries) {
+    if (en.isFile) out.push(await new Promise((res) => en.file((f) => res({ file: f, path: en.fullPath.replace(/^\//, "") }), () => res(null))));
+    else if (en.isDirectory) {
+      const reader = en.createReader();
+      let batch;
+      do {
+        batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+        await walk(batch, out);
+      } while (batch.length);
+    }
+  }
+  return out.filter(Boolean);
+}
 
 function choice(name, value, title, text, { checked, recommended, disabled } = {}) {
   return `<label class="choice"><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>
@@ -200,7 +217,10 @@ function summaryCard(s, st) {
   return `<div class="card"><div class="card-head"><h2>En résumé</h2></div><div class="card-body">
     <div class="alert ${verdict[0]}" style="margin-bottom:12px"><span class="ic">${icon(verdict[0] === "good" ? "good" : "warning")}</span><div><div class="t">${verdict[1]}</div><div class="d">${verdict[2]}</div></div></div>
     <dl class="dl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    ${!s.has_stock ? `<p class="xs muted" style="margin-top:12px">Astuce : ajouter le stock du soir à vos exports permet d'ignorer les jours de rupture, où la vente ne reflète pas la demande.</p>` : ""}
+    ${!s.has_stock ? `<p class="xs muted" style="margin-top:12px">Astuce : ajouter le stock du soir à vos exports, même dans un fichier à part, permet d'ignorer les jours de rupture, où la vente ne reflète pas la demande.</p>` : ""}
+    ${s.sources?.tables?.length ? `<div style="margin-top:14px"><div class="small strong">Fichiers utilisés</div>
+      <ul class="xs" style="margin:6px 0 0;padding-left:16px">${s.sources.tables.map((t) => `<li><span class="${t.role === "other" ? "muted" : ""}">${esc(t.name)}</span> — ${esc(t.role_label)}</li>`).join("")}</ul>
+      <div class="xs muted" style="margin-top:4px">Les originaux sont conservés tels quels dans l'espace.</div></div>` : ""}
   </div></div>`;
 }
 
@@ -356,58 +376,146 @@ function wizard(el, c) {
   const step0 = () => {
     const box = frame(`<div class="card"><div class="card-body">
       <label class="drop" id="drop" tabindex="0">
-        <input type="file" id="file" accept=".csv,.txt,text/csv" class="sr-only">
+        <input type="file" id="file" accept="${ACCEPT}" multiple class="sr-only">
         <div class="ill space-avatar" style="width:52px;height:52px;border-radius:14px">${icon("upload", "xl")}</div>
-        <h2>Glissez ici le fichier de vos ventes</h2>
-        <p class="muted">ou <span style="color:var(--accent);font-weight:600">choisissez-le sur votre ordinateur</span> · fichier CSV, même très gros</p>
+        <h2>Glissez ici vos fichiers de ventes</h2>
+        <p class="muted">ou <span style="color:var(--accent);font-weight:600">choisissez-les sur votre ordinateur</span> · un fichier, plusieurs, un dossier ou un ZIP</p>
+        <p class="xs muted" style="margin-top:6px">CSV ou Excel. Ventes, stock, catalogue articles, prix, promotions : nous les relions pour vous.</p>
       </label>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost sm" id="pick-dir" type="button">${icon("data")}Choisir un dossier entier</button>
+        <input type="file" id="dir" webkitdirectory multiple class="sr-only"></div>
       <div id="up-prog" class="hidden" style="margin-top:16px"><div class="row between small"><span id="up-name"></span><span id="up-pct" class="num"></span></div>
         <div class="progress" style="margin-top:6px"><span id="up-bar" style="width:0"></span></div></div>
       <div class="grid g-3" style="margin-top:22px">
-        ${[["Quel fichier ?", "L'export des ventes de votre caisse ou de votre logiciel de gestion, au format CSV (dans Excel : « Enregistrer sous… → CSV »)."],
-          ["Que doit-il contenir ?", "Au minimum, pour chaque vente : la date, le produit et la quantité. Le magasin, le prix, les promotions et le stock sont un plus."],
+        ${[["Quels fichiers ?", "Les exports de votre caisse ou de votre logiciel de gestion, tels quels : un fichier par mois ou par magasin, un classeur Excel à plusieurs onglets, une archive ZIP…"],
+          ["Que doivent-ils contenir ?", "Au minimum, pour chaque vente : la date, le produit et la quantité. Le stock, le catalogue, les prix et les promotions, même dans des fichiers à part, sont un plus."],
           ["Combien d'historique ?", "Idéalement 2 ans ou plus, pour que les saisons soient bien apprises. Le minimum est de 5 mois."]]
           .map(([t, d]) => `<div class="small"><div class="strong">${t}</div><div class="muted">${d}</div></div>`).join("")}
       </div>
       <p class="xs muted row" style="margin-top:16px">${icon("shield")} Vos données restent dans l'espace de votre entreprise, sur ce serveur, et ne sont partagées avec personne.</p>
       </div></div>`);
-    const drop = $("#drop", box), inp = $("#file", box);
-    const go = async (file) => {
-      if (!file) return;
+    const drop = $("#drop", box), inp = $("#file", box), dir = $("#dir", box);
+    const go = async (items) => {
+      items = items.filter((it) => !/(^|\/)(\.|~\$|__MACOSX)/.test(it.path || it.file.name));
+      if (!items.length) return;
+      const single = items.length === 1 && /\.(csv|txt)$/i.test(items[0].file.name);
+      const size = items.reduce((a, it) => a + it.file.size, 0);
       $("#up-prog", box).classList.remove("hidden");
-      $("#up-name", box).textContent = `${file.name} · ${(file.size / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+      $("#up-name", box).textContent = `${single ? items[0].file.name : plural(items.length, "fichier", "fichiers")} · ${(size / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
       drop.style.pointerEvents = "none";
       try {
-        w.up = await api.upload(c.space, file, (f) => {
+        w.up = await api.upload(c.space, single ? items[0].file : items, (f) => {
           $("#up-bar", box).style.width = `${Math.round(f * 100)}%`;
-          $("#up-pct", box).textContent = f < 1 ? `Envoi ${Math.round(f * 100)} %` : "Lecture du fichier…";
+          $("#up-pct", box).textContent = f < 1 ? `Envoi ${Math.round(f * 100)} %` : single ? "Lecture du fichier…" : "Lecture et assemblage des fichiers…";
         });
         w.mapping = { ...w.up.mapping };
-        w.editing = w.up.fields.some((f) => f.required && !w.mapping[f.key]);
+        w.ov = { roles: {}, columns: {}, split_by_file: null };
+        w.editing = !w.up.assembly && w.up.fields.some((f) => f.required && !w.mapping[f.key]);
         w.step = 1; step1();
       } catch (e) {
-        toast("Fichier refusé", e.message, 8000);
+        toast("Dépôt refusé", e.message, 9000);
         drop.style.pointerEvents = "";
         $("#up-prog", box).classList.add("hidden");
       }
     };
-    inp.addEventListener("change", () => go(inp.files[0]));
+    const fromList = (list) => [...list].map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
+    inp.addEventListener("change", () => go(fromList(inp.files)));
+    dir.addEventListener("change", () => go(fromList(dir.files)));
+    $("#pick-dir", box).addEventListener("click", () => dir.click());
     drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } });
     ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
     ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-    drop.addEventListener("drop", (e) => go(e.dataTransfer.files[0]));
+    drop.addEventListener("drop", async (e) => {
+      const entries = [...(e.dataTransfer.items || [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
+      go(entries.length ? await walk(entries) : fromList(e.dataTransfer.files));
+    });
   };
 
   // -------------------------------------------------------------- 2. Vérification
   const examples = (col) => [...new Set(w.up.preview.map((r) => String(r[col] ?? "").trim()).filter(Boolean))].slice(0, 3);
   const sentence = (r) => {
-    const m = w.mapping, v = (k) => (m[k] && r ? String(r[m[k]] ?? "").trim() : "");
+    const m = w.mapping, raw = (k) => (m[k] && r ? String(r[m[k]] ?? "").trim() : "");
+    // nombres de l'assemblage (« 24.0 ») affichés à la française ; texte du fichier client laissé tel quel
+    const v = (k) => (w.up.assembly && ["quantity", "price", "stock"].includes(k) && /^-?\d+(\.\d+)?$/.test(raw(k)) ? num(+raw(k)) : raw(k));
     if (!v("date") || !v("product_id") || !v("quantity")) return null;
     const promo = v("on_promo");
     const isPromo = promo && !/^(0|0[.,]0+|non|no|false|faux|n)$/i.test(promo);
-    return `Le <b>${esc(v("date"))}</b>, ${v("store_id") ? `le magasin <b>${esc(v("store_id"))}</b>` : "vous"} a vendu <b>${esc(v("quantity"))}</b> × <b>« ${esc(v("product_id"))} »</b>`
+    const d = v("date");
+    return `Le <b>${esc(/^\d{4}-\d{2}-\d{2}$/.test(d) ? date(d) : d)}</b>, ${v("store_id") ? `le magasin <b>${esc(v("store_id"))}</b>` : "vous"} a vendu <b>${esc(v("quantity"))}</b> × <b>« ${esc(v("product_id"))} »</b>`
       + (v("price") ? ` à <b>${esc(v("price"))}</b> l'unité` : "") + (isPromo ? ", <b>en promotion</b>" : "")
       + (v("stock") ? `. Il en restait <b>${esc(v("stock"))}</b> le soir` : "") + ".";
+  };
+
+  const LEVEL = { good: "good", info: "info", warning: "warning" };
+  const assemblyCard = (a) => {
+    const files = new Set(a.tables.map((t) => t.name.split(" › ")[0])).size;
+    const used = (t) => Object.entries(t.used || {}).map(([k, col]) => `${esc(a.labels[k] || k)} ← « ${esc(col)} »`).join(" · ");
+    // fichiers de même nature (même rôle, mêmes colonnes) : une seule ligne, corrigée d'un coup
+    const groups = [...a.tables.reduce((m, t) => m.set(t.group, [...(m.get(t.group) || []), t]), new Map()).values()];
+    const ids = (g) => g.map((t) => t.id).join(",");
+    const colsRow = (g) => {
+      const t = g[0];
+      const role = w.ov.roles[t.id] || t.role;
+      const cur = { ...(t.used || {}), ...(w.ov.columns[t.id] || {}) };
+      return (a.uses[role] || []).map((k) => `<label class="field"><span>${esc(a.labels[k] || k)}</span>
+        <select class="select sm" data-col="${ids(g)}" data-concept="${k}"><option value="">—</option>
+        ${t.columns.map((col) => `<option value="${esc(col)}" ${cur[k] === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select></label>`).join("");
+    };
+    const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}</p><p class="small muted">${esc(qq.text)}</p>
+        ${qq.options.map((o) => choice(`aq-${qq.id}`, o.value ? "1" : "0", esc(o.label), esc(o.help), { checked: qq.value === o.value, recommended: o.recommended })).join("")}</div>`).join("");
+    return `<div class="card" id="asm" style="margin-bottom:16px">
+      <div class="card-head"><div><h2>Ce que nous avons trouvé dans vos fichiers</h2>
+        <div class="sub">${plural(files, "fichier lu", "fichiers lus")}${a.period ? ` · ventes du ${date(a.period[0])} au ${date(a.period[1])}` : ""} · ${a.n_stores > 1 ? `${plural(a.n_products, "produit", "produits")} dans ${num(a.n_stores, 0)} magasins` : plural(a.n_products, "produit", "produits")}</div></div>${icon("data", "lg")}</div>
+      <div class="card-body stack tight">
+        ${a.findings.length ? `<div class="alerts">${a.findings.map((f) => `<div class="alert ${LEVEL[f.level] || "info"}"><span class="ic">${icon(f.level === "good" ? "good" : f.level === "warning" ? "warning" : "info")}</span><div><div class="d" style="color:var(--ink-2)">${esc(f.text)}</div></div></div>`).join("")}</div>` : ""}
+        ${q}
+        <div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
+        ${groups.map((g) => {
+          const t = g[0], gid = ids(g);
+          const name = g.length === 1 ? esc(t.name) : `${num(g.length, 0)} fichiers <span class="muted" style="font-weight:400">· ${esc(t.name)} … ${esc(g.at(-1).name)}</span>`;
+          // un fichier : ses notes telles quelles ; un groupe : notes distinctes, sans les comptes propres à chaque fichier
+          const notes = g.length === 1 ? (t.notes || [])
+            : [...new Set(g.flatMap((x) => x.notes || []).map((n) => `Certains fichiers : ${n.replace(/^[\d\u202f\s]+/, "")}`))];
+          const problems = g.filter((x) => x.problem);
+          return `<tr>
+            <td class="strong nowrap" style="max-width:300px;overflow:hidden;text-overflow:ellipsis" title="${esc(g.map((x) => x.name).slice(0, 50).join("\n"))}">${name}</td>
+            <td><select class="select sm" data-role="${gid}">${Object.entries(a.roles).map(([r, l]) => `<option value="${r}" ${(w.ov.roles[t.id] || t.role) === r ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></td>
+            <td class="small"><div>${esc(t.why)}</div>${t.used && Object.keys(t.used).length ? `<div class="muted xs" style="margin-top:2px">${used(t)}</div>` : ""}
+              ${problems.length ? `<div class="xs" style="color:var(--critical-ink);margin-top:2px">${esc(problems[0].problem)}${problems.length > 1 ? ` (${num(problems.length, 0)} fichiers)` : ""}</div>` : ""}
+              ${notes.slice(0, 3).map((n) => `<div class="xs muted">${esc(n)}</div>`).join("")}</td>
+            <td class="r num">${num(g.reduce((s2, x) => s2 + x.rows, 0), 0)}</td>
+            <td><button class="btn ghost sm" data-cols="${gid}" type="button">Colonnes</button></td></tr>
+          <tr class="hidden" data-colsrow="${gid}"><td colspan="5"><div class="map-grid" style="padding:6px 0">${colsRow(g)}</div></td></tr>`;
+        }).join("")}
+        </tbody></table></div>
+        ${(a.notes || []).length ? `<div class="xs muted">${a.notes.map(esc).join("<br>")}</div>` : ""}
+        <div class="row" style="justify-content:flex-end"><button class="btn" id="asm-apply" disabled>${icon("check")}Appliquer mes corrections</button></div>
+      </div></div>`;
+  };
+  const bindAssembly = (box) => {
+    if (!w.up.assembly) return;
+    const apply = $("#asm-apply", box);
+    const run = async () => {
+      apply.disabled = true;
+      apply.innerHTML = `<span class="spinner"></span>Assemblage…`;
+      try {
+        w.up = await api.assemble(c.space, { upload_id: w.up.upload_id, overrides: w.ov });
+        w.mapping = { ...w.up.mapping };
+        step1();
+      } catch (e) { toast("Assemblage impossible", e.message, 8000); step1(); }
+    };
+    $$("[data-role]", box).forEach((sel) => sel.addEventListener("change", () => {
+      sel.dataset.role.split(",").forEach((id) => { w.ov.roles[id] = sel.value; });
+      apply.disabled = false;
+    }));
+    $$("[data-col]", box).forEach((sel) => sel.addEventListener("change", () => {
+      sel.dataset.col.split(",").forEach((id) => { (w.ov.columns[id] ||= {})[sel.dataset.concept] = sel.value || null; });
+      apply.disabled = false;
+    }));
+    $$("[data-cols]", box).forEach((b) => b.addEventListener("click", () =>
+      $$("[data-colsrow]", box).find((r) => r.dataset.colsrow === b.dataset.cols)?.classList.toggle("hidden")));
+    $$("input[name^=aq-]", box).forEach((r) => r.addEventListener("change", () => { w.ov.split_by_file = r.value === "1"; run(); }));
+    apply.addEventListener("click", run);
   };
 
   const step1 = () => {
@@ -418,14 +526,14 @@ function wizard(el, c) {
     const optionalMissing = u.fields.filter((f) => !f.required && !w.mapping[f.key]).map((f) => FIELD[f.key].label.toLowerCase());
 
     const understood = `<div class="card" style="margin-bottom:16px">
-        <div class="card-head"><div><h2>Voici comment nous lisons votre fichier</h2>
+        <div class="card-head"><div><h2>${u.assembly ? "Voici comment nous lisons vos ventes" : "Voici comment nous lisons votre fichier"}</h2>
           <div class="sub">${esc(u.filename)} · ${plural(u.rows, "ligne", "lignes")}</div></div>${icon("file", "lg")}</div>
         <div class="card-body">
           <ul class="stack tight" style="margin:0;padding-left:18px">${sentences.map((t) => `<li>${t}</li>`).join("")}</ul>
           <p class="small muted" style="margin-top:12px">Toutes les lignes sont lues de la même façon.${optionalFound.length ? ` Nous avons aussi trouvé : ${optionalFound.join(", ")}.` : ""}${optionalMissing.length ? ` Absents (facultatifs) : ${optionalMissing.join(", ")}.` : ""}</p>
           <p class="strong" style="margin-top:14px">Est-ce bien ça ?</p>
           <div class="row wrap" style="margin-top:8px"><button class="btn primary" id="ok">${icon("check")}Oui, c'est bien ça</button>
-            <button class="btn" id="fix">Non, je corrige</button></div>
+            ${u.assembly ? `<button class="btn" id="fix-asm">Non, je corrige un fichier</button>` : `<button class="btn" id="fix">Non, je corrige</button>`}</div>
         </div></div>`;
 
     const form = `<div class="card" style="margin-bottom:16px">
@@ -444,10 +552,10 @@ function wizard(el, c) {
         <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn primary" id="next">Continuer${icon("right")}</button></div></div>
       </div>`;
 
-    const box = frame(`${w.editing ? form : understood}
+    const box = frame(`${u.assembly ? assemblyCard(u.assembly) : ""}${w.editing ? form : understood}
       <details class="card" style="padding:14px 18px;margin-bottom:16px" ${c.expert ? "open" : ""}><summary class="small strong" style="cursor:pointer">Voir les premières lignes du fichier</summary>
         <div class="table-wrap" style="margin-top:12px" id="pv"></div></details>
-      <div class="row"><button class="btn ghost" id="back">${icon("left")}Choisir un autre fichier</button></div>`);
+      <div class="row"><button class="btn ghost" id="back">${icon("left")}${u.assembly ? "Choisir d'autres fichiers" : "Choisir un autre fichier"}</button></div>`);
 
     const pv = () => {
       const used = new Map(Object.entries(w.mapping).filter(([, v]) => v).map(([k, v]) => [v, k]));
@@ -464,6 +572,11 @@ function wizard(el, c) {
     $("#back", box).addEventListener("click", () => { w.step = 0; step0(); });
     $("#ok", box)?.addEventListener("click", () => { w.step = 2; step2(); });
     $("#fix", box)?.addEventListener("click", () => { w.editing = true; step1(); });
+    $("#fix-asm", box)?.addEventListener("click", () => {
+      $("#asm", box).scrollIntoView({ behavior: "smooth" });
+      toast("Corrigez la lecture d'un fichier", "Changez « Ce que c'est » ou ouvrez « Colonnes », puis « Appliquer mes corrections ».", 7000);
+    });
+    bindAssembly(box);
     $("#next", box)?.addEventListener("click", () => {
       const miss = u.fields.filter((f) => f.required && !w.mapping[f.key]).map((f) => FIELD[f.key].label.toLowerCase());
       const vals = Object.values(w.mapping).filter(Boolean);
@@ -487,11 +600,12 @@ function wizard(el, c) {
           ${choice("md", "idk", "Je ne sais pas", "Nous retenons le cas le plus courant : rien n'a été vendu.", { checked: w.missing === "idk" })}
         </div></div>
       <div class="card"><div class="card-head"><div><h2>Question 2 · Vos magasins</h2>
-        <div class="sub">Les jours fériés changent la fréquentation : Noël, 14 juillet, Ascension…</div></div></div>
+        <div class="sub">Les jours fériés et les grandes dates commerciales changent la fréquentation.</div></div></div>
         <div class="card-body stack tight">
-          <p class="strong">Vos magasins sont-ils situés en France ?</p>
-          ${choice("hol", "FR", "Oui, en France", "Nous tenons compte des jours fériés français.", { checked: w.holidays === "FR" })}
-          ${choice("hol", "none", "Non, dans un autre pays", "Les jours fériés français ne seront pas utilisés.", { checked: w.holidays === "none" })}
+          <p class="strong">Dans quel pays sont vos magasins ?</p>
+          ${choice("hol", "FR", "France", "Jours fériés français, Black Friday, Fête de la musique, 31 décembre.", { checked: w.holidays === "FR" })}
+          ${choice("hol", "EC", "Équateur", "Jours fériés nationaux (avec leurs reports), fête des mères, Black Friday, Cyber Monday, veille de Noël.", { checked: w.holidays === "EC" })}
+          ${choice("hol", "none", "Un autre pays", "Pas de calendrier de jours fériés : les prévisions s'appuient sur vos ventes passées seulement.", { checked: w.holidays === "none" })}
         </div></div>
       <div class="row between"><button class="btn ghost" id="back">${icon("left")}Retour</button>
         <button class="btn primary" id="next">${icon("upload")}Importer mon fichier</button></div></div>`);

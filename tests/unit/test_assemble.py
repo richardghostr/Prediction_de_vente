@@ -1,0 +1,158 @@
+"""Assemblage de plusieurs fichiers d'entreprise (ventes, stock, catalogue, promotions)."""
+import io
+import zipfile
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.workspace.assemble import assemble, guess_columns, read_tables
+
+STORES, PRODUCTS = ["LYON", "PARIS"], {"A01": "Baguette", "B02": "Croissant", "C03": "Café moulu"}
+
+
+def _sales(start, end, seed=0):
+    rng = np.random.default_rng(seed)
+    rows = [(d, s, p, int(rng.poisson(20)), 1.5) for d in pd.date_range(start, end) for s in STORES for p in PRODUCTS]
+    return pd.DataFrame(rows, columns=["Date vente", "Magasin", "Code article", "Qté vendue", "Prix unitaire"])
+
+
+def _csv(df, sep=";", enc="cp1252"):
+    out = df.copy()
+    out["Date vente"] = out["Date vente"].dt.strftime("%d/%m/%Y")
+    out["Prix unitaire"] = out["Prix unitaire"].map(lambda x: f"{x:.2f}".replace(".", ","))
+    return out.to_csv(sep=sep, index=False).encode(enc)
+
+
+def _xlsx(sheets, title=None):
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        for name, df in sheets.items():
+            start = 2 if title else 0
+            df.to_excel(w, sheet_name=name, index=False, startrow=start)
+            if title:
+                w.sheets[name].cell(row=1, column=1, value=title)
+    return buf.getvalue()
+
+
+@pytest.fixture(scope="module")
+def bundle():
+    """Export réaliste : ventes 2024 et 2025 qui se recouvrent en décembre (mêmes chiffres),
+    stock hebdomadaire dans un classeur avec titre, catalogue, promotions par période, ZIP."""
+    full = _sales("2024-01-01", "2025-06-30")
+    v24 = full[full["Date vente"] <= "2024-12-31"]
+    v25 = full[full["Date vente"] >= "2024-12-01"]                   # décembre en double
+    mondays = full[full["Date vente"].dt.dayofweek == 0]
+    stock = mondays.rename(columns={"Date vente": "Date"})[["Date", "Magasin", "Code article"]].assign(Stock=7)
+    cat = pd.DataFrame({"Code article": list(PRODUCTS), "Libellé": list(PRODUCTS.values()), "Prix": [1.2, 1.1, 4.5]})
+    promo = pd.DataFrame({"Code article": ["B02"], "Magasin": ["PARIS"], "Date début": ["01/03/2024"],
+                          "Date fin": ["10/03/2024"], "Remise": ["20%"]})
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w") as z:
+        z.writestr("export/ventes_2024.csv", _csv(v24))
+        z.writestr("export/ventes_2025.csv", _csv(v25, sep=",", enc="utf-8"))
+        z.writestr("export/stock.xlsx", _xlsx({"Inventaire": stock}, title="Inventaire hebdomadaire — édité le 01/07"))
+        z.writestr("export/articles.csv", cat.to_csv(sep=";", index=False).encode("cp1252"))
+        z.writestr("export/promos.csv", promo.to_csv(sep=";", index=False).encode())
+        z.writestr("export/notice.pdf", b"%PDF-1.4")
+        z.writestr("__MACOSX/._ventes_2024.csv", b"x")
+    tables, notes = read_tables([("export.zip", zbuf.getvalue())])
+    return full, tables, notes
+
+
+def test_roles_are_recognised(bundle):
+    _, tables, notes = bundle
+    out, report = assemble(tables)
+    roles = {t["name"].split("/")[-1]: t["role"] for t in report["tables"]}
+    assert roles == {"articles.csv": "catalog", "promos.csv": "promotions", "stock.xlsx": "stock",
+                     "ventes_2024.csv": "sales", "ventes_2025.csv": "sales"}
+    assert any("notice.pdf" in n for n in notes) and not any("MACOSX" in n for n in notes)
+    stock = next(t for t in report["tables"] if t["role"] == "stock")
+    assert any("titre" in n for n in stock["notes"])                    # ligne de titre Excel ignorée
+
+
+def test_overlap_counted_once(bundle):
+    full, tables, _ = bundle
+    out, report = assemble(tables)
+    assert len(out) == len(full)                                       # décembre pas compté deux fois
+    assert out["quantity"].sum() == pytest.approx(full["Qté vendue"].sum())
+    assert any("en double" in f["text"] for f in report["findings"])
+    assert report["period"] == ["2024-01-01", "2025-06-30"]
+
+
+def test_joins(bundle):
+    _, tables, _ = bundle
+    out, report = assemble(tables)
+    assert set(out["product_id"]) == set(PRODUCTS.values())            # libellés du catalogue
+    assert out["price"].eq(1.5).all()                                  # prix des ventes gardé, pas le catalogue
+    d = pd.to_datetime(out["date"])
+    assert out.loc[d.dt.dayofweek == 0, "stock"].eq(7).all()           # inventaires du lundi
+    assert out.loc[d.dt.dayofweek != 0, "stock"].isna().all()          # pas de stock inventé entre deux relevés
+    promo = (out["product_id"] == "Croissant") & (out["store_id"] == "PARIS") & d.between("2024-03-01", "2024-03-10")
+    assert out.loc[promo, "on_promo"].eq(1).all() and out.loc[~promo, "on_promo"].eq(0).all()
+
+
+def test_overrides_change_role(bundle):
+    _, tables, _ = bundle
+    stock_id = next(t.id for t in tables if "stock" in t.name)
+    out, report = assemble(tables, {"roles": {stock_id: "other"}})
+    assert "stock" not in out.columns
+
+
+def test_one_file_per_store_question():
+    """Deux fichiers sans colonne magasin, mêmes jours, chiffres différents : un fichier par magasin."""
+    a, b = (_sales("2024-01-01", "2024-06-30", seed=k).query("Magasin == 'LYON'").drop(columns="Magasin")
+            for k in (1, 2))
+    tables, _ = read_tables([("ventes_lyon.csv", _csv(a)), ("ventes_paris.csv", _csv(b))])
+    out, report = assemble(tables)
+    q = report["questions"][0]
+    assert q["id"] == "split_by_file" and q["value"] is True
+    assert set(out["store_id"]) == {"ventes_lyon", "ventes_paris"} and len(out) == len(a) + len(b)
+    out2, _ = assemble(tables, {"split_by_file": False})
+    assert "store_id" not in out2.columns and len(out2) == len(a)      # recouvrement : une seule source
+
+
+def test_wide_excel_is_unpivoted():
+    days = pd.date_range("2024-01-01", periods=10)
+    wide = pd.DataFrame({"Article": ["Baguette", "Croissant"], **{d.strftime("%d/%m/%Y"): [5, 3] for d in days}})
+    tables, _ = read_tables([("ventes_janvier.xlsx", _xlsx({"Feuil1": wide}))])
+    out, report = assemble(tables)
+    assert report["tables"][0]["role"] == "sales" and len(out) == 20 and out["quantity"].sum() == 80
+
+
+def test_column_guess_prefers_exact_period_names():
+    df = pd.DataFrame({"Date début": ["01/03/2024"] * 5, "Date fin": ["05/03/2024"] * 5, "Produit": list("abcde")})
+    g = guess_columns(df)
+    assert g["start"] == "Date début" and g["end"] == "Date fin" and g["date"] is None
+
+
+def test_suspicious_zip_rejected():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("ventes.csv", b"0" * (60 * 1024 ** 2))
+    with pytest.raises(ValueError, match="suspect"):
+        read_tables([("bombe.zip", buf.getvalue())])
+
+
+def test_no_sales_file_is_explained():
+    tables, _ = read_tables([("articles.csv", b"Code;Libelle\nA;Pain\nB;Lait\n")])
+    with pytest.raises(ValueError, match="Aucun fichier de ventes"):
+        assemble(tables)
+
+
+def test_thousands_of_daily_files_in_a_zip():
+    """Un fichier par jour et par magasin sur 4 ans : 2 922 fichiers, sans limite de nombre."""
+    import time
+    days = pd.date_range("2021-01-01", "2024-12-31")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for d in days:
+            for s in STORES:
+                body = "Date;Magasin;Article;Qte\n" + "".join(f"{d:%d/%m/%Y};{s};{p};3\n" for p in PRODUCTS)
+                z.writestr(f"caisse/{s}/ventes_{d:%Y-%m-%d}.csv", body)
+    t0 = time.time()
+    tables, notes = read_tables([("caisse.zip", buf.getvalue())])
+    out, report = assemble(tables)
+    assert len(tables) == len(days) * 2 and len(out) == len(days) * 2 * 3
+    assert len({t["group"] for t in report["tables"]}) == 1                # une seule ligne à l'écran
+    assert time.time() - t0 < 120

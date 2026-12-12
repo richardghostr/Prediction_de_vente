@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from src.features.build import build_features, feature_names, fit_encoders
-from src.features.calendar import black_friday, calendar_flags, easter, french_holidays
+from src.features.calendar import black_friday, calendar_flags, easter, ecuador_holidays, event_flags, french_holidays
 
 
 def test_no_target_or_identifier_leaks_into_features(spec):
@@ -65,3 +65,26 @@ def test_calendar_dates():
     assert f["is_holiday"].tolist() == [1, 0, 0, 0]
     assert f["is_black_friday"].tolist() == [0, 0, 1, 0]
     assert f["is_new_years_eve"].tolist() == [0, 0, 0, 1]
+
+
+def test_ecuador_calendar():
+    """Contrôlé contre holidays_events.csv (Favorita) : fériés reportés par la loi de 2016."""
+    h = ecuador_holidays(2017)
+    assert dt.date(2017, 5, 26) in h and dt.date(2017, 5, 24) not in h      # Pichincha reporté au vendredi
+    assert dt.date(2017, 8, 11) in h and dt.date(2017, 8, 10) not in h      # 10 août reporté
+    assert dt.date(2015, 4, 3) in ecuador_holidays(2015)                    # Vendredi saint
+    f = calendar_flags(pd.Series(pd.to_datetime(["2017-05-13", "2017-05-14", "2016-11-28", "2016-12-22"])), "EC")
+    assert list(f) == event_flags("EC")
+    assert f["is_mothers_day"].tolist() == [1, 1, 0, 0]
+    assert f["is_cyber_monday"].tolist() == [0, 0, 1, 0]
+    assert f["is_pre_christmas"].tolist() == [0, 0, 0, 1]
+
+
+def test_ecuador_flags_in_features(panel, spec):
+    import dataclasses
+    from src.features.build import build_features, feature_names, fit_encoders
+    ec = dataclasses.replace(spec, calendar_events=True, holiday_country="EC")
+    names = feature_names(ec)
+    assert "is_mothers_day" in names and "is_fete_musique" not in names
+    X = build_features(panel, ec, fit_encoders(panel, ec))
+    assert list(X.columns) == names

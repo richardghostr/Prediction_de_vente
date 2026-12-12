@@ -7,18 +7,23 @@ une ressource absente renvoie 404 ; jamais de résultat de repli silencieux.
 from __future__ import annotations
 
 import csv
+import json
+import pickle
 import re
+import shutil
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, HTTPException, Query, Request
+from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
 from src.serve import service as svc
+from src.workspace import assemble as asm
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping
 from src.workspace.jobs import job_status, start_job
 from src.workspace.store import create_workspace
@@ -89,39 +94,125 @@ def _pending(ws, upload_id: str) -> Path:
     return hits[0]
 
 
-@router.post("/spaces/{space}/upload")
-async def upload(space: str, file: UploadFile = File(...)):
-    ws = workspace_or_403(ctx_or_404(space, need_data=False))
-    name = re.sub(r"[^\w.\-]", "_", file.filename or "ventes.csv")[:80]
-    if not name.lower().endswith((".csv", ".txt")):
-        raise HTTPException(415, "Format non pris en charge : exportez vos ventes en CSV.")
-    d = ws.path / "upload" / "_pending"
-    d.mkdir(parents=True, exist_ok=True)
-    uid = uuid.uuid4().hex
-    path = d / f"{uid}__{name}"
-    with path.open("wb") as fh:
-        while chunk := await file.read(1 << 20):
-            fh.write(chunk)
-    try:
-        preview = _read_csv(path, nrows=200)
-    except Exception as e:  # noqa: BLE001
-        path.unlink(missing_ok=True)
-        raise HTTPException(422, f"Lecture impossible : {e}")
-    with path.open("rb") as fh:
-        rows = max(0, sum(buf.count(b"\n") for buf in iter(lambda: fh.read(1 << 20), b"")) - 1)
+def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
+                     assembly: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     return {
         "upload_id": uid, "filename": name, "rows": rows, "size": path.stat().st_size,
         "columns": list(preview.columns), "preview": preview.head(8).fillna("").to_dict("records"),
         "mapping": suggest_mapping(list(preview.columns)),
         "fields": [{"key": k, "label": lbl, "required": req} for k, (lbl, req, _) in FIELDS.items()],
+        "assembly": assembly,
     }
+
+
+CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de période", "quantity": "Quantité vendue",
+                  "stock": "Stock", "price": "Prix", "promo": "Promotion", "store_id": "Magasin",
+                  "product_id": "Produit (code ou nom)", "product_label": "Nom du produit",
+                  "store_label": "Nom du magasin"}
+
+
+def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`."""
+    tables, notes = pickle.loads((d / uid / "tables.pkl").read_bytes())
+    try:
+        table, report = asm.assemble(tables, overrides)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    report.update(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
+    path = d / f"{uid}__assemblage.csv"
+    table.to_csv(path, index=False)
+    (d / uid / "report.json").write_text(json.dumps(report, ensure_ascii=False, default=str), encoding="utf-8")
+    n = len({t["name"].split(" › ")[0] for t in report["tables"]})
+    return _upload_response(uid, f"{n} fichier{'s' if n > 1 else ''} assemblé{'s' if n > 1 else ''}", path,
+                            len(table), table.head(8).astype(str).replace({"nan": ""}), report)
+
+
+MAX_UPLOAD = 4 * 1024 ** 3        # volume total d'un dépôt
+MAX_PARTS = 1_000_000             # plafond technique du nombre de fichiers (Starlette : 1 000 par défaut)
+
+
+@router.post("/spaces/{space}/upload")
+async def upload(space: str, request: Request):
+    """Un CSV seul : lecture directe. Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel :
+    assemblage (voir src/workspace/assemble.py). Pas de limite pratique sur le nombre de fichiers ;
+    le volume total est limité à 4 Go."""
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
+    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
+    if not items:
+        raise HTTPException(400, "Aucun fichier reçu.")
+    total = sum(f.size or 0 for f in items)
+    if total > MAX_UPLOAD:
+        raise HTTPException(413, f"Votre dépôt fait {total / 1024 ** 3:.1f} Go, au-delà de la limite de 4 Go : "
+                                 "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
+    d = ws.path / "upload" / "_pending"
+    d.mkdir(parents=True, exist_ok=True)
+    uid = uuid.uuid4().hex
+    single = items[0].filename or "ventes.csv"
+    if len(items) == 1 and single.lower().endswith((".csv", ".txt")):
+        name = re.sub(r"[^\w.\-]", "_", single)[:80]
+        path = d / f"{uid}__{name}"
+        with path.open("wb") as fh:
+            while chunk := await items[0].read(1 << 20):
+                fh.write(chunk)
+        try:
+            preview = _read_csv(path, nrows=200)
+        except Exception as e:  # noqa: BLE001
+            path.unlink(missing_ok=True)
+            raise HTTPException(422, f"Lecture impossible : {e}")
+        with path.open("rb") as fh:
+            rows = max(0, sum(buf.count(b"\n") for buf in iter(lambda: fh.read(1 << 20), b"")) - 1)
+        return _upload_response(uid, name, path, rows, preview)
+
+    # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
+    src = d / uid / "originaux"
+    src.mkdir(parents=True)
+    received = []
+    for i, f in enumerate(items):
+        shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
+        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+        dest = src / f"{i:06d}_{safe}"
+        with dest.open("wb") as fh:                 # copie sur disque, sans tout garder en mémoire
+            while chunk := await f.read(1 << 20):
+                fh.write(chunk)
+        received.append((shown, dest))
+    try:
+        tables, notes = asm.read_tables(received)
+    except ValueError as e:
+        shutil.rmtree(d / uid, ignore_errors=True)
+        raise HTTPException(422, str(e))
+    if not tables:
+        shutil.rmtree(d / uid, ignore_errors=True)
+        raise HTTPException(422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + " ".join(notes))
+    (d / uid / "tables.pkl").write_bytes(pickle.dumps((tables, notes)))
+    return _run_assembly(d, uid)
+
+
+class AssembleBody(BaseModel):
+    upload_id: str
+    overrides: Dict[str, Any] = {}
+
+
+@router.post("/spaces/{space}/assemble")
+def reassemble(space: str, body: AssembleBody):
+    """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
+        raise HTTPException(400, "Identifiant de dépôt invalide.")
+    d = ws.path / "upload" / "_pending"
+    if not (d / body.upload_id / "tables.pkl").exists():
+        raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
+    roles = body.overrides.get("roles", {})
+    if any(r not in asm.ROLES for r in roles.values()):
+        raise HTTPException(422, "Rôle de fichier inconnu.")
+    return _run_assembly(d, body.upload_id, body.overrides)
 
 
 class ImportBody(BaseModel):
     upload_id: str
     mapping: Dict[str, Optional[str]]
     missing_days: str = Field("zero", pattern="^(zero|unknown)$")
-    holidays: str = Field("FR", pattern="^(FR|none)$")
+    holidays: str = Field("FR", pattern="^(FR|EC|none)$")
 
 
 @router.post("/spaces/{space}/import")
@@ -136,6 +227,18 @@ def do_import(space: str, body: ImportBody):
     except (DataValidationError, ValueError) as e:
         raise HTTPException(422, str(e))
     path.unlink(missing_ok=True)
+    bundle = path.parent / body.upload_id
+    if bundle.is_dir():                         # dépôt de plusieurs fichiers : originaux conservés
+        dest = ws.path / "upload" / "sources" / pd.Timestamp.now().strftime("%Y%m%d-%H%M%S")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(bundle / "originaux"), str(dest))
+        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+        ws.update_meta(sources={"dir": str(dest.relative_to(ws.path)), "findings": rep["findings"],
+                                "tables": [{k: t.get(k) for k in ("name", "role", "role_label", "rows", "used",
+                                                                  "period")} for t in rep["tables"]]})
+        shutil.rmtree(bundle, ignore_errors=True)
+    else:
+        ws.update_meta(sources=None)
     svc.invalidate(space)
     q = res["quality"]
     return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
