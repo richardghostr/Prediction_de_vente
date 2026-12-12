@@ -29,8 +29,11 @@ from src.config import Config, load_config
 from src.data.load import load_sales
 from src.inference.predict import forecast
 from src.data.demand import DAILY_OK
+from src.evaluation import tracking as trk
+from src.features.build import FeatureSpec
 from src.models import uncertainty
-from src.models.registry import list_runs, load_json, load_model
+from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
+from src.workspace import plan as plans
 from src.workspace.jobs import job_status
 from src.workspace.store import Workspace, get_workspace, list_workspaces
 
@@ -185,20 +188,83 @@ def _key(df: pd.DataFrame, cfg: Config) -> pd.Series:
 
 
 # ---------------------------------------------------------------------------
-# Prévision de référence (sans plan) + fourchettes
+# Plan futur (promotions et prix décidés à l'avance) — src/workspace/plan.py
+# ---------------------------------------------------------------------------
+def _plan_stamp(ctx: Ctx) -> str:
+    return plans.stamp(ctx.ws.path) if ctx.ws is not None else "0"
+
+
+def plan_frame(ctx: Ctx) -> Optional[pd.DataFrame]:
+    """Plan appliqué aux prévisions (None si aucun). L'espace Démo n'en a pas."""
+    if ctx.ws is None:
+        return None
+    return _cached(("plan", ctx.id, _plan_stamp(ctx)), lambda: plans.effective(ctx.ws.path))
+
+
+def plannable(ctx: Ctx) -> List[str]:
+    """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
+    connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
+    D = ctx.cfg.data
+    h = history(ctx)
+    out = []
+    for c in D.known_future:
+        if c in D.carried_forward or c not in h:
+            continue
+        if c == "on_promo" and not (h[c].fillna(0) > 0).any():
+            continue
+        out.append(c)
+    return out
+
+
+def plan_uses(ctx: Ctx) -> bool:
+    """Le modèle en service s'appuie-t-il sur prix et promotions ? (LightGBM, XGBoost, ou un ensemble
+    qui en contient.) Sinon un plan n'a aucun effet."""
+    r = get_run(ctx)
+    return bool(r) and uses_known_future(_model(*r))
+
+
+def plan_summary(ctx: Ctx) -> Dict[str, Any]:
+    meta = plans.load_meta(ctx.ws.path) if ctx.ws is not None else {"sources": []}
+    eff = plan_frame(ctx)
+    r = get_run(ctx) if ctx.cfg else None
+    data_end = summary(ctx).get("data_end") if ctx.cfg else None
+    future = eff[eff["date"] > pd.Timestamp(data_end)] if eff is not None and data_end else None
+    test = test_report(ctx, r[1]["run_id"]) if r else None
+    wp = (test or {}).get("analysis", {}).get("without_plan")
+    measured = None
+    if wp:
+        measured = {k: {m: wp[k].get(m) for m in ("WAPE", "weekly_WAPE", "bias_pct")}
+                    for k in ("with_plan", "without_plan")}
+        if wp.get("promo_days"):
+            measured["promo_days"] = {"share_volume": wp["promo_days"]["share_volume"],
+                                      **{k: {m: wp["promo_days"][k].get(m) for m in ("WAPE", "bias_pct")}
+                                         for k in ("with_plan", "without_plan")}}
+    return clean({
+        "measured": measured,
+        "editable": ctx.ws is not None and ctx.cfg is not None,
+        "plannable": plannable(ctx) if ctx.cfg else [],
+        "model": r[1]["selected"] if r else None, "model_uses_plan": plan_uses(ctx) if r else None,
+        "data_end": data_end, "max_days": plans.MAX_DAYS,
+        "sources": meta["sources"][::-1],
+        "applied": plans.summarize(future) if future is not None and len(future) else None,
+    })
+
+
+# ---------------------------------------------------------------------------
+# Prévision de référence (plan futur de l'entreprise s'il existe) + fourchettes
 # ---------------------------------------------------------------------------
 def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, Any], List[str]]:
     run_dir, run = get_run(ctx)
     cfg = ctx.cfg
 
     def compute():
-        res = forecast(history(ctx), horizon, cfg=cfg, model=_model(run_dir, run), run=run)
+        res = forecast(history(ctx), horizon, plan_frame(ctx), cfg=cfg, model=_model(run_dir, run), run=run)
         per = res.per_series.rename(columns={f"{cfg.data.target}_pred": "pred"})
         for c in cfg.data.series_cols:
             per[c] = per[c].astype(str)
         per["series_key"] = _key(per, cfg)
         return per, res.model_info, res.warnings
-    return _cached(("base", ctx.id, _stamp(ctx), run["run_id"], int(horizon)), compute)
+    return _cached(("base", ctx.id, _stamp(ctx), _plan_stamp(ctx), run["run_id"], int(horizon)), compute)
 
 
 def bands(ctx: Ctx) -> Dict[str, Any]:
@@ -342,6 +408,53 @@ def dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "alerts": alerts(ctx, warns), "data_end": str(last.date())}
 
 
+def _plan_alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
+    can = plannable(ctx)
+    if not can:
+        return []
+    what = " et ".join(x for x in ("vos promotions" if "on_promo" in can else "",
+                                   "vos prix" if "price" in can else "") if x)
+    ps = plan_summary(ctx)
+    a = ps.get("applied")
+    if a:
+        end = pd.Timestamp(a["period"][1]).strftime("%d/%m/%Y")
+        if not ps["model_uses_plan"]:
+            return [{"level": "warning", "title": "Votre plan n'est pas pris en compte",
+                     "detail": "La méthode de prévision en service a été retenue parce qu'elle était la plus juste "
+                               "lors de nos vérifications, mais elle ne tient pas compte des promotions ni des prix. "
+                               "Votre plan est conservé : il servira dès qu'une mise à jour retiendra une méthode "
+                               "qui sait l'utiliser.",
+                     "expert": f"Modèle en service : {ps['model']} (n'utilise pas les variables connues à "
+                               "l'avance)."}]
+        bits = []
+        if a["promo_days"]:
+            bits.append(f"{_int_fr(a['promo_products'])} produit(s) en promotion")
+        if a["price_days"]:
+            bits.append(f"des prix fixés pour {_int_fr(a['price_products'])} produit(s)")
+        return [{"level": "info", "title": "Votre plan est appliqué",
+                 "detail": "Les prévisions tiennent compte de votre plan (" + " ; ".join(bits) + f") jusqu'au {end}. "
+                           "Pour les autres produits et au-delà : prix actuels, sans promotion."}]
+    if not any("plan futur" in w.lower() for w in warns):
+        return []
+    m = ps.get("measured")
+    if m and m["without_plan"]["weekly_WAPE"] is not None and m["with_plan"]["weekly_WAPE"] is not None \
+            and m["without_plan"]["weekly_WAPE"] > 1.1 * m["with_plan"]["weekly_WAPE"]:
+        return [{"level": "warning", "title": "Sans vos promotions à venir, les prévisions sont moins justes",
+                 "detail": f"Vérifié sur vos derniers mois : l'écart sur une semaine est de ± "
+                           f"{_pct_fr(m['with_plan']['weekly_WAPE'], 0)} quand vos promotions sont connues, mais de ± "
+                           f"{_pct_fr(m['without_plan']['weekly_WAPE'], 0)} sans elles (prévisions trop basses). "
+                           + (f"Déposez {what} à venir (menu Données, « Promotions et prix à venir »)."
+                              if ps["editable"] else "Créez un espace pour déposer vos promotions à venir."),
+                 "expert": f"WAPE test avec valeurs réelles {m['with_plan']['WAPE']:.4f}, avec valeurs par défaut "
+                           f"de la production {m['without_plan']['WAPE']:.4f} ; biais "
+                           f"{m['with_plan']['bias_pct']:+.1%} → {m['without_plan']['bias_pct']:+.1%}."}]
+    return [{"level": "info", "title": "Prix actuels, sans promotion",
+             "detail": "Nous supposons que vos prix restent les mêmes et qu'il n'y a pas de promotion. "
+                       + (f"Déposez {what} à venir (menu Données, « Promotions et prix à venir ») : les prévisions des "
+                          "jours concernés seront plus justes. " if ps["editable"] else "")
+                       + "Pour tester une promotion ou un prix sur un produit, ouvrez-le."}]
+
+
 def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     """Points d'attention rédigés pour un responsable de magasin (sans jargon)."""
     out: List[Dict[str, str]] = []
@@ -408,11 +521,25 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
             detail = "Une période où les ventes n'avaient visiblement pas été enregistrées est écartée"
         out.append({"level": "info", "title": "Des périodes sans enregistrement sont ignorées",
                     "detail": detail + " des calculs."})
-    for w in warns:
-        if "plan futur" in w.lower():
-            out.append({"level": "info", "title": "Prix actuels, sans promotion",
-                        "detail": "Nous supposons que vos prix restent les mêmes et qu'il n'y a pas de promotion. "
-                                  "Pour tester une promotion ou un prix, ouvrez un produit."})
+    out += _plan_alerts(ctx, warns)
+    tr = tracking(ctx)
+    n = len(tr.get("weeks") or [])
+    if tr.get("status") == "degraded":
+        out.append({"level": "critical", "title": "Les prévisions se dégradent",
+                    "detail": f"Sur les {n} semaine(s) vendue(s) depuis la mise en service, nos prévisions se "
+                              "trompent nettement plus que lors de nos vérifications : "
+                              + " ; ".join(tr.get("reasons", [])) + ". Mettez à jour les prévisions (menu Fiabilité).",
+                    "expert": f"WAPE hebdo récente {tr.get('recent_weekly_WAPE', float('nan')):.3f} ; test : moyenne "
+                              f"{tr['reference']['weekly_WAPE_mean']:.3f}, pire semaine "
+                              f"{tr['reference']['weekly_WAPE_max']:.3f}." if tr.get("reference") else None})
+    elif tr.get("status") == "watch":
+        out.append({"level": "warning", "title": "Prévisions à surveiller",
+                    "detail": "Depuis la mise en service : " + " ; ".join(tr.get("reasons", [])) + ". "
+                              "Rien d'alarmant sur une seule semaine, mais une mise à jour peut aider."})
+    elif tr.get("status") == "stable" and n >= trk.REFRESH_WEEKS:
+        out.append({"level": "info", "title": "Prévisions stables, mise à jour conseillée",
+                    "detail": f"{n} semaines de ventes depuis la mise en service, toujours conformes à nos "
+                              "vérifications. Les intégrer garderait les prévisions à jour."})
     job = s.get("job")
     if job and job["state"] in ("running", "queued"):
         out.append({"level": "info", "title": "Mise à jour des prévisions en cours",
@@ -420,7 +547,8 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     if job and job["state"] in ("failed", "stale"):
         out.append({"level": "critical", "title": "La dernière mise à jour des prévisions a échoué",
                     "detail": "Les prévisions affichées restent celles d'avant. Détail dans le menu Fiabilité."})
-    return out
+    rank = {"critical": 0, "warning": 1, "info": 2}
+    return sorted(out, key=lambda a: rank.get(a["level"], 3))     # le plus grave d'abord (tri stable)
 
 
 def _int_fr(n) -> str:
@@ -484,6 +612,13 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     first = per.drop_duplicates("series_key").set_index("series_key")
 
     first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()
+    pl = plan_frame(ctx)
+    planned = {}
+    if pl is not None:
+        w = pl[(pl["date"] > last) & (pl["date"] <= last + pd.Timedelta(days=H))]
+        w = w.assign(series_key=_key(w, cfg))
+        planned = {"promo": w[w["on_promo"].fillna(0) > 0].groupby("series_key").size().to_dict(),
+                   "price": w[w["price"].notna()].groupby("series_key").size().to_dict()}
     rows = []
     for k, f in fsum.items():
         p = prev.get(k)
@@ -500,6 +635,8 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "weekly_wape": _f(ww), "reliability_week": reliability(_f(ww)) if ww is not None else None,
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
             "stock_90": _f(wq["q90"]) if wq else None,
+            "plan_promo_days": int(planned.get("promo", {}).get(k, 0)) if planned else 0,
+            "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
             "spark_fc": [_f(v) for v in spark_fc.loc[k].tolist()],
         })
@@ -534,6 +671,14 @@ def _series_history(ctx: Ctx, store: str, product: str) -> pd.DataFrame:
     if s.empty:
         raise KeyError(f"Série inconnue : {store} / {product}")
     return s
+
+
+def _plan_days(ctx: Ctx, store: str, product: str, last) -> int:
+    pl = plan_frame(ctx)
+    if pl is None:
+        return 0
+    m = (pl["store_id"] == store) & (pl["product_id"] == product) & (pl["date"] > last)
+    return int(m.sum())
 
 
 def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
@@ -576,6 +721,7 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
                       "revenue": _f(r.get("revenue_pred"))} for i, (_, r) in enumerate(per.iterrows())],
         "week": {"pred": _f(per.loc[per["h"] <= 7, "pred"].sum()), **({k: _f(v) for k, v in wq.items()} if wq else {})},
         "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
+        "plan_days": _plan_days(ctx, str(store), str(product), last),
         "test": {"wape": _f(t.get("WAPE")), "bias": _f(t.get("bias_pct")), "mae": _f(t.get("MAE")),
                  "weekly_wape": _f(t.get("weekly_WAPE")),
                  "reliability": reliability(_f(t.get("WAPE"))),
@@ -583,6 +729,69 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
                  else None},
         "warnings": warns,
     }
+
+
+# ---------------------------------------------------------------------------
+# Suivi dans le temps (modèle en service rejoué sur les ventes arrivées après son entraînement)
+# ---------------------------------------------------------------------------
+_tracking_jobs: Dict[str, threading.Thread] = {}
+
+
+def _data_key(ctx: Ctx, data_end: str) -> str:
+    files = [ctx.cfg.data.source_path(s) for s in ("train", "validation", "test")]
+    return f"{data_end}|" + "|".join(str(p.stat().st_mtime_ns) if p.exists() else "0" for p in files)
+
+
+def _compute_tracking(ctx: Ctx, run_dir: Path, run: Dict[str, Any], key: str, base: Dict[str, Any]) -> None:
+    try:
+        spec = FeatureSpec(**run["spec"])
+        q = run_dir / "quantiles.json"
+        res = trk.track(_model(run_dir, run), load_sales(ctx.cfg).df, spec, base["trained_through"],
+                        base["data_end"], load_json(q) if q.exists() else None)
+        out = {**base, "weeks": res["weeks"], **trk.status(res["weeks"], base["reference"]), "key": key,
+               "computed_at": datetime.datetime.now().isoformat(timespec="seconds")}
+    except Exception as e:                      # le suivi ne doit jamais casser l'application
+        out = {**base, "status": "error", "error": str(e), "weeks": [], "key": key}
+    save_json(run_dir / "tracking.json", out)
+    invalidate(ctx.id)
+
+
+def tracking(ctx: Ctx, wait: bool = False) -> Dict[str, Any]:
+    """État du suivi. Le calcul (un backtest par semaine nouvelle) tourne en arrière-plan ;
+    tant qu'il n'est pas fini, le statut vaut « computing ». Résultat enregistré dans le run."""
+    r = get_run(ctx)
+    if not r:
+        return {"status": "none", "weeks": []}
+    run_dir, run = r
+    T = run.get("production_trained_through")
+    data_end = summary(ctx).get("data_end")
+    test = test_report(ctx, run["run_id"]) or {}
+    ref = trk.reference(test.get("analysis", {}).get("by_origin", []),
+                        test.get("results", {}).get(run["selected"], {}).get("overall", {}))
+    base = {"trained_through": T, "data_end": data_end, "reference": ref, "horizon": run["spec"]["horizon"],
+            "refresh_weeks": trk.REFRESH_WEEKS}
+    if not T or not data_end:
+        return {**base, "status": "none", "weeks": []}
+    if not trk.origins_after(T, data_end, run["spec"]["horizon"]):
+        nxt = pd.Timestamp(T) + pd.Timedelta(days=run["spec"]["horizon"])
+        return {**base, "status": "none", "weeks": [], "first_week_complete_on": str(nxt.date())}
+    key = _data_key(ctx, data_end)
+    path = run_dir / "tracking.json"
+    if path.exists():
+        saved = load_json(path)
+        if saved.get("key") == key:
+            return clean(saved)
+    tid = f"{ctx.id}|{run['run_id']}|{key}"
+    with _lock:
+        th = _tracking_jobs.get(tid)
+        if th is None:
+            th = threading.Thread(target=_compute_tracking, args=(ctx, run_dir, run, key, base), daemon=True)
+            _tracking_jobs[tid] = th
+            th.start()
+    if wait:
+        th.join()
+        return tracking(ctx)
+    return {**base, "status": "computing", "weeks": []}
 
 
 # ---------------------------------------------------------------------------
@@ -600,8 +809,9 @@ def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
     to = run.get("test_origins") or []
     if "test" not in periods and to:
         # une origine est le dernier jour connu : la prévision couvre origine+1 … origine+H, bornée aux données
+        # disponibles LORS de l'entraînement (des ventes importées depuis ne font pas partie du test)
         end = pd.Timestamp(max(to)) + pd.Timedelta(days=run["spec"]["horizon"])
-        data_end = summary(ctx).get("data_end")
+        data_end = run.get("production_trained_through") or summary(ctx).get("data_end")
         if data_end:
             end = min(end, pd.Timestamp(data_end))
         periods["test"] = [str((pd.Timestamp(min(to)) + pd.Timedelta(days=1)).date()), str(end.date())]

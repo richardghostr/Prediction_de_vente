@@ -31,6 +31,7 @@ src/
     metrics.py               WAPE, MAE, RMSE, biais, MASE, WAPE hebdo
     backtest.py              protocole commun à tous les modèles (masquage du futur)
     report.py                évaluation unique du test, analyse d'erreurs, figures, evaluation.md
+    tracking.py              suivi : modèle en service rejoué sur les ventes arrivées après son entraînement
   inference/predict.py       chemin UNIQUE de prévision (CLI, API, UI)
   serve/api.py, schemas.py   API FastAPI de prévision (/health, /model-info, /metrics, /predict)
   serve/web.py               API de l'application (/api/...) + service de l'interface
@@ -39,6 +40,7 @@ src/
   workspace/
     store.py                 espaces entreprise (un dossier isolé par entreprise)
     ingest.py                import guidé : correspondance, normalisation, découpage automatique, config
+    plan.py                  plans futurs (promotions / prix à venir) : lecture, rattachement, sources
     jobs.py                  entraînement en tâche de fond (état, étapes, battement, journal)
   utils/logging.py           journalisation
 notebooks/01_eda.ipynb       exploration (train seul)
@@ -82,6 +84,7 @@ data/interim/*.csv ──import + SHA-256──▶ data/raw/sales/*.csv
 | `selection.json` | scores, règle, justification |
 | `candidates/<nom>.pkl` | chaque candidat réentraîné sur train + validation |
 | `model_production.pkl` | modèle retenu réentraîné sur toutes les données |
+| `tracking.json` | suivi dans le temps (semaines prévues après la mise en service, statut), recalculé quand les données changent |
 
 Un run n'est jamais écrasé : chaque entraînement crée un nouveau dossier. L'API et l'UI utilisent
 le plus récent ; l'UI permet d'en choisir un autre.

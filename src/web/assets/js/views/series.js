@@ -97,7 +97,7 @@ function render(panel, c, d) {
     <div class="card">
       <div class="card-head">
         <div><h2>${hasPrice || hasPromo ? "Planifier prix et promotions" : "Détail jour par jour"}</h2>
-        <div class="sub">${hasPrice || hasPromo ? "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}${pastPrice ? (c.expert
+        <div class="sub">${hasPrice || hasPromo ? (d.plan_days ? "Les jours de votre plan des promotions sont déjà remplis. " : "") + "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}${pastPrice ? (c.expert
           ? " Prix : variable reportée (calculée à partir des ventes, valeur future inconnue) — non simulable."
           : " Vos prix sont calculés à partir de vos ventes passées : on ne peut pas simuler un changement de prix.") : ""}</div></div>
         ${hasPrice || hasPromo ? `<div class="row wrap">

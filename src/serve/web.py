@@ -26,6 +26,7 @@ from src.data.load import DataValidationError
 from src.serve import service as svc
 from src.workspace import assemble as asm
 from src.workspace import colmatch
+from src.workspace import plan as plans
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
 from src.workspace.jobs import job_status, start_job
 from src.workspace.store import create_workspace
@@ -295,6 +296,7 @@ def do_import(space: str, body: ImportBody):
     if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
     bundle = path.parent / body.upload_id
+    future_plan = _plan_from_bundle(ws, space, bundle)
     if bundle.is_dir():                         # dépôt de plusieurs fichiers : originaux conservés
         dest = ws.path / "upload" / "sources" / pd.Timestamp.now().strftime("%Y%m%d-%H%M%S")
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -310,7 +312,36 @@ def do_import(space: str, body: ImportBody):
     q = res["quality"]
     return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
             "notes": res["notes"], "corrupted": q["corrupted"], "inactive": q["inactive"],
-            "collapsed": len(q.get("collapsed_periods", []))}
+            "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
+
+
+AUTO_ORIGIN = "repris de l'import des ventes"
+
+
+def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
+    """Promotions / prix datés APRÈS les ventes, présents dans les fichiers importés : enregistrés
+    comme plan (ils remplacent ceux d'un import précédent). Jamais bloquant pour l'import."""
+    pk = bundle / "tables.pkl"
+    if not pk.exists():
+        return None
+    try:
+        svc.invalidate(space)
+        c = svc.get_ctx(space)
+        h = svc.history(c)
+        end = h["date"].max()
+        tables, notes = pickle.loads(pk.read_bytes())
+        rows, _, _ = plans.from_tables(tables, _memory(ws), notes)
+        last = pd.concat([rows[k] for k in ("date", "start", "end") if k in rows], axis=1).max(axis=1)
+        rows = rows[last > end]
+        if rows.empty:
+            return None
+        plan, findings, stats = plans.resolve(rows, h, end, svc.plannable(c))
+    except Exception:  # noqa: BLE001 — aucun plan exploitable : l'import reste valable
+        return None
+    for s in plans.load_meta(ws.path)["sources"]:
+        if s.get("origin") == AUTO_ORIGIN:
+            plans.remove_source(ws.path, s["id"])
+    return plans.add_source(ws.path, plan, findings, stats, "Promotions à venir de vos fichiers", origin=AUTO_ORIGIN)
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +461,7 @@ def forecasts(space: str, horizon: int = H):
 @router.get("/spaces/{space}/forecasts.csv")
 def forecasts_csv(space: str, horizon: int = H):
     c = ctx_or_404(space, need_run=True)
-    data = "﻿" + svc.export_csv(c, horizon)
+    data = "\ufeff" + svc.export_csv(c, horizon)
     return Response(data, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="previsions_{space}_{horizon}j.csv"'})
 
@@ -474,6 +505,90 @@ def performance(space: str, run: Optional[str] = None):
         return svc.performance(ctx_or_404(space, need_run=True), run)
     except KeyError as e:
         raise HTTPException(404, str(e))
+
+
+@router.get("/spaces/{space}/tracking")
+def tracking(space: str):
+    """Suivi des prévisions depuis la mise en service (calcul en arrière-plan : « computing »)."""
+    return svc.tracking(ctx_or_404(space, need_run=True))
+
+
+# ---------------------------------------------------------------------------
+# Plan futur (promotions et prix décidés à l'avance) — src/workspace/plan.py
+# ---------------------------------------------------------------------------
+@router.get("/spaces/{space}/plan")
+def plan_get(space: str):
+    return svc.plan_summary(ctx_or_404(space))
+
+
+@router.post("/spaces/{space}/plan")
+async def plan_upload(space: str, request: Request):
+    """Dépôt d'un plan (CSV, Excel, ZIP, plusieurs fichiers). Enregistré comme une nouvelle source ;
+    fichiers d'origine conservés tels quels."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    can = svc.plannable(c)
+    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
+    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
+    if not items:
+        raise HTTPException(400, "Aucun fichier reçu.")
+    if sum(f.size or 0 for f in items) > MAX_UPLOAD:
+        raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
+    tmp = ws.path / "plan" / "_pending" / uuid.uuid4().hex
+    tmp.mkdir(parents=True)
+    try:
+        received = []
+        for i, f in enumerate(items):
+            shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
+            safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+            dest = tmp / f"{i:04d}_{safe}"
+            with dest.open("wb") as fh:
+                while chunk := await f.read(1 << 20):
+                    fh.write(chunk)
+            received.append((shown, dest))
+        try:
+            rows, files, notes = plans.read(received, _memory(ws))
+            h = svc.history(c)
+            plan, findings, stats = plans.resolve(rows, h, h["date"].max(), can)
+        except ValueError as e:                         # PlanError compris : message pour l'utilisateur
+            raise HTTPException(422, str(e))
+        name = ", ".join(n for n, _ in received[:3]) + (f" (+{len(received) - 3})" if len(received) > 3 else "")
+        src = plans.add_source(ws.path, plan, findings + [{"level": "info", "text": n} for n in notes], stats,
+                               name, [p for _, p in received])
+        src["files"] = files
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    svc.invalidate(space)
+    return {"source": src, "plan": svc.plan_summary(c)}
+
+
+@router.delete("/spaces/{space}/plan/{source_id}")
+def plan_remove(space: str, source_id: str):
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    if not plans.remove_source(ws.path, source_id):
+        raise HTTPException(404, "Plan introuvable.")
+    svc.invalidate(space)
+    return svc.plan_summary(c)
+
+
+@router.delete("/spaces/{space}/plan")
+def plan_clear(space: str):
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    plans.remove_source(ws.path, None)
+    svc.invalidate(space)
+    return svc.plan_summary(c)
+
+
+@router.get("/spaces/{space}/plan/modele.csv")
+def plan_template(space: str):
+    c = ctx_or_404(space)
+    h = svc.history(c)
+    can = svc.plannable(c) or ["on_promo"]
+    data = "\ufeff" + plans.template(h, h["date"].max(), can)
+    return Response(data, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="plan_promotions_modele.csv"'})
 
 
 # ---------------------------------------------------------------------------

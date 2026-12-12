@@ -248,3 +248,114 @@ sous-prévision** (jusqu'à −18 %, en retirant 20 % du volume appris) : sur de
 volumes, la WAPE récompense une prévision tirée vers le bas, alors que le magasin manquerait de
 stock. Ce serait améliorer le score en modifiant les données : refusé. Deviner des ruptures sans
 colonne de stock n'aide nulle part. Une colonne de stock reste le seul moyen fiable (§ 8).
+
+## 11. Suivi des prévisions dans le temps ([src/evaluation/tracking.py](../src/evaluation/tracking.py))
+
+Le modèle en service est entraîné jusqu'au dernier jour importé, T (`production_trained_through`).
+Quand l'entreprise importe ensuite ses nouvelles ventes, l'application rejoue **ce que ce modèle
+aurait prévu** chaque semaine depuis T : origines T, T+7, T+14…, historique limité à l'origine,
+7 jours prévus, comparés aux ventes réelles. Seules les semaines complètes comptent. C'est le
+protocole du test (§ 3), appliqué à des ventes que le modèle n'a jamais vues : les chiffres se
+comparent directement à ceux du test.
+
+**Vérification.** Le même code, rejoué sur la période de test de teeka-sarl avec le modèle
+entraîné jusqu'à la fin de la validation, redonne exactement les métriques du test : WAPE 0,956792,
+WAPE hebdomadaire 0,615061, biais −19,07 %, 443 482 lignes. Le calcul tourne en arrière-plan (environ
+7 minutes pour 13 semaines sur teeka-sarl) et son résultat est enregistré dans le run
+(`tracking.json`), recalculé seulement quand les données changent.
+
+**Référence.** Les semaines du test (`analysis.by_origin` de `metrics_test.json`) : moyenne et pire
+semaine de la WAPE hebdomadaire, biais.
+
+**Règle**, en WAPE hebdomadaire :
+
+| Statut | Condition |
+|---|---|
+| dégradée | moyenne des 4 dernières semaines > pire semaine du test **et** > 1,25 × moyenne du test ; ou 3 dernières semaines toutes > pire semaine du test |
+| à surveiller | 2 dernières semaines > pire semaine du test ; ou, sur 4 semaines, biais écarté de plus de 10 points de celui du test ; ou stock conseillé (quantile 90 %) suffisant moins de 75 % du temps |
+| stable | sinon ; au-delà de 8 semaines, une mise à jour est simplement conseillée |
+
+**Comment la règle a été fixée.** Une première version, écrite a priori, déclarait « dégradée »
+dès 2 semaines au-dessus de la pire semaine du test ou une moyenne de 4 semaines > 1,25 × le test,
+et « à surveiller » dès une seule semaine au-dessus de la pire. Le test de bout en bout l'a prise en
+défaut : sur des ventes **sans aucun changement**, elle concluait « dégradée ». Avec peu de séries,
+l'erreur d'une semaine varie beaucoup, et la pire semaine du test (9 à 14 semaines) est souvent
+dépassée par hasard. La règle a donc été calibrée par simulation, **uniquement sur données
+synthétiques** (jamais sur les données des entreprises). Protocole : le modèle du jeu de test est
+entraîné sur 2023, puis 9 semaines de ventes nouvelles sont ajoutées, issues du même processus avec
+un autre tirage, avec ou sans dérive. On compte les cas où le statut apparaît au moins une fois sur
+ces 9 semaines, en le recalculant après chaque semaine comme à chaque import.
+
+| Scénario (nombre de tirages) | 1re version : « dégradée » | Règle retenue : « dégradée » | Règle retenue : « à surveiller » |
+|---|---|---|---|
+| aucun changement (40) | 30 % | 5 % | 8 % |
+| ventes plus erratiques, × U(0,3 ; 1,7) (15) | 100 % | 80 % | 60 % |
+| grosses commandes aléatoires, 5 % des jours × 4 (15) | 100 % | 80 % | 73 % |
+| profil de la semaine inversé (15) | 47 % | 7 % | 20 % |
+| niveau × 3 d'un coup (5) | 100 % | 100 % | 100 % |
+
+Lecture :
+- Le profil de semaine inversé et le saut de niveau sont **absorbés** par le modèle, qui s'appuie
+  sur les ventes des semaines précédentes. Après le saut, seule la première semaine est fausse
+  (WAPE 0,68), puis l'erreur revient au niveau du test. Après 9 semaines, 60 % de ces cas sont de
+  nouveau « stables ». C'est le comportement attendu : il n'y a plus rien à corriger.
+- « À surveiller » n'est pas déclenché par une seule mauvaise semaine (50 % de fausses alertes
+  sinon).
+
+**Limites.**
+- Calibrage fait sur 4 séries synthétiques : c'est le cas le plus bruité. Avec des milliers de
+  séries, l'erreur hebdomadaire varie beaucoup moins, et la règle, relative aux semaines du test,
+  s'y adapte d'elle-même.
+- La référence vient d'un seul trimestre de test. Une saison très différente (par exemple Noël
+  absent du test) peut déclencher une alerte qui reflète la saison plus que le modèle.
+- Le suivi ne réentraîne rien : il signale. Mettre à jour reste une décision de l'utilisateur.
+
+## 12. Plans futurs : promotions décidées à l'avance ([src/workspace/plan.py](../src/workspace/plan.py))
+
+**Constat.** Le backtest (§ 3) donne au modèle les vraies valeurs des variables connues à l'avance
+pour les jours prévus : les métriques du test supposent donc que l'entreprise a fourni son plan.
+Sans plan, la production suppose « dernier prix connu, aucune promotion ». L'écart a été mesuré en
+rejouant le test avec le même modèle, les mêmes origines et les mêmes lignes, et ces valeurs par
+défaut à la place des vraies (`ProductionDefaults`, src/evaluation/backtest.py) :
+
+| Test | Avec les promotions réelles (= test publié) | Valeurs par défaut de la production |
+|---|---|---|
+| Favorita, WAPE jour / semaine / biais | 0,1235 / 0,0721 / −2,6 % | 0,1833 / 0,1516 / −13,9 % |
+| Favorita, jours de promotion (93 % des ventes) | WAPE 0,1211, biais −2,4 % | WAPE 0,1857, biais −14,6 % |
+| Démo, WAPE jour / semaine / biais | 0,1515 / 0,1062 / −5,8 % | 0,1632 / 0,1165 / −7,5 % |
+| Démo, jours de promotion (18 % des ventes) | WAPE 0,1728, biais −11,2 % | WAPE 0,2364, biais −21,0 % |
+
+La mesure indépendante (script hors projet) et la fonction intégrée `report.without_plan` donnent
+des valeurs identiques. teeka-sarl n'est pas concernée : aucune variable planifiable.
+
+**Conséquences.**
+- Chaque évaluation du test mesure désormais aussi l'erreur « sans plan »
+  (`analysis.without_plan` de metrics_test.json), pour toute entreprise dont le modèle utilise
+  promotions ou prix. L'application l'affiche : page Fiabilité, carte du plan, alerte du tableau de
+  bord si l'écart hebdomadaire est supérieur de plus de 10 %.
+- L'entreprise peut déposer son plan. Il est appliqué par le chemin unique de prévision
+  (`forecast(..., future=plan)`) : rien n'est réentraîné, rien n'est modifié dans l'historique.
+
+**Plan accepté.**
+- Une ligne par jour, ou par période (début, fin), et par produit, pour un magasin ou pour tous.
+  Colonnes reconnues comme à l'import (src/workspace/assemble.py).
+- Une colonne magasin presque vide est reconnue à son seul nom : sinon une ligne prévue pour un seul
+  magasin s'appliquerait à tous.
+- Produits reconnus par code ou par nom, y compris quand les ventes affichent « Nom (code) ».
+- Promotion « oui » = le niveau habituel de promotion de la série quand l'historique la mesure
+  autrement qu'en 0/1, comme le simulateur.
+- Un prix vaut jusqu'au prix suivant, ou jusqu'à la fin de sa période.
+- Chaque dépôt est une source enregistrée à part, avec ses fichiers d'origine ; les sources se
+  superposent, la plus récente l'emportant ; chacune peut être retirée.
+
+**Variables planifiables.** Celles qui sont connues à l'avance, non reconstituées des tickets
+(`carried_forward`) et présentes dans l'historique. Dans un espace entreprise, le prix vient des
+tickets (§ 4, correctif de fuite de la phase 1) : seules les promotions sont planifiables. Les prix
+d'un plan y sont ignorés et signalés.
+
+**Effet attendu.** Le modèle utilise la promotion du jour prévu (`on_promo_t`) et le nombre de jours
+de promotion de la semaine prévue (`on_promo_next`). Une promotion relève donc la prévision du jour,
+et peut modifier les autres jours de la même semaine pour ce produit ; les autres produits ne
+bougent pas (vérifié par test d'intégration, à 1e-12 près). Seuls LightGBM et XGBoost (et un
+ensemble qui en contient) utilisent ces variables : avec un autre modèle en service, le plan est
+conservé mais sans effet, et l'application le dit.

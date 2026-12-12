@@ -49,6 +49,23 @@ export const api = {
   series: (id, store, product, horizon) => request("GET", sp(id) + "/series" + q({ store, product, horizon })),
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),
   performance: (id, run) => request("GET", sp(id) + "/performance" + q({ run })),
+  tracking: (id) => request("GET", sp(id) + "/tracking"),
+  plan: (id) => request("GET", sp(id) + "/plan"),
+  removePlan: (id, sourceId) => request("DELETE", sp(id) + "/plan" + (sourceId ? "/" + encodeURIComponent(sourceId) : "")),
+  planTemplateUrl: (id) => "/api" + sp(id) + "/plan/modele.csv",
+  /** Dépôt d'un plan de promotions / prix (`[{file, path}]`). */
+  async uploadPlan(id, items) {
+    const f = new FormData();
+    items.forEach((it) => f.append("files", it.file, it.path || it.file.name));
+    let r;
+    try { r = await fetch("/api" + sp(id) + "/plan", { method: "POST", body: f }); }
+    catch { throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", "/plan"); }
+    const text = await r.text();
+    let d = null;
+    try { d = text ? JSON.parse(text) : null; } catch { d = text; }
+    if (!r.ok) throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/plan");
+    return d;
+  },
   quality: (id) => request("GET", sp(id) + "/quality"),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),

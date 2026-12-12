@@ -1,9 +1,9 @@
 // Modèles : entraînement (lancement + suivi en direct), modèle en service,
 // classement validation / test, erreur par horizon, analyse du test.
 import { api } from "../api.js";
-import { columns, lines } from "../charts.js";
+import { columns, lines, trackingChart } from "../charts.js";
 import {
-  $, $$, clock, date, dateTime, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
+  $, $$, clock, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -45,6 +45,7 @@ export async function render(el, c, alive) {
       </div>
     </div>
     <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex) : ""}</div>
+    ${s.run ? '<div id="track-card"></div>' : ""}
     ${perf ? (ex ? perfBody(perf, s) : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
       : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
@@ -71,6 +72,7 @@ export async function render(el, c, alive) {
     };
     document.addEventListener("job", onJob);
   }
+  if (s.run) loadTracking(el, c, ex);
   if (perf && ex) wirePerf(el, c, perf);
   if (perf && !ex) {
     wireSimple(el, c, perf);
@@ -87,6 +89,72 @@ export async function render(el, c, alive) {
 const worstSeries = (ta, n) => ta ? ta.by_series.filter((r) => r.WAPE != null && r.volume > 0)
   .sort((a, b) => b.MAE * b.n - a.MAE * a.n).slice(0, n) : [];
 
+// ---------------------------------------------------------------- Suivi dans le temps
+const TRACK = {
+  stable: { cls: "good", icon: "good", label: "Stable" },
+  watch: { cls: "warning", icon: "warning", label: "À surveiller" },
+  degraded: { cls: "critical", icon: "critical", label: "Dégradée" },
+};
+
+/** Charge le suivi ; tant que le calcul tourne (arrière-plan), on réessaie toutes les 4 s. */
+async function loadTracking(el, c, ex, tries = 0) {
+  const box = $("#track-card", el);
+  if (!box || !document.body.contains(el)) return;
+  let tr;
+  try { tr = await api.tracking(c.space); } catch { box.innerHTML = ""; return; }
+  if (!document.body.contains(box)) return;
+  box.innerHTML = trackingCard(tr, ex);
+  if (tr.status === "computing" && tries < 90) setTimeout(() => loadTracking(el, c, ex, tries + 1), 4000);
+  const ch = $("#track-chart", box);
+  if (ch && tr.weeks?.length) trackingChart(ch, tr.weeks, tr.reference, { yFmt: (v) => pct(v, 0), name: ex ? "WAPE hebdo" : "Écart sur la semaine" });
+}
+
+function trackingCard(tr, ex) {
+  const head = (sub, badge = "") => `<div class="card-head"><div><h2>Suivi depuis la mise en service</h2><div class="sub">${sub}</div></div>${badge}</div>`;
+  if (tr.status === "none") {
+    return `<div class="card" style="margin-bottom:16px">${head(tr.trained_through
+      ? `Prévisions en service depuis vos ventes du ${date(tr.trained_through)}.` : "Aucun modèle en service.")}
+      <div class="card-body"><p class="small muted">${tr.first_week_complete_on
+        ? `Dès que vous importerez vos ventes jusqu'au ${date(tr.first_week_complete_on)} au moins, nous comparerons chaque semaine nos prévisions à vos ventes réelles, pour vérifier qu'elles restent aussi fiables qu'annoncé.`
+        : "Le suivi commencera avec les premières ventes postérieures à la mise en service."}</p></div></div>`;
+  }
+  if (tr.status === "computing") {
+    return `<div class="card" style="margin-bottom:16px">${head("Nouvelles ventes détectées")}
+      <div class="card-body"><div class="row small"><span class="spinner"></span>Nous rejouons nos prévisions semaine par semaine sur vos ventes récentes…</div></div></div>`;
+  }
+  if (tr.status === "error" || tr.status === "unknown") {
+    return `<div class="card" style="margin-bottom:16px">${head("Suivi indisponible")}
+      <div class="card-body"><p class="small muted">${ex && tr.error ? esc(tr.error) : "Le suivi n'a pas pu être calculé. Mettre à jour les prévisions le relancera."}</p></div></div>`;
+  }
+  const st = TRACK[tr.status] || TRACK.stable;
+  const w = tr.weeks, ref = tr.reference || {};
+  const verdict = { stable: "Nos prévisions restent aussi fiables que lors de nos vérifications.",
+    watch: "Un signal à surveiller : " + (tr.reasons || []).join(" ; ") + ".",
+    degraded: "Nos prévisions se trompent nettement plus qu'annoncé : " + (tr.reasons || []).join(" ; ") + ". Mettez-les à jour." }[tr.status];
+  const hasCov = w.some((x) => x.stock_coverage != null);
+  return `<div class="card" style="margin-bottom:16px">
+    ${head(`${w.length} semaine(s) de ventes depuis le ${date(tr.trained_through)}, jamais vues par le modèle en service`,
+      `<span class="badge ${st.cls}">${icon(st.icon)}${st.label}</span>`)}
+    <div class="card-body">
+      <p style="margin-bottom:12px">${esc(verdict)}${tr.status === "stable" && w.length >= tr.refresh_weeks ? " Une mise à jour intégrerait ces semaines récentes." : ""}</p>
+      <div id="track-chart" class="chart short"></div>
+      <div class="legend" style="margin-top:8px">
+        <span><i class="swatch" style="background:var(--series-1)"></i>${ex ? "WAPE hebdo de chaque semaine" : "Écart de chaque semaine"}</span>
+        ${tr.reference ? `<span><i class="swatch band" style="background:var(--ink-3)"></i>Plage constatée lors de nos vérifications (${pct(ref.weekly_WAPE_min, 0)} à ${pct(ref.weekly_WAPE_max, 0)})</span>
+        <span><i class="swatch" style="background:var(--ink-3)"></i>Moyenne vérifiée (${pct(ref.weekly_WAPE_mean, 0)})</span>` : ""}
+      </div>
+    </div>
+    <div class="card-body flush"><div class="table-wrap"><table class="t">
+      <thead><tr><th>Semaine</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">${ex ? "Couverture q90" : "Stock conseillé suffisant"}</th>` : ""}</tr></thead>
+      <tbody>${[...w].reverse().map((x) => `<tr><td class="nowrap">${dateWeek(x.start)} → ${dateWeek(x.end)}</td>
+        <td class="r num">${num(x.actual)}</td><td class="r num">${num(x.forecast)}</td>
+        <td class="r num ${ref.weekly_WAPE_max != null && x.weekly_WAPE > ref.weekly_WAPE_max ? "strong" : ""}">${pct(x.weekly_WAPE, 0)}</td>
+        ${ex ? `<td class="r num">${pct(x.WAPE, 0)}</td><td class="r num">${spct(x.bias_pct)}</td>` : ""}
+        ${hasCov ? `<td class="r num">${x.stock_coverage == null ? "—" : `${pct(x.stock_coverage, 0)}${ex ? "" : " des produits"}`}</td>` : ""}</tr>`).join("")}</tbody>
+    </table></div></div>
+  </div>`;
+}
+
 /** Lecture simple : précision, comparaison à une méthode de bon sens, tendance, où l'on se trompe. */
 function simpleBody(p, s) {
   const sel = p.leaderboard.find((r) => r.selected), t = sel?.test || {};
@@ -98,6 +166,8 @@ function simpleBody(p, s) {
   const worst = worstSeries(ta, 5);
   const b = t.bias_pct;
   const cov = ta?.quantile_coverage?.week?.["0.9"]?.coverage;
+  const wp = ta?.without_plan;
+  const noPlan = wp && wp.without_plan.weekly_WAPE > 1.1 * wp.with_plan.weekly_WAPE ? wp.without_plan.weekly_WAPE : null;
   const rel = relOf(t.WAPE);
   const verdict = { bonne: "Vous pouvez vous appuyer sur ces prévisions pour vos commandes.",
     moyenne: "Fiables pour piloter vos commandes à la semaine ; à prendre avec prudence au jour le jour.",
@@ -111,6 +181,9 @@ function simpleBody(p, s) {
         <p style="font-size:15px;margin-top:4px">C'est l'écart moyen entre nos prévisions et vos ventes réelles <b>sur une semaine</b>.
           Jour par jour, l'écart est plus grand : <b>± ${pct(t.WAPE, 0)}</b>, car les ventes d'une journée varient davantage.</p>
         <p class="muted" style="margin-top:10px">${verdict}</p>
+        ${noPlan != null ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div>
+          <div class="t">Ces chiffres supposent vos promotions connues à l'avance</div>
+          <div class="d">Sans votre plan des promotions, l'écart sur une semaine passe à ± ${pct(noPlan, 0)}. Déposez vos promotions à venir dans Données (« Promotions et prix à venir ») : les prévisions en tiendront compte.</div></div></div>` : ""}
         <div class="stack tight" style="margin-top:18px">
           ${gain != null ? `<div class="alert ${gain > 0 ? "good" : "warning"}"><span class="ic">${icon(gain > 0 ? "good" : "warning")}</span><div>
             <div class="t">${gain > 0 ? `${pct(gain, 0)} d'erreur en moins qu'une méthode « de bon sens »` : "Pas mieux qu'une méthode « de bon sens »"}</div>

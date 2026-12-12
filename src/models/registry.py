@@ -44,6 +44,17 @@ MODEL_CLASSES = {
 }
 
 
+# modèles qui utilisent prix et promotions (variables connues à l'avance) ; un ensemble les utilise
+# si l'un de ses membres les utilise
+COVARIATE_MODELS = ("lightgbm", "xgboost")
+
+
+def uses_known_future(model) -> bool:
+    if getattr(model, "member_names", None):
+        return any(m in COVARIATE_MODELS for m in model.member_names)
+    return getattr(model, "name", None) in COVARIATE_MODELS
+
+
 def make_model(name: str, cfg: Config) -> Forecaster:
     cls = MODEL_CLASSES[name]
     spec = FeatureSpec.from_config(cfg)

@@ -30,13 +30,14 @@ from src.config import Config, load_config  # noqa: E402
 from src.data import demand  # noqa: E402
 from src.data.load import load_sales  # noqa: E402
 from src.data.split import rolling_origins  # noqa: E402
-from src.evaluation.backtest import backtest  # noqa: E402
+from src.evaluation.backtest import ProductionDefaults, backtest  # noqa: E402
+from src.evaluation import tracking  # noqa: E402
 from src.evaluation.metrics import by_group, summarize, wape  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
 from src.models import uncertainty  # noqa: E402
 from src.models.ensemble import EnsembleForecaster, combine  # noqa: E402
 from src.models.uncertainty import weekly  # noqa: E402
-from src.models.registry import get_run, load_json, load_model, save_json  # noqa: E402
+from src.models.registry import get_run, load_json, load_model, save_json, uses_known_future  # noqa: E402
 from src.utils.logging import get_logger  # noqa: E402
 
 logger = get_logger(__name__)
@@ -58,8 +59,11 @@ def extra_analysis(run_dir: Path, sel: pd.DataFrame, spec: FeatureSpec) -> dict:
     erreur du total magasin (somme des produits) au jour et à la semaine."""
     out: dict = {}
     qpath = run_dir / "quantiles.json"
-    if qpath.exists():
-        out["quantile_coverage"] = uncertainty.coverage(load_json(qpath), sel)
+    tables = load_json(qpath) if qpath.exists() else None
+    if tables:
+        out["quantile_coverage"] = uncertainty.coverage(tables, sel)
+    # erreur de chaque semaine du test : la référence du suivi dans le temps (src/evaluation/tracking.py)
+    out["by_origin"] = tracking.per_origin(sel, tables)
     dpath = run_dir / "demand.json"
     if dpath.exists():
         classes = load_json(dpath)["series"]
@@ -85,8 +89,9 @@ def extra_analysis(run_dir: Path, sel: pd.DataFrame, spec: FeatureSpec) -> dict:
 
 def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
     """Ajoute à un run DÉJÀ évalué les artefacts de phase 2 (profils, quantiles, analyses), calculés
-    uniquement à partir des fichiers enregistrés : prévisions de validation pour l'étalonnage, prévisions
-    de test pour la vérification. Aucun modèle n'est ré-entraîné ni ré-évalué ; la sélection ne change pas."""
+    à partir des fichiers enregistrés : prévisions de validation pour l'étalonnage, prévisions de test
+    pour la vérification ; plus la mesure « sans plan » (le modèle de test rejoué, voir without_plan).
+    Aucun modèle n'est ré-entraîné ; les métriques du test et la sélection ne changent pas."""
     spec = FeatureSpec.from_config(cfg)
     run_dir = get_run(cfg, run_id)
     run = load_json(run_dir / "run.json")
@@ -107,6 +112,13 @@ def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
         wk = _weekly_wape_by_series(sel)
         for r in metrics["analysis"]["by_series"]:
             r["weekly_WAPE"] = wk.get(r["series_key"])
+        if "without_plan" not in metrics["analysis"] and run.get("test_origins"):
+            data = load_sales(cfg)
+            wp = without_plan(load_model(run_dir / "candidates" / f"{run['selected']}.pkl"), data.df,
+                              [pd.Timestamp(o) for o in run["test_origins"]], data.boundaries["test"][1], spec,
+                              sel.drop(columns=["model", "dayofweek"], errors="ignore"), cfg.horizon)
+            if wp:
+                metrics["analysis"]["without_plan"] = wp
         save_json(mpath, metrics)
     logger.info("run %s complété (profils, quantiles, analyses)", run_dir.name)
     return run_dir
@@ -118,6 +130,29 @@ def _pct(x) -> str:
 
 def _num(x, nd=2) -> str:
     return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:,.{nd}f}".replace(",", " ")
+
+
+def without_plan(model, panel: pd.DataFrame, origins, t_end, spec: FeatureSpec, sel: pd.DataFrame,
+                 horizon: int) -> Optional[dict]:
+    """Ce que coûte l'absence de plan : le test rejoué par le MÊME modèle, mêmes origines et mêmes
+    lignes, mais avec les valeurs que la production suppose sans plan (dernier prix connu, aucune
+    promotion). Les métriques du test, elles, utilisent les vraies valeurs des jours prévus (comme
+    si l'entreprise avait fourni son plan). None si le modèle n'utilise ni prix ni promotion, ou si
+    aucune variable n'est planifiable."""
+    plannable = [c for c in spec.known_future if c not in set(getattr(spec, "carried_forward", []))]
+    if not plannable or not uses_known_future(model):
+        return None
+    p = backtest(ProductionDefaults(model, spec), panel, origins, horizon, t_end, spec)
+    out = {"variables": plannable, "with_plan": summarize(sel), "without_plan": summarize(p)}
+    if "on_promo" in plannable and "on_promo" in sel:
+        on = (sel["on_promo"].fillna(0) > 0).to_numpy()
+        if on.any():
+            key = [spec.date_col, "series_key", "origin"]
+            q = sel[on][key].merge(p, on=key, how="left")
+            out["promo_days"] = {"share_rows": float(on.mean()),
+                                 "share_volume": float(sel.loc[on, "y_true"].sum() / max(sel["y_true"].sum(), 1e-9)),
+                                 "with_plan": summarize(sel[on]), "without_plan": summarize(q)}
+    return out
 
 
 def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
@@ -170,6 +205,14 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     weekly_by_series = _weekly_wape_by_series(sel)
     for r in analysis["by_series"]:
         r["weekly_WAPE"] = weekly_by_series.get(r["series_key"])
+    if progress:
+        progress("test : sans plan des promotions")
+    wp = without_plan(load_model(run_dir / "candidates" / f"{selected}.pkl"), data.df, origins, t_end, spec,
+                      sel.drop(columns=["model", "dayofweek"]), cfg.horizon)
+    if wp:
+        analysis["without_plan"] = wp
+        logger.info("test %-15s WAPE=%.4f sans plan (avec : %.4f)", selected, wp["without_plan"]["WAPE"],
+                    wp["with_plan"]["WAPE"])
 
     out_dir = cfg.reports_dir / run_dir.name
     fig_dir = out_dir / "figures"
