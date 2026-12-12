@@ -167,3 +167,84 @@ et l'interface :
   précision **n'a pas été mesurée**, et un avertissement le dit ;
 - il signale aussi : les séries en quarantaine, les séries inconnues, un historique trop court
   (< 35 jours) et des versions de bibliothèques différentes de l'entraînement.
+
+## 10. Lire la prévision selon le type de ventes (phase 2)
+
+Chaque piste a d'abord été **mesurée sur la validation** (test non utilisé), sur Favorita et
+teeka-sarl. Seules celles qui apportent quelque chose sont en service.
+
+### Profil de demande ([src/data/demand.py](../src/data/demand.py))
+
+Classement de Syntetos et Boylan, calculé sur le **train** : ADI (intervalle moyen entre deux ventes)
+et CV² (variabilité des quantités vendues). Profils : régulier, variable, intermittent, rare et par
+gros volumes, trop peu de ventes (< 5 jours de vente), nouveau (absent du train).
+
+| Part du volume du train | Favorita | teeka-sarl |
+|---|---|---|
+| « régulier » | 95 % | < 1 % |
+| « rare, gros volumes » | < 1 % | 90 % |
+
+**Un modèle par profil ? Non.** Sur la validation, le LightGBM global est le meilleur ou à moins de
+0,01 du meilleur dans chaque profil, au jour comme à la semaine : router par profil n'apporterait
+presque rien et ajouterait un choix de plus à sur-ajuster. Le profil sert à **lire** la prévision :
+pour les profils autres que « régulier », l'interface montre l'erreur et la fiabilité **à la
+semaine** (teeka-sarl, profil rare : WAPE 1,20 au jour, 0,75 à la semaine).
+
+### Cohérence avec le total du magasin
+
+Les prévisions par produit sont additionnées (approche ascendante) : la somme est cohérente par
+construction. On a mesuré l'alternative « descendante » (prévoir le total avec un ETS, puis répartir) :
+
+| Validation | total magasin, somme des produits | total, ETS direct | produits ramenés à l'ETS |
+|---|---|---|---|
+| teeka-sarl | **0,301** | 0,322 | 1,183 (contre 1,144) |
+| Favorita | **0,120** | 0,128 | 0,161 (contre 0,154) |
+
+La somme des produits est déjà le meilleur total, et réconcilier dégrade les produits : **non
+retenu**. La fiabilité du total est affichée (tableau de bord, alertes) : chez teeka-sarl, le total
+du magasin se trompe de 28 % par jour au test, contre 96 % produit par produit.
+
+### Correction du biais : non retenue
+
+Un facteur appris sur la 1re moitié des origines de validation, appliqué à la 2nde, dégrade la WAPE
+sur les deux jeux (teeka 1,135 → 1,150 ; Favorita 0,156 → 0,163).
+
+### Quantiles et stock conseillé ([src/models/uncertainty.py](../src/models/uncertainty.py))
+
+« 90 % de chances que la demande de la semaine ne dépasse pas X ». Méthodes comparées (étalonnage
+sur les 7 premières origines de validation, contrôle sur les 6 suivantes) : loi de Poisson autour de
+la prévision, rapport réel/prévu global, **rapport réel/prévu par tranche de niveau prévu** (retenue :
+couverture la plus juste et plus faible perte pinball pour les niveaux 80 à 95 %, au jour comme à la
+semaine ; Poisson sous-couvre nettement Favorita : 74 % au lieu de 90 % à la semaine).
+
+En production : tables étalonnées sur **toute la validation** du modèle retenu (`quantiles.json`),
+vérifiées une fois sur le **test** (rapport, page Fiabilité). Résultats au test :
+
+| Couverture du quantile 90 % | jour | semaine |
+|---|---|---|
+| Favorita | 90,6 % | 90,2 % |
+| teeka-sarl | 94,2 % | 91,9 % |
+| démonstration (15 séries, peu de données d'étalonnage) | 85,0 % | 88,8 % |
+
+La fourchette 80 % affichée = quantiles 10 % et 90 % au jour ; le stock conseillé = quantile 90 %
+de la somme des 7 prochains jours. Avec beaucoup de jours sans vente, les petits niveaux sont
+« sur-couverts » (un quantile nul couvre une vente nulle) : c'est attendu pour des comptages.
+Un run antérieur est complété sans ré-entraînement par `enrich_run` (mêmes fichiers de prévisions).
+
+### Commandes exceptionnelles et ruptures probables : non retenues
+
+Variantes appliquées aux seules cibles et historique du **train**, ventes de validation brutes
+(on mesure sur les vraies ventes) ; LightGBM ré-entraîné à chaque fois, mêmes origines.
+
+| Validation (WAPE jour / semaine / biais) | Favorita | teeka-sarl |
+|---|---|---|
+| référence | 0,1536 / 0,084 / −0,6 % | 1,1437 / 0,712 / −6,7 % |
+| plafond au quantile 99 % de la série | 0,1534 / 0,084 / −3,1 % | 1,1196 / 0,695 / −11,8 % |
+| plafond à 10 × la médiane de la série | 0,1561 / 0,085 / −0,5 % | 1,0947 / 0,684 / −18,2 % |
+| suites de zéros improbables (séries régulières) marquées inconnues | 0,1609 / 0,086 / −0,2 % | 1,1469 / 0,712 / −6,0 % |
+
+Plafonner les grosses commandes fait baisser la WAPE de teeka-sarl, mais **en creusant la
+sous-prévision** (jusqu'à −18 %, en retirant 20 % du volume appris) : sur des ventes par gros
+volumes, la WAPE récompense une prévision tirée vers le bas, alors que le magasin manquerait de
+stock. Ce serait améliorer le score en modifiant les données : refusé. Deviner des ruptures sans
+colonne de stock n'aide nulle part. Une colonne de stock reste le seul moyen fiable (§ 8).

@@ -114,6 +114,24 @@ export const reliaBadge = (r, title = "") => {
   const x = RELIA[r] || RELIA.inconnue;
   return `<span class="badge ${x.cls}" title="${esc(title)}">${icon(x.icon)}${x.label}</span>`;
 };
+// Profil de demande (classé sur l'historique d'apprentissage) : comment lire la prévision.
+export const PROFILE = {
+  smooth: { label: "Régulier", cls: "good", text: "Se vend presque tous les jours, en quantités assez stables : la prévision jour par jour est utilisable." },
+  erratic: { label: "Variable", cls: "warning", text: "Se vend presque tous les jours, mais en quantités très variables : fiez-vous plutôt au total de la semaine." },
+  intermittent: { label: "Intermittent", cls: "warning", text: "Ne se vend pas tous les jours : le jour exact d'une vente est imprévisible, le total de la semaine l'est beaucoup moins." },
+  lumpy: { label: "Rare, gros volumes", cls: "critical", text: "Se vend rarement, parfois en grosses quantités (commandes) : raisonnez à la semaine et commandez le stock conseillé." },
+  sparse: { label: "Trop peu de ventes", cls: "info", text: "Trop peu de ventes dans l'historique pour juger de sa régularité." },
+  new: { label: "Nouveau", cls: "info", text: "Absent de l'historique utilisé pour apprendre : prévision fondée sur peu de données." },
+};
+export const PROFILE_EXPERT = {
+  smooth: "ADI < 1,32 et CV² < 0,49", erratic: "ADI < 1,32 et CV² ≥ 0,49", intermittent: "ADI ≥ 1,32 et CV² < 0,49",
+  lumpy: "ADI ≥ 1,32 et CV² ≥ 0,49", sparse: "moins de 5 jours de vente au train", new: "série absente du train",
+};
+export const profileBadge = (p, expert = false) => {
+  const x = PROFILE[p];
+  if (!x) return "";
+  return `<span class="badge ${x.cls}" title="${esc(x.text + (expert ? ` (${PROFILE_EXPERT[p]}, classement Syntetos-Boylan)` : ""))}">${x.label}</span>`;
+};
 export const LEVEL_ICON = { warning: "warning", serious: "warning", critical: "critical", info: "info", good: "good" };
 export const LEVEL_LABEL = { warning: "Attention", serious: "Important", critical: "Critique", info: "Info", good: "OK" };
 

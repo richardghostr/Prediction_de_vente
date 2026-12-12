@@ -1,6 +1,8 @@
 // Prévisions par série : recherche, filtres, tri, pagination, export.
 import { api } from "../api.js";
-import { $, $$, dateWeek, delta, esc, icon, money, num, pct, reliaBadge, RELIA, sparkline } from "../ui.js";
+import {
+  $, $$, dateWeek, delta, esc, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline,
+} from "../ui.js";
 
 const PAGE = 50;
 const COLS = [
@@ -8,11 +10,13 @@ const COLS = [
   { k: "product", label: "Produit" },
   { k: "spark", label: "28 derniers jours → prévision", nosort: true },
   { k: "forecast", label: "Prévu", r: true },
-  { k: "previous", label: "Jours précédents", r: true },
+  { k: "previous", label: "Avant", r: true },
   { k: "delta_pct", label: "Variation", r: true },
   { k: "revenue", label: "CA prévu", r: true, opt: "revenue" },
-  { k: "wape", label: "Écart habituel", r: true },
-  { k: "reliability", label: "Fiabilité" },
+  { k: "stock_90", label: "Stock conseillé", r: true, opt: "stock" },
+  { k: "profile", label: "Ventes", opt: "profile" },
+  { k: "wape_shown", label: "Écart", r: true },
+  { k: "rel_shown", label: "Fiabilité" },
 ];
 
 export async function render(el, c, alive) {
@@ -30,12 +34,22 @@ export async function render(el, c, alive) {
   c.setSeriesIndex(d.rows);
 
   const p = c.params;
-  const st = { q: p.q || "", store: p.store || "", product: p.product || "", rel: p.rel || "",
+  const st = { q: p.q || "", store: p.store || "", product: p.product || "", rel: p.rel || "", prof: p.prof || "",
     sort: p.sort || "forecast", dir: p.dir || "desc", page: 0 };
   const stores = [...new Set(d.rows.map((r) => r.store))].sort(cmp);
   const products = [...new Set(d.rows.map((r) => r.product))].sort(cmp);
   const hasRev = d.rows.some((r) => r.revenue != null);
-  const cols = COLS.filter((x) => x.opt !== "revenue" || hasRev);
+  const hasStock = d.rows.some((r) => r.stock_90 != null);
+  const hasProfile = d.rows.some((r) => r.profile);
+  // produits irréguliers : erreur et fiabilité lues sur le total de la semaine
+  for (const r of d.rows) {
+    const wk = r.read_weekly && r.weekly_wape != null;
+    r.wape_shown = wk ? r.weekly_wape : r.wape;
+    r.rel_shown = wk ? r.reliability_week : r.reliability;
+    r.per_week = wk;
+  }
+  const cols = COLS.filter((x) => (x.opt !== "revenue" || hasRev) && (x.opt !== "stock" || hasStock) && (x.opt !== "profile" || hasProfile));
+  const profiles = Object.keys(PROFILE).filter((k) => d.rows.some((r) => r.profile === k));
   const end = new Date(d.start + "T00:00:00");
   end.setDate(end.getDate() + d.horizon - 1);
 
@@ -51,11 +65,12 @@ export async function render(el, c, alive) {
         <div class="search grow" style="max-width:320px">${icon("search")}<input class="input" id="f-q" placeholder="Rechercher magasin ou produit…" value="${esc(st.q)}" aria-label="Rechercher"></div>
         <select class="select" id="f-store" aria-label="Magasin"><option value="">Tous les magasins</option>${stores.map((x) => `<option ${x === st.store ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
         <select class="select" id="f-product" aria-label="Produit"><option value="">Tous les produits</option>${products.map((x) => `<option ${x === st.product ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+        ${profiles.length > 1 ? `<select class="select" id="f-prof" aria-label="Type de ventes"><option value="">Tous les types de ventes</option>${profiles.map((x) => `<option value="${x}" ${x === st.prof ? "selected" : ""}>${PROFILE[x].label}</option>`).join("")}</select>` : ""}
         <div class="chips" id="f-rel" role="group" aria-label="Fiabilité"></div>
         <button class="btn ghost sm" id="f-clear">${icon("x")}Effacer</button>
       </div>
       <div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)">
-        <span class="small" id="f-sum"></span><span class="xs muted">Écart habituel : de combien nos prévisions se sont trompées, en moyenne par jour, sur des mois qu'elles n'avaient jamais vus${c.expert ? " (WAPE test)" : ""}</span>
+        <span class="small" id="f-sum"></span><span class="xs muted">Écart : de combien nos prévisions se sont trompées sur des mois jamais vus, par jour — ou par semaine (« /sem. ») pour les produits aux ventes irrégulières${c.expert ? " (WAPE test jour ou hebdo)" : ""}.${hasStock ? ` Stock conseillé : quantité qui couvre la demande des 7 prochains jours 9 fois sur 10${c.expert ? " (quantile 90 % étalonné sur la validation)" : ""}.` : ""}</span>
       </div>
       <div class="table-wrap" style="max-height:calc(100vh - 330px);min-height:320px"><table class="t" id="f-table">
         <thead><tr>${cols.map((x) => `<th class="${x.r ? "r" : ""} ${x.nosort ? "" : "sortable"}" data-k="${x.k}" ${x.nosort ? "" : 'tabindex="0"'}>${x.label}${x.nosort ? "" : '<span class="arrow"></span>'}</th>`).join("")}</tr></thead>
@@ -69,7 +84,7 @@ export async function render(el, c, alive) {
   let filtered = [];
 
   const sync = () => {
-    const q = { ...c.params, q: st.q, store: st.store, product: st.product, rel: st.rel, sort: st.sort, dir: st.dir };
+    const q = { ...c.params, q: st.q, store: st.store, product: st.product, rel: st.rel, prof: st.prof, sort: st.sort, dir: st.dir };
     for (const k of Object.keys(q)) if (!q[k] || (k === "sort" && q[k] === "forecast") || (k === "dir" && q[k] === "desc")) delete q[k];
     delete q.serie;
     history.replaceState(null, "", c.href("forecasts", q));
@@ -79,16 +94,16 @@ export async function render(el, c, alive) {
   const apply = () => {
     const words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
     const base = d.rows.filter((r) => (!st.store || r.store === st.store) && (!st.product || r.product === st.product) &&
-      words.every((w) => r.key.toLowerCase().includes(w)));
-    const counts = Object.fromEntries(Object.keys(RELIA).map((k) => [k, base.filter((r) => r.reliability === k).length]));
+      (!st.prof || r.profile === st.prof) && words.every((w) => r.key.toLowerCase().includes(w)));
+    const counts = Object.fromEntries(Object.keys(RELIA).map((k) => [k, base.filter((r) => r.rel_shown === k).length]));
     $("#f-rel", el).innerHTML = [["", "Toutes", base.length], ...Object.entries(RELIA).filter(([k]) => counts[k]).map(([k, v]) => [k, v.label, counts[k]])]
       .map(([k, l, n]) => `<button class="chip ${st.rel === k ? "on" : ""}" data-rel="${k}" aria-pressed="${st.rel === k}">${l} <span class="n">${num(n, 0)}</span></button>`).join("");
-    filtered = base.filter((r) => !st.rel || r.reliability === st.rel);
+    filtered = base.filter((r) => !st.rel || r.rel_shown === st.rel);
     const dir = st.dir === "asc" ? 1 : -1;
     const RO = { insuffisante: 0, faible: 1, moyenne: 2, bonne: 3, inconnue: 4 };
     filtered.sort((a, b) => {
       let x = a[st.sort], y = b[st.sort];
-      if (st.sort === "reliability") { x = RO[x]; y = RO[y]; }
+      if (st.sort === "rel_shown") { x = RO[x]; y = RO[y]; }
       if (x == null && y == null) return 0;
       if (x == null) return 1;
       if (y == null) return -1;
@@ -124,11 +139,13 @@ export async function render(el, c, alive) {
   let tq;
   $("#f-q", el).addEventListener("input", (e) => { clearTimeout(tq); tq = setTimeout(() => { st.q = e.target.value.trim(); st.page = 0; apply(); }, 120); });
   $("#f-store", el).addEventListener("change", (e) => { st.store = e.target.value; st.page = 0; apply(); });
+  $("#f-prof", el)?.addEventListener("change", (e) => { st.prof = e.target.value; st.page = 0; apply(); });
   $("#f-product", el).addEventListener("change", (e) => { st.product = e.target.value; st.page = 0; apply(); });
   $("#f-rel", el).addEventListener("click", (e) => { const b = e.target.closest("[data-rel]"); if (b) { st.rel = b.dataset.rel; st.page = 0; apply(); } });
   $("#f-clear", el).addEventListener("click", () => {
-    Object.assign(st, { q: "", store: "", product: "", rel: "", page: 0 });
+    Object.assign(st, { q: "", store: "", product: "", rel: "", prof: "", page: 0 });
     $("#f-q", el).value = ""; $("#f-store", el).value = ""; $("#f-product", el).value = "";
+    if ($("#f-prof", el)) $("#f-prof", el).value = "";
     apply();
   });
   const sortBy = (th) => {
@@ -164,8 +181,10 @@ function cell(k, r) {
     case "previous": return `<td class="r muted">${num(r.previous)}</td>`;
     case "delta_pct": return `<td class="r">${delta(r.delta_pct)}</td>`;
     case "revenue": return `<td class="r">${money(r.revenue)}</td>`;
-    case "wape": return `<td class="r">${pct(r.wape)}</td>`;
-    case "reliability": return `<td>${reliaBadge(r.reliability, r.bias != null ? `Biais au test : ${(r.bias * 100).toFixed(1)} %` : "")}</td>`;
+    case "stock_90": return `<td class="r">${num(r.stock_90)}</td>`;
+    case "profile": return `<td>${profileBadge(r.profile)}</td>`;
+    case "wape_shown": return `<td class="r">${pct(r.wape_shown)}${r.per_week ? '<span class="xs muted"> /sem.</span>' : ""}</td>`;
+    case "rel_shown": return `<td>${reliaBadge(r.rel_shown, (r.per_week ? "Mesurée sur le total de la semaine. " : "") + (r.bias != null ? `Biais au test : ${(r.bias * 100).toFixed(1)} %` : ""))}</td>`;
     default: return "<td></td>";
   }
 }

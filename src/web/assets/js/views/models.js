@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { columns, lines } from "../charts.js";
 import {
-  $, $$, clock, date, dateTime, duration, empty, esc, icon, jobProgress, num, pct, plainStep, reliaBadge, spct, toast, toastError,
+  $, $$, clock, date, dateTime, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -82,6 +82,11 @@ export async function render(el, c, alive) {
   }
 }
 
+// Séries où l'on se trompe du plus grand nombre d'unités (un produit vendu une seule fois au test
+// a une erreur relative énorme mais ne pèse rien : le trier par WAPE n'apprend rien).
+const worstSeries = (ta, n) => ta ? ta.by_series.filter((r) => r.WAPE != null && r.volume > 0)
+  .sort((a, b) => b.MAE * b.n - a.MAE * a.n).slice(0, n) : [];
+
 /** Lecture simple : précision, comparaison à une méthode de bon sens, tendance, où l'on se trompe. */
 function simpleBody(p, s) {
   const sel = p.leaderboard.find((r) => r.selected), t = sel?.test || {};
@@ -90,8 +95,9 @@ function simpleBody(p, s) {
   const per = p.run.periods.test;
   const mo = per ? Math.max(1, Math.round((new Date(per[1]) - new Date(per[0])) / (30.4 * 864e5))) : null;
   const ta = p.test_analysis;
-  const worst = ta ? ta.by_series.filter((r) => r.WAPE != null && r.volume > 0).sort((a, b) => b.WAPE - a.WAPE).slice(0, 5) : [];
+  const worst = worstSeries(ta, 5);
   const b = t.bias_pct;
+  const cov = ta?.quantile_coverage?.week?.["0.9"]?.coverage;
   const rel = relOf(t.WAPE);
   const verdict = { bonne: "Vous pouvez vous appuyer sur ces prévisions pour vos commandes.",
     moyenne: "Fiables pour piloter vos commandes à la semaine ; à prendre avec prudence au jour le jour.",
@@ -111,14 +117,17 @@ function simpleBody(p, s) {
             <div class="d">La méthode de bon sens consiste à reprendre les ventes du même jour de la semaine précédente.</div></div></div>` : ""}
           ${b != null ? `<div class="alert ${Math.abs(b) > 0.05 ? "warning" : "good"}"><span class="ic">${icon(Math.abs(b) > 0.05 ? "warning" : "good")}</span><div>
             <div class="t">${Math.abs(b) <= 0.03 ? "Ni trop hautes, ni trop basses en moyenne" : b < 0 ? `En moyenne ${pct(-b)} en dessous des ventes réelles` : `En moyenne ${pct(b)} au-dessus des ventes réelles`}</div>
-            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Prévoyez un peu plus de stock que la prévision pour éviter les ruptures." : "Commandez un peu moins que la prévision pour limiter le surstock."}</div></div></div>` : ""}
+            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Appuyez-vous sur le « stock conseillé » plutôt que sur la prévision moyenne pour éviter les ruptures." : "Commandez un peu moins que la prévision pour limiter le surstock."}</div></div></div>` : ""}
+          ${cov != null ? `<div class="alert ${Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning"}"><span class="ic">${icon(Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning")}</span><div>
+            <div class="t">Le stock conseillé a suffi ${num(cov * 10, 1)} semaines sur 10</div>
+            <div class="d">Il est calculé pour couvrir la demande d'une semaine 9 fois sur 10. Vérifié sur les mois de contrôle, jamais utilisés pour le calculer${Math.abs(cov - 0.9) > 0.05 ? (cov < 0.9 ? " : un peu juste, gardez une petite marge." : " : un peu large, vous pouvez commander légèrement moins.") : "."}</div></div></div>` : ""}
         </div>
       </div></div>
       <div class="card"><div class="card-head"><div><h2>Selon le jour de la semaine</h2><div class="sub">Écart moyen jour par jour</div></div></div>
         <div class="card-body"><div id="s-wd" class="chart short"></div></div></div>
     </div>
     ${worst.length ? `<div class="card"><div class="card-head"><div><h2>Les produits les plus difficiles à prévoir</h2>
-      <div class="sub">Ventes irrégulières ou faibles volumes : gardez une marge plus large sur ceux-là. Cliquez pour voir le détail.</div></div></div>
+      <div class="sub">Ceux où nos prévisions se sont trompées du plus grand nombre d'unités : gardez une marge plus large sur ceux-là. Cliquez pour voir le détail.</div></div></div>
       <div class="card-body flush"><table class="t"><thead><tr><th>Produit</th><th class="r">Écart habituel par jour</th><th>Fiabilité</th></tr></thead>
         <tbody>${worst.map((r) => `<tr class="click" data-series="${esc(r.series_key)}"><td class="strong">${esc(r.series_key)}</td><td class="r">± ${pct(r.WAPE, 0)}</td><td>${reliaBadge(relOf(r.WAPE))}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
     <p class="xs muted" style="margin-top:12px">Prévisions établies le ${dateTime(p.run.created_at)} à partir de vos ventes jusqu'au ${date(s.run?.trained_through)}.</p>`;
@@ -172,7 +181,7 @@ function perfBody(p, s) {
   const t = selRow?.test || {};
   const best = Math.max(...p.leaderboard.map((r) => r.validation?.WAPE || 0), 0.0001);
   const ta = p.test_analysis;
-  const worst = ta ? ta.by_series.filter((r) => r.WAPE != null && r.volume > 0).sort((a, b) => b.WAPE - a.WAPE).slice(0, 10) : [];
+  const worst = worstSeries(ta, 10);
   const fi = (p.model_params?.feature_importance || []).slice(0, 10);
   const fiMax = Math.max(...fi.map((x) => x[1]), 1e-9);
   return `
@@ -224,7 +233,7 @@ function perfBody(p, s) {
         <div class="card-body"><div id="mo-chart" class="chart short"></div></div></div>
     </div>
     <div class="grid g-2" style="margin-bottom:16px;align-items:start">
-      <div class="card"><div class="card-head"><div><h2>Séries les moins bien prévues</h2><div class="sub">Cliquez pour ouvrir la série</div></div></div>
+      <div class="card"><div class="card-head"><div><h2>Séries les moins bien prévues</h2><div class="sub">Plus grande erreur en unités (MAE × jours) · cliquez pour ouvrir la série</div></div></div>
         <div class="card-body flush"><table class="t"><thead><tr><th>Série</th><th class="r">Volume test</th><th class="r">Erreur</th><th class="r">Biais</th><th>Fiabilité</th></tr></thead>
           <tbody>${worst.map((r) => `<tr class="click" data-series="${esc(r.series_key)}"><td class="strong">${esc(r.series_key)}</td><td class="r">${num(r.volume)}</td>
             <td class="r">${pct(r.WAPE)}</td><td class="r">${spct(r.bias_pct)}</td><td>${reliaBadge(relOf(r.WAPE))}</td></tr>`).join("")}</tbody></table></div></div>
@@ -236,7 +245,27 @@ function perfBody(p, s) {
           <div class="card-body flush"><table class="t"><tbody>${fi.map(([n, v]) => `<tr><td class="mono">${esc(n)}</td>
             <td class="bar-cell" style="width:55%"><div class="minibar"><span style="width:${(v / fiMax) * 100}%"></span></div></td></tr>`).join("")}</tbody></table></div></div>` : ""}
       </div>
-    </div>` : ""}`;
+    </div>
+    ${quantileProfileCards(ta, p)}` : ""}`;
+}
+
+/** Expert : promesse des quantiles vérifiée au test, et erreur par profil de demande. */
+function quantileProfileCards(ta, p) {
+  const qc = ta.quantile_coverage;
+  const prof = ta.by_profile || [];
+  if (!qc && !prof.length) return "";
+  const lv = qc ? Object.keys(qc.day || qc.week || {}) : [];
+  return `<div class="grid g-2" style="margin-bottom:16px;align-items:start">
+    ${qc ? `<div class="card"><div class="card-head"><div><h2>Quantiles : promesse tenue ?</h2>
+      <div class="sub">${esc(p.quantiles?.method || "")} · étalonnés sur la validation, vérifiés ici sur le test. La couverture doit être proche du niveau.</div></div></div>
+      <div class="card-body flush"><table class="t"><thead><tr><th>Niveau</th><th class="r">Couverture jour</th><th class="r">Couverture semaine</th></tr></thead>
+      <tbody>${lv.map((a) => `<tr><td class="strong">${pct(+a, 0)}</td><td class="r">${pct(qc.day?.[a]?.coverage)}</td><td class="r">${pct(qc.week?.[a]?.coverage)}</td></tr>`).join("")}</tbody></table>
+      <p class="xs muted" style="padding:8px 14px">Beaucoup de jours sans vente font dépasser la couverture des petits niveaux : un quantile nul « couvre » une vente nulle.</p></div></div>` : "<div></div>"}
+    ${prof.length ? `<div class="card"><div class="card-head"><div><h2>Par profil de demande</h2><div class="sub">Classement Syntetos-Boylan sur le train · erreur au test</div></div></div>
+      <div class="card-body flush"><table class="t"><thead><tr><th>Profil</th><th class="r">Séries</th><th class="r">Volume</th><th class="r">WAPE jour</th><th class="r">WAPE semaine</th><th class="r">Biais</th></tr></thead>
+      <tbody>${[...prof].sort((a, b) => b.volume - a.volume).map((r) => `<tr><td>${profileBadge(r.profile, true)}</td><td class="r">${num(r.n_series, 0)}</td><td class="r">${num(r.volume)}</td>
+        <td class="r">${pct(r.WAPE)}</td><td class="r">${pct(r.weekly_WAPE)}</td><td class="r">${spct(r.bias_pct)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+  </div>`;
 }
 
 const mini = (l, v, f) => `<div style="padding:10px 12px;border:1px solid var(--border);border-radius:var(--r)"><div class="xs muted strong">${l}</div>

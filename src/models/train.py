@@ -2,13 +2,15 @@
 
 Étapes (le jeu de TEST n'est jamais chargé ici) :
 1. Chargement des périodes train + validation, audit qualité sur le train.
-2. Chaque candidat (baselines, ETS, LightGBM, XGBoost) est entraîné sur le
+2. Chaque candidat (références, ETS, LightGBM, ensemble) est entraîné sur le
    train puis évalué par backtest à origine glissante (une origine par semaine)
    sur la validation : mêmes données, mêmes origines, mêmes métriques.
 3. Sélection selon la règle fixée dans la configuration : WAPE de validation
    la plus faible ; à moins de `tolerance` près, le modèle le plus simple.
 4. Chaque candidat est ré-entraîné sur train + validation (mêmes
    hyperparamètres) et sauvegardé, prêt pour l'évaluation finale unique.
+5. Profil de demande de chaque série (train) et quantiles étalonnés sur les
+   prévisions de validation du modèle retenu (vérifiés plus tard sur le test).
 
 Puis, APRÈS l'évaluation sur le test (`python -m src.evaluation.report`) :
     python -m src.models.train --production [--run RUN_ID]
@@ -30,12 +32,14 @@ from typing import Callable, Dict, List, Optional
 import pandas as pd
 
 from src.config import Config, load_config
+from src.data import demand
 from src.data.load import load_sales, series_key
 from src.data.quality import quality_report
 from src.data.split import rolling_origins
 from src.evaluation.backtest import backtest
 from src.evaluation.metrics import by_group, mase_scales, summarize
 from src.features.build import FeatureSpec
+from src.models import uncertainty
 from src.models.ensemble import EnsembleForecaster, combine
 from src.models.registry import (library_versions, load_json, load_model, make_model, new_run_dir,
                                  get_run, save_json, save_model)
@@ -145,6 +149,9 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     save_json(run_dir / "validation_metrics.json", results)
     save_json(run_dir / "selection.json", selection)
     pd.concat(preds_all, ignore_index=True).to_csv(run_dir / "validation_predictions.csv", index=False)
+    profiles = demand.classify(train, spec.series_cols, spec.date_col, spec.target)
+    save_json(run_dir / "demand.json", demand.to_json(profiles))
+    save_json(run_dir / "quantiles.json", uncertainty.fit_tables(by_name[selection["selected"]]))
     save_json(run_dir / "run.json", {
         "run_id": run_dir.name,
         "created_at": datetime.datetime.now().isoformat(timespec="seconds"),

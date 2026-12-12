@@ -97,6 +97,21 @@ def _parse_dates(s: pd.Series) -> Tuple[pd.Series, str]:
     return pd.to_datetime(txt, errors="coerce", dayfirst=True, format="mixed"), "JJ/MM/AAAA (jour en premier)"
 
 
+def detect_period(dates: pd.Series) -> Optional[str]:
+    """« hebdomadaires » ou « mensuelles » si les dates DISTINCTES du fichier sont espacées d'au moins
+    6 jours ET tombent presque toutes sur un même jour (de semaine ou du mois), sinon None.
+    Des ventes quotidiennes rares (un produit vendu une fois par semaine, à des jours variables)
+    ne sont pas des données hebdomadaires : elles restent acceptées."""
+    d = pd.Series(pd.to_datetime(dates).dropna().unique()).sort_values()
+    if len(d) < 4 or d.diff().dt.days.median() < 6:
+        return None
+    if d.dt.dayofweek.value_counts(normalize=True).iloc[0] >= 0.8:
+        return "hebdomadaires"
+    if d.dt.day.value_counts(normalize=True).iloc[0] >= 0.8 or d.dt.is_month_end.mean() >= 0.8:
+        return "mensuelles"
+    return None
+
+
 def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
               missing_days: str = "zero") -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Historique quotidien canonique + rapport des transformations."""
@@ -189,10 +204,11 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         raise DataValidationError("Aucune vente positive dans le fichier.")
 
     # Fréquence : quotidienne obligatoire
-    gaps = df.sort_values(keys).groupby(["store_id", "product_id"])["date"].diff().dt.days.dropna()
-    if len(gaps) and gaps.median() >= 6:
-        raise DataValidationError("Les données semblent hebdomadaires ou mensuelles : seul le quotidien "
-                                  "est pris en charge pour l'instant.")
+    freq = detect_period(df["date"])
+    if freq:
+        raise DataValidationError(f"Les données semblent {freq} (toutes les dates tombent sur le même "
+                                  "jour de la semaine ou du mois) : seul le quotidien est pris en charge pour "
+                                  "l'instant. Si vous avez les ventes jour par jour, importez-les.")
 
     # Jours absents
     end = df["date"].max()
