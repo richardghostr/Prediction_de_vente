@@ -95,6 +95,14 @@ def test_promo_level_follows_history_when_not_binary():
     assert set(plan.loc[plan["on_promo"] > 0, "on_promo"]) == {6.0}
 
 
+def test_promo_counts_given_in_the_plan_are_kept():
+    """Favorita : « onpromotion » = nombre d'articles en promotion. Le plan le donne : on le garde."""
+    plan, _, st = _plan("date;magasin;famille;onpromotion\n03/01/2024;S1;P1;40\n03/01/2024;S2;P1;1\n"
+                        "03/01/2024;S1;P2;0\n", hist=_hist(promo_max=6.0))
+    v = plan.set_index(["store_id", "product_id"])["on_promo"]
+    assert v[("S1", "P1")] == 40 and v[("S2", "P1")] == 1 and st["promo_days"] == 2
+
+
 def test_sources_overlay_and_removal(tmp_path):
     h = _hist()
     a, fa, sa = _plan("produit;debut;fin;promotion\nP1;03/01/2024;06/01/2024;oui\n", hist=h)
