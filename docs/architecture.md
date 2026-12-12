@@ -13,14 +13,18 @@ src/
   data/
     load.py                  import + empreintes, validation du schéma, calendrier, chargement par période
     quality.py               audit qualité (série corrompue / inactive) sur le train
+    demand.py                profil de demande (Syntetos-Boylan) de chaque série, sur le train
     split.py                 origines du backtest glissant
   features/
     build.py                 FeatureSpec, encodeurs (appris sur le train), variables sans fuite
-    calendar.py              fériés français, Pâques, Black Friday, événements
+    calendar.py              fériés (France, Équateur, tout pays via holidays), événements
   models/
     base.py                  interface Forecaster : fit / refit / predict / describe
     baselines.py             naïf, naïf saisonnier, moyenne jour de semaine, ETS
-    gbm.py                   LightGBM / XGBoost (Poisson, grille + arrêt anticipé)
+    gbm.py                   ancien LightGBM / XGBoost lag ≥ 7 (lecture des anciens runs)
+    global_gbm.py            LightGBM global à l'origine (candidat « lightgbm »)
+    ensemble.py              moyenne weekday_mean + ets + lightgbm
+    uncertainty.py           quantiles (rapport réel/prévu par niveau), étalonnés en validation
     registry.py              fabrique de modèles, runs versionnés, sauvegarde/chargement
     train.py                 backtest validation → sélection → réentraînement ; --production
   evaluation/

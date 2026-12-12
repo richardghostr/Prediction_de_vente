@@ -5,10 +5,11 @@ Toutes les prévisions passent par `src.inference.predict.forecast` (chemin
 unique). Rien n'est réentraîné ici ; aucune métrique n'est recalculée : elles
 sont lues dans les runs et rapports produits par le pipeline.
 
-Fourchette de prévision (80 %) : empirique. Pour le modèle retenu, on prend ses
-erreurs réellement observées sur la période de test (à défaut : validation) :
-- par série : quantiles 10 % / 90 % de l'erreur (réel − prévu), en unités ;
-- pour le total : quantiles du rapport réel / prévu des totaux journaliers.
+Fourchette de prévision (80 %) et stock conseillé : quantiles étalonnés sur la VALIDATION
+(src/models/uncertainty.py, rapport réel/prévu par tranche de niveau, au jour et à la semaine)
+et vérifiés sur le test (couverture affichée dans Fiabilité). Pour un run plus ancien sans
+quantiles.json : ancienne méthode, quantiles 10 % / 90 % de l'erreur observée au test.
+Pour le total : quantiles du rapport réel / prévu des totaux journaliers.
 Au-delà de l'horizon évalué (prévision récursive), la fourchette est indicative.
 """
 from __future__ import annotations
@@ -27,6 +28,8 @@ import pandas as pd
 from src.config import Config, load_config
 from src.data.load import load_sales
 from src.inference.predict import forecast
+from src.data.demand import DAILY_OK
+from src.models import uncertainty
 from src.models.registry import list_runs, load_json, load_model
 from src.workspace.jobs import job_status
 from src.workspace.store import Workspace, get_workspace, list_workspaces
@@ -131,6 +134,45 @@ def _model(run_dir: Path, run: Dict[str, Any]):
     if not path.exists():
         path = run_dir / "candidates" / f"{run['selected']}.pkl"
     return _cached(("model", str(path), path.stat().st_mtime_ns), lambda: load_model(path))
+
+
+def run_dir_id(ctx: Ctx) -> str:
+    return get_run(ctx)[1]["run_id"]
+
+
+def extras(ctx: Ctx) -> Dict[str, Any]:
+    """Quantiles et profils de demande du run en service (absents pour un run ancien)."""
+    run_dir, run = get_run(ctx)
+
+    def load():
+        q, d = run_dir / "quantiles.json", run_dir / "demand.json"
+        return {"quantiles": load_json(q) if q.exists() else None,
+                "profiles": load_json(d) if d.exists() else None}
+    return _cached(("extras", ctx.id, run["run_id"], _stamp(ctx)), load)
+
+
+def profile_of(ctx: Ctx, key: str) -> Optional[str]:
+    p = extras(ctx)["profiles"]
+    return (p["series"].get(key) or "new") if p else None
+
+
+def day_band(ctx: Ctx, key: str, pred) -> Tuple[np.ndarray, np.ndarray]:
+    """Fourchette 80 % au jour (quantiles 10 % et 90 %)."""
+    p = np.asarray(pred, float)
+    q = extras(ctx)["quantiles"]
+    if q and q.get("day"):
+        return uncertainty.quantile(q["day"], p, 0.1), uncertainty.quantile(q["day"], p, 0.9)
+    lo, hi = bands(ctx)["series"].get(key, (0.0, 0.0))
+    return np.maximum(p + lo, 0.0), np.maximum(p + hi, 0.0)
+
+
+def week_quantiles(ctx: Ctx, total) -> Optional[Dict[str, float]]:
+    """Demande des 7 prochains jours : médiane, 90 % et 95 % (« stock qui suffit 9 fois sur 10 »)."""
+    q = extras(ctx)["quantiles"]
+    if not q or not q.get("week"):
+        return None
+    t = np.asarray([total], float)
+    return {f"q{int(round(a * 100))}": float(uncertainty.quantile(q["week"], t, a)[0]) for a in (0.5, 0.9, 0.95)}
 
 
 def test_report(ctx: Ctx, run_id: str) -> Optional[Dict[str, Any]]:
@@ -288,7 +330,12 @@ def dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         return [{"series": k, "forecast": _f(r.forecast), "previous": _f(r.previous), "delta": _f(r.delta),
                  "delta_pct": _f(r.delta_pct)} for k, r in df.iterrows()]
 
+    prof = extras(ctx)["profiles"]
+    test = test_report(ctx, run_dir_id(ctx))
+    an = (test or {}).get("analysis", {})
     return {"kpi": kpi, "total": total,
+            "profiles": prof["summary"] if prof else None,
+            "store_total": clean(an.get("store_total")), "by_profile": clean(an.get("by_profile")),
             "by_product": breakdown(D.series_cols[-1]), "by_store": breakdown(D.series_cols[0]),
             "movers_up": movers(mv.sort_values("delta", ascending=False).head(6)),
             "movers_down": movers(mv.sort_values("delta").head(6)),
@@ -311,16 +358,39 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                     "detail": "Mettez à jour les prévisions (menu Fiabilité) pour qu'elles en tiennent compte."})
     if run and run.get("test"):
         w = run["test"]["WAPE"]
-        if w is not None and w > 0.3:
+        wk = run["test"].get("weekly_WAPE")
+        if w is not None and w >= 1:
+            b = run["test"].get("bias_pct")
+            totals = (f"Fiez-vous aux totaux : sur la semaine, l'écart moyen est de {_pct_fr(wk, 0)}. "
+                      if wk is not None else "Fiez-vous aux totaux de la semaine. ")
+            tech = f"WAPE test jour × série = {w:.2f} ≥ 1,00 (prévision nulle)"
+            tech += f" ; WAPE hebdomadaire = {wk:.2f}" if wk is not None else ""
+            tech += f" ; biais = {b:+.1%}" if b is not None else ""
+            out.append({"level": "critical",
+                        "title": "Produit par produit et jour par jour, vos ventes sont trop irrégulières",
+                        "detail": "À ce niveau de détail, prévoir « aucune vente » se tromperait autant que nos "
+                                  "prévisions. " + totals + "C'est fréquent pour des ventes rares et par grosses "
+                                  "quantités (grossiste, commandes).",
+                        "expert": tech + ". Lire les totaux hebdomadaires et le stock conseillé (quantile 90 % "
+                                  "étalonné sur la validation)."})
+        elif w is not None and w > 0.3:
             out.append({"level": "serious", "title": "Prévisions au jour le jour peu précises",
                         "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
-                                  "Fiez-vous plutôt au total de la semaine."})
+                                  "Fiez-vous plutôt au total de la semaine et au stock conseillé."})
+        st = (test_report(ctx, run_dir_id(ctx)) or {}).get("analysis", {}).get("store_total")
+        if w is not None and w > 0.3 and st and st.get("WAPE") is not None and st["WAPE"] < 0.5 * w:
+            out.append({"level": "info", "title": "Le total du magasin est bien plus fiable",
+                        "detail": f"Tous produits confondus, l'écart n'est que de {_pct_fr(st['WAPE'], 0)} par jour"
+                                  + (f" et {_pct_fr(st['weekly_WAPE'], 0)} sur la semaine"
+                                     if st.get("weekly_WAPE") is not None else "") + ".",
+                        "expert": f"WAPE du total magasin (somme des produits) : jour {st['WAPE']:.3f}, "
+                                  f"semaine {st.get('weekly_WAPE') or float('nan'):.3f}."})
         b = run["test"].get("bias_pct")
         if b is not None and abs(b) > 0.05:
             if b < 0:
                 out.append({"level": "warning", "title": "Nos prévisions sont un peu basses",
                             "detail": f"Elles ont été en moyenne {_pct_fr(-b)} sous les ventes réelles : "
-                                      "prévoyez un peu plus de stock que la prévision."})
+                                      "commandez plutôt le « stock conseillé » que la prévision moyenne."})
             else:
                 out.append({"level": "warning", "title": "Nos prévisions sont un peu hautes",
                             "detail": f"Elles ont été en moyenne {_pct_fr(b)} au-dessus des ventes réelles : "
@@ -390,7 +460,8 @@ def _f(x) -> Optional[float]:
 def reliability(wape: Optional[float]) -> str:
     if wape is None:
         return "inconnue"
-    return "bonne" if wape < 0.15 else "moyenne" if wape < 0.30 else "faible"
+    # WAPE >= 1 : prévoir « zéro » partout ferait aussi bien (WAPE d'une prévision nulle = 1)
+    return "bonne" if wape < 0.15 else "moyenne" if wape < 0.30 else "faible" if wape < 1 else "insuffisante"
 
 
 def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
@@ -412,16 +483,23 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     rev = per.groupby("series_key")["revenue_pred"].sum() if "revenue_pred" in per else None
     first = per.drop_duplicates("series_key").set_index("series_key")
 
+    first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()
     rows = []
     for k, f in fsum.items():
         p = prev.get(k)
         t = by_series.get(k, {})
         w = t.get("WAPE")
+        ww = t.get("weekly_WAPE")
+        prof = profile_of(ctx, k)
+        wq = week_quantiles(ctx, first7.get(k, 0.0))
         rows.append({
             "key": k, "store": first.at[k, D.series_cols[0]], "product": first.at[k, D.series_cols[-1]],
             "forecast": _f(f), "previous": _f(p), "revenue": _f(rev[k]) if rev is not None else None,
             "delta_pct": _f((f - p) / p) if p and p > 0 else None,
             "wape": _f(w), "bias": _f(t.get("bias_pct")), "reliability": reliability(_f(w)),
+            "weekly_wape": _f(ww), "reliability_week": reliability(_f(ww)) if ww is not None else None,
+            "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
+            "stock_90": _f(wq["q90"]) if wq else None,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
             "spark_fc": [_f(v) for v in spark_fc.loc[k].tolist()],
         })
@@ -431,11 +509,12 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
 
 def export_csv(ctx: Ctx, horizon: int = 7) -> str:
     per, _, _ = base_forecast(ctx, horizon)
-    b = bands(ctx)["series"]
     D = ctx.cfg.data
     out = per.copy()
-    out["bas_80"] = [max(0.0, p + b.get(k, (0, 0))[0]) for k, p in zip(out["series_key"], out["pred"])]
-    out["haut_80"] = [max(0.0, p + b.get(k, (0, 0))[1]) for k, p in zip(out["series_key"], out["pred"])]
+    out["bas_80"], out["haut_80"] = 0.0, 0.0
+    for k, idx in out.groupby("series_key").groups.items():
+        lo, hi = day_band(ctx, k, out.loc[idx, "pred"])
+        out.loc[idx, "bas_80"], out.loc[idx, "haut_80"] = lo, hi
     cols = [D.date_col, *D.series_cols, "h", "pred", "bas_80", "haut_80"] + \
         [c for c in ("price", "on_promo", "revenue_pred") if c in out]
     out = out[cols].rename(columns={"pred": "quantite_prevue", "revenue_pred": "ca_prevu"})
@@ -474,7 +553,10 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     else:
         allp, _, warns = base_forecast(ctx, horizon)
         per = allp[allp["series_key"] == key]
-    lo, hi = bands(ctx)["series"].get(key, (0.0, 0.0))
+    per = per.sort_values(D.date_col)
+    lo, hi = day_band(ctx, key, per["pred"])
+    wq = week_quantiles(ctx, float(per.loc[per["h"] <= 7, "pred"].sum()))
+    prof = profile_of(ctx, key)
     last = s[D.date_col].max()
     past = s[s[D.date_col] > last - pd.Timedelta(days=120)]
     test = test_report(ctx, run["run_id"])
@@ -482,16 +564,23 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     promo_pos = s.loc[s["on_promo"] > 0, "on_promo"] if "on_promo" in s else pd.Series(dtype=float)
     return {
         "key": key, "store": str(store), "product": str(product), "horizon": int(horizon),
-        "known_future": D.known_future, "evaluated_horizon": run["spec"]["horizon"],
+        # simulateur : seulement les variables planifiables (un prix tiré des tickets ne l'est pas)
+        "known_future": [c for c in D.known_future if c not in D.carried_forward],
+        "carried_forward": D.carried_forward, "evaluated_horizon": run["spec"]["horizon"],
         "promo_level": 1.0 if promo_pos.empty or promo_pos.max() <= 1 else _f(promo_pos.median()),
         "history": [{"date": str(r[D.date_col].date()), "y": _f(r[D.target]),
                      "price": _f(r.get("price")), "promo": _f(r.get("on_promo"))} for _, r in past.iterrows()],
         "forecast": [{"date": str(pd.Timestamp(r[D.date_col]).date()), "h": int(r["h"]), "y": _f(r["pred"]),
-                      "lo": _f(max(0.0, r["pred"] + lo)), "hi": _f(max(0.0, r["pred"] + hi)),
+                      "lo": _f(lo[i]), "hi": _f(hi[i]),
                       "price": _f(r.get("price")), "promo": _f(r.get("on_promo")),
-                      "revenue": _f(r.get("revenue_pred"))} for _, r in per.sort_values(D.date_col).iterrows()],
+                      "revenue": _f(r.get("revenue_pred"))} for i, (_, r) in enumerate(per.iterrows())],
+        "week": {"pred": _f(per.loc[per["h"] <= 7, "pred"].sum()), **({k: _f(v) for k, v in wq.items()} if wq else {})},
+        "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
         "test": {"wape": _f(t.get("WAPE")), "bias": _f(t.get("bias_pct")), "mae": _f(t.get("MAE")),
-                 "reliability": reliability(_f(t.get("WAPE")))},
+                 "weekly_wape": _f(t.get("weekly_WAPE")),
+                 "reliability": reliability(_f(t.get("WAPE"))),
+                 "reliability_week": reliability(_f(t.get("weekly_WAPE"))) if t.get("weekly_WAPE") is not None
+                 else None},
         "warnings": warns,
     }
 
@@ -530,5 +619,7 @@ def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
         "by_horizon": {m: val[m]["by_horizon"] for m in run["candidates"] if m in val},
         "test_analysis": test["analysis"] if test else None,
         "model_params": val.get(run["selected"], {}).get("model"),
+        "quantiles": {k: v for k, v in (load_json(run_dir / "quantiles.json") if (run_dir / "quantiles.json").exists()
+                                        else {}).items() if k in ("levels", "source", "method")} or None,
         "runs": [p.name for p in runs(ctx)][::-1],
     })

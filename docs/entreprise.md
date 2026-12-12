@@ -26,7 +26,7 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
       le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité ») ; répondez « Oui, c'est bien
       ça » ou corrigez colonne par colonne ;
    3. **Deux questions** : ce que signifie un jour sans ligne, et le pays de vos magasins
-      (France, Équateur ou autre : choisit le calendrier des jours fériés) ;
+      (France, Équateur ou tout autre pays de la liste : choisit le calendrier des jours fériés) ;
    4. **Validation** : les cas douteux trouvés dans vos ventes vous sont soumis sous forme de
       questions (réponse recommandée présélectionnée, « Je ne sais pas » possible), puis
       **Valider et préparer mes prévisions**.
@@ -75,11 +75,30 @@ tableaux sont ignorés et signalés. L'assemblage (`src/workspace/assemble.py`) 
 | magasin, sans date, une ligne par magasin | **Magasins** | noms de magasins ; ville et type pas encore utilisés. |
 | autre (indicateur externe, calendrier, fichier de soumission…) | **Non utilisé** | expliqué à l'utilisateur. |
 
-**Comment le rôle est trouvé :**
-- par le nom des colonnes (synonymes français, anglais, espagnol ; correspondance exacte, puis
-  partielle) ;
-- par leur contenu (part de dates lisibles, de nombres, de oui/non, valeurs distinctes) ;
-- en cas d'ambiguïté, par le nom du fichier (« stock_semaine.xlsx »).
+**Comment les colonnes sont reconnues** (`src/workspace/colmatch.py`) : chaque entreprise nomme
+ses colonnes à sa façon, aucune liste de noms ne peut être complète. Chaque couple (colonne,
+information) reçoit un score, puis une affectation globale donne chaque colonne au plus une fois,
+les plus sûres d'abord :
+- **le nom, mot par mot** (60 %) : « IdProduit », « id_produit », « ID produit » → *id* + *produit* ;
+  mots collés séparés (« qtevendue »), abréviations (« désig. »), fautes de frappe (« quantitée »),
+  français, anglais, espagnol. C'est la combinaison qui compte : « ID produit » = produit,
+  « ID vente » / « N° ticket » = numéro de ticket (reconnu pour ne **pas** être pris pour un
+  produit, comme « Customer ID », « Pays » ou un numéro de ligne) ;
+- **le contenu** (40 %) : dates lisibles, nombres, entiers, valeurs positives, oui/non, codes courts,
+  textes, valeurs distinctes. Un contenu incompatible écarte la colonne, quel que soit son nom ;
+- **sans nom parlant** (« A », « Col3 »), le contenu seul peut désigner date, produit et quantité ;
+- **la mémoire de l'entreprise** : une colonne corrigée par l'utilisateur (« Mesure » = quantité
+  vendue) est retenue dans `mapping_memory.json` de son espace et prime pour ses dépôts suivants.
+
+Chaque choix a une confiance (sûr ≥ 75 %, probable ≥ 50 %, sinon « à vérifier ») : en mode Simple,
+seules les colonnes à vérifier sont signalées ; en mode Expert, le score de chacune est affiché.
+
+**Comment le rôle d'un fichier est trouvé :** d'après les informations reconnues (date + produit +
+quantité = ventes, etc.) et, en cas d'ambiguïté, d'après le nom du fichier (« stock_semaine.xlsx »).
+
+**Si aucun fichier de ventes n'est reconnu**, le dépôt n'est pas perdu : l'écran explique ce qui a été
+trouvé dans chaque fichier et permet de désigner le fichier de ventes et ses colonnes. Les dépôts ni
+importés ni corrigés sont effacés du serveur au bout de 24 h (les originaux restent chez le client).
 
 **Cas particuliers gérés :**
 - un tableau Excel « une colonne par jour » est remis à plat ;
@@ -152,11 +171,34 @@ Le rapport le rend visible : erreur par mois, biais.
 
 - **Durée** : 2 à 3 ans, pour voir plusieurs fois chaque saison et chaque fête. Un an suffit pour le
   rythme de la semaine et l'effet des promotions.
-- **Nombre de produits** : les modèles qui apprennent sur tous les produits à la fois (LightGBM,
-  XGBoost) gagnent à partir de quelques dizaines de séries. Avec peu de séries, l'ETS ou les
+- **Nombre de produits** : le modèle qui apprend sur tous les produits à la fois (LightGBM global)
+  gagne à partir de quelques dizaines de séries. Avec peu de séries, l'ETS ou les
   références simples l'emportent souvent, et la sélection automatique le fait seule.
 - **Stock, prix, promotions** : le stock évite le biais des ruptures ; le prix et les promotions
   permettent de simuler un plan commercial.
+
+## Lire les prévisions selon le type de ventes
+
+Chaque produit reçoit un profil, calculé sur l'historique d'apprentissage : régulier, variable,
+intermittent, rare et par gros volumes, trop peu de ventes, nouveau. Pour tout profil autre que
+« régulier », le jour exact d'une vente est imprévisible : l'application affiche l'erreur et la
+fiabilité **à la semaine**, et un **stock conseillé** (quantité qui couvre la demande des 7 prochains
+jours 9 fois sur 10, promesse vérifiée sur des mois jamais vus). Le tableau de bord indique la part
+des ventes de chaque profil et la fiabilité du total du magasin, souvent bien meilleure que celle
+de chaque produit (grossiste : 28 % d'erreur par jour sur le total, contre 96 % produit par produit).
+
+## Lignes qui ne sont pas des produits
+
+L'audit repère les codes qui ressemblent à des frais ou à des écritures comptables (frais de port,
+remises, ajustements, frais bancaires, « POST », « DOT »… ou des codes très courts sans chiffre quand
+presque tous les autres en ont). Rien n'est retiré automatiquement : l'interface pose la question, et
+les lignes choisies sont exclues comme une série écartée.
+
+## Prix lu dans les ventes
+
+Si le prix n'est connu qu'à travers les ventes, il est **reporté** : le modèle utilise le dernier
+prix constaté et ne simule pas un changement de prix (voir la méthodologie, § 1). Pour simuler une
+politique tarifaire, déposez un fichier de prix daté.
 
 ## Où sont les données
 
@@ -174,9 +216,13 @@ L'emplacement peut être changé par la variable `WORKSPACES_DIR`.
 - **Pas de comptes utilisateurs ni de droits** : tout utilisateur de l'application voit tous les
   espaces. C'est indispensable avant une mise en ligne.
 - **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
-- **Fourchette 80 % empirique** (erreurs observées au test) : indicative au-delà de l'horizon évalué,
-  et non recalibrée dans le temps. Pas encore de suivi « prévu / réel » après coup.
-- **Calendrier** : France ou Équateur, sinon aucun.
+- **Fourchette 80 % et stock conseillé** : quantiles étalonnés sur la validation et vérifiés au test
+  (méthodologie, § 10) ; indicatifs au-delà de l'horizon évalué et non recalibrés dans le temps.
+  Pas encore de suivi « prévu / réel » après coup.
+- **Données hebdomadaires ou mensuelles refusées** : tout le pipeline raisonne au jour. Des ventes
+  quotidiennes rares (un produit vendu une fois par semaine, à des jours variables) sont acceptées.
+- **Calendrier** : France et Équateur détaillés ; pour tout autre pays, les jours fériés nationaux
+  de la bibliothèque `holidays` (Black Friday, avant Noël et 31 décembre en plus).
   - Équateur : fériés nationaux officiels avec leurs reports (loi de 2016), fête des mères,
     Black Friday, Cyber Monday, 21-24 décembre, 31 décembre. Contrôlé contre le fichier de
     Favorita 2013-2017 : identique, sauf 4 reports décidés par décret, imprévisibles par règle.

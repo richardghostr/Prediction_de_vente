@@ -18,6 +18,10 @@ data:
   series_cols: [store_id, product_id]
   target: quantity              # unités vendues ; le CA (value = quantity x price) s'en déduit
   known_future: [price, on_promo]   # hypothèse : tarifs et promotions sont planifiés à l'avance
+  # Variables de known_future dont la valeur future n'est PAS connue (prix calculé à partir des
+  # tickets de caisse : il ne change que les jours de vente). Backtest et production utilisent
+  # alors la dernière valeur connue. Vide ici : les prix des données de démonstration sont planifiés.
+  carried_forward: []
   # Quarantaine décidée après l'audit qualité (reports/data_quality.json, docs/audit.md).
   # Ces séries sont exclues de l'entraînement ET des métriques : leur vérité terrain
   # n'est pas fiable, l'imputer reviendrait à inventer des ventes.
@@ -50,7 +54,7 @@ validation:
 selection:
   metric: WAPE                  # critère fixé AVANT de regarder les résultats
   tolerance: 0.01               # écart < 1 point de WAPE -> on préfère le modèle le plus simple
-  complexity_order: [naive, seasonal_naive, weekday_mean, ets, lightgbm, xgboost]
+  complexity_order: [naive, seasonal_naive, weekday_mean, ets, lightgbm, ensemble]
 
 models:
   naive: {}
@@ -60,33 +64,22 @@ models:
   ets:
     fit_window_days: 365
   lightgbm:
+    # Modèle global « à l'origine » (src/models/global_gbm.py) : variables calculées au dernier
+    # jour connu, un modèle pour les horizons 1 à 7. Paramètres validés sur Favorita.
     params:
-      objective: poisson        # ventes = comptages >= 0 avec des zéros
-      n_estimators: 3000        # plafond ; le nombre réel vient de l'early stopping
-      learning_rate: 0.03
-      num_leaves: 31
-      min_child_samples: 20
+      objective: tweedie        # comptages >= 0 avec beaucoup de zéros
+      tweedie_variance_power: 1.2
+      n_estimators: 3000        # plafond ; le nombre réel vient de l'early stopping (fin du train)
+      learning_rate: 0.05
+      num_leaves: 127
+      min_child_samples: 100
       subsample: 0.8
       subsample_freq: 1
       colsample_bytree: 0.8
       reg_lambda: 1.0
-    grid:
-      num_leaves: [15, 31, 63]
-      min_child_samples: [10, 40]
-  xgboost:
-    params:
-      objective: "count:poisson"
-      n_estimators: 3000
-      learning_rate: 0.03
-      max_depth: 6
-      min_child_weight: 1
-      subsample: 0.8
-      colsample_bytree: 0.8
-      reg_lambda: 1.0
-      tree_method: hist
-    grid:
-      max_depth: [4, 6, 8]
-      min_child_weight: [1, 5]
+  ensemble:
+    # moyenne simple de méthodes de natures différentes (src/models/ensemble.py)
+    members: [weekday_mean, ets, lightgbm]
 
 paths:
   runs_dir: models/runs

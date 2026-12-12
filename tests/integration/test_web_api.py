@@ -205,6 +205,34 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory):
     assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]
 
 
+def test_no_sales_is_explained_and_correctable(client):
+    """Aucun fichier de ventes reconnu : 422 structuré (ce qui a été trouvé, dépôt gardé), l'utilisateur
+    désigne la quantité ; sa correction est retenue pour le dépôt suivant de la même entreprise."""
+    days = pd.date_range("2024-01-01", periods=200).strftime("%Y-%m-%d")
+    journal = pd.DataFrame({"Horodatage": np.repeat(days, 3), "Ref": ["A1", "B2", "C3"] * 200,
+                            "Mesure": np.round(np.random.default_rng(1).uniform(1, 9, 600), 1)})
+    files = [("files", ("journal.csv", journal.to_csv(index=False).encode(), "text/csv")),
+             ("files", ("articles.csv", b"Ref,Nom\nA1,Pain\nB2,Lait\nC3,Oeufs\n", "text/csv"))]
+    sid = client.post("/api/spaces", json={"name": "Sans ventes"}).json()["id"]
+    r = client.post(f"/api/spaces/{sid}/upload", files=files)
+    assert r.status_code == 422
+    d = r.json()["detail"]
+    assert d["code"] == "no_sales" and "Aucun fichier de ventes" in d["message"]
+    tables = {t["name"]: t for t in d["assembly"]["tables"]}
+    assert set(tables) == {"journal.csv", "articles.csv"} and d["assembly"]["roles"]["sales"]
+
+    tid = tables["journal.csv"]["id"]
+    fixed = client.post(f"/api/spaces/{sid}/assemble", json={"upload_id": d["upload_id"], "overrides": {
+        "roles": {tid: "sales"}, "columns": {tid: {"quantity": "Mesure"}}}})
+    assert fixed.status_code == 200, fixed.text
+    assert fixed.json()["rows"] == 600
+
+    again = client.post(f"/api/spaces/{sid}/upload", files=files)        # « Mesure » est désormais connue
+    assert again.status_code == 200, again.text
+    sales = next(t for t in again.json()["assembly"]["tables"] if t["name"] == "journal.csv")
+    assert sales["role"] == "sales" and sales["used"]["quantity"] == "Mesure" and sales["confidence"]["quantity"] == 1
+
+
 def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
     """Plus de 1 000 fichiers envoyés directement (limite par défaut de Starlette) ; seul le volume est limité."""
     from src.serve import web

@@ -19,7 +19,7 @@ Hypothèse : chaque série est sur un calendrier quotidien continu
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 import numpy as np
@@ -41,7 +41,8 @@ class FeatureSpec:
     lags: List[int]
     windows: List[int]
     calendar_events: bool = False   # jours fériés + événements (connus à l'avance)
-    holiday_country: str = "FR"     # FR, EC
+    holiday_country: str = "FR"     # code pays (bibliothèque holidays)
+    carried_forward: List[str] = field(default_factory=list)   # connues seulement jusqu'à l'origine
 
     @classmethod
     def from_config(cls, cfg: Config) -> "FeatureSpec":
@@ -49,7 +50,8 @@ class FeatureSpec:
         return cls(d.date_col, list(d.series_cols), d.target, list(d.known_future),
                    cfg.horizon, list(cfg.lags), list(cfg.windows),
                    bool(cfg.raw.get("features", {}).get("calendar_events", False)),
-                   str(cfg.raw.get("features", {}).get("holiday_country", "FR")))
+                   str(cfg.raw.get("features", {}).get("holiday_country", "FR")),
+                   list(d.carried_forward))
 
     def to_dict(self) -> Dict[str, Any]:
         return dict(self.__dict__)

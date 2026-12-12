@@ -27,16 +27,89 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from src.config import Config, load_config  # noqa: E402
+from src.data import demand  # noqa: E402
 from src.data.load import load_sales  # noqa: E402
 from src.data.split import rolling_origins  # noqa: E402
 from src.evaluation.backtest import backtest  # noqa: E402
-from src.evaluation.metrics import by_group, summarize  # noqa: E402
+from src.evaluation.metrics import by_group, summarize, wape  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
+from src.models import uncertainty  # noqa: E402
+from src.models.ensemble import EnsembleForecaster, combine  # noqa: E402
+from src.models.uncertainty import weekly  # noqa: E402
 from src.models.registry import get_run, load_json, load_model, save_json  # noqa: E402
 from src.utils.logging import get_logger  # noqa: E402
 
 logger = get_logger(__name__)
 WEEKDAYS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"]
+
+
+def _weekly_wape_by_series(sel: pd.DataFrame) -> dict:
+    """Erreur sur le total des 7 jours de chaque origine, par série (lecture « à la semaine »)."""
+    w = weekly(sel)
+    out = {}
+    for k, g in w.groupby("series_key"):
+        out[k] = wape(g["y_true"].to_numpy(float), g["y_pred"].to_numpy(float)) if g["y_true"].sum() > 0 else None
+    return out
+
+
+def extra_analysis(run_dir: Path, sel: pd.DataFrame, spec: FeatureSpec) -> dict:
+    """Analyses de phase 2 sur les prévisions de test du modèle retenu :
+    couverture des quantiles (étalonnés sur la validation), erreur par profil de demande,
+    erreur du total magasin (somme des produits) au jour et à la semaine."""
+    out: dict = {}
+    qpath = run_dir / "quantiles.json"
+    if qpath.exists():
+        out["quantile_coverage"] = uncertainty.coverage(load_json(qpath), sel)
+    dpath = run_dir / "demand.json"
+    if dpath.exists():
+        classes = load_json(dpath)["series"]
+        s = sel.assign(profile=sel["series_key"].map(classes).fillna("new"))
+        rows = []
+        for c, g in s.groupby("profile"):
+            m = summarize(g)
+            rows.append({"profile": c, "n_series": int(g["series_key"].nunique()), "volume": float(g["y_true"].sum()),
+                         "WAPE": m["WAPE"], "weekly_WAPE": m["weekly_WAPE"], "bias_pct": m["bias_pct"]})
+        out["by_profile"] = rows
+    store = spec.series_cols[0]
+    if store in sel:
+        day = sel.dropna(subset=["y_true"]).groupby([store, "origin", spec.date_col])[["y_true", "y_pred"]].sum()
+        wk = sel.dropna(subset=["y_true"]).groupby([store, "origin"])[["y_true", "y_pred"]].sum()
+        out["store_total"] = {
+            "WAPE": wape(day["y_true"].to_numpy(float), day["y_pred"].to_numpy(float)),
+            "weekly_WAPE": wape(wk["y_true"].to_numpy(float), wk["y_pred"].to_numpy(float)),
+            "bias_pct": float((day["y_pred"].sum() - day["y_true"].sum()) / day["y_true"].sum())
+            if day["y_true"].sum() > 0 else None,
+            "n_stores": int(sel[store].nunique())}
+    return out
+
+
+def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
+    """Ajoute à un run DÉJÀ évalué les artefacts de phase 2 (profils, quantiles, analyses), calculés
+    uniquement à partir des fichiers enregistrés : prévisions de validation pour l'étalonnage, prévisions
+    de test pour la vérification. Aucun modèle n'est ré-entraîné ni ré-évalué ; la sélection ne change pas."""
+    spec = FeatureSpec.from_config(cfg)
+    run_dir = get_run(cfg, run_id)
+    run = load_json(run_dir / "run.json")
+    if not (run_dir / "demand.json").exists():
+        train = load_sales(cfg, splits=("train",)).period("train")
+        save_json(run_dir / "demand.json",
+                  demand.to_json(demand.classify(train, spec.series_cols, spec.date_col, spec.target)))
+    if not (run_dir / "quantiles.json").exists():
+        vp = pd.read_csv(run_dir / "validation_predictions.csv", parse_dates=[spec.date_col, "origin"])
+        save_json(run_dir / "quantiles.json", uncertainty.fit_tables(vp[vp["model"] == run["selected"]]))
+    mpath = cfg.reports_dir / run_dir.name / "metrics_test.json"
+    if mpath.exists():
+        metrics = load_json(mpath)
+        tp = pd.read_csv(cfg.reports_dir / run_dir.name / "test_predictions.csv",
+                         parse_dates=[spec.date_col, "origin"], dtype={c: str for c in spec.series_cols})
+        sel = tp[tp["model"] == run["selected"]]
+        metrics["analysis"].update(extra_analysis(run_dir, sel, spec))
+        wk = _weekly_wape_by_series(sel)
+        for r in metrics["analysis"]["by_series"]:
+            r["weekly_WAPE"] = wk.get(r["series_key"])
+        save_json(mpath, metrics)
+    logger.info("run %s complété (profils, quantiles, analyses)", run_dir.name)
+    return run_dir
 
 
 def _pct(x) -> str:
@@ -66,13 +139,17 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     origins = rolling_origins(t_start, t_end, cfg.step_days)
     scales = run["mase_scales"]
 
-    preds, results = [], {}
+    preds, results, by_name = [], {}, {}
     for i, name in enumerate(run["candidates"], 1):
         if progress:
             progress(f"test {i}/{len(run['candidates'])} : {name}")
         model = load_model(run_dir / "candidates" / f"{name}.pkl")
-        p = backtest(model, data.df, origins, cfg.horizon, t_end, spec)
+        if isinstance(model, EnsembleForecaster) and all(m in by_name for m in model.member_names):
+            p = combine([by_name[m] for m in model.member_names])   # mêmes lignes, rien n'est refait
+        else:
+            p = backtest(model, data.df, origins, cfg.horizon, t_end, spec)
         p["model"] = name
+        by_name[name] = p
         preds.append(p)
         results[name] = {"overall": summarize(p, scales)}
         logger.info("test %-15s WAPE=%.4f", name, results[name]["overall"]["WAPE"])
@@ -81,14 +158,18 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     sel = pred[pred["model"] == selected]
 
     val = load_json(run_dir / "validation_metrics.json")
-    analysis = {
+    analysis = extra_analysis(run_dir, sel, spec)
+    analysis.update({
         "by_horizon": by_group(sel, ["h"]).to_dict("records"),
         "by_series": by_group(sel, ["series_key"]).sort_values("volume", ascending=False).to_dict("records"),
         "by_weekday": by_group(sel, ["dayofweek"]).to_dict("records"),
         "by_promo": by_group(sel, ["on_promo"]).to_dict("records") if "on_promo" in sel else [],
         "by_month": by_group(sel.assign(month=sel[spec.date_col].dt.to_period("M").astype(str)),
                              ["month"]).to_dict("records"),
-    }
+    })
+    weekly_by_series = _weekly_wape_by_series(sel)
+    for r in analysis["by_series"]:
+        r["weekly_WAPE"] = weekly_by_series.get(r["series_key"])
 
     out_dir = cfg.reports_dir / run_dir.name
     fig_dir = out_dir / "figures"
@@ -257,6 +338,25 @@ def _write_markdown(path: Path, run, val, results, analysis, selected, data, cfg
     L += ["", "### Par mois", "", "| Mois | WAPE | Biais |", "|---|---|---|"]
     L += [f"| {r['month']} | {_pct(r['WAPE'])} | {_pct(r['bias_pct'])} |" for r in analysis["by_month"]]
     L += ["", "![](figures/residuals.png)", ""]
+    if analysis.get("by_profile"):
+        L += ["### Par profil de demande (classé sur le train)", "",
+              "| Profil | Séries | Volume test | WAPE jour | WAPE semaine | Biais |", "|---|---|---|---|---|---|"]
+        L += [f"| {r['profile']} | {r['n_series']} | {_num(r['volume'], 0)} | {_pct(r['WAPE'])} "
+              f"| {_pct(r['weekly_WAPE'])} | {_pct(r['bias_pct'])} |" for r in analysis["by_profile"]]
+        L.append("")
+    if analysis.get("store_total"):
+        st = analysis["store_total"]
+        L += [f"**Total magasin** (somme des produits) : WAPE jour {_pct(st['WAPE'])}, semaine "
+              f"{_pct(st['weekly_WAPE'])}, biais {_pct(st['bias_pct'])}.", ""]
+    if analysis.get("quantile_coverage"):
+        L += ["### Quantiles (étalonnés sur la validation, vérifiés ici)", "",
+              "Couverture = part des cas où le réel est ≤ au quantile ; elle doit être proche du niveau.", "",
+              "| Niveau | Couverture jour | Couverture semaine |", "|---|---|---|"]
+        qc = analysis["quantile_coverage"]
+        for a in qc.get("day", {}):
+            L.append(f"| {float(a):.0%} | {_pct(qc['day'][a]['coverage'])} "
+                     f"| {_pct(qc.get('week', {}).get(a, {}).get('coverage'))} |")
+        L.append("")
     L += ["## 4. Lecture", "",
           "- **WAPE** : part du volume vendu mal prévue (jour par jour). **WAPE hebdo** : même mesure sur le total "
           "de chaque semaine prévue, le niveau qui compte pour une commande hebdomadaire.",

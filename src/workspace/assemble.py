@@ -50,6 +50,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+from src.workspace import colmatch
 from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
 
 ROLES = {"sales": "Ventes", "stock": "Stock", "prices": "Prix", "promotions": "Promotions",
@@ -63,7 +64,8 @@ MAX_RATIO = 200                       # taux de compression suspect (archive pi�
 # concept → synonymes normalisés (minuscules, sans accents ni ponctuation)
 CONCEPTS: Dict[str, List[str]] = {
     "date": ["date", "jour", "day", "ds", "fecha", "datevente", "dateticket", "datejour", "orderdate",
-             "salesdate", "datedevente", "dateoperation", "datemouvement", "dateinventaire"],
+             "salesdate", "datedevente", "dateoperation", "datemouvement", "dateinventaire",
+             "invoicedate", "transactiondate", "datefacture"],
     "start": ["datedebut", "debut", "start", "startdate", "du", "from", "validfrom", "datedeb", "fechainicio"],
     "end": ["datefin", "fin", "end", "enddate", "au", "to", "validto", "jusquau", "fechafin"],
     "quantity": ["quantity", "quantite", "qty", "qte", "units", "unitsales", "sales", "ventes", "volume",
@@ -79,12 +81,12 @@ CONCEPTS: Dict[str, List[str]] = {
                  "codemagasin", "idmagasin", "etablissement", "agence", "tienda", "sucursal"],
     "product_id": ["productid", "product", "produit", "article", "item", "itemid", "itemnbr", "sku", "ean",
                    "family", "famille", "codearticle", "reference", "ref", "refarticle", "codeproduit",
-                   "idproduit", "itemcode", "gencod", "producto", "codigo"],
+                   "idproduit", "itemcode", "gencod", "producto", "codigo", "stockcode", "productcode", "codeean",
+                   "barcode", "upc"],
     "product_label": ["libelle", "designation", "nomproduit", "productname", "libellearticle", "label",
                       "description", "nomarticle", "itemname", "nom", "name"],
     "store_label": ["nommagasin", "libellemagasin", "storename", "enseigne", "nom", "name"],
 }
-SHORT_OK = {"du", "au", "to", "pv", "ds", "ref", "nom", "day", "end", "fin", "qty", "qte", "sku", "ean"}
 FILE_HINTS = {
     "sales": ["vente", "sales", "ticket", "transaction", "ca", "chiffre", "caisse", "venta"],
     "stock": ["stock", "inventaire", "inventory", "existencia"],
@@ -109,6 +111,14 @@ def _tokens(name: str) -> List[str]:
 # ---------------------------------------------------------------------------
 # 1. Lecture
 # ---------------------------------------------------------------------------
+class NoSalesError(ValueError):
+    """Aucun fichier de ventes : `report` décrit ce qui a été trouvé, pour que l'utilisateur corrige."""
+
+    def __init__(self, message: str, report: Dict[str, Any]):
+        super().__init__(message)
+        self.report = report
+
+
 @dataclass
 class Table:
     id: str
@@ -343,84 +353,28 @@ def _unpivot_dates(t: Table) -> None:
     t.notes.append(f"Tableau avec une colonne par jour ({int(is_date.sum())} jours) remis à plat.")
 
 
-def _kind(s: pd.Series) -> Dict[str, float]:
-    if len(s) > 20000:
-        s = s.sample(20000, random_state=0)
-    v = s.dropna()
-    v = v[v.astype(str).str.strip() != ""]
-    if v.empty:
-        return {"filled": 0.0, "date": 0.0, "num": 0.0, "flag": 0.0, "card": 0.0, "n": 0}
-    smp = v.sample(min(len(v), 3000), random_state=0) if len(v) > 3000 else v
-    low = smp.astype(str).str.strip().str.lower()
-    num = _to_number(smp.astype(str).str.replace("%", "", regex=False))
-    return {
-        "filled": len(v) / max(len(s), 1),
-        "date": float(parse_dates(smp).notna().mean()),
-        "num": float(num.notna().mean()),
-        "flag": float((low.isin(TRUE_WORDS | FALSE_WORDS) | low.isin(["0", "1", "0.0", "1.0"])).mean()),
-        "card": smp.nunique() / len(smp),
-        "n": int(v.nunique()),
-    }
+# les noms entiers ci-dessus restent reconnus tels quels, en plus de la lecture mot par mot
+for _k, _syns in CONCEPTS.items():
+    for _syn in _syns:
+        colmatch.EXACT.setdefault(_syn, _k)
 
 
-def _name_score(col: str, concept: str) -> int:
-    n = _norm(col)
-    best = 0
-    for syn in CONCEPTS[concept]:
-        if n == syn:
-            return 3
-        if syn in SHORT_OK or len(syn) < 4:
-            continue
-        if n.startswith(syn) or n.endswith(syn):
-            best = max(best, 2)
-        elif len(syn) >= 5 and syn in n:
-            best = max(best, 1)
-    return best
+def guess_columns(df: pd.DataFrame, memory: Optional[Dict[str, str]] = None) -> Dict[str, Optional[str]]:
+    """Information → colonne (voir src/workspace/colmatch.py)."""
+    return guess_columns_scored(df, memory)[0]
 
 
-def _fits(concept: str, k: Dict[str, float]) -> bool:
-    if k["filled"] < 0.3:
-        return False
-    if concept in ("date", "start", "end"):
-        return k["date"] >= 0.9
-    if concept in ("quantity", "stock", "price"):
-        return k["num"] >= 0.9 and k["date"] < 0.5
-    if concept == "promo":
-        return k["flag"] >= 0.9 or k["num"] >= 0.9
-    if concept in ("store_id", "product_id"):
-        return k["date"] < 0.5 and k["n"] >= 1
-    if concept in ("product_label", "store_label"):
-        return k["num"] < 0.5 and k["date"] < 0.5
-    return False
-
-
-ORDER = ["date", "start", "end", "quantity", "stock", "price", "promo", "store_id", "product_id",
-         "product_label", "store_label"]
-
-
-def guess_columns(df: pd.DataFrame) -> Dict[str, Optional[str]]:
-    """Concept → colonne. Affectation globale, meilleur score d'abord : « Date début » va à
-    `start` (correspondance exacte) avant d'être prise pour `date` (correspondance partielle)."""
-    kinds = {c: _kind(df[c]) for c in df.columns}
-    cands = sorted(((s, -ORDER.index(k), -i, k, c) for k in ORDER for i, c in enumerate(df.columns)
-                    if (s := _name_score(c, k)) > 0 and _fits(k, kinds[c])), reverse=True)
-    out: Dict[str, Optional[str]] = {k: None for k in ORDER}
-    used: set = set()
-    for _, _, _, k, c in cands:
-        if out[k] is None and c not in used:
-            out[k] = c
-            used.add(c)
-    # date sans nom reconnu : une colonne de texte entièrement lisible comme date
-    if not out["date"] and not out["start"]:
-        for c in df.columns:
-            if c not in used and kinds[c]["date"] >= 0.98 and kinds[c]["num"] < 0.5:
-                out["date"] = c
-                used.add(c)
-                break
+def guess_columns_scored(df: pd.DataFrame, memory: Optional[Dict[str, str]] = None
+                         ) -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
+    """(information → colonne, information → confiance). Nom mot par mot, contenu, mémoire de
+    l'entreprise : voir src/workspace/colmatch.py."""
+    if len(df) > 20000:
+        df = df.sample(20000, random_state=0)
+    out, conf = colmatch.match(df, parse_dates, memory)
     # tableau remis à plat : la valeur sans nom
-    if "valeur" in df.columns and "valeur" not in used:
+    if "valeur" in df.columns and "valeur" not in out.values():
         out["_value"] = "valeur"
-    return out
+    return out, conf
 
 
 # ---------------------------------------------------------------------------
@@ -508,9 +462,11 @@ def _int(n: int) -> str:
     return f"{int(n):,}".replace(",", " ")
 
 
-def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
+             memory: Optional[Dict[str, str]] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Table de ventes canonique + rapport. `overrides` : {"roles": {id: rôle},
-    "columns": {id: {concept: colonne}}, "split_by_file": bool|None}.
+    "columns": {id: {concept: colonne}}, "split_by_file": bool|None}. `memory` : corrections
+    retenues pour cette entreprise (nom de colonne normalisé → information).
 
     Les fichiers de même famille (mêmes en-têtes) sont lus une fois et convertis ensemble :
     des milliers de fichiers quotidiens coûtent à peine plus qu'un seul gros fichier."""
@@ -528,23 +484,27 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None) ->
     guess_of = {}
     for cols, ts in families.items():
         sample = ts[0].df if len(ts) == 1 else pd.concat([x.df.head(2000) for x in ts[:50]], ignore_index=True)
-        guess_of[cols] = guess_columns(sample)
+        guess_of[cols] = guess_columns_scored(sample, memory)
 
     batches: Dict[Tuple, List[Table]] = {}
     for t in tables:
-        g = dict(guess_of[tuple(map(str, t.df.columns))])
+        g0, conf = guess_of[tuple(map(str, t.df.columns))]
+        g = dict(g0)
+        conf = dict(conf)
         role, why = classify(t, g)
         if ov.get("roles", {}).get(t.id):
             role, why = ov["roles"][t.id], "Rôle choisi par vous."
         for k, v in (ov.get("columns", {}).get(t.id) or {}).items():
             if k in CONCEPTS:
                 g[k] = v if v in t.df.columns else None
+                conf[k] = 1.0                       # choisi par l'utilisateur
         used = {k: g.get(k) for k in USES[role] if g.get(k)}
         missing = [k for k in NEEDS[role] if not g.get(k)]
         if role == "promotions" and not (g.get("date") or g.get("start")):
             missing.append("date")
         entry = {"id": t.id, "name": t.name, "rows": len(t.df), "columns": [str(c) for c in t.df.columns],
                  "role": role, "role_label": ROLES[role], "why": why, "used": used, "notes": list(t.notes),
+                 "confidence": {k: conf.get(k, 0.5) for k in used},
                  # fichiers de même nature (même rôle, mêmes colonnes) : affichés et corrigés ensemble
                  "group": role + "|" + "|".join(map(str, t.df.columns))}
         if missing and role != "other":
@@ -561,8 +521,11 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None) ->
             else ts[0].df.assign(_tid=ts[0].id)
         std[role].append(_standardize(df, dict(gitems), role, entries))
     if not std["sales"]:
-        raise ValueError("Aucun fichier de ventes reconnu (il faut au moins une date, un produit et une quantité). "
-                         "Indiquez quel fichier contient vos ventes.")
+        raise NoSalesError(
+            "Aucun fichier de ventes reconnu (il faut au moins une date, un produit et une quantité). "
+            "Indiquez quel fichier contient vos ventes.",
+            {"tables": info, "findings": [], "questions": [], "period": None, "rows": 0,
+             "n_products": 0, "n_stores": 0})
     stack = {r: pd.concat(v, ignore_index=True) for r, v in std.items() if v}
     involved = {r: [names[i] for i in d["_tid"].unique()] for r, d in stack.items()}
 

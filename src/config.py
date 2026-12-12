@@ -36,6 +36,10 @@ class DataConfig:
     stock_col: Optional[str] = None   # stock de fin de journée (facultatif) : jours en rupture censurés
     # périodes où les ventes n'ont pas été enregistrées correctement : cible rendue inconnue
     unreliable_periods: List[Dict[str, str]] = field(default_factory=list)
+    # variables de `known_future` dont la valeur future n'est PAS connue (ex. prix calculé à partir
+    # des tickets : il ne change que les jours de vente). Au backtest comme en production, leur
+    # valeur future est la dernière connue à l'origine ; les modèles ne les lisent qu'au jour connu.
+    carried_forward: List[str] = field(default_factory=list)
 
     def source_path(self, split: str) -> Path:
         return self.sources_dir / self.files[split]
@@ -83,6 +87,7 @@ def load_config(path: Optional[os.PathLike] = None) -> Config:
         excluded_series=list(d.get("excluded_series") or []),
         stock_col=d.get("stock_col") or None,
         unreliable_periods=list(d.get("unreliable_periods") or []),
+        carried_forward=[c for c in (d.get("carried_forward") or []) if c in (d.get("known_future") or [])],
     )
     horizon = int(raw["forecast"]["horizon"])
     lags = sorted(int(x) for x in raw["features"]["lags"])

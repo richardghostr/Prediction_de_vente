@@ -76,7 +76,8 @@ def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFram
             f[c] = v
         f[d.target] = np.nan
         for c in d.known_future:
-            f[c] = part[c].ffill().iloc[-1] if c == "price" else 0.0
+            # prix et variables « reportées » : dernière valeur connue ; promotion : aucune supposée
+            f[c] = part[c].ffill().iloc[-1] if (c == "price" or c in d.carried_forward) else 0.0
         rows.append(f)
     fut = pd.concat(rows, ignore_index=True)
 
@@ -85,14 +86,15 @@ def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFram
         given[d.date_col] = pd.to_datetime(given[d.date_col]).dt.normalize()
         for c in d.series_cols:
             given[c] = given[c].astype(str)
-        cols = [c for c in d.known_future if c in given.columns]
+        # une variable reportée (prix tiré des tickets) n'est pas planifiable : valeur saisie ignorée
+        cols = [c for c in d.known_future if c in given.columns and c not in d.carried_forward]
         merged = fut.merge(given[[d.date_col, *d.series_cols, *cols]], how="left",
                            on=[d.date_col, *d.series_cols], suffixes=("", "_given"))
         for c in cols:
             merged[c] = pd.to_numeric(merged[f"{c}_given"], errors="coerce").fillna(merged[c])
             merged = merged.drop(columns=f"{c}_given")
         fut = merged
-        missing = [c for c in d.known_future if c not in cols]
+        missing = [c for c in d.known_future if c not in cols and c not in d.carried_forward]
         if missing:
             defaults = {"price": "dernier prix connu prolongé", "on_promo": "aucune promotion supposée"}
             warnings.append("Plan futur incomplet : " + " ; ".join(

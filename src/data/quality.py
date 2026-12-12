@@ -9,6 +9,9 @@ Signaux :
   autres magasins. Un niveau 20x supérieur trahit une corruption.
 - `inactive` : aucune vente sur les `inactive_days` derniers jours (produit arrêté).
 - `value_consistency` : part des lignes où value = quantity x price.
+- `non_products` : lignes qui ne sont pas des marchandises (frais de port, remises, frais
+  bancaires, ajustements, saisies manuelles…) d'après leur code produit. Proposées à
+  l'exclusion : les prévoir n'a pas de sens et elles faussent les mesures d'erreur.
 - `collapsed_periods` : mois où une série tombe sous 5 % de son niveau mensuel habituel
   PUIS revient à la normale (ventes non enregistrées). Un effondrement qui dure jusqu'à
   la fin n'est pas signalé : c'est un produit arrêté (vrai zéro).
@@ -81,6 +84,45 @@ def series_quality(train: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     return out.reset_index()
 
 
+# Mots désignant autre chose qu'une marchandise (codes normalisés : minuscules, sans accents)
+NON_PRODUCT_WORDS = {
+    "post", "postage", "port", "fraisdeport", "fraisport", "shipping", "delivery", "livraison", "carriage",
+    "transport", "expedition", "envio", "frais", "fee", "fees", "amazonfee", "commission", "bankcharges",
+    "bankcharge", "charges", "adjust", "adjustment", "ajustement", "discount", "remise", "rabais", "manual",
+    "manuel", "tax", "tva", "vat", "deposit", "consigne", "sample", "samples", "echantillon", "giftvoucher",
+    "voucher", "bonachat", "avoir", "credit", "test", "dotcom", "dotcompostage", "cruk", "donation", "don",
+}
+
+
+def _norm_code(v: Any) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(v)).encode("ascii", "ignore").decode().lower()
+    return "".join(ch for ch in s if ch.isalnum())
+
+
+def non_product_codes(products) -> List[str]:
+    """Codes produit qui désignent des frais, remises ou ajustements plutôt qu'une marchandise.
+
+    - mot connu (« POST », « Frais de port », « BANK CHARGES », « Discount », « Manual »…) ;
+    - code d'une à trois lettres sans chiffre (« M », « D », « S », « DOT ») quand la grande
+      majorité des codes contient des chiffres (ce sont alors des codes de service).
+    Une famille de produits en toutes lettres (« BEVERAGES ») n'est jamais visée : la seconde
+    règle ne s'applique que si au moins 80 % des codes contiennent un chiffre."""
+    prods = sorted({str(p) for p in products})
+    if not prods:
+        return []
+    digits = np.mean([any(ch.isdigit() for ch in p) for p in prods])
+    out = []
+    for p in prods:
+        n = _norm_code(p)
+        words = {_norm_code(w) for w in str(p).replace("_", " ").replace("-", " ").split()}
+        if n in NON_PRODUCT_WORDS or words & NON_PRODUCT_WORDS:
+            out.append(p)
+        elif digits >= 0.8 and not any(ch.isdigit() for ch in p) and len(n) <= 3:
+            out.append(p)
+    return out
+
+
 def collapsed_periods(train: pd.DataFrame, cfg: Config, ratio: float = 0.05,
                       min_monthly: float = 30.0) -> List[Dict[str, str]]:
     """Mois effondrés (< ratio x médiane mensuelle de la série) suivis d'un mois normal."""
@@ -129,7 +171,15 @@ def quality_report(train: pd.DataFrame, cfg: Config) -> Dict[str, Any]:
         "corrupted": [key(r) for _, r in flagged.iterrows()],
         "corrupted_not_excluded": [key(r) for _, r in not_excluded.iterrows()],
         "inactive": [key(r) for _, r in table[table["flag_inactive"]].iterrows()],
+        "non_products": non_product_keys(table, cfg),
         "collapsed_periods": collapsed,
         "excluded": [key(r) for _, r in table[table["excluded"]].iterrows()],
         "series": table.replace({np.nan: None}).to_dict("records"),
     }
+
+
+def non_product_keys(table: pd.DataFrame, cfg: Config) -> List[str]:
+    """Séries (« magasin / produit ») dont le produit n'est pas une marchandise."""
+    prod = cfg.data.series_cols[-1]
+    bad = set(non_product_codes(table[prod].astype(str)))
+    return [" / ".join(str(r[c]) for c in cfg.data.series_cols) for _, r in table.iterrows() if str(r[prod]) in bad]

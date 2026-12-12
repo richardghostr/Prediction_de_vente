@@ -1,4 +1,8 @@
-"""Calendrier des jours fériés et des événements commerciaux, par pays (France, Équateur).
+"""Calendrier des jours fériés et des événements commerciaux, par pays.
+
+France et Équateur : calendriers détaillés (ci-dessous). Tout autre pays connu de la
+bibliothèque `holidays` (plus de 150) : jours fériés nationaux officiels, plus les événements
+communs (Black Friday, jours précédant Noël, 31 décembre).
 
 Ces dates sont connues à l'avance : elles peuvent être utilisées comme
 features pour n'importe quel jour prévu, sans fuite.
@@ -86,11 +90,29 @@ _FLAGS = {
     "EC": ["is_holiday", "is_black_friday", "is_cyber_monday", "is_mothers_day", "is_pre_christmas",
            "is_new_years_eve"],
 }
+GENERIC_FLAGS = ["is_holiday", "is_black_friday", "is_pre_christmas", "is_new_years_eve"]
 EVENT_FLAGS = _FLAGS["FR"]   # compatibilité : runs antérieurs à l'option pays
 
 
+@lru_cache(maxsize=1)
+def supported_countries() -> List[str]:
+    """Codes pays ISO pris en charge (FR et EC détaillés, les autres via `holidays`)."""
+    import holidays as hol
+    return sorted({c for c in hol.list_supported_countries() if len(c) == 2} | set(COUNTRIES))
+
+
 def event_flags(country: str = "FR") -> List[str]:
-    return _FLAGS[country]
+    if country in _FLAGS:
+        return _FLAGS[country]
+    if country not in supported_countries():
+        raise ValueError(f"pays non pris en charge : {country}")
+    return GENERIC_FLAGS
+
+
+@lru_cache(maxsize=None)
+def national_holidays(country: str, year: int) -> Set[dt.date]:
+    import holidays as hol
+    return set(hol.country_holidays(country, years=year).keys())
 
 
 def calendar_flags(dates: pd.Series, country: str = "FR") -> Dict[str, pd.Series]:
@@ -111,7 +133,14 @@ def calendar_flags(dates: pd.Series, country: str = "FR") -> Dict[str, pd.Series
             "is_new_years_eve": d.map(lambda x: int(x.month == 12 and x.day == 31)),
         }
     if country != "FR":
-        raise ValueError(f"pays non pris en charge : {country}")
+        event_flags(country)                     # pays inconnu : erreur explicite
+        holidays = set().union(*(national_holidays(country, y) for y in years)) if years else set()
+        return {
+            "is_holiday": d.map(lambda x: int(x in holidays)),
+            "is_black_friday": d.map(lambda x: int(x in bf)),
+            "is_pre_christmas": d.map(lambda x: int(x.month == 12 and 21 <= x.day <= 24)),
+            "is_new_years_eve": d.map(lambda x: int(x.month == 12 and x.day == 31)),
+        }
     holidays = set().union(*(french_holidays(y) for y in years)) if years else set()
     return {
         "is_holiday": d.map(lambda x: int(x in holidays)),

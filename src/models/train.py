@@ -2,13 +2,15 @@
 
 Étapes (le jeu de TEST n'est jamais chargé ici) :
 1. Chargement des périodes train + validation, audit qualité sur le train.
-2. Chaque candidat (baselines, ETS, LightGBM, XGBoost) est entraîné sur le
+2. Chaque candidat (références, ETS, LightGBM, ensemble) est entraîné sur le
    train puis évalué par backtest à origine glissante (une origine par semaine)
    sur la validation : mêmes données, mêmes origines, mêmes métriques.
 3. Sélection selon la règle fixée dans la configuration : WAPE de validation
    la plus faible ; à moins de `tolerance` près, le modèle le plus simple.
 4. Chaque candidat est ré-entraîné sur train + validation (mêmes
    hyperparamètres) et sauvegardé, prêt pour l'évaluation finale unique.
+5. Profil de demande de chaque série (train) et quantiles étalonnés sur les
+   prévisions de validation du modèle retenu (vérifiés plus tard sur le test).
 
 Puis, APRÈS l'évaluation sur le test (`python -m src.evaluation.report`) :
     python -m src.models.train --production [--run RUN_ID]
@@ -30,12 +32,15 @@ from typing import Callable, Dict, List, Optional
 import pandas as pd
 
 from src.config import Config, load_config
+from src.data import demand
 from src.data.load import load_sales, series_key
 from src.data.quality import quality_report
 from src.data.split import rolling_origins
 from src.evaluation.backtest import backtest
 from src.evaluation.metrics import by_group, mase_scales, summarize
 from src.features.build import FeatureSpec
+from src.models import uncertainty
+from src.models.ensemble import EnsembleForecaster, combine
 from src.models.registry import (library_versions, load_json, load_model, make_model, new_run_dir,
                                  get_run, save_json, save_model)
 from src.utils.logging import get_logger
@@ -59,6 +64,9 @@ def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
         + (f"{chosen} ({scores[chosen]:.4f}) est à moins de {cfg.selection_tolerance:.2f} et plus simple : retenu."
            if chosen != best_name else "Aucun modèle plus simple à moins de la tolérance : retenu.")
     )
+    if metric == "WAPE" and best >= 1:
+        reason += (" Attention : aucun modèle ne fait mieux qu'une prévision nulle (WAPE 1,00) au niveau "
+                   "jour × série ; les totaux hebdomadaires sont plus fiables.")
     return {"metric": metric, "tolerance": cfg.selection_tolerance, "scores": scores,
             "best_score_model": best_name, "selected": chosen, "reason": reason}
 
@@ -86,14 +94,25 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
                 len(origins), train.groupby(spec.series_cols).ngroups)
 
     # 2. Validation de chaque candidat dans les mêmes conditions
-    results, preds_all, fitted = {}, [], {}
+    results, preds_all, fitted, by_name = {}, [], {}, {}
     for i, name in enumerate(names, 1):
         if progress:
             progress(f"validation {i}/{len(names)} : {name}")
         t0 = time.time()
-        model = make_model(name, cfg).fit(train)
-        preds = backtest(model, panel, origins, cfg.horizon, v_end, spec)
+        model = make_model(name, cfg)
+        if isinstance(model, EnsembleForecaster):
+            missing = [m for m in model.member_names if m not in by_name]
+            if missing:
+                logger.warning("ensemble ignoré : membres absents des candidats %s", missing)
+                continue
+            # moyenne des prévisions déjà calculées des membres : mêmes lignes, rien n'est refait
+            model.members = {m: fitted[m] for m in model.member_names}
+            preds = combine([by_name[m] for m in model.member_names])
+        else:
+            model = model.fit(train)
+            preds = backtest(model, panel, origins, cfg.horizon, v_end, spec)
         preds["model"] = name
+        by_name[name] = preds
         preds_all.append(preds)
         fitted[name] = model
         results[name] = {
@@ -114,20 +133,31 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     # 4. Ré-entraînement de chaque candidat sur train + validation
     if progress:
         progress("ré-entraînement des candidats sur train + validation")
+    refitted = {}
     for name, model in fitted.items():
-        save_model(model.refit(panel), run_dir / "candidates" / f"{name}.pkl")
+        if isinstance(model, EnsembleForecaster):
+            continue
+        refitted[name] = model.refit(panel)
+        save_model(refitted[name], run_dir / "candidates" / f"{name}.pkl")
+    for name, model in fitted.items():
+        if isinstance(model, EnsembleForecaster):     # membres déjà ré-entraînés ci-dessus
+            model.members = {m: refitted[m] for m in model.member_names}
+            save_model(model, run_dir / "candidates" / f"{name}.pkl")
 
     shutil.copy2(cfg.source_file, run_dir / "config.yaml")
     save_json(run_dir / "data_quality.json", quality)
     save_json(run_dir / "validation_metrics.json", results)
     save_json(run_dir / "selection.json", selection)
     pd.concat(preds_all, ignore_index=True).to_csv(run_dir / "validation_predictions.csv", index=False)
+    profiles = demand.classify(train, spec.series_cols, spec.date_col, spec.target)
+    save_json(run_dir / "demand.json", demand.to_json(profiles))
+    save_json(run_dir / "quantiles.json", uncertainty.fit_tables(by_name[selection["selected"]]))
     save_json(run_dir / "run.json", {
         "run_id": run_dir.name,
         "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "stage": "validated",
         "selected": selection["selected"],
-        "candidates": names,
+        "candidates": list(results),
         "spec": spec.to_dict(),
         "series": sorted(set(series_key(data.df, cfg))),
         "periods": {k: [str(a.date()), str(b.date())] for k, (a, b) in data.boundaries.items()},

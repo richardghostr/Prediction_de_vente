@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { compareBars, forecastChart } from "../charts.js";
 import {
   $, $$, alertItem, clock, date, dateWeek, delta, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep, plural,
-  reliaBadge, skeleton, toast,
+  PROFILE, profileBadge, reliaBadge, skeleton, spct, toast, toastError,
 } from "../ui.js";
 
 export async function render(el, c, alive) {
@@ -16,7 +16,7 @@ export async function render(el, c, alive) {
   const d = await api.dashboard(c.space, c.horizon);
   if (!alive()) return;
   const k = d.kpi, run = s.run, t = run.test || {};
-  const rel = t.WAPE == null ? "inconnue" : t.WAPE < 0.15 ? "bonne" : t.WAPE < 0.3 ? "moyenne" : "faible";
+  const rel = t.WAPE == null ? "inconnue" : t.WAPE < 0.15 ? "bonne" : t.WAPE < 0.3 ? "moyenne" : t.WAPE < 1 ? "faible" : "insuffisante";
   const beyond = k.horizon > (d.total.evaluated_horizon || run.horizon);
   const fc = d.total.forecast.map(([date, y, lo, hi]) => ({ date, y, lo, hi }));
   // historique affiché proportionné à l'horizon pour que la prévision reste lisible
@@ -50,6 +50,7 @@ export async function render(el, c, alive) {
         <div class="foot"><span>${c.expert ? `WAPE test : ${pct(t.WAPE)} au jour · ${pct(t.weekly_WAPE)} à la semaine`
           : `écart moyen constaté sur une semaine (± ${pct(t.WAPE, 0)} jour par jour)`}</span></div></div>
     </div>
+    ${profilesCard(d, c)}
 
     <div class="grid g-main" style="margin-bottom:16px">
       <div class="card">
@@ -106,6 +107,30 @@ export async function render(el, c, alive) {
   }));
 }
 
+// Types de ventes (profil de demande) et fiabilité du total : comment lire les prévisions.
+function profilesCard(d, c) {
+  if (!d.profiles) return "";
+  const err = Object.fromEntries((d.by_profile || []).map((r) => [r.profile, r]));
+  const rows = Object.keys(PROFILE).filter((k) => d.profiles[k]).map((k) => ({ k, ...d.profiles[k] }))
+    .sort((a, b) => b.share_volume - a.share_volume);
+  const regular = d.profiles.smooth?.share_volume || 0;
+  const st = d.store_total;
+  return `<div class="card" style="margin-bottom:16px">
+    <div class="card-head"><div><h2>Comment lire vos prévisions</h2>
+      <div class="sub">${regular >= 0.5 ? `${pct(regular, 0)} de vos ventes viennent de produits réguliers : la prévision jour par jour est utilisable pour eux.`
+        : `${regular < 0.01 ? "Moins de 1 %" : `Seulement ${pct(regular, 0)}`} de vos ventes viennent de produits réguliers : raisonnez surtout à la semaine et avec le stock conseillé.`}</div></div></div>
+    <div class="card-body flush"><div class="table-wrap"><table class="t">
+      <thead><tr><th>Type de ventes</th><th class="r">Part des ventes</th><th class="r">Part des produits</th>
+        <th class="r">${c.expert ? "WAPE test jour / semaine" : "Écart habituel par semaine"}</th><th>Conseil</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${profileBadge(r.k, c.expert)}</td>
+        <td class="r num">${pct(r.share_volume, 0)}</td><td class="r num muted">${pct(r.share_series, 0)}</td>
+        <td class="r num">${err[r.k] ? (c.expert ? `${pct(err[r.k].WAPE, 0)} / ${pct(err[r.k].weekly_WAPE, 0)}` : pct(err[r.k].weekly_WAPE, 0)) : "—"}</td>
+        <td class="small muted">${esc(PROFILE[r.k].text)}</td></tr>`).join("")}</tbody>
+    </table></div>
+    ${st ? `<div class="small" style="padding:10px 14px;border-top:1px solid var(--border)">${icon("info")} <b>Total ${st.n_stores > 1 ? "de chaque magasin" : "du magasin"}</b>, tous produits confondus : écart habituel de ${pct(st.WAPE, 0)} par jour et ${pct(st.weekly_WAPE, 0)} par semaine${c.expert ? ` (WAPE test de la somme des produits, biais ${spct(st.bias_pct, 1)})` : ""}.</div>` : ""}
+    </div></div>`;
+}
+
 function breakdownCard(title, key, data, H) {
   return `<div class="card">
     <div class="card-head"><div><h2>${title}</h2><div class="sub">${H} derniers jours vs ${H} prochains · ${data.n > data.rows.length ? `${data.rows.length} premiers sur ${data.n}` : `${data.n} au total`} · cliquez pour filtrer</div></div></div>
@@ -153,7 +178,7 @@ async function onboarding(el, c, stage) {
       await c.reloadSummary();
       await c.refresh();
     } catch (err) {
-      toast("Lancement impossible", err.message);
+      toastError(err, "lancer la préparation des prévisions");
       b.disabled = false;
     }
   });

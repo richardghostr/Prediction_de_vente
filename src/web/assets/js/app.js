@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
   $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
-  reliaBadge, store, toast,
+  reliaBadge, store, toast, toastError,
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -140,7 +140,7 @@ function modelChip(s) {
   const run = s?.run;
   if (!run) return "";
   const w = run.test?.WAPE;
-  const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : "faible";
+  const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : w < 1 ? "faible" : "insuffisante";
   return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
     <div class="t">${isExpert() ? "Modèle en service" : "Fiabilité des prévisions"}</div>
     <div class="row between" style="margin-top:4px"><span class="strong">${isExpert() ? esc(run.selected) : `± ${pct(w, 0)} par jour`}</span>${reliaBadge(rel, "Mesurée sur des mois que le modèle n'avait jamais vus")}</div>
@@ -246,7 +246,7 @@ function newSpaceModal() {
       go("data", {}, r.id);
     } catch (err) {
       btn.disabled = false;
-      toast("Création impossible", err.message);
+      toastError(err, "créer cet espace");
     }
   });
 }

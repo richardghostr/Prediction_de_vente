@@ -15,6 +15,18 @@ source de paramètres du projet.
 À l'inférence, si le plan prix/promo n'est pas fourni, le dernier prix est prolongé et aucune
 promotion n'est supposée. Cette hypothèse est **signalée** dans chaque réponse.
 
+### Prix « reporté » (`data.carried_forward`)
+
+Quand le prix n'existe que dans les lignes de vente (cas courant des tickets de caisse), il n'est
+connu **que les jours où le produit s'est vendu** ; les autres jours reçoivent le dernier prix vu.
+Un changement de prix signale alors à lui seul qu'une vente a eu lieu : sur un jeu réel, la
+probabilité d'une vente passe de 8,5 % à 98,5 % le jour où le prix change. Donner ce prix futur au
+modèle est une **fuite**. Ces variables sont listées dans `data.carried_forward` : pour chaque jour
+futur, backtest comme production, elles valent la dernière valeur connue **à l'origine**, et le
+modèle n'utilise pas leur valeur du jour prévu. Conséquence assumée : pour ces données, l'effet d'un
+changement de prix ne peut pas être simulé (l'interface le dit). Un vrai plan tarifaire (fichier de
+prix daté) n'est pas concerné.
+
 ## 2. Données et découpage
 
 Les trois fichiers fournis sont le découpage officiel : chronologiques, sans chevauchement,
@@ -59,24 +71,26 @@ Sur chaque période évaluée, une origine `o` est placée chaque semaine (`vali
 les mêmes métriques. Un test vérifie que les ensembles évalués sont identiques. La comparaison est
 donc équitable.
 
-## 4. Variables explicatives (modèles de gradient boosting)
+## 4. Variables explicatives (LightGBM global « à l'origine »)
 
-Stratégie **directe** : un seul modèle pour les horizons 1 à 7, dont toutes les variables du jour t
-n'utilisent que des ventes ≤ t−7. Elles sont ainsi disponibles quel que soit le jour prévu dans la
-semaine. La configuration refuse tout lag < horizon.
+([src/models/global_gbm.py](../src/models/global_gbm.py)) Chaque exemple d'apprentissage est un
+triplet (série, origine o, horizon h = 1…7) : les variables sont calculées **avec les ventes ≤ o**
+exactement comme au moment de la prévision, et la cible est la vente du jour o+h. Le modèle voit donc
+les ventes des derniers jours (lag 0 à 6), ce que l'ancienne stratégie « lag ≥ 7 » interdisait, sans
+aucune fuite : c'est la même information que celle dont on dispose le jour où l'on commande.
 
-| Groupe | Variables |
+| Groupe | Variables (calculées à l'origine o) |
 |---|---|
-| Identifiants | codes magasin et produit (appris sur le train ; une série inconnue reçoit −1) |
-| Calendrier | jour de semaine, week-end, jour du mois, mois, semaine ISO, saison (sin/cos du jour de l'année) |
-| Événements | jour férié français, Black Friday, Fête de la musique, 31 décembre, et « J−7 était un événement » |
-| Historique | lags 7/14/21/28, moyenne/écart-type/max glissants 7 et 28 jours (décalés de 7), moyenne des mêmes jours de semaine, ratio de tendance |
-| Connues à l'avance | prix, promo, prix relatif (prix / prix médian de la série **sur le train**) |
+| Récent | ventes des 7 derniers jours, moyennes 7/14/28/56/112/364 jours, écart-type et part de jours nuls sur 28 jours, tendance, moyenne des jours avec vente, jours depuis la dernière vente, ancienneté |
+| Jour visé (o+h) | mêmes jours de semaine passés (1, 2, 3, 4 et 8 semaines), leur moyenne, profil jour de semaine du magasin et de l'ensemble, jour de semaine, jour du mois, mois, fin de mois, horizon |
+| Global | niveau 28 jours du produit (tous magasins) et du magasin, tendance du produit, part de la série dans son produit, codes magasin et produit |
+| Événements | jours fériés du pays choisi, Black Friday, avant Noël, 31 décembre (jour visé) |
+| Prix, promo | prix relatif à l'origine ; prix et promo du jour visé **seulement s'ils sont planifiés** (pas pour une variable reportée, § 1) |
 
-La liste est **positive** (`feature_names`) : une colonne absente de la liste, comme `value`, `split`
-ou la cible, ne peut pas entrer dans le modèle. Un test vérifie que modifier les ventes des 7 derniers
-jours ou du futur ne change aucune variable du jour t. Ce test échoue bien si l'on introduit une fuite
-volontaire (`shift(1)`).
+Les origines d'apprentissage sont espacées de 1 à 7 jours selon la taille des données (au plus
+2,5 millions de lignes). Des tests vérifient que modifier les ventes futures, ou empoisonner
+l'historique après l'origine, ne change aucune prévision, et que prévoir une seule série donne le
+même résultat que le panel complet.
 
 ## 5. Modèles candidats
 
@@ -88,14 +102,18 @@ Du plus simple au plus complexe (cet ordre sert à la règle de sélection) :
 | `seasonal_naive` | vente du même jour la semaine précédente |
 | `weekday_mean` | moyenne des 4 mêmes jours de semaine précédents |
 | `ets` | Holt-Winters par série (tendance amortie, saisonnalité hebdomadaire additive), sur les 365 derniers jours |
-| `lightgbm` | objectif Poisson, petite grille (6 combinaisons), arrêt anticipé |
-| `xgboost` | objectif `count:poisson`, petite grille (6 combinaisons), arrêt anticipé |
+| `lightgbm` | modèle global à l'origine (§ 4), objectif Tweedie (puissance 1,2), arrêt anticipé |
+| `ensemble` | moyenne simple de `weekday_mean`, `ets` et `lightgbm` |
 
-- **Objectif Poisson** : la cible est un comptage. On prédit directement des unités, sans
-  transformation logarithmique, donc sans biais de retransformation à corriger.
-- **Réglage des hyperparamètres** : uniquement sur les 56 derniers jours du **train** (holdout
-  interne). La validation n'est utilisée que pour comparer les modèles déjà réglés. Le modèle est
-  ensuite réentraîné sur tout le train avec le nombre d'itérations trouvé.
+- **Objectif Tweedie** : la cible est un comptage, souvent nul. On prédit directement des unités,
+  sans transformation logarithmique, donc sans biais de retransformation à corriger.
+- **Nombre d'arbres** : choisi par arrêt anticipé sur les derniers jours du **train** (holdout
+  interne). La validation n'est utilisée que pour comparer les modèles. Le modèle est ensuite
+  réentraîné sur tout le train avec ce nombre d'arbres.
+- **Ensemble** : ses prévisions de validation et de test sont la moyenne exacte de celles de ses
+  membres, sur les mêmes lignes ; il passe la même règle de sélection (il est jugé le plus complexe).
+- L'ancien LightGBM/XGBoost « lag ≥ 7 » ([src/models/gbm.py](../src/models/gbm.py)) n'est plus
+  candidat ; il reste lisible pour recharger les anciens runs.
 - **Graine fixe** (42), LightGBM en mode déterministe : deux exécutions donnent des métriques
   identiques, ce qu'un test vérifie.
 
@@ -114,7 +132,9 @@ Du plus simple au plus complexe (cet ordre sert à la règle de sélection) :
 
 1. **Règle fixée avant l'expérience** : on retient la WAPE de validation minimale. À moins de
    0,01 près, le modèle **le plus simple** l'emporte : un gain inférieur à un point ne justifie
-   pas plus de complexité.
+   pas plus de complexité. Si même le meilleur atteint une WAPE ≥ 1, il ne fait pas mieux qu'une
+   prévision « zéro partout » : la sélection l'écrit, et l'interface classe la fiabilité
+   « insuffisante » avec une alerte critique (biais et WAPE hebdomadaire en mode Expert).
 2. Chaque candidat est réentraîné sur train + validation (mêmes hyperparamètres).
 3. **Évaluation unique sur le test** (`python -m src.evaluation.report`) : tous les candidats sont
    évalués pour information, et l'analyse détaillée (horizon, série, jour, promo, mois, résidus)
@@ -147,3 +167,84 @@ et l'interface :
   précision **n'a pas été mesurée**, et un avertissement le dit ;
 - il signale aussi : les séries en quarantaine, les séries inconnues, un historique trop court
   (< 35 jours) et des versions de bibliothèques différentes de l'entraînement.
+
+## 10. Lire la prévision selon le type de ventes (phase 2)
+
+Chaque piste a d'abord été **mesurée sur la validation** (test non utilisé), sur Favorita et
+teeka-sarl. Seules celles qui apportent quelque chose sont en service.
+
+### Profil de demande ([src/data/demand.py](../src/data/demand.py))
+
+Classement de Syntetos et Boylan, calculé sur le **train** : ADI (intervalle moyen entre deux ventes)
+et CV² (variabilité des quantités vendues). Profils : régulier, variable, intermittent, rare et par
+gros volumes, trop peu de ventes (< 5 jours de vente), nouveau (absent du train).
+
+| Part du volume du train | Favorita | teeka-sarl |
+|---|---|---|
+| « régulier » | 95 % | < 1 % |
+| « rare, gros volumes » | < 1 % | 90 % |
+
+**Un modèle par profil ? Non.** Sur la validation, le LightGBM global est le meilleur ou à moins de
+0,01 du meilleur dans chaque profil, au jour comme à la semaine : router par profil n'apporterait
+presque rien et ajouterait un choix de plus à sur-ajuster. Le profil sert à **lire** la prévision :
+pour les profils autres que « régulier », l'interface montre l'erreur et la fiabilité **à la
+semaine** (teeka-sarl, profil rare : WAPE 1,20 au jour, 0,75 à la semaine).
+
+### Cohérence avec le total du magasin
+
+Les prévisions par produit sont additionnées (approche ascendante) : la somme est cohérente par
+construction. On a mesuré l'alternative « descendante » (prévoir le total avec un ETS, puis répartir) :
+
+| Validation | total magasin, somme des produits | total, ETS direct | produits ramenés à l'ETS |
+|---|---|---|---|
+| teeka-sarl | **0,301** | 0,322 | 1,183 (contre 1,144) |
+| Favorita | **0,120** | 0,128 | 0,161 (contre 0,154) |
+
+La somme des produits est déjà le meilleur total, et réconcilier dégrade les produits : **non
+retenu**. La fiabilité du total est affichée (tableau de bord, alertes) : chez teeka-sarl, le total
+du magasin se trompe de 28 % par jour au test, contre 96 % produit par produit.
+
+### Correction du biais : non retenue
+
+Un facteur appris sur la 1re moitié des origines de validation, appliqué à la 2nde, dégrade la WAPE
+sur les deux jeux (teeka 1,135 → 1,150 ; Favorita 0,156 → 0,163).
+
+### Quantiles et stock conseillé ([src/models/uncertainty.py](../src/models/uncertainty.py))
+
+« 90 % de chances que la demande de la semaine ne dépasse pas X ». Méthodes comparées (étalonnage
+sur les 7 premières origines de validation, contrôle sur les 6 suivantes) : loi de Poisson autour de
+la prévision, rapport réel/prévu global, **rapport réel/prévu par tranche de niveau prévu** (retenue :
+couverture la plus juste et plus faible perte pinball pour les niveaux 80 à 95 %, au jour comme à la
+semaine ; Poisson sous-couvre nettement Favorita : 74 % au lieu de 90 % à la semaine).
+
+En production : tables étalonnées sur **toute la validation** du modèle retenu (`quantiles.json`),
+vérifiées une fois sur le **test** (rapport, page Fiabilité). Résultats au test :
+
+| Couverture du quantile 90 % | jour | semaine |
+|---|---|---|
+| Favorita | 90,6 % | 90,2 % |
+| teeka-sarl | 94,2 % | 91,9 % |
+| démonstration (15 séries, peu de données d'étalonnage) | 85,0 % | 88,8 % |
+
+La fourchette 80 % affichée = quantiles 10 % et 90 % au jour ; le stock conseillé = quantile 90 %
+de la somme des 7 prochains jours. Avec beaucoup de jours sans vente, les petits niveaux sont
+« sur-couverts » (un quantile nul couvre une vente nulle) : c'est attendu pour des comptages.
+Un run antérieur est complété sans ré-entraînement par `enrich_run` (mêmes fichiers de prévisions).
+
+### Commandes exceptionnelles et ruptures probables : non retenues
+
+Variantes appliquées aux seules cibles et historique du **train**, ventes de validation brutes
+(on mesure sur les vraies ventes) ; LightGBM ré-entraîné à chaque fois, mêmes origines.
+
+| Validation (WAPE jour / semaine / biais) | Favorita | teeka-sarl |
+|---|---|---|
+| référence | 0,1536 / 0,084 / −0,6 % | 1,1437 / 0,712 / −6,7 % |
+| plafond au quantile 99 % de la série | 0,1534 / 0,084 / −3,1 % | 1,1196 / 0,695 / −11,8 % |
+| plafond à 10 × la médiane de la série | 0,1561 / 0,085 / −0,5 % | 1,0947 / 0,684 / −18,2 % |
+| suites de zéros improbables (séries régulières) marquées inconnues | 0,1609 / 0,086 / −0,2 % | 1,1469 / 0,712 / −6,0 % |
+
+Plafonner les grosses commandes fait baisser la WAPE de teeka-sarl, mais **en creusant la
+sous-prévision** (jusqu'à −18 %, en retirant 20 % du volume appris) : sur des ventes par gros
+volumes, la WAPE récompense une prévision tirée vers le bas, alors que le magasin manquerait de
+stock. Ce serait améliorer le score en modifiant les données : refusé. Deviner des ruptures sans
+colonne de stock n'aide nulle part. Une colonne de stock reste le seul moyen fiable (§ 8).

@@ -3,7 +3,8 @@
 import { api } from "../api.js";
 import { forecastChart, sweep } from "../charts.js";
 import {
-  $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, reliaBadge, spct, toast,
+  $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
+  spct, toast, toastError,
 } from "../ui.js";
 
 export async function openSeries(c, storeId, product) {
@@ -40,11 +41,17 @@ function render(panel, c, d) {
   const rev = d.forecast.every((r) => r.revenue == null) ? null : d.forecast.reduce((a, r) => a + (r.revenue || 0), 0);
   const kf = d.known_future || [];
   const hasPrice = kf.includes("price"), hasPromo = kf.includes("on_promo");
+  // prix tiré des tickets de caisse : connu seulement au passé, pas simulable
+  const pastPrice = (d.carried_forward || []).includes("price");
   const promoLevel = d.promo_level || 1;
   const binaryPromo = promoLevel <= 1;
   const beyond = H > d.evaluated_horizon;
+  // produits aux ventes irrégulières : on lit la semaine (erreur et fiabilité hebdomadaires)
+  const perWeek = d.read_weekly && d.test.weekly_wape != null;
+  const wk = d.week || {};
 
-  $("#sd-badge", panel).innerHTML = reliaBadge(d.test.reliability, "Mesurée sur des mois que le modèle n'avait jamais vus");
+  $("#sd-badge", panel).innerHTML = reliaBadge(perWeek ? d.test.reliability_week : d.test.reliability,
+    perWeek ? "Mesurée sur le total de la semaine, sur des mois jamais vus" : "Mesurée sur des mois que le modèle n'avait jamais vus");
   $("#sd-body", panel).innerHTML = `
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("forecast")}Prévu sur ${H} jours</div>
@@ -52,14 +59,21 @@ function render(panel, c, d) {
         <div class="foot">${delta(prevH > 0 ? (total - prevH) / prevH : null)} vs ${H} derniers jours (${num(prevH)})</div></div>
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
         <div class="value num">${rev == null ? "—" : money(rev)}</div>
-        <div class="foot">${hasPrice ? "au prix planifié" : "prix non fourni"}</div></div>
+        <div class="foot">${hasPrice ? "au prix planifié" : pastPrice ? "au dernier prix constaté" : "prix non fourni"}</div></div>
       <div class="card kpi"><div class="label">${icon("target")}Écart habituel</div>
-        <div class="value num">${pct(d.test.wape)}</div>
-        <div class="foot">par jour, mesuré sur des mois jamais vus${c.expert ? " (WAPE test)" : ""}</div></div>
+        <div class="value num">${pct(perWeek ? d.test.weekly_wape : d.test.wape)}</div>
+        <div class="foot">${perWeek ? `sur le total de la semaine (par jour : ${pct(d.test.wape, 0)})` : "par jour"}, mesuré sur des mois jamais vus${c.expert ? (perWeek ? " (WAPE hebdo test)" : " (WAPE test)") : ""}</div></div>
+      ${wk.q90 != null ? `<div class="card kpi"><div class="label">${icon("box")}Stock conseillé (7 j)</div>
+        <div class="value num">${num(wk.q90)}<span class="unit">u.</span></div>
+        <div class="foot">${c.expert ? `quantile 90 % de la demande sur 7 jours (médiane ${num(wk.q50)}, 95 % : ${num(wk.q95)})` : "couvre la demande de la semaine 9 fois sur 10"}</div></div>` : ""}
       <div class="card kpi"><div class="label">${icon("shield")}Tendance</div>
         <div class="value num">${spct(d.test.bias)}</div>
         <div class="foot">${d.test.bias == null ? "" : d.test.bias < -0.03 ? "nos prévisions sont plutôt basses" : d.test.bias > 0.03 ? "nos prévisions sont plutôt hautes" : "ni trop hautes, ni trop basses"}${c.expert ? " (biais test)" : ""}</div></div>
     </div>
+
+    ${d.profile && PROFILE[d.profile] ? `<div class="alert ${d.profile === "smooth" ? "info" : "warning"}" style="margin-bottom:16px"><span class="ic">${icon("info")}</span>
+      <div><div class="t">${profileBadge(d.profile, c.expert)} ${esc(PROFILE[d.profile].text)}</div>
+      ${c.expert ? `<div class="d">Profil calculé sur la période d'apprentissage : ${esc(PROFILE_EXPERT[d.profile])}.</div>` : ""}</div></div>` : ""}
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head">
@@ -83,7 +97,9 @@ function render(panel, c, d) {
     <div class="card">
       <div class="card-head">
         <div><h2>${hasPrice || hasPromo ? "Planifier prix et promotions" : "Détail jour par jour"}</h2>
-        <div class="sub">${hasPrice || hasPromo ? "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}</div></div>
+        <div class="sub">${hasPrice || hasPromo ? "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}${pastPrice ? (c.expert
+          ? " Prix : variable reportée (calculée à partir des ventes, valeur future inconnue) — non simulable."
+          : " Vos prix sont calculés à partir de vos ventes passées : on ne peut pas simuler un changement de prix.") : ""}</div></div>
         ${hasPrice || hasPromo ? `<div class="row wrap">
           ${hasPromo ? `<button class="btn sm" data-plan="promo-all">${icon("spark")}Promo toute la période</button>` : ""}
           ${hasPrice ? `<button class="btn sm" data-plan="price-10">Prix −10 %</button>` : ""}
@@ -176,7 +192,7 @@ function render(panel, c, d) {
         (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "");
       draw();
     } catch (err) {
-      toast("Simulation impossible", err.message);
+      toastError(err, "simuler ce scénario");
     } finally {
       btn.disabled = false;
       btn.innerHTML = `${icon("play")}Simuler le scénario`;

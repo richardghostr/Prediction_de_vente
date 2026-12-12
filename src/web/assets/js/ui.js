@@ -107,11 +107,30 @@ export const RELIA = {
   bonne: { cls: "good", icon: "good", label: "Bonne" },
   moyenne: { cls: "warning", icon: "warning", label: "Moyenne" },
   faible: { cls: "critical", icon: "critical", label: "Faible" },
+  insuffisante: { cls: "critical", icon: "critical", label: "Insuffisante" },
   inconnue: { cls: "info", icon: "info", label: "Inconnue" },
 };
 export const reliaBadge = (r, title = "") => {
   const x = RELIA[r] || RELIA.inconnue;
   return `<span class="badge ${x.cls}" title="${esc(title)}">${icon(x.icon)}${x.label}</span>`;
+};
+// Profil de demande (classé sur l'historique d'apprentissage) : comment lire la prévision.
+export const PROFILE = {
+  smooth: { label: "Régulier", cls: "good", text: "Se vend presque tous les jours, en quantités assez stables : la prévision jour par jour est utilisable." },
+  erratic: { label: "Variable", cls: "warning", text: "Se vend presque tous les jours, mais en quantités très variables : fiez-vous plutôt au total de la semaine." },
+  intermittent: { label: "Intermittent", cls: "warning", text: "Ne se vend pas tous les jours : le jour exact d'une vente est imprévisible, le total de la semaine l'est beaucoup moins." },
+  lumpy: { label: "Rare, gros volumes", cls: "critical", text: "Se vend rarement, parfois en grosses quantités (commandes) : raisonnez à la semaine et commandez le stock conseillé." },
+  sparse: { label: "Trop peu de ventes", cls: "info", text: "Trop peu de ventes dans l'historique pour juger de sa régularité." },
+  new: { label: "Nouveau", cls: "info", text: "Absent de l'historique utilisé pour apprendre : prévision fondée sur peu de données." },
+};
+export const PROFILE_EXPERT = {
+  smooth: "ADI < 1,32 et CV² < 0,49", erratic: "ADI < 1,32 et CV² ≥ 0,49", intermittent: "ADI ≥ 1,32 et CV² < 0,49",
+  lumpy: "ADI ≥ 1,32 et CV² ≥ 0,49", sparse: "moins de 5 jours de vente au train", new: "série absente du train",
+};
+export const profileBadge = (p, expert = false) => {
+  const x = PROFILE[p];
+  if (!x) return "";
+  return `<span class="badge ${x.cls}" title="${esc(x.text + (expert ? ` (${PROFILE_EXPERT[p]}, classement Syntetos-Boylan)` : ""))}">${x.label}</span>`;
 };
 export const LEVEL_ICON = { warning: "warning", serious: "warning", critical: "critical", info: "info", good: "good" };
 export const LEVEL_LABEL = { warning: "Attention", serious: "Important", critical: "Critique", info: "Info", good: "OK" };
@@ -120,7 +139,7 @@ export const alertItem = (a) => `
   <div class="alert ${esc(a.level)}">
     <span class="ic">${icon(LEVEL_ICON[a.level] || "info")}</span>
     <div><div class="t"><span class="sr-only">${LEVEL_LABEL[a.level] || ""} : </span>${esc(a.title)}</div>
-    <div class="d">${esc(a.detail)}</div></div>
+    <div class="d">${esc(a.detail)}</div>${a.expert && isExpert() ? `<div class="mono xs muted" style="margin-top:2px">${esc(a.expert)}</div>` : ""}</div>
   </div>`;
 
 export const empty = ({ ic = "info", title, text = "", action = "" }) => `
@@ -159,13 +178,70 @@ export function sparkline(hist = [], fc = [], w = 120, h = 30) {
 }
 
 // ---------------------------------------------------------------- Toasts
-export function toast(title, detail = "", ms = 4200) {
+export function toast(title, detail = "", ms = 4200, kind = "info") {
   const box = document.getElementById("toasts");
   const t = document.createElement("div");
-  t.className = "toast";
-  t.innerHTML = `${icon("info")}<div><div class="strong">${esc(title)}</div>${detail ? `<div class="d">${esc(detail)}</div>` : ""}</div>`;
+  t.className = "toast" + (kind === "critical" ? " critical" : "");
+  if (kind === "critical") t.setAttribute("role", "alert");
+  t.innerHTML = `${icon(kind)}<div><div class="strong">${esc(title)}</div>${detail ? `<div class="d">${esc(detail)}</div>` : ""}</div>`;
   box.appendChild(t);
   setTimeout(() => t.remove(), ms);
+}
+
+// ---------------------------------------------------------------- Erreurs
+const HTTP = { 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 413: "Content Too Large",
+  422: "Unprocessable Content", 500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable" };
+
+/** Une erreur expliquée selon le mode : `{title, text, todo, tech}`.
+ *  Simple : ce qui s'est passé et quoi faire, sans jargon. Expert : statut HTTP, code, message brut du serveur.
+ *  `what` : l'action en cours, à l'infinitif (« déposer vos fichiers »). */
+export function explainError(e, what = "faire cette opération", expert = isExpert()) {
+  const st = e?.status ?? -1, code = e?.code, msg = e?.message || String(e ?? "");
+  const tech = st >= 0
+    ? `${e.path ? `/api…${e.path} → ` : ""}${st === 0 ? "pas de réponse du serveur" : `HTTP ${st}${HTTP[st] ? " " + HTTP[st] : ""}`}${code ? ` · code « ${code} »` : ""}`
+    : `${e?.name || "Error"} (navigateur)`;
+  if (expert) return { title: `Échec : ${what}`, text: msg, todo: "", tech };
+  let r;
+  if (st === 0) {
+    r = { title: "Le serveur ne répond pas", text: "La connexion a été coupée avant la fin.",
+      todo: "Vérifiez que l'application est toujours lancée et votre connexion active, puis réessayez." };
+  } else if (code === "no_sales") {
+    r = { title: "Nous n'avons pas trouvé vos ventes dans ces fichiers",
+      text: "Pour prévoir, il faut au moins un fichier où chaque ligne donne une date, un produit et une quantité vendue. Aucun de ceux-ci ne ressemble à cela.",
+      todo: "Si l'un d'eux contient bien vos ventes, indiquez-le ci-dessous (« Ce que c'est » → « Ventes »). Sinon, déposez les exports de ventes de votre caisse." };
+  } else if (st === 413) {
+    r = { title: "Vos fichiers sont trop volumineux", text: msg, todo: "Rassemblez-les dans une archive ZIP, ou déposez-les en plusieurs fois." };
+  } else if (st === 404) {
+    r = { title: "Ce dépôt a expiré", text: "Les fichiers déposés ne sont gardés que 24 heures tant qu'ils ne sont pas importés.", todo: "Déposez vos fichiers à nouveau." };
+  } else if (st === 422 || st === 400) {
+    r = { title: `Impossible de ${what}`, text: msg, todo: "Corrigez le point indiqué, puis réessayez." };
+  } else if (st >= 500) {
+    r = { title: "Un problème est survenu de notre côté", text: "Vos fichiers et vos données n'ont pas été modifiés.",
+      todo: "Réessayez dans un instant. Si cela recommence, passez en mode Expert pour voir le détail technique à transmettre." };
+  } else {
+    r = { title: `Impossible de ${what}`, text: msg, todo: "Réessayez ; si cela recommence, passez en mode Expert pour voir le détail." };
+  }
+  return { ...r, tech: "" };
+}
+
+/** Carte d'erreur persistante (reste affichée jusqu'à la prochaine action), rédigée selon le mode. */
+export function errorCard(e, what, { extra = "", expert = isExpert() } = {}) {
+  const x = explainError(e, what, expert);
+  return `<div class="card err-card" role="alert" style="margin-bottom:16px"><div class="card-body row" style="align-items:flex-start;gap:12px">
+    <span class="ic" style="color:var(--critical-ink)">${icon("critical", "lg")}</span>
+    <div class="stack tight" style="min-width:0;flex:1">
+      <div class="strong">${esc(x.title)}</div>
+      ${x.text ? `<div class="small" style="color:var(--ink-2)${expert ? ";white-space:pre-wrap" : ""}">${esc(x.text)}</div>` : ""}
+      ${x.todo ? `<div class="small"><span class="strong">Que faire ?</span> ${esc(x.todo)}</div>` : ""}
+      ${x.tech ? `<div class="mono xs muted">${esc(x.tech)}</div>` : ""}
+      ${extra}
+    </div></div></div>`;
+}
+
+/** Toast d'erreur rédigé selon le mode. */
+export function toastError(e, what) {
+  const x = explainError(e, what);
+  toast(x.title, [x.text, x.todo, x.tech].filter(Boolean).join(" "), 10000, "critical");
 }
 
 // ---------------------------------------------------------------- Couches (tiroir, modale)
