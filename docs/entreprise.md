@@ -20,11 +20,13 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
 
 1. Sélecteur d'espace (en haut de la barre latérale) → **Nouvel espace entreprise** → nom.
 2. **Données** → assistant en 4 étapes, sans connaissance technique :
-   1. **Votre fichier** : déposez le CSV (glisser-déposer, progression affichée) ;
+   1. **Vos fichiers** : déposez un CSV, plusieurs fichiers, un dossier, un ZIP ou un classeur
+      Excel (voir « Plusieurs fichiers » ci-dessous) ;
    2. **Vérification** : l'application reformule vos premières lignes en phrases (« le 01/01/2024,
       le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité ») ; répondez « Oui, c'est bien
       ça » ou corrigez colonne par colonne ;
-   3. **Deux questions** : ce que signifie un jour sans ligne, et si vos magasins sont en France ;
+   3. **Deux questions** : ce que signifie un jour sans ligne, et le pays de vos magasins
+      (France, Équateur ou autre : choisit le calendrier des jours fériés) ;
    4. **Validation** : les cas douteux trouvés dans vos ventes vous sont soumis sous forme de
       questions (réponse recommandée présélectionnée, « Je ne sais pas » possible), puis
       **Valider et préparer mes prévisions**.
@@ -54,6 +56,60 @@ correspondance est proposée, puis confirmée par l'utilisateur.
 | Prix unitaire | non | sert à la prévision et au calcul du chiffre d'affaires |
 | Promotion | non | 0/1, oui/non, vrai/faux, ou une intensité (nombre d'articles en promo…) |
 | Stock de fin de journée | non | **recommandé** : voir « Ruptures » |
+
+## Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel
+
+Les exports d'une entreprise sont rarement un seul fichier. On peut déposer en une fois plusieurs
+fichiers, un dossier entier, une archive ZIP ou un classeur Excel à plusieurs onglets. Formats :
+CSV (séparateur et encodage Windows détectés), `.xlsx`. Les fichiers qui ne sont pas des
+tableaux sont ignorés et signalés. L'assemblage (`src/workspace/assemble.py`) suit un modèle
+**en étoile** : les ventes au centre, les autres tableaux rattachés.
+
+| Ce que contient le tableau | Reconnu comme | Comment il est utilisé |
+|---|---|---|
+| date + produit + quantité | **Ventes** | empilées. Si deux fichiers couvrent le même jour, magasin et produit, une seule source est gardée : celle qui va le plus loin dans le temps. Pas de double comptage. |
+| date + produit + stock | **Stock** | relié par date + magasin + produit, au jour exact. Rien n'est inventé entre deux inventaires. |
+| produit + prix (+ date ou période) | **Prix** | à chaque vente, le dernier prix connu à cette date (jointure « au plus récent »). Un prix présent dans les ventes est prioritaire. |
+| produit + date ou période début / fin | **Promotions** | périodes développées en jours. Les promotions postérieures aux ventes sont signalées, pas encore utilisées. |
+| produit, sans date, une ligne par produit | **Catalogue** | relié par la colonne dont les valeurs contiennent les produits vendus (inclusion, comme pour trouver une clé étrangère). Les libellés remplacent les codes, le prix complète un prix absent. |
+| magasin, sans date, une ligne par magasin | **Magasins** | noms de magasins ; ville et type pas encore utilisés. |
+| autre (indicateur externe, calendrier, fichier de soumission…) | **Non utilisé** | expliqué à l'utilisateur. |
+
+**Comment le rôle est trouvé :**
+- par le nom des colonnes (synonymes français, anglais, espagnol ; correspondance exacte, puis
+  partielle) ;
+- par leur contenu (part de dates lisibles, de nombres, de oui/non, valeurs distinctes) ;
+- en cas d'ambiguïté, par le nom du fichier (« stock_semaine.xlsx »).
+
+**Cas particuliers gérés :**
+- un tableau Excel « une colonne par jour » est remis à plat ;
+- les lignes de titre au-dessus des en-têtes sont ignorées ;
+- les dates Excel sous forme de nombre sont reconnues ;
+- un code `12.0` (Excel) vaut `12`.
+
+**L'utilisateur garde la main :**
+- l'écran « Ce que nous avons trouvé dans vos fichiers » liste chaque fichier, son rôle, les
+  colonnes lues, les doublons écartés et les taux de rattachement ;
+- tout est corrigeable : rôle d'un fichier, colonnes ;
+- des fichiers de ventes sans colonne magasin qui couvrent les mêmes jours font l'objet d'une
+  question : « Un fichier par magasin ? ». Si les chiffres diffèrent, la réponse recommandée
+  est oui, et le nom du fichier devient le magasin.
+
+**Conservation :** les fichiers d'origine sont conservés tels quels dans
+`workspaces/<espace>/upload/sources/<date>/`, et la table assemblée dans `upload/assemblage.csv`.
+
+**Contrôle sur données réelles :** le dossier Favorita complet (7 fichiers, 160 Mo, 3 millions de
+lignes) est assemblé en 17 s.
+- Ventes reconnues : `train.csv`.
+- Magasins : `stores.csv`.
+- Promotions futures : `test.csv`.
+- Ignorés avec explication : pétrole, fréquentation, calendrier, soumission.
+- La table obtenue est identique ligne à ligne à `train.csv`.
+
+**Protections :**
+- au plus 4 Go décompressés et 2 000 fichiers par archive ;
+- refus des archives anormalement compressées ;
+- aucun fichier extrait sur disque à partir des chemins de l'archive.
 
 ## Ce que fait l'import, et pourquoi
 
@@ -118,8 +174,12 @@ L'emplacement peut être changé par la variable `WORKSPACES_DIR`.
 - **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
 - **Fourchette 80 % empirique** (erreurs observées au test) : indicative au-delà de l'horizon évalué,
   et non recalibrée dans le temps. Pas encore de suivi « prévu / réel » après coup.
-- **Calendrier** : fériés français, ou aucun. Les autres pays (par exemple l'Équateur pour Favorita)
-  et les événements propres au client (soldes, fête locale) ne sont pas encore pris en charge.
+- **Calendrier** : France ou Équateur, sinon aucun.
+  - Équateur : fériés nationaux officiels avec leurs reports (loi de 2016), fête des mères,
+    Black Friday, Cyber Monday, 21-24 décembre, 31 décembre. Contrôlé contre le fichier de
+    Favorita 2013-2017 : identique, sauf 4 reports décidés par décret, imprévisibles par règle.
+  - Non couverts : fériés locaux et régionaux (par ville), événements propres au client (soldes,
+    fête locale), événements imprévisibles (séisme de 2016).
 - **Le classement des modèles peut dépendre des dates exactes du test.** Exemple : décaler le test
   d'un jour sur les données de démonstration fait passer l'ETS de 13,6 % à 16,2 % de WAPE. Un seul
   trimestre de test reste une mesure fragile ; plusieurs périodes de test seraient plus robustes.

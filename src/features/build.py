@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import Config
-from src.features.calendar import EVENT_FLAGS, calendar_flags
+from src.features.calendar import calendar_flags, event_flags
 
 CALENDAR = ["dayofweek", "is_weekend", "day_of_month", "month", "weekofyear", "doy_sin", "doy_cos"]
 
@@ -40,23 +40,29 @@ class FeatureSpec:
     horizon: int
     lags: List[int]
     windows: List[int]
-    calendar_events: bool = False   # jours fériés FR + événements (connus à l'avance)
+    calendar_events: bool = False   # jours fériés + événements (connus à l'avance)
+    holiday_country: str = "FR"     # FR, EC
 
     @classmethod
     def from_config(cls, cfg: Config) -> "FeatureSpec":
         d = cfg.data
         return cls(d.date_col, list(d.series_cols), d.target, list(d.known_future),
                    cfg.horizon, list(cfg.lags), list(cfg.windows),
-                   bool(cfg.raw.get("features", {}).get("calendar_events", False)))
+                   bool(cfg.raw.get("features", {}).get("calendar_events", False)),
+                   str(cfg.raw.get("features", {}).get("holiday_country", "FR")))
 
     def to_dict(self) -> Dict[str, Any]:
         return dict(self.__dict__)
 
 
+def _country(spec: FeatureSpec) -> str:
+    return getattr(spec, "holiday_country", "FR")  # absent des specs des anciens runs
+
+
 def feature_names(spec: FeatureSpec) -> List[str]:
     names = [f"{c}_code" for c in spec.series_cols] + list(CALENDAR)
     if getattr(spec, "calendar_events", False):  # absent des specs des anciens runs
-        names += EVENT_FLAGS + ["lag_7_was_event"]
+        names += event_flags(_country(spec)) + ["lag_7_was_event"]
     names += [f"lag_{k}" for k in spec.lags]
     for w in spec.windows:
         names += [f"roll_mean_{w}", f"roll_std_{w}", f"roll_max_{w}"]
@@ -104,12 +110,13 @@ def build_features(df: pd.DataFrame, spec: FeatureSpec, encoders: Dict[str, Any]
     out["doy_cos"] = np.cos(2 * np.pi * dt.dayofyear / 365.25)
 
     if getattr(spec, "calendar_events", False):
-        flags = calendar_flags(d[spec.date_col])
-        for name in EVENT_FLAGS:
+        country = _country(spec)
+        flags = calendar_flags(d[spec.date_col], country)
+        for name in event_flags(country):
             out[name] = flags[name].to_numpy()
-        prev = calendar_flags(d[spec.date_col] - pd.Timedelta(days=7))
+        prev = calendar_flags(d[spec.date_col] - pd.Timedelta(days=7), country)
         # le lag_7 tombe sur un jour atypique : le modèle peut le relativiser
-        out["lag_7_was_event"] = (sum(prev[n] for n in EVENT_FLAGS) > 0).astype(int).to_numpy()
+        out["lag_7_was_event"] = (sum(prev[n] for n in event_flags(country)) > 0).astype(int).to_numpy()
 
     grouped = y.groupby(keys, sort=False)
     for k in spec.lags:

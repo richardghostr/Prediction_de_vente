@@ -50,7 +50,12 @@ export const api = {
   job: (id) => request("GET", sp(id) + "/job"),
   importData: (id, body) => request("POST", sp(id) + "/import", body),
 
-  /** Dépôt d'un CSV ; `onProgress(fraction)` pendant l'envoi. */
+  assemble: (id, body) => request("POST", sp(id) + "/assemble", body),
+
+  /** Dépôt d'un ou plusieurs fichiers (`[{file, path}]`) ; `onProgress(fraction)` pendant l'envoi. */
+  uploadMany(id, items, onProgress) { return this.upload(id, items, onProgress); },
+
+  /** Dépôt : un CSV seul (`file`) ou une liste `[{file, path}]` (dossier, ZIP, Excel, plusieurs fichiers). */
   upload(id, file, onProgress) {
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
@@ -64,7 +69,8 @@ export const api = {
       };
       x.onerror = () => reject(new ApiError(0, "Connexion interrompue pendant le dépôt."));
       const f = new FormData();
-      f.append("file", file);
+      if (Array.isArray(file)) file.forEach((it) => f.append("files", it.file, it.path || it.file.name));
+      else f.append("file", file);
       x.send(f);
     });
   },

@@ -34,9 +34,11 @@ courant, avec :
 
 | Question posée | Ce qu'elle règle techniquement |
 |---|---|
+| « Ce que nous avons trouvé dans vos fichiers » (plusieurs fichiers, dossier, ZIP, Excel) | rôle de chaque fichier (ventes, stock, catalogue, prix, promotions, ignoré) et colonnes lues, corrigeables |
+| « Un fichier par magasin ? » (si des fichiers sans magasin se recouvrent) | empiler comme magasins distincts, ou dédoublonner |
 | « Voici comment nous lisons votre fichier : *le 01/01/2024, le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité*. Est-ce bien ça ? » | correspondance des colonnes (formulaire de correction avec exemples si « Non ») |
 | « Les jours où un produit n'apparaît pas, qu'est-ce que cela veut dire ? » | jours absents = 0 vente ou valeur manquante |
-| « Vos magasins sont-ils situés en France ? » | calendrier des jours fériés |
+| « Dans quel pays sont vos magasins ? » (France, Équateur, autre) | calendrier des jours fériés et des dates commerciales |
 | « Des mois où les ventes disparaissent : à votre avis, que s'est-il passé ? » | périodes non enregistrées : écartées ou comptées comme zéro |
 | « Des chiffres qui semblent anormaux : on met ces produits de côté ? » | quarantaine des séries corrompues |
 

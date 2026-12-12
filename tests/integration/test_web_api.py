@@ -85,9 +85,13 @@ def test_upload_detects_columns_and_separator(company):
     assert {f["key"] for f in u["fields"] if f["required"]} == {"date", "product_id", "quantity"}
 
 
-def test_upload_rejects_non_csv(client, company):
+def test_upload_rejects_unreadable_files(client, company):
+    """Excel est accepté ; un classeur illisible ou un fichier qui n'est pas un tableau est refusé, expliqué."""
     sid, _, _ = company
-    assert client.post(f"/api/spaces/{sid}/upload", files={"file": ("ventes.xlsx", b"PK")}).status_code == 415
+    bad = client.post(f"/api/spaces/{sid}/upload", files={"file": ("ventes.xlsx", b"PK")})
+    assert bad.status_code == 422 and "illisible" in bad.json()["detail"]
+    pdf = client.post(f"/api/spaces/{sid}/upload", files={"file": ("notice.pdf", b"%PDF")})
+    assert pdf.status_code == 422 and "pas un tableau" in pdf.json()["detail"]
 
 
 def test_import_result(company):
@@ -159,3 +163,43 @@ def test_bands_cover_test_errors(client, trained_run):
     hi = df["series_key"].map(lambda k: b["series"][k][1])
     cover = ((df["y_true"] >= df["y_pred"] + lo) & (df["y_true"] <= df["y_pred"] + hi)).mean()
     assert 0.7 <= cover <= 0.9 and np.isfinite(cover)
+
+
+def test_multi_file_upload_assembles_and_imports(client, panel_factory):
+    """Ventes en deux fichiers + stock séparé, déposés ensemble : assemblage, correction, import.
+    Les fichiers d'origine sont conservés tels quels dans l'espace."""
+    from src.workspace.store import get_workspace
+    p = panel_factory(seed=6)
+    p = p[p["quantity"] > 0]
+    sales = pd.DataFrame({"Date": p["date"].dt.strftime("%Y-%m-%d"), "Magasin": p["store_id"],
+                          "Article": p["product_id"], "Quantité": p["quantity"].astype(int)})
+    cut = sales["Date"].sort_values().iloc[len(sales) // 2]
+    stock = sales[["Date", "Magasin", "Article"]].assign(Stock=5).to_csv(index=False).encode()
+    files = [("files", ("ventes_1.csv", sales[sales["Date"] <= cut].to_csv(index=False).encode(), "text/csv")),
+             ("files", ("ventes_2.csv", sales[sales["Date"] > cut].to_csv(index=False).encode(), "text/csv")),
+             ("files", ("stock_magasins.csv", stock, "text/csv"))]
+    sid = client.post("/api/spaces", json={"name": "Multi fichiers"}).json()["id"]
+    up = client.post(f"/api/spaces/{sid}/upload", files=files)
+    assert up.status_code == 200, up.text
+    u = up.json()
+    assert _no_nan(u)
+    roles = {t["name"]: t["role"] for t in u["assembly"]["tables"]}
+    assert roles == {"stock_magasins.csv": "stock", "ventes_1.csv": "sales", "ventes_2.csv": "sales"}
+    assert u["rows"] == len(sales) and u["mapping"]["stock"] == "stock"
+
+    stock_id = next(t["id"] for t in u["assembly"]["tables"] if t["role"] == "stock")
+    again = client.post(f"/api/spaces/{sid}/assemble",
+                        json={"upload_id": u["upload_id"], "overrides": {"roles": {stock_id: "other"}}})
+    assert again.status_code == 200 and "stock" not in again.json()["columns"]
+    bad = client.post(f"/api/spaces/{sid}/assemble",
+                      json={"upload_id": u["upload_id"], "overrides": {"roles": {stock_id: "pirate"}}})
+    assert bad.status_code == 422
+
+    latest = again.json()                     # l'interface importe toujours le dernier assemblage
+    imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": u["upload_id"], "mapping": latest["mapping"],
+                                                         "missing_days": "zero", "holidays": "none"})
+    assert imp.status_code == 200, imp.text
+    meta = get_workspace(sid).meta
+    kept = list((get_workspace(sid).path / meta["sources"]["dir"]).iterdir())
+    assert len(kept) == 3 and meta["stats"]["n_series"] > 0
+    assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]

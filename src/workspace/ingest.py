@@ -276,7 +276,9 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
         "stock_col": "stock" if "stock" in columns else None,
         "excluded_series": [],
     }
-    raw["features"]["calendar_events"] = holidays == "FR"
+    raw["features"]["calendar_events"] = holidays in ("FR", "EC")
+    if holidays in ("FR", "EC"):
+        raw["features"]["holiday_country"] = holidays
     raw["paths"] = {"runs_dir": str(ws.path / "runs"), "reports_dir": str(ws.path / "reports")}
     return _merge(raw, plan["overrides"])
 

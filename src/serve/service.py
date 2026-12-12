@@ -196,7 +196,7 @@ def summary(ctx: Ctx) -> Dict[str, Any]:
     out: Dict[str, Any] = {"id": ctx.id, "name": ctx.name, "kind": ctx.kind, "has_data": ctx.cfg is not None}
     if ctx.ws is not None:
         m = ctx.ws.meta
-        out.update({k: m.get(k) for k in ("stats", "plan", "notes", "upload", "missing_days", "holidays")})
+        out.update({k: m.get(k) for k in ("stats", "plan", "notes", "upload", "missing_days", "holidays", "sources")})
     if ctx.cfg is None:
         return out
     cfg = ctx.cfg

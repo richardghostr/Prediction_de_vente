@@ -24,7 +24,8 @@ def company(panel_factory):
     ws = create_workspace("Hyper Test")
     m = suggest_mapping(list(raw.columns))
     m.update(date="Jour", product_id="Code article")
-    summary = ingest(ws, raw, m, missing_days="zero", holidays="FR")
+    # « Équateur » : le pipeline de démo couvre déjà la France ; ici, entraînement complet avec le calendrier EC
+    summary = ingest(ws, raw, m, missing_days="zero", holidays="EC")
     set_exclusions(ws, summary["quality"]["corrupted"])
     # tâche exécutée dans ce processus (start_job lance la même fonction dans un sous-processus)
     jid = "test-job"
@@ -63,3 +64,14 @@ def test_forecast_on_company_products(company):
     res = forecast(hist, 14, cfg=cfg)
     assert len(res.per_series) == 14 * 4 and res.per_series["quantity_pred"].ge(0).all()
     assert res.model_info["run_id"] == ws.path.joinpath("runs").iterdir().__next__().name
+
+
+def test_ecuador_calendar_used_by_company_model(company):
+    import joblib
+    from src.config import load_config
+    from src.models.registry import get_run
+    ws, _, _ = company
+    cfg = load_config(ws.config_path)
+    assert cfg.raw["features"]["calendar_events"] and cfg.raw["features"]["holiday_country"] == "EC"
+    model = joblib.load(get_run(cfg, require_production=True) / "model_production.pkl")
+    assert model.spec.holiday_country == "EC"
