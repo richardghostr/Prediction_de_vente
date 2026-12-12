@@ -6,7 +6,9 @@ par rapport à la racine du projet.
 """
 from __future__ import annotations
 
+import copy
 import os
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -72,9 +74,30 @@ class Config:
         return [m for m in self.complexity_order if m in self.models]
 
 
+_YAML_CACHE: Dict[Any, Any] = {}
+_YAML_LOCK = threading.Lock()
+
+
+def _read_yaml(path: Path) -> Dict[str, Any]:
+    """YAML lu une fois par version du fichier (chemin, date de modification, taille).
+    Une configuration d'entreprise peut compter des milliers de lignes : la relire à
+    chaque requête coûtait plus d'une seconde. Chaque appel reçoit sa propre copie."""
+    st = path.stat()
+    key = (str(path.resolve()), st.st_mtime_ns, st.st_size)
+    with _YAML_LOCK:
+        raw = _YAML_CACHE.get(key)
+    if raw is None:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        with _YAML_LOCK:
+            for k in [k for k in _YAML_CACHE if k[0] == key[0]]:
+                del _YAML_CACHE[k]
+            _YAML_CACHE[key] = raw
+    return copy.deepcopy(raw)
+
+
 def load_config(path: Optional[os.PathLike] = None) -> Config:
     cfg_path = Path(path or os.environ.get("PIPELINE_CONFIG") or DEFAULT_CONFIG)
-    raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    raw = _read_yaml(cfg_path)
     d = raw["data"]
     data = DataConfig(
         original_dir=_resolve(d["original_dir"]),

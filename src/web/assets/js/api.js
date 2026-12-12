@@ -14,7 +14,54 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, body) {
+// ---------------------------------------------------------------- Chargements en cours
+// Nombre d'appels en attente (hors appels discrets) : l'indicateur « Chargement en cours… »
+// de l'interface (ui.js) écoute l'événement `api-busy`.
+let pending = 0;
+const busy = (d) => {
+  pending += d;
+  document.dispatchEvent(new CustomEvent("api-busy", { detail: pending }));
+};
+
+// ---------------------------------------------------------------- Cache des lectures
+// Les lectures des pages sont gardées une minute : revenir sur une vue est immédiat, et une
+// vue préchargée en arrière-plan s'ouvre sans attente. Toute modification (import, plan,
+// entraînement…) vide le cache ; la fin d'un entraînement aussi (clearCache, app.js).
+const TTL_MS = 60_000;
+const CACHEABLE = /^\/spaces\/[^/?]+(\/(dashboard|forecasts|performance|plan|quality|series))?(\?|$)/;
+const cache = new Map();
+export function clearCache() { cache.clear(); }
+
+async function request(method, path, body, { quiet = false } = {}) {
+  if (method !== "GET" && !path.endsWith("/simulate")) cache.clear();   // une simulation ne modifie rien
+  else if (CACHEABLE.test(path)) {
+    const hit = cache.get(path);
+    if (hit && Date.now() - hit.t < TTL_MS) {
+      if (!quiet && hit.pending) {        // préchargement pas encore arrivé : l'attente est visible
+        busy(1);
+        hit.p.finally(() => busy(-1)).catch(() => {});
+      }
+      return hit.p.then((d) => structuredClone(d));
+    }
+    const entry = { t: Date.now(), pending: true };
+    entry.p = send(method, path, body, quiet);
+    entry.p.then(() => { entry.pending = false; }, () => cache.delete(path));
+    cache.set(path, entry);
+    return entry.p.then((d) => structuredClone(d));
+  }
+  return send(method, path, body, quiet);
+}
+
+async function send(method, path, body, quiet) {
+  if (!quiet) busy(1);
+  try {
+    return await fetchJson(method, path, body);
+  } finally {
+    if (!quiet) busy(-1);
+  }
+}
+
+async function fetchJson(method, path, body) {
   const opt = { method, headers: {} };
   if (body !== undefined) {
     opt.headers["Content-Type"] = "application/json";
@@ -43,18 +90,19 @@ export const api = {
   spaces: () => request("GET", "/spaces"),
   createSpace: (name) => request("POST", "/spaces", { name }),
   summary: (id) => request("GET", sp(id)),
-  dashboard: (id, horizon) => request("GET", sp(id) + "/dashboard" + q({ horizon })),
-  forecasts: (id, horizon) => request("GET", sp(id) + "/forecasts" + q({ horizon })),
+  dashboard: (id, horizon, opt) => request("GET", sp(id) + "/dashboard" + q({ horizon }), undefined, opt),
+  forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),
   csvUrl: (id, horizon) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon }),
   series: (id, store, product, horizon) => request("GET", sp(id) + "/series" + q({ store, product, horizon })),
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),
-  performance: (id, run) => request("GET", sp(id) + "/performance" + q({ run })),
+  performance: (id, run, opt) => request("GET", sp(id) + "/performance" + q({ run }), undefined, opt),
   tracking: (id) => request("GET", sp(id) + "/tracking"),
-  plan: (id) => request("GET", sp(id) + "/plan"),
+  plan: (id, opt) => request("GET", sp(id) + "/plan", undefined, opt),
   removePlan: (id, sourceId) => request("DELETE", sp(id) + "/plan" + (sourceId ? "/" + encodeURIComponent(sourceId) : "")),
   planTemplateUrl: (id) => "/api" + sp(id) + "/plan/modele.csv",
   /** Dépôt d'un plan de promotions / prix (`[{file, path}]`). */
   async uploadPlan(id, items) {
+    clearCache();
     const f = new FormData();
     items.forEach((it) => f.append("files", it.file, it.path || it.file.name));
     let r;
@@ -66,11 +114,11 @@ export const api = {
     if (!r.ok) throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/plan");
     return d;
   },
-  quality: (id) => request("GET", sp(id) + "/quality"),
+  quality: (id, opt) => request("GET", sp(id) + "/quality", undefined, opt),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),
   train: (id) => request("POST", sp(id) + "/train"),
-  job: (id) => request("GET", sp(id) + "/job"),
+  job: (id) => request("GET", sp(id) + "/job", undefined, { quiet: true }),
   importData: (id, body) => request("POST", sp(id) + "/import", body),
 
   assemble: (id, body) => request("POST", sp(id) + "/assemble", body),
@@ -81,6 +129,7 @@ export const api = {
 
   /** Dépôt : un CSV seul (`file`) ou une liste `[{file, path}]` (dossier, ZIP, Excel, plusieurs fichiers). */
   upload(id, file, onProgress) {
+    clearCache();
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
       x.open("POST", "/api" + sp(id) + "/upload");

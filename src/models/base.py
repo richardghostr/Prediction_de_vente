@@ -16,6 +16,7 @@ from typing import Any, Dict
 import pandas as pd
 
 from src.features.build import FeatureSpec
+from src.data.keys import join_key
 
 
 class Forecaster:
@@ -41,4 +42,4 @@ class Forecaster:
 
     # helpers -----------------------------------------------------------------
     def _key(self, df: pd.DataFrame) -> pd.Series:
-        return df[self.spec.series_cols].astype(str).agg(" / ".join, axis=1)
+        return join_key(df, self.spec.series_cols)

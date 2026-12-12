@@ -11,13 +11,16 @@ import json
 import pickle
 import re
 import shutil
+import threading
 import time
 import uuid
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
 from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
@@ -347,9 +350,40 @@ def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Qualité, quarantaine, périodes non fiables
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Réponses JSON volumineuses : converties une fois par résultat mis en cache
+# ---------------------------------------------------------------------------
+_encoded: "OrderedDict[int, Tuple[Any, bytes]]" = OrderedDict()
+_encoded_lock = threading.Lock()
+
+
+def _json_response(obj: Any) -> Response:
+    """Le service renvoie le même objet tant que rien ne change (cache) : sa conversion en JSON
+    (plusieurs centaines de ms pour des milliers de lignes) est donc faite une seule fois."""
+    with _encoded_lock:
+        hit = _encoded.get(id(obj))
+    if hit is None or hit[0] is not obj:
+        try:                                # types Python natifs (cas courant) : direct
+            body = json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        except TypeError:                   # sinon : conversion générique de FastAPI
+            body = json.dumps(jsonable_encoder(obj), ensure_ascii=False, allow_nan=False,
+                              separators=(",", ":"))
+        body = body.encode("utf-8")
+        hit = (obj, body)
+        with _encoded_lock:
+            _encoded[id(obj)] = hit
+            while len(_encoded) > 32:
+                _encoded.popitem(last=False)
+    return Response(hit[1], media_type="application/json")
+
+
 @router.get("/spaces/{space}/quality")
 def quality(space: str):
     c = ctx_or_404(space)
+    return _json_response(svc.cached_page("quality", c, lambda: _quality(c)))
+
+
+def _quality(c: svc.Ctx) -> Dict[str, Any]:
     if c.ws is not None and (c.ws.path / "quality.json").exists():
         q = svc.load_json(c.ws.path / "quality.json")
         meta = c.ws.meta
@@ -450,12 +484,12 @@ H = Query(7, ge=1, le=56)
 
 @router.get("/spaces/{space}/dashboard")
 def dashboard(space: str, horizon: int = H):
-    return svc.dashboard(ctx_or_404(space, need_run=True), horizon)
+    return _json_response(svc.dashboard(ctx_or_404(space, need_run=True), horizon))
 
 
 @router.get("/spaces/{space}/forecasts")
 def forecasts(space: str, horizon: int = H):
-    return svc.forecast_table(ctx_or_404(space, need_run=True), horizon)
+    return _json_response(svc.forecast_table(ctx_or_404(space, need_run=True), horizon))
 
 
 @router.get("/spaces/{space}/forecasts.csv")
@@ -502,7 +536,7 @@ def simulate(space: str, body: Simulation):
 @router.get("/spaces/{space}/performance")
 def performance(space: str, run: Optional[str] = None):
     try:
-        return svc.performance(ctx_or_404(space, need_run=True), run)
+        return _json_response(svc.performance(ctx_or_404(space, need_run=True), run))
     except KeyError as e:
         raise HTTPException(404, str(e))
 

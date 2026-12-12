@@ -18,6 +18,7 @@ import csv
 import datetime
 import io
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -27,15 +28,19 @@ import pandas as pd
 
 from src.config import Config, load_config
 from src.data.load import load_sales
-from src.inference.predict import forecast
+from src.inference.predict import forecast, horizon_warning
 from src.data.demand import DAILY_OK
 from src.evaluation import tracking as trk
 from src.features.build import FeatureSpec
 from src.models import uncertainty
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
-from src.workspace.jobs import job_status
+from src.workspace.jobs import job_status, jobs_dir
 from src.workspace.store import Workspace, get_workspace, list_workspaces
+from src.data.keys import join_key
+from src.utils.logging import get_logger
+
+logger = get_logger("serve.service")
 
 DEMO = "demo"
 _lock = threading.RLock()
@@ -83,19 +88,88 @@ def invalidate(space_id: Optional[str] = None) -> None:
         for k in list(_cache):
             if space_id is None or (isinstance(k, tuple) and space_id in k):
                 _cache.pop(k, None)
+    _wake.set()                          # la préparation en arrière-plan recalcule tout de suite
+
+
+_CACHE_MAX = 256
+
+
+_inflight: Dict[Any, threading.Lock] = {}
+# une seule version en mémoire pour ces entrées volumineuses (l'ancienne est libérée)
+_SINGLE_VERSION = ("hist",)
 
 
 def _cached(key, fn):
+    """Cache mémoire (LRU). Un même calcul demandé en parallèle (préparation en arrière-plan
+    et visite de l'utilisateur) n'est fait qu'une fois : le second attend le résultat du premier."""
     with _lock:
         if key in _cache:
-            return _cache[key]
-    val = fn()
-    with _lock:
-        _cache[key] = val
-        # garde-fou mémoire : on ne conserve que les 64 dernières entrées
-        while len(_cache) > 64:
-            _cache.pop(next(iter(_cache)))
+            val = _cache.pop(key)
+            _cache[key] = val            # LRU : l'entrée consultée passe en fin de file
+            return val
+        flight = _inflight.setdefault(key, threading.Lock())
+    with flight:
+        with _lock:
+            if key in _cache:
+                return _cache[key]
+        try:
+            val = fn()
+        finally:
+            with _lock:
+                _inflight.pop(key, None)
+        with _lock:
+            if isinstance(key, tuple) and key and key[0] in _SINGLE_VERSION:
+                for k in [k for k in _cache if isinstance(k, tuple) and k[:2] == key[:2]]:
+                    _cache.pop(k, None)
+            _cache[key] = val
+            # garde-fou mémoire : on évince les entrées les moins récemment consultées
+            while len(_cache) > _CACHE_MAX:
+                _cache.pop(next(iter(_cache)))
     return val
+
+
+def _mt(p: Path) -> int:
+    try:
+        return p.stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _json(p: Path) -> Dict[str, Any]:
+    """JSON lu une fois par version du fichier (ne pas modifier l'objet renvoyé)."""
+    return _cached(("json", str(p), _mt(p)), lambda: load_json(p))
+
+
+def _job_stamp(ctx: Ctx) -> Tuple:
+    """Empreinte de la dernière tâche d'entraînement : son identité et son état (pas son battement
+    de cœur, réécrit toutes les quelques secondes). Pendant qu'elle tourne, l'empreinte change
+    toutes les 5 minutes : le statut « interrompue » dépend du temps écoulé."""
+    if ctx.config_path is None:
+        return ()
+    files = sorted(jobs_dir(ctx.config_path).glob("*.json"))
+    if not files:
+        return ()
+    f = files[-1]
+    try:
+        st = load_json(f)               # lu directement : pas une entrée de cache par battement
+    except (OSError, ValueError):       # fichier en cours de réécriture
+        return (f.name, "?")
+    live = st.get("state") in ("queued", "running")
+    return (f.name, st.get("state"), st.get("run_id"), int(time.time() // 300) if live else 0)
+
+
+def _state(ctx: Ctx) -> Tuple:
+    """Empreinte complète de ce qu'affichent les pages : données, plan, modèle en service et
+    ses rapports, suivi, tâche en cours, date du jour. Toute modification la change."""
+    r = get_run(ctx)
+    run_part: Tuple = ()
+    if r:
+        d, run = r
+        run_part = (run["run_id"],) + tuple(_mt(x) for x in (
+            d / "run.json", d / "model_production.pkl", d / "tracking.json", d / "quantiles.json",
+            d / "demand.json", ctx.cfg.reports_dir / run["run_id"] / "metrics_test.json"))
+    meta = (_mt(ctx.ws.meta_path), _mt(ctx.ws.path / "quality.json")) if ctx.ws is not None else 0
+    return (_stamp(ctx), _plan_stamp(ctx), meta, run_part, _job_stamp(ctx), datetime.date.today().isoformat())
 
 
 # ---------------------------------------------------------------------------
@@ -129,7 +203,7 @@ def get_run(ctx: Ctx, run_id: Optional[str] = None) -> Optional[Tuple[Path, Dict
         rs = [r for r in rs if (r / "model_production.pkl").exists()] or rs
     if not rs:
         return None
-    return rs[-1], load_json(rs[-1] / "run.json")
+    return rs[-1], _json(rs[-1] / "run.json")
 
 
 def _model(run_dir: Path, run: Dict[str, Any]):
@@ -180,11 +254,11 @@ def week_quantiles(ctx: Ctx, total) -> Optional[Dict[str, float]]:
 
 def test_report(ctx: Ctx, run_id: str) -> Optional[Dict[str, Any]]:
     p = ctx.cfg.reports_dir / run_id / "metrics_test.json"
-    return load_json(p) if p.exists() else None
+    return _json(p) if p.exists() else None
 
 
 def _key(df: pd.DataFrame, cfg: Config) -> pd.Series:
-    return df[cfg.data.series_cols].astype(str).agg(" / ".join, axis=1)
+    return join_key(df, cfg.data.series_cols)
 
 
 # ---------------------------------------------------------------------------
@@ -202,6 +276,12 @@ def plan_frame(ctx: Ctx) -> Optional[pd.DataFrame]:
 
 
 def plannable(ctx: Ctx) -> List[str]:
+    if ctx.cfg is None:
+        return _plannable(ctx)
+    return _cached(("plannable", ctx.id, _state(ctx)), lambda: _plannable(ctx))
+
+
+def _plannable(ctx: Ctx) -> List[str]:
     """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
     connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
     D = ctx.cfg.data
@@ -224,6 +304,12 @@ def plan_uses(ctx: Ctx) -> bool:
 
 
 def plan_summary(ctx: Ctx) -> Dict[str, Any]:
+    if ctx.cfg is None:
+        return _plan_summary(ctx)
+    return _cached(("plan_summary", ctx.id, _state(ctx)), lambda: _plan_summary(ctx))
+
+
+def _plan_summary(ctx: Ctx) -> Dict[str, Any]:
     meta = plans.load_meta(ctx.ws.path) if ctx.ws is not None else {"sources": []}
     eff = plan_frame(ctx)
     r = get_run(ctx) if ctx.cfg else None
@@ -253,9 +339,32 @@ def plan_summary(ctx: Ctx) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Prévision de référence (plan futur de l'entreprise s'il existe) + fourchettes
 # ---------------------------------------------------------------------------
+def cached_page(name: str, ctx: Ctx, fn):
+    """Résultat d'une page gardé tant que l'empreinte de l'espace (_state) ne change pas."""
+    return _cached((name, ctx.id, _state(ctx)), fn)
+
+
+LONGEST = 28            # plus long horizon proposé par l'interface
+
+
 def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, Any], List[str]]:
     run_dir, run = get_run(ctx)
     cfg = ctx.cfg
+    H = int(horizon)
+    key = ("base", ctx.id, _stamp(ctx), _plan_stamp(ctx), run["run_id"])
+    if H < LONGEST:
+        # La prévision avance par blocs de l'horizon évalué : les H premiers jours d'une prévision à
+        # 28 jours sont exactement la prévision à H jours (vérifié à l'identique sur les espaces réels,
+        # test test_short_horizon_is_prefix). Si elle est déjà calculée, on la découpe.
+        with _lock:
+            longer = _cache.get(key + (LONGEST,))
+        if longer is not None:
+            per, info, warns = longer
+            Hev = int(run["spec"]["horizon"])
+            w_long = horizon_warning(LONGEST, Hev)
+            warns = [w for w in warns if w != w_long] if H <= Hev else \
+                [horizon_warning(H, Hev) if w == w_long else w for w in warns]
+            return per[per["h"] <= H].reset_index(drop=True), info, warns
 
     def compute():
         res = forecast(history(ctx), horizon, plan_frame(ctx), cfg=cfg, model=_model(run_dir, run), run=run)
@@ -264,7 +373,7 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
             per[c] = per[c].astype(str)
         per["series_key"] = _key(per, cfg)
         return per, res.model_info, res.warnings
-    return _cached(("base", ctx.id, _stamp(ctx), _plan_stamp(ctx), run["run_id"], int(horizon)), compute)
+    return _cached(key + (H,), compute)
 
 
 def bands(ctx: Ctx) -> Dict[str, Any]:
@@ -301,6 +410,21 @@ def _overall(d: Optional[Dict]) -> Optional[Dict[str, float]]:
 
 
 def summary(ctx: Ctx) -> Dict[str, Any]:
+    out = dict(_summary_static(ctx))
+    if ctx.cfg is not None:
+        js = job_status(ctx.config_path)
+        keys = ("id", "state", "step", "error", "run_id", "started_at", "finished_at", "resumed_from")
+        out["job"] = clean({k: js.get(k) for k in keys}) if js else None
+    return out
+
+
+def _summary_static(ctx: Ctx) -> Dict[str, Any]:
+    if ctx.cfg is None:
+        return _summary_compute(ctx)
+    return _cached(("summary", ctx.id, _state(ctx)), lambda: _summary_compute(ctx))
+
+
+def _summary_compute(ctx: Ctx) -> Dict[str, Any]:
     out: Dict[str, Any] = {"id": ctx.id, "name": ctx.name, "kind": ctx.kind, "has_data": ctx.cfg is not None}
     if ctx.ws is not None:
         m = ctx.ws.meta
@@ -316,13 +440,10 @@ def summary(ctx: Ctx) -> Dict[str, Any]:
     out["data_end"] = str(h[cfg.data.date_col].max().date())
     out["data_start"] = str(h[cfg.data.date_col].min().date())
     out["n_series"] = int(h.groupby(cfg.data.series_cols).ngroups)
-    js = job_status(ctx.config_path)
-    keys = ("id", "state", "step", "error", "run_id", "started_at", "finished_at", "resumed_from")
-    out["job"] = {k: js.get(k) for k in keys} if js else None
     r = get_run(ctx)
     if r:
         run_dir, run = r
-        val = load_json(run_dir / "validation_metrics.json").get(run["selected"])
+        val = _json(run_dir / "validation_metrics.json").get(run["selected"])
         test = test_report(ctx, run["run_id"])
         out["run"] = {
             "id": run["run_id"], "selected": run["selected"], "stage": run.get("stage"),
@@ -345,6 +466,10 @@ def _window_sum(h: pd.DataFrame, cfg: Config, start: pd.Timestamp, end: pd.Times
 
 
 def dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
+    return _cached(("dashboard", ctx.id, _state(ctx), int(horizon)), lambda: _dashboard(ctx, horizon))
+
+
+def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     cfg = ctx.cfg
     D = cfg.data
     h = history(ctx)
@@ -593,6 +718,10 @@ def reliability(wape: Optional[float]) -> str:
 
 
 def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
+    return _cached(("forecast_table", ctx.id, _state(ctx), int(horizon)), lambda: _forecast_table(ctx, horizon))
+
+
+def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     cfg = ctx.cfg
     D = cfg.data
     h = history(ctx)
@@ -612,6 +741,14 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     first = per.drop_duplicates("series_key").set_index("series_key")
 
     first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()
+    # profils et stock conseillé calculés une fois pour toutes les séries (et non ligne par ligne)
+    ex = extras(ctx)
+    prof_map = ex["profiles"]["series"] if ex["profiles"] else None
+    qw = (ex["quantiles"] or {}).get("week")
+    stock90 = {}
+    if qw:
+        keys = list(fsum.index)
+        stock90 = dict(zip(keys, uncertainty.quantile(qw, first7.reindex(keys).fillna(0.0).to_numpy(float), 0.9)))
     pl = plan_frame(ctx)
     planned = {}
     if pl is not None:
@@ -625,8 +762,7 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         t = by_series.get(k, {})
         w = t.get("WAPE")
         ww = t.get("weekly_WAPE")
-        prof = profile_of(ctx, k)
-        wq = week_quantiles(ctx, first7.get(k, 0.0))
+        prof = (prof_map.get(k) or "new") if prof_map is not None else None
         rows.append({
             "key": k, "store": first.at[k, D.series_cols[0]], "product": first.at[k, D.series_cols[-1]],
             "forecast": _f(f), "previous": _f(p), "revenue": _f(rev[k]) if rev is not None else None,
@@ -634,7 +770,7 @@ def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "wape": _f(w), "bias": _f(t.get("bias_pct")), "reliability": reliability(_f(w)),
             "weekly_wape": _f(ww), "reliability_week": reliability(_f(ww)) if ww is not None else None,
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
-            "stock_90": _f(wq["q90"]) if wq else None,
+            "stock_90": _f(float(stock90[k])) if qw else None,
             "plan_promo_days": int(planned.get("promo", {}).get(k, 0)) if planned else 0,
             "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
@@ -798,12 +934,16 @@ def tracking(ctx: Ctx, wait: bool = False) -> Dict[str, Any]:
 # Performance des modèles
 # ---------------------------------------------------------------------------
 def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
+    return _cached(("performance", ctx.id, _state(ctx), run_id), lambda: _performance(ctx, run_id))
+
+
+def _performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
     r = get_run(ctx, run_id)
     if not r:
         raise KeyError("Aucun run")
     run_dir, run = r
-    val = load_json(run_dir / "validation_metrics.json")
-    sel = load_json(run_dir / "selection.json")
+    val = _json(run_dir / "validation_metrics.json")
+    sel = _json(run_dir / "selection.json")
     test = test_report(ctx, run["run_id"])
     periods = dict(run["periods"])
     to = run.get("test_origins") or []
@@ -833,3 +973,53 @@ def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
                                         else {}).items() if k in ("levels", "source", "method")} or None,
         "runs": [p.name for p in runs(ctx)][::-1],
     })
+
+
+# ---------------------------------------------------------------------------
+# Préparation en arrière-plan : les pages sont calculées avant qu'on les ouvre
+# ---------------------------------------------------------------------------
+_wake = threading.Event()
+_keeper: Optional[threading.Thread] = None
+KEEP_EVERY_S = 20
+
+
+def warm(space_id: str, horizon: int = 7) -> None:
+    """Calcule (ou vérifie, si rien n'a changé : quelques millisecondes) tout ce qu'affichent
+    les pages d'un espace. Une erreur ne casse rien : la page l'affichera à sa visite."""
+    ctx = get_ctx(space_id)
+    summary(ctx)
+    if ctx.cfg is None or not get_run(ctx):
+        return
+    steps = [lambda: dashboard(ctx, horizon), lambda: forecast_table(ctx, horizon),
+             lambda: plan_summary(ctx), lambda: performance(ctx), lambda: tracking(ctx), lambda: bands(ctx),
+             # puis les autres horizons de l'interface (14 et 28 j découpés dans la prévision à 28 j)
+             lambda: base_forecast(ctx, LONGEST)]
+    for h in (14, LONGEST):
+        steps += [lambda h=h: dashboard(ctx, h), lambda h=h: forecast_table(ctx, h)]
+    for fn in steps:
+        try:
+            fn()
+        except Exception as e:           # la visite affichera l'erreur
+            logger.warning("préparation de %s : %s", space_id, e)
+
+
+def _keep_loop() -> None:
+    while True:
+        for s in list_spaces():
+            if s["kind"] == "workspace" and not s.get("has_data"):
+                continue
+            try:
+                warm(s["id"])
+            except Exception as e:       # un espace en erreur ne bloque pas les autres
+                logger.warning("préparation de %s : %s", s["id"], e)
+        _wake.wait(KEEP_EVERY_S)
+        _wake.clear()
+
+
+def start_keeper() -> None:
+    """Lance (une fois) la préparation en arrière-plan de tous les espaces."""
+    global _keeper
+    with _lock:
+        if _keeper is None or not _keeper.is_alive():
+            _keeper = threading.Thread(target=_keep_loop, name="horizon-warm", daemon=True)
+            _keeper.start()

@@ -34,6 +34,7 @@ import pandas as pd
 
 from src.features.build import FeatureSpec
 from src.models.base import Forecaster
+from src.data.keys import join_key
 
 DEFAULT_PARAMS: Dict[str, Any] = {
     "objective": "tweedie", "tweedie_variance_power": 1.2, "n_estimators": 3000, "learning_rate": 0.05,
@@ -59,7 +60,7 @@ class _Panel:
         self.dates = pd.date_range(self.start, end, freq="D")
         S, D = len(keys), len(self.dates)
         kidx = {k: i for i, k in enumerate(keys)}
-        key = df[s.series_cols].astype(str).agg(" / ".join, axis=1)
+        key = join_key(df, s.series_cols)
         ok = key.isin(kidx).to_numpy()
         si = key[ok].map(kidx).to_numpy()
         di = (df.loc[ok, s.date_col] - self.start).dt.days.to_numpy()
@@ -142,9 +143,10 @@ class GlobalGBMForecaster(Forecaster):
     # ------------------------------------------------------------------ variables
     def _ids(self, df: pd.DataFrame):
         s = self.spec
-        key = df[s.series_cols].astype(str).agg(" / ".join, axis=1)
-        store_of = dict(zip(key, df[s.series_cols[0]].astype(str)))
-        product_of = dict(zip(key, df[s.series_cols[-1]].astype(str)))
+        u = df[s.series_cols].drop_duplicates()
+        key = join_key(u, s.series_cols)
+        store_of = dict(zip(key, u[s.series_cols[0]].astype(str)))
+        product_of = dict(zip(key, u[s.series_cols[-1]].astype(str)))
         return sorted(set(key)), store_of, product_of
 
     def _features(self, P: _Panel, o: int, hs, agg: Dict[str, np.ndarray]) -> pd.DataFrame:
@@ -321,7 +323,7 @@ class GlobalGBMForecaster(Forecaster):
         t = np.repeat([o + h for h in hs], len(keys))
         si = np.tile(np.arange(len(keys)), len(hs))
         out = pd.Series(pred, index=pd.MultiIndex.from_arrays([np.array(keys)[si], P.dates[t]]))
-        fkey = fut[s.series_cols].astype(str).agg(" / ".join, axis=1)
+        fkey = join_key(fut, s.series_cols)
         idx = pd.MultiIndex.from_arrays([fkey, fut[s.date_col]])
         return pd.Series(out.reindex(idx).to_numpy(float), index=future.index).fillna(0.0)
 

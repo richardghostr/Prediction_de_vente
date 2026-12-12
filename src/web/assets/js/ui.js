@@ -324,3 +324,56 @@ export const clock = (d) => d ? new Intl.DateTimeFormat("fr-FR", { hour: "2-digi
 
 // ---------------------------------------------------------------- Mode d'affichage
 export const isExpert = () => store.get("mode", "simple") === "expert";
+
+// ---------------------------------------------------------------- Indicateur de chargement
+// Barre fine en haut dès qu'une lecture est en cours ; au-delà de 0,6 s, une fenêtre
+// « Chargement en cours… » avec le temps écoulé et, si l'attente se prolonge, son explication.
+const BAR_AFTER_MS = 120, POP_AFTER_MS = 600;
+let busyN = 0, since = 0, barT = 0, popT = 0, tickT = 0;
+
+function busyEls() {
+  let bar = document.getElementById("busy-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "busy-bar";
+    bar.className = "busy-bar";
+    bar.innerHTML = "<span></span>";
+    const pop = document.createElement("div");
+    pop.id = "busy-pop";
+    pop.className = "busy-pop";
+    pop.setAttribute("role", "status");
+    pop.setAttribute("aria-live", "polite");
+    pop.innerHTML = `<span class="spinner"></span><div><div class="t">Chargement en cours…</div><div class="d"></div></div>`;
+    document.body.append(bar, pop);
+  }
+  return { bar, pop: document.getElementById("busy-pop") };
+}
+
+function busyText() {
+  const s = Math.floor((Date.now() - since) / 1000);
+  const { pop } = busyEls();
+  const d = pop.querySelector(".d");
+  if (s < 2) d.textContent = "";
+  else if (s < 8) d.textContent = `${s} s`;
+  else d.textContent = `${s} s · Première ouverture de ces chiffres : nous les calculons une fois, ` +
+    "les visites suivantes seront immédiates.";
+}
+
+function busyShow(on) {
+  const { bar, pop } = busyEls();
+  clearTimeout(barT); clearTimeout(popT); clearInterval(tickT);
+  if (on) {
+    barT = setTimeout(() => bar.classList.add("on"), BAR_AFTER_MS);
+    popT = setTimeout(() => { busyText(); pop.classList.add("on"); tickT = setInterval(busyText, 1000); }, POP_AFTER_MS);
+  } else {
+    bar.classList.remove("on");
+    pop.classList.remove("on");
+  }
+}
+
+document.addEventListener("api-busy", (e) => {
+  const n = e.detail;
+  if (n > 0 && busyN === 0) { since = Date.now(); busyShow(true); }
+  if (n === 0 && busyN > 0) busyShow(false);
+  busyN = n;
+});

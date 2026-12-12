@@ -22,6 +22,7 @@ _TMP = Path(tempfile.mkdtemp(prefix="pdv_tests_"))
 CONFIG_PATH = _TMP / "pipeline.yaml"
 os.environ["PIPELINE_CONFIG"] = str(CONFIG_PATH)
 os.environ["WORKSPACES_DIR"] = str(_TMP / "workspaces")
+os.environ["HORIZON_WARMUP"] = "0"           # pas de préparation en arrière-plan pendant les tests
 
 PERIODS = {"train": ("2023-01-01", "2023-08-31"),
            "validation": ("2023-09-01", "2023-10-31"),

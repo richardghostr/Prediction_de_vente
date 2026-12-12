@@ -21,6 +21,7 @@ from typing import Dict, Iterable, Optional
 
 import numpy as np
 import pandas as pd
+from src.data.keys import join_key
 
 
 def wape(y: np.ndarray, p: np.ndarray) -> float:
@@ -32,7 +33,7 @@ def wape(y: np.ndarray, p: np.ndarray) -> float:
 def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, season: int = 7) -> Dict[str, float]:
     """MAE in-sample de la prévision naïve saisonnière, par série (entraînement)."""
     d = train.sort_values([*series_cols, date_col])
-    key = d[series_cols].astype(str).agg(" / ".join, axis=1)
+    key = join_key(d, series_cols)
     y = d[target].astype(float)
     diff = (y - y.groupby(key).shift(season)).abs()
     return {k: float(v) for k, v in diff.groupby(key).mean().items()}

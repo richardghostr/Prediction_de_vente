@@ -25,6 +25,7 @@ import pandas as pd
 
 from src.config import SPLITS, Config, load_config
 from src.utils.logging import get_logger
+from src.data.keys import join_key
 
 logger = get_logger(__name__)
 CHECKSUMS_FILE = "checksums.json"
@@ -189,6 +190,12 @@ def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]
     vide (NaN) : on ne fabrique pas de ventes. Les variables connues à l'avance
     sont prolongées (prix) ou mises à 0 (promo)."""
     d = cfg.data
+    if len(df) and not df[d.series_cols].isna().any().any():
+        # chemin rapide : aucune série n'a de jour manquant -> seul le tri est nécessaire
+        g = df.groupby(d.series_cols, sort=False)[d.date_col]
+        span = (g.transform("max") - g.transform("min")).dt.days + 1
+        if (span == g.transform("size")).all():
+            return df.sort_values([*d.series_cols, d.date_col], kind="stable").reset_index(drop=True), 0
     parts, added = [], 0
     for key, part in df.groupby(d.series_cols, sort=True):
         key = key if isinstance(key, tuple) else (key,)
@@ -208,7 +215,7 @@ def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]
 
 
 def series_key(df: pd.DataFrame, cfg: Config) -> pd.Series:
-    return df[cfg.data.series_cols].astype(str).agg(" / ".join, axis=1)
+    return join_key(df, cfg.data.series_cols)
 
 
 def excluded_mask(df: pd.DataFrame, cfg: Config) -> pd.Series:
