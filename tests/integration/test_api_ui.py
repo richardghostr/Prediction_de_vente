@@ -1,4 +1,4 @@
-"""API (FastAPI TestClient) et interface (Streamlit AppTest) sur le run de test."""
+"""API de prévision historique (/health, /model-info, /metrics, /predict) sur le run de test."""
 import pytest
 from fastapi.testclient import TestClient
 
@@ -47,14 +47,3 @@ def test_predict_rejects_invalid_records(client, records, patch):
 def test_predict_rejects_duplicates(client, records):
     r = client.post("/predict", json={"records": records + records[:1]})
     assert r.status_code == 422 and "doublon" in r.json()["detail"]
-
-
-def test_ui_renders_and_forecasts(trained_run):
-    from streamlit.testing.v1 import AppTest
-    from src.config import ROOT
-    at = AppTest.from_file(str(ROOT / "src" / "ui" / "app.py"), default_timeout=120).run()
-    assert not at.exception, [e.value for e in at.exception]
-    assert [t.label for t in at.tabs] == ["Données", "Validation & sélection", "Évaluation test", "Prévision"]
-    at.button[0].click().run()
-    assert not at.exception, [e.value for e in at.exception]
-    assert any(m.label == "Unités prévues" for m in at.metric)

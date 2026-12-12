@@ -17,7 +17,7 @@ from __future__ import annotations
 import argparse
 import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import matplotlib
 
@@ -47,7 +47,8 @@ def _num(x, nd=2) -> str:
     return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:,.{nd}f}".replace(",", " ")
 
 
-def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None) -> Path:
+def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
+                  progress: Optional[Callable[[str], None]] = None) -> Path:
     cfg = cfg or load_config()
     spec = FeatureSpec.from_config(cfg)
     run_dir = get_run(cfg, run_id)
@@ -66,7 +67,9 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None) ->
     scales = run["mase_scales"]
 
     preds, results = [], {}
-    for name in run["candidates"]:
+    for i, name in enumerate(run["candidates"], 1):
+        if progress:
+            progress(f"test {i}/{len(run['candidates'])} : {name}")
         model = load_model(run_dir / "candidates" / f"{name}.pkl")
         p = backtest(model, data.df, origins, cfg.horizon, t_end, spec)
         p["model"] = name
@@ -105,6 +108,9 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None) ->
 # ---------------------------------------------------------------------------
 # Figures
 # ---------------------------------------------------------------------------
+
+MAX_SERIES_PANELS = 24
+
 
 def _figures(pred, sel, val, results, selected, spec, fig_dir: Path) -> None:
     date = spec.date_col
@@ -154,8 +160,10 @@ def _figures(pred, sel, val, results, selected, spec, fig_dir: Path) -> None:
     fig.savefig(fig_dir / "wape_by_horizon.png")
     plt.close(fig)
 
-    # 4. Séries : réel vs prévu (modèle retenu)
-    keys = sorted(sel["series_key"].unique())
+    # 4. Séries : réel vs prévu (modèle retenu). Limité aux plus gros volumes : au-delà de
+    # quelques dizaines de panneaux la figure devient illisible (et ingérable en mémoire).
+    vol = sel.groupby("series_key")["y_true"].sum().sort_values(ascending=False)
+    keys = sorted(vol.index[:MAX_SERIES_PANELS])
     ncol = 4
     nrow = int(np.ceil(len(keys) / ncol))
     fig, axes = plt.subplots(nrow, ncol, figsize=(14, 2.4 * nrow), sharex=True, squeeze=False)
@@ -167,7 +175,8 @@ def _figures(pred, sel, val, results, selected, spec, fig_dir: Path) -> None:
         ax.tick_params(labelsize=7)
     for ax in list(axes.flat)[len(keys):]:
         ax.axis("off")
-    fig.suptitle(f"Test : réel (noir) vs prévision {selected} (bleu) par série")
+    more = f" — {len(keys)} plus gros volumes sur {len(vol)}" if len(vol) > len(keys) else ""
+    fig.suptitle(f"Test : réel (noir) vs prévision {selected} (bleu) par série{more}")
     fig.autofmt_xdate()
     fig.tight_layout()
     fig.savefig(fig_dir / "test_by_series.png")

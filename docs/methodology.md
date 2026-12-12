@@ -123,7 +123,20 @@ Du plus simple au plus complexe (cet ordre sert à la règle de sélection) :
 4. **Production** : le modèle retenu est réentraîné sur les trois périodes. Cette étape est refusée
    si le test n'a pas été évalué ou si les données sources ont changé.
 
-## 8. Inférence
+## 8. Données d'entreprise (espaces)
+
+Le même pipeline est rejoué pour chaque entreprise sur ses propres données
+([docs/entreprise.md](entreprise.md)). Ce qui change :
+- **Découpage** : automatique selon la durée d'historique. Le test = les 91, 56 ou 28 derniers jours,
+  la validation = la même durée juste avant ; c'est toujours chronologique.
+- **Ruptures** : si une colonne de stock est fournie, les jours de stock de fin de journée ≤ 0 sont
+  exclus de l'apprentissage et des métriques, car la vente y est une borne basse de la demande.
+- **Jours absents** : interprétés comme « aucune vente » ou « inconnus », selon le choix explicite
+  de l'utilisateur.
+- **Quarantaine** : proposée par l'audit, soit niveau > 20× les autres magasins, soit croissance
+  > 50× entre les 90 premiers et les 90 derniers jours. Elle est **décidée par l'utilisateur**.
+
+## 9. Inférence
 
 Un seul chemin ([src/inference/predict.py](../src/inference/predict.py)), utilisé par la CLI, l'API
 et l'interface :

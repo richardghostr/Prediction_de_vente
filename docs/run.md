@@ -74,26 +74,44 @@ uvicorn src.serve.api:app --port 8000      # documentation interactive : http://
 `value` est accepté comme alias de `quantity` (compatibilité). Une entrée invalide (valeur
 négative, prix nul, doublon, colonne manquante) renvoie 422 ; l'absence de modèle renvoie 503.
 
-## Interface
+## Application web
 
 ```bash
-streamlit run src/ui/app.py                 # API_URL=http://... pour le mode « API »
+uvicorn src.serve.api:app --port 8000       # puis ouvrir http://localhost:8000
 ```
+
+Le même serveur sert l'API ci-dessus, l'API de l'application (`/api/...`) et l'interface (`/`).
+Détails : [application.md](application.md).
 
 ## Docker
 
 ```bash
-docker compose up --build        # trainer (si aucun modèle) → api :8000 + ui :8501
+docker compose up --build        # trainer (si aucun modèle) → application :8000
 docker compose run --rm trainer python -m src.pipeline   # réentraînement explicite
 ```
 
 L'image installe `requirements.lock` et embarque `data/raw/sales`. Les runs et les rapports sont
 montés depuis l'hôte (`./models`, `./reports`).
 
+## Espaces entreprise
+
+Tout se fait dans l'application (voir [entreprise.md](entreprise.md)). En Python :
+
+```python
+from src.workspace.store import create_workspace
+from src.workspace.ingest import suggest_mapping, ingest, set_exclusions
+from src.workspace.jobs import start_job, job_status
+ws = create_workspace("Mon supermarché")
+mapping = suggest_mapping(list(raw.columns))          # à vérifier
+summary = ingest(ws, raw, mapping, missing_days="zero", holidays="FR")
+set_exclusions(ws, summary["quality"]["corrupted"])   # décision de l'utilisateur
+start_job(ws.config_path); job_status(ws.config_path)
+```
+
 ## Tests et notebooks
 
 ```bash
-pytest                                   # 47 tests, données synthétiques, ~40 s
+pytest                                   # 66 tests, données synthétiques, ~40 s
 flake8 src tests --max-line-length=120
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb notebooks/02_results.ipynb
 ```

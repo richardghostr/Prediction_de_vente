@@ -1,0 +1,161 @@
+"""Application web : routes `/api` (parcours d'import complet, tableau de bord,
+prévisions, simulation, performance) et service de l'interface (`/`).
+
+Les JSON renvoyés doivent être valides (aucun NaN), les espaces isolés, et
+l'espace de démonstration en lecture seule.
+"""
+import json
+import math
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture(scope="module")
+def client(trained_run):
+    from src.serve import service
+    from src.serve.api import app
+    service.invalidate()
+    return TestClient(app)
+
+
+def _no_nan(obj):
+    if isinstance(obj, dict):
+        return all(_no_nan(v) for v in obj.values())
+    if isinstance(obj, list):
+        return all(_no_nan(v) for v in obj)
+    return not (isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)))
+
+
+@pytest.fixture(scope="module")
+def company(client, panel_factory):
+    """Espace créé, alimenté et entraîné uniquement via l'API web (sauf la tâche,
+    exécutée dans ce processus au lieu d'un sous-processus)."""
+    from src.workspace.jobs import jobs_dir, run_job
+    from src.workspace.store import get_workspace
+
+    p = panel_factory(seed=5)
+    p = p[p["quantity"] > 0]
+    csv = pd.DataFrame({"Jour": p["date"].dt.strftime("%d/%m/%Y"), "Magasin": p["store_id"],
+                        "Article": p["product_id"], "Qte": p["quantity"].astype(int),
+                        "Prix": p["price"].map(lambda x: f"{x:.2f}".replace(".", ",")),
+                        "Promo": p["on_promo"].astype(int)}).to_csv(sep=";", index=False).encode()
+
+    r = client.post("/api/spaces", json={"name": "Supérette Web"})
+    assert r.status_code == 201
+    sid = r.json()["id"]
+    up = client.post(f"/api/spaces/{sid}/upload", files={"file": ("ventes caisse.csv", csv, "text/csv")})
+    assert up.status_code == 200, up.text
+    u = up.json()
+    mapping = dict(u["mapping"], date="Jour", product_id="Article", quantity="Qte")
+    imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": u["upload_id"], "mapping": mapping,
+                                                         "missing_days": "zero", "holidays": "FR"})
+    assert imp.status_code == 200, imp.text
+    ws = get_workspace(sid)
+    jid = "web-job"
+    (jobs_dir(ws.config_path) / f"{jid}.json").write_text(json.dumps(
+        {"id": jid, "state": "queued", "step": "démarrage", "heartbeat": pd.Timestamp.now().isoformat()}))
+    run_job(ws.config_path, jid)
+    return sid, u, imp.json()
+
+
+def test_index_and_assets_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "/assets/js/app.js" in r.text
+    for path in ("/assets/app.css", "/assets/js/app.js", "/assets/js/views/dashboard.js",
+                 "/assets/vendor/echarts.min.js", "/favicon.svg"):
+        assert client.get(path).status_code == 200, path
+
+
+def test_spaces_and_errors(client):
+    ids = [s["id"] for s in client.get("/api/spaces").json()]
+    assert ids[0] == "demo"
+    assert client.get("/api/spaces/inexistant").status_code == 404
+    assert client.post("/api/spaces/demo/upload", files={"file": ("a.csv", b"a,b\n1,2\n")}).status_code == 403
+    assert client.put("/api/spaces/demo/exclusions", json={"keys": []}).status_code == 403
+
+
+def test_upload_detects_columns_and_separator(company):
+    _, u, _ = company
+    assert u["columns"] == ["Jour", "Magasin", "Article", "Qte", "Prix", "Promo"]
+    assert u["mapping"]["store_id"] == "Magasin" and u["mapping"]["price"] == "Prix"
+    assert u["rows"] > 1000 and len(u["preview"]) == 8
+    assert {f["key"] for f in u["fields"] if f["required"]} == {"date", "product_id", "quantity"}
+
+
+def test_upload_rejects_non_csv(client, company):
+    sid, _, _ = company
+    assert client.post(f"/api/spaces/{sid}/upload", files={"file": ("ventes.xlsx", b"PK")}).status_code == 415
+
+
+def test_import_result(company):
+    _, _, imp = company
+    assert imp["stats"]["n_series"] == 5 and imp["corrupted"] == ["S2 / P2"]
+    assert imp["plan"]["profile"].startswith("moyen")
+
+
+def test_quality_and_exclusions_roundtrip(client, company):
+    sid, _, _ = company
+    q = client.get(f"/api/spaces/{sid}/quality").json()
+    assert q["editable"] and len(q["rows"]) == 5 and _no_nan(q)
+    assert client.put(f"/api/spaces/{sid}/exclusions", json={"keys": ["S2 / P2"]}).json()["excluded"] == ["S2 / P2"]
+    assert client.get(f"/api/spaces/{sid}").json()["excluded"] == ["S2 / P2"]
+
+
+@pytest.mark.parametrize("space", ["demo", "company"])
+def test_dashboard_and_forecasts(client, company, space):
+    sid = company[0] if space == "company" else space
+    d = client.get(f"/api/spaces/{sid}/dashboard?horizon=7")
+    assert d.status_code == 200, d.text
+    d = d.json()
+    assert _no_nan(d) and d["kpi"]["units"] > 0 and len(d["total"]["forecast"]) == 7
+    assert all(lo <= y <= hi for _, y, lo, hi in d["total"]["forecast"])
+    f = client.get(f"/api/spaces/{sid}/forecasts?horizon=14").json()
+    assert _no_nan(f) and f["horizon"] == 14 and all(len(r["spark_fc"]) == 14 for r in f["rows"])
+    assert {r["reliability"] for r in f["rows"]} <= {"bonne", "moyenne", "faible", "inconnue"}
+    perf = client.get(f"/api/spaces/{sid}/performance")
+    assert perf.status_code == 200 and _no_nan(perf.json())
+    assert set(perf.json()["run"]["periods"]) == {"train", "validation", "test"}
+
+
+def test_csv_export_is_french_excel_friendly(client, company):
+    sid, _, _ = company
+    r = client.get(f"/api/spaces/{sid}/forecasts.csv?horizon=7")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    lines = r.content.decode("utf-8-sig").splitlines()
+    assert lines[0].startswith("date;store_id;product_id;h;quantite_prevue;bas_80;haut_80")
+    assert len(lines) == 1 + 7 * 4                 # S2 / P2 en quarantaine : non prévue
+
+
+def test_series_detail_and_simulation(client, company):
+    sid, _, _ = company
+    s = client.get(f"/api/spaces/{sid}/series", params={"store": "S1", "product": "P1", "horizon": 7}).json()
+    assert len(s["forecast"]) == 7 and _no_nan(s)
+    assert all(r["lo"] <= r["y"] <= r["hi"] for r in s["forecast"])
+    plan = [{"date": r["date"], "price": r["price"], "on_promo": 1} for r in s["forecast"]]
+    sim = client.post(f"/api/spaces/{sid}/simulate", json={"store": "S1", "product": "P1", "horizon": 7, "plan": plan})
+    assert sim.status_code == 200, sim.text
+    base, promo = sum(r["y"] for r in s["forecast"]), sum(r["y"] for r in sim.json()["forecast"])
+    assert promo > base                               # effet promo appris sur le panel synthétique
+    bad = client.post(f"/api/spaces/{sid}/simulate",
+                      json={"store": "S1", "product": "P1", "plan": [{"date": "x", "price": -1}]})
+    assert bad.status_code == 422
+    assert client.get(f"/api/spaces/{sid}/series", params={"store": "S9", "product": "P1"}).status_code == 404
+
+
+def test_bands_cover_test_errors(client, trained_run):
+    """Contrôle de construction : les bornes sont les quantiles 10/90 % des erreurs
+    du test, donc ~80 % des réels du test y tombent (couverture « en échantillon »,
+    pas une preuve de couverture sur l'avenir)."""
+    from src.serve import service
+    ctx = service.get_ctx("demo")
+    b = service.bands(ctx)
+    run = service.get_run(ctx)[1]
+    df = pd.read_csv(ctx.cfg.reports_dir / run["run_id"] / "test_predictions.csv")
+    df = df[(df["model"] == run["selected"]) & df["y_true"].notna()]
+    lo = df["series_key"].map(lambda k: b["series"][k][0])
+    hi = df["series_key"].map(lambda k: b["series"][k][1])
+    cover = ((df["y_true"] >= df["y_pred"] + lo) & (df["y_true"] <= df["y_pred"] + hi)).mean()
+    assert 0.7 <= cover <= 0.9 and np.isfinite(cover)

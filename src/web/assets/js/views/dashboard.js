@@ -1,0 +1,195 @@
+// Tableau de bord : la semaine à venir en un coup d'œil.
+import { api } from "../api.js";
+import { compareBars, forecastChart } from "../charts.js";
+import {
+  $, $$, alertItem, clock, date, dateWeek, delta, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep, plural,
+  reliaBadge, skeleton, toast,
+} from "../ui.js";
+
+export async function render(el, c, alive) {
+  const s = c.summary;
+  if (s.error) throw new Error(s.error);
+  if (!s.has_data) return onboarding(el, c, "data");
+  if (!s.run) return onboarding(el, c, "train");
+
+  el.innerHTML = skeleton(2);
+  const d = await api.dashboard(c.space, c.horizon);
+  if (!alive()) return;
+  const k = d.kpi, run = s.run, t = run.test || {};
+  const rel = t.WAPE == null ? "inconnue" : t.WAPE < 0.15 ? "bonne" : t.WAPE < 0.3 ? "moyenne" : "faible";
+  const beyond = k.horizon > (d.total.evaluated_horizon || run.horizon);
+  const fc = d.total.forecast.map(([date, y, lo, hi]) => ({ date, y, lo, hi }));
+  // historique affiché proportionné à l'horizon pour que la prévision reste lisible
+  const hist = d.total.history.map(([date, y]) => ({ date, y })).slice(-Math.max(28, k.horizon * 3));
+
+  el.innerHTML = `
+    <div class="page-head">
+      <div><h1>Du ${dateWeek(k.start)} au ${dateWeek(k.end)}</h1>
+        <p>${c.expert ? `Prévision sur ${k.horizon} jours pour ${num(s.n_series, 0)} couples magasin × produit · modèle <b>${esc(run.selected)}</b> entraîné jusqu'au ${date(run.trained_through)}`
+          : `Ventes attendues sur les ${k.horizon} prochains jours${s.stats?.n_stores > 1 ? `, pour ${num(s.stats.n_products, 0)} produits dans ${num(s.stats.n_stores, 0)} magasins` : `, pour ${num(s.n_series, 0)} produits`} · d'après vos ventes jusqu'au ${date(run.trained_through || hist.at(-1)?.date)}`}</p></div>
+      <div class="row wrap">
+        <a class="btn" href="${api.csvUrl(c.space, c.horizon)}" download>${icon("download")}Exporter CSV</a>
+        <a class="btn primary" href="${c.href("forecasts")}">${icon("table")}Toutes les prévisions</a>
+      </div>
+    </div>
+    ${beyond ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Horizon de ${k.horizon} jours : prévision indicative au-delà de ${d.total.evaluated_horizon || run.horizon} jours.</b>
+      <div class="small">Le modèle a été évalué sur ${d.total.evaluated_horizon || run.horizon} jours ; au-delà, l'erreur n'a pas été mesurée.</div></div></div>` : ""}
+
+    <div class="kpis">
+      <div class="card kpi"><div class="label">${icon("box")}Ventes prévues</div>
+        <div class="value num">${num(k.units)}<span class="unit">unités</span></div>
+        <div class="foot">${delta(k.units_prev ? (k.units - k.units_prev) / k.units_prev : null)}<span>vs ${k.horizon} derniers jours (${num(k.units_prev)})</span></div></div>
+      <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
+        <div class="value num">${k.revenue == null ? "—" : money(k.revenue, k.revenue > 1e6)}</div>
+        <div class="foot">${k.revenue == null ? "<span>prix absents des données</span>" : `${delta(k.revenue_prev ? (k.revenue - k.revenue_prev) / k.revenue_prev : null)}<span>vs ${k.horizon} derniers jours</span>`}</div></div>
+      <div class="card kpi"><div class="label">${icon("calendar")}Même période l'an dernier</div>
+        <div class="value num">${k.units_ly == null ? "—" : num(k.units_ly)}${k.units_ly == null ? "" : '<span class="unit">unités</span>'}</div>
+        <div class="foot">${k.units_ly == null ? "<span>historique inférieur à un an</span>" : `${delta((k.units - k.units_ly) / k.units_ly)}<span>prévu vs an dernier</span>`}</div></div>
+      <div class="card kpi"><div class="label">${icon("target")}Fiabilité des prévisions</div>
+        <div class="value" style="display:flex;align-items:center;gap:10px">${reliaBadge(rel)}<span class="num" style="font-size:22px">± ${pct(t.weekly_WAPE, 0)}</span></div>
+        <div class="foot"><span>${c.expert ? `WAPE test : ${pct(t.WAPE)} au jour · ${pct(t.weekly_WAPE)} à la semaine`
+          : `écart moyen constaté sur une semaine (± ${pct(t.WAPE, 0)} jour par jour)`}</span></div></div>
+    </div>
+
+    <div class="grid g-main" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-head">
+          <div><h2>Ventes totales</h2><div class="sub">${Math.round(hist.length / 7)} dernières semaines et ${k.horizon} prochains jours, toutes séries</div></div>
+          <div class="seg" role="group" aria-label="Affichage"><button class="on" data-mode="chart">Graphique</button><button data-mode="table">Tableau</button></div>
+        </div>
+        <div class="card-body">
+          <div id="tot-chart" class="chart tall"></div>
+          <div id="tot-table" class="table-wrap hidden" style="max-height:380px"></div>
+          <div class="legend" style="margin-top:10px">
+            <span><i class="swatch" style="background:var(--series-1)"></i>Réel</span>
+            <span><i class="swatch" style="background:var(--series-2)"></i>Prévision</span>
+            <span><i class="swatch band" style="background:var(--series-2)"></i>${c.expert ? `Fourchette 80 %${d.total.band_source ? ` <span class="muted">(erreurs observées en ${d.total.band_source})</span>` : ""}` : `Fourchette probable <span class="muted">(8 jours sur 10)</span>`}</span>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h2>À surveiller</h2><div class="sub">${d.alerts.length ? `${d.alerts.length} point(s) d'attention` : "Rien à signaler"}</div></div></div>
+        <div class="card-body"><div class="alerts">${d.alerts.length ? d.alerts.map(alertItem).join("")
+          : alertItem({ level: "good", title: "Tout est en ordre", detail: "Données à jour et modèle fiable." })}</div></div>
+      </div>
+    </div>
+
+    <div class="grid g-2" style="margin-bottom:16px">
+      ${breakdownCard("Par produit", "product", d.by_product, k.horizon)}
+      ${d.by_store.n > 1 ? breakdownCard("Par magasin", "store", d.by_store, k.horizon) : moversCard("Plus fortes hausses attendues", d.movers_up.filter((r) => r.delta > 0), "up")}
+    </div>
+    <div class="grid g-2">
+      ${d.by_store.n > 1 ? moversCard("Plus fortes hausses attendues", d.movers_up.filter((r) => r.delta > 0), "up") : ""}
+      ${moversCard("Plus fortes baisses attendues", d.movers_down.filter((r) => r.delta < 0), "down")}
+    </div>`;
+
+  forecastChart($("#tot-chart", el), { history: hist, forecast: fc });
+  $("#tot-table", el).innerHTML = `<table class="t"><thead><tr><th>Jour</th><th class="r">Réel</th><th class="r">Prévision</th><th class="r">Fourchette 80 %</th></tr></thead><tbody>
+    ${[...hist.slice(-14).map((r) => `<tr><td>${dateWeek(r.date)}</td><td class="r">${num(r.y)}</td><td></td><td></td></tr>`),
+      ...fc.map((r) => `<tr><td>${dateWeek(r.date)}</td><td></td><td class="r strong">${num(r.y)}</td><td class="r muted">${num(r.lo)} – ${num(r.hi)}</td></tr>`)].join("")}</tbody></table>`;
+  $$("[data-mode]", el).forEach((b) => b.addEventListener("click", () => {
+    $$("[data-mode]", el).forEach((x) => x.classList.toggle("on", x === b));
+    $("#tot-chart", el).classList.toggle("hidden", b.dataset.mode !== "chart");
+    $("#tot-table", el).classList.toggle("hidden", b.dataset.mode !== "table");
+  }));
+
+  for (const [key, data] of [["product", d.by_product], ["store", d.by_store]]) {
+    const node = $(`#bd-${key}`, el);
+    if (node) {
+      node.style.height = `${Math.max(200, data.rows.length * 30 + 30)}px`;
+      compareBars(node, data.rows, { onClick: (r) => c.go("forecasts", { [key]: r.name }) });
+    }
+  }
+  $$("[data-series]", el).forEach((n) => n.addEventListener("click", () => {
+    const [st, pr] = n.dataset.series.split(" / ");
+    c.openSeries(st, pr);
+  }));
+}
+
+function breakdownCard(title, key, data, H) {
+  return `<div class="card">
+    <div class="card-head"><div><h2>${title}</h2><div class="sub">${H} derniers jours vs ${H} prochains · ${data.n > data.rows.length ? `${data.rows.length} premiers sur ${data.n}` : `${data.n} au total`} · cliquez pour filtrer</div></div></div>
+    <div class="card-body"><div id="bd-${key}" class="chart"></div>
+      <div class="legend" style="margin-top:8px"><span><i class="swatch" style="background:var(--series-1)"></i>${H} derniers jours</span>
+      <span><i class="swatch" style="background:var(--series-2)"></i>Prévision ${H} jours</span>
+      ${data.others ? `<span class="muted">Autres : ${num(data.others)} u. prévues</span>` : ""}</div></div></div>`;
+}
+
+function moversCard(title, rows, dir) {
+  return `<div class="card">
+    <div class="card-head"><div><h2>${title}</h2><div class="sub">Séries à volume significatif · écart en unités vs période précédente</div></div></div>
+    <div class="card-body" style="padding-top:6px"><div class="list">
+      ${rows.length ? rows.map((r) => `<div class="list-item" data-series="${esc(r.series)}" role="button" tabindex="0">
+        <span class="space-avatar demo" style="width:30px;height:30px">${icon(dir === "up" ? "up" : "down")}</span>
+        <div class="grow"><div class="name">${esc(r.series)}</div><div class="xs muted num">${num(r.previous)} → ${num(r.forecast)} u.</div></div>
+        <span class="num strong">${r.delta > 0 ? "+" : "−"}${num(Math.abs(r.delta))}</span>${delta(r.delta_pct)}
+        ${icon("right")}</div>`).join("") : '<div class="small muted">Aucune variation notable.</div>'}
+    </div></div></div>`;
+}
+
+async function onboarding(el, c, stage) {
+  const s = c.summary;
+  if (stage === "data") {
+    el.innerHTML = `<div class="card">${empty({ ic: "upload", title: c.readOnly ? "Aucune donnée" : "Bienvenue dans votre espace",
+      text: "Pour commencer, importez l'historique de vos ventes : un simple export de votre caisse suffit. Nous vous guidons pas à pas.",
+      action: c.readOnly ? "" : `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer mes ventes</a>` })}</div>`;
+    return;
+  }
+  const job = s.job;
+  const running = job && ["running", "queued"].includes(job.state);
+  if (running) return waiting(el, c, job);
+  const failed = job && ["failed", "stale"].includes(job.state);
+  el.innerHTML = `<div class="card">${empty({ ic: failed ? "critical" : "models",
+    title: failed ? "La préparation des prévisions a échoué" : "Vos données sont prêtes",
+    text: failed ? `${esc(job.error || "La tâche s'est interrompue.")} Vous pouvez relancer la préparation ; si l'échec se répète, le détail est dans le menu Fiabilité (mode expert).`
+      : `${plural(s.n_series, "produit", "produits")} du ${date(s.data_start)} au ${date(s.data_end)}. Il reste à préparer les prévisions : nous essayons plusieurs méthodes et gardons celle qui se trompe le moins.`,
+    action: c.readOnly ? "" : `<button class="btn primary" id="ob-train">${icon("play")}${failed ? "Relancer la préparation" : "Préparer mes prévisions"}</button>` })}</div>`;
+  $("#ob-train", el)?.addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      await api.train(c.space);
+      toast("Préparation lancée", "Vous pouvez continuer à utiliser l'application ; nous vous prévenons à la fin.");
+      await c.reloadSummary();
+      await c.refresh();
+    } catch (err) {
+      toast("Lancement impossible", err.message);
+      b.disabled = false;
+    }
+  });
+}
+
+/** Écran d'attente pendant la préparation : avancement, heure de fin estimée, étapes expliquées. */
+function waiting(el, c, job0) {
+  const PHASES = [
+    ["Comparaison des méthodes", "Chaque méthode prévoit vos ventes passées semaine après semaine, comme si elle ne connaissait pas la suite."],
+    ["Consolidation", "La meilleure méthode réapprend sur tout votre historique sauf les derniers mois."],
+    ["Vérification", "Nous mesurons honnêtement sa précision sur les derniers mois, qu'elle n'a jamais vus."],
+    ["Mise en service", "Elle réapprend sur tout l'historique et calcule vos prévisions."],
+  ];
+  const draw = (job) => {
+    const p = jobProgress(job);
+    const phase = /^validation/.test(job.step || "") ? 0 : /^ré-entr/.test(job.step || "") ? 1 : /^test/.test(job.step || "") ? 2 : /^modèle de prod/.test(job.step || "") ? 3 : -1;
+    return `<div class="card" style="max-width:760px;margin:24px auto 0">
+      <div class="card-body" style="padding:32px">
+        <div class="row" style="gap:14px"><div class="space-avatar" style="width:44px;height:44px;border-radius:12px"><span class="spinner" style="width:20px;height:20px"></span></div>
+          <div><h1 style="font-size:20px">Nous préparons vos prévisions</h1>
+          <p class="muted small">Vous pouvez continuer à utiliser l'application ou fermer cette page : la préparation continue, et nous vous prévenons à la fin.</p></div></div>
+        <div class="row between" style="margin-top:24px"><span class="strong">${esc(plainStep(job.step))}</span>
+          <span class="num strong">${Math.round(p.frac * 100)} %</span></div>
+        <div class="progress" style="margin-top:8px;height:8px"><span style="width:${Math.max(2, p.frac * 100)}%"></span></div>
+        <div class="row between small muted" style="margin-top:8px"><span>Démarrée à ${clock(new Date(job.started_at))} · depuis ${duration(p.elapsed)}</span>
+          <span>${p.eta ? `Fin estimée vers <b>${clock(p.eta)}</b>` : "Estimation de la fin dans quelques minutes…"}</span></div>
+        <ol class="stack tight" style="margin:28px 0 0;padding:0;list-style:none">
+          ${PHASES.map(([t, d], i) => `<li class="row" style="align-items:flex-start;gap:12px;${i > phase && phase >= 0 ? "opacity:.55" : ""}">
+            <span class="badge ${i < phase ? "good" : i === phase ? "accent" : "info"}" style="min-width:26px;justify-content:center">${i < phase ? icon("check") : i + 1}</span>
+            <div><div class="strong small">${t}</div><div class="xs muted">${d}</div></div></li>`).join("")}
+        </ol>
+      </div></div>`;
+  };
+  el.innerHTML = draw(job0);
+  let job = job0;
+  const tick = setInterval(() => { if (!document.body.contains(el) || !el.querySelector(".progress")) return clearInterval(tick); el.innerHTML = draw(job); }, 30000);
+  const onJob = (e) => { if (!document.body.contains(el)) return document.removeEventListener("job", onJob); job = e.detail; el.innerHTML = draw(job); };
+  document.addEventListener("job", onJob);
+}

@@ -1,0 +1,429 @@
+// Coquille : état, routage (#/espace/vue?param), barre latérale, palette de
+// commandes, raccourcis, thème, suivi des entraînements en tâche de fond.
+import { api } from "./api.js";
+import { rerenderAll, sweep } from "./charts.js";
+import {
+  $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
+  reliaBadge, store, toast,
+} from "./ui.js";
+import * as dashboard from "./views/dashboard.js";
+import * as forecasts from "./views/forecasts.js";
+import * as data from "./views/data.js";
+import * as models from "./views/models.js";
+import { openSeries } from "./views/series.js";
+
+const VIEWS = {
+  dashboard: { mod: dashboard, label: "Tableau de bord", icon: "dashboard", key: "1", horizon: true },
+  forecasts: { mod: forecasts, label: "Prévisions", icon: "forecast", key: "2", horizon: true },
+  data: { mod: data, label: "Données", icon: "data", key: "3" },
+  models: { mod: models, label: "Modèles", simpleLabel: "Fiabilité", icon: "models", key: "4" },
+};
+const viewLabel = (v) => (!isExpert() && v.simpleLabel) || v.label;
+const HORIZONS = [7, 14, 28];
+
+export const state = {
+  spaces: [], space: null, summary: null, view: "dashboard", params: {},
+  horizon: store.get("horizon", 7), seriesIndex: null, poll: null, renderId: 0,
+};
+
+// ---------------------------------------------------------------- Routage
+export function href(view, params = {}, space = state.space) {
+  const qs = new URLSearchParams(params).toString();
+  return `#/${encodeURIComponent(space)}/${view}${qs ? "?" + qs : ""}`;
+}
+export const go = (view, params = {}, space = state.space) => { location.hash = href(view, params, space); };
+
+function parseHash() {
+  const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
+  const [space, view] = path.split("/").map(decodeURIComponent);
+  return { space: space || null, view: VIEWS[view] ? view : "dashboard", params: Object.fromEntries(new URLSearchParams(qs || "")) };
+}
+
+async function route() {
+  const r = parseHash();
+  const known = state.spaces.find((s) => s.id === r.space);
+  if (!known) {
+    const fallback = store.get("space");
+    const id = state.spaces.find((s) => s.id === fallback) ? fallback : (state.spaces.find((s) => s.kind === "workspace" && s.has_data) || state.spaces[0]).id;
+    location.replace(href(r.space ? "dashboard" : r.view, {}, id));
+    return;
+  }
+  const spaceChanged = r.space !== state.space;
+  const viewChanged = r.view !== state.view;
+  const { serie: _s, ...rest } = r.params;
+  const pkey = JSON.stringify(rest);
+  const paramsChanged = pkey !== state.pkey;
+  state.pkey = pkey;
+  state.space = r.space; state.view = r.view; state.params = r.params;
+  store.set("space", r.space);
+  if (spaceChanged || !state.summary) {
+    state.seriesIndex = null;
+    await loadSummary();
+  }
+  renderShell();
+  const serie = r.params.serie;
+  if (spaceChanged || viewChanged || paramsChanged || !$("#view").dataset.ready) await renderView();
+  if (serie) {
+    const [s, p] = serie.split("|");
+    openSeries(ctx(), s, p);
+  } else if (layerOpen() && $(".drawer")) closeLayer();
+}
+
+async function loadSummary() {
+  try {
+    state.summary = await api.summary(state.space);
+  } catch (e) {
+    state.summary = { id: state.space, name: state.space, error: e.message };
+  }
+  watchJob();
+}
+
+export const ctx = () => ({
+  // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
+  space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
+  readOnly: state.summary?.kind === "demo", expert: isExpert(), go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
+  seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
+});
+
+export function setSerie(storeId, product) {
+  // part des paramètres réellement dans l'URL (les filtres peuvent avoir changé)
+  const p = { ...parseHash().params };
+  if (storeId) p.serie = `${storeId}|${product}`; else delete p.serie;
+  const { serie: _s, ...rest } = p;
+  state.pkey = JSON.stringify(rest);
+  history.pushState(null, "", href(state.view, p));
+  route();
+}
+
+export async function refresh() { await renderView(); }
+export async function reloadSummary() {
+  try { state.spaces = await api.spaces(); } catch { /* garde la liste actuelle */ }
+  await loadSummary();
+  renderShell();
+}
+
+async function renderView() {
+  const id = ++state.renderId;
+  const v = VIEWS[state.view];
+  const el = $("#view");
+  sweep(true);
+  el.dataset.ready = "1";
+  el.scrollTop = 0;
+  document.title = `${viewLabel(v)} · ${state.summary?.name || ""} · Horizon`;
+  try {
+    await v.mod.render(el, ctx(), () => id === state.renderId);
+  } catch (e) {
+    if (id !== state.renderId) return;
+    console.error(e);
+    el.innerHTML = `<div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
+      <h2>Impossible d'afficher cette vue</h2><p>${esc(e.message)}</p>
+      <button class="btn" data-action="reload">${icon("refresh")}Réessayer</button></div></div>`;
+  }
+}
+
+// ---------------------------------------------------------------- Coquille
+function initials(name) {
+  return name.split(/[\s\-—()]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
+
+function modelChip(s) {
+  const job = s?.job;
+  if (job && (job.state === "running" || job.state === "queued")) {
+    const p = jobProgress(job);
+    return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
+      <div class="t">Préparation des prévisions</div>
+      <div class="row" style="margin-top:6px"><span class="spinner" style="color:var(--accent)"></span>
+      <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(plainStep(job.step))}">${esc(plainStep(job.step))}</span></div>
+      <div class="progress" style="margin-top:8px"><span style="width:${Math.max(3, p.frac * 100)}%"></span></div>
+      <div class="xs muted" style="margin-top:6px">${Math.round(p.frac * 100)} %${p.eta ? ` · fin estimée vers ${clock(p.eta)}` : ""}</div></a>`;
+  }
+  const run = s?.run;
+  if (!run) return "";
+  const w = run.test?.WAPE;
+  const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : "faible";
+  return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
+    <div class="t">${isExpert() ? "Modèle en service" : "Fiabilité des prévisions"}</div>
+    <div class="row between" style="margin-top:4px"><span class="strong">${isExpert() ? esc(run.selected) : `± ${pct(w, 0)} par jour`}</span>${reliaBadge(rel, "Mesurée sur des mois que le modèle n'avait jamais vus")}</div>
+    <div class="xs muted" style="margin-top:4px">${isExpert() ? `Erreur test ${pct(w)} · ` : "Ventes prises en compte jusqu'au "}${isExpert() ? "données au " : ""}${date(run.trained_through)}</div></a>`;
+}
+
+function renderShell() {
+  const s = state.summary || {};
+  const v = VIEWS[state.view];
+  const app = $("#app");
+  if (!$("#view")) {
+    app.innerHTML = `
+      <aside class="sidebar" id="sidebar" aria-label="Navigation principale"></aside>
+      <div class="main">
+        <header class="topbar" id="topbar"></header>
+        <main class="content" id="view" tabindex="-1"></main>
+      </div>`;
+  }
+  const cur = state.spaces.find((x) => x.id === state.space) || {};
+  $("#sidebar").innerHTML = `
+    <div class="brand"><div class="brand-mark">${icon("logo")}</div>
+      <div><div class="brand-name">Horizon</div><div class="brand-sub">Prévision des ventes</div></div></div>
+    <div class="space-switch">
+      <button class="space-btn" id="space-btn" aria-haspopup="menu" aria-expanded="false">
+        <span class="space-avatar ${cur.kind === "demo" ? "demo" : ""}">${esc(initials(cur.name || "?"))}</span>
+        <span class="space-meta"><span class="space-name" style="display:block">${esc(cur.name || "")}</span>
+        <span class="space-kind">${cur.kind === "demo" ? "Démonstration · lecture seule" : "Espace entreprise"}</span></span>
+        ${icon("chevron")}
+      </button>
+      <div class="menu hidden" id="space-menu" role="menu"></div>
+    </div>
+    <nav class="nav">
+      ${Object.entries(VIEWS).map(([k, x]) => `<a href="${href(k)}" class="${k === state.view ? "active" : ""}" ${k === state.view ? 'aria-current="page"' : ""}>
+        ${icon(x.icon)}<span>${viewLabel(x)}</span><span class="kbd hide-sm">${x.key}</span></a>`).join("")}
+    </nav>
+    <div class="sidebar-foot">
+      ${modelChip(s)}
+      <div class="seg" role="group" aria-label="Niveau de détail" title="Simple : sans jargon. Expert : détails techniques (méthodes, métriques)." style="width:100%">
+        <button style="flex:1" class="${isExpert() ? "" : "on"}" data-mode="simple" aria-pressed="${!isExpert()}">Simple</button>
+        <button style="flex:1" class="${isExpert() ? "on" : ""}" data-mode="expert" aria-pressed="${isExpert()}">Expert</button></div>
+      <div class="row" style="padding:0 4px">
+        <button class="btn ghost sm" data-action="theme" title="Changer de thème">${icon(isDark() ? "sun" : "moon")}<span>${isDark() ? "Thème clair" : "Thème sombre"}</span></button>
+        <button class="btn ghost sm icon" data-action="shortcuts" title="Raccourcis clavier" style="margin-left:auto">${icon("keyboard")}</button>
+      </div>
+    </div>`;
+
+  const hs = v.horizon && s.run ? `<div class="seg" role="group" aria-label="Horizon de prévision">
+      ${HORIZONS.map((h) => `<button class="${h === state.horizon ? "on" : ""}" data-horizon="${h}" aria-pressed="${h === state.horizon}">${h} j</button>`).join("")}</div>` : "";
+  $("#topbar").innerHTML = `
+    <button class="btn ghost icon menu-toggle" data-action="nav" aria-label="Menu">${icon("menu")}</button>
+    <div class="grow" style="min-width:0">
+      <div class="title">${viewLabel(v)}</div>
+      <div class="crumb hide-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name || "")}${s.data_end ? ` · données jusqu'au ${date(s.data_end)}` : ""}</div>
+    </div>
+    ${hs}
+    <button class="btn" data-action="palette" title="Rechercher (Ctrl + K)">${icon("search")}<span class="hide-sm">Rechercher</span><span class="kbd hide-sm">Ctrl K</span></button>`;
+}
+
+function renderSpaceMenu() {
+  const m = $("#space-menu");
+  const demo = state.spaces.filter((s) => s.kind === "demo");
+  const ws = state.spaces.filter((s) => s.kind !== "demo");
+  const item = (s) => `<button class="menu-item ${s.id === state.space ? "active" : ""}" role="menuitem" data-space="${esc(s.id)}">
+      <span class="space-avatar ${s.kind === "demo" ? "demo" : ""}">${esc(initials(s.name))}</span>
+      <span class="space-meta"><span class="space-name" style="display:block">${esc(s.name)}</span>
+      <span class="space-kind">${s.kind === "demo" ? "Lecture seule" : s.has_data ? "Données importées" : "À configurer"}</span></span>
+      ${s.id === state.space ? icon("check") : ""}</button>`;
+  m.innerHTML = `<div class="menu-label">Entreprises</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace pour l\'instant.</div>'}
+    <div class="menu-sep"></div><div class="menu-label">Démonstration</div>${demo.map(item).join("")}
+    <div class="menu-sep"></div><button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>`;
+}
+
+function toggleSpaceMenu(open) {
+  const m = $("#space-menu"), b = $("#space-btn");
+  if (!m) return;
+  const on = open ?? m.classList.contains("hidden");
+  if (on) renderSpaceMenu();
+  m.classList.toggle("hidden", !on);
+  b.setAttribute("aria-expanded", String(on));
+}
+
+function newSpaceModal() {
+  const p = openModal(`
+    <form id="new-space">
+      <div class="modal-head"><h2>Nouvel espace entreprise</h2>
+        <p class="muted small" style="margin-top:4px">Chaque entreprise a son espace isolé : ses données, ses modèles, ses prévisions.</p></div>
+      <div class="modal-body"><label class="field">Nom de l'entreprise
+        <input class="input" name="name" required maxlength="80" placeholder="ex. Supermarché du Centre" autocomplete="off"></label></div>
+      <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
+        <button class="btn primary" type="submit">${icon("plus")}Créer l'espace</button></div>
+    </form>`);
+  const f = $("#new-space", p);
+  setTimeout(() => f.name.focus(), 50);
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = $("button[type=submit]", f);
+    btn.disabled = true;
+    try {
+      const r = await api.createSpace(f.name.value.trim());
+      state.spaces = await api.spaces();
+      closeLayer();
+      toast("Espace créé", "Importez maintenant l'historique des ventes.");
+      go("data", {}, r.id);
+    } catch (err) {
+      btn.disabled = false;
+      toast("Création impossible", err.message);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- Palette de commandes
+async function palette() {
+  const p = openPalette(`
+    <div class="search">${icon("search", "lg")}<input class="input" id="pal-q" placeholder="Rechercher une série, une vue, un espace…" autocomplete="off" aria-label="Rechercher"></div>
+    <div class="palette-list" id="pal-list" role="listbox"></div>
+    <div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> naviguer</span><span><span class="kbd">Entrée</span> ouvrir</span><span><span class="kbd">Échap</span> fermer</span></div>`);
+  const inp = $("#pal-q", p), list = $("#pal-list", p);
+  const base = [
+    ...Object.entries(VIEWS).map(([k, v]) => ({ kind: "Vue", label: v.label, ic: v.icon, run: () => go(k) })),
+    ...state.spaces.filter((s) => s.id !== state.space).map((s) => ({ kind: "Espace", label: s.name, ic: "store", run: () => go("dashboard", {}, s.id) })),
+    { kind: "Action", label: "Exporter les prévisions (CSV)", ic: "download", run: () => { location.href = api.csvUrl(state.space, state.horizon); } },
+    { kind: "Action", label: "Nouvel espace entreprise", ic: "plus", run: () => setTimeout(newSpaceModal, 50) },
+    { kind: "Action", label: isDark() ? "Passer en thème clair" : "Passer en thème sombre", ic: "moon", run: toggleTheme },
+  ];
+  let series = [];
+  let sel = 0, items = [];
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const words = q.split(/\s+/).filter(Boolean);
+    const match = (s) => words.every((w) => s.toLowerCase().includes(w));
+    const ser = series.filter((r) => !q || match(r.key)).slice(0, q ? 30 : 6)
+      .map((r) => ({ kind: "Série", label: r.key, ic: "box", sub: `${Math.round(r.forecast).toLocaleString("fr-FR")} u. prévues`, run: () => setSerie(r.store, r.product) }));
+    items = [...base.filter((b) => !q || match(b.label)), ...ser];
+    sel = Math.min(sel, Math.max(0, items.length - 1));
+    list.innerHTML = items.length ? items.map((it, i) => `<div class="palette-item ${i === sel ? "on" : ""}" role="option" data-i="${i}" aria-selected="${i === sel}">
+        ${icon(it.ic)}<span>${esc(it.label)}</span>${it.sub ? `<span class="muted small">${esc(it.sub)}</span>` : ""}<span class="k">${it.kind}</span></div>`).join("")
+      : `<div class="small muted" style="padding:16px">Aucun résultat.</div>`;
+    list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  };
+  const runSel = () => { const it = items[sel]; if (it) { closeLayer(); it.run(); } };
+  inp.addEventListener("input", () => { sel = 0; draw(); });
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault(); }
+    if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
+    if (e.key === "Enter") runSel();
+  });
+  list.addEventListener("click", (e) => { const it = e.target.closest("[data-i]"); if (it) { sel = +it.dataset.i; runSel(); } });
+  draw();
+  inp.focus();
+  if (state.summary?.run) {
+    try {
+      series = state.seriesIndex || (await api.forecasts(state.space, state.horizon)).rows;
+      state.seriesIndex = series;
+      draw();
+    } catch { /* la palette reste utilisable sans les séries */ }
+  }
+}
+
+function shortcuts() {
+  const rows = [["Ctrl K  ou  /", "Rechercher une série, une vue, un espace"], ["1 · 2 · 3 · 4", "Tableau de bord · Prévisions · Données · Modèles"],
+    ["H", "Changer d'horizon (7 → 14 → 28 jours)"], ["T", "Basculer le thème clair / sombre"], ["Échap", "Fermer le panneau ouvert"]];
+  openModal(`<div class="modal-head"><h2>Raccourcis clavier</h2></div>
+    <div class="modal-body"><table class="t">${rows.map(([k, d]) => `<tr><td class="nowrap"><span class="kbd">${esc(k)}</span></td><td>${esc(d)}</td></tr>`).join("")}</table></div>
+    <div class="modal-foot"><button class="btn" data-close>Fermer</button></div>`);
+}
+
+// ---------------------------------------------------------------- Thème
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+}
+function toggleTheme() {
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  store.set("theme", next);
+  try { localStorage.setItem("horizon.theme", next); } catch { /* */ }
+  renderShell();
+  rerenderAll();
+}
+
+// ---------------------------------------------------------------- Suivi des entraînements
+function watchJob() {
+  clearInterval(state.poll);
+  const j = state.summary?.job;
+  if (!j || !["running", "queued"].includes(j.state)) return;
+  const space = state.space;
+  state.poll = setInterval(async () => {
+    if (space !== state.space) return clearInterval(state.poll);
+    let st;
+    try { st = await api.job(space); } catch { return; }
+    const prevStep = state.summary.job?.step;
+    state.summary.job = st;
+    if (st.state === "running" || st.state === "queued") {
+      if (st.step !== prevStep) {
+        renderShell();
+        document.dispatchEvent(new CustomEvent("job", { detail: st }));
+      }
+      return;
+    }
+    clearInterval(state.poll);
+    if (st.state === "done") toast("Entraînement terminé", "Le nouveau modèle est en service. Les prévisions sont à jour.", 7000);
+    else toast("Entraînement interrompu", st.error || "Consultez le journal dans Modèles.", 9000);
+    state.seriesIndex = null;
+    await reloadSummary();
+    await renderView();
+  }, 4000);
+}
+export function startWatching() { watchJob(); }
+
+// ---------------------------------------------------------------- Événements globaux
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-action]");
+  const sp = e.target.closest("[data-space]");
+  const hz = e.target.closest("[data-horizon]");
+  const md = e.target.closest(".sidebar [data-mode]");
+  if (md) {
+    if ((md.dataset.mode === "expert") !== isExpert()) {
+      store.set("mode", md.dataset.mode);
+      toast(md.dataset.mode === "expert" ? "Mode expert" : "Mode simple",
+        md.dataset.mode === "expert" ? "Détails techniques affichés : méthodes, métriques, tableaux complets." : "Vocabulaire courant, détails techniques repliés.");
+      renderShell();
+      renderView();
+    }
+    return;
+  }
+  if (!e.target.closest(".space-switch")) toggleSpaceMenu(false);
+  if (sp) { toggleSpaceMenu(false); go("dashboard", {}, sp.dataset.space); return; }
+  if (hz) { setHorizon(+hz.dataset.horizon); return; }
+  if (e.target.closest("#space-btn")) { toggleSpaceMenu(); return; }
+  if (e.target.closest(".nav a")) $("#app").classList.remove("nav-open");
+  if (!a) return;
+  const act = a.dataset.action;
+  if (act === "theme") toggleTheme();
+  else if (act === "palette") palette();
+  else if (act === "shortcuts") shortcuts();
+  else if (act === "new-space") { toggleSpaceMenu(false); newSpaceModal(); }
+  else if (act === "nav") $("#app").classList.toggle("nav-open");
+  else if (act === "reload") renderView();
+});
+
+function setHorizon(h) {
+  if (h === state.horizon) return;
+  state.horizon = h;
+  state.seriesIndex = null;
+  store.set("horizon", h);
+  renderShell();
+  renderView();
+}
+
+document.addEventListener("keydown", (e) => {
+  const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); return; }
+  if (e.key === "Escape") {
+    if (layerOpen()) {
+      const wasDrawer = !!$(".drawer");
+      closeLayer();
+      if (wasDrawer && state.params.serie) setSerie(null);
+    } else toggleSpaceMenu(false);
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || layerOpen()) return;
+  const v = Object.entries(VIEWS).find(([, x]) => x.key === e.key);
+  if (v) { go(v[0]); return; }
+  if (e.key === "/") { e.preventDefault(); palette(); }
+  else if (e.key.toLowerCase() === "t") toggleTheme();
+  else if (e.key.toLowerCase() === "h" && VIEWS[state.view].horizon && state.summary?.run) {
+    setHorizon(HORIZONS[(HORIZONS.indexOf(state.horizon) + 1) % HORIZONS.length]);
+  }
+});
+
+window.addEventListener("hashchange", route);
+window.addEventListener("popstate", route);
+
+// ---------------------------------------------------------------- Démarrage
+(async function boot() {
+  const wait = () => new Promise((r) => (window.echarts ? r() : window.addEventListener("load", r, { once: true })));
+  try {
+    [state.spaces] = await Promise.all([api.spaces(), wait()]);
+  } catch (e) {
+    $("#app").innerHTML = `<div class="content"><div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
+      <h2>Serveur injoignable</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div></div></div>`;
+    return;
+  }
+  await route();
+})();
+

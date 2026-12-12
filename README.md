@@ -28,19 +28,30 @@ WAPE = somme des erreurs absolues / somme des ventes (« part du volume mal pré
   période nouvelle (T1 2026) pourra le confirmer ;
 - la série S001/P002 (données corrompues, niveau ×10⁶) est exclue et n'est pas prévue de façon fiable.
 
+## Avec les données d'une entreprise
+
+Créez un **espace** dans l'application, déposez l'historique de ventes (CSV quotidien, idéalement 2 à
+3 ans, avec stock si possible), validez la correspondance des colonnes et l'audit qualité, puis lancez
+l'entraînement. Le pipeline complet est rejoué sur **ses** données, et les prévisions portent sur
+**ses** produits. Guide : [docs/entreprise.md](docs/entreprise.md).
+
 ## Démarrage rapide
 
 ```bash
 pip install -r requirements.txt            # Python 3.11 (versions exactes : requirements.lock)
 python -m src.data.load --import-sources   # copie data/interim/{train,validation,test}.csv + empreintes
 python -m src.pipeline                     # validation → sélection → test → modèle de production (~4 min)
-streamlit run src/ui/app.py                # interface
-uvicorn src.serve.api:app --port 8000      # API
+uvicorn src.serve.api:app --port 8000      # application web + API → http://localhost:8000
 ```
 
-Ou avec Docker : `docker compose up` (entraîne si aucun modèle n'existe, puis lance l'API sur :8000 et l'UI sur :8501).
+Ou avec Docker : `docker compose up` (entraîne si aucun modèle n'existe, puis lance l'application
+sur http://localhost:8000).
 
-Tests : `pip install -r requirements-dev.txt && pytest` (47 tests, données synthétiques, ~40 s).
+L'application web (tableau de bord, prévisions par série avec fourchette 80 %, simulation prix /
+promotion, import guidé, suivi des entraînements, comparaison des modèles) est décrite dans
+[docs/application.md](docs/application.md).
+
+Tests : `pip install -r requirements-dev.txt && pytest` (78 tests, données synthétiques).
 
 ## Documentation
 
@@ -48,6 +59,7 @@ Tests : `pip install -r requirements-dev.txt && pytest` (47 tests, données synt
 |---|---|
 | [docs/methodology.md](docs/methodology.md) | Problème, découpage, backtest, variables, modèles, métriques, sélection |
 | [docs/architecture.md](docs/architecture.md) | Arborescence, flux de données, artefacts d'un run |
+| [docs/entreprise.md](docs/entreprise.md) | Utilisation avec les données d'une entreprise : import, ruptures, découpage automatique, volume nécessaire |
 | [docs/run.md](docs/run.md) | Toutes les commandes (pipeline, prévision, API, UI, Docker, tests) |
 | [docs/audit.md](docs/audit.md) | Audit, erreurs de l'ancien projet, corrections, avant/après, limites |
 | [reports/20261211-204020/evaluation.md](reports/20261211-204020/evaluation.md) | Rapport d'évaluation finale (généré) |

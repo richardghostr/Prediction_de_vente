@@ -2,7 +2,7 @@
 `src.inference.predict.forecast`. Aucune prévision de repli silencieuse : si le
 modèle est absent ou les données invalides, l'API renvoie une erreur explicite.
 
-    uvicorn src.serve.api:app --port 8000
+    uvicorn src.serve.api:app --port 8000      # interface : http://localhost:8000
 
     GET  /health      état et run chargé
     GET  /model-info  modèle retenu, règle de sélection, métriques validation et test
@@ -25,7 +25,7 @@ from src.serve.schemas import ForecastRequest, ForecastResponse
 from src.utils.logging import get_logger
 
 logger = get_logger("serve.api")
-app = FastAPI(title="API de prévision des ventes", version="2.0.0")
+app = FastAPI(title="API de prévision des ventes", version="3.0.0")
 
 _lock = threading.Lock()
 _cache: Dict[str, Any] = {}
@@ -106,3 +106,10 @@ def predict(req: ForecastRequest):
     total = res.total.rename(columns={f"{cfg.data.target}_pred": "quantity_pred"})
     return {"per_series": rows.to_dict("records"), "total": total.to_dict("records"),
             "warnings": res.warnings, "model_info": res.model_info}
+
+
+# Application web (interface + routes /api) : voir src/serve/web.py
+from src.serve.web import mount_ui, router as web_router  # noqa: E402
+
+app.include_router(web_router)
+mount_ui(app)

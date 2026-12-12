@@ -1,19 +1,20 @@
 # 1. `trainer` exécute le pipeline complet (validation → test → production) si
 #    aucun modèle de production n'existe ; les runs sont conservés dans ./models.
-# 2. `api` et `ui` démarrent ensuite sur le run le plus récent.
+# 2. `app` démarre ensuite : API + application web sur http://localhost:8000
 # Ré-entraîner explicitement : docker compose run --rm trainer python -m src.pipeline
 x-app: &app
   build: .
   volumes:
     - ./models:/app/models
     - ./reports:/app/reports
+    - ./workspaces:/app/workspaces
 
 services:
   trainer:
     <<: *app
     command: python -m src.pipeline --if-missing
 
-  api:
+  app:
     <<: *app
     ports: ["8000:8000"]
     depends_on:
@@ -21,12 +22,3 @@ services:
         condition: service_completed_successfully
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
 
-  ui:
-    <<: *app
-    ports: ["8501:8501"]
-    environment:
-      - API_URL=http://api:8000
-    depends_on:
-      trainer:
-        condition: service_completed_successfully
-    command: streamlit run src/ui/app.py --server.port 8501 --server.address 0.0.0.0

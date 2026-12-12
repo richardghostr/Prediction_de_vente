@@ -15,19 +15,29 @@ import argparse
 from src.config import load_config
 from src.data.load import import_sources
 from src.evaluation.report import evaluate_test
-from src.models.registry import list_runs
+from src.models.registry import get_run, list_runs
 from src.models.train import fit_production, run_training
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
 
-def run_pipeline(cfg=None) -> str:
+def run_pipeline(cfg=None, progress=None, resume: str | None = None) -> str:
+    """`resume` : identifiant d'un run dont la validation est terminée (interruption pendant le
+    test ou la mise en production) ; on reprend à l'évaluation sur le test, sans refaire la
+    sélection — les candidats ré-entraînés sur train + validation sont déjà enregistrés."""
     cfg = cfg or load_config()
     if not (cfg.data.sources_dir / "checksums.json").exists():
         import_sources(cfg)
-    run_dir = run_training(cfg)
-    evaluate_test(cfg, run_dir.name)
+    if resume:
+        run_dir = get_run(cfg, resume)
+        if not (run_dir / "selection.json").exists():
+            raise RuntimeError(f"Le run {resume} n'a pas terminé sa validation : reprise impossible.")
+    else:
+        run_dir = run_training(cfg, progress=progress)
+    evaluate_test(cfg, run_dir.name, progress=progress)
+    if progress:
+        progress("modèle de production (toutes les données)")
     fit_production(cfg, run_dir.name)
     logger.info("pipeline terminé : run %s", run_dir.name)
     return run_dir.name

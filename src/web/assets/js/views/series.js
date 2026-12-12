@@ -1,0 +1,186 @@
+// Tiroir « détail d'une série » : historique, prévision + fourchette 80 %,
+// fiabilité mesurée au test, et simulation d'un plan prix / promotion.
+import { api } from "../api.js";
+import { forecastChart, sweep } from "../charts.js";
+import {
+  $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, reliaBadge, spct, toast,
+} from "../ui.js";
+
+export async function openSeries(c, storeId, product) {
+  const existing = $(".drawer");
+  const panel = existing && existing.dataset.key === `${storeId}|${product}` ? existing : openDrawer(`
+    <div class="drawer-head">
+      <div class="space-avatar">${icon("box")}</div>
+      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted">Magasin ${esc(storeId)}</div></div>
+      <span id="sd-badge"></span>
+      <button class="btn ghost icon" data-close aria-label="Fermer">${icon("x")}</button>
+    </div>
+    <div class="drawer-body" id="sd-body">
+      <div class="kpis">${'<div class="card kpi"><div class="skel" style="height:12px;width:50%"></div><div class="skel" style="height:26px;width:60%;margin-top:10px"></div></div>'.repeat(4)}</div>
+      <div class="card" style="padding:18px"><div class="skel" style="height:320px"></div></div>
+    </div>`, () => { sweep(); if (c.params.serie) c.openSeries(null); });
+  panel.dataset.key = `${storeId}|${product}`;
+  if (existing === panel) return;
+
+  let d;
+  try {
+    d = await api.series(c.space, storeId, product, c.horizon);
+  } catch (e) {
+    $("#sd-body", panel).innerHTML = `<div class="empty"><div class="ill">${icon("critical", "xl")}</div><h2>Série indisponible</h2><p>${esc(e.message)}</p></div>`;
+    return;
+  }
+  render(panel, c, d);
+}
+
+function render(panel, c, d) {
+  const H = d.forecast.length;
+  const total = d.forecast.reduce((a, r) => a + (r.y || 0), 0);
+  const hist = d.history;
+  const prevH = hist.slice(-H).reduce((a, r) => a + (r.y || 0), 0);
+  const rev = d.forecast.every((r) => r.revenue == null) ? null : d.forecast.reduce((a, r) => a + (r.revenue || 0), 0);
+  const kf = d.known_future || [];
+  const hasPrice = kf.includes("price"), hasPromo = kf.includes("on_promo");
+  const promoLevel = d.promo_level || 1;
+  const binaryPromo = promoLevel <= 1;
+  const beyond = H > d.evaluated_horizon;
+
+  $("#sd-badge", panel).innerHTML = reliaBadge(d.test.reliability, "Mesurée sur des mois que le modèle n'avait jamais vus");
+  $("#sd-body", panel).innerHTML = `
+    <div class="kpis">
+      <div class="card kpi"><div class="label">${icon("forecast")}Prévu sur ${H} jours</div>
+        <div class="value num">${num(total)}<span class="unit">u.</span></div>
+        <div class="foot">${delta(prevH > 0 ? (total - prevH) / prevH : null)} vs ${H} derniers jours (${num(prevH)})</div></div>
+      <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
+        <div class="value num">${rev == null ? "—" : money(rev)}</div>
+        <div class="foot">${hasPrice ? "au prix planifié" : "prix non fourni"}</div></div>
+      <div class="card kpi"><div class="label">${icon("target")}Écart habituel</div>
+        <div class="value num">${pct(d.test.wape)}</div>
+        <div class="foot">par jour, mesuré sur des mois jamais vus${c.expert ? " (WAPE test)" : ""}</div></div>
+      <div class="card kpi"><div class="label">${icon("shield")}Tendance</div>
+        <div class="value num">${spct(d.test.bias)}</div>
+        <div class="foot">${d.test.bias == null ? "" : d.test.bias < -0.03 ? "nos prévisions sont plutôt basses" : d.test.bias > 0.03 ? "nos prévisions sont plutôt hautes" : "ni trop hautes, ni trop basses"}${c.expert ? " (biais test)" : ""}</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-head">
+        <div><h2>Ventes et prévision</h2><div class="sub">Ventes par jour · la zone orange claire indique où les ventes réelles sont tombées 8 fois sur 10 lors de nos vérifications</div></div>
+        <div class="seg" role="group" aria-label="Période affichée">
+          <button data-span="28">4 sem.</button><button data-span="56" class="on">8 sem.</button><button data-span="120">4 mois</button></div>
+      </div>
+      <div class="card-body">
+        <div id="sd-chart" class="chart"></div>
+        <div class="legend" style="margin-top:10px">
+          <span><i class="swatch" style="background:var(--series-1)"></i>Réel</span>
+          <span><i class="swatch" style="background:var(--series-2)"></i>Prévision</span>
+          <span><i class="swatch band" style="background:var(--series-2)"></i>Fourchette 80 %</span>
+          <span id="sd-leg-sc" class="hidden"><i class="swatch" style="background:var(--series-3)"></i>Scénario</span>
+        </div>
+        ${beyond ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Au-delà de ${d.evaluated_horizon} jours, la prévision est indicative</div>
+          <div class="d">Le modèle a été évalué jusqu'à ${d.evaluated_horizon} jours ; au-delà, il se réutilise lui-même et l'erreur augmente.</div></div></div>` : ""}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div><h2>${hasPrice || hasPromo ? "Planifier prix et promotions" : "Détail jour par jour"}</h2>
+        <div class="sub">${hasPrice || hasPromo ? "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}</div></div>
+        ${hasPrice || hasPromo ? `<div class="row wrap">
+          ${hasPromo ? `<button class="btn sm" data-plan="promo-all">${icon("spark")}Promo toute la période</button>` : ""}
+          ${hasPrice ? `<button class="btn sm" data-plan="price-10">Prix −10 %</button>` : ""}
+          <button class="btn sm ghost" data-plan="reset">${icon("undo")}Réinitialiser</button></div>` : ""}
+      </div>
+      <div class="card-body flush">
+        <div class="table-wrap"><table class="t" id="sd-plan">
+          <thead><tr><th>Jour</th>${hasPrice ? '<th class="r">Prix</th>' : ""}${hasPromo ? `<th>${binaryPromo ? "Promotion" : "Articles en promo"}</th>` : ""}
+            <th class="r">Prévision</th><th class="r">Fourchette 80 %</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
+          <tbody>${d.forecast.map((r, i) => `<tr data-i="${i}">
+            <td class="nowrap">${dateWeek(r.date)}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué">indicatif</span>` : ""}</td>
+            ${hasPrice ? `<td class="r"><input class="input" type="number" step="0.01" min="0.01" name="price" value="${r.price ?? ""}" aria-label="Prix du ${dateWeek(r.date)}"></td>` : ""}
+            ${hasPromo ? `<td>${binaryPromo
+              ? `<label class="check"><input type="checkbox" name="promo" ${r.promo > 0 ? "checked" : ""}><span class="small">${r.promo > 0 ? "Oui" : "Non"}</span></label>`
+              : `<input class="input" type="number" step="1" min="0" name="promo" value="${r.promo ?? 0}" aria-label="Articles en promotion le ${dateWeek(r.date)}">`}</td>` : ""}
+            <td class="r strong">${num(r.y)}</td>
+            <td class="r muted">${num(r.lo)} – ${num(r.hi)}</td>
+            <td class="r sc hidden" data-sc></td><td class="r sc hidden" data-gap></td></tr>`).join("")}
+          </tbody>
+          <tfoot><tr><td class="strong">Total</td>${hasPrice ? "<td></td>" : ""}${hasPromo ? "<td></td>" : ""}
+            <td class="r strong num">${num(total)}</td><td></td><td class="r strong sc hidden" data-sc-total></td><td class="r sc hidden" data-gap-total></td></tr></tfoot>
+        </table></div>
+        ${hasPrice || hasPromo ? `<div class="pager"><span class="small muted" id="sd-note">Aucun scénario simulé.</span>
+          <button class="btn primary" id="sd-sim">${icon("play")}Simuler le scénario</button></div>` : ""}
+      </div>
+    </div>
+    ${d.warnings?.length ? `<details style="margin-top:16px"><summary class="small muted" style="cursor:pointer">Hypothèses de calcul (${d.warnings.length})</summary>
+      <ul class="small muted">${d.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></details>` : ""}`;
+
+  let span = 56, scenario = null;
+  const draw = () => {
+    sweep();
+    const el = $("#sd-chart", panel);
+    if (!el) return;
+    el.innerHTML = "";
+    forecastChart(el, { history: hist.slice(-span), forecast: d.forecast, scenario });
+  };
+  draw();
+
+  $$("[data-span]", panel).forEach((b) => b.addEventListener("click", () => {
+    $$("[data-span]", panel).forEach((x) => x.classList.toggle("on", x === b));
+    span = +b.dataset.span; draw();
+  }));
+
+  const rows = $$("#sd-plan tbody tr", panel);
+  rows.forEach((tr) => tr.querySelector("input[type=checkbox]")?.addEventListener("change", (e) => {
+    e.target.nextElementSibling.textContent = e.target.checked ? "Oui" : "Non";
+  }));
+  $$("[data-plan]", panel).forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.plan;
+    rows.forEach((tr, i) => {
+      const f = d.forecast[i];
+      const pr = tr.querySelector("[name=price]"), po = tr.querySelector("[name=promo]");
+      if (k === "reset") {
+        if (pr) pr.value = f.price ?? "";
+        if (po?.type === "checkbox") { po.checked = f.promo > 0; po.dispatchEvent(new Event("change")); } else if (po) po.value = f.promo ?? 0;
+      } else if (k === "promo-all" && po) {
+        if (po.type === "checkbox") { po.checked = true; po.dispatchEvent(new Event("change")); } else po.value = Math.max(+po.value || 0, Math.round(promoLevel));
+      } else if (k === "price-10" && pr && pr.value) pr.value = (Math.round(+pr.value * 0.9 * 100) / 100).toString();
+    });
+  }));
+
+  $("#sd-sim", panel)?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    const plan = rows.map((tr, i) => {
+      const p = { date: d.forecast[i].date };
+      const pr = tr.querySelector("[name=price]"), po = tr.querySelector("[name=promo]");
+      if (pr && pr.value !== "") p.price = +pr.value;
+      if (po) p.on_promo = po.type === "checkbox" ? (po.checked ? promoLevel : 0) : +po.value || 0;
+      return p;
+    });
+    if (plan.some((p) => p.price != null && !(p.price > 0))) { toast("Prix invalide", "Chaque prix doit être supérieur à 0."); return; }
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner"></span>Calcul…`;
+    try {
+      const r = await api.simulate(c.space, { store: d.store, product: d.product, horizon: H, plan });
+      scenario = r.forecast;
+      const st = scenario.reduce((a, x) => a + (x.y || 0), 0);
+      $$(".sc", panel).forEach((x) => x.classList.remove("hidden"));
+      $("#sd-leg-sc", panel).classList.remove("hidden");
+      rows.forEach((tr, i) => {
+        const s = scenario[i]?.y, b = d.forecast[i].y;
+        tr.querySelector("[data-sc]").textContent = num(s);
+        tr.querySelector("[data-gap]").innerHTML = b > 0 ? delta((s - b) / b) : "—";
+      });
+      $("[data-sc-total]", panel).textContent = num(st);
+      $("[data-gap-total]", panel).innerHTML = total > 0 ? delta((st - total) / total) : "—";
+      const sRev = scenario.every((x) => x.revenue == null) ? null : scenario.reduce((a, x) => a + (x.revenue || 0), 0);
+      $("#sd-note", panel).innerHTML = `Scénario : <b class="num">${num(st)}</b> u. (${spct(total > 0 ? (st - total) / total : null)})` +
+        (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "");
+      draw();
+    } catch (err) {
+      toast("Simulation impossible", err.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `${icon("play")}Simuler le scénario`;
+    }
+  });
+}
+

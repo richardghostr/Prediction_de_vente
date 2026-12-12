@@ -1,0 +1,170 @@
+"""Tâches d'entraînement en arrière-plan (un processus séparé par tâche).
+
+L'entraînement complet (validation → test → production) dure de quelques minutes
+à beaucoup plus selon le volume : il ne doit pas bloquer l'interface. La tâche
+écrit son état dans `<dossier du run>/../jobs/<id>.json` :
+
+    state      queued | running | done | failed
+    step       étape en cours (ex. « validation 3/6 : ets »)
+    heartbeat  rafraîchi toutes les 15 s : au-delà de 2 min sans signe de vie ET si
+               le processus n'existe plus, la tâche est considérée interrompue
+               (processus tué, machine éteinte…)
+
+    python -m src.workspace.jobs <pipeline.yaml> <job_id>   # lancé par start_job
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from src.config import ROOT, load_config
+
+HEARTBEAT_S = 15
+STALE_S = 120
+
+
+def _now() -> str:
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def jobs_dir(config_path: Path) -> Path:
+    cfg = load_config(config_path)
+    d = cfg.runs_dir.parent / "jobs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _write(path: Path, **kw) -> Dict[str, Any]:
+    st = _read(path) if path.exists() else {}
+    st.update(kw)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=2, ensure_ascii=False), encoding="utf-8")
+    # Sous Windows, le remplacement échoue (accès refusé) si un lecteur a le fichier
+    # ouvert à cet instant (l'application interroge l'état) : on réessaie brièvement.
+    for attempt in range(50):
+        try:
+            os.replace(tmp, path)
+            break
+        except PermissionError:
+            if attempt == 49:
+                raise
+            time.sleep(0.1)
+    return st
+
+
+def pid_alive(pid: Optional[int]) -> bool:
+    """Le processus existe-t-il encore ? (sans jamais l'affecter)
+
+    Windows : `os.kill(pid, 0)` y TERMINE le processus ; on interroge donc son code
+    de sortie via l'API Win32 (STILL_ACTIVE = 259)."""
+    if not pid:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, int(pid))      # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259
+        finally:
+            k32.CloseHandle(h)
+    try:
+        os.kill(int(pid), 0)                               # POSIX : signal 0 = simple test
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _read(path: Path) -> Dict[str, Any]:
+    for attempt in range(20):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (PermissionError, json.JSONDecodeError):
+            if attempt == 19:
+                raise
+            time.sleep(0.05)
+    return {}
+
+
+def job_status(config_path: Path) -> Optional[Dict[str, Any]]:
+    """État de la tâche la plus récente (None si aucune), avec la fin du journal."""
+    files = sorted(jobs_dir(config_path).glob("*.json"))
+    if not files:
+        return None
+    st = _read(files[-1])
+    if st.get("state") in ("queued", "running"):
+        age = (datetime.datetime.now() - datetime.datetime.fromisoformat(st["heartbeat"])).total_seconds()
+        # signe de vie absent : interrompue seulement si le processus a disparu
+        # (le battement peut manquer sans que l'entraînement soit arrêté)
+        if age > STALE_S and not pid_alive(st.get("pid")):
+            st["state"] = "stale"
+    log = files[-1].with_suffix(".log")
+    if log.exists():
+        st["log_tail"] = log.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]
+    return st
+
+
+def start_job(config_path: Path, resume: Optional[str] = None) -> str:
+    """Lance l'entraînement complet en arrière-plan ; refuse s'il y en a déjà un en cours.
+    `resume` : reprendre un run interrompu après sa validation (voir `run_pipeline`)."""
+    config_path = Path(config_path).resolve()
+    cur = job_status(config_path)
+    if cur and cur["state"] in ("queued", "running"):
+        raise RuntimeError(f"Un entraînement est déjà en cours ({cur['step']}).")
+    job_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    d = jobs_dir(config_path)
+    _write(d / f"{job_id}.json", id=job_id, state="queued", step="démarrage", started_at=_now(),
+           heartbeat=_now(), config=str(config_path))
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONWARNINGS": "ignore"}
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    with open(d / f"{job_id}.log", "w", encoding="utf-8") as log:
+        subprocess.Popen([sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
+                          *([resume] if resume else [])],
+                         cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=flags,
+                         start_new_session=os.name != "nt")
+    return job_id
+
+
+def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> None:
+    from src.pipeline import run_pipeline
+
+    path = jobs_dir(config_path) / f"{job_id}.json"
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(HEARTBEAT_S):
+            _write(path, heartbeat=_now())
+
+    def progress(step: str):
+        print(f"[{_now()}] {step}", flush=True)
+        st = _read(path) or {}
+        _write(path, step=step, heartbeat=_now(), steps=[*st.get("steps", []), [_now(), step]])
+
+    threading.Thread(target=beat, daemon=True).start()
+    _write(path, state="running", heartbeat=_now(), pid=os.getpid(), resumed_from=resume)
+    try:
+        run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume)
+        _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
+    except Exception as e:  # l'erreur est montrée telle quelle à l'utilisateur
+        traceback.print_exc()
+        _write(path, state="failed", step="échec", error=f"{type(e).__name__}: {e}", finished_at=_now(),
+               heartbeat=_now())
+        raise
+    finally:
+        stop.set()
+
+
+if __name__ == "__main__":
+    run_job(Path(sys.argv[1]), sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
