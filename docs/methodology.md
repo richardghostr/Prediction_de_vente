@@ -309,3 +309,53 @@ Lecture :
 - La référence vient d'un seul trimestre de test. Une saison très différente (par exemple Noël
   absent du test) peut déclencher une alerte qui reflète la saison plus que le modèle.
 - Le suivi ne réentraîne rien : il signale. Mettre à jour reste une décision de l'utilisateur.
+
+## 12. Plans futurs : promotions décidées à l'avance ([src/workspace/plan.py](../src/workspace/plan.py))
+
+**Constat.** Le backtest (§ 3) donne au modèle les vraies valeurs des variables connues à l'avance
+pour les jours prévus : les métriques du test supposent donc que l'entreprise a fourni son plan.
+Sans plan, la production suppose « dernier prix connu, aucune promotion ». L'écart a été mesuré en
+rejouant le test avec le même modèle, les mêmes origines et les mêmes lignes, et ces valeurs par
+défaut à la place des vraies (`ProductionDefaults`, src/evaluation/backtest.py) :
+
+| Test | Avec les promotions réelles (= test publié) | Valeurs par défaut de la production |
+|---|---|---|
+| Favorita, WAPE jour / semaine / biais | 0,1235 / 0,0721 / −2,6 % | 0,1833 / 0,1516 / −13,9 % |
+| Favorita, jours de promotion (93 % des ventes) | WAPE 0,1211, biais −2,4 % | WAPE 0,1857, biais −14,6 % |
+| Démo, WAPE jour / semaine / biais | 0,1515 / 0,1062 / −5,8 % | 0,1632 / 0,1165 / −7,5 % |
+| Démo, jours de promotion (18 % des ventes) | WAPE 0,1728, biais −11,2 % | WAPE 0,2364, biais −21,0 % |
+
+La mesure indépendante (script hors projet) et la fonction intégrée `report.without_plan` donnent
+des valeurs identiques. teeka-sarl n'est pas concernée : aucune variable planifiable.
+
+**Conséquences.**
+- Chaque évaluation du test mesure désormais aussi l'erreur « sans plan »
+  (`analysis.without_plan` de metrics_test.json), pour toute entreprise dont le modèle utilise
+  promotions ou prix. L'application l'affiche : page Fiabilité, carte du plan, alerte du tableau de
+  bord si l'écart hebdomadaire est supérieur de plus de 10 %.
+- L'entreprise peut déposer son plan. Il est appliqué par le chemin unique de prévision
+  (`forecast(..., future=plan)`) : rien n'est réentraîné, rien n'est modifié dans l'historique.
+
+**Plan accepté.**
+- Une ligne par jour, ou par période (début, fin), et par produit, pour un magasin ou pour tous.
+  Colonnes reconnues comme à l'import (src/workspace/assemble.py).
+- Une colonne magasin presque vide est reconnue à son seul nom : sinon une ligne prévue pour un seul
+  magasin s'appliquerait à tous.
+- Produits reconnus par code ou par nom, y compris quand les ventes affichent « Nom (code) ».
+- Promotion « oui » = le niveau habituel de promotion de la série quand l'historique la mesure
+  autrement qu'en 0/1, comme le simulateur.
+- Un prix vaut jusqu'au prix suivant, ou jusqu'à la fin de sa période.
+- Chaque dépôt est une source enregistrée à part, avec ses fichiers d'origine ; les sources se
+  superposent, la plus récente l'emportant ; chacune peut être retirée.
+
+**Variables planifiables.** Celles qui sont connues à l'avance, non reconstituées des tickets
+(`carried_forward`) et présentes dans l'historique. Dans un espace entreprise, le prix vient des
+tickets (§ 4, correctif de fuite de la phase 1) : seules les promotions sont planifiables. Les prix
+d'un plan y sont ignorés et signalés.
+
+**Effet attendu.** Le modèle utilise la promotion du jour prévu (`on_promo_t`) et le nombre de jours
+de promotion de la semaine prévue (`on_promo_next`). Une promotion relève donc la prévision du jour,
+et peut modifier les autres jours de la même semaine pour ce produit ; les autres produits ne
+bougent pas (vérifié par test d'intégration, à 1e-12 près). Seuls LightGBM et XGBoost (et un
+ensemble qui en contient) utilisent ces variables : avec un autre modèle en service, le plan est
+conservé mais sans effet, et l'application le dit.

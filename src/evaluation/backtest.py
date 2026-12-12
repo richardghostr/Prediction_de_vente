@@ -55,3 +55,28 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
     if df["y_pred"].isna().any():
         raise RuntimeError(f"{model.name} : {int(df['y_pred'].isna().sum())} prévision(s) manquante(s)")
     return df
+
+
+class ProductionDefaults:
+    """Enveloppe d'un modèle : les variables connues à l'avance des jours prévus sont remplacées
+    par ce que la production suppose SANS plan de l'entreprise (src.inference.predict) : dernier
+    prix connu, aucune promotion. Sert à mesurer ce que coûte l'absence de plan, sur les mêmes
+    origines et les mêmes lignes que le test."""
+
+    def __init__(self, model: Forecaster, spec: FeatureSpec):
+        self.model, self.spec = model, spec
+        self.name = getattr(model, "name", "modèle") + " (sans plan)"
+
+    def predict(self, history: pd.DataFrame, future: pd.DataFrame) -> pd.Series:
+        s, f = self.spec, future.copy()
+        carried = set(getattr(s, "carried_forward", []))
+        for c in s.known_future:
+            if c in carried or c not in f:
+                continue                      # déjà remplacée par le backtest
+            if c == "price":
+                last = history.dropna(subset=[c]).sort_values(s.date_col).groupby(s.series_cols)[c].last()
+                k = pd.MultiIndex.from_frame(f[s.series_cols]) if len(s.series_cols) > 1 else f[s.series_cols[0]]
+                f[c] = last.reindex(k).to_numpy()
+            else:
+                f[c] = 0.0
+        return self.model.predict(history, f)

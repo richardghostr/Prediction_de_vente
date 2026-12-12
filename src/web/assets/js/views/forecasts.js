@@ -175,7 +175,7 @@ const cmp = (a, b) => String(a).localeCompare(String(b), "fr", { numeric: true }
 function cell(k, r) {
   switch (k) {
     case "store": return `<td class="nowrap">${esc(r.store)}</td>`;
-    case "product": return `<td class="strong">${esc(r.product)}</td>`;
+    case "product": return `<td class="strong">${esc(r.product)}${r.plan_promo_days ? ` <span class="badge info" title="Promotion prévue dans votre plan : ${r.plan_promo_days} jour(s) sur la période, prise en compte">Promo</span>` : ""}${r.plan_price_days ? ` <span class="badge" title="Prix fixé dans votre plan : ${r.plan_price_days} jour(s), pris en compte">Prix</span>` : ""}</td>`;
     case "spark": return `<td>${sparkline(r.spark, r.spark_fc, 132, 28)}</td>`;
     case "forecast": return `<td class="r strong">${num(r.forecast)}</td>`;
     case "previous": return `<td class="r muted">${num(r.previous)}</td>`;

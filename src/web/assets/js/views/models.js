@@ -166,6 +166,8 @@ function simpleBody(p, s) {
   const worst = worstSeries(ta, 5);
   const b = t.bias_pct;
   const cov = ta?.quantile_coverage?.week?.["0.9"]?.coverage;
+  const wp = ta?.without_plan;
+  const noPlan = wp && wp.without_plan.weekly_WAPE > 1.1 * wp.with_plan.weekly_WAPE ? wp.without_plan.weekly_WAPE : null;
   const rel = relOf(t.WAPE);
   const verdict = { bonne: "Vous pouvez vous appuyer sur ces prévisions pour vos commandes.",
     moyenne: "Fiables pour piloter vos commandes à la semaine ; à prendre avec prudence au jour le jour.",
@@ -179,6 +181,9 @@ function simpleBody(p, s) {
         <p style="font-size:15px;margin-top:4px">C'est l'écart moyen entre nos prévisions et vos ventes réelles <b>sur une semaine</b>.
           Jour par jour, l'écart est plus grand : <b>± ${pct(t.WAPE, 0)}</b>, car les ventes d'une journée varient davantage.</p>
         <p class="muted" style="margin-top:10px">${verdict}</p>
+        ${noPlan != null ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div>
+          <div class="t">Ces chiffres supposent vos promotions connues à l'avance</div>
+          <div class="d">Sans votre plan des promotions, l'écart sur une semaine passe à ± ${pct(noPlan, 0)}. Déposez vos promotions à venir dans Données (« Promotions et prix à venir ») : les prévisions en tiendront compte.</div></div></div>` : ""}
         <div class="stack tight" style="margin-top:18px">
           ${gain != null ? `<div class="alert ${gain > 0 ? "good" : "warning"}"><span class="ic">${icon(gain > 0 ? "good" : "warning")}</span><div>
             <div class="t">${gain > 0 ? `${pct(gain, 0)} d'erreur en moins qu'une méthode « de bon sens »` : "Pas mieux qu'une méthode « de bon sens »"}</div>

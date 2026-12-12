@@ -40,6 +40,7 @@ src/
   workspace/
     store.py                 espaces entreprise (un dossier isolé par entreprise)
     ingest.py                import guidé : correspondance, normalisation, découpage automatique, config
+    plan.py                  plans futurs (promotions / prix à venir) : lecture, rattachement, sources
     jobs.py                  entraînement en tâche de fond (état, étapes, battement, journal)
   utils/logging.py           journalisation
 notebooks/01_eda.ipynb       exploration (train seul)

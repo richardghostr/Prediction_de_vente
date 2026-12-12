@@ -6,6 +6,7 @@
 // pré-cochée et un « je ne sais pas » qui retient cette recommandation.
 import { api } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
+import { planSlot, wirePlan } from "./plan.js";
 
 const STEPS = ["Vos fichiers", "Vérification", "Deux questions", "Validation"];
 const ACCEPT = ".csv,.txt,.tsv,.zip,.xlsx,.xlsm";
@@ -218,11 +219,13 @@ function health(el, c, q) {
         </div>
         ${summaryCard(s, st)}
       </div>
+      ${c.readOnly ? "" : planSlot()}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
         : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
           <div style="margin-top:16px">${tech}</div></details>`}`;
     wireDecisions(el, c, q);
     wireQuality(el, c, q);
+    wirePlan(el, c);
   }
   $("#prep", el)?.addEventListener("click", (e) => prepare(c, e.currentTarget));
 }

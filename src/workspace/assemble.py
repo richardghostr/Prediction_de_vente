@@ -817,11 +817,13 @@ def _attach_promos(sales: pd.DataFrame, pm: pd.DataFrame, has_store: bool, findi
     if not matched and future:
         findings.append({"level": "info", "text": (
             f"Promotions ({who}) : uniquement des dates postérieures à vos ventes ({_int(future)} jours). "
-            "Elles ne servent pas à l'apprentissage ; leur prise en compte dans les prévisions viendra plus tard.")})
+            "Elles ne servent pas à l'apprentissage : elles seront appliquées aux prévisions (plan des promotions, "
+            "page Données).")})
         return sales
     findings.append({"level": "good" if matched else "warning", "text": (
         f"Promotions ({who}) : {_int(int((new > 0).sum()))} jour(s) de vente marqués en promotion"
-        + (f" ; {_int(future)} jour(s) de promotion postérieurs à vos ventes (non utilisés pour l'instant)."
+        + (f" ; {_int(future)} jour(s) de promotion postérieurs à vos ventes, appliqués aux prévisions "
+           "(plan des promotions, page Données)."
            if future else ".")
         + ("" if matched else " Aucune correspondance : vérifiez les codes produits."))})
     return sales
