@@ -1,7 +1,17 @@
 // Client de l'API `/api` : erreurs lisibles, dépôt de fichier avec progression.
 
+/** Erreur du serveur : `status` HTTP (0 = pas de réponse), `detail` brut (texte ou objet
+ *  `{code, message, ...}`), `path` de l'appel. `message` est toujours un texte. */
 export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, detail, path = "") {
+    const msg = Array.isArray(detail) ? detail.map((d) => d.msg).join(" ; ")
+      : detail && typeof detail === "object" ? detail.message || JSON.stringify(detail) : String(detail ?? "");
+    super(msg);
+    this.status = status;
+    this.detail = detail;
+    this.code = detail && typeof detail === "object" && !Array.isArray(detail) ? detail.code : undefined;
+    this.path = path;
+  }
 }
 
 async function request(method, path, body) {
@@ -14,16 +24,12 @@ async function request(method, path, body) {
   try {
     r = await fetch("/api" + path, opt);
   } catch {
-    throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.");
+    throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", path);
   }
   const text = await r.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!r.ok) {
-    let msg = data?.detail ?? data ?? r.statusText;
-    if (Array.isArray(msg)) msg = msg.map((d) => d.msg).join(" ; ");
-    throw new ApiError(r.status, String(msg));
-  }
+  if (!r.ok) throw new ApiError(r.status, data?.detail ?? data ?? r.statusText, path);
   return data;
 }
 
@@ -65,9 +71,9 @@ export const api = {
         let d = null;
         try { d = JSON.parse(x.responseText); } catch { /* */ }
         if (x.status >= 200 && x.status < 300) resolve(d);
-        else reject(new ApiError(x.status, d?.detail || x.statusText || "Échec du dépôt"));
+        else reject(new ApiError(x.status, d?.detail || x.responseText?.slice(0, 300) || x.statusText || "Échec du dépôt", "/upload"));
       };
-      x.onerror = () => reject(new ApiError(0, "Connexion interrompue pendant le dépôt."));
+      x.onerror = () => reject(new ApiError(0, "Connexion interrompue pendant le dépôt.", "/upload"));
       const f = new FormData();
       if (Array.isArray(file)) file.forEach((it) => f.append("files", it.file, it.path || it.file.name));
       else f.append("file", file);

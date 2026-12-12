@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
   $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
-  reliaBadge, store, toast,
+  reliaBadge, store, toast, toastError,
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -246,7 +246,7 @@ function newSpaceModal() {
       go("data", {}, r.id);
     } catch (err) {
       btn.disabled = false;
-      toast("Création impossible", err.message);
+      toastError(err, "créer cet espace");
     }
   });
 }

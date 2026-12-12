@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { forecastChart, sweep } from "../charts.js";
 import {
-  $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, reliaBadge, spct, toast,
+  $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 export async function openSeries(c, storeId, product) {
@@ -176,7 +176,7 @@ function render(panel, c, d) {
         (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "");
       draw();
     } catch (err) {
-      toast("Simulation impossible", err.message);
+      toastError(err, "simuler ce scénario");
     } finally {
       btn.disabled = false;
       btn.innerHTML = `${icon("play")}Simuler le scénario`;

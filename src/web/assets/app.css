@@ -402,6 +402,9 @@ table.t .bar-cell { min-width: 120px; }
 .toast { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; min-width: 280px; max-width: 420px; border-radius: var(--r);
   background: var(--primary); color: var(--primary-ink); box-shadow: var(--shadow-lg); animation: rise .2s ease-out; }
 .toast .d { opacity: .75; font-size: 12.5px; }
+.toast.critical { background: var(--critical-soft); color: var(--critical-ink); border: 1px solid var(--critical); }
+.toast.critical .d { opacity: 1; color: var(--ink-2); }
+.err-card { border-color: var(--critical); border-left-width: 4px; background: var(--critical-soft); }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---------- États ---------- */

@@ -5,7 +5,7 @@
 // courant, avec des exemples tirés de SES données, la réponse recommandée
 // pré-cochée et un « je ne sais pas » qui retient cette recommandation.
 import { api } from "../api.js";
-import { $, $$, date, empty, esc, icon, num, pct, plural, toast } from "../ui.js";
+import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
 
 const STEPS = ["Vos fichiers", "Vérification", "Deux questions", "Validation"];
 const ACCEPT = ".csv,.txt,.tsv,.zip,.xlsx,.xlsm";
@@ -45,6 +45,15 @@ const affected = (n, multi) => multi ? plural(n, "couple produit-magasin concern
   : plural(n, "produit concerné", "produits concernés");
 const seriesName = (r) => `« ${r.product} »${r.store && r.store !== "unique" ? ` au magasin ${r.store}` : ""}`;
 const years = (m) => (m >= 24 ? `${String(Math.round(m / 6) / 2).replace(".", ",")} ans` : `${m} mois`);
+
+/** Confiance de la reconnaissance d'une colonne (0-1). Simple : un mot seulement quand il faut
+ *  vérifier ; Expert : le score. */
+const confLevel = (x) => (x >= 0.75 ? "sure" : x >= 0.5 ? "probable" : "check");
+const confTag = (x, expert) => {
+  if (x == null) return "";
+  if (expert) return ` <span class="badge ${confLevel(x) === "sure" ? "good" : confLevel(x) === "probable" ? "info" : "warning"}" title="Confiance de la reconnaissance (nom de la colonne, contenu, corrections retenues)">${Math.round(x * 100)} %</span>`;
+  return confLevel(x) === "check" ? ' <span class="badge warning">à vérifier</span>' : confLevel(x) === "probable" ? ' <span class="badge info">probable</span>' : "";
+};
 
 /** Fichiers d'un glisser-déposer, dossiers parcourus récursivement. */
 async function walk(entries, out = []) {
@@ -155,7 +164,7 @@ async function prepare(c, btn) {
     await c.reloadSummary();
     c.go("dashboard");
   } catch (err) {
-    toast("Lancement impossible", err.message, 7000);
+    toastError(err, "lancer la préparation des prévisions");
     btn.disabled = false;
     btn.innerHTML = `${icon("play")}Réessayer`;
   }
@@ -242,7 +251,7 @@ function wireDecisions(el, c, q) {
       await c.reloadSummary();
       await c.refresh();
       toast("Choix enregistrés", "Mettez à jour les prévisions pour qu'ils soient pris en compte.", 7000);
-    } catch (err) { toast("Enregistrement impossible", err.message); b.disabled = false; }
+    } catch (err) { toastError(err, "enregistrer vos choix"); b.disabled = false; }
   });
 }
 
@@ -348,7 +357,7 @@ function wireQuality(el, c, q) {
       toast("Choix enregistrés", `${plural(keys.length, "série mise de côté", "séries mises de côté")}. Mettez à jour les prévisions pour en tenir compte.`, 6000);
       await c.reloadSummary();
       await c.refresh();
-    } catch (err) { toast("Enregistrement impossible", err.message); save.disabled = false; }
+    } catch (err) { toastError(err, "enregistrer vos choix"); save.disabled = false; }
   });
 }
 
@@ -373,8 +382,32 @@ function wizard(el, c) {
   };
 
   // -------------------------------------------------------------- 1. Fichier
+  // dernière erreur : affichée en tête de l'étape jusqu'à la prochaine action réussie
+  const errBlock = () => {
+    if (!w.err) return "";
+    const { e, what } = w.err;
+    const a = e.code === "no_sales" ? e.detail.assembly : null;
+    let extra = "";
+    if (a && c.expert) {
+      const rows = [...a.tables.reduce((m, t) => m.set(t.group, [...(m.get(t.group) || []), t]), new Map()).values()].slice(0, 8);
+      extra = `<details style="margin-top:4px"><summary class="xs strong" style="cursor:pointer">Fichiers analysés (${num(a.tables.length, 0)})</summary>
+        <div class="mono xs" style="margin-top:6px;white-space:pre-wrap">${rows.map((g) => `${esc(g[0].name)}${g.length > 1 ? ` (+${g.length - 1})` : ""} → ${esc(g[0].role)} · colonnes : ${esc(g[0].columns.join(", "))} · reconnues : ${esc(JSON.stringify(g[0].used))}${g[0].problem ? ` · ${esc(g[0].problem)}` : ""}`).join("\n")}</div></details>`;
+    } else if (a) {
+      const groups = [...a.tables.reduce((m, t) => m.set(t.why, [...(m.get(t.why) || []), t]), new Map()).entries()].slice(0, 3);
+      extra = `<ul class="small" style="margin:4px 0 0;padding-left:18px">${groups.map(([why, g]) =>
+        `<li>« ${esc(g[0].name)} »${g.length > 1 ? ` et ${plural(g.length - 1, "autre fichier", "autres fichiers")}` : ""} : ${esc(why.charAt(0).toLowerCase() + why.slice(1))}</li>`).join("")}</ul>`;
+    }
+    return errorCard(e, what, { extra, expert: c.expert });
+  };
+  const fail = (e, what) => {
+    w.err = { e, what };
+    if (e.code === "no_sales") { w.up = { upload_id: e.detail.upload_id, assembly: e.detail.assembly }; w.ov = { roles: {}, columns: {}, split_by_file: null }; }
+    else if (w.step === 0) w.up = null;
+  };
+
   const step0 = () => {
-    const box = frame(`<div class="card"><div class="card-body">
+    const fixable = w.err?.e.code === "no_sales" && w.up?.assembly;
+    const box = frame(`${errBlock()}${fixable ? assemblyCard(w.up.assembly) : ""}<div class="card"><div class="card-body">
       <label class="drop" id="drop" tabindex="0">
         <input type="file" id="file" accept="${ACCEPT}" multiple class="sr-only">
         <div class="ill space-avatar" style="width:52px;height:52px;border-radius:14px">${icon("upload", "xl")}</div>
@@ -411,17 +444,18 @@ function wizard(el, c) {
         w.mapping = { ...w.up.mapping };
         w.ov = { roles: {}, columns: {}, split_by_file: null };
         w.editing = !w.up.assembly && w.up.fields.some((f) => f.required && !w.mapping[f.key]);
+        w.err = null;
         w.step = 1; step1();
       } catch (e) {
-        toast("Dépôt refusé", e.message, 9000);
-        drop.style.pointerEvents = "";
-        $("#up-prog", box).classList.add("hidden");
+        fail(e, "déposer vos fichiers");
+        step0();
       }
     };
     const fromList = (list) => [...list].map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
     inp.addEventListener("change", () => go(fromList(inp.files)));
     dir.addEventListener("change", () => go(fromList(dir.files)));
     $("#pick-dir", box).addEventListener("click", () => dir.click());
+    if (fixable) bindAssembly(box);
     drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inp.click(); } });
     ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
     ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
@@ -449,7 +483,10 @@ function wizard(el, c) {
   const LEVEL = { good: "good", info: "info", warning: "warning" };
   const assemblyCard = (a) => {
     const files = new Set(a.tables.map((t) => t.name.split(" › ")[0])).size;
-    const used = (t) => Object.entries(t.used || {}).map(([k, col]) => `${esc(a.labels[k] || k)} ← « ${esc(col)} »`).join(" · ");
+    const used = (t) => Object.entries(t.used || {}).map(([k, col]) => `${esc(a.labels[k] || k)} ← « ${esc(col)} »${confTag(t.confidence?.[k], c.expert)}`).join(" · ");
+    const doubtful = a.tables.filter((t) => t.role !== "other").flatMap((t) => Object.entries(t.confidence || {})
+      .filter(([, x]) => confLevel(x) === "check").map(([k]) => `${a.labels[k] || k} ← « ${t.used[k]} »`));
+    const doubt = [...new Set(doubtful)];
     // fichiers de même nature (même rôle, mêmes colonnes) : une seule ligne, corrigée d'un coup
     const groups = [...a.tables.reduce((m, t) => m.set(t.group, [...(m.get(t.group) || []), t]), new Map()).values()];
     const ids = (g) => g.map((t) => t.id).join(",");
@@ -465,8 +502,10 @@ function wizard(el, c) {
         ${qq.options.map((o) => choice(`aq-${qq.id}`, o.value ? "1" : "0", esc(o.label), esc(o.help), { checked: qq.value === o.value, recommended: o.recommended })).join("")}</div>`).join("");
     return `<div class="card" id="asm" style="margin-bottom:16px">
       <div class="card-head"><div><h2>Ce que nous avons trouvé dans vos fichiers</h2>
-        <div class="sub">${plural(files, "fichier lu", "fichiers lus")}${a.period ? ` · ventes du ${date(a.period[0])} au ${date(a.period[1])}` : ""} · ${a.n_stores > 1 ? `${plural(a.n_products, "produit", "produits")} dans ${num(a.n_stores, 0)} magasins` : plural(a.n_products, "produit", "produits")}</div></div>${icon("data", "lg")}</div>
+        <div class="sub">${plural(files, "fichier lu", "fichiers lus")}${a.period ? ` · ventes du ${date(a.period[0])} au ${date(a.period[1])}` : ""} · ${!a.rows ? "aucune vente reconnue pour l'instant" : a.n_stores > 1 ? `${plural(a.n_products, "produit", "produits")} dans ${num(a.n_stores, 0)} magasins` : plural(a.n_products, "produit", "produits")}</div></div>${icon("data", "lg")}</div>
       <div class="card-body stack tight">
+        ${doubt.length ? `<div class="alert warning"><span class="ic">${icon("warning")}</span><div><div class="t">${c.expert ? "Correspondances de faible confiance" : "Quelques colonnes à vérifier"}</div>
+          <div class="d" style="color:var(--ink-2)">${c.expert ? "Choisies d'après le contenu, le nom n'étant pas parlant" : "Leur nom ne nous dit pas clairement ce qu'elles contiennent ; nous avons deviné d'après leurs valeurs"} : ${doubt.slice(0, 4).map(esc).join(" · ")}. ${c.expert ? "Corrigez via « Colonnes » : la correction est mémorisée pour cette entreprise." : "Si c'est faux, ouvrez « Colonnes » pour corriger : nous nous en souviendrons la prochaine fois."}</div></div></div>` : ""}
         ${a.findings.length ? `<div class="alerts">${a.findings.map((f) => `<div class="alert ${LEVEL[f.level] || "info"}"><span class="ic">${icon(f.level === "good" ? "good" : f.level === "warning" ? "warning" : "info")}</span><div><div class="d" style="color:var(--ink-2)">${esc(f.text)}</div></div></div>`).join("")}</div>` : ""}
         ${q}
         <div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
@@ -501,8 +540,12 @@ function wizard(el, c) {
       try {
         w.up = await api.assemble(c.space, { upload_id: w.up.upload_id, overrides: w.ov });
         w.mapping = { ...w.up.mapping };
-        step1();
-      } catch (e) { toast("Assemblage impossible", e.message, 8000); step1(); }
+        w.err = null;
+        w.step = 1; step1();
+      } catch (e) {
+        fail(e, "assembler vos fichiers");
+        if (e.code === "no_sales" || !w.up?.preview) { w.step = 0; step0(); } else step1();
+      }
     };
     $$("[data-role]", box).forEach((sel) => sel.addEventListener("change", () => {
       sel.dataset.role.split(",").forEach((id) => { w.ov.roles[id] = sel.value; });
@@ -530,6 +573,12 @@ function wizard(el, c) {
           <div class="sub">${esc(u.filename)} · ${plural(u.rows, "ligne", "lignes")}</div></div>${icon("file", "lg")}</div>
         <div class="card-body">
           <ul class="stack tight" style="margin:0;padding-left:18px">${sentences.map((t) => `<li>${t}</li>`).join("")}</ul>
+          ${!u.assembly ? (() => {
+            const conf = u.confidence || {};
+            const shown = u.fields.filter((f) => w.mapping[f.key] && (c.expert || confLevel(conf[f.key] ?? 1) === "check"));
+            return shown.length ? `<p class="small" style="margin-top:12px">${c.expert ? "Correspondances" : "À vérifier (deviné d'après le contenu)"} : ${shown.map((f) =>
+              `${esc(FIELD[f.key].label)} ← « ${esc(w.mapping[f.key])} »${confTag(conf[f.key], c.expert)}`).join(" · ")}</p>` : "";
+          })() : ""}
           <p class="small muted" style="margin-top:12px">Toutes les lignes sont lues de la même façon.${optionalFound.length ? ` Nous avons aussi trouvé : ${optionalFound.join(", ")}.` : ""}${optionalMissing.length ? ` Absents (facultatifs) : ${optionalMissing.join(", ")}.` : ""}</p>
           <p class="strong" style="margin-top:14px">Est-ce bien ça ?</p>
           <div class="row wrap" style="margin-top:8px"><button class="btn primary" id="ok">${icon("check")}Oui, c'est bien ça</button>
@@ -552,7 +601,7 @@ function wizard(el, c) {
         <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn primary" id="next">Continuer${icon("right")}</button></div></div>
       </div>`;
 
-    const box = frame(`${u.assembly ? assemblyCard(u.assembly) : ""}${w.editing ? form : understood}
+    const box = frame(`${errBlock()}${u.assembly ? assemblyCard(u.assembly) : ""}${w.editing ? form : understood}
       <details class="card" style="padding:14px 18px;margin-bottom:16px" ${c.expert ? "open" : ""}><summary class="small strong" style="cursor:pointer">Voir les premières lignes du fichier</summary>
         <div class="table-wrap" style="margin-top:12px" id="pv"></div></details>
       <div class="row"><button class="btn ghost" id="back">${icon("left")}${u.assembly ? "Choisir d'autres fichiers" : "Choisir un autre fichier"}</button></div>`);
@@ -569,7 +618,7 @@ function wizard(el, c) {
     };
     pv();
     $$("[data-field]", box).forEach((sel) => sel.addEventListener("change", () => { w.mapping[sel.dataset.field] = sel.value || null; pv(); }));
-    $("#back", box).addEventListener("click", () => { w.step = 0; step0(); });
+    $("#back", box).addEventListener("click", () => { w.err = null; w.step = 0; step0(); });
     $("#ok", box)?.addEventListener("click", () => { w.step = 2; step2(); });
     $("#fix", box)?.addEventListener("click", () => { w.editing = true; step1(); });
     $("#fix-asm", box)?.addEventListener("click", () => {
@@ -625,10 +674,7 @@ function wizard(el, c) {
         w.step = 3; step3();
       } catch (e) {
         w.step = 2; step2();
-        const err = document.createElement("div");
-        err.className = "banner critical";
-        err.innerHTML = `${icon("critical", "lg")}<div><b>Nous n'avons pas pu importer ce fichier</b><div class="small">${esc(e.message)}</div></div>`;
-        $("#wz", el).prepend(err);
+        $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "importer vos ventes", { expert: c.expert }));
       }
     });
   };
@@ -652,7 +698,7 @@ function wizard(el, c) {
       b.disabled = true;
       try {
         await applyDecisions(c, q, readDecisions($("#dec", box)));
-      } catch (err) { toast("Enregistrement impossible", err.message); b.disabled = false; return; }
+      } catch (err) { toastError(err, "enregistrer vos choix"); b.disabled = false; return; }
       prepare(c, b);
     });
   };

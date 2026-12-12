@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { columns, lines } from "../charts.js";
 import {
-  $, $$, clock, date, dateTime, duration, empty, esc, icon, jobProgress, num, pct, plainStep, reliaBadge, spct, toast,
+  $, $$, clock, date, dateTime, duration, empty, esc, icon, jobProgress, num, pct, plainStep, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -58,7 +58,7 @@ export async function render(el, c, alive) {
       toast("Préparation lancée", "Vous pouvez continuer à naviguer ; vous serez prévenu à la fin.");
       await c.reloadSummary();
       await c.refresh();
-    } catch (err) { toast("Lancement impossible", err.message); b.disabled = false; }
+    } catch (err) { toastError(err, "lancer l'entraînement"); b.disabled = false; }
   });
   $("#run-sel", el)?.addEventListener("change", (e) => c.go("models", { run: e.target.value }));
 

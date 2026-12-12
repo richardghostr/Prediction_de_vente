@@ -75,11 +75,30 @@ tableaux sont ignorés et signalés. L'assemblage (`src/workspace/assemble.py`) 
 | magasin, sans date, une ligne par magasin | **Magasins** | noms de magasins ; ville et type pas encore utilisés. |
 | autre (indicateur externe, calendrier, fichier de soumission…) | **Non utilisé** | expliqué à l'utilisateur. |
 
-**Comment le rôle est trouvé :**
-- par le nom des colonnes (synonymes français, anglais, espagnol ; correspondance exacte, puis
-  partielle) ;
-- par leur contenu (part de dates lisibles, de nombres, de oui/non, valeurs distinctes) ;
-- en cas d'ambiguïté, par le nom du fichier (« stock_semaine.xlsx »).
+**Comment les colonnes sont reconnues** (`src/workspace/colmatch.py`) : chaque entreprise nomme
+ses colonnes à sa façon, aucune liste de noms ne peut être complète. Chaque couple (colonne,
+information) reçoit un score, puis une affectation globale donne chaque colonne au plus une fois,
+les plus sûres d'abord :
+- **le nom, mot par mot** (60 %) : « IdProduit », « id_produit », « ID produit » → *id* + *produit* ;
+  mots collés séparés (« qtevendue »), abréviations (« désig. »), fautes de frappe (« quantitée »),
+  français, anglais, espagnol. C'est la combinaison qui compte : « ID produit » = produit,
+  « ID vente » / « N° ticket » = numéro de ticket (reconnu pour ne **pas** être pris pour un
+  produit, comme « Customer ID », « Pays » ou un numéro de ligne) ;
+- **le contenu** (40 %) : dates lisibles, nombres, entiers, valeurs positives, oui/non, codes courts,
+  textes, valeurs distinctes. Un contenu incompatible écarte la colonne, quel que soit son nom ;
+- **sans nom parlant** (« A », « Col3 »), le contenu seul peut désigner date, produit et quantité ;
+- **la mémoire de l'entreprise** : une colonne corrigée par l'utilisateur (« Mesure » = quantité
+  vendue) est retenue dans `mapping_memory.json` de son espace et prime pour ses dépôts suivants.
+
+Chaque choix a une confiance (sûr ≥ 75 %, probable ≥ 50 %, sinon « à vérifier ») : en mode Simple,
+seules les colonnes à vérifier sont signalées ; en mode Expert, le score de chacune est affiché.
+
+**Comment le rôle d'un fichier est trouvé :** d'après les informations reconnues (date + produit +
+quantité = ventes, etc.) et, en cas d'ambiguïté, d'après le nom du fichier (« stock_semaine.xlsx »).
+
+**Si aucun fichier de ventes n'est reconnu**, le dépôt n'est pas perdu : l'écran explique ce qui a été
+trouvé dans chaque fichier et permet de désigner le fichier de ventes et ses colonnes. Les dépôts ni
+importés ni corrigés sont effacés du serveur au bout de 24 h (les originaux restent chez le client).
 
 **Cas particuliers gérés :**
 - un tableau Excel « une colonne par jour » est remis à plat ;

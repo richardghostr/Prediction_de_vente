@@ -11,9 +11,10 @@ import json
 import pickle
 import re
 import shutil
+import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -24,6 +25,7 @@ from pydantic import BaseModel, Field
 from src.data.load import DataValidationError
 from src.serve import service as svc
 from src.workspace import assemble as asm
+from src.workspace import colmatch
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping
 from src.workspace.jobs import job_status, start_job
 from src.workspace.store import create_workspace
@@ -94,12 +96,52 @@ def _pending(ws, upload_id: str) -> Path:
     return hits[0]
 
 
+# ---------------------------------------------------------------------------
+# Mémoire des colonnes : les corrections d'une entreprise servent à ses dépôts suivants
+# ---------------------------------------------------------------------------
+MEMORY_FILE = "mapping_memory.json"
+FIELD_CONCEPT = {"on_promo": "promo"}          # champ d'import → information reconnue (colmatch)
+
+
+def _memory(ws) -> Dict[str, str]:
+    try:
+        return json.loads((ws.path / MEMORY_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _learn(ws, pairs) -> None:
+    """Retient « nom de colonne → information » (nom normalisé : « Qté vendue » = « QTE_VENDUE »)."""
+    mem = _memory(ws)
+    new = {colmatch.norm(col): concept for col, concept in pairs if col and concept and colmatch.norm(col)}
+    if any(mem.get(k) != v for k, v in new.items()):
+        mem.update(new)
+        (ws.path / MEMORY_FILE).write_text(json.dumps(mem, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
+    """Champ d'import → colonne, avec confiance (0-1) : nom mot par mot, contenu, mémoire."""
+    g, conf = asm.guess_columns_scored(preview, memory)
+    out = {f: g.get(FIELD_CONCEPT.get(f, f)) for f in FIELDS}
+    confidence = {f: conf.get(FIELD_CONCEPT.get(f, f), 0.5) for f, c in out.items() if c}
+    for f, c in suggest_mapping(list(preview.columns)).items():      # noms exacts historiques, en secours
+        if c and not out[f] and c not in out.values():
+            out[f], confidence[f] = c, 0.8
+    return out, confidence
+
+
 def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
-                     assembly: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None
+                     ) -> Dict[str, Any]:
+    if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
+        mapping = {f: f if f in preview.columns else None for f in FIELDS}
+        confidence = {f: 1.0 for f, c in mapping.items() if c}
+    else:
+        mapping, confidence = _suggest(preview, memory or {})
     return {
         "upload_id": uid, "filename": name, "rows": rows, "size": path.stat().st_size,
         "columns": list(preview.columns), "preview": preview.head(8).fillna("").to_dict("records"),
-        "mapping": suggest_mapping(list(preview.columns)),
+        "mapping": mapping, "confidence": confidence,
         "fields": [{"key": k, "label": lbl, "required": req} for k, (lbl, req, _) in FIELDS.items()],
         "assembly": assembly,
     }
@@ -111,14 +153,20 @@ CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de 
                   "store_label": "Nom du magasin"}
 
 
-def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
+                  memory: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`."""
     tables, notes = pickle.loads((d / uid / "tables.pkl").read_bytes())
+    extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
     try:
-        table, report = asm.assemble(tables, overrides)
+        table, report = asm.assemble(tables, overrides, memory)
+    except asm.NoSalesError as e:
+        # le dépôt est gardé : l'utilisateur peut désigner son fichier de ventes (POST /assemble)
+        raise HTTPException(422, {"code": "no_sales", "message": str(e), "upload_id": uid,
+                                  "assembly": {**e.report, **extra}})
     except ValueError as e:
         raise HTTPException(422, str(e))
-    report.update(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
+    report.update(extra)
     path = d / f"{uid}__assemblage.csv"
     table.to_csv(path, index=False)
     (d / uid / "report.json").write_text(json.dumps(report, ensure_ascii=False, default=str), encoding="utf-8")
@@ -128,7 +176,20 @@ def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None)
 
 
 MAX_UPLOAD = 4 * 1024 ** 3        # volume total d'un dépôt
+PENDING_TTL = 24 * 3600           # dépôt ni importé ni corrigé : copie effacée au bout de 24 h
 MAX_PARTS = 1_000_000             # plafond technique du nombre de fichiers (Starlette : 1 000 par défaut)
+
+
+def _purge_pending(d: Path) -> None:
+    """Efface les copies de dépôts abandonnés (jamais importés). Les originaux restent chez le client ;
+    un dépôt importé a déjà été déplacé dans upload/sources/."""
+    limit = time.time() - PENDING_TTL
+    for p in d.glob("*") if d.is_dir() else []:
+        try:
+            if p.stat().st_mtime < limit:
+                shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 @router.post("/spaces/{space}/upload")
@@ -147,6 +208,7 @@ async def upload(space: str, request: Request):
                                  "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
     d = ws.path / "upload" / "_pending"
     d.mkdir(parents=True, exist_ok=True)
+    _purge_pending(d)
     uid = uuid.uuid4().hex
     single = items[0].filename or "ventes.csv"
     if len(items) == 1 and single.lower().endswith((".csv", ".txt")):
@@ -162,7 +224,7 @@ async def upload(space: str, request: Request):
             raise HTTPException(422, f"Lecture impossible : {e}")
         with path.open("rb") as fh:
             rows = max(0, sum(buf.count(b"\n") for buf in iter(lambda: fh.read(1 << 20), b"")) - 1)
-        return _upload_response(uid, name, path, rows, preview)
+        return _upload_response(uid, name, path, rows, preview, memory=_memory(ws))
 
     # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
     src = d / uid / "originaux"
@@ -185,7 +247,7 @@ async def upload(space: str, request: Request):
         shutil.rmtree(d / uid, ignore_errors=True)
         raise HTTPException(422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + " ".join(notes))
     (d / uid / "tables.pkl").write_bytes(pickle.dumps((tables, notes)))
-    return _run_assembly(d, uid)
+    return _run_assembly(d, uid, memory=_memory(ws))
 
 
 class AssembleBody(BaseModel):
@@ -205,7 +267,10 @@ def reassemble(space: str, body: AssembleBody):
     roles = body.overrides.get("roles", {})
     if any(r not in asm.ROLES for r in roles.values()):
         raise HTTPException(422, "Rôle de fichier inconnu.")
-    return _run_assembly(d, body.upload_id, body.overrides)
+    cols = body.overrides.get("columns") or {}
+    _learn(ws, [(col, k) for m in cols.values() if isinstance(m, dict) for k, col in m.items()
+                if k in asm.CONCEPTS and isinstance(col, str)])
+    return _run_assembly(d, body.upload_id, body.overrides, _memory(ws))
 
 
 class ImportBody(BaseModel):
@@ -227,6 +292,8 @@ def do_import(space: str, body: ImportBody):
     except (DataValidationError, ValueError) as e:
         raise HTTPException(422, str(e))
     path.unlink(missing_ok=True)
+    if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
+        _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
     bundle = path.parent / body.upload_id
     if bundle.is_dir():                         # dépôt de plusieurs fichiers : originaux conservés
         dest = ws.path / "upload" / "sources" / pd.Timestamp.now().strftime("%Y%m%d-%H%M%S")

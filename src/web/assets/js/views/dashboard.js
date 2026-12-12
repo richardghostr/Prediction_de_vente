@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { compareBars, forecastChart } from "../charts.js";
 import {
   $, $$, alertItem, clock, date, dateWeek, delta, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep, plural,
-  reliaBadge, skeleton, toast,
+  reliaBadge, skeleton, toast, toastError,
 } from "../ui.js";
 
 export async function render(el, c, alive) {
@@ -153,7 +153,7 @@ async function onboarding(el, c, stage) {
       await c.reloadSummary();
       await c.refresh();
     } catch (err) {
-      toast("Lancement impossible", err.message);
+      toastError(err, "lancer la préparation des prévisions");
       b.disabled = false;
     }
   });
