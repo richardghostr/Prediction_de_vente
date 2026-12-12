@@ -16,7 +16,7 @@ export async function render(el, c, alive) {
   const d = await api.dashboard(c.space, c.horizon);
   if (!alive()) return;
   const k = d.kpi, run = s.run, t = run.test || {};
-  const rel = t.WAPE == null ? "inconnue" : t.WAPE < 0.15 ? "bonne" : t.WAPE < 0.3 ? "moyenne" : "faible";
+  const rel = t.WAPE == null ? "inconnue" : t.WAPE < 0.15 ? "bonne" : t.WAPE < 0.3 ? "moyenne" : t.WAPE < 1 ? "faible" : "insuffisante";
   const beyond = k.horizon > (d.total.evaluated_horizon || run.horizon);
   const fc = d.total.forecast.map(([date, y, lo, hi]) => ({ date, y, lo, hi }));
   // historique affiché proportionné à l'horizon pour que la prévision reste lisible

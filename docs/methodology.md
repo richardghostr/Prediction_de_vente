@@ -15,6 +15,18 @@ source de paramètres du projet.
 À l'inférence, si le plan prix/promo n'est pas fourni, le dernier prix est prolongé et aucune
 promotion n'est supposée. Cette hypothèse est **signalée** dans chaque réponse.
 
+### Prix « reporté » (`data.carried_forward`)
+
+Quand le prix n'existe que dans les lignes de vente (cas courant des tickets de caisse), il n'est
+connu **que les jours où le produit s'est vendu** ; les autres jours reçoivent le dernier prix vu.
+Un changement de prix signale alors à lui seul qu'une vente a eu lieu : sur un jeu réel, la
+probabilité d'une vente passe de 8,5 % à 98,5 % le jour où le prix change. Donner ce prix futur au
+modèle est une **fuite**. Ces variables sont listées dans `data.carried_forward` : pour chaque jour
+futur, backtest comme production, elles valent la dernière valeur connue **à l'origine**, et le
+modèle n'utilise pas leur valeur du jour prévu. Conséquence assumée : pour ces données, l'effet d'un
+changement de prix ne peut pas être simulé (l'interface le dit). Un vrai plan tarifaire (fichier de
+prix daté) n'est pas concerné.
+
 ## 2. Données et découpage
 
 Les trois fichiers fournis sont le découpage officiel : chronologiques, sans chevauchement,
@@ -59,24 +71,26 @@ Sur chaque période évaluée, une origine `o` est placée chaque semaine (`vali
 les mêmes métriques. Un test vérifie que les ensembles évalués sont identiques. La comparaison est
 donc équitable.
 
-## 4. Variables explicatives (modèles de gradient boosting)
+## 4. Variables explicatives (LightGBM global « à l'origine »)
 
-Stratégie **directe** : un seul modèle pour les horizons 1 à 7, dont toutes les variables du jour t
-n'utilisent que des ventes ≤ t−7. Elles sont ainsi disponibles quel que soit le jour prévu dans la
-semaine. La configuration refuse tout lag < horizon.
+([src/models/global_gbm.py](../src/models/global_gbm.py)) Chaque exemple d'apprentissage est un
+triplet (série, origine o, horizon h = 1…7) : les variables sont calculées **avec les ventes ≤ o**
+exactement comme au moment de la prévision, et la cible est la vente du jour o+h. Le modèle voit donc
+les ventes des derniers jours (lag 0 à 6), ce que l'ancienne stratégie « lag ≥ 7 » interdisait, sans
+aucune fuite : c'est la même information que celle dont on dispose le jour où l'on commande.
 
-| Groupe | Variables |
+| Groupe | Variables (calculées à l'origine o) |
 |---|---|
-| Identifiants | codes magasin et produit (appris sur le train ; une série inconnue reçoit −1) |
-| Calendrier | jour de semaine, week-end, jour du mois, mois, semaine ISO, saison (sin/cos du jour de l'année) |
-| Événements | jour férié français, Black Friday, Fête de la musique, 31 décembre, et « J−7 était un événement » |
-| Historique | lags 7/14/21/28, moyenne/écart-type/max glissants 7 et 28 jours (décalés de 7), moyenne des mêmes jours de semaine, ratio de tendance |
-| Connues à l'avance | prix, promo, prix relatif (prix / prix médian de la série **sur le train**) |
+| Récent | ventes des 7 derniers jours, moyennes 7/14/28/56/112/364 jours, écart-type et part de jours nuls sur 28 jours, tendance, moyenne des jours avec vente, jours depuis la dernière vente, ancienneté |
+| Jour visé (o+h) | mêmes jours de semaine passés (1, 2, 3, 4 et 8 semaines), leur moyenne, profil jour de semaine du magasin et de l'ensemble, jour de semaine, jour du mois, mois, fin de mois, horizon |
+| Global | niveau 28 jours du produit (tous magasins) et du magasin, tendance du produit, part de la série dans son produit, codes magasin et produit |
+| Événements | jours fériés du pays choisi, Black Friday, avant Noël, 31 décembre (jour visé) |
+| Prix, promo | prix relatif à l'origine ; prix et promo du jour visé **seulement s'ils sont planifiés** (pas pour une variable reportée, § 1) |
 
-La liste est **positive** (`feature_names`) : une colonne absente de la liste, comme `value`, `split`
-ou la cible, ne peut pas entrer dans le modèle. Un test vérifie que modifier les ventes des 7 derniers
-jours ou du futur ne change aucune variable du jour t. Ce test échoue bien si l'on introduit une fuite
-volontaire (`shift(1)`).
+Les origines d'apprentissage sont espacées de 1 à 7 jours selon la taille des données (au plus
+2,5 millions de lignes). Des tests vérifient que modifier les ventes futures, ou empoisonner
+l'historique après l'origine, ne change aucune prévision, et que prévoir une seule série donne le
+même résultat que le panel complet.
 
 ## 5. Modèles candidats
 
@@ -88,14 +102,18 @@ Du plus simple au plus complexe (cet ordre sert à la règle de sélection) :
 | `seasonal_naive` | vente du même jour la semaine précédente |
 | `weekday_mean` | moyenne des 4 mêmes jours de semaine précédents |
 | `ets` | Holt-Winters par série (tendance amortie, saisonnalité hebdomadaire additive), sur les 365 derniers jours |
-| `lightgbm` | objectif Poisson, petite grille (6 combinaisons), arrêt anticipé |
-| `xgboost` | objectif `count:poisson`, petite grille (6 combinaisons), arrêt anticipé |
+| `lightgbm` | modèle global à l'origine (§ 4), objectif Tweedie (puissance 1,2), arrêt anticipé |
+| `ensemble` | moyenne simple de `weekday_mean`, `ets` et `lightgbm` |
 
-- **Objectif Poisson** : la cible est un comptage. On prédit directement des unités, sans
-  transformation logarithmique, donc sans biais de retransformation à corriger.
-- **Réglage des hyperparamètres** : uniquement sur les 56 derniers jours du **train** (holdout
-  interne). La validation n'est utilisée que pour comparer les modèles déjà réglés. Le modèle est
-  ensuite réentraîné sur tout le train avec le nombre d'itérations trouvé.
+- **Objectif Tweedie** : la cible est un comptage, souvent nul. On prédit directement des unités,
+  sans transformation logarithmique, donc sans biais de retransformation à corriger.
+- **Nombre d'arbres** : choisi par arrêt anticipé sur les derniers jours du **train** (holdout
+  interne). La validation n'est utilisée que pour comparer les modèles. Le modèle est ensuite
+  réentraîné sur tout le train avec ce nombre d'arbres.
+- **Ensemble** : ses prévisions de validation et de test sont la moyenne exacte de celles de ses
+  membres, sur les mêmes lignes ; il passe la même règle de sélection (il est jugé le plus complexe).
+- L'ancien LightGBM/XGBoost « lag ≥ 7 » ([src/models/gbm.py](../src/models/gbm.py)) n'est plus
+  candidat ; il reste lisible pour recharger les anciens runs.
 - **Graine fixe** (42), LightGBM en mode déterministe : deux exécutions donnent des métriques
   identiques, ce qu'un test vérifie.
 
@@ -114,7 +132,9 @@ Du plus simple au plus complexe (cet ordre sert à la règle de sélection) :
 
 1. **Règle fixée avant l'expérience** : on retient la WAPE de validation minimale. À moins de
    0,01 près, le modèle **le plus simple** l'emporte : un gain inférieur à un point ne justifie
-   pas plus de complexité.
+   pas plus de complexité. Si même le meilleur atteint une WAPE ≥ 1, il ne fait pas mieux qu'une
+   prévision « zéro partout » : la sélection l'écrit, et l'interface classe la fiabilité
+   « insuffisante » avec une alerte critique (biais et WAPE hebdomadaire en mode Expert).
 2. Chaque candidat est réentraîné sur train + validation (mêmes hyperparamètres).
 3. **Évaluation unique sur le test** (`python -m src.evaluation.report`) : tous les candidats sont
    évalués pour information, et l'analyse détaillée (horizon, série, jour, promo, mois, résidus)

@@ -116,12 +116,26 @@ function decisionCards(q, cur, { disabled = false, numbered = true, multi = fals
         ${choice("q-unreliable", "idk", "Je ne sais pas", "Nous retenons la réponse la plus fréquente : ventes non enregistrées.", { checked: sel === "idk", disabled })}
       </div></div>`);
   }
+  const nonProd = q.non_products || [];
+  if (nonProd.length) {
+    const prods = [...new Set(q.rows.filter((r) => nonProd.includes(r.key)).map((r) => r.product))];
+    const sel = cur?.nonprod ?? "exclude";
+    cards.push(`<div class="card" data-q="nonprod">
+      <div class="card-head"><div><h2>${numbered ? `Question ${cards.length + 1} · ` : ""}Des lignes qui ne sont pas des produits</h2>
+        <div class="sub">${plural(prods.length, "code", "codes")} : ${prods.slice(0, 8).map((p) => `« ${esc(p)} »`).join(", ")}${prods.length > 8 ? "…" : ""}</div></div>${icon("info", "lg")}</div>
+      <div class="card-body stack tight">
+        <p>Ces codes ressemblent à des frais de port, des remises, des frais bancaires, des ajustements ou des saisies manuelles plutôt qu'à des articles vendus. Les prévoir n'aurait pas de sens et fausserait la mesure de nos erreurs.</p>
+        <p class="strong" style="margin-top:4px">Que voulez-vous en faire ?</p>
+        ${choice("q-nonprod", "exclude", "Les mettre de côté", "Ils ne serviront pas à apprendre et ne seront pas prévus. Vous pourrez revenir sur ce choix.", { checked: sel === "exclude", recommended: true, disabled })}
+        ${choice("q-nonprod", "keep", "Les garder : ce sont de vrais produits", "Ils seront prévus comme les autres.", { checked: sel === "keep", disabled })}
+      </div></div>`);
+  }
   if (q.inactive?.length) {
     cards.push(`<div class="alert info"><span class="ic">${icon("info")}</span><div>
       <div class="t">${plural(q.inactive.length, "produit ne se vend plus", "produits ne se vendent plus")} depuis plusieurs mois</div>
       <div class="d">Rien à décider : leurs prévisions resteront proches de zéro. S'ils reviennent en rayon, les prévisions suivront après la prochaine mise à jour.</div></div></div>`);
   }
-  if (!corrupted.length && !q.collapsed_total) {
+  if (!corrupted.length && !q.collapsed_total && !nonProd.length) {
     cards.unshift(`<div class="alert good"><span class="ic">${icon("good")}</span><div><div class="t">Nous n'avons rien trouvé d'anormal dans vos ventes</div>
       <div class="d">Aucune question à vous poser : vos données sont prêtes.</div></div></div>`);
   }
@@ -130,19 +144,23 @@ function decisionCards(q, cur, { disabled = false, numbered = true, multi = fals
 
 function readDecisions(root) {
   const v = (n) => $(`input[name="${n}"]:checked`, root)?.value;
-  return { exclude: v("q-exclude"), unreliable: v("q-unreliable") };
+  return { exclude: v("q-exclude"), unreliable: v("q-unreliable"), nonprod: v("q-nonprod") };
 }
 
 async function applyDecisions(c, q, d) {
-  if (d.exclude) {
-    const keep = q.excluded.filter((k) => !q.corrupted.includes(k));
-    await api.setExclusions(c.space, d.exclude === "exclude" ? [...new Set([...keep, ...q.corrupted])] : keep);
+  if (d.exclude || d.nonprod) {
+    // exclusions décidées ailleurs conservées ; chaque question ne touche que ses propres séries
+    const nonProd = q.non_products || [];
+    const decided = (list, answer) => (answer ? (answer === "exclude" ? list : []) : list.filter((k) => q.excluded.includes(k)));
+    const other = q.excluded.filter((k) => !q.corrupted.includes(k) && !nonProd.includes(k));
+    await api.setExclusions(c.space, [...new Set([...other, ...decided(q.corrupted, d.exclude), ...decided(nonProd, d.nonprod)])]);
   }
   if (d.unreliable) await api.setUnreliable(c.space, d.unreliable !== "keep");
 }
 
 const currentDecisions = (q) => ({
   exclude: q.corrupted.length && q.corrupted.every((k) => q.excluded.includes(k)) ? "exclude" : "keep",
+  nonprod: (q.non_products || []).length && q.non_products.every((k) => q.excluded.includes(k)) ? "exclude" : "keep",
   unreliable: q.unreliable_applied ? "ignore" : "keep",
 });
 
@@ -237,10 +255,10 @@ function wireDecisions(el, c, q) {
   const box = $("#dec", el), bar = $("#dec-bar", el);
   if (!bar) return;
   const init = currentDecisions(q);
-  const norm = (d) => ({ exclude: d.exclude, unreliable: d.unreliable === "idk" ? "ignore" : d.unreliable });
+  const norm = (d) => ({ exclude: d.exclude, nonprod: d.nonprod, unreliable: d.unreliable === "idk" ? "ignore" : d.unreliable });
   box.addEventListener("change", () => {
     const d = norm(readDecisions(box));
-    bar.classList.toggle("hidden", (d.exclude ?? init.exclude) === init.exclude && (d.unreliable ?? init.unreliable) === init.unreliable);
+    bar.classList.toggle("hidden", ["exclude", "nonprod", "unreliable"].every((k) => (d[k] ?? init[k]) === init[k]));
   });
   $("#dec-cancel", el).addEventListener("click", () => c.refresh());
   $("#dec-save", el).addEventListener("click", async (e) => {
@@ -654,14 +672,35 @@ function wizard(el, c) {
           <p class="strong">Dans quel pays sont vos magasins ?</p>
           ${choice("hol", "FR", "France", "Jours fériés français, Black Friday, Fête de la musique, 31 décembre.", { checked: w.holidays === "FR" })}
           ${choice("hol", "EC", "Équateur", "Jours fériés nationaux (avec leurs reports), fête des mères, Black Friday, Cyber Monday, veille de Noël.", { checked: w.holidays === "EC" })}
-          ${choice("hol", "none", "Un autre pays", "Pas de calendrier de jours fériés : les prévisions s'appuient sur vos ventes passées seulement.", { checked: w.holidays === "none" })}
+          ${choice("hol", "other", "Un autre pays", "Jours fériés nationaux officiels, Black Friday, jours précédant Noël, 31 décembre.", { checked: !["FR", "EC", "none"].includes(w.holidays) })}
+          <div id="hol-other" class="${["FR", "EC", "none"].includes(w.holidays) ? "hidden" : ""}" style="margin-left:30px">
+            <select class="select" id="hol-country" aria-label="Pays de vos magasins"><option value="">Chargement des pays…</option></select></div>
+          ${choice("hol", "none", "Aucun calendrier", "Les prévisions s'appuient sur vos ventes passées seulement.", { checked: w.holidays === "none" })}
         </div></div>
       <div class="row between"><button class="btn ghost" id="back">${icon("left")}Retour</button>
         <button class="btn primary" id="next">${icon("upload")}Importer mon fichier</button></div></div>`);
     $$("input[name=md]", box).forEach((r) => r.addEventListener("change", () => { w.missing = r.value; }));
-    $$("input[name=hol]", box).forEach((r) => r.addEventListener("change", () => { w.holidays = r.value; }));
+    const sel = $("#hol-country", box);
+    api.holidayCountries().then(({ countries }) => {
+      let names = null;
+      try { names = new Intl.DisplayNames(["fr"], { type: "region" }); } catch { /* navigateur ancien */ }
+      const label = (code) => { try { return names?.of(code) || code; } catch { return code; } };
+      const list = countries.filter((x) => x !== "FR" && x !== "EC").map((x) => [x, label(x)])
+        .sort((a, b) => a[1].localeCompare(b[1], "fr"));
+      sel.innerHTML = `<option value="">— choisir le pays —</option>${list.map(([x, n]) => `<option value="${x}" ${w.holidays === x ? "selected" : ""}>${esc(n)}</option>`).join("")}`;
+    }).catch(() => { sel.innerHTML = '<option value="">Liste indisponible</option>'; });
+    sel.addEventListener("change", () => { if (sel.value) w.holidays = sel.value; });
+    $$("input[name=hol]", box).forEach((r) => r.addEventListener("change", () => {
+      $("#hol-other", box).classList.toggle("hidden", r.value !== "other");
+      w.holidays = r.value === "other" ? (sel.value || "") : r.value;
+    }));
     $("#back", box).addEventListener("click", () => { w.step = 1; step1(); });
     $("#next", box).addEventListener("click", async () => {
+      if (!w.holidays) {
+        toast("Choisissez un pays", "Sélectionnez le pays de vos magasins dans la liste, ou « Aucun calendrier ».", 6000);
+        sel.focus();
+        return;
+      }
       box.innerHTML = `<div class="card"><div class="empty"><div class="spinner" style="width:32px;height:32px;color:var(--accent)"></div>
         <h2>Nous lisons et vérifions vos ventes</h2><p>Regroupement par jour, contrôle des dates et recherche des chiffres anormaux.
         ${w.up.rows > 1e6 ? "Pour un fichier de cette taille, comptez une minute environ." : "Quelques secondes."}</p>

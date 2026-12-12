@@ -38,7 +38,8 @@ courant, avec :
 | « Un fichier par magasin ? » (si des fichiers sans magasin se recouvrent) | empiler comme magasins distincts, ou dédoublonner |
 | « Voici comment nous lisons votre fichier : *le 01/01/2024, le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité*. Est-ce bien ça ? » | correspondance des colonnes (formulaire de correction avec exemples si « Non ») |
 | « Les jours où un produit n'apparaît pas, qu'est-ce que cela veut dire ? » | jours absents = 0 vente ou valeur manquante |
-| « Dans quel pays sont vos magasins ? » (France, Équateur, autre) | calendrier des jours fériés et des dates commerciales |
+| « Dans quel pays sont vos magasins ? » (France, Équateur, autre pays dans une liste, ou aucun calendrier) | calendrier des jours fériés et des dates commerciales |
+| « Des lignes qui ne sont pas des produits » (si l'audit en trouve) | exclusion des frais de port, remises, écritures comptables… |
 | « Des mois où les ventes disparaissent : à votre avis, que s'est-il passé ? » | périodes non enregistrées : écartées ou comptées comme zéro |
 | « Des chiffres qui semblent anormaux : on met ces produits de côté ? » | quarantaine des séries corrompues |
 

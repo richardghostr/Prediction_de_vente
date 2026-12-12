@@ -140,7 +140,7 @@ function modelChip(s) {
   const run = s?.run;
   if (!run) return "";
   const w = run.test?.WAPE;
-  const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : "faible";
+  const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : w < 1 ? "faible" : "insuffisante";
   return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
     <div class="t">${isExpert() ? "Modèle en service" : "Fiabilité des prévisions"}</div>
     <div class="row between" style="margin-top:4px"><span class="strong">${isExpert() ? esc(run.selected) : `± ${pct(w, 0)} par jour`}</span>${reliaBadge(rel, "Mesurée sur des mois que le modèle n'avait jamais vus")}</div>

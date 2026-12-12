@@ -311,7 +311,21 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                     "detail": "Mettez à jour les prévisions (menu Fiabilité) pour qu'elles en tiennent compte."})
     if run and run.get("test"):
         w = run["test"]["WAPE"]
-        if w is not None and w > 0.3:
+        wk = run["test"].get("weekly_WAPE")
+        if w is not None and w >= 1:
+            b = run["test"].get("bias_pct")
+            totals = (f"Fiez-vous aux totaux : sur la semaine, l'écart moyen est de {_pct_fr(wk, 0)}. "
+                      if wk is not None else "Fiez-vous aux totaux de la semaine. ")
+            tech = f"WAPE test jour × série = {w:.2f} ≥ 1,00 (prévision nulle)"
+            tech += f" ; WAPE hebdomadaire = {wk:.2f}" if wk is not None else ""
+            tech += f" ; biais = {b:+.1%}" if b is not None else ""
+            out.append({"level": "critical",
+                        "title": "Produit par produit et jour par jour, vos ventes sont trop irrégulières",
+                        "detail": "À ce niveau de détail, prévoir « aucune vente » se tromperait autant que nos "
+                                  "prévisions. " + totals + "C'est fréquent pour des ventes rares et par grosses "
+                                  "quantités (grossiste, commandes).",
+                        "expert": tech + ". Agréger (semaine, famille) ou prévoir des quantiles serait plus adapté."})
+        elif w is not None and w > 0.3:
             out.append({"level": "serious", "title": "Prévisions au jour le jour peu précises",
                         "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
                                   "Fiez-vous plutôt au total de la semaine."})
@@ -390,7 +404,8 @@ def _f(x) -> Optional[float]:
 def reliability(wape: Optional[float]) -> str:
     if wape is None:
         return "inconnue"
-    return "bonne" if wape < 0.15 else "moyenne" if wape < 0.30 else "faible"
+    # WAPE >= 1 : prévoir « zéro » partout ferait aussi bien (WAPE d'une prévision nulle = 1)
+    return "bonne" if wape < 0.15 else "moyenne" if wape < 0.30 else "faible" if wape < 1 else "insuffisante"
 
 
 def forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
@@ -482,7 +497,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     promo_pos = s.loc[s["on_promo"] > 0, "on_promo"] if "on_promo" in s else pd.Series(dtype=float)
     return {
         "key": key, "store": str(store), "product": str(product), "horizon": int(horizon),
-        "known_future": D.known_future, "evaluated_horizon": run["spec"]["horizon"],
+        # simulateur : seulement les variables planifiables (un prix tiré des tickets ne l'est pas)
+        "known_future": [c for c in D.known_future if c not in D.carried_forward],
+        "carried_forward": D.carried_forward, "evaluated_horizon": run["spec"]["horizon"],
         "promo_level": 1.0 if promo_pos.empty or promo_pos.max() <= 1 else _f(promo_pos.median()),
         "history": [{"date": str(r[D.date_col].date()), "y": _f(r[D.target]),
                      "price": _f(r.get("price")), "promo": _f(r.get("on_promo"))} for _, r in past.iterrows()],

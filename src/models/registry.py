@@ -26,15 +26,21 @@ from src.features.build import FeatureSpec
 from src.models.base import Forecaster
 from src.models.baselines import (ETSForecaster, NaiveForecaster, SeasonalNaiveForecaster,
                                   WeekdayMeanForecaster)
-from src.models.gbm import LightGBMForecaster, XGBoostForecaster
+from src.models.ensemble import EnsembleForecaster
+from src.models.gbm import XGBoostForecaster
+from src.models.global_gbm import GlobalGBMForecaster
 
+# `lightgbm` : modèle global « à l'origine » (src/models/global_gbm.py). L'ancien modèle
+# (src/models/gbm.py, ventes <= t - 7) reste importable pour relire les anciens runs ; `xgboost`
+# l'utilise encore mais ne fait plus partie des candidats par défaut (plus lent, pas meilleur).
 MODEL_CLASSES = {
     "naive": NaiveForecaster,
     "seasonal_naive": SeasonalNaiveForecaster,
     "weekday_mean": WeekdayMeanForecaster,
     "ets": ETSForecaster,
-    "lightgbm": LightGBMForecaster,
+    "lightgbm": GlobalGBMForecaster,
     "xgboost": XGBoostForecaster,
+    "ensemble": EnsembleForecaster,
 }
 
 

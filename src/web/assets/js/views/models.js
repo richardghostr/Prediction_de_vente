@@ -12,7 +12,7 @@ const NAMES = {
 };
 const DAYS = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."];
 const label = (m) => NAMES[m] || m;
-const relOf = (w) => (w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : "faible");
+const relOf = (w) => (w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : w < 1 ? "faible" : "insuffisante");
 
 let tick = null;
 
@@ -95,7 +95,8 @@ function simpleBody(p, s) {
   const rel = relOf(t.WAPE);
   const verdict = { bonne: "Vous pouvez vous appuyer sur ces prévisions pour vos commandes.",
     moyenne: "Fiables pour piloter vos commandes à la semaine ; à prendre avec prudence au jour le jour.",
-    faible: "À utiliser comme une tendance : gardez une marge de sécurité confortable.", inconnue: "" }[rel];
+    faible: "À utiliser comme une tendance : gardez une marge de sécurité confortable.",
+    insuffisante: "Au jour le jour, prévoir « aucune vente » ferait aussi bien : appuyez-vous sur les totaux de la semaine.", inconnue: "" }[rel];
   return `
     <div class="grid g-main" style="margin-bottom:16px;align-items:start">
       <div class="card"><div class="card-body" style="padding:24px">

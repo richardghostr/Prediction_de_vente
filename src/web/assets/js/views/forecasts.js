@@ -85,7 +85,7 @@ export async function render(el, c, alive) {
       .map(([k, l, n]) => `<button class="chip ${st.rel === k ? "on" : ""}" data-rel="${k}" aria-pressed="${st.rel === k}">${l} <span class="n">${num(n, 0)}</span></button>`).join("");
     filtered = base.filter((r) => !st.rel || r.reliability === st.rel);
     const dir = st.dir === "asc" ? 1 : -1;
-    const RO = { faible: 0, moyenne: 1, bonne: 2, inconnue: 3 };
+    const RO = { insuffisante: 0, faible: 1, moyenne: 2, bonne: 3, inconnue: 4 };
     filtered.sort((a, b) => {
       let x = a[st.sort], y = b[st.sort];
       if (st.sort === "reliability") { x = RO[x]; y = RO[y]; }

@@ -57,6 +57,7 @@ export const api = {
   importData: (id, body) => request("POST", sp(id) + "/import", body),
 
   assemble: (id, body) => request("POST", sp(id) + "/assemble", body),
+  holidayCountries: () => request("GET", "/holidays/countries"),
 
   /** Dépôt d'un ou plusieurs fichiers (`[{file, path}]`) ; `onProgress(fraction)` pendant l'envoi. */
   uploadMany(id, items, onProgress) { return this.upload(id, items, onProgress); },

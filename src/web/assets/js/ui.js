@@ -107,6 +107,7 @@ export const RELIA = {
   bonne: { cls: "good", icon: "good", label: "Bonne" },
   moyenne: { cls: "warning", icon: "warning", label: "Moyenne" },
   faible: { cls: "critical", icon: "critical", label: "Faible" },
+  insuffisante: { cls: "critical", icon: "critical", label: "Insuffisante" },
   inconnue: { cls: "info", icon: "info", label: "Inconnue" },
 };
 export const reliaBadge = (r, title = "") => {
@@ -120,7 +121,7 @@ export const alertItem = (a) => `
   <div class="alert ${esc(a.level)}">
     <span class="ic">${icon(LEVEL_ICON[a.level] || "info")}</span>
     <div><div class="t"><span class="sr-only">${LEVEL_LABEL[a.level] || ""} : </span>${esc(a.title)}</div>
-    <div class="d">${esc(a.detail)}</div></div>
+    <div class="d">${esc(a.detail)}</div>${a.expert && isExpert() ? `<div class="mono xs muted" style="margin-top:2px">${esc(a.expert)}</div>` : ""}</div>
   </div>`;
 
 export const empty = ({ ic = "info", title, text = "", action = "" }) => `

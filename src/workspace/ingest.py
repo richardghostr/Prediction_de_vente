@@ -273,11 +273,14 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
         "files": {"train": "train.csv", "validation": "validation.csv", "test": "test.csv"},
         "date_col": "date", "series_cols": ["store_id", "product_id"], "target": "quantity",
         "known_future": [c for c in ("price", "on_promo") if c in columns],
+        # prix tiré des ventes (ticket moyen du jour) : il ne change que les jours de vente, sa valeur
+        # future n'est pas connue → dernière valeur connue, au backtest comme en production
+        "carried_forward": ["price"] if "price" in columns else [],
         "stock_col": "stock" if "stock" in columns else None,
         "excluded_series": [],
     }
-    raw["features"]["calendar_events"] = holidays in ("FR", "EC")
-    if holidays in ("FR", "EC"):
+    raw["features"]["calendar_events"] = holidays != "none"
+    if holidays != "none":
         raw["features"]["holiday_country"] = holidays
     raw["paths"] = {"runs_dir": str(ws.path / "runs"), "reports_dir": str(ws.path / "reports")}
     return _merge(raw, plan["overrides"])
@@ -287,6 +290,9 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
            missing_days: str = "zero", holidays: str = "FR",
            upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer)."""
+    from src.features.calendar import supported_countries
+    if holidays != "none" and holidays not in supported_countries():
+        raise DataValidationError(f"Pays inconnu pour les jours fériés : {holidays}")
     df, report = normalize(raw, mapping, missing_days)
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
 
@@ -318,6 +324,25 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
                    notes=report["notes"], proposed_exclusions=quality["corrupted"],
                    proposed_unreliable=quality.get("collapsed_periods", []))
     return {"plan": plan, **report, "quality": quality}
+
+
+def upgrade_config(ws: Workspace) -> bool:
+    """Met la configuration d'un espace créé par une version antérieure au niveau actuel, avant un
+    entraînement : candidats et modèles par défaut, prix tiré des ventes traité comme « reporté »
+    (correction de fuite : sa valeur future trahissait les jours de vente). Données et choix de
+    l'utilisateur (exclusions, périodes non fiables, pays, profil d'historique) inchangés."""
+    raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
+    default = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    before = yaml.safe_dump(raw, sort_keys=True)
+    raw["models"] = default["models"]
+    raw["selection"] = {**raw.get("selection", {}), "complexity_order": default["selection"]["complexity_order"]}
+    d = raw["data"]
+    if "carried_forward" not in d:
+        d["carried_forward"] = ["price"] if "price" in (d.get("known_future") or []) else []
+    if yaml.safe_dump(raw, sort_keys=True) == before:
+        return False
+    ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return True
 
 
 def set_unreliable(ws: Workspace, periods: List[Dict[str, str]]) -> None:

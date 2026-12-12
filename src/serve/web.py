@@ -26,7 +26,7 @@ from src.data.load import DataValidationError
 from src.serve import service as svc
 from src.workspace import assemble as asm
 from src.workspace import colmatch
-from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping
+from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
 from src.workspace.jobs import job_status, start_job
 from src.workspace.store import create_workspace
 
@@ -277,7 +277,7 @@ class ImportBody(BaseModel):
     upload_id: str
     mapping: Dict[str, Optional[str]]
     missing_days: str = Field("zero", pattern="^(zero|unknown)$")
-    holidays: str = Field("FR", pattern="^(FR|EC|none)$")
+    holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
 
 
 @router.post("/spaces/{space}/import")
@@ -337,7 +337,12 @@ def quality(space: str):
                                               "growth_ratio", "missing_target")},
              "corrupted": bool(r.get("flag_corrupted")), "inactive": bool(r.get("flag_inactive")),
              "start": r.get("start"), "end": r.get("end")} for r in q["series"]]
+    if "non_products" not in q:      # audit d'une version antérieure : calculé à la volée
+        from src.data.quality import non_product_codes
+        bad = set(non_product_codes(r["product"] for r in rows))
+        q["non_products"] = [r["key"] for r in rows if r["product"] in bad]
     return {"period": q.get("period"), "rows": rows, "corrupted": q["corrupted"], "inactive": q["inactive"],
+            "non_products": q["non_products"],
             "excluded": [" / ".join(k) for k in c.cfg.data.excluded_keys()],
             "proposed_exclusions": meta.get("proposed_exclusions", q["corrupted"]),
             "collapsed_summary": summary, "collapsed_total": len(periods),
@@ -377,9 +382,19 @@ def put_unreliable(space: str, body: Unreliable):
 # ---------------------------------------------------------------------------
 # Entraînement
 # ---------------------------------------------------------------------------
+@router.get("/holidays/countries")
+def holiday_countries():
+    """Pays dont les jours fériés sont connus (codes ISO ; noms affichés par le navigateur)."""
+    from src.features.calendar import supported_countries
+    return {"countries": supported_countries(), "detailed": ["FR", "EC"]}
+
+
 @router.post("/spaces/{space}/train", status_code=202)
 def train(space: str):
     c = ctx_or_404(space)
+    if c.ws is not None and upgrade_config(c.ws):     # espace créé par une version antérieure
+        svc.invalidate(space)
+        c = ctx_or_404(space)
     try:
         jid = start_job(c.config_path)
     except RuntimeError as e:

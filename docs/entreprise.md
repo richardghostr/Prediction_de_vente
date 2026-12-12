@@ -26,7 +26,7 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
       le magasin Lyon a vendu 80 × « Baguette » à 1,10 l'unité ») ; répondez « Oui, c'est bien
       ça » ou corrigez colonne par colonne ;
    3. **Deux questions** : ce que signifie un jour sans ligne, et le pays de vos magasins
-      (France, Équateur ou autre : choisit le calendrier des jours fériés) ;
+      (France, Équateur ou tout autre pays de la liste : choisit le calendrier des jours fériés) ;
    4. **Validation** : les cas douteux trouvés dans vos ventes vous sont soumis sous forme de
       questions (réponse recommandée présélectionnée, « Je ne sais pas » possible), puis
       **Valider et préparer mes prévisions**.
@@ -171,11 +171,24 @@ Le rapport le rend visible : erreur par mois, biais.
 
 - **Durée** : 2 à 3 ans, pour voir plusieurs fois chaque saison et chaque fête. Un an suffit pour le
   rythme de la semaine et l'effet des promotions.
-- **Nombre de produits** : les modèles qui apprennent sur tous les produits à la fois (LightGBM,
-  XGBoost) gagnent à partir de quelques dizaines de séries. Avec peu de séries, l'ETS ou les
+- **Nombre de produits** : le modèle qui apprend sur tous les produits à la fois (LightGBM global)
+  gagne à partir de quelques dizaines de séries. Avec peu de séries, l'ETS ou les
   références simples l'emportent souvent, et la sélection automatique le fait seule.
 - **Stock, prix, promotions** : le stock évite le biais des ruptures ; le prix et les promotions
   permettent de simuler un plan commercial.
+
+## Lignes qui ne sont pas des produits
+
+L'audit repère les codes qui ressemblent à des frais ou à des écritures comptables (frais de port,
+remises, ajustements, frais bancaires, « POST », « DOT »… ou des codes très courts sans chiffre quand
+presque tous les autres en ont). Rien n'est retiré automatiquement : l'interface pose la question, et
+les lignes choisies sont exclues comme une série écartée.
+
+## Prix lu dans les ventes
+
+Si le prix n'est connu qu'à travers les ventes, il est **reporté** : le modèle utilise le dernier
+prix constaté et ne simule pas un changement de prix (voir la méthodologie, § 1). Pour simuler une
+politique tarifaire, déposez un fichier de prix daté.
 
 ## Où sont les données
 
@@ -195,7 +208,8 @@ L'emplacement peut être changé par la variable `WORKSPACES_DIR`.
 - **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
 - **Fourchette 80 % empirique** (erreurs observées au test) : indicative au-delà de l'horizon évalué,
   et non recalibrée dans le temps. Pas encore de suivi « prévu / réel » après coup.
-- **Calendrier** : France ou Équateur, sinon aucun.
+- **Calendrier** : France et Équateur détaillés ; pour tout autre pays, les jours fériés nationaux
+  de la bibliothèque `holidays` (Black Friday, avant Noël et 31 décembre en plus).
   - Équateur : fériés nationaux officiels avec leurs reports (loi de 2016), fête des mères,
     Black Friday, Cyber Monday, 21-24 décembre, 31 décembre. Contrôlé contre le fichier de
     Favorita 2013-2017 : identique, sauf 4 reports décidés par décret, imprévisibles par règle.

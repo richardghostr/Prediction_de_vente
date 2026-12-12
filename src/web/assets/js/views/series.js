@@ -40,6 +40,8 @@ function render(panel, c, d) {
   const rev = d.forecast.every((r) => r.revenue == null) ? null : d.forecast.reduce((a, r) => a + (r.revenue || 0), 0);
   const kf = d.known_future || [];
   const hasPrice = kf.includes("price"), hasPromo = kf.includes("on_promo");
+  // prix tiré des tickets de caisse : connu seulement au passé, pas simulable
+  const pastPrice = (d.carried_forward || []).includes("price");
   const promoLevel = d.promo_level || 1;
   const binaryPromo = promoLevel <= 1;
   const beyond = H > d.evaluated_horizon;
@@ -52,7 +54,7 @@ function render(panel, c, d) {
         <div class="foot">${delta(prevH > 0 ? (total - prevH) / prevH : null)} vs ${H} derniers jours (${num(prevH)})</div></div>
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
         <div class="value num">${rev == null ? "—" : money(rev)}</div>
-        <div class="foot">${hasPrice ? "au prix planifié" : "prix non fourni"}</div></div>
+        <div class="foot">${hasPrice ? "au prix planifié" : pastPrice ? "au dernier prix constaté" : "prix non fourni"}</div></div>
       <div class="card kpi"><div class="label">${icon("target")}Écart habituel</div>
         <div class="value num">${pct(d.test.wape)}</div>
         <div class="foot">par jour, mesuré sur des mois jamais vus${c.expert ? " (WAPE test)" : ""}</div></div>
@@ -83,7 +85,9 @@ function render(panel, c, d) {
     <div class="card">
       <div class="card-head">
         <div><h2>${hasPrice || hasPromo ? "Planifier prix et promotions" : "Détail jour par jour"}</h2>
-        <div class="sub">${hasPrice || hasPromo ? "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}</div></div>
+        <div class="sub">${hasPrice || hasPromo ? "Modifiez le plan puis simulez : la prévision de base reste affichée pour comparer." : "Ce modèle n'utilise ni prix ni promotion."}${pastPrice ? (c.expert
+          ? " Prix : variable reportée (calculée à partir des ventes, valeur future inconnue) — non simulable."
+          : " Vos prix sont calculés à partir de vos ventes passées : on ne peut pas simuler un changement de prix.") : ""}</div></div>
         ${hasPrice || hasPromo ? `<div class="row wrap">
           ${hasPromo ? `<button class="btn sm" data-plan="promo-all">${icon("spark")}Promo toute la période</button>` : ""}
           ${hasPrice ? `<button class="btn sm" data-plan="price-10">Prix −10 %</button>` : ""}

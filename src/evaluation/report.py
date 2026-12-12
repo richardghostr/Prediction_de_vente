@@ -32,6 +32,7 @@ from src.data.split import rolling_origins  # noqa: E402
 from src.evaluation.backtest import backtest  # noqa: E402
 from src.evaluation.metrics import by_group, summarize  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
+from src.models.ensemble import EnsembleForecaster, combine  # noqa: E402
 from src.models.registry import get_run, load_json, load_model, save_json  # noqa: E402
 from src.utils.logging import get_logger  # noqa: E402
 
@@ -66,13 +67,17 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     origins = rolling_origins(t_start, t_end, cfg.step_days)
     scales = run["mase_scales"]
 
-    preds, results = [], {}
+    preds, results, by_name = [], {}, {}
     for i, name in enumerate(run["candidates"], 1):
         if progress:
             progress(f"test {i}/{len(run['candidates'])} : {name}")
         model = load_model(run_dir / "candidates" / f"{name}.pkl")
-        p = backtest(model, data.df, origins, cfg.horizon, t_end, spec)
+        if isinstance(model, EnsembleForecaster) and all(m in by_name for m in model.member_names):
+            p = combine([by_name[m] for m in model.member_names])   # mêmes lignes, rien n'est refait
+        else:
+            p = backtest(model, data.df, origins, cfg.horizon, t_end, spec)
         p["model"] = name
+        by_name[name] = p
         preds.append(p)
         results[name] = {"overall": summarize(p, scales)}
         logger.info("test %-15s WAPE=%.4f", name, results[name]["overall"]["WAPE"])
