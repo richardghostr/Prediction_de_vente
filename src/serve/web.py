@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, HTTPException, Query, Request
+from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
@@ -126,14 +127,24 @@ def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None)
                             len(table), table.head(8).astype(str).replace({"nan": ""}), report)
 
 
+MAX_UPLOAD = 4 * 1024 ** 3        # volume total d'un dépôt
+MAX_PARTS = 1_000_000             # plafond technique du nombre de fichiers (Starlette : 1 000 par défaut)
+
+
 @router.post("/spaces/{space}/upload")
-async def upload(space: str, file: Optional[UploadFile] = File(None), files: Optional[List[UploadFile]] = File(None)):
+async def upload(space: str, request: Request):
     """Un CSV seul : lecture directe. Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel :
-    assemblage (voir src/workspace/assemble.py)."""
+    assemblage (voir src/workspace/assemble.py). Pas de limite pratique sur le nombre de fichiers ;
+    le volume total est limité à 4 Go."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
-    items = [f for f in [file, *(files or [])] if f is not None]
+    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
+    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
     if not items:
         raise HTTPException(400, "Aucun fichier reçu.")
+    total = sum(f.size or 0 for f in items)
+    if total > MAX_UPLOAD:
+        raise HTTPException(413, f"Votre dépôt fait {total / 1024 ** 3:.1f} Go, au-delà de la limite de 4 Go : "
+                                 "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
     d = ws.path / "upload" / "_pending"
     d.mkdir(parents=True, exist_ok=True)
     uid = uuid.uuid4().hex
@@ -159,10 +170,12 @@ async def upload(space: str, file: Optional[UploadFile] = File(None), files: Opt
     received = []
     for i, f in enumerate(items):
         shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-        raw = await f.read()
         safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-        (src / f"{i:03d}_{safe}").write_bytes(raw)
-        received.append((shown, raw))
+        dest = src / f"{i:06d}_{safe}"
+        with dest.open("wb") as fh:                 # copie sur disque, sans tout garder en mémoire
+            while chunk := await f.read(1 << 20):
+                fh.write(chunk)
+        received.append((shown, dest))
     try:
         tables, notes = asm.read_tables(received)
     except ValueError as e:

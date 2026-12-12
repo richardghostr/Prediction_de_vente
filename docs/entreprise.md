@@ -107,7 +107,9 @@ lignes) est assemblé en 17 s.
 - La table obtenue est identique ligne à ligne à `train.csv`.
 
 **Protections :**
-- au plus 4 Go décompressés et 2 000 fichiers par archive ;
+- au plus 4 Go par dépôt et 4 Go décompressés par archive, sans limite sur le nombre de fichiers
+  (un export « un fichier par jour et par magasin » en compte des milliers ; ils sont lus un par un et
+  convertis par familles de mêmes en-têtes : 2 922 fichiers en 7 s) ;
 - refus des archives anormalement compressées ;
 - aucun fichier extrait sur disque à partir des chemins de l'archive.
 

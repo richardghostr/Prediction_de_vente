@@ -45,7 +45,7 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -55,9 +55,10 @@ from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
 ROLES = {"sales": "Ventes", "stock": "Stock", "prices": "Prix", "promotions": "Promotions",
          "catalog": "Catalogue produits", "stores": "Magasins", "other": "Non utilisé"}
 TABLE_EXT = (".csv", ".txt", ".tsv", ".xlsx", ".xlsm")
-MAX_UNZIPPED = 4 * 1024 ** 3          # 4 Go décompressés au total
+MAX_UNZIPPED = 4 * 1024 ** 3          # 4 Go décompressés par archive
 MAX_RATIO = 200                       # taux de compression suspect (archive piégée)
-MAX_MEMBERS = 2000
+# Pas de limite sur le nombre de fichiers : un export « un fichier par jour et par magasin »
+# en compte des milliers. Ce qui protège le serveur, c'est le volume (ci-dessus et à l'envoi).
 
 # concept → synonymes normalisés (minuscules, sans accents ni ponctuation)
 CONCEPTS: Dict[str, List[str]] = {
@@ -187,10 +188,24 @@ def _skip(name: str) -> bool:
     return (not base or base.startswith((".", "~$")) or "__MACOSX" in name or base.lower() == "thumbs.db")
 
 
-def expand_files(files: Iterable[Tuple[str, bytes]], notes: List[str], depth: int = 0) -> List[Tuple[str, bytes]]:
-    """(nom, contenu) des fichiers tabulaires, archives ZIP dépliées (un niveau d'imbrication)."""
-    out: List[Tuple[str, bytes]] = []
-    for name, raw in files:
+Source = Union[bytes, Path, Callable[[], bytes]]
+
+
+def _load(src: Source) -> bytes:
+    if isinstance(src, bytes):
+        return src
+    if isinstance(src, Path):
+        return src.read_bytes()
+    return src()
+
+
+def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: int = 0) -> List[Tuple[str, Source]]:
+    """(nom, contenu) des fichiers tabulaires, archives ZIP dépliées (un niveau d'imbrication).
+    Les contenus sont lus à la demande, un fichier à la fois : des milliers de fichiers ne sont
+    jamais tous en mémoire ensemble."""
+    out: List[Tuple[str, Source]] = []
+    skipped: Dict[str, List[str]] = {}
+    for name, src in files:
         if _skip(name):
             continue
         low = name.lower()
@@ -198,43 +213,48 @@ def expand_files(files: Iterable[Tuple[str, bytes]], notes: List[str], depth: in
             if depth >= 2:
                 notes.append(f"« {name} » : archive dans une archive dans une archive, ignorée.")
                 continue
-            out += expand_files(_unzip(name, raw, notes), notes, depth + 1)
+            out += expand_files(_unzip(name, src, notes), notes, depth + 1)
         elif low.endswith(TABLE_EXT):
-            out.append((name, raw))
+            out.append((name, src))
         elif low.endswith(".xls"):
             notes.append(f"« {name} » : ancien format Excel (.xls). Enregistrez-le en .xlsx ou en CSV.")
         else:
-            notes.append(f"« {name} » : ce n'est pas un tableau (CSV ou Excel), ignoré.")
+            skipped.setdefault(Path(low).suffix or "sans extension", []).append(name)
+    for ext, names in skipped.items():
+        if len(names) <= 3:
+            notes += [f"« {n} » : ce n'est pas un tableau (CSV ou Excel), ignoré." for n in names]
+        else:
+            notes.append(f"{len(names)} fichiers {ext} (« {names[0]} »…) : ce ne sont pas des tableaux, ignorés.")
     return out
 
 
-def _unzip(name: str, raw: bytes, notes: List[str]) -> List[Tuple[str, bytes]]:
+def _unzip(name: str, src: Source, notes: List[str]) -> List[Tuple[str, Source]]:
     try:
-        zf = zipfile.ZipFile(io.BytesIO(raw))
+        zf = zipfile.ZipFile(src if isinstance(src, Path) else io.BytesIO(_load(src)))
     except zipfile.BadZipFile:
         raise ValueError(f"« {name} » n'est pas une archive ZIP lisible.")
     infos = [i for i in zf.infolist() if not i.is_dir()]
-    if len(infos) > MAX_MEMBERS:
-        raise ValueError(f"« {name} » contient plus de {MAX_MEMBERS} fichiers.")
     total = sum(i.file_size for i in infos)
     if total > MAX_UNZIPPED:
-        raise ValueError(f"« {name} » dépasse {MAX_UNZIPPED // 1024 ** 3} Go une fois décompressé.")
-    out = []
+        raise ValueError(f"« {name} » dépasse {MAX_UNZIPPED // 1024 ** 3} Go une fois décompressé : "
+                         "découpez l'archive en plusieurs dépôts.")
+    out: List[Tuple[str, Source]] = []
     for i in infos:
         if i.compress_size and i.file_size / i.compress_size > MAX_RATIO and i.file_size > 50 * 1024 ** 2:
             raise ValueError(f"« {name} » : le fichier « {i.filename} » est anormalement compressé (archive suspecte).")
         # le nom sert d'étiquette seulement : rien n'est écrit sur disque à partir de ce chemin
-        out.append((f"{Path(name).stem}/{i.filename}", zf.read(i)))
+        out.append((f"{Path(name).stem}/{i.filename}", lambda zf=zf, i=i: zf.read(i)))
     return out
 
 
-def read_tables(files: Iterable[Tuple[str, bytes]]) -> Tuple[List[Table], List[str]]:
+def read_tables(files: Iterable[Tuple[str, Source]]) -> Tuple[List[Table], List[str]]:
     notes: List[str] = []
     flat = sorted(expand_files(files, notes), key=lambda x: x[0].lower())
     tables: List[Table] = []
-    for name, raw in flat:
+    for name, src in flat:
         label = name.split("/", 1)[1] if "/" in name and name.split("/")[0] else name
         try:
+            raw = _load(src)
             if name.lower().endswith((".xlsx", ".xlsm")):
                 sheets = read_excel_bytes(raw)
                 if not sheets:
@@ -250,6 +270,7 @@ def read_tables(files: Iterable[Tuple[str, bytes]]) -> Tuple[List[Table], List[s
                 if enc != "utf-8-sig":
                     t.notes.append(f"Encodage {enc} (accents Windows) détecté.")
                 tables.append(t)
+            del raw
         except Exception as e:  # noqa: BLE001 — un fichier illisible n'empêche pas les autres
             notes.append(f"« {label} » illisible : {e}")
     for t in tables:
@@ -489,15 +510,29 @@ def _int(n: int) -> str:
 
 def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Table de ventes canonique + rapport. `overrides` : {"roles": {id: rôle},
-    "columns": {id: {concept: colonne}}, "split_by_file": bool|None}."""
+    "columns": {id: {concept: colonne}}, "split_by_file": bool|None}.
+
+    Les fichiers de même famille (mêmes en-têtes) sont lus une fois et convertis ensemble :
+    des milliers de fichiers quotidiens coûtent à peine plus qu'un seul gros fichier."""
     ov = overrides or {}
     findings: List[Dict[str, str]] = []
     questions: List[Dict[str, Any]] = []
     info: List[Dict[str, Any]] = []
-    std: Dict[str, List[Tuple[Table, pd.DataFrame]]] = {r: [] for r in ROLES}
+    entries: Dict[str, Dict[str, Any]] = {}
+    names = {t.id: t.name for t in tables}
 
+    # Colonnes : une reconnaissance par famille d'en-têtes, sur un échantillon de ses fichiers
+    families: Dict[Tuple[str, ...], List[Table]] = {}
     for t in tables:
-        g = guess_columns(t.df)
+        families.setdefault(tuple(map(str, t.df.columns)), []).append(t)
+    guess_of = {}
+    for cols, ts in families.items():
+        sample = ts[0].df if len(ts) == 1 else pd.concat([x.df.head(2000) for x in ts[:50]], ignore_index=True)
+        guess_of[cols] = guess_columns(sample)
+
+    batches: Dict[Tuple, List[Table]] = {}
+    for t in tables:
+        g = dict(guess_of[tuple(map(str, t.df.columns))])
         role, why = classify(t, g)
         if ov.get("roles", {}).get(t.id):
             role, why = ov["roles"][t.id], "Rôle choisi par vous."
@@ -510,36 +545,42 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None) ->
             missing.append("date")
         entry = {"id": t.id, "name": t.name, "rows": len(t.df), "columns": [str(c) for c in t.df.columns],
                  "role": role, "role_label": ROLES[role], "why": why, "used": used, "notes": list(t.notes),
-                 "preview": t.df.head(3).astype(str).replace({"nan": ""}).to_dict("records")}
+                 # fichiers de même nature (même rôle, mêmes colonnes) : affichés et corrigés ensemble
+                 "group": role + "|" + "|".join(map(str, t.df.columns))}
         if missing and role != "other":
             entry["problem"] = "Colonnes introuvables : " + ", ".join(missing) + ". Indiquez-les ou ignorez ce fichier."
             role = "other"
         info.append(entry)
+        entries[t.id] = entry
         if role != "other":
-            std[role].append((t, _standardize(t.df, g, role, entry)))
+            batches.setdefault((role, tuple(sorted((k, v) for k, v in g.items() if v))), []).append(t)
 
+    std: Dict[str, List[pd.DataFrame]] = {r: [] for r in ROLES}
+    for (role, gitems), ts in batches.items():
+        df = pd.concat([t.df.assign(_tid=t.id) for t in ts], ignore_index=True) if len(ts) > 1 \
+            else ts[0].df.assign(_tid=ts[0].id)
+        std[role].append(_standardize(df, dict(gitems), role, entries))
     if not std["sales"]:
         raise ValueError("Aucun fichier de ventes reconnu (il faut au moins une date, un produit et une quantité). "
                          "Indiquez quel fichier contient vos ventes.")
+    stack = {r: pd.concat(v, ignore_index=True) for r, v in std.items() if v}
+    involved = {r: [names[i] for i in d["_tid"].unique()] for r, d in stack.items()}
 
-    sales, q = _combine_sales(std["sales"], ov.get("split_by_file"), findings)
+    sales, q = _combine_sales(stack["sales"], names, ov.get("split_by_file"), findings)
     questions += q
     has_store = sales["store_id"].notna().any()
 
     # catalogue / magasins : rattachement par inclusion des valeurs
-    for t, cat in std["catalog"]:
-        sales = _attach_catalog(sales, cat, t, findings, info)
-    if std["stock"]:
-        sales = _attach_dated(sales, pd.concat([d for _, d in std["stock"]]), "stock", has_store, findings,
-                              [t.name for t, _ in std["stock"]])
-    if std["prices"]:
-        sales = _attach_prices(sales, pd.concat([d for _, d in std["prices"]]), has_store, findings,
-                               [t.name for t, _ in std["prices"]])
-    if std["promotions"]:
-        sales = _attach_promos(sales, pd.concat([d for _, d in std["promotions"]]), has_store, findings,
-                               [t.name for t, _ in std["promotions"]])
-    for t, st in std["stores"]:
-        sales = _attach_stores(sales, st, t, findings)
+    for tid, cat in stack["catalog"].groupby("_tid", sort=False) if "catalog" in stack else []:
+        sales = _attach_catalog(sales, cat, names[tid], findings)
+    if "stock" in stack:
+        sales = _attach_dated(sales, stack["stock"], "stock", has_store, findings, involved["stock"])
+    if "prices" in stack:
+        sales = _attach_prices(sales, stack["prices"], has_store, findings, involved["prices"])
+    if "promotions" in stack:
+        sales = _attach_promos(sales, stack["promotions"], has_store, findings, involved["promotions"])
+    for tid, st in stack["stores"].groupby("_tid", sort=False) if "stores" in stack else []:
+        sales = _attach_stores(sales, st, names[tid], findings)
     sales = _relabel(sales, findings)
 
     sales = sales.sort_values(["date", "store_id", "product_id"], kind="stable")
@@ -553,8 +594,10 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None) ->
     return out.reset_index(drop=True), report
 
 
-def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str, entry: Dict[str, Any]) -> pd.DataFrame:
-    out = pd.DataFrame(index=df.index)
+def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
+                 entries: Dict[str, Dict[str, Any]]) -> pd.DataFrame:
+    """Colonnes canoniques d'un lot de fichiers de même famille (colonne `_tid` = fichier d'origine)."""
+    out = pd.DataFrame({"_tid": df["_tid"]}, index=df.index)
     for c in ("date", "start", "end"):
         if g.get(c) and c in USES[role]:
             out[c] = parse_dates(df[g[c]])
@@ -565,7 +608,7 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str, entry
         if g.get(c) and c in USES[role]:
             out[c] = _num(df[g[c]])
     if g.get("promo") and "promo" in USES[role]:
-        low = df[g["promo"]].astype(str).str.strip().str.lower()
+        low = _by_unique(df[g["promo"]], lambda x: x.astype(str).str.strip().str.lower())
         num = _num(df[g["promo"]])
         if role == "sales":     # même lecture que l'import d'un seul fichier : un nombre (articles en promo) est gardé
             val = num.fillna(0.0)
@@ -574,30 +617,37 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str, entry
         out["on_promo"] = np.where(low.isin(TRUE_WORDS), 1.0, np.where(low.isin(FALSE_WORDS), 0.0, val))
     for c in ("product_label", "store_label"):
         if g.get(c) and c in USES[role]:
-            out[c] = df[g[c]].astype(str).str.strip()
+            out[c] = _by_unique(df[g[c]], lambda x: x.astype(str).str.strip())
     if "date" in out:
-        bad = int(out["date"].isna().sum())
-        if bad:
-            entry["notes"].append(f"{_int(bad)} ligne(s) sans date lisible ignorée(s).")
-            out = out[out["date"].notna()]
-        entry["period"] = _period(out["date"])
+        bad = out["date"].isna()
+        for tid, n in out.loc[bad, "_tid"].value_counts().items():
+            entries[tid]["notes"].append(f"{_int(n)} ligne(s) sans date lisible ignorée(s).")
+        out = out[~bad]
+        span = out.groupby("_tid")["date"].agg(["min", "max"])
+        for tid, (a, b) in span.iterrows():
+            entries[tid]["period"] = [str(a.date()), str(b.date())]
     if "product_id" in out:
         out = out[(out["product_id"] != "") & (out["product_id"].str.lower() != "nan")]
     return out
 
 
-def _combine_sales(parts: List[Tuple[Table, pd.DataFrame]], split_by_file: Optional[bool],
+def _combine_sales(sales: pd.DataFrame, names: Dict[str, str], split_by_file: Optional[bool],
                    findings: List[Dict[str, str]]) -> Tuple[pd.DataFrame, List[Dict[str, Any]]]:
+    """Ventes de tous les fichiers empilées ; une seule source par (jour, magasin, produit)."""
     questions: List[Dict[str, Any]] = []
-    no_store = [(t, d) for t, d in parts if "store_id" not in d]
-    if len(no_store) >= 2:
-        ov, same = _overlap(no_store)
+    if "store_id" not in sales:
+        sales["store_id"] = np.nan
+    tids = list(sales["_tid"].unique())
+    no_store = sales.groupby("_tid", sort=False)["store_id"].apply(lambda s: s.isna().all())
+    nostore_ids = [t for t in tids if no_store[t]]
+    if len(nostore_ids) >= 2:
+        ov, same = _overlap(sales[sales["_tid"].isin(nostore_ids)])
         if ov > 0.2:
             recommended = same < 0.5
             questions.append({
                 "id": "split_by_file",
                 "title": "Un fichier par magasin ?",
-                "text": (f"{len(no_store)} fichiers de ventes sans colonne magasin couvrent les mêmes jours et "
+                "text": (f"{len(nostore_ids)} fichiers de ventes sans colonne magasin couvrent les mêmes jours et "
                          f"produits ({_pct(ov)} en commun), avec "
                          + ("des chiffres différents." if recommended else "les mêmes chiffres.")),
                 "options": [
@@ -609,62 +659,69 @@ def _combine_sales(parts: List[Tuple[Table, pd.DataFrame]], split_by_file: Optio
                 "value": recommended if split_by_file is None else bool(split_by_file),
             })
             split_by_file = recommended if split_by_file is None else split_by_file
-    frames = []
-    for rank, (t, d) in enumerate(sorted(parts, key=lambda p: (p[1]["date"].max(), p[0].name), reverse=True)):
-        d = d.copy()
-        if "store_id" not in d:
-            d["store_id"] = Path(t.name.split(" › ")[0]).stem if split_by_file else np.nan
-        d["_src"], d["_rank"] = t.name, rank
-        frames.append(d)
-    sales = pd.concat(frames, ignore_index=True)
-    if len(frames) > 1:
-        sk = sales["store_id"].fillna("")
-        key = [sales["date"], sk, sales["product_id"]]
+    if split_by_file and nostore_ids:
+        stem = {t: Path(names[t].split(" › ")[0]).stem for t in nostore_ids}
+        m = sales["_tid"].isin(nostore_ids)
+        sales.loc[m, "store_id"] = sales.loc[m, "_tid"].map(stem)
+
+    # priorité : le fichier qui va le plus loin dans le temps (export le plus récent), puis le nom
+    last = sales.groupby("_tid")["date"].max()
+    order = sorted(tids, key=lambda t: (last[t], names[t]), reverse=True)
+    rank = {t: i for i, t in enumerate(order)}
+    sales["_rank"] = sales["_tid"].map(rank)
+    if len(tids) > 1:
+        key = [sales["date"], sales["store_id"].fillna(""), sales["product_id"]]
         best = sales.groupby(key, sort=False)["_rank"].transform("min")
         drop = sales["_rank"] != best
         if drop.any():
-            src_of = dict(zip(sales["_rank"], sales["_src"]))
-            lost = sales[drop].assign(_winner=best[drop].map(src_of))
-            for (src, win), g in lost.groupby(["_src", "_winner"]):
+            lost = sales[drop].assign(_winner=best[drop].map({i: t for t, i in rank.items()}))
+            pairs = list(lost.groupby(["_tid", "_winner"]))
+            for (src, win), g in pairs[:5]:
                 a, b = _period(g["date"])
                 findings.append({"level": "info", "text": (
-                    f"« {src} » recouvre « {win} » du {_fr_date(a)} au {_fr_date(b)} : {_int(len(g))} ligne(s) "
-                    f"en double ne sont comptées qu'une fois (gardé : « {win} », qui va le plus loin dans le temps).")})
+                    f"« {names[src]} » recouvre « {names[win]} » du {_fr_date(a)} au {_fr_date(b)} : "
+                    f"{_int(len(g))} ligne(s) en double ne sont comptées qu'une fois "
+                    f"(gardé : « {names[win]} », qui va le plus loin dans le temps).")})
+            if len(pairs) > 5:
+                rest = sum(len(g) for _, g in pairs[5:])
+                findings.append({"level": "info", "text": (
+                    f"Et {len(pairs) - 5} autres recouvrements entre fichiers : {_int(rest)} ligne(s) en double "
+                    "comptées une seule fois, en gardant à chaque fois le fichier qui va le plus loin dans le temps.")})
             sales = sales[~drop]
-        names = sorted({t.name for t, _ in parts})
+        shown = sorted(names[t] for t in tids)
         a, b = _period(sales["date"])
         findings.insert(0, {"level": "good", "text": (
-            f"{len(parts)} fichiers de ventes réunis ({', '.join('« ' + n + ' »' for n in names[:4])}"
-            f"{'…' if len(names) > 4 else ''}) : du {_fr_date(a)} au {_fr_date(b)}.")})
+            f"{_int(len(tids))} fichiers de ventes réunis ({', '.join('« ' + n + ' »' for n in shown[:4])}"
+            f"{'…' if len(shown) > 4 else ''}) : du {_fr_date(a)} au {_fr_date(b)}.")})
     if sales["store_id"].notna().any() and sales["store_id"].isna().any():
         n = int(sales["store_id"].isna().sum())
         sales["store_id"] = sales["store_id"].fillna("MAGASIN")
         findings.append({"level": "warning", "text": (
             f"{_int(n)} ligne(s) de ventes sans magasin, regroupées dans un magasin « MAGASIN ».")})
-    return sales.drop(columns=["_src", "_rank"]), questions
+    return sales.drop(columns=["_tid", "_rank"]), questions
 
 
-def _overlap(parts: List[Tuple[Table, pd.DataFrame]]) -> Tuple[float, float]:
-    """Part des clés (date, produit) du plus petit fichier présentes dans un autre, et part
-    de ces clés aux quantités identiques."""
-    aggs = [d.groupby(["date", "product_id"])["quantity"].sum() for _, d in parts]
-    shared = same = total = 0
-    for i, a in enumerate(aggs):
-        others = pd.concat([b for j, b in enumerate(aggs) if j != i])
-        others = others[~others.index.duplicated()]
-        common = a.index.intersection(others.index)
-        total += len(a)
-        shared += len(common)
-        same += int(np.isclose(a.loc[common].to_numpy(), others.loc[common].to_numpy()).sum())
-    return shared / max(total, 1), same / max(shared, 1)
+def _overlap(df: pd.DataFrame) -> Tuple[float, float]:
+    """Part des lignes (fichier, jour, produit) dont le jour et le produit figurent aussi dans un
+    autre fichier, et part de ces clés partagées aux quantités identiques d'un fichier à l'autre.
+    Calcul en une passe (et non fichier contre fichier)."""
+    agg = df.groupby(["_tid", "date", "product_id"], sort=False)["quantity"].sum().reset_index()
+    by_key = agg.groupby(["date", "product_id"], sort=False)["quantity"]
+    files = by_key.transform("size")
+    shared = files > 1
+    if not shared.any():
+        return 0.0, 0.0
+    spread = (by_key.transform("max") - by_key.transform("min")).abs()
+    same = (spread[shared] < 1e-9).mean()
+    return float(shared.mean()), float(same)
 
 
-def _attach_catalog(sales: pd.DataFrame, cat: pd.DataFrame, t: Table, findings, info) -> pd.DataFrame:
+def _attach_catalog(sales: pd.DataFrame, cat: pd.DataFrame, name: str, findings) -> pd.DataFrame:
     sold = pd.Index(sales["product_id"].unique())
     found = sold.isin(cat["product_id"].unique()).mean()
     if found < 0.3:
         findings.append({"level": "warning", "text": (
-            f"Catalogue « {t.name} » : seuls {_pct(found)} des produits vendus y figurent ; non utilisé. "
+            f"Catalogue « {name} » : seuls {_pct(found)} des produits vendus y figurent ; non utilisé. "
             "Vérifiez la colonne du code article.")})
         return sales
     cat = cat.drop_duplicates("product_id", keep="last").set_index("product_id")
@@ -676,19 +733,19 @@ def _attach_catalog(sales: pd.DataFrame, cat: pd.DataFrame, t: Table, findings, 
         sales["price"] = sales["product_id"].map(cat["price"])
         added.append("prix catalogue (constant dans le temps)")
     findings.append({"level": "good" if found > 0.9 else "warning", "text": (
-        f"Catalogue « {t.name} » relié : {_pct(found)} des produits vendus y sont trouvés"
+        f"Catalogue « {name} » relié : {_pct(found)} des produits vendus y sont trouvés"
         + (f" ; apporte : {', '.join(added)}." if added else "."))})
     return sales
 
 
-def _attach_stores(sales: pd.DataFrame, st: pd.DataFrame, t: Table, findings) -> pd.DataFrame:
+def _attach_stores(sales: pd.DataFrame, st: pd.DataFrame, name: str, findings) -> pd.DataFrame:
     if not sales["store_id"].notna().any():
         return sales
     found = pd.Index(sales["store_id"].unique()).isin(st["store_id"].unique()).mean()
     if "store_label" in st and found > 0.8:
         sales["_slabel"] = sales["store_id"].map(st.drop_duplicates("store_id").set_index("store_id")["store_label"])
     findings.append({"level": "info", "text": (
-        f"Liste de magasins « {t.name} » : {_pct(found)} des magasins vendus y figurent"
+        f"Liste de magasins « {name} » : {_pct(found)} des magasins vendus y figurent"
         + (" ; noms de magasins repris." if "_slabel" in sales else ".")
         + " Les autres informations (ville, type) ne sont pas encore utilisées.")})
     return sales

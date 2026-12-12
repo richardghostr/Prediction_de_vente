@@ -203,3 +203,18 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory):
     kept = list((get_workspace(sid).path / meta["sources"]["dir"]).iterdir())
     assert len(kept) == 3 and meta["stats"]["n_series"] > 0
     assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]
+
+
+def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
+    """Plus de 1 000 fichiers envoyés directement (limite par défaut de Starlette) ; seul le volume est limité."""
+    from src.serve import web
+    sid, _, _ = company
+    days = pd.date_range("2023-01-01", periods=1200)
+    files = [("files", (f"ventes_{d:%Y-%m-%d}.csv", f"Date,Article,Qte\n{d:%Y-%m-%d},P1,{1 + i % 5}\n".encode(),
+                        "text/csv")) for i, d in enumerate(days)]
+    up = client.post(f"/api/spaces/{sid}/upload", files=files)
+    assert up.status_code == 200, up.text[:300]
+    assert up.json()["rows"] == 1200 and len(up.json()["assembly"]["tables"]) == 1200
+    monkeypatch.setattr(web, "MAX_UPLOAD", 10_000)
+    big = client.post(f"/api/spaces/{sid}/upload", files=files[:500])
+    assert big.status_code == 413 and "4 Go" in big.json()["detail"]

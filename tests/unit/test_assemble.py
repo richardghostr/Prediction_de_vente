@@ -138,3 +138,21 @@ def test_no_sales_file_is_explained():
     tables, _ = read_tables([("articles.csv", b"Code;Libelle\nA;Pain\nB;Lait\n")])
     with pytest.raises(ValueError, match="Aucun fichier de ventes"):
         assemble(tables)
+
+
+def test_thousands_of_daily_files_in_a_zip():
+    """Un fichier par jour et par magasin sur 4 ans : 2 922 fichiers, sans limite de nombre."""
+    import time
+    days = pd.date_range("2021-01-01", "2024-12-31")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for d in days:
+            for s in STORES:
+                body = "Date;Magasin;Article;Qte\n" + "".join(f"{d:%d/%m/%Y};{s};{p};3\n" for p in PRODUCTS)
+                z.writestr(f"caisse/{s}/ventes_{d:%Y-%m-%d}.csv", body)
+    t0 = time.time()
+    tables, notes = read_tables([("caisse.zip", buf.getvalue())])
+    out, report = assemble(tables)
+    assert len(tables) == len(days) * 2 and len(out) == len(days) * 2 * 3
+    assert len({t["group"] for t in report["tables"]}) == 1                # une seule ligne à l'écran
+    assert time.time() - t0 < 120

@@ -450,11 +450,15 @@ function wizard(el, c) {
   const assemblyCard = (a) => {
     const files = new Set(a.tables.map((t) => t.name.split(" › ")[0])).size;
     const used = (t) => Object.entries(t.used || {}).map(([k, col]) => `${esc(a.labels[k] || k)} ← « ${esc(col)} »`).join(" · ");
-    const colsRow = (t) => {
+    // fichiers de même nature (même rôle, mêmes colonnes) : une seule ligne, corrigée d'un coup
+    const groups = [...a.tables.reduce((m, t) => m.set(t.group, [...(m.get(t.group) || []), t]), new Map()).values()];
+    const ids = (g) => g.map((t) => t.id).join(",");
+    const colsRow = (g) => {
+      const t = g[0];
       const role = w.ov.roles[t.id] || t.role;
       const cur = { ...(t.used || {}), ...(w.ov.columns[t.id] || {}) };
       return (a.uses[role] || []).map((k) => `<label class="field"><span>${esc(a.labels[k] || k)}</span>
-        <select class="select sm" data-col="${t.id}" data-concept="${k}"><option value="">—</option>
+        <select class="select sm" data-col="${ids(g)}" data-concept="${k}"><option value="">—</option>
         ${t.columns.map((col) => `<option value="${esc(col)}" ${cur[k] === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select></label>`).join("");
     };
     const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}</p><p class="small muted">${esc(qq.text)}</p>
@@ -466,15 +470,23 @@ function wizard(el, c) {
         ${a.findings.length ? `<div class="alerts">${a.findings.map((f) => `<div class="alert ${LEVEL[f.level] || "info"}"><span class="ic">${icon(f.level === "good" ? "good" : f.level === "warning" ? "warning" : "info")}</span><div><div class="d" style="color:var(--ink-2)">${esc(f.text)}</div></div></div>`).join("")}</div>` : ""}
         ${q}
         <div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
-        ${a.tables.map((t) => `<tr>
-            <td class="strong nowrap" style="max-width:260px;overflow:hidden;text-overflow:ellipsis" title="${esc(t.name)}">${esc(t.name)}</td>
-            <td><select class="select sm" data-role="${t.id}">${Object.entries(a.roles).map(([r, l]) => `<option value="${r}" ${(w.ov.roles[t.id] || t.role) === r ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></td>
+        ${groups.map((g) => {
+          const t = g[0], gid = ids(g);
+          const name = g.length === 1 ? esc(t.name) : `${num(g.length, 0)} fichiers <span class="muted" style="font-weight:400">· ${esc(t.name)} … ${esc(g.at(-1).name)}</span>`;
+          // un fichier : ses notes telles quelles ; un groupe : notes distinctes, sans les comptes propres à chaque fichier
+          const notes = g.length === 1 ? (t.notes || [])
+            : [...new Set(g.flatMap((x) => x.notes || []).map((n) => `Certains fichiers : ${n.replace(/^[\d\u202f\s]+/, "")}`))];
+          const problems = g.filter((x) => x.problem);
+          return `<tr>
+            <td class="strong nowrap" style="max-width:300px;overflow:hidden;text-overflow:ellipsis" title="${esc(g.map((x) => x.name).slice(0, 50).join("\n"))}">${name}</td>
+            <td><select class="select sm" data-role="${gid}">${Object.entries(a.roles).map(([r, l]) => `<option value="${r}" ${(w.ov.roles[t.id] || t.role) === r ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></td>
             <td class="small"><div>${esc(t.why)}</div>${t.used && Object.keys(t.used).length ? `<div class="muted xs" style="margin-top:2px">${used(t)}</div>` : ""}
-              ${t.problem ? `<div class="xs" style="color:var(--critical-ink);margin-top:2px">${esc(t.problem)}</div>` : ""}
-              ${(t.notes || []).map((n) => `<div class="xs muted">${esc(n)}</div>`).join("")}</td>
-            <td class="r num">${num(t.rows, 0)}</td>
-            <td><button class="btn ghost sm" data-cols="${t.id}" type="button">Colonnes</button></td></tr>
-          <tr class="hidden" data-colsrow="${t.id}"><td colspan="5"><div class="map-grid" style="padding:6px 0">${colsRow(t)}</div></td></tr>`).join("")}
+              ${problems.length ? `<div class="xs" style="color:var(--critical-ink);margin-top:2px">${esc(problems[0].problem)}${problems.length > 1 ? ` (${num(problems.length, 0)} fichiers)` : ""}</div>` : ""}
+              ${notes.slice(0, 3).map((n) => `<div class="xs muted">${esc(n)}</div>`).join("")}</td>
+            <td class="r num">${num(g.reduce((s2, x) => s2 + x.rows, 0), 0)}</td>
+            <td><button class="btn ghost sm" data-cols="${gid}" type="button">Colonnes</button></td></tr>
+          <tr class="hidden" data-colsrow="${gid}"><td colspan="5"><div class="map-grid" style="padding:6px 0">${colsRow(g)}</div></td></tr>`;
+        }).join("")}
         </tbody></table></div>
         ${(a.notes || []).length ? `<div class="xs muted">${a.notes.map(esc).join("<br>")}</div>` : ""}
         <div class="row" style="justify-content:flex-end"><button class="btn" id="asm-apply" disabled>${icon("check")}Appliquer mes corrections</button></div>
@@ -493,12 +505,15 @@ function wizard(el, c) {
       } catch (e) { toast("Assemblage impossible", e.message, 8000); step1(); }
     };
     $$("[data-role]", box).forEach((sel) => sel.addEventListener("change", () => {
-      w.ov.roles[sel.dataset.role] = sel.value; apply.disabled = false;
+      sel.dataset.role.split(",").forEach((id) => { w.ov.roles[id] = sel.value; });
+      apply.disabled = false;
     }));
     $$("[data-col]", box).forEach((sel) => sel.addEventListener("change", () => {
-      (w.ov.columns[sel.dataset.col] ||= {})[sel.dataset.concept] = sel.value || null; apply.disabled = false;
+      sel.dataset.col.split(",").forEach((id) => { (w.ov.columns[id] ||= {})[sel.dataset.concept] = sel.value || null; });
+      apply.disabled = false;
     }));
-    $$("[data-cols]", box).forEach((b) => b.addEventListener("click", () => $(`[data-colsrow="${b.dataset.cols}"]`, box).classList.toggle("hidden")));
+    $$("[data-cols]", box).forEach((b) => b.addEventListener("click", () =>
+      $$("[data-colsrow]", box).find((r) => r.dataset.colsrow === b.dataset.cols)?.classList.toggle("hidden")));
     $$("input[name^=aq-]", box).forEach((r) => r.addEventListener("change", () => { w.ov.split_by_file = r.value === "1"; run(); }));
     apply.addEventListener("click", run);
   };
