@@ -29,6 +29,7 @@ from src.data.load import DataValidationError
 from src.serve import service as svc
 from src.workspace import assemble as asm
 from src.workspace import colmatch
+from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
 from src.workspace.jobs import job_status, start_job
@@ -627,6 +628,87 @@ def plan_template(space: str):
     data = "\ufeff" + plans.template(h, h["date"].max(), can)
     return Response(data, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="plan_promotions_modele.csv"'})
+
+
+# ---------------------------------------------------------------------------
+# Votre fichier complété avec nos prévisions — src/workspace/fill.py
+# ---------------------------------------------------------------------------
+def _fill_dir(ws, fid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{32}", fid):
+        raise HTTPException(404, "Fichier introuvable.")
+    d = ws.path / "fills" / fid
+    if not (d / "report.json").exists():
+        raise HTTPException(404, "Fichier introuvable.")
+    return d
+
+
+@router.post("/spaces/{space}/fill")
+async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
+    """Fichier(s) de l'entreprise (produits, magasins, dates, colonne de quantités vide) : renvoie
+    le compte rendu ; le fichier complété se télécharge ensuite. Les fichiers déposés sont
+    conservés tels quels dans fills/<id>/original/."""
+    c = ctx_or_404(space, need_run=True)
+    ws = workspace_or_403(c)
+    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
+    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
+    if not items:
+        raise HTTPException(400, "Aucun fichier reçu.")
+    if sum(f.size or 0 for f in items) > MAX_UPLOAD:
+        raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
+    fid = uuid.uuid4().hex
+    d = ws.path / "fills" / fid
+    (d / "original").mkdir(parents=True)
+    received = []
+    for i, f in enumerate(items):
+        shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
+        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+        dest = d / "original" / f"{i:04d}_{safe}"
+        with dest.open("wb") as fh:
+            while chunk := await f.read(1 << 20):
+                fh.write(chunk)
+        received.append((shown, dest))
+    fc = svc.fill_context(c)
+    try:
+        outputs, report = fills.fill_files(received, fc["forecast"], fc["data_end"], fc["stores"], fc["products"],
+                                           horizon=horizon, integer=fc["integer"], memory=_memory(ws))
+    except ValueError as e:                              # FillError compris : message pour l'utilisateur
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(422, str(e))
+    (d / "result").mkdir()
+    for name, data in outputs:
+        (d / "result" / name).write_bytes(data)
+    run = svc.get_run(c)[1]
+    report.update(id=fid, created_at=time.strftime("%Y-%m-%dT%H:%M:%S"), run_id=run["run_id"],
+                  evaluated_horizon=int(run["spec"]["horizon"]),
+                  received=[n for n, _ in received], outputs=[n for n, _ in outputs])
+    (d / "report.json").write_text(json.dumps(jsonable_encoder(report), ensure_ascii=False, indent=1), encoding="utf-8")
+    return _json_response(report)
+
+
+@router.get("/spaces/{space}/fill/modele.csv")
+def fill_template(space: str, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
+    c = ctx_or_404(space, need_run=True)
+    fc = svc.fill_context(c)
+    data = fills.template(fc["series"], fc["data_end"], horizon)
+    return Response(data, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="previsions_a_completer.csv"'})
+
+
+@router.get("/spaces/{space}/fill/{fid}/download")
+def fill_download(space: str, fid: str):
+    c = ctx_or_404(space)
+    d = _fill_dir(workspace_or_403(c), fid)
+    files = sorted((d / "result").iterdir())
+    if len(files) == 1:
+        return FileResponse(files[0], filename=files[0].name)
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in files:
+            z.write(p, p.name)
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="fichiers_previsions.zip"'})
 
 
 # ---------------------------------------------------------------------------

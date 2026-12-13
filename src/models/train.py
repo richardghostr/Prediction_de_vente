@@ -52,22 +52,41 @@ Progress = Optional[Callable[[str], None]]
 
 
 def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
-    """Règle fixée à l'avance : meilleure métrique, puis le plus simple à `tolerance` près."""
+    """Règle fixée à l'avance : meilleure métrique, puis le plus simple à `tolerance` près
+    (relative au meilleur score si `selection_relative`, absolue pour les anciennes configurations)."""
     metric = cfg.selection_metric
     scores = {name: r["overall"][metric] for name, r in results.items()}
     best_name = min(scores, key=scores.get)
     best = scores[best_name]
-    eligible = [m for m in cfg.complexity_order if m in scores and scores[m] <= best + cfg.selection_tolerance]
-    chosen = eligible[0]
+    tol = cfg.selection_tolerance
+    limit = best * (1 + tol) if cfg.selection_relative else best + tol
+    eligible = [m for m in cfg.complexity_order if m in scores and scores[m] <= limit]
+    chosen = eligible[0] if eligible else best_name
+    tol_txt = f"{100 * tol:.0f} % du meilleur score" if cfg.selection_relative else f"{tol:.2f}"
     reason = (
         f"{metric} de validation la plus faible : {best_name} ({best:.4f}). "
-        + (f"{chosen} ({scores[chosen]:.4f}) est à moins de {cfg.selection_tolerance:.2f} et plus simple : retenu."
+        + (f"{chosen} ({scores[chosen]:.4f}) est à moins de {tol_txt} et plus simple : retenu."
            if chosen != best_name else "Aucun modèle plus simple à moins de la tolérance : retenu.")
     )
+    ref, margin = cfg.selection_reference, cfg.selection_reference_margin
+    if ref and ref in scores and chosen != ref:
+        if scores[chosen] > scores[ref] * (1 - margin):
+            reason = (f"{ref} est le modèle de référence ({metric} de validation {scores[ref]:.4f}) : il n'est "
+                      f"remplacé que si un autre fait au moins {100 * margin:.0f} % mieux. {chosen} "
+                      f"({scores[chosen]:.4f}) ne fait que {100 * (1 - scores[chosen] / scores[ref]):.0f} % mieux "
+                      "sur une seule période de validation, ce qui ne suffit pas à le préférer : "
+                      "référence retenue.")
+            chosen = ref
+        else:
+            reason += (f" Il fait {100 * (1 - scores[chosen] / scores[ref]):.0f} % mieux que la référence {ref} "
+                       f"({scores[ref]:.4f}), au-delà des {100 * margin:.0f} % exigés.")
     if metric == "WAPE" and best >= 1:
         reason += (" Attention : aucun modèle ne fait mieux qu'une prévision nulle (WAPE 1,00) au niveau "
                    "jour × série ; les totaux hebdomadaires sont plus fiables.")
-    return {"metric": metric, "tolerance": cfg.selection_tolerance, "scores": scores,
+    elif metric == "weekly_WAPE" and best >= 1:
+        reason += " Attention : même à la semaine, aucun modèle ne fait mieux qu'une prévision nulle."
+    return {"metric": metric, "tolerance": tol, "relative": cfg.selection_relative, "scores": scores,
+            "reference": ref, "reference_margin": margin,
             "best_score_model": best_name, "selected": chosen, "reason": reason}
 
 

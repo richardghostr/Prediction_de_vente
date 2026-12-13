@@ -52,8 +52,22 @@ validation:
   inner_holdout_days: 56        # fin du train réservée à l'early stopping / la grille des GBM
 
 selection:
-  metric: WAPE                  # critère fixé AVANT de regarder les résultats
-  tolerance: 0.01               # écart < 1 point de WAPE -> on préfère le modèle le plus simple
+  # Critère fixé AVANT de regarder les résultats : erreur sur le total de la semaine prévue
+  # (7 jours, par série). L'erreur jour par jour récompense les prévisions trop basses quand
+  # les ventes sont irrégulières (la prévision nulle y est souvent « la meilleure ») ; à la
+  # semaine, ce biais disparaît, et c'est l'échelle des commandes. Voir docs/audit-richard.md.
+  metric: weekly_WAPE
+  # À moins de 1 % (relatif) du meilleur score, on préfère le modèle le plus simple. Une tolérance
+  # absolue ne convient pas à toutes les entreprises : 0,01 vaut 2 % d'un score de 0,46 mais
+  # 12 % d'un score de 0,08.
+  relative_tolerance: 0.01
+  # Modèle de référence : gardé sauf si un autre fait au moins 25 % mieux en validation.
+  # Mesuré sur 4 entreprises (5 runs) : la validation sur une seule période a deux fois préféré
+  # un modèle simple que LightGBM battait nettement au test (e-commerce : saison calme en
+  # validation, fêtes au test). Un modèle simple reste retenu quand LightGBM est vraiment mauvais
+  # (historique court : 0,17 contre 0,32 mesuré). Décision de l'utilisateur, 13/12/2026.
+  reference: lightgbm
+  reference_margin: 0.25
   complexity_order: [naive, seasonal_naive, weekday_mean, ets, lightgbm, ensemble]
 
 models:

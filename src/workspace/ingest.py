@@ -371,7 +371,8 @@ def upgrade_config(ws: Workspace) -> bool:
     default = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
     before = yaml.safe_dump(raw, sort_keys=True)
     raw["models"] = default["models"]
-    raw["selection"] = {**raw.get("selection", {}), "complexity_order": default["selection"]["complexity_order"]}
+    # la règle de sélection est une méthode, pas un choix de l'entreprise : celle par défaut s'applique
+    raw["selection"] = dict(default["selection"])
     d = raw["data"]
     if "carried_forward" not in d:
         d["carried_forward"] = ["price"] if "price" in (d.get("known_future") or []) else []

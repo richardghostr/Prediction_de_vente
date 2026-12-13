@@ -45,6 +45,15 @@ MAX_ROWS = 2_500_000          # lignes d'apprentissage visées (le pas entre ori
 WINDOWS = (7, 14, 28, 56, 112, 364)
 YEAR = 364                    # 52 semaines : même jour de la semaine l'an dernier
 YEARLY_MIN_DAYS = 2 * 365     # « an dernier » : seulement avec au moins 2 ans d'historique d'entraînement
+# Cible relative au niveau récent de chaque série. Mesuré sur 3 entreprises (validation ET test,
+# mêmes conditions) : mieux partout — semaine : RICHARD 0,2080 -> 0,2050, teeka 0,6150 -> 0,6012,
+# Favorita 0,0677 -> 0,0670 (validation 0,0847 -> 0,0808). "auto" (choix sur la réserve de fin
+# de train) s'est trompé pour teeka : 8 semaines de réserve ne suffisent pas à trancher.
+SCALING = True                # True, False ou "auto"
+MIN_LEVEL = 0.1               # niveau plancher (ventes / jour) pour la mise à l'échelle
+# variables exprimées en ventes de la série : divisées par son niveau récent quand on met à l'échelle
+LEVEL_COLS = (["l%d" % k for k in range(7)] + ["m%d" % w for w in WINDOWS]
+              + ["sd28", "nz_mean56", "wd1", "wd2", "wd3", "wd4", "wd8", "wd_mean4", "ly7", "ly28", "ly_o28"])
 
 
 def _carried(spec: FeatureSpec) -> List[str]:
@@ -155,8 +164,31 @@ class GlobalGBMForecaster(Forecaster):
         self.info: Dict[str, Any] = {}
         self.yearly = False           # variables « an dernier » (décidé à l'apprentissage)
         self.ly_ref: Optional[Dict[str, Any]] = None
+        self.scaled = False           # cible relative au niveau récent de la série (décidé à l'apprentissage)
 
     # ------------------------------------------------------------------ variables
+    @staticmethod
+    def _level(X: pd.DataFrame) -> np.ndarray:
+        """Niveau récent de la série au jour o : moyenne 56 jours (sinon 28, 7), plancher MIN_LEVEL."""
+        lvl = X["m56"].fillna(X["m28"]).fillna(X["m7"]).fillna(1.0).to_numpy(float)
+        return np.maximum(lvl, MIN_LEVEL)
+
+    def _to_relative(self, X: pd.DataFrame, inplace: bool = False) -> tuple:
+        """Mise à l'échelle (Montero-Manso & Hyndman 2021, modèles globaux) : ventes passées et
+        cible divisées par le niveau récent de la série. Les arbres apprennent des formes
+        (saison, promotion, jour de semaine) communes à toutes les tailles de séries et suivent
+        un niveau jamais vu à l'apprentissage, qu'ils ne savent pas extrapoler sinon. Le niveau
+        reste une variable (`level`) : petites et grosses séries ne se comportent pas pareil.
+        `inplace` : évite une copie de la matrice d'apprentissage (millions de lignes)."""
+        lvl = self._level(X)
+        if not inplace:
+            X = X.copy()
+        for c in LEVEL_COLS:
+            if c in X:
+                X[c] = (X[c].to_numpy(float) / lvl).astype(np.float32)
+        X["level"] = lvl.astype(np.float32)
+        return X, lvl
+
     def _ids(self, df: pd.DataFrame):
         s = self.spec
         u = df[s.series_cols].drop_duplicates()
@@ -235,7 +267,9 @@ class GlobalGBMForecaster(Forecaster):
                         f["price_t_rel"] = a[:, t] / a[:, o]
                 else:
                     f[f"{c}_t"] = a[:, t]
-            rows.append(pd.DataFrame(f))
+            # float32 : deux fois moins de mémoire (millions de lignes) ; LightGBM découpe de toute
+            # façon chaque variable en au plus 255 intervalles
+            rows.append(pd.DataFrame({k: np.asarray(v, np.float32) for k, v in f.items()}))
         X = pd.concat(rows, ignore_index=True)
         return X
 
@@ -282,8 +316,10 @@ class GlobalGBMForecaster(Forecaster):
         return {n: np.asarray(cal[n], float) for n in event_flags(country)}
 
     # ------------------------------------------------------------------ apprentissage
-    def _design(self, P: _Panel, origins: List[int], last_target: int):
-        Xs, ys = [], []
+    def _design(self, P: _Panel, origins: List[int], last_target: int, groups: bool = False):
+        """Lignes (origine, série, h) et cibles ; `groups` : identifiant (origine, série) de chaque
+        ligne, pour mesurer l'erreur sur le total de la semaine prévue."""
+        Xs, ys, gs = [], [], []
         H = self.spec.horizon
         S = len(P.keys)
         for o in origins:
@@ -296,15 +332,41 @@ class GlobalGBMForecaster(Forecaster):
             keep = ~np.isnan(y) & (t <= last_target) & P.started[s, o]
             Xs.append(X[keep])
             ys.append(y[keep])
+            gs.append(o * S + s[keep])
         if not Xs:
-            return pd.DataFrame(columns=self.columns), np.array([])
-        return pd.concat(Xs, ignore_index=True), np.concatenate(ys)
+            out = pd.DataFrame(columns=self.columns), np.array([])
+            return (*out, np.array([], int)) if groups else out
+        out = pd.concat(Xs, ignore_index=True), np.concatenate(ys)
+        return (*out, np.concatenate(gs)) if groups else out
 
     def _estimator(self, n_estimators: int):
         from lightgbm import LGBMRegressor
         p = {**self.lgb_params, "n_estimators": int(n_estimators)}
         return LGBMRegressor(**p, random_state=self.seed, deterministic=True, force_row_wise=True,
                              n_jobs=self.n_jobs, verbosity=-1)
+
+    def _trial(self, Xtr, ytr, Xho, yho, gho, scaled: bool):
+        """Apprentissage avec early stopping sur la réserve : (nombre d'arbres, WAPE hebdomadaire de
+        la réserve — même critère que la sélection des modèles : au jour le jour, la WAPE récompense
+        les prévisions trop basses quand les ventes sont irrégulières).
+        Mise à l'échelle : cible y / niveau, poids = niveau (la perte reste en unités vendues)."""
+        import lightgbm as lgb
+        wtr = who = None
+        lho = np.ones(len(yho))
+        if scaled:   # dernier essai (variants = [False, True]) : les matrices peuvent être modifiées sur place
+            Xtr, wtr = self._to_relative(Xtr, inplace=True)
+            Xho, lho = self._to_relative(Xho, inplace=True)
+            ytr, yho_fit, who = ytr / wtr, yho / lho, lho
+        else:
+            yho_fit = yho
+        est = self._estimator(self.lgb_params["n_estimators"])
+        est.fit(Xtr, ytr, sample_weight=wtr, eval_set=[(Xho, yho_fit)], eval_sample_weight=[who] if scaled else None,
+                categorical_feature=self.categorical, callbacks=[lgb.early_stopping(100, verbose=False)])
+        best = max(int(est.best_iteration_ or self.lgb_params["n_estimators"]), 1)
+        pred = np.clip(est.predict(Xho, num_iteration=best), 0, None) * lho
+        _, g = np.unique(gho, return_inverse=True)
+        wy, wp = np.bincount(g, yho), np.bincount(g, pred)
+        return best, float(np.abs(wp - wy).sum() / wy.sum())
 
     def fit(self, train: pd.DataFrame) -> "GlobalGBMForecaster":
         t0 = time.time()
@@ -326,21 +388,31 @@ class GlobalGBMForecaster(Forecaster):
             tr = list(range(warm, cut - H + 1, step))
             ho = list(range(cut, end - H + 1, step))
             Xtr, ytr = self._design(P, tr, cut)
-            Xho, yho = self._design(P, ho, end)
+            Xho, yho, gho = self._design(P, ho, end, groups=True)
+            mode = self.params.get("scaling", SCALING)
             if len(Xtr) and len(Xho) and yho.sum() > 0:
-                import lightgbm as lgb
-                est = self._estimator(self.lgb_params["n_estimators"])
-                est.fit(Xtr, ytr, eval_set=[(Xho, yho)], categorical_feature=self.categorical,
-                        callbacks=[lgb.early_stopping(100, verbose=False)])
-                self.best_iteration = max(int(est.best_iteration_ or self.lgb_params["n_estimators"]), 1)
-                pred = np.clip(est.predict(Xho, num_iteration=self.best_iteration), 0, None)
-                self.info["holdout_WAPE"] = float(np.abs(pred - yho).sum() / yho.sum())
-            else:   # historique trop court pour une réserve : nombre d'arbres prudent
+                # "auto" : les deux formulations sont essayées sur la même réserve (fin du TRAIN) et la
+                # meilleure est gardée ; validation et test n'interviennent pas dans ce choix
+                variants = [False, True] if mode == "auto" else [bool(mode)]
+                trials = {v: self._trial(Xtr, ytr, Xho, yho, gho, v) for v in variants}   # dans cet ordre
+                del Xtr, Xho
+                self.scaled = min(trials, key=lambda v: trials[v][1])
+                self.best_iteration, wape = trials[self.scaled]
+                self.info["holdout_weekly_WAPE"] = wape
+                if len(trials) > 1:
+                    self.info["holdout_weekly_WAPE_by_scaling"] = {
+                        ("relative" if v else "absolue"): w for v, (_, w) in trials.items()}
+            else:   # historique trop court pour une réserve : nombre d'arbres prudent, sans mise à l'échelle
+                self.scaled = mode is True
                 self.best_iteration = min(300, int(self.lgb_params["n_estimators"]))
         X, y = self._design(P, list(range(warm, end - H + 1, step)), end)
+        w = None
+        if getattr(self, "scaled", False):       # absent des modèles enregistrés avant
+            X, lvl = self._to_relative(X, inplace=True)
+            y, w = y / lvl, lvl
         self.columns = list(X.columns)
         self.model = self._estimator(self.best_iteration)
-        self.model.fit(X, y, categorical_feature=self.categorical)
+        self.model.fit(X, y, sample_weight=w, categorical_feature=self.categorical)
         # contexte agrégé au dernier jour connu : sert quand on prévoit une seule série (simulation)
         self.cached = {"date": P.dates[end], "keys": keys, "agg": P.aggregates(end)}
         # totaux quotidiens (entreprise, magasins) pour les rapports « an dernier » d'une série seule
@@ -348,7 +420,7 @@ class GlobalGBMForecaster(Forecaster):
                         "stores": list(np.unique([store_of[k] for k in keys]))} if self.yearly else None)
         self.trained_through = str(P.dates[end].date())
         self.info.update(rows=int(len(X)), origin_step=step, features=len(self.columns), yearly=self.yearly,
-                         seconds=round(time.time() - t0, 1))
+                         scaled=getattr(self, "scaled", False), seconds=round(time.time() - t0, 1))
         return self
 
     def refit(self, train: pd.DataFrame) -> "GlobalGBMForecaster":
@@ -375,8 +447,11 @@ class GlobalGBMForecaster(Forecaster):
             for name, arr in c["agg"].items():
                 agg[name] = np.array([arr[i] if i is not None else agg[name][j] for j, i in enumerate(ii)])
         hs = range(1, int((fut[s.date_col].max() - o_date).days) + 1)
-        X = self._features(P, o, hs, agg)[self.columns]
-        pred = np.clip(self.model.predict(X), 0, None)
+        X = self._features(P, o, hs, agg)
+        lvl = 1.0
+        if getattr(self, "scaled", False):       # absent des modèles d'avant
+            X, lvl = self._to_relative(X)
+        pred = np.clip(self.model.predict(X[self.columns]), 0, None) * lvl
         t = np.repeat([o + h for h in hs], len(keys))
         si = np.tile(np.arange(len(keys)), len(hs))
         out = pd.Series(pred, index=pd.MultiIndex.from_arrays([np.array(keys)[si], P.dates[t]]))

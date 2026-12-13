@@ -1,5 +1,6 @@
 // Prévisions par série : recherche, filtres, tri, pagination, export.
 import { api } from "../api.js";
+import { fillSlot, wireFill } from "./fillfile.js";
 import {
   $, $$, dateWeek, delta, esc, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline,
 } from "../ui.js";
@@ -60,6 +61,7 @@ export async function render(el, c, alive) {
       <div class="row wrap"><a class="btn" href="${api.csvUrl(c.space, c.horizon)}" download>${icon("download")}Exporter CSV</a></div>
     </div>
     ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Au-delà de ${d.evaluated_horizon} jours, prévision indicative.</b> <span class="small">L'erreur n'a été mesurée que jusqu'à ${d.evaluated_horizon} jours.</span></div></div>` : ""}
+    ${fillSlot()}
     <div class="card">
       <div class="toolbar">
         <div class="search grow" style="max-width:320px">${icon("search")}<input class="input" id="f-q" placeholder="Rechercher magasin ou produit…" value="${esc(st.q)}" aria-label="Rechercher"></div>
@@ -80,6 +82,7 @@ export async function render(el, c, alive) {
         <button class="btn sm icon" id="f-next" aria-label="Page suivante">${icon("right")}</button></div></div>
     </div>`;
 
+  wireFill(el, c);
   const tbody = $("#f-table tbody", el);
   let filtered = [];
 

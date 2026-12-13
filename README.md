@@ -35,6 +35,11 @@ Créez un **espace** dans l'application, déposez l'historique de ventes (CSV qu
 l'entraînement. Le pipeline complet est rejoué sur **ses** données, et les prévisions portent sur
 **ses** produits. Guide : [docs/entreprise.md](docs/entreprise.md).
 
+**Compléter un fichier de l'entreprise** (page Prévisions) : l'entreprise dépose sa propre liste
+(CSV, Excel, ZIP ; produit, magasin facultatif, date ou période facultative, colonne de quantités
+vide) et récupère le même fichier, même format et même mise en forme, avec la colonne remplie par
+nos prévisions et une remarque pour chaque ligne laissée vide (`src/workspace/fill.py`).
+
 ## Démarrage rapide
 
 ```bash
