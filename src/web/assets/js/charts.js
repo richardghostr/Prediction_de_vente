@@ -24,6 +24,13 @@ const alpha = (hex, a) => {
 /** Monte un graphique ; `build(tokens)` renvoie l'option ECharts. */
 export function mount(el, build) {
   if (!el || !window.echarts) return null;
+  // Redessin dans le même élément (simulation, changement de période) : ECharts renverrait
+  // l'ancienne instance, dont le dessin a pu être retiré du DOM → graphe vide. On la détruit d'abord.
+  for (const e of live) {
+    if (e.el === el) { e.ro.disconnect(); e.chart.dispose(); live.delete(e); }
+  }
+  window.echarts.getInstanceByDom(el)?.dispose();
+  el.innerHTML = "";
   const chart = window.echarts.init(el, null, { renderer: "svg" });
   const entry = { el, chart, build };
   const render = () => chart.setOption(build(tokens()), true);
