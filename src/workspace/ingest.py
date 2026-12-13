@@ -28,6 +28,7 @@ import yaml
 from src.config import DEFAULT_CONFIG, load_config
 from src.data.load import DataValidationError, import_sources, validate_frame
 from src.data.quality import quality_report
+from src.workspace import clean
 from src.workspace.store import Workspace
 
 # champ canonique : (libellé, obligatoire, synonymes reconnus)
@@ -91,10 +92,14 @@ def _to_promo(s: pd.Series) -> pd.Series:
 
 
 def _parse_dates(s: pd.Series) -> Tuple[pd.Series, str]:
-    txt = s.astype(str).str.strip()
-    if txt.str.match(r"^\d{4}-\d{1,2}-\d{1,2}").mean() > 0.9:
-        return pd.to_datetime(txt.str[:10], errors="coerce", format="%Y-%m-%d"), "AAAA-MM-JJ"
-    return pd.to_datetime(txt, errors="coerce", dayfirst=True, format="mixed"), "JJ/MM/AAAA (jour en premier)"
+    """Dates d'un fichier, formats mêlés acceptés ligne à ligne (voir clean.parse_text_dates)."""
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return pd.to_datetime(s).dt.normalize(), "date"
+    codes, uniq = pd.factorize(s.astype(str).str.strip())       # valeurs distinctes seulement
+    parsed, fmt = clean.parse_text_dates(pd.Series(uniq))
+    out = pd.Series(parsed.to_numpy()[codes], index=s.index)
+    rows = pd.Series(fmt.to_numpy()[codes])                     # format de chaque ligne
+    return out, clean.describe_formats(rows[rows != ""].value_counts().to_dict()) or "inconnu"
 
 
 def detect_period(dates: pd.Series) -> Optional[str]:
@@ -129,6 +134,9 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
 
     notes: List[str] = []
     n_in = len(raw)
+    # 1. lignes brutes : doublons d'export, annulations, tests, codes écrits de plusieurs façons
+    raw, line_notes = clean.clean_lines(raw, mapping)
+    notes += line_notes
     df = pd.DataFrame({f: raw[c] for f, c in mapping.items() if c})
     if "store_id" not in df:
         df["store_id"] = SINGLE_STORE
@@ -139,9 +147,14 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     if bad > 0.01 * n_in:
         raise DataValidationError(f"{bad} dates illisibles sur {n_in} lignes (format détecté : {fmt}).")
     if bad:
-        notes.append(f"{bad} ligne(s) à date illisible ignorée(s).")
+        notes.append(f"{clean._int(bad)} ligne(s) à date illisible ignorée(s).")
         df = df[df["date"].notna()]
-    notes.append(f"Format de date : {fmt}.")
+    notes.append(f"Format de date : {fmt}." if "," not in fmt else
+                 f"Dates écrites en plusieurs formats, toutes lues : {fmt}.")
+    no_store = df["store_id"].isna() | (df["store_id"].astype(str).str.strip() == "")
+    if no_store.any():
+        df = df[~no_store]
+        notes.append(f"{int(no_store.sum())} ligne(s) sans magasin (introuvable ailleurs dans le fichier) écartée(s).")
     for c in ("store_id", "product_id"):
         df[c] = df[c].astype(str).str.strip()
     df = df[(df["product_id"] != "") & (df["product_id"].str.lower() != "nan")]
@@ -149,25 +162,29 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     df["quantity"] = _to_number(df["quantity"])
     bad_q = int(df["quantity"].isna().sum())
     if bad_q:
-        notes.append(f"{bad_q} quantité(s) vide(s) ou illisible(s) : laissées inconnues.")
+        notes.append(f"{clean._int(bad_q)} quantité(s) vide(s) ou illisible(s) : laissées inconnues.")
     if "price" in df:
         df["price"] = _to_number(df["price"])
         bad_p = int((df["price"] <= 0).sum())
         if bad_p:
-            notes.append(f"{bad_p} prix nul(s) ou négatif(s) considérés comme inconnus.")
+            notes.append(f"{clean._int(bad_p)} prix nul(s) ou négatif(s) considérés comme inconnus.")
             df.loc[df["price"] <= 0, "price"] = np.nan
     if "on_promo" in df:
-        df["on_promo"] = _to_promo(df["on_promo"])
-        if (df["on_promo"] < 0).any():
-            raise DataValidationError("Valeurs de promotion négatives.")
+        df["on_promo"], promo_notes = clean.to_promo(df["on_promo"], mapping.get("on_promo") or "")
+        notes += promo_notes
     if "stock" in df:
         df["stock"] = _to_number(df["stock"])
 
-    # Agrégation au jour (tickets, retours, doublons)
+    # 2. valeurs : dates isolées, retours, quantités et prix démesurés
     keys = ["store_id", "product_id", "date"]
+    line_level = bool(df.duplicated(keys).mean() > 0.05)     # tickets / lignes de commande
+    df, value_notes = clean.clean_values(df, line_level)
+    notes += value_notes
+
+    # Agrégation au jour (tickets, retours, doublons)
     dup = int(df.duplicated(keys).sum())
     if dup:
-        agg: Dict[str, Any] = {"quantity": lambda s: s.sum(min_count=1)}
+        agg: Dict[str, Any] = {"quantity": lambda s: s.sum(min_count=1), "_unknown": "max"}
         if "price" in df:
             df["_rev"] = df["price"] * df["quantity"].clip(lower=0)
             df["_qp"] = df["quantity"].clip(lower=0).where(df["price"].notna())
@@ -181,11 +198,13 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
             w = df["_rev"] / df["_qp"].replace(0, np.nan)
             df["price"] = w.fillna(df["price"])
             df = df.drop(columns=["_rev", "_qp"])
-        notes.append(f"{dup} ligne(s) d'un même jour et produit agrégée(s) (quantités sommées).")
+        notes.append(f"{clean._int(dup)} ligne(s) d'un même jour et produit agrégée(s) (quantités sommées).")
+    df.loc[df["_unknown"].astype(bool), "quantity"] = np.nan
+    df = df.drop(columns="_unknown")
     neg = int((df["quantity"] < 0).sum())
     if neg:
         df.loc[df["quantity"] < 0, "quantity"] = np.nan
-        notes.append(f"{neg} jour(s) au total négatif (retours > ventes) : quantité considérée inconnue.")
+        notes.append(f"{clean._int(neg)} jour(s) au total négatif (retours > ventes) : quantité considérée inconnue.")
 
     # Une série commence à sa première vente : les zéros antérieurs (article pas encore
     # référencé, magasin pas encore ouvert) ne sont pas des « ventes nulles ».
@@ -196,9 +215,9 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     lead = int((~never & (df["date"] < df["_first"])).sum())
     df = df[~never & (df["date"] >= df["_first"])].drop(columns="_first")
     if n_never:
-        notes.append(f"{n_never} série(s) sans aucune vente écartée(s) (rien à prévoir).")
+        notes.append(f"{clean._int(n_never)} série(s) sans aucune vente écartée(s) (rien à prévoir).")
     if lead:
-        notes.append(f"{lead} ligne(s) antérieure(s) à la première vente de leur série ignorée(s) "
+        notes.append(f"{clean._int(lead)} ligne(s) antérieure(s) à la première vente de leur série ignorée(s) "
                      "(article pas encore référencé ou magasin pas encore ouvert).")
     if df.empty:
         raise DataValidationError("Aucune vente positive dans le fichier.")
@@ -232,7 +251,8 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     df = pd.concat(parts, ignore_index=True).drop(columns="_orig")
     if added:
         what = "comptés comme zéro vente" if missing_days == "zero" else "laissés inconnus"
-        notes.append(f"{added} jour(s) absent(s) du fichier (entre la 1re vente de chaque série et la fin) {what}.")
+        notes.append(f"{clean._int(added)} jour(s) absent(s) du fichier (entre la 1re vente de chaque série "
+                     f"et la fin) {what}.")
 
     order = ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock"]
     df = df[[c for c in order if c in df.columns]].sort_values(["store_id", "product_id", "date"])

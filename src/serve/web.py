@@ -300,11 +300,13 @@ def do_import(space: str, body: ImportBody):
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
     bundle = path.parent / body.upload_id
     future_plan = _plan_from_bundle(ws, space, bundle)
+    cleaning: List[str] = []
     if bundle.is_dir():                         # dépôt de plusieurs fichiers : originaux conservés
         dest = ws.path / "upload" / "sources" / pd.Timestamp.now().strftime("%Y%m%d-%H%M%S")
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(bundle / "originaux"), str(dest))
         rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+        cleaning = rep.get("cleaning", [])     # nettoyage fait à l'assemblage, sur les lignes brutes
         ws.update_meta(sources={"dir": str(dest.relative_to(ws.path)), "findings": rep["findings"],
                                 "tables": [{k: t.get(k) for k in ("name", "role", "role_label", "rows", "used",
                                                                   "period")} for t in rep["tables"]]})
@@ -314,7 +316,9 @@ def do_import(space: str, body: ImportBody):
     svc.invalidate(space)
     q = res["quality"]
     return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
-            "notes": res["notes"], "corrupted": q["corrupted"], "inactive": q["inactive"],
+            # la table assemblée est réécrite en AAAA-MM-JJ : son « format de date » ne dit rien du fichier
+            "notes": cleaning + [n for n in res["notes"] if not (cleaning and n.startswith("Format de date"))],
+            "corrupted": q["corrupted"], "inactive": q["inactive"],
             "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
 
 

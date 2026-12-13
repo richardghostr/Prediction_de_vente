@@ -726,6 +726,10 @@ function wizard(el, c) {
     const r = w.result, st = r.stats, q = w.q;
     const box = frame(`<div class="banner accent">${icon("good", "lg")}<div><b>Votre historique est importé.</b>
         <div class="small">${catalog(st)}, du ${date(st.start)} au ${date(st.end)} (${years(months(st.start, st.end))}).</div></div></div>
+      ${(r.notes || []).length ? `<details class="card" style="padding:14px 18px;margin-bottom:16px"${r.notes.length <= 6 ? " open" : ""}>
+        <summary class="strong" style="cursor:pointer">${icon("good")} Nettoyage fait sur votre fichier · ${plural(r.notes.length, "point", "points")}</summary>
+        <div class="small muted" style="margin:8px 0 4px">Rien n'est inventé : une valeur douteuse est écartée ou laissée inconnue, et votre fichier d'origine est conservé tel quel.</div>
+        <ul class="small" style="margin-top:6px">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
       <div class="stack" id="dec">${decisionCards(q, null, { multi: st.n_stores > 1 })}</div>
       <div class="card" style="margin-top:16px"><div class="card-body row wrap" style="gap:16px">
         <div class="grow"><div class="strong">Dernière étape : préparer vos prévisions</div>
