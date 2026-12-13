@@ -51,6 +51,7 @@ import numpy as np
 import pandas as pd
 
 from src.workspace import colmatch
+from src.workspace import clean
 from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
 
 ROLES = {"sales": "Ventes", "stock": "Stock", "prices": "Prix", "promotions": "Promotions",
@@ -320,10 +321,12 @@ def _parse_dates(s: pd.Series) -> pd.Series:
         return pd.to_datetime(num, unit="D", origin="1899-12-30", errors="coerce")
     if num.notna().mean() > 0.5:          # des nombres ne sont pas des dates
         return pd.Series(pd.NaT, index=s.index)
-    if txt.str.match(r"^\d{4}-\d{1,2}-\d{1,2}").mean() > 0.9:
-        return pd.to_datetime(txt.str[:10], errors="coerce", format="%Y-%m-%d")
-    if txt.str.match(r"^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}").mean() > 0.9:
-        return pd.to_datetime(txt.str.split(" ").str[0], errors="coerce", dayfirst=True, format="mixed")
+    # formats mêlés acceptés ligne à ligne (ERP qui change de format) ; colonne de dates si 90 %
+    # des valeurs renseignées sont lues
+    parsed, _ = clean.parse_text_dates(txt)
+    filled = s.notna() & (txt != "")
+    if filled.any() and parsed[filled].notna().mean() > 0.9:
+        return parsed
     return pd.Series(pd.NaT, index=s.index)
 
 
@@ -516,10 +519,25 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             batches.setdefault((role, tuple(sorted((k, v) for k, v in g.items() if v))), []).append(t)
 
     std: Dict[str, List[pd.DataFrame]] = {r: [] for r in ROLES}
+    cleaning: List[str] = []
     for (role, gitems), ts in batches.items():
         df = pd.concat([t.df.assign(_tid=t.id) for t in ts], ignore_index=True) if len(ts) > 1 \
             else ts[0].df.assign(_tid=ts[0].id)
-        std[role].append(_standardize(df, dict(gitems), role, entries))
+        if role == "sales":     # export de caisse / ERP : doublons, annulations, tests, codes à unifier
+            g = dict(gitems)
+            cols = {k: g.get(k) for k in ("date", "store_id", "product_id", "quantity", "price", "promo")}
+            cols["_tid"] = "_tid"
+            df, notes = clean.clean_lines(df, cols)
+            if g.get("date") and df[g["date"]].dtype == object:
+                fmt = clean.date_formats(df[g["date"]])
+                if "," in fmt:
+                    notes.append(f"Dates écrites en plusieurs formats, toutes lues : {fmt}.")
+            cleaning += notes
+            for t in ts:
+                entries[t.id]["notes"] += notes if len(ts) == 1 else []
+        part = _standardize(df, dict(gitems), role, entries)
+        cleaning += part.attrs.pop("cleaning", [])
+        std[role].append(part)
     if not std["sales"]:
         raise NoSalesError(
             "Aucun fichier de ventes reconnu (il faut au moins une date, un produit et une quantité). "
@@ -527,6 +545,13 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             {"tables": info, "findings": [], "questions": [], "period": None, "rows": 0,
              "n_products": 0, "n_stores": 0})
     stack = {r: pd.concat(v, ignore_index=True) for r, v in std.items() if v}
+    odd = clean.date_outliers(stack["sales"]["date"])
+    if odd.any():
+        years = sorted({str(y) for y in stack["sales"].loc[odd, "date"].dt.year.unique()})
+        cleaning.append(f"{_int(odd.sum())} ligne(s) à date impossible, isolée(s) loin de l'historique "
+                        f"({', '.join(years[:4])}) écartée(s) : date manquante ou mal saisie dans l'export.")
+        stack["sales"] = stack["sales"][~odd]
+    findings += [{"level": "info", "text": n} for n in cleaning]
     involved = {r: [names[i] for i in d["_tid"].unique()] for r, d in stack.items()}
 
     sales, q = _combine_sales(stack["sales"], names, ov.get("split_by_file"), findings)
@@ -550,7 +575,7 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
     out = sales.assign(date=sales["date"].dt.strftime("%Y-%m-%d"))
     out = out[[c for c in ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock"]
                if c in out.columns and (c != "store_id" or has_store)]]
-    report = {"tables": info, "findings": findings, "questions": questions,
+    report = {"tables": info, "findings": findings, "questions": questions, "cleaning": cleaning,
               "period": _period(sales["date"]), "rows": len(out),
               "n_products": int(sales["product_id"].nunique()),
               "n_stores": int(sales["store_id"].nunique()) if has_store else 1}
@@ -561,6 +586,7 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
                  entries: Dict[str, Dict[str, Any]]) -> pd.DataFrame:
     """Colonnes canoniques d'un lot de fichiers de même famille (colonne `_tid` = fichier d'origine)."""
     out = pd.DataFrame({"_tid": df["_tid"]}, index=df.index)
+    promo_notes: List[str] = []
     for c in ("date", "start", "end"):
         if g.get(c) and c in USES[role]:
             out[c] = parse_dates(df[g[c]])
@@ -571,13 +597,15 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
         if g.get(c) and c in USES[role]:
             out[c] = _num(df[g[c]])
     if g.get("promo") and "promo" in USES[role]:
-        low = _by_unique(df[g["promo"]], lambda x: x.astype(str).str.strip().str.lower())
-        num = _num(df[g["promo"]])
-        if role == "sales":     # même lecture que l'import d'un seul fichier : un nombre (articles en promo) est gardé
-            val = num.fillna(0.0)
+        if role == "sales":     # même lecture que l'import d'un seul fichier (remise en %, valeurs impossibles)
+            out["on_promo"], notes = clean.to_promo(df[g["promo"]], g["promo"])
+            for tid in df["_tid"].unique():
+                entries[tid]["notes"] += notes
+            promo_notes = notes
         else:                   # calendrier de promotions : « 20 % » de remise = en promotion
-            val = (num.fillna(1.0) > 0) * 1.0
-        out["on_promo"] = np.where(low.isin(TRUE_WORDS), 1.0, np.where(low.isin(FALSE_WORDS), 0.0, val))
+            low = _by_unique(df[g["promo"]], lambda x: x.astype(str).str.strip().str.lower())
+            val = (_num(df[g["promo"]]).fillna(1.0) > 0) * 1.0
+            out["on_promo"] = np.where(low.isin(TRUE_WORDS), 1.0, np.where(low.isin(FALSE_WORDS), 0.0, val))
     for c in ("product_label", "store_label"):
         if g.get(c) and c in USES[role]:
             out[c] = _by_unique(df[g[c]], lambda x: x.astype(str).str.strip())
@@ -591,6 +619,7 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
             entries[tid]["period"] = [str(a.date()), str(b.date())]
     if "product_id" in out:
         out = out[(out["product_id"] != "") & (out["product_id"].str.lower() != "nan")]
+    out.attrs["cleaning"] = promo_notes
     return out
 
 

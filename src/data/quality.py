@@ -154,8 +154,42 @@ def collapsed_periods(train: pd.DataFrame, cfg: Config, ratio: float = 0.05,
     return out
 
 
+def store_outages(train: pd.DataFrame, cfg: Config, min_days: int = 3,
+                  min_daily: float = 5.0) -> List[Dict[str, str]]:
+    """Jours d'affilée (≥ `min_days`) sans AUCUNE vente dans un magasin qui vend d'habitude au moins
+    `min_daily` unités par jour, avant un retour à la normale : panne de caisse, export manquant,
+    fermeture. Trop courts pour `collapsed_periods` (au mois), ils deviendraient des « zéro vente ».
+    Une période par série active du magasin (même forme que `collapsed_periods`) ; l'utilisateur
+    décide ensuite de les ignorer ou non."""
+    d = cfg.data
+    if len(d.series_cols) < 2 or train.empty:
+        return []
+    store = d.series_cols[0]
+    daily = train.groupby([store, d.date_col])[d.target].sum(min_count=1)
+    out: List[Dict[str, str]] = []
+    for st, s in daily.groupby(level=0):
+        s = s.droplevel(0).sort_index().asfreq("D")
+        if not (s.median() >= min_daily):
+            continue
+        zero = (s == 0).to_numpy()
+        run_id = np.cumsum(np.r_[True, zero[1:] != zero[:-1]])
+        for r in np.unique(run_id[zero]):
+            idx = np.flatnonzero(run_id == r)
+            if len(idx) < min_days or idx[-1] + 1 >= len(s) or not (s.iloc[idx[-1] + 1:] > 0).any():
+                continue
+            a, b = s.index[idx[0]], s.index[idx[-1]]
+            sub = train[(train[store] == st) & (train[d.date_col] >= a) & (train[d.date_col] <= b)]
+            for key in sub[d.series_cols].drop_duplicates().itertuples(index=False):
+                out.append({**{c: str(v) for c, v in zip(d.series_cols, key)},
+                            "start": str(a.date()), "end": str(b.date())})
+    return out
+
+
 def quality_report(train: pd.DataFrame, cfg: Config) -> Dict[str, Any]:
     collapsed = collapsed_periods(train, cfg)
+    for p in store_outages(train, cfg):       # pannes de quelques jours, invisibles au mois
+        if p not in collapsed:
+            collapsed.append(p)
     if collapsed:   # niveau et croissance calculés hors périodes non enregistrées
         from dataclasses import replace
 
