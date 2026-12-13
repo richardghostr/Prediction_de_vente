@@ -288,6 +288,25 @@ workspaces/<espace>/
 `workspaces/` n'est **jamais versionné** (données clients). En Docker, il est monté depuis l'hôte.
 L'emplacement peut être changé par la variable `WORKSPACES_DIR`.
 
+## Supprimer une entreprise et toutes ses données
+
+Menu des espaces (en haut à gauche) → **Supprimer cet espace…**. Pour confirmer, il faut taper le
+nom exact de l'entreprise. Tout le dossier `workspaces/<espace>/` est effacé : fichiers déposés,
+ventes importées, réglages, modèles, prévisions, rapports, plans de promotions et fichiers
+complétés. **C'est définitif**, sans corbeille : exportez d'abord ce que vous voulez garder.
+
+Garde-fous :
+
+- la démonstration ne peut pas être supprimée ;
+- la suppression est refusée pendant un entraînement de cette entreprise ;
+- les autres entreprises ne sont jamais touchées (seul un dossier placé directement sous
+  `workspaces/` peut être effacé) ;
+- l'espace est d'abord renommé en `.suppression-…`, puis effacé. Il disparaît donc d'un coup,
+  jamais à moitié. Si Windows bloque un fichier (ouvert dans Excel, par exemple), l'application le
+  signale ; ce qui reste est effacé au démarrage suivant du serveur.
+
+API : `DELETE /api/spaces/{espace}` avec le corps `{"confirm": "<nom de l'entreprise>"}`.
+
 ## Limites actuelles (version locale)
 
 - **Pas de comptes utilisateurs ni de droits** : tout utilisateur de l'application voit tous les

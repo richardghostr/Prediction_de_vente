@@ -244,7 +244,47 @@ function renderSpaceMenu() {
       ${s.id === state.space ? icon("check") : ""}</button>`;
   m.innerHTML = `<div class="menu-label">Entreprises</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace pour l\'instant.</div>'}
     <div class="menu-sep"></div><div class="menu-label">Démonstration</div>${demo.map(item).join("")}
-    <div class="menu-sep"></div><button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>`;
+    <div class="menu-sep"></div><button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>
+    ${state.summary?.kind === "workspace" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
+}
+
+function deleteSpaceModal() {
+  const s = state.spaces.find((x) => x.id === state.space);
+  if (!s || s.kind !== "workspace") return;
+  const p = openModal(`
+    <form id="del-space">
+      <div class="modal-head"><h2>Supprimer « ${esc(s.name)} » ?</h2>
+        <p class="muted small" style="margin-top:4px">Cette action est <b>définitive</b> : rien ne pourra être récupéré.</p></div>
+      <div class="modal-body">
+        <div class="alert critical"><span class="ic">${icon("warning")}</span><div><div class="t">Tout ce qui concerne cette entreprise sera effacé</div>
+          <div class="d">Fichiers de ventes déposés et importés, réglages, modèles entraînés, prévisions et rapports, plans de promotions,
+          fichiers complétés. Les autres entreprises ne sont pas touchées.</div></div></div>
+        <p class="small" style="margin-top:12px">Pensez à exporter ce que vous voulez garder (prévisions en CSV) avant de continuer.</p>
+        <label class="field" style="margin-top:12px">Pour confirmer, tapez le nom de l'entreprise : <b>${esc(s.name)}</b>
+          <input class="input" name="confirm" required maxlength="200" autocomplete="off" spellcheck="false"></label></div>
+      <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
+        <button class="btn danger" type="submit" disabled style="background:var(--critical);color:#fff;border-color:var(--critical)">${icon("x")}Supprimer définitivement</button></div>
+    </form>`);
+  const f = $("#del-space", p), btn = $("button[type=submit]", f);
+  setTimeout(() => f.confirm.focus(), 50);
+  f.confirm.addEventListener("input", () => { btn.disabled = f.confirm.value.trim() !== s.name.trim(); });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const r = await api.deleteSpace(s.id, f.confirm.value.trim());
+      state.spaces = await api.spaces();
+      closeLayer();
+      if (r.left?.length) toast("Espace supprimé, avec une réserve", `${r.left.length} fichier(s) ouvert(s) dans un autre programme n'ont pas pu être effacés ; ils le seront au prochain démarrage de l'application.`, 9000, "warning");
+      else toast("Espace supprimé", `« ${r.name} » et toutes ses données ont été effacés.`, 5000, "good");
+      const next = state.spaces.find((x) => x.kind === "workspace") || state.spaces[0];
+      go("dashboard", {}, next.id);
+    } catch (err) {
+      btn.disabled = false;
+      toastError(err, "supprimer cet espace");
+    }
+  });
 }
 
 function toggleSpaceMenu(open) {
@@ -411,6 +451,7 @@ document.addEventListener("click", (e) => {
   else if (act === "palette") palette();
   else if (act === "shortcuts") shortcuts();
   else if (act === "new-space") { toggleSpaceMenu(false); newSpaceModal(); }
+  else if (act === "delete-space") { toggleSpaceMenu(false); deleteSpaceModal(); }
   else if (act === "nav") $("#app").classList.toggle("nav-open");
   else if (act === "reload") renderView();
 });

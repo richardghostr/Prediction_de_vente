@@ -19,6 +19,8 @@ import datetime
 import json
 import os
 import re
+import shutil
+import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -92,11 +94,58 @@ def list_workspaces() -> List[Workspace]:
     root = workspaces_dir()
     if not root.exists():
         return []
-    return [Workspace(p.name, p) for p in sorted(root.iterdir()) if (p / "workspace.json").exists()]
+    # « .suppression-… » : espace en cours d'effacement, plus jamais proposé
+    return [Workspace(p.name, p) for p in sorted(root.iterdir())
+            if not p.name.startswith(".") and (p / "workspace.json").exists()]
 
 
 def get_workspace(slug: str) -> Workspace:
+    if not slug or slug.startswith(".") or "/" in slug or "\\" in slug or slug != slug.strip():
+        raise FileNotFoundError(f"Espace inconnu : {slug}")
     ws = Workspace(slug, workspaces_dir() / slug)
     if not ws.meta_path.exists():
         raise FileNotFoundError(f"Espace inconnu : {slug}")
     return ws
+
+
+def delete_workspace(slug: str) -> Dict[str, Any]:
+    """Efface un espace et TOUTES ses données : fichiers déposés, ventes importées, modèles,
+    prévisions, plans, fichiers complétés. Irréversible.
+
+    Le dossier est d'abord renommé (« .suppression-<slug>-<horodatage> ») : l'espace disparaît en
+    une opération, jamais à moitié. Puis il est effacé ; un fichier bloqué par un autre programme
+    (Windows) est signalé, pas ignoré. Renvoie {"name", "files", "bytes", "left": [chemins restants]}."""
+    ws = get_workspace(slug)
+    root = workspaces_dir().resolve()
+    path = ws.path.resolve()
+    if path.parent != root:                      # jamais en dehors de workspaces/
+        raise FileNotFoundError(f"Espace inconnu : {slug}")
+    name = ws.name
+    files = [p for p in path.rglob("*") if p.is_file()]
+    size = sum(p.stat().st_size for p in files)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    trash = root / f".suppression-{slug}-{stamp}"
+    path.rename(trash)
+
+    def _retry(func, p, _exc):                   # fichier en lecture seule : on lève la protection
+        try:
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+    # Python 3.12+ : `onexc` ; 3.11 : `onerror` (même signature d'appel ici)
+    shutil.rmtree(trash, **({"onexc": _retry} if sys.version_info >= (3, 12) else {"onerror": _retry}))
+    left = [str(p) for p in trash.rglob("*")] if trash.exists() else []
+    if trash.exists() and not left:
+        trash.rmdir()
+    return {"name": name, "files": len(files), "bytes": size, "left": left[:20]}
+
+
+def purge_leftovers() -> int:
+    """Termine les effacements interrompus (fichiers qui étaient bloqués). Nombre de dossiers vidés."""
+    root = workspaces_dir()
+    n = 0
+    for p in root.glob(".suppression-*") if root.exists() else []:
+        shutil.rmtree(p, ignore_errors=True)
+        n += not p.exists()
+    return n
