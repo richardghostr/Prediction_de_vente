@@ -33,7 +33,10 @@ logger = get_logger("serve.api")
 @asynccontextmanager
 async def _lifespan(_app):
     """Au démarrage : préparation en arrière-plan des pages de tous les espaces, pour que la
-    première visite soit immédiate (désactivable : HORIZON_WARMUP=0, utilisé par les tests)."""
+    première visite soit immédiate (désactivable : HORIZON_WARMUP=0, utilisé par les tests).
+    Termine aussi les suppressions d'espaces interrompues (fichiers qui étaient bloqués)."""
+    from src.workspace.store import purge_leftovers
+    purge_leftovers()
     if os.environ.get("HORIZON_WARMUP", "1") != "0":
         from src.serve import service
         service.start_keeper()

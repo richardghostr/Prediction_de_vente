@@ -89,6 +89,8 @@ const sp = (id) => "/spaces/" + encodeURIComponent(id);
 export const api = {
   spaces: () => request("GET", "/spaces"),
   createSpace: (name) => request("POST", "/spaces", { name }),
+  /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */
+  deleteSpace: (id, confirm) => request("DELETE", sp(id), { confirm }),
   summary: (id) => request("GET", sp(id)),
   dashboard: (id, horizon, opt) => request("GET", sp(id) + "/dashboard" + q({ horizon }), undefined, opt),
   forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),

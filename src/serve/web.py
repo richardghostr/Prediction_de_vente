@@ -33,7 +33,7 @@ from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
 from src.workspace.jobs import job_status, start_job
-from src.workspace.store import create_workspace
+from src.workspace.store import create_workspace, delete_workspace
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 router = APIRouter(prefix="/api")
@@ -73,6 +73,36 @@ def spaces():
 def new_space(body: NewSpace):
     ws = create_workspace(body.name.strip())
     return {"id": ws.slug, "name": ws.name}
+
+
+class DeleteSpace(BaseModel):
+    confirm: str = Field(..., min_length=1, max_length=200)
+
+
+@router.delete("/spaces/{space}")
+def delete_space(space: str, body: DeleteSpace):
+    """Efface l'espace et toutes ses données (irréversible). `confirm` : nom exact de l'entreprise,
+    tapé par l'utilisateur. Refusé pour la démo et pendant un entraînement."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    if body.confirm.strip() != ws.name.strip():
+        raise HTTPException(422, f"Pour confirmer, tapez exactement le nom de l'entreprise : « {ws.name} ».")
+    # sans configuration (ventes jamais importées), aucun entraînement n'a pu être lancé
+    st = job_status(ws.config_path) if ws.config_path.exists() else None
+    if st and st.get("state") in ("queued", "running"):
+        raise HTTPException(409, "Un entraînement est en cours pour cette entreprise : attendez sa fin "
+                                 "avant de supprimer l'espace.")
+    svc.invalidate(space)
+    try:
+        out = delete_workspace(space)
+    except FileNotFoundError:
+        raise HTTPException(404, "Espace introuvable.")
+    except OSError as e:                                  # renommage refusé : rien n'a été effacé
+        raise HTTPException(409, f"Suppression impossible, rien n'a été effacé : un fichier de l'espace est "
+                                 f"ouvert dans un autre programme ({e.strerror or e}). Fermez-le et réessayez.")
+    finally:
+        svc.invalidate(space)
+    return out
 
 
 @router.get("/spaces/{space}")
