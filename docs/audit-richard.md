@@ -92,5 +92,8 @@ statistiquement établi ; la baisse du biais de fin d'année est l'effet visé e
 ## 5. Limites restantes
 - Biais de −3,5 % encore présent : croissance de +8 % sur un an que le modèle suit avec retard.
 - Les produits à moins d'une vente par jour restent imprévisibles au jour ; seule la semaine a un sens.
-- Effet des variables « an dernier » non encore mesuré sur Favorita (plus de 4 ans d'historique) :
-  elles s'y activeront au prochain ré-entraînement.
+- Favorita (plus de 4 ans d'historique), mesuré dans les mêmes conditions (LightGBM seul, mêmes
+  périodes ; la référence reproduit le run en service à 4 décimales) : WAPE jour 0,1235 → 0,1261
+  (moins bien), semaine 0,0721 → 0,0691, biais −2,6 % → +1,0 %, sans plan des promotions
+  0,1833 → 0,1494 ; validation 0,1536 → 0,1529. Décision (13/12/2026) : variables gardées pour
+  Favorita aussi, les décisions s'y prenant à la semaine.
