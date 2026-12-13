@@ -612,9 +612,24 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                         "expert": tech + ". Lire les totaux hebdomadaires et le stock conseillé (quantile 90 % "
                                   "étalonné sur la validation)."})
         elif w is not None and w > 0.3:
-            out.append({"level": "serious", "title": "Prévisions au jour le jour peu précises",
-                        "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
-                                  "Fiez-vous plutôt au total de la semaine et au stock conseillé."})
+            fl = (test_report(ctx, run_dir_id(ctx)) or {}).get("analysis", {}).get("noise_floor")
+            item = {"level": "serious", "title": "Prévisions au jour le jour peu précises",
+                    "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
+                              "Fiez-vous plutôt au total de la semaine et au stock conseillé."}
+            if fl and fl.get("WAPE") is not None and fl["WAPE"] >= 0.8 * w:
+                # l'écart vient surtout du hasard des achats, pas d'un défaut du modèle
+                per_day = f"{fl['mean_per_day']:.1f}".replace(".", ",")
+                item.update(level="info", title="Écart au jour le jour : surtout dû au hasard des achats",
+                            detail=(f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
+                                    f"Avec environ {per_day} ventes par jour et par produit, "
+                                    f"même une prévision parfaite de la demande s'écarterait d'environ "
+                                    f"{_pct_fr(fl['WAPE'], 0)} : le hasard des achats d'un jour ne se prévoit pas. "
+                                    "Sur la semaine, ces hasards se compensent : fiez-vous au total de la semaine "
+                                    "et au stock conseillé."),
+                            expert=(f"WAPE test {w:.3f} ; plancher Poisson (prévision = demande moyenne) "
+                                    f"{fl['WAPE']:.3f} au jour, {fl['weekly_WAPE']:.3f} sur 7 jours. "
+                                    "Borne basse : une demande plus dispersée que Poisson relève le plancher."))
+            out.append(item)
         st = (test_report(ctx, run_dir_id(ctx)) or {}).get("analysis", {}).get("store_total")
         if w is not None and w > 0.3 and st and st.get("WAPE") is not None and st["WAPE"] < 0.5 * w:
             out.append({"level": "info", "title": "Le total du magasin est bien plus fiable",

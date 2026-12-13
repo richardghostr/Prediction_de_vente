@@ -43,6 +43,8 @@ DEFAULT_PARAMS: Dict[str, Any] = {
 }
 MAX_ROWS = 2_500_000          # lignes d'apprentissage visées (le pas entre origines s'adapte)
 WINDOWS = (7, 14, 28, 56, 112, 364)
+YEAR = 364                    # 52 semaines : même jour de la semaine l'an dernier
+YEARLY_MIN_DAYS = 2 * 365     # « an dernier » : seulement avec au moins 2 ans d'historique d'entraînement
 
 
 def _carried(spec: FeatureSpec) -> List[str]:
@@ -97,7 +99,19 @@ class _Panel:
         np.add.at(YP, self.pr_idx, Y0)
         self.YS, self.TOT = YS, Y0.sum(0)
         self.CS = np.concatenate([np.zeros((len(YS), 1)), np.cumsum(YS, 1)], 1)
+        self.CT = np.concatenate([[0.0], np.cumsum(self.TOT)])
         self.CP = np.concatenate([np.zeros((len(YP), 1)), np.cumsum(YP, 1)], 1)
+
+    def window_mean(self, C: np.ndarray, CN: Optional[np.ndarray], a: int, b: int) -> np.ndarray:
+        """Moyenne sur les jours [a, b] (bornés au début des données) ; NaN si la fenêtre est vide."""
+        D = C.shape[-1] - 1
+        a, b = max(a, 0), min(b, D - 1)
+        if b < a:
+            return np.full(C.shape[:-1], np.nan)
+        s = C[..., b + 1] - C[..., a]
+        n = (CN[..., b + 1] - CN[..., a]) if CN is not None else np.full(C.shape[:-1], float(b - a + 1))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.where(n > 0, s / np.maximum(n, 1), np.nan)
 
     def idx(self, d: pd.Timestamp) -> int:
         return int((pd.Timestamp(d) - self.start).days)
@@ -139,6 +153,8 @@ class GlobalGBMForecaster(Forecaster):
         self.products: Dict[str, int] = {}
         self.cached: Optional[Dict[str, Any]] = None
         self.info: Dict[str, Any] = {}
+        self.yearly = False           # variables « an dernier » (décidé à l'apprentissage)
+        self.ly_ref: Optional[Dict[str, Any]] = None
 
     # ------------------------------------------------------------------ variables
     def _ids(self, df: pd.DataFrame):
@@ -209,6 +225,8 @@ class GlobalGBMForecaster(Forecaster):
             f["month_end"] = np.full(S, float(d.is_month_end))
             for name, v in flags.items():
                 f[name] = np.full(S, float(v[t]))
+            if getattr(self, "yearly", False):       # absent des modèles d'avant
+                f.update(self._last_year(P, o, t))
             for c, a in P.cov.items():
                 if c in carried:
                     continue
@@ -220,6 +238,40 @@ class GlobalGBMForecaster(Forecaster):
             rows.append(pd.DataFrame(f))
         X = pd.concat(rows, ignore_index=True)
         return X
+
+    def _last_year(self, P: _Panel, o: int, t: int) -> Dict[str, np.ndarray]:
+        """Même période l'an dernier, sans fuite : jours <= t - 351 < o (horizon < 351 jours).
+
+        - ly7 / ly28 : ventes de la série autour du même jour l'an dernier (centré) ;
+        - ly_o28 : niveau de la série au moment équivalent à l'origine, l'an dernier ;
+        - ly_ratio_tot / ly_ratio_store : évolution l'an dernier entre ce moment et le jour visé,
+          pour l'entreprise et pour le magasin. Annonce les montées saisonnières (fêtes, soldes,
+          été) que les ventes des dernières semaines ne laissent pas prévoir. Calculées sur des
+          totaux : une série à 2 ventes par jour est trop bruitée pour mesurer une saison.
+
+        Les totaux viennent des données d'apprentissage (`ly_ref`) : prévoir une seule série
+        (simulation) donne les mêmes rapports que dans le panel complet."""
+        m = P.window_mean
+        out = {"ly7": m(P.C, P.CN, t - YEAR - 3, t - YEAR + 3),
+               "ly28": m(P.C, P.CN, t - YEAR - 14, t - YEAR + 13),
+               "ly_o28": m(P.C, P.CN, o - YEAR - 27, o - YEAR)}
+        CT, CS, off, rows = P.CT, P.CS, 0, P.st_idx
+        ref = getattr(self, "ly_ref", None)
+        if ref is not None:
+            roff = int((P.start - ref["start"]).days)
+            if 0 <= t - YEAR + 3 + roff < ref["CT"].shape[0] - 1 and o - YEAR - 27 + roff >= -27:
+                if not hasattr(P, "_ly_rows"):
+                    pos = {st: i for i, st in enumerate(ref["stores"])}
+                    P._ly_rows = np.array([pos.get(k.split(" / ")[0], -1) for k in P.keys])
+                CT, CS, off, rows = ref["CT"], ref["CS"], roff, P._ly_rows
+        a1, b1, a0, b0 = t - YEAR - 3 + off, t - YEAR + 3 + off, o - YEAR - 27 + off, o - YEAR + off
+        with np.errstate(invalid="ignore", divide="ignore"):
+            tot = m(CT, None, a1, b1) / m(CT, None, a0, b0)
+            st = m(CS, None, a1, b1) / m(CS, None, a0, b0)
+        st = np.where(rows >= 0, st[np.maximum(rows, 0)], np.nan)
+        out["ly_ratio_tot"] = np.full(len(P.keys), np.clip(tot, 0.1, 10) if np.isfinite(tot) else np.nan)
+        out["ly_ratio_store"] = np.where(np.isfinite(st), np.clip(st, 0.1, 10), np.nan)
+        return out
 
     def _calendar(self, P: _Panel) -> Dict[str, np.ndarray]:
         if not getattr(self.spec, "calendar_events", False):
@@ -263,6 +315,8 @@ class GlobalGBMForecaster(Forecaster):
         self.products = {v: i for i, v in enumerate(sorted(set(product_of.values())))}
         P = _Panel(train, s, keys, train[s.date_col].max(), store_of, product_of)
         end = len(P.dates) - 1
+        if self.best_iteration is None:       # décidé une fois ; un ré-apprentissage garde les mêmes variables
+            self.yearly = len(P.dates) >= YEARLY_MIN_DAYS
         warm = min(120, max(28, end // 3))
         possible = max(1, end - H + 1 - warm)
         step = int(min(7, max(1, math.ceil(possible * len(keys) * H / MAX_ROWS))))
@@ -289,8 +343,11 @@ class GlobalGBMForecaster(Forecaster):
         self.model.fit(X, y, categorical_feature=self.categorical)
         # contexte agrégé au dernier jour connu : sert quand on prévoit une seule série (simulation)
         self.cached = {"date": P.dates[end], "keys": keys, "agg": P.aggregates(end)}
+        # totaux quotidiens (entreprise, magasins) pour les rapports « an dernier » d'une série seule
+        self.ly_ref = ({"start": P.start, "CT": P.CT, "CS": P.CS,
+                        "stores": list(np.unique([store_of[k] for k in keys]))} if self.yearly else None)
         self.trained_through = str(P.dates[end].date())
-        self.info.update(rows=int(len(X)), origin_step=step, features=len(self.columns),
+        self.info.update(rows=int(len(X)), origin_step=step, features=len(self.columns), yearly=self.yearly,
                          seconds=round(time.time() - t0, 1))
         return self
 

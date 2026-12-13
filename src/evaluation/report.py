@@ -32,7 +32,7 @@ from src.data.load import load_sales  # noqa: E402
 from src.data.split import rolling_origins  # noqa: E402
 from src.evaluation.backtest import ProductionDefaults, backtest  # noqa: E402
 from src.evaluation import tracking  # noqa: E402
-from src.evaluation.metrics import by_group, summarize, wape  # noqa: E402
+from src.evaluation.metrics import by_group, noise_floor, summarize, wape  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
 from src.models import uncertainty  # noqa: E402
 from src.models.ensemble import EnsembleForecaster, combine  # noqa: E402
@@ -62,6 +62,10 @@ def extra_analysis(run_dir: Path, sel: pd.DataFrame, spec: FeatureSpec) -> dict:
     tables = load_json(qpath) if qpath.exists() else None
     if tables:
         out["quantile_coverage"] = uncertainty.coverage(tables, sel)
+    # part de l'erreur due au seul hasard des achats : dit si un écart élevé est un défaut du modèle
+    floor = noise_floor(sel)
+    if floor:
+        out["noise_floor"] = floor
     # erreur de chaque semaine du test : la référence du suivi dans le temps (src/evaluation/tracking.py)
     out["by_origin"] = tracking.per_origin(sel, tables)
     dpath = run_dir / "demand.json"
