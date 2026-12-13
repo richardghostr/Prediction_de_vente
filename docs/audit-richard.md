@@ -97,3 +97,81 @@ statistiquement établi ; la baisse du biais de fin d'année est l'effet visé e
   (moins bien), semaine 0,0721 → 0,0691, biais −2,6 % → +1,0 %, sans plan des promotions
   0,1833 → 0,1494 ; validation 0,1536 → 0,1529. Décision (13/12/2026) : variables gardées pour
   Favorita aussi, les décisions s'y prenant à la semaine.
+
+## 6. Second audit : adaptation aux entreprises (13/12/2026, nuit)
+
+Trois entreprises de natures très différentes, choix sur la validation, mesure sur le test.
+
+| | Erreur jour | Plancher de hasard | Biais | Lecture |
+|---|---|---|---|---|
+| Favorita | 0,12 | 0,02 | −3 % | grande marge de progrès |
+| RICHARD | 0,46 | 0,43 | −3,5 % | au plancher : au jour, presque rien à gagner |
+| teeka-sarl | 0,95 | ≥ 0,23 | −20 % | commandes groupées (79 % de jours à zéro), forte hausse d'automne |
+
+Le plancher est calculé pour une demande de Poisson : c'est un minimum. Pour des ventes par
+grosses commandes (teeka), le vrai plancher est plus haut.
+
+### Défauts trouvés dans mon propre travail
+1. **Critère de choix biaisé pour les ventes irrégulières.** La WAPE jour × série récompense les
+   prévisions trop basses quand la plupart des jours sont à zéro (l'erreur absolue est minimisée
+   par la médiane, souvent 0 ; Kolassa 2016, IJF). Chez teeka, multiplier la prévision par 0,6
+   « améliore » la WAPE jour (0,957 → 0,888) alors que la WAPE semaine se dégrade (0,615 → 0,656).
+   → La sélection se fait désormais sur l'erreur du total de la semaine prévue (`weekly_WAPE`).
+2. **Tolérance absolue.** 0,01 vaut 2 % d'un score de 0,46 mais 12 % d'un score de 0,08 :
+   appliquée à la semaine, elle aurait retenu pour Favorita un modèle 12 % moins bon.
+   → Tolérance relative (1 % du meilleur score). Les espaces existants sont mis à niveau.
+3. **Le modèle global ne suit pas un niveau jamais vu** (les arbres n'extrapolent pas).
+   → Cible relative au niveau récent de chaque série (Montero-Manso & Hyndman 2021,
+   arXiv:2008.00444), le niveau restant une variable. Mesure (LightGBM seul, mêmes périodes,
+   variables en float32 dans les deux cas) :
+
+| | Validation semaine | Test jour | Test semaine | Biais test |
+|---|---|---|---|---|
+| RICHARD absolu → relatif | 0,2143 → 0,2107 | 0,4634 → 0,4593 | 0,2080 → 0,2050 | −4,0 % → −3,3 % |
+| teeka absolu → relatif | 0,7102 → 0,7086 | 0,9523 → 0,9489 | 0,6150 → 0,6012 | −20,5 % → −18,7 % |
+| Favorita absolu → relatif | 0,0847 → 0,0808 | 0,1217 → 0,1210 | 0,0677 → 0,0670 | −0,1 % → −0,1 % |
+
+   Mieux partout, en validation et au test, mais modestement (1 à 2 % à la semaine). Ordre de
+   grandeur du bruit : le seul passage des variables en float32 déplace les scores de 0,2 à 0,5 %.
+   Un choix automatique sur la réserve de fin de train (8 semaines) s'est trompé pour teeka : la
+   version relative est donc la valeur par défaut, « auto » reste une option (`scaling`).
+4. **Mémoire.** L'apprentissage manquait de place sur 16 Go (2,6 M lignes × 44 variables en
+   float64). Variables désormais en float32 : deux fois moins de mémoire.
+
+### Écarté après mesure
+- Mélanger LightGBM et l'ensemble : gain de 3 % sur Favorita, non retenu ailleurs par la règle ;
+  pas ajouté (un seul jeu de données favorable).
+
+### Limite principale restante
+- teeka sous-estime encore la montée d'automne (−19 %) : moins d'un an d'historique, la
+  saisonnalité annuelle ne peut pas être apprise de ses propres ventes.
+
+## 7. Quatrième entreprise (e-commerce) : la validation choisit mal — décision en attente
+
+Deux runs de l'utilisateur (13/12, nouvelle règle) : la validation (juillet–septembre, période
+calme) retient un modèle simple ; au test (octobre–décembre, fêtes), LightGBM est nettement meilleur.
+
+| Run | Retenu en validation | Test semaine du retenu | Test semaine LightGBM |
+|---|---|---|---|
+| 6 séries | même jour sem. dernière (val. 0,050 contre 0,066) | 0,128 | **0,072** |
+| 32 séries | ETS (val. 0,078 contre 0,087) | 0,133 | **0,107** |
+
+L'ancienne règle (WAPE jour, tolérance absolue) aurait retenu ETS dans les deux cas (0,110 et
+0,133) : la nouvelle règle fait moins bien sur le premier run, pareil ailleurs (Favorita, RICHARD,
+teeka : LightGBM dans les deux cas).
+
+Essayé, sans succès :
+- **Valider sur 4 fenêtres couvrant l'année** : les fenêtres anciennes n'ont que 9 à 12 mois
+  d'historique, LightGBM y est mauvais (0,32 ; 0,23) ; la moyenne favorise ETS, encore à tort.
+- **Moyenne des meilleurs en validation** (Kourentzes et al. 2019) : écart moyen au meilleur
+  modèle du test 1,16 contre 1,20 pour le choix d'un seul ; pire cas 1,48 à 1,63.
+- **Toujours LightGBM** : le meilleur au test dans les 5 runs (4 entreprises). Mais cela
+  contredit le principe « pas de modèle complexe sans preuve qu'il bat les références », et
+  5 runs ne suffisent pas à en faire une règle.
+
+**Décision (utilisateur, 13/12/2026) : LightGBM est le modèle de référence** ; il n'est remplacé
+que si un autre modèle fait au moins 25 % mieux en validation (`selection.reference`,
+`selection.reference_margin`). Rejoué sur les 5 runs : LightGBM partout (le meilleur au test dans
+les 5) ; avec un historique court où LightGBM est vraiment mauvais (0,32 contre 0,17), ETS reste
+retenu. Limite : le seuil de 25 % a été fixé en connaissant ces runs (le premier run e-commerce est
+à 24 %) ; il faudra le revérifier sur chaque nouvelle entreprise.

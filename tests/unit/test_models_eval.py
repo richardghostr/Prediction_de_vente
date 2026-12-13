@@ -96,3 +96,40 @@ def test_selection_prefers_simplest_within_tolerance(cfg):
 def test_selection_takes_best_when_gap_is_large(cfg):
     sel = select_model(_res({"naive": 0.30, "ets": 0.20, "xgboost": 0.10}), cfg)
     assert sel["selected"] == "xgboost"
+
+
+def test_relative_tolerance_scales_with_the_score(cfg):
+    """0,01 d'écart absolu, c'est 12 % d'un score de 0,08 : un modèle nettement moins bon serait
+    retenu « parce que plus simple ». En relatif (1 %), seul un quasi ex æquo plus simple l'est."""
+    from dataclasses import replace
+    rel = replace(cfg, selection_relative=True, selection_tolerance=0.01)
+    assert select_model(_res({"ets": 0.0939, "lightgbm": 0.0841}), cfg)["selected"] == "ets"
+    assert select_model(_res({"ets": 0.0939, "lightgbm": 0.0841}), rel)["selected"] == "lightgbm"
+    assert select_model(_res({"ets": 0.0845, "lightgbm": 0.0841}), rel)["selected"] == "ets"
+
+
+def test_default_selection_is_weekly_and_relative():
+    from src.config import DEFAULT_CONFIG, load_config
+    c = load_config(DEFAULT_CONFIG)
+    assert c.selection_metric == "weekly_WAPE" and c.selection_relative and c.selection_tolerance == 0.01
+
+
+def test_reference_model_kept_unless_clearly_beaten(cfg):
+    """Option retenue le 13/12/2026 : LightGBM n'est remplacé que s'il est battu d'au moins 25 %
+    en validation (e-commerce : 10 % et 24 % mieux en validation, nettement moins bien au test)."""
+    from dataclasses import replace
+    c = replace(cfg, selection_relative=True, selection_tolerance=0.01,
+                selection_reference="lightgbm", selection_reference_margin=0.25)
+    sel = select_model(_res({"seasonal_naive": 0.0503, "ets": 0.0517, "lightgbm": 0.0662}), c)
+    assert sel["selected"] == "lightgbm" and sel["best_score_model"] == "seasonal_naive"
+    assert "référence" in sel["reason"]
+    # historique court : LightGBM vraiment mauvais (mesuré 0,32 contre 0,17) → le modèle simple
+    assert select_model(_res({"ets": 0.1676, "lightgbm": 0.3171}), c)["selected"] == "ets"
+    # sans référence parmi les candidats : règle habituelle
+    assert select_model(_res({"ets": 0.10, "weekday_mean": 0.12}), c)["selected"] == "ets"
+
+
+def test_default_config_has_lightgbm_as_reference():
+    from src.config import DEFAULT_CONFIG, load_config
+    c = load_config(DEFAULT_CONFIG)
+    assert c.selection_reference == "lightgbm" and c.selection_reference_margin == 0.25

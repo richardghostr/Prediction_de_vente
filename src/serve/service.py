@@ -17,6 +17,7 @@ from __future__ import annotations
 import csv
 import datetime
 import io
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -28,7 +29,7 @@ import pandas as pd
 
 from src.config import Config, load_config
 from src.data.load import load_sales
-from src.inference.predict import forecast, horizon_warning
+from src.inference.predict import MAX_HORIZON as MAX_FILL_DAYS, forecast, horizon_warning
 from src.data.demand import DAILY_OK
 from src.evaluation import tracking as trk
 from src.features.build import FeatureSpec
@@ -810,6 +811,32 @@ def export_csv(ctx: Ctx, horizon: int = 7) -> str:
     buf = io.StringIO()
     out.round(3).to_csv(buf, index=False, sep=";", decimal=",", quoting=csv.QUOTE_MINIMAL)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Fichier de l'entreprise complété avec nos prévisions — src/workspace/fill.py
+# ---------------------------------------------------------------------------
+def fill_context(ctx: Ctx) -> Dict[str, Any]:
+    """Ce dont le remplissage a besoin : séries connues, fin des ventes, unités entières ou non,
+    et la prévision (plan des promotions compris) pour les H prochains jours."""
+    D = ctx.cfg.data
+    h = history(ctx)
+    sc, pc = D.series_cols[0], D.series_cols[-1]
+    one = len(D.series_cols) == 1
+    y = pd.to_numeric(h[D.target], errors="coerce").dropna()
+
+    def forecast(H: int) -> pd.DataFrame:
+        Hc = LONGEST if H <= LONGEST else min(MAX_FILL_DAYS, 7 * math.ceil(H / 7))   # même cache que l'interface
+        per, _, _ = base_forecast(ctx, Hc)
+        return pd.DataFrame({"store": "" if one else per[sc].astype(str), "product": per[pc].astype(str),
+                             "h": per["h"].astype(int), "pred": per["pred"].astype(float)})
+
+    series = h[[sc, pc]].drop_duplicates().astype(str).rename(columns={sc: "store", pc: "product"})
+    if one:
+        series["store"] = ""
+    return {"forecast": forecast, "data_end": h[D.date_col].max(),
+            "stores": [] if one else sorted(series["store"].unique()), "products": sorted(series["product"].unique()),
+            "integer": bool(len(y) and np.allclose(y % 1, 0)), "series": series.sort_values(["store", "product"])}
 
 
 # ---------------------------------------------------------------------------

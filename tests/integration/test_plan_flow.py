@@ -169,6 +169,41 @@ def test_bad_plans_and_read_only_demo(client, space):
     assert tpl.status_code == 200 and tpl.text.lstrip("\ufeff").startswith("produit;magasin;debut;fin;promotion\n")
 
 
+def test_fill_my_file_through_api(client, space):
+    """L'entreprise dépose sa liste (colonne de quantités vide) et récupère le même fichier rempli :
+    les quantités sont celles de la page Prévisions, sommées sur la période de chaque ligne."""
+    import io
+    import math
+    sid = space
+    client.delete(f"/api/spaces/{sid}/plan")
+    fc = _fc(client, sid)
+    s1p1 = fc["S1 / P1"]["forecast"]
+    p1_all = sum(r["forecast"] for k, r in fc.items() if k.endswith("/ P1"))
+    up = "Produit;Magasin;Quantité prévue\nP1;S1;\np1;;\nZZ;S1;\n".encode("cp1252")
+    r = client.post(f"/api/spaces/{sid}/fill?horizon=7", files={"files": ("commande.csv", up)})
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    f = rep["files"][0]
+    assert f["filled"] == 2 and f["unknown_products"] == 1 and rep["outputs"] == ["commande_previsions.csv"]
+    d = client.get(f"/api/spaces/{sid}/fill/{rep['id']}/download")
+    assert d.status_code == 200
+    out = pd.read_csv(io.StringIO(d.content.decode("utf-8-sig")), sep=";", dtype=str, keep_default_na=False)
+
+    def rounded(x):
+        return str(int(math.floor(x + 0.5))) if x >= 1 else f"{round(x, 1):g}".replace(".", ",")
+    assert out["Quantité prévue"].tolist() == [rounded(s1p1), rounded(p1_all), ""]
+    assert "absent" in out["Remarque prévision"][2]
+    from src.workspace.store import get_workspace
+    kept = list((get_workspace(sid).path / "fills" / rep["id"] / "original").iterdir())
+    assert len(kept) == 1 and kept[0].read_bytes() == up                    # dépôt conservé tel quel
+    assert client.get(f"/api/spaces/{sid}/fill/{'0' * 32}/download").status_code == 404
+    assert client.get(f"/api/spaces/{sid}/fill/..%2F..%2Fx/download").status_code == 404
+    bad = client.post(f"/api/spaces/{sid}/fill", files={"files": ("x.csv", b"foo;bar\n1;2\n")})
+    assert bad.status_code == 422 and "produits" in bad.json()["detail"]
+    tpl = client.get(f"/api/spaces/{sid}/fill/modele.csv?horizon=7")
+    assert tpl.status_code == 200 and tpl.text.lstrip("\ufeff").startswith("Magasin;Produit;Du;Au;Quantité prévue")
+
+
 def test_future_promotions_in_imported_files_become_a_plan(client, panel_factory):
     """Ventes + calendrier de promotions (passées ET à venir) déposés ensemble : les promotions
     passées servent à l'apprentissage, celles à venir deviennent le plan."""

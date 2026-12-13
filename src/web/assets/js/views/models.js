@@ -252,7 +252,8 @@ function perfBody(p, s) {
   const run = p.run, sel = p.selection;
   const selRow = p.leaderboard.find((r) => r.selected);
   const t = selRow?.test || {};
-  const best = Math.max(...p.leaderboard.map((r) => r.validation?.WAPE || 0), 0.0001);
+  const km = sel.metric || "WAPE";      // critère de sélection : erreur à la semaine (ou au jour, anciens runs)
+  const best = Math.max(...p.leaderboard.map((r) => r.validation?.[km] || 0), 0.0001);
   const ta = p.test_analysis;
   const worst = worstSeries(ta, 10);
   const fi = (p.model_params?.feature_importance || []).slice(0, 10);
@@ -286,12 +287,12 @@ function perfBody(p, s) {
     <div class="card" style="margin-bottom:16px">
       <div class="card-head"><div><h2>Comparaison des méthodes</h2><div class="sub">Classement sur la validation (sert au choix) · le test, jamais vu, confirme ensuite</div></div></div>
       <div class="card-body flush"><div class="table-wrap"><table class="t">
-        <thead><tr><th>Méthode</th><th class="r">Erreur validation</th><th class="bar-cell"><span class="sr-only">Barre</span></th><th class="r">Erreur test</th>
+        <thead><tr><th>Méthode</th><th class="r">${km === "weekly_WAPE" ? "Erreur semaine (validation)" : "Erreur validation"}</th><th class="bar-cell"><span class="sr-only">Barre</span></th><th class="r">Erreur test</th>
           <th class="r">Erreur semaine (test)</th><th class="r">Biais (test)</th><th class="r">MASE (test)</th><th class="r">Durée</th><th></th></tr></thead>
-        <tbody>${[...p.leaderboard].sort((a, b) => (a.validation?.WAPE ?? 9) - (b.validation?.WAPE ?? 9)).map((r) => `<tr class="${r.selected ? "sel" : ""}">
+        <tbody>${[...p.leaderboard].sort((a, b) => (a.validation?.[km] ?? 9) - (b.validation?.[km] ?? 9)).map((r) => `<tr class="${r.selected ? "sel" : ""}">
           <td><div class="strong">${esc(label(r.model))}</div><div class="xs muted mono">${esc(r.model)}</div></td>
-          <td class="r strong">${pct(r.validation?.WAPE)}</td>
-          <td class="bar-cell"><div class="minibar"><span style="width:${((r.validation?.WAPE || 0) / best) * 100}%;${r.selected ? "" : "opacity:.45"}"></span></div></td>
+          <td class="r strong">${pct(r.validation?.[km])}</td>
+          <td class="bar-cell"><div class="minibar"><span style="width:${((r.validation?.[km] || 0) / best) * 100}%;${r.selected ? "" : "opacity:.45"}"></span></div></td>
           <td class="r">${pct(r.test?.WAPE)}</td><td class="r">${pct(r.test?.weekly_WAPE)}</td><td class="r">${spct(r.test?.bias_pct)}</td>
           <td class="r">${r.test?.MASE == null ? "—" : num(r.test.MASE, 2)}</td><td class="r muted">${duration(r.seconds)}</td>
           <td>${r.selected ? `<span class="badge accent">${icon("check")}Retenu</span>` : r.model === sel.best_score_model ? `<span class="badge info">Meilleur score</span>` : ""}</td></tr>`).join("")}

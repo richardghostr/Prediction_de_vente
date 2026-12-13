@@ -67,6 +67,9 @@ class Config:
     runs_dir: Path
     reports_dir: Path
     source_file: Path
+    selection_relative: bool = False      # tolérance relative (part du meilleur score) ; absolue sinon
+    selection_reference: Optional[str] = None   # modèle gardé sauf s'il est nettement battu
+    selection_reference_margin: float = 0.0     # « nettement » : au moins cette part de mieux
     raw: Dict[str, Any] = field(repr=False, default_factory=dict)
 
     @property
@@ -132,7 +135,10 @@ def load_config(path: Optional[os.PathLike] = None) -> Config:
         step_days=int(raw["validation"]["step_days"]),
         inner_holdout_days=int(raw["validation"]["inner_holdout_days"]),
         selection_metric=str(raw["selection"]["metric"]),
-        selection_tolerance=float(raw["selection"]["tolerance"]),
+        selection_tolerance=float(raw["selection"].get("relative_tolerance", raw["selection"].get("tolerance", 0.0))),
+        selection_relative="relative_tolerance" in raw["selection"],
+        selection_reference=raw["selection"].get("reference") or None,
+        selection_reference_margin=float(raw["selection"].get("reference_margin", 0.0)),
         complexity_order=list(raw["selection"]["complexity_order"]),
         models={k: dict(v or {}) for k, v in raw["models"].items()},
         runs_dir=_resolve(raw["paths"]["runs_dir"]),

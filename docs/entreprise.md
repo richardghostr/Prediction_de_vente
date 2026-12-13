@@ -220,6 +220,36 @@ modèle a appris l'effet d'une semaine avec promotion.
 décidé à l'avance. Le modèle n'a pas pu apprendre l'effet d'un prix fixé par vous : les prix d'un
 plan sont ignorés et signalés. Seules les promotions comptent.
 
+## Compléter votre propre fichier
+
+Page **Prévisions › Compléter votre fichier**. Déposez un ou plusieurs fichiers (CSV, Excel `.xlsx`,
+ZIP) : une ligne par produit, et une colonne de quantités vide. Vous récupérez **le même fichier**,
+au même format, avec cette colonne remplie.
+
+| Colonne de votre fichier | Rôle | Si elle manque |
+|---|---|---|
+| Produit (code ou nom, comme dans vos ventes) | obligatoire | tableau ignoré |
+| Magasin | prévision de ce magasin | total de tous les magasins |
+| Date | prévision de ce jour | — |
+| Du / Au (début / fin) | somme sur la période | début seul : la durée choisie ; fin seule : du lendemain des ventes à la fin |
+| Colonne à remplir (« Quantité prévue », « Prévision », « Qté à commander »…) | remplie | une colonne « Quantité prévue » est ajoutée |
+
+- Sans date ni période : les 7, 14 ou 28 jours qui suivent vos dernières ventes (au choix).
+- Codes reconnus comme à l'import : « 42 » = « 0042 », « S1 » = « S01 », casse et espaces ignorés,
+  code entre parenthèses (« Pain (P9) »).
+- **Rien d'autre n'est modifié** : vos autres colonnes, vos formules, votre mise en forme Excel et
+  les valeurs déjà saisies dans la colonne à remplir sont conservées. Une colonne en partie remplie
+  n'est complétée que si son nom indique une prévision (sinon ce sont peut-être vos propres données).
+- Une colonne « Remarque prévision » explique chaque ligne laissée vide : produit ou magasin
+  inconnu, période déjà passée, ou qui va au-delà de 90 jours (une somme partielle serait prise pour
+  le total de la période).
+- Quantités arrondies à l'unité quand vos ventes sont en unités entières ; en dessous de 1, une
+  décimale (0,4 n'est pas arrondi à 0).
+- Si votre fichier contient aussi vos propres quantités (« Quantité attendue »), le compte rendu
+  compare leur total aux nôtres.
+- Au-delà de l'horizon vérifié (7 jours), la prévision est indicative, comme sur la page Prévisions.
+- Le fichier déposé est conservé tel quel dans `workspaces/<entreprise>/fills/<id>/original/`.
+
 ## Suivre les prévisions après la mise en service
 
 Importez vos nouvelles ventes (historique complet, nouvelles semaines comprises) **sans relancer

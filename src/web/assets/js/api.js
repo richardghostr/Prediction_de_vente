@@ -114,6 +114,22 @@ export const api = {
     if (!r.ok) throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/plan");
     return d;
   },
+  fillTemplateUrl: (id, horizon) => "/api" + sp(id) + "/fill/modele.csv" + q({ horizon }),
+  fillDownloadUrl: (id, fid) => "/api" + sp(id) + "/fill/" + encodeURIComponent(fid) + "/download",
+  /** Fichier de l'entreprise à compléter avec nos prévisions (`[{file, path}]`) : compte rendu. */
+  async uploadFill(id, items, horizon) {
+    const f = new FormData();
+    items.forEach((it) => f.append("files", it.file, it.path || it.file.name));
+    const path = sp(id) + "/fill" + q({ horizon });
+    let r;
+    try { r = await fetch("/api" + path, { method: "POST", body: f }); }
+    catch { throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", "/fill"); }
+    const text = await r.text();
+    let d = null;
+    try { d = text ? JSON.parse(text) : null; } catch { d = text; }
+    if (!r.ok) throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/fill");
+    return d;
+  },
   quality: (id, opt) => request("GET", sp(id) + "/quality", undefined, opt),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),
