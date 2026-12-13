@@ -17,6 +17,7 @@ Compléments :
 """
 from __future__ import annotations
 
+import math
 from typing import Dict, Iterable, Optional
 
 import numpy as np
@@ -28,6 +29,30 @@ def wape(y: np.ndarray, p: np.ndarray) -> float:
     y, p = np.asarray(y, float), np.asarray(p, float)
     denom = np.abs(y).sum()
     return float(np.abs(y - p).sum() / denom) if denom > 0 else float("nan")
+
+
+def poisson_mad(lam) -> np.ndarray:
+    """E|Y - λ| si les ventes suivent une loi de Poisson de moyenne λ (achats indépendants) :
+    2 λ P(Y = ⌊λ⌋), formule exacte. C'est l'écart qu'aurait une prévision PARFAITE de la demande
+    moyenne : la part de l'erreur due au seul hasard des achats."""
+    lam = np.clip(np.asarray(lam, float), 0, None)
+    k = np.floor(lam)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        logp = k * np.log(lam) - lam - np.vectorize(math.lgamma)(k + 1)
+    return np.where(lam > 0, 2 * lam * np.exp(logp), 0.0)
+
+
+def noise_floor(pred: pd.DataFrame) -> Optional[Dict[str, float]]:
+    """Plancher d'erreur dû au hasard (WAPE au jour et sur 7 jours) pour des prévisions `y_pred`
+    (series_key, origin, y_true, y_pred). Borne basse indicative : si les ventes sont plus
+    dispersées que Poisson (achats par lots, grossistes), le vrai plancher est plus haut."""
+    p = pred.dropna(subset=["y_true", "y_pred"])
+    if p.empty or p["y_pred"].sum() <= 0:
+        return None
+    week = p.groupby(["series_key", "origin"])["y_pred"].sum()
+    return {"WAPE": float(poisson_mad(p["y_pred"]).sum() / p["y_pred"].sum()),
+            "weekly_WAPE": float(poisson_mad(week).sum() / week.sum()),
+            "mean_per_day": float(p["y_true"].mean()), "method": "Poisson, prévision = demande moyenne"}
 
 
 def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, season: int = 7) -> Dict[str, float]:
