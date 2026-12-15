@@ -92,3 +92,21 @@ class TrainingQueue:
             return db.execute("""
                 UPDATE training_queue SET state='cancelled' WHERE id=? AND state='queued'
             """, (job_id,)).rowcount == 1
+
+
+    def latest(self, workspace: Path):
+        """Return the latest request for a workspace, excluding worker credentials."""
+        with self._transaction() as db:
+            row = db.execute("""
+                SELECT id, workspace, config, resume, state, created
+                FROM training_queue WHERE workspace=? ORDER BY seq DESC LIMIT 1
+            """, (str(Path(workspace).resolve()),)).fetchone()
+            return dict(row) if row is not None else None
+
+    def counts(self):
+        """Return queue depth and active reservation counts."""
+        with self._transaction() as db:
+            rows = db.execute("""
+                SELECT state, COUNT(*) AS count FROM training_queue GROUP BY state
+            """).fetchall()
+            return {row["state"]: row["count"] for row in rows}
