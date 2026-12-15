@@ -71,14 +71,14 @@ def jobs_dir(config_path: Path) -> Path:
 
 
 def _write(path: Path, **kw) -> Dict[str, Any]:
-    with _WRITE_LOCK:
+    with _WRITE_LOCK, _process_lock(path.with_suffix(".state.lock")):
         return _write_locked(path, **kw)
 
 
 def _write_locked(path: Path, **kw) -> Dict[str, Any]:
     st = _read(path) if path.exists() else {}
     st.update(kw)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
     tmp.write_text(json.dumps(st, indent=2, ensure_ascii=False), encoding="utf-8")
     # Sous Windows, le remplacement échoue (accès refusé) si un lecteur a le fichier
     # ouvert à cet instant (l'application interroge l'état) : on réessaie brièvement.
@@ -170,10 +170,14 @@ def _start_job_locked(config_path: Path, resume: Optional[str]) -> str:
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     try:
         with open(d / f"{job_id}.log", "w", encoding="utf-8") as log:
-            subprocess.Popen([sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
+            process = subprocess.Popen([sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
                           *([resume] if resume else [])],
                          cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=flags,
                          start_new_session=os.name != "nt")
+        # Record the PID even while the child is still importing its dependencies.
+        _write(d / f"{job_id}.json", pid=process.pid)
+        # Reap children without blocking the request thread.
+        threading.Thread(target=process.wait, daemon=True).start()
     except OSError as exc:
         _write(d / f"{job_id}.json", state="failed", step="échec du démarrage",
                error=str(exc), finished_at=_now(), heartbeat=_now())
@@ -182,8 +186,6 @@ def _start_job_locked(config_path: Path, resume: Optional[str]) -> str:
 
 
 def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> None:
-    from src.pipeline import run_pipeline
-
     path = jobs_dir(config_path) / f"{job_id}.json"
     stop = threading.Event()
 
@@ -200,6 +202,7 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
     heartbeat_thread = threading.Thread(target=beat, daemon=True)
     heartbeat_thread.start()
     try:
+        from src.pipeline import run_pipeline
         run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume)
         _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
     except Exception as e:  # l'erreur est montrée telle quelle à l'utilisateur
