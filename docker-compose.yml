@@ -20,5 +20,8 @@ services:
     <<: *app
     # Local-only until authentication and tenant authorization are implemented.
     ports: ["127.0.0.1:8000:8000"]
+    environment:
+      HORIZON_ACCESS_USER: ${HORIZON_ACCESS_USER:-}
+      HORIZON_ACCESS_PASSWORD: ${HORIZON_ACCESS_PASSWORD:-}
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
 
