@@ -15,14 +15,19 @@ Push-Location $Root
 try {
     & $Python -m pytest -o addopts= -q `
         tests/unit/test_job_concurrency.py::test_process_lock_serializes_updates `
-        tests/unit/test_job_concurrency.py::test_worker_slot_handoff_keeps_capacity_reserved `
+        tests/unit/test_job_concurrency.py::test_windows_parent_probe_is_released_before_process_start `
+        tests/unit/test_job_concurrency.py::test_spawn_failure_is_not_left_queued `
+        tests/unit/test_job_concurrency.py::test_worker_process_acquires_its_own_slot `
+        tests/unit/test_job_concurrency.py::test_worker_slots_are_isolated_by_installation `
+        tests/unit/test_job_concurrency.py::test_worker_slot_owner_crash_releases_capacity `
+        tests/unit/test_job_concurrency.py::test_worker_slot_owner_survives_launcher_crash `
         tests/unit/test_training_queue.py::test_dispatcher_process_crash_releases_lease_without_redelivery `
         tests/unit/test_training_dispatcher.py::test_cancelled_child_keeps_capacity_until_process_exit `
         tests/integration/test_training_queue_e2e.py::test_api_to_registry_runs_real_ml_for_two_concurrent_companies
     if ($LASTEXITCODE -ne 0) {
         throw "Windows training lifecycle acceptance failed with exit code $LASTEXITCODE"
     }
-    Write-Host "PASS: Windows process locks, worker handles, cancellation capacity release, crash recovery and synthetic API-to-registry ML."
+    Write-Host "PASS: Windows process locks, worker-owned mutex capacity, cancellation release, crash recovery and synthetic API-to-registry ML."
 }
 finally {
     Pop-Location

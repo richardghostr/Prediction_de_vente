@@ -15,7 +15,9 @@ L'entraînement complet (validation → test → production) dure de quelques mi
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
+from functools import lru_cache
 import os
 import subprocess
 import sys
@@ -397,7 +399,7 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
     if status_path.exists():
         raise RuntimeError("Cet identifiant d'entraînement existe déjà.")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONWARNINGS": "ignore",
-           "HORIZON_SLOT_PRECLAIMED": "1", "HORIZON_WORKER_SUBPROCESS": "1"}
+           "HORIZON_WORKER_SUBPROCESS": "1"}
     if queue_context:
         db_path = str(Path(queue_context.get("database", "")).resolve())
         token = queue_context.get("token", "")
@@ -412,7 +414,15 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     process = None
     try:
-        with _worker_slot(blocking=queue_context is not None) as slot:
+        if os.name == "nt":
+            # This is only an admission probe. Windows workers acquire the authoritative
+            # mutex themselves before running; a thread-owned mutex cannot be transferred.
+            with _worker_slot(blocking=queue_context is not None):
+                pass
+            slot_context = nullcontext(None)
+        else:
+            slot_context = _worker_slot(blocking=queue_context is not None)
+        with slot_context as slot:
             _write(status_path, id=job_id, state="queued", step="démarrage", started_at=_now(),
                    heartbeat=_now(), config=_stored_config_ref(config_path))
             options = {
@@ -423,17 +433,15 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
                 "creationflags": flags,
                 "start_new_session": os.name != "nt",
             }
-            if os.name == "nt":
-                os.set_inheritable(slot.fileno(), True)
-                options["close_fds"] = False
-            else:
-                options["pass_fds"] = (slot.fileno(),)
+            worker_args = [sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
+                           *([resume] if resume else [])]
             with open(d / f"{job_id}.log", "ab", buffering=0) as log:
                 options["stdout"] = log
-                process = subprocess.Popen(
-                    [sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
-                     *([resume] if resume else [])], **options)
-            slot.handoff()
+                if slot is None:
+                    process = subprocess.Popen(worker_args, **options)
+                else:
+                    process = _popen_worker_with_slot(slot, worker_args, options)
+                    slot.handoff()
     except WorkerCapacityFull:
         raise
     except OSError as exc:
@@ -498,21 +506,108 @@ class _BoundedTextWriter:
         return getattr(self.stream, name)
 
 
+@lru_cache(maxsize=1)
+def _windows_kernel32():
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel32.ReleaseMutex.argtypes = [ctypes.c_void_p]
+    kernel32.ReleaseMutex.restype = ctypes.c_int
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.restype = ctypes.c_int
+    return kernel32, ctypes
+
+
+def _windows_mutex_name(root: Path, index: int) -> str:
+    identity = hashlib.sha256(os.path.normcase(str(root.resolve())).encode("utf-8")).hexdigest()[:32]
+    return f"Local\\HorizonWorkerSlot-{identity}-{index}"
+
+
+def _create_windows_mutex(root: Path, index: int) -> int:
+    kernel32, ctypes = _windows_kernel32()
+    handle = kernel32.CreateMutexW(None, False, _windows_mutex_name(root, index))
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return int(handle)
+
+
+def _wait_windows_mutex(handle: int, timeout_ms: int) -> bool:
+    kernel32, ctypes = _windows_kernel32()
+    result = kernel32.WaitForSingleObject(ctypes.c_void_p(handle), timeout_ms)
+    if result in (0x00000000, 0x00000080):
+        # WAIT_ABANDONED also grants ownership; a slot mutex protects capacity only.
+        return True
+    if result == 0x00000102:
+        return False
+    raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _release_windows_mutex(handle: int) -> None:
+    kernel32, ctypes = _windows_kernel32()
+    if not kernel32.ReleaseMutex(ctypes.c_void_p(handle)):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _close_windows_handle(handle: int) -> None:
+    kernel32, ctypes = _windows_kernel32()
+    if not kernel32.CloseHandle(ctypes.c_void_p(handle)):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
 class _WorkerSlotReservation:
-    def __init__(self, handle):
+    def __init__(self, handle, *, windows_mutex=False):
         self.handle = handle
+        self.windows_mutex = windows_mutex
+        self.owned = True
         self.transferred = False
 
     def fileno(self):
-        return self.handle.fileno()
+        return self.handle if self.windows_mutex else self.handle.fileno()
 
     def handoff(self):
+        if self.windows_mutex:
+            raise RuntimeError("A Windows mutex cannot be transferred between process threads")
+        self.owned = False
         self.transferred = True
+
+    def close(self):
+        if self.windows_mutex:
+            try:
+                if self.owned:
+                    _release_windows_mutex(self.handle)
+                    self.owned = False
+            finally:
+                if self.handle is not None:
+                    _close_windows_handle(self.handle)
+                    self.handle = None
+            return
+        try:
+            if self.owned:
+                import fcntl
+                fcntl.flock(self.handle.fileno(), fcntl.LOCK_UN)
+                self.owned = False
+        finally:
+            self.handle.close()
+
+
+def _popen_worker_with_slot(reservation, args, options):
+    """Start a POSIX child with the preclaimed file-lock descriptor it needs."""
+    if os.name == "nt" or reservation.windows_mutex:
+        raise RuntimeError("Windows workers must acquire their own slot mutex")
+    options = dict(options)
+    env = options.setdefault("env", dict(os.environ))
+    env["HORIZON_SLOT_PRECLAIMED"] = "1"
+    options["pass_fds"] = (reservation.fileno(),)
+    return subprocess.Popen(args, **options)
 
 
 @contextmanager
 def _worker_slot(blocking=True):
-    """Reserve one shared local worker slot, optionally transferring it to a child."""
+    """Acquire one local worker slot; Windows workers own their mutex directly."""
     from src.workspace.store import workspaces_dir
 
     limit = int(os.environ.get("HORIZON_MAX_WORKERS", "2"))
@@ -522,39 +617,33 @@ def _worker_slot(blocking=True):
     root.mkdir(parents=True, exist_ok=True)
     while True:
         for index in range(limit):
-            handle = (root / f"{index}.lock").open("a+b")
-            try:
-                if os.name == "nt":
-                    import msvcrt
-                    handle.seek(0, os.SEEK_END)
-                    if handle.tell() == 0:
-                        handle.write(b"\\0")
-                        handle.flush()
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
+            if os.name == "nt":
+                handle = _create_windows_mutex(root, index)
+                try:
+                    acquired = _wait_windows_mutex(handle, 0)
+                except Exception:
+                    _close_windows_handle(handle)
+                    raise
+                if not acquired:
+                    _close_windows_handle(handle)
+                    continue
+                reservation = _WorkerSlotReservation(handle, windows_mutex=True)
+            else:
+                handle = (root / f"{index}.lock").open("a+b")
+                try:
                     import fcntl
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as exc:
-                handle.close()
-                import errno
-                if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
-                    continue
-                raise
-            reservation = _WorkerSlotReservation(handle)
+                except OSError as exc:
+                    handle.close()
+                    import errno
+                    if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                        continue
+                    raise
+                reservation = _WorkerSlotReservation(handle)
             try:
                 yield reservation
             finally:
-                if reservation.transferred:
-                    # The child inherited this descriptor and keeps the flock until it exits.
-                    handle.close()
-                else:
-                    if os.name == "nt":
-                        handle.seek(0)
-                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                    else:
-                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-                    handle.close()
+                reservation.close()
             return
         if not blocking:
             raise WorkerCapacityFull("La capacité locale d'entraînement est atteinte.")
@@ -598,7 +687,12 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         raise RuntimeError("Persistent queue mode requires a fenced queue lease")
     identity = uuid.uuid4().hex
     worker_lease = queue.worker_lease(job_id) if queue else nullcontext()
-    slot_context = nullcontext() if os.environ.get("HORIZON_SLOT_PRECLAIMED") == "1" else _worker_slot(blocking=False)
+    if os.name == "nt":
+        slot_context = _worker_slot(blocking=True)
+    else:
+        slot_context = nullcontext() if os.environ.get("HORIZON_SLOT_PRECLAIMED") == "1" else _worker_slot(
+            blocking=False
+        )
     stop = threading.Event()
     step = ["démarrage"]
     steps = []
@@ -636,7 +730,7 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         _write(path, step=step[0], heartbeat=timestamp, steps=steps[-1000:])
         sync_queue()
 
-    with worker_lease:
+    with slot_context, worker_lease:
         if queue and not queue.worker_started(job_id, queue_token, os.getpid(), identity):
             _write(path, state="interrupted", step="réservation interrompue", finished_at=_now())
             return
@@ -646,25 +740,24 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         heartbeat_thread.start()
         try:
             with workspace_operation_lock(config_path, blocking=True):
-                with slot_context:
-                    step[0] = "démarrage"
-                    _write(path, state="running", step=step[0], heartbeat=_now())
-                    sync_queue()
-                    check_cancellation()
-                    expected_fingerprint = os.environ.get("HORIZON_QUEUE_FINGERPRINT")
-                    if queue and expected_fingerprint:
-                        actual_fingerprint = queue.input_fingerprint(config_path)
-                        if actual_fingerprint != expected_fingerprint:
-                            raise RuntimeError("La configuration ou les sources ont changé depuis la mise en file.")
-                    from src.pipeline import run_pipeline
-                    run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume,
-                                          _managed=True)
-                    _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
-                    if queue:
-                        try:
-                            queue.transition(job_id, queue_token, "done", run_id=run_id, step="terminé")
-                        except Exception as exc:
-                            print(f"[{_now()}] queue final status unavailable ({type(exc).__name__})", flush=True)
+                step[0] = "démarrage"
+                _write(path, state="running", step=step[0], heartbeat=_now())
+                sync_queue()
+                check_cancellation()
+                expected_fingerprint = os.environ.get("HORIZON_QUEUE_FINGERPRINT")
+                if queue and expected_fingerprint:
+                    actual_fingerprint = queue.input_fingerprint(config_path)
+                    if actual_fingerprint != expected_fingerprint:
+                        raise RuntimeError("La configuration ou les sources ont changé depuis la mise en file.")
+                from src.pipeline import run_pipeline
+                run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume,
+                                      _managed=True)
+                _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
+                if queue:
+                    try:
+                        queue.transition(job_id, queue_token, "done", run_id=run_id, step="terminé")
+                    except Exception as exc:
+                        print(f"[{_now()}] queue final status unavailable ({type(exc).__name__})", flush=True)
         except TrainingCancelled as exc:
             message = _safe_error(exc)
             _write(path, state="cancelled", step="annulé", error=message,

@@ -200,7 +200,7 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb noteb
 bash tests/validate-training-docker.sh  # requires Docker Compose v2 and a running daemon
 ```
 
-Sur Windows avec Docker Desktop, exécuter `powershell -ExecutionPolicy Bypass -File tests/validate-training-windows.ps1` pour les verrous, le handle de worker, la récupération de capacité après annulation et l'E2E synthétique.
+Sur Windows avec Docker Desktop, exécuter `pwsh -File tests/validate-training-windows.ps1` pour les verrous, l'acquisition du mutex de capacité par le processus worker, la récupération après arrêt/crash, l'annulation et l'E2E synthétique. Le job `windows-training` de GitHub Actions exécute la même recette sur `windows-latest`.
 
 Les tests n'utilisent jamais les données ni les runs réels : `tests/conftest.py` crée un
 environnement temporaire via la variable `PIPELINE_CONFIG`. Le benchmark de charge mesure uniquement

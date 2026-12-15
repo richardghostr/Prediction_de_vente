@@ -1,10 +1,94 @@
 import multiprocessing
+import os
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
 from src.workspace import jobs
+
+
+_SLOT_CHILD_SCRIPT = r"""
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+from contextlib import nullcontext
+from src.workspace import jobs
+
+started, acquired, release = map(Path, sys.argv[1:4])
+outcome = sys.argv[4]
+done = Path(sys.argv[5])
+aborted = Path(sys.argv[6])
+
+def watchdog():
+    deadline = time.monotonic() + 20
+    while not release.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    if not acquired.exists() or time.monotonic() >= deadline:
+        aborted.touch()
+        os._exit(5)
+
+threading.Thread(target=watchdog, daemon=True).start()
+started.touch()
+if os.name != "nt" and os.environ.get("HORIZON_SLOT_PRECLAIMED") == "1":
+    slot = nullcontext()
+else:
+    slot = jobs._worker_slot(blocking=True)
+with slot:
+    acquired.touch()
+    while not release.exists():
+        time.sleep(0.01)
+    if outcome == "crash":
+        os._exit(17)
+done.touch()
+"""
+
+
+def _wait_for_path(path, *, alive=None, timeout=10):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not path.exists():
+        if alive is not None and not alive():
+            raise AssertionError(f"Process exited before creating {path}")
+        if time.monotonic() >= deadline:
+            raise AssertionError(f"Timed out waiting for {path}")
+        time.sleep(0.01)
+
+
+def _hold_worker_slot_until_terminated(ready_path):
+    import time
+
+    with jobs._worker_slot(blocking=False):
+        Path(ready_path).touch()
+        while True:
+            time.sleep(0.02)
+
+
+def _spawn_child_then_crash_launcher(started, acquired, release, done, aborted):
+    import os
+    import subprocess
+    import sys
+    import time
+
+    options = {
+        "cwd": jobs.ROOT,
+        "env": dict(os.environ),
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.STDOUT,
+    }
+    options["env"].pop("HORIZON_SLOT_PRECLAIMED", None)
+    options["env"].pop("HORIZON_WORKER_MUTEX_HANDLE", None)
+    child = subprocess.Popen(
+        [sys.executable, "-c", _SLOT_CHILD_SCRIPT, str(started), str(acquired), str(release),
+         "normal", str(done), str(aborted)],
+        **options,
+    )
+    _wait_for_path(Path(started), alive=lambda: child.poll() is None)
+    os._exit(0)
 
 
 def _increment(path, counter):
@@ -35,13 +119,40 @@ def test_process_lock_serializes_updates(tmp_path):
                 worker.join()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows startup mutex acquisition contract")
+def test_windows_parent_probe_is_released_before_process_start(tmp_path, monkeypatch):
+    from src.workspace import store
+
+    monkeypatch.setattr(jobs, "jobs_dir", lambda _config: tmp_path)
+    monkeypatch.setattr(store, "workspaces_dir", lambda: tmp_path)
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    config = tmp_path / "pipeline.yaml"
+
+    def fail_after_confirming_probe_released(*_args, **_kwargs):
+        with jobs._worker_slot(blocking=False):
+            pass
+        raise OSError("spawn failed after admission probe")
+
+    monkeypatch.setattr(jobs.subprocess, "Popen", fail_after_confirming_probe_released)
+    with pytest.raises(RuntimeError, match="Impossible"):
+        jobs.start_job(config)
+    assert jobs.job_status(config)["state"] == "failed"
+    with jobs._worker_slot(blocking=False):
+        pass
+
+
 def test_spawn_failure_is_not_left_queued(tmp_path, monkeypatch):
+    from src.workspace import store
+
     monkeypatch.setattr(jobs, "jobs_dir", lambda config: tmp_path)
+    monkeypatch.setattr(store, "workspaces_dir", lambda: tmp_path)
     monkeypatch.setattr(jobs.subprocess, "Popen", Mock(side_effect=OSError("spawn failed")))
     config = tmp_path / "pipeline.yaml"
     with pytest.raises(RuntimeError, match="Impossible"):
         jobs.start_job(config)
     assert jobs.job_status(config)["state"] == "failed"
+    with jobs._worker_slot(blocking=False):
+        pass
 
 
 def _update_state(path, index):
@@ -70,35 +181,111 @@ def test_concurrent_state_writes_preserve_fields(tmp_path):
                 worker.join()
 
 
-def _occupy_slot(active, peak):
-    import time
+def _occupy_slot(active, peak, release):
     with jobs._worker_slot():
         with active.get_lock():
             active.value += 1
             peak.value = max(peak.value, active.value)
         try:
-            time.sleep(0.3)
+            if not release.wait(timeout=30):
+                raise AssertionError("Timed out waiting for the capacity test release")
         finally:
             with active.get_lock():
                 active.value -= 1
 
 
+def test_worker_process_acquires_its_own_slot(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    started = tmp_path / "direct-worker-started"
+    acquired = tmp_path / "direct-worker-acquired"
+    release = tmp_path / "release-direct-worker"
+    done = tmp_path / "direct-worker-done"
+    aborted = tmp_path / "direct-worker-aborted"
+    env = dict(os.environ)
+    env.pop("HORIZON_SLOT_PRECLAIMED", None)
+    env.pop("HORIZON_WORKER_MUTEX_HANDLE", None)
+    child = None
+    try:
+        with jobs._worker_slot(blocking=False):
+            child = subprocess.Popen(
+                [sys.executable, "-c", _SLOT_CHILD_SCRIPT, str(started), str(acquired), str(release),
+                 "normal", str(done), str(aborted)],
+                cwd=jobs.ROOT,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
+            )
+            _wait_for_path(started, alive=lambda: child.poll() is None)
+            assert not acquired.exists()
+        _wait_for_path(acquired, alive=lambda: child.poll() is None)
+        with pytest.raises(jobs.WorkerCapacityFull):
+            with jobs._worker_slot(blocking=False):
+                pass
+        release.touch()
+        assert child.wait(timeout=10) == 0
+        assert done.exists()
+        with jobs._worker_slot(blocking=False):
+            pass
+    finally:
+        release.touch()
+        if child is not None and child.poll() is None:
+            child.terminate()
+            child.wait(timeout=10)
+
+
+def test_worker_slots_are_isolated_by_installation(tmp_path, monkeypatch):
+    from src.workspace import store
+
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    install_one = tmp_path / "install-one"
+    install_two = tmp_path / "install-two"
+    monkeypatch.setattr(store, "workspaces_dir", lambda: install_one)
+    with jobs._worker_slot(blocking=False):
+        monkeypatch.setattr(store, "workspaces_dir", lambda: install_two)
+        with jobs._worker_slot(blocking=False):
+            pass
+
+
 def test_worker_capacity(tmp_path, monkeypatch):
+    import time
+
     monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
     monkeypatch.setenv("HORIZON_MAX_WORKERS", "2")
     ctx = multiprocessing.get_context("spawn")
     active, peak = ctx.Value("i", 0), ctx.Value("i", 0)
-    workers = [ctx.Process(target=_occupy_slot, args=(active, peak))
+    release = ctx.Event()
+    workers = [ctx.Process(target=_occupy_slot, args=(active, peak, release))
                for _ in range(5)]
     try:
         for worker in workers:
             worker.start()
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            with active.get_lock():
+                current = active.value
+            if current == 2:
+                break
+            if any(worker.exitcode not in (None, 0) for worker in workers):
+                raise AssertionError("A worker failed before acquiring a capacity slot")
+            time.sleep(0.01)
+        assert current == 2
+        with peak.get_lock():
+            assert peak.value == 2
+        release.set()
         for worker in workers:
             worker.join(timeout=30)
             assert worker.exitcode == 0
-        assert 1 <= peak.value <= 2
-        assert active.value == 0
+        with active.get_lock():
+            assert active.value == 0
+        with peak.get_lock():
+            assert peak.value <= 2
     finally:
+        release.set()
         for worker in workers:
             if worker.is_alive():
                 worker.terminate()
@@ -148,7 +335,9 @@ def test_public_job_status_redacts_paths_and_secrets():
     assert "config" not in status and "pid" not in status and "token" not in status
 
 
-def test_worker_slot_handoff_keeps_capacity_reserved(tmp_path, monkeypatch):
+@pytest.mark.skipif(os.name == "nt", reason="Windows workers acquire their own mutex")
+@pytest.mark.parametrize("outcome, expected_exit", [("normal", 0), ("crash", 17)])
+def test_worker_slot_handoff_keeps_capacity_reserved(tmp_path, monkeypatch, outcome, expected_exit):
     import os
     import subprocess
     import sys
@@ -157,26 +346,120 @@ def test_worker_slot_handoff_keeps_capacity_reserved(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "workspaces_dir", lambda: tmp_path)
     monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
 
-    with jobs._worker_slot(blocking=False) as reservation:
-        if os.name == "nt":
-            os.set_inheritable(reservation.fileno(), True)
-            child = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(0.5)"], close_fds=False,
-            )
-        else:
-            child = subprocess.Popen(
-                [sys.executable, "-c", "import time; time.sleep(0.5)"],
-                pass_fds=(reservation.fileno(),),
-            )
-        reservation.handoff()
+    started = tmp_path / "child-started"
+    acquired = tmp_path / "child-acquired"
+    release = tmp_path / "release-child"
+    done = tmp_path / "child-done"
+    aborted = tmp_path / "child-aborted"
+    child = None
+    returncode = None
     try:
+        with jobs._worker_slot(blocking=False) as reservation:
+            options = {
+                "cwd": jobs.ROOT,
+                "env": dict(os.environ),
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.STDOUT,
+            }
+            child = jobs._popen_worker_with_slot(
+                reservation,
+                [sys.executable, "-c", _SLOT_CHILD_SCRIPT, str(started), str(acquired), str(release),
+                 outcome, str(done), str(aborted)],
+                options,
+            )
+            _wait_for_path(started, alive=lambda: child.poll() is None)
+            assert child.poll() is None
+
+            reservation.handoff()
+            assert reservation.transferred
+            _wait_for_path(acquired, alive=lambda: child.poll() is None)
+            assert child.poll() is None
+
+            with pytest.raises(jobs.WorkerCapacityFull):
+                with jobs._worker_slot(blocking=False):
+                    pass
+
+            release.touch()
+            returncode = child.wait(timeout=10)
+    finally:
+        release.touch()
+        if child is not None and child.poll() is None:
+            child.terminate()
+            child.wait(timeout=10)
+
+    assert returncode == expected_exit
+    if expected_exit == 0:
+        assert done.exists()
+    with jobs._worker_slot(blocking=False):
+        pass
+
+
+def test_worker_slot_owner_crash_releases_capacity(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    ready = tmp_path / "owner-ready"
+    owner = multiprocessing.get_context("spawn").Process(
+        target=_hold_worker_slot_until_terminated, args=(str(ready),)
+    )
+    try:
+        owner.start()
+        _wait_for_path(ready, alive=owner.is_alive)
+        assert owner.is_alive()
         with pytest.raises(jobs.WorkerCapacityFull):
             with jobs._worker_slot(blocking=False):
                 pass
+        owner.terminate()
+        owner.join(timeout=10)
+        assert not owner.is_alive()
+        with jobs._worker_slot(blocking=False):
+            pass
     finally:
-        assert child.wait(timeout=10) == 0
-    with jobs._worker_slot(blocking=False):
-        pass
+        if owner.is_alive():
+            owner.terminate()
+            owner.join(timeout=10)
+
+
+def test_worker_slot_owner_survives_launcher_crash(tmp_path, monkeypatch):
+    import time
+
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    started = tmp_path / "orphan-started"
+    acquired = tmp_path / "orphan-acquired"
+    release = tmp_path / "release-orphan"
+    done = tmp_path / "orphan-done"
+    aborted = tmp_path / "orphan-aborted"
+    owner = multiprocessing.get_context("spawn").Process(
+        target=_spawn_child_then_crash_launcher,
+        args=(str(started), str(acquired), str(release), str(done), str(aborted)),
+    )
+    try:
+        owner.start()
+        _wait_for_path(started, alive=owner.is_alive)
+        owner.join(timeout=10)
+        assert owner.exitcode == 0
+        _wait_for_path(acquired)
+        with pytest.raises(jobs.WorkerCapacityFull):
+            with jobs._worker_slot(blocking=False):
+                pass
+
+        release.touch()
+        _wait_for_path(done)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                with jobs._worker_slot(blocking=False):
+                    break
+            except jobs.WorkerCapacityFull:
+                if time.monotonic() >= deadline:
+                    raise AssertionError("Worker slot was not released after orphan exit")
+                time.sleep(0.01)
+    finally:
+        release.touch()
+        if owner.is_alive():
+            owner.terminate()
+            owner.join(timeout=10)
 
 
 def test_cancel_before_production_save_preserves_previous_model(tmp_path, monkeypatch):
