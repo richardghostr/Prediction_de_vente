@@ -2,7 +2,8 @@
 Baseline de mission, 15 décembre 2026. À lire avec README_REFONTE.md et docs/REFONTE_MODULE_ENTRAINEMENT.md. Aucun développement du module 02 n'est revendiqué par ce document.
 
 ## 1. Contexte et limites
-Le module 01 est consolidé : 252 tests réussis déclarés sous Linux, véritable E2E ML sur données synthétiques. Windows, Docker runtime et crash brutal pendant publication restent à valider. Mode SQLite opt-in, mono-hôte. Préserver les verrous, empreintes, états, publication et compatibilité du module 01.
+Le module 01 est fonctionnellement clôturé sur la baseline fa45a25 : 276 tests réussis, 1 ignoré, 18 avertissements sous Linux selon le rapport de clôture; CI Linux/Windows verte sur 095d993 selon README_REFONTE.md; recette Windows native du propriétaire : 11 réussis, 68 avertissements, 40,81 s, code 0 après initialisation explicite du mode historique. Le script final isole désormais l'environnement du processus enfant. File SQLite persistante mono-hôte, schéma 5, protocole worker 3. Docker runtime sur la dernière révision et crash brutal pendant publication restent à confirmer. Préserver les verrous, empreintes, états, publication et compatibilité du module 01.
+Politique CI/CD : conserver les tests push/PR Linux et Windows, aucun déploiement automatique Vercel (désactivation rapportée, à vérifier avant push); aucun déploiement manuel sans autorisation. PR #16 ouverte, non fusionnée. GitGuardian signale un test négatif historique : faux positif rapporté, à vérifier et traiter de manière ciblée sans désactiver le contrôle ni réécrire l'historique.
 Objectif du module 02 : empêcher accès, modification et fuite de données entre entreprises, sécuriser identité, sessions, API, fichiers et opérations. Ne pas refondre les algorithmes, stocks, ingestion métier, UX générale ou ordonnanceur hors adaptations nécessaires.
 
 ## 2. Baseline constatée
@@ -45,3 +46,11 @@ Login/logout, gestion session expirée, sélection des organisations autorisées
 
 ## 10. Livrables et gouvernance
 Audit avec preuves, architecture et ADR, matrice permissions, implémentation et migrations, tests, guide admin/utilisateur, configuration dev/prod, procédure sauvegarde/rollback, rapport final dans ce fichier (addendum daté). Commits cohérents sur refactor/horizon-security ou branche dérivée explicitement documentée; pas de merge main. Ne pas démarrer module 03. Ne jamais inventer résultats ni exposer données client. Sources de référence à consulter : https://owasp.org/www-project-application-security-verification-standard/ ; https://owasp.org/www-project-api-security/ ; https://cheatsheetseries.owasp.org/ ; https://fastapi.tiangolo.com/ ; https://www.sqlite.org/docs.html . Ces liens sont des références de travail, non une attestation d'audit externe.
+
+## 11. Compléments de recette — transition module 01 vers module 02
+- Avant toute modification, vérifier HEAD, CI, politique Vercel et établir la baseline des tests. Distinguer preuves directes et résultats rapportés.
+- Préserver les références portables et les anciens artefacts; migration d'identité sur copie uniquement, attribution explicite, refus des ressources orphelines ou ambiguës. Ne jamais rendre publics les espaces existants.
+- Tester l'isolation de l'identité jusqu'au worker, y compris révocation, jobs en attente, publication, cache et téléchargements; définir les politiques de révocation et les limites de confiance du filesystem mono-hôte.
+- Conserver les protections de capacité globale et ajouter des quotas tenant justifiés; vérifier qu'un refus d'autorisation ne consomme pas de slot.
+- Utiliser OWASP ASVS 5.0.0 et API Security Top 10 2023 comme référentiels de traçabilité, sans revendiquer une certification. Référencer les exigences effectivement testées.
+- Ne pas commencer le module 03, ne pas fusionner main, ne pas modifier les données réelles ni déployer. Documenter les limites et les actions locales restantes.
