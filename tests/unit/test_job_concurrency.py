@@ -68,3 +68,49 @@ def test_concurrent_state_writes_preserve_fields(tmp_path):
             if worker.is_alive():
                 worker.terminate()
                 worker.join()
+
+
+def _occupy_slot(active, peak):
+    import time
+    with jobs._worker_slot():
+        with active.get_lock():
+            active.value += 1
+            peak.value = max(peak.value, active.value)
+        try:
+            time.sleep(0.3)
+        finally:
+            with active.get_lock():
+                active.value -= 1
+
+
+def test_worker_capacity(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "2")
+    ctx = multiprocessing.get_context("spawn")
+    active, peak = ctx.Value("i", 0), ctx.Value("i", 0)
+    workers = [ctx.Process(target=_occupy_slot, args=(active, peak))
+               for _ in range(5)]
+    try:
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=30)
+            assert worker.exitcode == 0
+        assert 1 <= peak.value <= 2
+        assert active.value == 0
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
+
+
+@pytest.mark.parametrize("initial, expected", [
+    ("queued", "failed"), ("running", "failed"),
+    ("done", "done"), ("failed", "failed"),
+])
+def test_worker_exit_preserves_terminal_state(tmp_path, initial, expected):
+    path = tmp_path / "job.json"
+    jobs._write(path, state=initial)
+    jobs._watch_worker(Mock(wait=Mock(return_value=1)), path)
+    assert jobs._read(path)["state"] == expected
