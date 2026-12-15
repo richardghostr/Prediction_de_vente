@@ -1,0 +1,33 @@
+import base64
+
+import pytest
+from starlette.applications import Starlette
+from starlette.responses import PlainTextResponse
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+from src.serve.access import OperatorAccess
+
+
+def test_operator_gate(monkeypatch):
+    monkeypatch.setenv("HORIZON_ACCESS_USER", "operator")
+    monkeypatch.setenv("HORIZON_ACCESS_PASSWORD", "test-only-password-123")
+
+    async def endpoint(request):
+        return PlainTextResponse("ok")
+
+    app = Starlette(routes=[Route("/", endpoint, methods=["GET", "POST"])])
+    client = TestClient(OperatorAccess(app))
+    assert client.get("/").status_code == 401
+    assert client.get("/", headers={"Authorization": "Basic !!!"}).status_code == 401
+    assert client.get("/", auth=("operator", "wrong")).status_code == 401
+    auth = ("operator", "test-only-password-123")
+    assert client.get("/", auth=auth).status_code == 200
+    assert client.post("/", auth=auth, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+
+
+def test_incomplete_configuration_fails(monkeypatch):
+    monkeypatch.setenv("HORIZON_ACCESS_USER", "operator")
+    monkeypatch.delenv("HORIZON_ACCESS_PASSWORD", raising=False)
+    with pytest.raises(RuntimeError):
+        OperatorAccess(Starlette())
