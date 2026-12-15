@@ -272,6 +272,8 @@ def test_persistent_training_status_cancel_and_mutation_guard(client, company, m
 
     update = client.put(f"/api/spaces/{sid}/exclusions", json={"keys": []})
     assert update.status_code == 409
+    upload = client.post(f"/api/spaces/{sid}/upload", files={"file": ("later.csv", b"date,quantity\\n2024-01-01,1\\n")})
+    assert upload.status_code == 409
     delete = client.delete(f"/api/spaces/{sid}")
     assert delete.status_code == 409
     assert workspace.meta_path.exists()

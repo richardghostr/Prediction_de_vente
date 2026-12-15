@@ -153,17 +153,21 @@ def test_worker_slot_handoff_keeps_capacity_reserved(tmp_path, monkeypatch):
     import subprocess
     import sys
 
-    if os.name == "nt":
-        pytest.skip("POSIX descriptor inheritance is the tested deployment path")
     from src.workspace import store
     monkeypatch.setattr(store, "workspaces_dir", lambda: tmp_path)
     monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
 
     with jobs._worker_slot(blocking=False) as reservation:
-        child = subprocess.Popen(
-            [sys.executable, "-c", "import time; time.sleep(0.5)"],
-            pass_fds=(reservation.fileno(),),
-        )
+        if os.name == "nt":
+            os.set_inheritable(reservation.fileno(), True)
+            child = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(0.5)"], close_fds=False,
+            )
+        else:
+            child = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(0.5)"],
+                pass_fds=(reservation.fileno(),),
+            )
         reservation.handoff()
     try:
         with pytest.raises(jobs.WorkerCapacityFull):

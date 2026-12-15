@@ -308,7 +308,10 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     cfg = load_config()
     if args.import_sources:
-        for name, h in import_sources(cfg, force=args.force).items():
+        from src.workspace.jobs import workspace_operation_lock
+        with workspace_operation_lock(cfg.source_file, blocking=False):
+            imported = import_sources(cfg, force=args.force)
+        for name, h in imported.items():
             print(f"{name}: sha256={h[:16]}...")
     if args.check or not args.import_sources:
         data = load_sales(cfg, drop_excluded=False)

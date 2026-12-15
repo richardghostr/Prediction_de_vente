@@ -1,6 +1,7 @@
 """Durable, single-host training queue with fenced worker ownership."""
 from contextlib import contextmanager
 import errno
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ import time
 import uuid
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 ACTIVE_STATES = ("queued", "claimed", "running", "cancelling")
 TERMINAL_STATES = ("done", "failed", "cancelled", "interrupted")
 PUBLICATION_STEP = "modèle de production (publication)"
@@ -114,7 +115,9 @@ class TrainingQueue:
                 steps TEXT NOT NULL DEFAULT '[]',
                 run_id TEXT,
                 error TEXT,
-                cancel_requested INTEGER NOT NULL DEFAULT 0
+                cancel_requested INTEGER NOT NULL DEFAULT 0,
+                publication_started INTEGER NOT NULL DEFAULT 0,
+                input_fingerprint TEXT
             )
         """)
 
@@ -139,7 +142,7 @@ class TrainingQueue:
             exists = db.execute("""
                 SELECT 1 FROM sqlite_master WHERE type='table' AND name='training_queue'
             """).fetchone() is not None
-            if version < SCHEMA_VERSION:
+            if version < 2:
                 old_rows = []
                 if exists:
                     db.execute("DROP INDEX IF EXISTS one_active_workspace")
@@ -157,9 +160,20 @@ class TrainingQueue:
                     """, (row.get("seq"), row["id"], row["workspace"], row["config"],
                           row.get("resume"), old_state, row.get("created", time.time()),
                           row.get("token"), "Ancienne tâche — état conservé"))
-                db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+                db.execute("PRAGMA user_version=2")
             elif not exists:
                 self._create_table(db)
+            if version < 3:
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(training_queue)")}
+                if "publication_started" not in columns:
+                    db.execute("ALTER TABLE training_queue ADD COLUMN publication_started INTEGER NOT NULL DEFAULT 0")
+                if "input_fingerprint" not in columns:
+                    db.execute("ALTER TABLE training_queue ADD COLUMN input_fingerprint TEXT")
+                db.execute("""
+                    UPDATE training_queue SET publication_started=1
+                    WHERE state IN ('running','cancelling') AND step=?
+                """, (PUBLICATION_STEP,))
+                db.execute("PRAGMA user_version=3")
             db.execute("""
                 CREATE UNIQUE INDEX IF NOT EXISTS one_active_workspace
                 ON training_queue(workspace)
@@ -218,10 +232,30 @@ class TrainingQueue:
     def worker_lease(self, job_id: str):
         return _file_lock(self.worker_lock_path(job_id), blocking=True)
 
+    @staticmethod
+    def input_fingerprint(config_path: Path):
+        """Fingerprint the queued config and the manifest that identifies its source data."""
+        config_path = Path(config_path)
+        if not config_path.is_file():
+            return None
+        from src.config import load_config
+
+        cfg = load_config(config_path)
+        manifest = cfg.data.sources_dir / "checksums.json"
+        if not manifest.is_file():
+            return None
+        digest = hashlib.sha256()
+        digest.update(b"training-input-v1\\0config\\0")
+        digest.update(config_path.read_bytes())
+        digest.update(b"\\0checksums\\0")
+        digest.update(manifest.read_bytes())
+        return digest.hexdigest()
+
     def enqueue(self, workspace: Path, config: Path, resume=None):
         job_id = uuid.uuid4().hex
         workspace = str(Path(workspace).resolve())
         config = str(Path(config).resolve())
+        input_fingerprint = self.input_fingerprint(Path(config))
         try:
             with self._transaction() as db:
                 active = db.execute("""
@@ -231,9 +265,10 @@ class TrainingQueue:
                 if active >= self.max_pending:
                     raise QueueFull("La file d'entraînement est pleine. Réessayez plus tard.")
                 db.execute("""
-                    INSERT INTO training_queue(id,workspace,config,resume,state,created,step)
-                    VALUES (?,?,?,?,'queued',?,'file d’attente')
-                """, (job_id, workspace, config, resume, time.time()))
+                    INSERT INTO training_queue
+                    (id,workspace,config,resume,state,created,step,input_fingerprint)
+                    VALUES (?,?,?,?,'queued',?,'file d’attente',?)
+                """, (job_id, workspace, config, resume, time.time(), input_fingerprint))
                 self._prune(db)
         except sqlite3.IntegrityError as exc:
             raise QueueConflict("Un entraînement est déjà en attente ou en cours pour cet espace.") from exc
@@ -322,7 +357,7 @@ class TrainingQueue:
         with self._transaction() as db:
             return db.execute("""
                 UPDATE training_queue SET
-                    step=CASE WHEN state='cancelling' THEN step ELSE ? END,
+                    step=CASE WHEN state='cancelling' OR publication_started=1 THEN step ELSE ? END,
                     steps=COALESCE(?,steps),heartbeat=?,
                     worker_pid=COALESCE(?,worker_pid),worker_identity=COALESCE(?,worker_identity)
                 WHERE id=? AND token=? AND state IN ('running','cancelling')
@@ -341,7 +376,7 @@ class TrainingQueue:
         now = time.time()
         with self._transaction() as db:
             updated = db.execute("""
-                UPDATE training_queue SET step=?,heartbeat=?
+                UPDATE training_queue SET publication_started=1,step=?,heartbeat=?
                 WHERE id=? AND token=? AND state='running' AND cancel_requested=0
             """, (PUBLICATION_STEP, now, job_id, token)).rowcount
             return updated == 1
@@ -353,7 +388,7 @@ class TrainingQueue:
             args.append(str(Path(workspace).resolve()))
         with self._transaction() as db:
             row = db.execute(
-                f"SELECT state,step FROM training_queue WHERE id=?{workspace_clause}", args
+                f"SELECT state,publication_started FROM training_queue WHERE id=?{workspace_clause}", args
             ).fetchone()
             if row is None:
                 return False
@@ -365,11 +400,11 @@ class TrainingQueue:
                     [now, now, *args],
                 ).rowcount
                 return updated == 1
-            if row["state"] == "running" and row["step"] != PUBLICATION_STEP:
+            if row["state"] == "running" and not row["publication_started"]:
                 updated = db.execute(
                     f"UPDATE training_queue SET state='cancelling',cancel_requested=1,heartbeat=?,step='annulation demandée' "
-                    f"WHERE id=? AND state='running' AND step!=?{workspace_clause}",
-                    [now, job_id, PUBLICATION_STEP, *([str(Path(workspace).resolve())] if workspace is not None else [])],
+                    f"WHERE id=? AND state='running' AND publication_started=0{workspace_clause}",
+                    [now, job_id, *([str(Path(workspace).resolve())] if workspace is not None else [])],
                 ).rowcount
                 return updated == 1
             return False
@@ -380,13 +415,14 @@ class TrainingQueue:
             return None
         item = dict(row)
         for key in ("workspace", "config", "resume", "token", "owner_id", "protocol",
-                    "worker_pid", "worker_identity", "cancel_requested"):
+                    "worker_pid", "worker_identity", "cancel_requested", "input_fingerprint"):
             item.pop(key, None)
         try:
             import json
             item["steps"] = json.loads(item.pop("steps", "[]"))
         except (TypeError, ValueError):
             item["steps"] = []
+        item["publication_started"] = bool(item.get("publication_started", False))
         return item
 
     def latest(self, workspace: Path):

@@ -220,11 +220,14 @@ def main(argv=None) -> int:
     p.add_argument("--run", help="Run ciblé (défaut : le plus récent)")
     args = p.parse_args(argv)
     cfg = load_config()
-    if args.production:
-        fit_production(cfg, args.run)
-    else:
-        models = [m.strip() for m in args.models.split(",")] if args.models else None
-        run_training(cfg, models)
+    from src.workspace.jobs import _worker_slot, workspace_operation_lock
+    with workspace_operation_lock(cfg.source_file, blocking=False):
+        with _worker_slot(blocking=False):
+            if args.production:
+                fit_production(cfg, args.run)
+            else:
+                models = [m.strip() for m in args.models.split(",")] if args.models else None
+                run_training(cfg, models)
     return 0
 
 

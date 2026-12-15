@@ -280,7 +280,8 @@ def _public_job_status(status: Optional[Dict[str, Any]]) -> Optional[Dict[str, A
         return None
     allowed = ("id", "state", "step", "error", "run_id", "submitted_at", "claimed_at",
                "started_at", "finished_at", "heartbeat", "resumed_from", "created_at",
-               "position", "steps", "log_tail", "cancelable", "dispatcher_available")
+               "position", "steps", "log_tail", "cancelable", "dispatcher_available",
+               "publication_started")
     public = {key: status[key] for key in allowed if key in status}
     for key in ("step", "error"):
         if public.get(key) is not None:
@@ -310,7 +311,6 @@ def latest_job_status(config_path: Path) -> Optional[Dict[str, Any]]:
         if current_epoch is not None and current_epoch > request.get("created", 0):
             return _public_job_status(current)
     worker = _public_job_status(job_status_by_id(config_path, request["id"]) or {}) or {}
-    from src.workspace.queue import PUBLICATION_STEP
 
     def queue_time(value):
         if isinstance(value, (int, float)):
@@ -335,7 +335,11 @@ def latest_job_status(config_path: Path) -> Optional[Dict[str, Any]]:
         "error": request.get("error") or worker.get("error"),
         "steps": request.get("steps") or worker.get("steps") or [],
         "log_tail": worker.get("log_tail") or [],
-        "cancelable": state in ("queued", "claimed", "running") and step != PUBLICATION_STEP,
+        "publication_started": bool(request.get("publication_started", False)),
+        "cancelable": (
+            state in ("queued", "claimed", "running")
+            and not request.get("publication_started", False)
+        ),
         "dispatcher_available": queue.dispatcher_healthy(),
     }
 
@@ -379,6 +383,11 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
         token = queue_context.get("token", "")
         if not token or len(token) > 128:
             raise ValueError("Invalid queue lease")
+        fingerprint = queue_context.get("input_fingerprint")
+        if fingerprint is not None:
+            if not re.fullmatch(r"[a-f0-9]{64}", str(fingerprint)):
+                raise ValueError("Invalid training input fingerprint")
+            env["HORIZON_QUEUE_FINGERPRINT"] = str(fingerprint)
         env.update(HORIZON_QUEUE_DB=db_path, HORIZON_QUEUE_TOKEN=token)
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     process = None
@@ -622,6 +631,11 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
                     _write(path, state="running", step=step[0], heartbeat=_now())
                     sync_queue()
                     check_cancellation()
+                    expected_fingerprint = os.environ.get("HORIZON_QUEUE_FINGERPRINT")
+                    if queue and expected_fingerprint:
+                        actual_fingerprint = queue.input_fingerprint(config_path)
+                        if actual_fingerprint != expected_fingerprint:
+                            raise RuntimeError("La configuration ou les sources ont changé depuis la mise en file.")
                     from src.pipeline import run_pipeline
                     run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume,
                                           _managed=True)
