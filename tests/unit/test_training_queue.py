@@ -3,6 +3,8 @@ import multiprocessing
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
+import sys
 from threading import Event
 
 import pytest
@@ -192,6 +194,30 @@ def test_training_settings_validate_modes_and_numeric_limits(monkeypatch):
     monkeypatch.setenv("HORIZON_MAX_WORKERS", "0")
     with pytest.raises(RuntimeError, match="HORIZON_MAX_WORKERS"):
         training_settings()
+
+
+def test_project_dotenv_file_does_not_enable_persistent_queue(tmp_path):
+    (tmp_path / ".env").write_text("HORIZON_PERSISTENT_QUEUE=1\n", encoding="utf-8")
+    project_root = Path(__file__).resolve().parents[2]
+    environment = os.environ.copy()
+    environment.pop("HORIZON_PERSISTENT_QUEUE", None)
+    environment["PYTHONPATH"] = os.pathsep.join(
+        value for value in (str(project_root), environment.get("PYTHONPATH")) if value
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from src.workspace.resources import training_settings; "
+            "print(training_settings().persistent_queue)",
+        ],
+        cwd=tmp_path,
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.stdout.strip() == "False"
 
 
 def test_queue_errors_redact_credentials_and_paths(tmp_path):
