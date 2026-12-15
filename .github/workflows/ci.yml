@@ -25,6 +25,8 @@ jobs:
 
   windows-training:
     runs-on: windows-latest
+    env:
+      HORIZON_PERSISTENT_QUEUE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,6 +36,18 @@ jobs:
           cache-dependency-path: requirements*
       - name: Installer les dépendances compatibles Windows
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Accepter le cycle de vie Windows
+      - name: Accepter le cycle de vie Windows depuis un environnement persistant
         shell: pwsh
-        run: ./tests/validate-training-windows.ps1
+        run: |
+          $initialPersistentQueue = [System.Environment]::GetEnvironmentVariable(
+            "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
+          )
+          if ($initialPersistentQueue -cne "1") { throw "Le scénario CI doit commencer en mode persistant." }
+          & ./tests/validate-training-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $restoredPersistentQueue = [System.Environment]::GetEnvironmentVariable(
+            "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
+          )
+          if ($restoredPersistentQueue -cne $initialPersistentQueue) {
+            throw "Le script Windows n'a pas restauré le mode persistant initial."
+          }

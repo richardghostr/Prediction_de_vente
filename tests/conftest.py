@@ -10,6 +10,7 @@ train 2023-01-01 → 08-31 · validation 09-01 → 10-31 · test 11-01 → 12-31
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -139,3 +140,7 @@ def trained_run(cfg):
 def panel_factory():
     """Générateur du panel synthétique (pour construire d'autres scénarios)."""
     return make_panel
+
+
+def pytest_sessionfinish(session, exitstatus):
+    shutil.rmtree(_TMP, ignore_errors=True)

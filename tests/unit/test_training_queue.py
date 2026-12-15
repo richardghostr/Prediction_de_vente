@@ -180,6 +180,10 @@ def test_training_settings_validate_modes_and_numeric_limits(monkeypatch):
 
     monkeypatch.delenv("HORIZON_PERSISTENT_QUEUE", raising=False)
     assert training_settings().persistent_queue is False
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "0")
+    assert training_settings().persistent_queue is False
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    assert training_settings().persistent_queue is True
     monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "true")
     with pytest.raises(RuntimeError, match="must be 0 or 1"):
         training_settings()

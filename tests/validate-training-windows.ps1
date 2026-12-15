@@ -2,17 +2,60 @@ $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Python = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path $Python)) { $Python = "python" }
-$WorkspaceRoot = Join-Path $env:TEMP "horizon-training-windows-$PID"
-$PreviousWorkspace = $env:WORKSPACES_DIR
-$PreviousMaxWorkers = $env:HORIZON_MAX_WORKERS
-$PreviousWarmup = $env:HORIZON_WARMUP
-New-Item -ItemType Directory -Path $WorkspaceRoot -Force | Out-Null
-$env:WORKSPACES_DIR = $WorkspaceRoot
-$env:HORIZON_MAX_WORKERS = "1"
-$env:HORIZON_WARMUP = "0"
 
-Push-Location $Root
+$IsolatedEnvironmentNames = @(
+    "WORKSPACES_DIR",
+    "HORIZON_MAX_WORKERS",
+    "HORIZON_MAX_QUEUE_LENGTH",
+    "HORIZON_WARMUP",
+    "HORIZON_PERSISTENT_QUEUE",
+    "HORIZON_QUEUE_DB",
+    "HORIZON_QUEUE_TOKEN",
+    "HORIZON_QUEUE_FINGERPRINT",
+    "HORIZON_WORKER_SUBPROCESS",
+    "HORIZON_SLOT_PRECLAIMED",
+    "HORIZON_NUMERIC_THREADS"
+)
+$InitialProcessEnvironment = [System.Environment]::GetEnvironmentVariables(
+    [System.EnvironmentVariableTarget]::Process
+)
+$EnvironmentSnapshot = @{}
+foreach ($Name in $IsolatedEnvironmentNames) {
+    $Present = $InitialProcessEnvironment.Contains($Name)
+    $Value = $null
+    if ($Present) { $Value = [string]$InitialProcessEnvironment[$Name] }
+    $EnvironmentSnapshot[$Name] = [PSCustomObject]@{ Present = $Present; Value = $Value }
+}
+
+$TempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+$WorkspaceRoot = Join-Path $TempRoot "horizon-training-windows-$PID-$([guid]::NewGuid().ToString('N'))"
+$WorkspaceRootCreated = $false
+$LocationPushed = $false
+
 try {
+    New-Item -ItemType Directory -Path $WorkspaceRoot -ErrorAction Stop | Out-Null
+    $WorkspaceRootCreated = $true
+
+    [System.Environment]::SetEnvironmentVariable("WORKSPACES_DIR", $WorkspaceRoot, "Process")
+    [System.Environment]::SetEnvironmentVariable("HORIZON_MAX_WORKERS", "1", "Process")
+    [System.Environment]::SetEnvironmentVariable("HORIZON_MAX_QUEUE_LENGTH", "100", "Process")
+    [System.Environment]::SetEnvironmentVariable("HORIZON_WARMUP", "0", "Process")
+    [System.Environment]::SetEnvironmentVariable("HORIZON_PERSISTENT_QUEUE", "0", "Process")
+    [System.Environment]::SetEnvironmentVariable(
+        "HORIZON_QUEUE_DB", (Join-Path $WorkspaceRoot "training-queue.sqlite"), "Process"
+    )
+    [System.Environment]::SetEnvironmentVariable("HORIZON_NUMERIC_THREADS", "1", "Process")
+    foreach ($Name in @(
+        "HORIZON_QUEUE_TOKEN",
+        "HORIZON_QUEUE_FINGERPRINT",
+        "HORIZON_WORKER_SUBPROCESS",
+        "HORIZON_SLOT_PRECLAIMED"
+    )) {
+        [System.Environment]::SetEnvironmentVariable($Name, $null, "Process")
+    }
+
+    Push-Location $Root
+    $LocationPushed = $true
     & $Python -m pytest -o addopts= -q `
         tests/unit/test_job_concurrency.py::test_process_lock_serializes_updates `
         tests/unit/test_job_concurrency.py::test_windows_parent_probe_is_released_before_process_start `
@@ -31,24 +74,47 @@ try {
     Write-Host "PASS: Windows process locks, worker-owned mutex capacity, historical and persistent modes, cancellation release, crash recovery and synthetic ML."
 }
 finally {
-    Pop-Location
-    if ($null -eq $PreviousWorkspace) {
-        Remove-Item Env:WORKSPACES_DIR -ErrorAction SilentlyContinue
+    try {
+        if ($LocationPushed) { Pop-Location -ErrorAction SilentlyContinue }
+        if ($WorkspaceRootCreated) {
+            $ResolvedTempRoot = [System.IO.Path]::GetFullPath($TempRoot).TrimEnd(
+                [System.IO.Path]::DirectorySeparatorChar
+            ) + [System.IO.Path]::DirectorySeparatorChar
+            $ResolvedWorkspaceRoot = [System.IO.Path]::GetFullPath($WorkspaceRoot)
+            if (-not $ResolvedWorkspaceRoot.StartsWith(
+                $ResolvedTempRoot, [System.StringComparison]::OrdinalIgnoreCase
+            )) {
+                throw "Refusing to remove a workspace outside the system temporary directory."
+            }
+            Remove-Item -LiteralPath $ResolvedWorkspaceRoot -Recurse -Force -ErrorAction Stop
+            if (Test-Path -LiteralPath $ResolvedWorkspaceRoot) {
+                throw "Temporary training workspace cleanup failed."
+            }
+        }
     }
-    else {
-        $env:WORKSPACES_DIR = $PreviousWorkspace
+    finally {
+        foreach ($Name in $EnvironmentSnapshot.Keys) {
+            $State = $EnvironmentSnapshot[$Name]
+            if ($State.Present) {
+                [System.Environment]::SetEnvironmentVariable($Name, [string]$State.Value, "Process")
+            }
+            else {
+                [System.Environment]::SetEnvironmentVariable($Name, $null, "Process")
+            }
+        }
+
+        $RestoredProcessEnvironment = [System.Environment]::GetEnvironmentVariables(
+            [System.EnvironmentVariableTarget]::Process
+        )
+        foreach ($Name in $EnvironmentSnapshot.Keys) {
+            $State = $EnvironmentSnapshot[$Name]
+            $Present = $RestoredProcessEnvironment.Contains($Name)
+            if ($Present -ne $State.Present) {
+                throw "Environment variable presence was not restored: $Name"
+            }
+            if ($Present -and [string]$RestoredProcessEnvironment[$Name] -cne [string]$State.Value) {
+                throw "Environment variable value was not restored: $Name"
+            }
+        }
     }
-    if ($null -eq $PreviousMaxWorkers) {
-        Remove-Item Env:HORIZON_MAX_WORKERS -ErrorAction SilentlyContinue
-    }
-    else {
-        $env:HORIZON_MAX_WORKERS = $PreviousMaxWorkers
-    }
-    if ($null -eq $PreviousWarmup) {
-        Remove-Item Env:HORIZON_WARMUP -ErrorAction SilentlyContinue
-    }
-    else {
-        $env:HORIZON_WARMUP = $PreviousWarmup
-    }
-    Remove-Item -LiteralPath $WorkspaceRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
