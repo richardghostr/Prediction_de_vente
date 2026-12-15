@@ -69,4 +69,16 @@ La consolidation du cycle d'entraînement a corrigé la fin de vie du worker apr
 - **Tests automatisés exécutés ici :** suite complète Linux/Python 3.13.17 — 270 réussis, 0 échoué, 18 avertissements, en 166,50 s. `compileall`, `git diff --check` et `bash -n tests/validate-training-docker.sh` passent.
 - **Recette manuelle propriétaire :** les neuf scénarios et le complément après annulation sont rapportés validés avant cette consolidation; ils n'ont pas été présentés comme réexécutés par l'agent.
 - **Limite d'environnement :** Docker CLI présent mais plugin Compose v2 absent et daemon inaccessible; PowerShell/Windows absent. Les scripts de recette sont fournis, mais Compose runtime et la recette Windows restent à exécuter sur la machine cible.
-- **État :** module 01 consolidé avec réserves documentées. Voir [`docs/REFONTE_MODULE_ENTRAINEMENT.md`](docs/REFONTE_MODULE_ENTRAINEMENT.md) pour le détail, la matrice de preuve, les avertissements et le rollback. Le module 02 n'est pas commencé et attend une autorisation explicite.
+- **État au 15 décembre 2026 :** le module 01 satisfait ses critères de clôture fonctionnelle : suite Linux locale **275 réussis, 1 ignoré, 18 avertissements**; les workflows GitHub Actions push et pull request de `095d993` passent sur Linux et Windows, dont **11 tests Windows réussis** avec l'environnement initial persistant. Les déploiements Git automatiques Vercel sont désactivés et aucun nouveau déploiement n'a suivi les pushs de code. Réserves : Docker Compose v2/runtime n'a pas pu être vérifié dans ce sandbox et le contrôle externe GitGuardian de la PR reste en échec (déjà présent avant cette intervention); les jobs GitHub Actions Linux/Windows, eux, sont verts. Les avertissements et détails sont consignés dans [`docs/REFONTE_MODULE_ENTRAINEMENT.md`](docs/REFONTE_MODULE_ENTRAINEMENT.md) et [`docs/CI_CD.md`](docs/CI_CD.md).
+
+## 13. Séquence des modules conservée
+
+1. Entraînement et concurrence.
+2. Sécurité, authentification et isolation multi-tenant.
+3. Data Engineering et ingestion adaptative.
+4. Data Science et Machine Learning.
+5. Inventory Intelligence.
+6. UX/UI.
+7. MLOps et industrialisation.
+
+Le module 02 n'a pas commencé; aucune implémentation de sécurité/authentification multi-tenant n'est incluse dans cette clôture.

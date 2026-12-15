@@ -585,3 +585,37 @@ La capacité est mono-hôte. Le namespace `Local\` exige que l'API et les worker
 - [Python `msvcrt.locking`](https://docs.python.org/3/library/msvcrt.html#msvcrt.locking) et [Python `subprocess.Popen`](https://docs.python.org/3/library/subprocess.html#popen-constructor) : verrouillage de région et héritage des handles.
 - [Microsoft CRT `_locking`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/locking?view=msvc-170), [`LockFileEx`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex) et [héritage des handles](https://learn.microsoft.com/en-us/windows/win32/procthread/inheritance) : les handles hérités ne transfèrent pas la propriété des verrous de région.
 - [Objets mutex](https://learn.microsoft.com/en-us/windows/win32/sync/mutex-objects), [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) et [`ReleaseMutex`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasemutex) : propriété par thread, résultat `WAIT_ABANDONED` et libération explicite.
+
+## Addendum — isolation de la recette Windows et désactivation des déploiements Git
+
+### Analyse de la configuration
+
+- `src/workspace/resources.py` lit `HORIZON_PERSISTENT_QUEUE` depuis le processus; sa valeur par défaut applicative est `0`.
+- `.env.example` propose `HORIZON_PERSISTENT_QUEUE=1` pour Docker Compose. `docker-compose.yml` interpole cette valeur dans les services; Compose peut donc transmettre le mode persistant aux conteneurs.
+- La recette Windows lance directement `python -m pytest`, pas Docker Compose. Aucun appel `load_dotenv`, `dotenv_values` ou `find_dotenv` n'est présent dans le code/les tests consultés. `python-dotenv` apparaît dans `requirements.lock`, mais sa présence comme dépendance ne charge pas spontanément un fichier `.env`.
+- `tests/conftest.py` construit les jeux synthétiques sous un répertoire temporaire et fixe `PIPELINE_CONFIG`, `WORKSPACES_DIR` et `HORIZON_WARMUP`; il ne fixe pas le mode persistant. Le premier script Windows ne neutralisait ni ne sauvegardait `HORIZON_PERSISTENT_QUEUE`. C'était le défaut reproductible du script : il laissait le mode de l'environnement appelant gouverner les tests historiques.
+- L'origine exacte de l'activation constatée sur la machine du propriétaire n'est pas démontrée. La lecture PowerShell vide rapportée et l'absence de chargement dotenv dans la recette ne permettent pas d'attribuer la valeur à `.env`, au profil PowerShell ou à une autre source d'environnement.
+
+### Correction de la recette
+
+`tests/validate-training-windows.ps1` crée maintenant un environnement propre pour le seul processus pytest enfant : mode historique explicite (`HORIZON_PERSISTENT_QUEUE=0`), workspace unique sous le répertoire temporaire système, limites déterministes, et suppression des variables internes de worker/lease héritées. `HORIZON_QUEUE_DB` est retiré plutôt que pointé vers une base arbitraire : un chemin de base sans `HORIZON_QUEUE_TOKEN` constitue volontairement une lease incomplète et doit rester rejeté par l'application. Les tests persistants établissent leurs propres DB et jetons via leurs fixtures.
+
+Le processus PowerShell appelant n'est pas modifié; cela conserve strictement ses variables absentes, vides ou définies, sans dépendre de la sémantique Windows de réaffectation des valeurs vides. Le bloc `finally` vérifie que les états appelants n'ont pas changé et supprime l'espace temporaire dédié. `tests/conftest.py` supprime également son jeu synthétique de session à la fin de pytest, y compris après un échec.
+
+La CI Windows initialise volontairement `HORIZON_PERSISTENT_QUEUE=1`, lance cette recette, puis contrôle que cette valeur appelante est restée inchangée. `tests/unit/test_training_queue.py::test_training_settings_validate_modes_and_numeric_limits` vérifie les états absent, `0`, `1` et la valeur invalide; les tests existants continuent de couvrir les modes historique et persistant.
+
+### Résultats de validation de cette intervention
+
+- Linux local, Python 3.13.17, `HORIZON_WARMUP=0 .venv/bin/python -m pytest -o addopts= -q` : **275 réussis, 1 ignoré, 18 avertissements, 215,54 s**.
+- Test ciblé du mode absent/`0`/`1`, lancé avec `HORIZON_PERSISTENT_QUEUE=1` dans l'environnement parent : **1 réussi**.
+- `compileall`, lint bloquant flake8, parse YAML/JSON Vercel et `git diff --check` : réussis.
+- CI pour `3e7b704` : Linux a réussi; Windows a exécuté 10 tests puis échoué sur `test_job_completed_and_run_is_isolated` (`Incomplete durable queue lease`). Le script avait alors introduit `HORIZON_QUEUE_DB` sans jeton; ce défaut de la première correction a été retiré dans `095d993`.
+- CI finale de `095d993` : le workflow push [49562167754](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49562167754) et le workflow pull request [49562182705](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49562182705) sont **terminés avec succès**. Dans le job Windows du workflow push, Python 3.11.9 / Windows Server 2025 : **11 réussis, 2 avertissements, 50,09 s**; le processus PowerShell a démarré avec le mode persistant à `1` et l'assertion de restauration a réussi. Les jobs Linux et le lint bloquant réussissent dans les deux workflows (runner Linux, Python 3.11.18). Le rapport local exact de la suite reste **275 réussis, 1 ignoré, 18 avertissements**.
+- Le propriétaire avait précédemment rapporté **11 réussis, 68 avertissements, 40,81 s, code 0** sous Python 3.14 après avoir exporté `HORIZON_PERSISTENT_QUEUE=0`. Ce résultat concerne l'ancienne recette et n'est pas présenté comme une validation locale du présent correctif. La CI utilise Python 3.11; les avertissements joblib/NumPy liés à l'environnement Python 3.14 ne sont ni masqués ni traités par une mise à jour spéculative de dépendances.
+- PowerShell et Docker Compose v2 ne sont pas installés dans le sandbox Linux. La validation native Windows dépend donc de la CI; aucun `docker compose config`, build ou test de runtime Docker n'a été exécuté ici. Les données et workspaces réels n'ont pas été utilisés.
+
+### CI/CD Vercel
+
+Le projet utilise la connexion Git Vercel pour la génération automatique des Previews, comme l'attestent les anciens statuts Vercel en échec sur la PR. `vercel.json` fixe maintenant `git.deploymentEnabled` à `false`, réglage officiel pour arrêter les déploiements Git de toutes les branches. La connexion Git elle-même est conservée; le déploiement manuel explicite reste possible. Les pushs de `3e7b704` puis `095d993` n'ont pas créé de nouveau déploiement selon `vercel list prediction-de-vente`; les éléments listés sont les anciennes Previews en erreur. Aucun domaine, variable, ancien déploiement ou autre projet n'a été modifié.
+
+Voir aussi [`docs/CI_CD.md`](CI_CD.md) et la documentation officielle [Vercel — Git Configuration](https://vercel.com/docs/project-configuration/git-configuration).
