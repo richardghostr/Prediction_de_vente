@@ -9,8 +9,17 @@ import sqlite3
 import time
 import uuid
 
+from src.workspace.paths import (
+    PathResolutionError,
+    decode_config_ref,
+    decode_workspace_ref,
+    encode_config_ref,
+    encode_workspace_ref,
+    workspace_ref_key,
+)
 
-SCHEMA_VERSION = 3
+
+SCHEMA_VERSION = 4
 ACTIVE_STATES = ("queued", "claimed", "running", "cancelling")
 TERMINAL_STATES = ("done", "failed", "cancelled", "interrupted")
 PUBLICATION_STEP = "modèle de production (publication)"
@@ -174,6 +183,8 @@ class TrainingQueue:
                     WHERE state IN ('running','cancelling') AND step=?
                 """, (PUBLICATION_STEP,))
                 db.execute("PRAGMA user_version=3")
+            if version < 4:
+                db.execute("PRAGMA user_version=4")
             db.execute("""
                 CREATE UNIQUE INDEX IF NOT EXISTS one_active_workspace
                 ON training_queue(workspace)
@@ -253,22 +264,28 @@ class TrainingQueue:
 
     def enqueue(self, workspace: Path, config: Path, resume=None):
         job_id = uuid.uuid4().hex
-        workspace = str(Path(workspace).resolve())
-        config = str(Path(config).resolve())
-        input_fingerprint = self.input_fingerprint(Path(config))
+        workspace_path = Path(workspace).resolve()
+        config_path = Path(config).resolve()
+        workspace_ref = encode_workspace_ref(workspace_path, self.path.parent)
+        config_ref = encode_config_ref(config_path, self.path.parent)
+        workspace_key = workspace_ref_key(workspace_ref, self.path.parent)
+        input_fingerprint = self.input_fingerprint(config_path)
         try:
             with self._transaction() as db:
-                active = db.execute("""
-                    SELECT COUNT(*) FROM training_queue
+                active_rows = db.execute("""
+                    SELECT workspace FROM training_queue
                     WHERE state IN ('queued','claimed','running','cancelling')
-                """).fetchone()[0]
-                if active >= self.max_pending:
+                """).fetchall()
+                if any(workspace_ref_key(row["workspace"], self.path.parent) == workspace_key
+                       for row in active_rows):
+                    raise QueueConflict("Un entraînement est déjà en attente ou en cours pour cet espace.")
+                if len(active_rows) >= self.max_pending:
                     raise QueueFull("La file d'entraînement est pleine. Réessayez plus tard.")
                 db.execute("""
                     INSERT INTO training_queue
                     (id,workspace,config,resume,state,created,step,input_fingerprint)
                     VALUES (?,?,?,?,'queued',?,'file d’attente',?)
-                """, (job_id, workspace, config, resume, time.time(), input_fingerprint))
+                """, (job_id, workspace_ref, config_ref, resume, time.time(), input_fingerprint))
                 self._prune(db)
         except sqlite3.IntegrityError as exc:
             raise QueueConflict("Un entraînement est déjà en attente ou en cours pour cet espace.") from exc
@@ -296,20 +313,44 @@ class TrainingQueue:
             """).fetchone()[0]
             if active >= limit:
                 return None
-            row = db.execute("""
-                SELECT * FROM training_queue WHERE state='queued' ORDER BY seq LIMIT 1
-            """).fetchone()
-            if row is None:
-                return None
-            token = uuid.uuid4().hex
-            now = time.time()
-            db.execute("""
-                UPDATE training_queue SET state='claimed',token=?,owner_id=?,claimed_at=?,heartbeat=?,
-                    step='réservation du worker',protocol=2 WHERE id=? AND state='queued'
-            """, (token, owner_id, now, now, row["id"]))
-            return {**dict(row), "state": "claimed", "token": token,
-                    "owner_id": owner_id, "claimed_at": now, "heartbeat": now,
-                    "protocol": 2, "step": "réservation du worker"}
+            rows = db.execute("""
+                SELECT * FROM training_queue WHERE state='queued' ORDER BY seq
+            """).fetchall()
+            for row in rows:
+                try:
+                    workspace_path = decode_workspace_ref(row["workspace"], self.path.parent)
+                    config_path = decode_config_ref(row["config"], self.path.parent)
+                except (PathResolutionError, OSError, ValueError):
+                    db.execute("""
+                        UPDATE training_queue SET state='interrupted',finished_at=?,heartbeat=?,
+                            step='configuration de tâche introuvable',
+                            error='Le chemin historique de cette tâche ne peut pas être résolu en sécurité.'
+                        WHERE id=? AND state='queued'
+                    """, (time.time(), time.time(), row["id"]))
+                    continue
+                if not row["config"].startswith("@workspace/"):
+                    expected = row["input_fingerprint"]
+                    actual = self.input_fingerprint(config_path)
+                    if not expected or actual != expected:
+                        now = time.time()
+                        db.execute("""
+                            UPDATE training_queue SET state='interrupted',finished_at=?,heartbeat=?,
+                                step='empreinte de tâche historique invalide',
+                                error='La configuration ou les sources historiques ne correspondent plus.'
+                            WHERE id=? AND state='queued'
+                        """, (now, now, row["id"]))
+                        continue
+                token = uuid.uuid4().hex
+                now = time.time()
+                db.execute("""
+                    UPDATE training_queue SET state='claimed',token=?,owner_id=?,claimed_at=?,heartbeat=?,
+                        step='réservation du worker',protocol=2 WHERE id=? AND state='queued'
+                """, (token, owner_id, now, now, row["id"]))
+                return {**dict(row), "workspace": str(workspace_path), "config": str(config_path),
+                        "state": "claimed", "token": token, "owner_id": owner_id,
+                        "claimed_at": now, "heartbeat": now, "protocol": 2,
+                        "step": "réservation du worker"}
+            return None
 
     def transition(self, job_id: str, token: str, state: str, *, error=None, run_id=None, step=None):
         allowed = {
@@ -382,29 +423,29 @@ class TrainingQueue:
             return updated == 1
 
     def cancel(self, job_id: str, workspace: Path | None = None):
-        workspace_clause = " AND workspace=?" if workspace is not None else ""
-        args = [job_id]
-        if workspace is not None:
-            args.append(str(Path(workspace).resolve()))
         with self._transaction() as db:
             row = db.execute(
-                f"SELECT state,publication_started FROM training_queue WHERE id=?{workspace_clause}", args
+                "SELECT state,publication_started,workspace FROM training_queue WHERE id=?", (job_id,)
             ).fetchone()
             if row is None:
                 return False
+            if workspace is not None:
+                requested = workspace_ref_key(str(Path(workspace).resolve()), self.path.parent)
+                if workspace_ref_key(row["workspace"], self.path.parent) != requested:
+                    return False
             now = time.time()
             if row["state"] in ("queued", "claimed"):
                 updated = db.execute(
-                    f"UPDATE training_queue SET state='cancelled',finished_at=?,heartbeat=?,step='annulé' "
-                    f"WHERE id=? AND state IN ('queued','claimed'){workspace_clause}",
-                    [now, now, *args],
+                    "UPDATE training_queue SET state='cancelled',finished_at=?,heartbeat=?,step='annulé' "
+                    "WHERE id=? AND state IN ('queued','claimed')",
+                    (now, now, job_id),
                 ).rowcount
                 return updated == 1
             if row["state"] == "running" and not row["publication_started"]:
                 updated = db.execute(
-                    f"UPDATE training_queue SET state='cancelling',cancel_requested=1,heartbeat=?,step='annulation demandée' "
-                    f"WHERE id=? AND state='running' AND publication_started=0{workspace_clause}",
-                    [now, job_id, *([str(Path(workspace).resolve())] if workspace is not None else [])],
+                    "UPDATE training_queue SET state='cancelling',cancel_requested=1,heartbeat=?,step='annulation demandée' "
+                    "WHERE id=? AND state='running' AND publication_started=0",
+                    (now, job_id),
                 ).rowcount
                 return updated == 1
             return False
@@ -427,10 +468,11 @@ class TrainingQueue:
 
     def latest(self, workspace: Path):
         """Return safe status for the latest request; never expose paths or lease tokens."""
+        requested = workspace_ref_key(str(Path(workspace).resolve()), self.path.parent)
         with self._reader() as db:
-            row = db.execute("""
-                SELECT * FROM training_queue WHERE workspace=? ORDER BY seq DESC LIMIT 1
-            """, (str(Path(workspace).resolve()),)).fetchone()
+            rows = db.execute("SELECT * FROM training_queue ORDER BY seq DESC").fetchall()
+            row = next((candidate for candidate in rows
+                        if workspace_ref_key(candidate["workspace"], self.path.parent) == requested), None)
             item = self._public(row)
             if row is not None and row["state"] == "queued":
                 ahead = db.execute("""

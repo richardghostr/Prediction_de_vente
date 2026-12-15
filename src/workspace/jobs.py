@@ -126,6 +126,13 @@ def jobs_dir(config_path: Path) -> Path:
     return d
 
 
+def _stored_config_ref(config_path: Path) -> str:
+    from src.workspace.paths import encode_config_ref
+    from src.workspace.store import workspaces_dir
+
+    return encode_config_ref(config_path, workspaces_dir())
+
+
 def _prune_job_history(directory: Path) -> None:
     try:
         keep = int(os.environ.get("HORIZON_JOB_HISTORY_LIMIT", "100"))
@@ -394,7 +401,7 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
     try:
         with _worker_slot(blocking=queue_context is not None) as slot:
             _write(status_path, id=job_id, state="queued", step="démarrage", started_at=_now(),
-                   heartbeat=_now(), config=str(config_path))
+                   heartbeat=_now(), config=_stored_config_ref(config_path))
             options = {
                 "cwd": ROOT,
                 "stdout": None,

@@ -22,10 +22,11 @@ def _create_training_workspace(client, fresh_env, name):
     shutil.copytree(fresh_env.data.sources_dir, workspace.path / "data/sources", dirs_exist_ok=True)
 
     raw = yaml.safe_load(fresh_env.source_file.read_text(encoding="utf-8"))
-    raw["data"]["original_dir"] = str(workspace.path / "data/original")
-    raw["data"]["sources_dir"] = str(workspace.path / "data/sources")
-    raw["paths"]["runs_dir"] = str(workspace.path / "runs")
-    raw["paths"]["reports_dir"] = str(workspace.path / "reports")
+    old_root = rf"C:\Users\legacy\Prediction_de_vente\workspaces\{workspace.slug}"
+    raw["data"]["original_dir"] = old_root + r"\data\original"
+    raw["data"]["sources_dir"] = old_root + r"\data\sources"
+    raw["paths"]["runs_dir"] = old_root + r"\runs"
+    raw["paths"]["reports_dir"] = old_root + r"\reports"
     raw["models"] = {
         "naive": {},
         "seasonal_naive": {},
@@ -38,6 +39,8 @@ def _create_training_workspace(client, fresh_env, name):
     raw["selection"].pop("reference", None)
     raw["selection"].pop("reference_margin", None)
     workspace.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    from src.workspace.migrate_paths import migrate_workspace
+    assert migrate_workspace(workspace, apply=True)["status"] == "migrated"
     return workspace
 
 

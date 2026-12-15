@@ -279,7 +279,7 @@ def test_schema_v2_migration_preserves_publication_state(tmp_path):
     assert status["publication_started"] is True
     assert not queue.cancel("publishing-job", workspace=Path(workspace))
     with sqlite3.connect(path) as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
 
 
 def test_queue_fingerprint_tracks_config_and_data_manifest(fresh_env, tmp_path):

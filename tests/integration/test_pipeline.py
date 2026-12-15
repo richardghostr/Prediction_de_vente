@@ -1,8 +1,11 @@
 """Pipeline complet sur données synthétiques : validation → test → production → prévision."""
 
+import shutil
+
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from src.inference.predict import forecast
 from src.models.registry import load_json
@@ -133,3 +136,69 @@ def test_pipeline_refuses_to_resume_unvalidated_run(fresh_env):
     (run_dir / "selection.json").unlink()
     with pytest.raises(RuntimeError, match="validation"):
         run_pipeline(fresh_env, resume=run_dir.name)
+
+
+def test_legacy_workspace_models_and_forecasts_survive_migration_and_move(
+    trained_run, cfg, panel, tmp_path, monkeypatch,
+):
+    from src.config import load_config
+    from src.data.load import load_sales
+    from src.inference.predict import load_forecaster
+    from src.workspace.migrate_paths import migrate_workspace
+    from src.workspace.store import Workspace
+
+    old_root = tmp_path / "old-install" / "workspaces"
+    workspace_path = old_root / "richard"
+    workspace_path.mkdir(parents=True)
+    (workspace_path / "workspace.json").write_text(
+        '{"slug":"richard","name":"Synthetic Richard"}', encoding="utf-8"
+    )
+    for directory in ("data/original", "data/sources", "runs", "reports", "jobs"):
+        (workspace_path / directory).mkdir(parents=True, exist_ok=True)
+    shutil.copytree(cfg.data.original_dir, workspace_path / "data/original", dirs_exist_ok=True)
+    shutil.copytree(cfg.data.sources_dir, workspace_path / "data/sources", dirs_exist_ok=True)
+
+    raw = yaml.safe_load(cfg.source_file.read_text(encoding="utf-8"))
+    old_path = r"C:\Users\legacy\Prediction_de_vente\workspaces\richard"
+    raw["data"]["original_dir"] = old_path + r"\data\original"
+    raw["data"]["sources_dir"] = old_path + r"\data\sources"
+    raw["paths"]["runs_dir"] = old_path + r"\runs"
+    raw["paths"]["reports_dir"] = old_path + r"\reports"
+    workspace = Workspace("richard", workspace_path)
+    workspace.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    monkeypatch.setenv("WORKSPACES_DIR", str(old_root))
+    assert migrate_workspace(workspace, apply=True)["status"] == "migrated"
+
+    run_dir = workspace_path / "runs" / trained_run.name
+    shutil.copytree(trained_run, run_dir)
+    historical_config = run_dir / "config.yaml"
+    original_run_config = yaml.safe_dump(raw, allow_unicode=True).encode("utf-8")
+    historical_config.write_bytes(original_run_config)
+    shutil.copytree(cfg.reports_dir / trained_run.name,
+                    workspace_path / "reports" / trained_run.name, dirs_exist_ok=True)
+    manifest_before = (workspace_path / "data/sources" / "checksums.json").read_bytes()
+
+    new_root = tmp_path / "new-install" / "workspaces"
+    new_root.parent.mkdir(parents=True)
+    shutil.move(str(old_root), new_root)
+    moved_workspace = new_root / "richard"
+    monkeypatch.setenv("WORKSPACES_DIR", str(new_root))
+
+    moved_cfg = load_config(moved_workspace / "pipeline.yaml")
+    moved_historical_config = moved_workspace / "runs" / trained_run.name / "config.yaml"
+    historical_cfg = load_config(moved_historical_config)
+    assert moved_cfg.data.sources_dir == moved_workspace / "data/sources"
+    assert historical_cfg.data.original_dir == moved_workspace / "data/original"
+    assert moved_historical_config.read_bytes() == original_run_config
+    assert (moved_workspace / "data/sources" / "checksums.json").read_bytes() == manifest_before
+
+    model, run, model_path = load_forecaster(moved_cfg, trained_run.name)
+    assert model_path == moved_workspace / "runs" / trained_run.name / "model_production.pkl"
+    assert load_sales(moved_cfg, splits=("train", "validation")).checksums == run["data_checksums"]
+    history = panel[["date", "store_id", "product_id", "quantity", "price", "on_promo"]]
+    result = forecast(history, 7, cfg=moved_cfg, model=model, run=run)
+    assert not result.per_series.empty and result.per_series["quantity_pred"].notna().all()
+    historical_predictions = pd.read_csv(
+        moved_workspace / "reports" / trained_run.name / "test_predictions.csv"
+    )
+    assert not historical_predictions.empty

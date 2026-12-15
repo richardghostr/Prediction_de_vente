@@ -126,3 +126,159 @@ Cet addendum actualise et remplace les statuts de validation plus anciens ci-des
 - Résultat E2E signifie véritable entraînement des algorithmes configurés sur données synthétiques, avec sous-processus et artefacts réels; il ne signifie pas validation métier sur les données production.
 - Blocages avant toute activation par défaut: exécuter les deux scripts sur des hôtes Docker/Windows réels; refaire une injection de panne par terminaison forcée d'un worker pendant/après publication; décider si le déploiement exige des snapshots complets et empêcher les écritures système de fichiers hors application.
 - Limites acceptées de cette branche: file SQLite et verrous OS mono-hôte/local; annulation coopérative; aucun fencing distribué; pas d'authentification/autorisation multi-tenant générale. Le mode persistant demeure opt-in.
+
+## Addendum — portabilité des workspaces Windows/Linux/Docker (15 décembre 2026)
+
+### Décision d'architecture
+
+- Les workspaces nouvellement créés écrivent `schema_version: 1`, `path_base: workspace` et des chemins relatifs (`data/original`, `data/sources`, `runs`, `reports`). Ils sont résolus depuis la racine marquée par `workspace.json`, jamais depuis le dossier `runs/<run_id>`.
+- `src/workspace/paths.py` est le résolveur commun. Il reconnait les chemins absolus Windows et POSIX indépendamment de l'OS courant. Un absolu historique n'est remappé que si le segment `workspaces/<slug>` correspond au workspace ouvert; un simple suffixe identique ne suffit pas. Les chemins relatifs versionnés sont confinés à leur racine et les `..` sont refusés.
+- Les configurations globales non versionnées gardent l'ancienne règle: chemins relatifs depuis la racine du projet. Les configurations personnalisées versionnées peuvent choisir `path_base: config`, `project` ou `workspace`. Un absolu externe est conservé tel quel; un chemin absolu d'un autre OS qui ne peut pas être prouvé comme appartenant au workspace échoue explicitement, il n'est jamais transformé en `/app/C:\...`.
+- Les configurations historiques `runs/<run_id>/config.yaml` restent inchangées. Le résolveur remonte jusqu'au `workspace.json`; les artefacts, les empreintes des fichiers YAML, les checksums, les modèles et les prévisions ne sont pas réécrits.
+- La queue SQLite passe au schéma 4 pour enregistrer les nouveaux chemins sous forme de références `@workspace/<slug>/...`, sans réécrire les anciennes lignes. Les anciennes valeurs absolues sont interprétées à la lecture; avant de réserver une ancienne tâche en attente, le worker exige une empreinte d'entrée présente et identique. Sans chemin sûr ou empreinte valide, la tâche est conservée mais marquée `interrupted`, jamais relancée avec des entrées différentes. Les ID de tâche restent inchangés. Les nouveaux états JSON des jobs de workspace stockent eux aussi une référence workspace; les champs de configuration des anciens états JSON sont archivistiques, audités mais non réécrits.
+- Le migrateur ne modifie que `pipeline.yaml`. Il audite les configurations historiques, les chaînes de chemin dans JSON, les marqueurs de chemins dans les fichiers sérialisés, ainsi que les formes et états de la queue SQLite. Chaque application crée une copie exacte et un manifeste SHA-256 avant écriture atomique. Il refuse une migration pendant qu'un verrou de workspace, le dispatcher, ou une tâche `queued/claimed/running/cancelling` est actif. Aucun modèle, run, historique ou ligne SQLite n'est supprimé ni altéré.
+
+### Audit et usage du migrateur
+
+Depuis la racine du dépôt, la commande est en lecture seule par défaut. Elle produit un rapport par workspace, compte les configurations historiques lisibles, les champs JSON avec chemins absolus, les artefacts sérialisés et les références SQLite; elle distingue les chemins externes et les valeurs ambiguës.
+
+```powershell
+py -m src.workspace.migrate_paths --dry-run
+py -m src.workspace.migrate_paths --dry-run --workspace richard
+```
+
+Un champ relatif non standard ou ambigu est laissé intact et signalé; ne forcez pas sa migration. Les chemins absolus externes restent externes. Après sauvegarde, arrêt des services et résolution de toute tâche active, l'application explicite est:
+
+```powershell
+py -m src.workspace.migrate_paths --apply
+```
+
+La sauvegarde de chaque `pipeline.yaml` et son manifeste sont placés dans `workspaces/.portability-backups/<slug>/<horodatage>/`. Pour annuler une migration, utilisez le chemin de `manifest.json` retourné par `--apply`:
+
+```powershell
+py -m src.workspace.migrate_paths --rollback .\workspaces\.portability-backups\richard\<horodatage>\manifest.json
+```
+
+Le rollback refuse de remplacer une configuration qui a été modifiée depuis la migration. Il restaure les octets originaux et ne touche ni aux configurations de runs ni aux modèles. La queue n'est pas modifiée par le migrateur; les références historiques y restent traçables.
+
+### Recette PowerShell locale — Docker Desktop
+
+Exécuter les commandes dans PowerShell, depuis la racine du clone. Remplacer les slugs si le rapport affiche des noms différents. Si `py` n'a pas PyYAML, installer ce prérequis une fois avec `py -m pip install PyYAML`.
+
+**1. Vérifier que la file est vide, arrêter les services et sauvegarder les espaces, modèles et rapports**
+
+Avant l'arrêt, laisser finir les jobs `claimed/running` et terminer ou annuler les jobs `queued` depuis l'interface. Puis exécuter:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$env:WORKSPACES_DIR = Join-Path (Get-Location).Path 'workspaces'
+$env:HORIZON_PERSISTENT_QUEUE = '1'
+$env:HORIZON_MAX_WORKERS = '2'
+docker compose --profile queue stop app training-worker
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$backup = Join-Path (Split-Path (Get-Location).Path -Parent) "Prediction_de_vente-backup-$stamp"
+New-Item -ItemType Directory -Path $backup | Out-Null
+foreach ($name in @('workspaces', 'models', 'reports')) {
+  if (Test-Path ".\$name") {
+    robocopy ".\$name" (Join-Path $backup $name) /E /COPY:DAT /R:2 /W:2 /XJ
+    if ($LASTEXITCODE -ge 8) { throw "Échec de sauvegarde de $name (robocopy=$LASTEXITCODE)" }
+  }
+}
+"Sauvegarde: $backup"
+```
+
+Ne déplacez pas le dossier `workspaces` pendant qu'un worker tourne. La copie inclut la base SQLite persistante et les fichiers cachés.
+
+**2. Récupérer la correction sur la branche demandée**
+
+```powershell
+git switch refactor/horizon-security
+git pull --ff-only origin refactor/horizon-security
+```
+
+**3. Vérifier les anciennes configurations sans rien modifier**
+
+```powershell
+py -m src.workspace.migrate_paths --dry-run
+```
+
+Vérifier que `boss`, `favorita-equateur`, `richard` et `teeka-sarl` apparaissent et que les chemins de données/runs sont classés comme workspace. Ne pas poursuivre si le rapport signale `ambiguous`, `refused`, des erreurs de configurations historiques ou une tâche active. Si le dry-run refuse à cause de la file, redémarrer temporairement API/worker, terminer les tâches réservées/en cours et annuler les tâches `queued` dans l'interface; arrêter ensuite les services et refaire le dry-run.
+
+**4. Exécuter la migration seulement si le dry-run propose des changements**
+
+```powershell
+py -m src.workspace.migrate_paths --apply
+```
+
+Conserver le chemin du manifeste affiché. Les fichiers historiques `runs/*/config.yaml` ne sont volontairement pas réécrits.
+
+**5. Reconstruire les images après récupération/migration**
+
+```powershell
+docker compose --profile queue build --pull app training-worker
+```
+
+**6. Redémarrer API et worker, puis contrôler leur état**
+
+```powershell
+$env:HORIZON_PERSISTENT_QUEUE = '1'
+$env:HORIZON_MAX_WORKERS = '2'
+docker compose --profile queue up -d app training-worker
+docker compose ps
+docker compose logs --tail 100 app training-worker
+```
+
+Les deux services doivent être `running`/`healthy`. Ne démarrez pas un second worker avant d'avoir vérifié le worker déclaré par Compose.
+
+**7. Vérifier la lecture des anciens modèles et des prévisions**
+
+```powershell
+$spaces = @('boss', 'favorita-equateur', 'richard', 'teeka-sarl')
+foreach ($space in $spaces) {
+  $result = Invoke-RestMethod -Uri "http://localhost:8000/api/spaces/$space/forecasts?horizon=7"
+  if (-not $result) { throw "Aucune prévision renvoyée pour $space" }
+  "$space : prévisions historiques accessibles"
+}
+```
+
+`Invoke-RestMethod` doit réussir pour chaque espace; une réponse HTTP 404/409 ou une erreur de fichier indique un blocage à examiner avant entraînement. Cette requête lit le modèle existant et ne lance pas d'entraînement.
+
+**8. Tester deux entraînements concurrents**
+
+```powershell
+$spaces = @('boss', 'richard')
+$submitted = foreach ($space in $spaces) {
+  $response = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/spaces/$space/train"
+  [pscustomobject]@{ space = $space; id = $response.id }
+}
+if (@($submitted.id | Select-Object -Unique).Count -ne 2) { throw 'Les deux jobs doivent avoir des ID distincts.' }
+$deadline = (Get-Date).AddHours(4)
+$peakRunning = 0
+$terminal = @('done', 'failed', 'cancelled', 'interrupted')
+do {
+  $statuses = foreach ($item in $submitted) {
+    $status = Invoke-RestMethod -Uri "http://localhost:8000/api/spaces/$($item.space)/job"
+    [pscustomobject]@{ space = $item.space; id = $status.id; state = $status.state; step = $status.step }
+  }
+  $running = @($statuses | Where-Object state -eq 'running').Count
+  if ($running -gt $peakRunning) { $peakRunning = $running }
+  $finished = @($statuses | Where-Object { $_.state -in $terminal }).Count -eq $submitted.Count
+  if (-not $finished) { Start-Sleep -Seconds 2 }
+} while (-not $finished -and (Get-Date) -lt $deadline)
+$statuses | Format-Table -AutoSize
+if (-not $finished) { throw 'Délai dépassé; consulter docker compose logs training-worker.' }
+if (@($statuses | Where-Object state -ne 'done').Count -gt 0) { throw 'Au moins un entraînement a échoué ou a été interrompu.' }
+if ($peakRunning -lt 2) { throw "Aucun chevauchement de deux jobs observé (pic=$peakRunning); vérifier HORIZON_MAX_WORKERS et les logs." }
+"Deux entraînements terminés; pic de jobs running observé: $peakRunning"
+```
+
+Cette dernière vérification utilise les historiques réels; elle n'efface aucun ancien run. En cas de rollback applicatif, arrêter d'abord `app` et `training-worker`, puis passer le manifeste précis à `--rollback` et reconstruire/redémarrer les images de la même façon.
+
+### Validation de cet addendum
+
+- Suite complète finale, `.venv/bin/python -m pytest -o addopts= -q`: **263 passed, 18 warnings in 207.25s**. Les avertissements sont des dépréciations/futures warnings des dépendances et de Pandas, pas des échecs.
+- Tests ciblés de résolution et de queue, `.venv/bin/python -m pytest -o addopts= -q tests/integration/test_web_api.py::test_persistent_training_status_cancel_and_mutation_guard tests/unit/test_config_paths.py tests/unit/test_training_queue.py`: **33 passed, 3 warnings in 25.62s**.
+- `.venv/bin/python -m compileall -q src tests` et `git diff --check`: réussis.
+- Le lint des fichiers modifiés hors `jobs.py` est propre avec `flake8 --extend-ignore E501`. Sur `jobs.py`, flake8 signale trois erreurs d'indentation E127/E128 dans des lignes préexistantes; elles sont également présentes dans `HEAD` et restent hors de ce correctif ciblé.
+- Une première exécution complète avait donné 262 réussites et un échec dans le test utilisant une base de queue hors de la racine des workspaces. Le résolveur de chemins de queue a été corrigé pour ne remapper une ancienne référence que si le workspace cible existe sous cette racine; le test ciblé puis la suite complète finale passent.
+- La validation réelle sous Windows/Docker Desktop, sur les workspaces et modèles de Richard, reste à exécuter localement avec la recette PowerShell ci-dessus. Le sandbox Linux n'a pas accès à ces données ni à la machine Docker Desktop; aucune migration réelle n'y a été appliquée.

@@ -303,9 +303,11 @@ def _merge(base: Dict, over: Dict) -> Dict:
 
 def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holidays: str) -> Dict[str, Any]:
     raw = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    raw["schema_version"] = 1
+    raw["path_base"] = "workspace"
     raw["data"] = {
-        "original_dir": str(ws.path / "data" / "original"),
-        "sources_dir": str(ws.path / "data" / "sources"),
+        "original_dir": "data/original",
+        "sources_dir": "data/sources",
         "files": {"train": "train.csv", "validation": "validation.csv", "test": "test.csv"},
         "date_col": "date", "series_cols": ["store_id", "product_id"], "target": "quantity",
         "known_future": [c for c in ("price", "on_promo") if c in columns],
@@ -318,7 +320,7 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
     raw["features"]["calendar_events"] = holidays != "none"
     if holidays != "none":
         raw["features"]["holiday_country"] = holidays
-    raw["paths"] = {"runs_dir": str(ws.path / "runs"), "reports_dir": str(ws.path / "reports")}
+    raw["paths"] = {"runs_dir": "runs", "reports_dir": "reports"}
     return _merge(raw, plan["overrides"])
 
 
