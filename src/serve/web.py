@@ -89,7 +89,9 @@ def delete_space(space: str, body: DeleteSpace):
         raise HTTPException(422, f"Pour confirmer, tapez exactement le nom de l'entreprise : « {ws.name} ».")
     # sans configuration (ventes jamais importées), aucun entraînement n'a pu être lancé
     st = job_status(ws.config_path) if ws.config_path.exists() else None
-    if st and st.get("state") in ("queued", "running"):
+    queue = _persistent_queue()
+    queued = queue.latest(ws.config_path.parent) if queue is not None else None
+    if (queued and queued["state"] in ("queued", "claimed", "running")) or (st and st.get("state") in ("queued", "running")):
         raise HTTPException(409, "Un entraînement est en cours pour cette entreprise : attendez sa fin "
                                  "avant de supprimer l'espace.")
     svc.invalidate(space)
@@ -500,6 +502,15 @@ def holiday_countries():
     return {"countries": supported_countries(), "detailed": ["FR", "EC"]}
 
 
+def _persistent_queue():
+    import os
+    from src.workspace.queue import TrainingQueue
+    from src.workspace.store import workspaces_dir
+    if os.environ.get("HORIZON_PERSISTENT_QUEUE", "0") != "1":
+        return None
+    return TrainingQueue(workspaces_dir() / ".training-queue.sqlite")
+
+
 @router.post("/spaces/{space}/train", status_code=202)
 def train(space: str):
     c = ctx_or_404(space)
@@ -507,7 +518,18 @@ def train(space: str):
         svc.invalidate(space)
         c = ctx_or_404(space)
     try:
-        jid = start_job(c.config_path)
+        queue = _persistent_queue()
+        if queue is None:
+            jid = start_job(c.config_path)
+        else:
+            import sqlite3
+            current = job_status(c.config_path)
+            if current and current.get("state") in ("queued", "running"):
+                raise RuntimeError("Un entraînement est déjà en cours.")
+            try:
+                jid = queue.enqueue(c.config_path.parent, c.config_path)
+            except sqlite3.IntegrityError as exc:
+                raise RuntimeError("Un entraînement est déjà en attente ou en cours.") from exc
     except RuntimeError as e:
         raise HTTPException(409, str(e))
     return {"job": jid}
@@ -517,6 +539,19 @@ def train(space: str):
 def job(space: str):
     c = ctx_or_404(space)
     st = job_status(c.config_path)
+    queue = _persistent_queue()
+    if queue is not None:
+        request = queue.latest(c.config_path.parent)
+        if request is not None:
+            state = request["state"]
+            if state in ("queued", "claimed"):
+                return {"id": request["id"], "state": "queued", "step": "file d’attente"}
+            if state == "cancelled":
+                return {"id": request["id"], "state": "failed", "step": "annulé"}
+            if state == "failed":
+                return {"id": request["id"], "state": "failed", "step": "échec de la tâche"}
+            if state == "running":
+                return {"id": request["id"], "state": "running", "step": "entraînement en cours"}
     if st and st.get("state") == "done":
         svc.invalidate(space)
     return st or {}
