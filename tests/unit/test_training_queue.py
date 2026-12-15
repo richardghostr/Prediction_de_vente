@@ -41,3 +41,20 @@ def test_concurrent_claims(tmp_path):
         results = list(pool.map(lambda _: queue.claim(2), range(8)))
     claimed = [job["id"] for job in results if job is not None]
     assert len(claimed) == len(set(claimed)) == 2
+
+
+def test_latest_workspace_and_counts(tmp_path):
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    a, b = tmp_path / "a", tmp_path / "b"
+    first = queue.enqueue(a, a / "config.yaml")
+    second = queue.enqueue(b, b / "config.yaml")
+    assert queue.latest(tmp_path / "unknown") is None
+    assert queue.latest(a)["id"] == first
+    assert queue.latest(b)["id"] == second
+    assert queue.counts() == {"queued": 2}
+    claimed = queue.claim(1)
+    assert claimed["id"] == first
+    assert "token" not in queue.latest(a)
+    assert queue.counts() == {"claimed": 1, "queued": 1}
+    assert queue.cancel(second)
+    assert queue.counts() == {"claimed": 1, "cancelled": 1}
