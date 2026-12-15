@@ -23,11 +23,12 @@ try {
         tests/unit/test_job_concurrency.py::test_worker_slot_owner_survives_launcher_crash `
         tests/unit/test_training_queue.py::test_dispatcher_process_crash_releases_lease_without_redelivery `
         tests/unit/test_training_dispatcher.py::test_cancelled_child_keeps_capacity_until_process_exit `
-        tests/integration/test_training_queue_e2e.py::test_api_to_registry_runs_real_ml_for_two_concurrent_companies
+        tests/integration/test_training_queue_e2e.py::test_api_to_registry_runs_real_ml_for_two_concurrent_companies `
+        tests/integration/test_workspace_flow.py::test_job_completed_and_run_is_isolated
     if ($LASTEXITCODE -ne 0) {
         throw "Windows training lifecycle acceptance failed with exit code $LASTEXITCODE"
     }
-    Write-Host "PASS: Windows process locks, worker-owned mutex capacity, cancellation release, crash recovery and synthetic API-to-registry ML."
+    Write-Host "PASS: Windows process locks, worker-owned mutex capacity, historical and persistent modes, cancellation release, crash recovery and synthetic ML."
 }
 finally {
     Pop-Location
