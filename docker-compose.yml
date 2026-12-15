@@ -16,7 +16,8 @@ services:
 
   app:
     <<: *app
-    ports: ["8000:8000"]
+    # Local-only until authentication and tenant authorization are implemented.
+    ports: ["127.0.0.1:8000:8000"]
     depends_on:
       trainer:
         condition: service_completed_successfully
