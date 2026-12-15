@@ -17,7 +17,8 @@ def execute_training(job, queue_path: Path):
     config = Path(job["config"])
     if not config.is_file():
         raise FileNotFoundError("Training configuration is unavailable")
-    queue_context = {"database": str(queue_path), "token": job["token"]}
+    queue_context = {"database": str(queue_path), "token": job["token"],
+                     "input_fingerprint": job.get("input_fingerprint")}
     job_id = jobs.start_job(config, resume=job["resume"], job_id=job["id"], queue_context=queue_context)
     while True:
         state = jobs.job_status_by_id(config, job_id)
@@ -50,6 +51,7 @@ def main():
         return 0 if queue.dispatcher_healthy() else 1
 
     stop = threading.Event()
+
     def shutdown(*_args):
         stop.set()
     signal.signal(signal.SIGINT, shutdown)

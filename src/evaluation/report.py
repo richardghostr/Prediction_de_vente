@@ -418,7 +418,10 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Évaluation finale sur le test + rapport.")
     p.add_argument("--run", help="Run ciblé (défaut : le plus récent)")
     args = p.parse_args(argv)
-    evaluate_test(load_config(), args.run)
+    cfg = load_config()
+    from src.workspace.jobs import workspace_operation_lock
+    with workspace_operation_lock(cfg.source_file, blocking=False):
+        evaluate_test(cfg, args.run)
     return 0
 
 

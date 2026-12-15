@@ -255,7 +255,7 @@ def _purge_pending(d: Path) -> None:
             pass
 
 
-@router.post("/spaces/{space}/upload")
+@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_training_idle)])
 async def upload(space: str, request: Request):
     """Un CSV seul : lecture directe. Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel :
     assemblage (voir src/workspace/assemble.py). Nombre de fichiers limité ;
@@ -592,7 +592,6 @@ def cancel_job(space: str):
     queue = _persistent_queue()
     if queue is None:
         raise HTTPException(409, "L'annulation est disponible uniquement avec la file persistante.")
-    from src.workspace.queue import PUBLICATION_STEP
     request = queue.latest(c.config_path.parent)
     if request is None:
         raise HTTPException(404, "Aucune tâche à annuler.")
@@ -600,7 +599,7 @@ def cancel_job(space: str):
         raise HTTPException(409, "Cette tâche ne peut plus être annulée.")
     if not queue.cancel(request["id"], workspace=c.config_path.parent):
         latest = queue.latest(c.config_path.parent) or {}
-        if latest.get("step") == PUBLICATION_STEP:
+        if latest.get("publication_started"):
             raise HTTPException(409, "La publication du modèle a commencé ; l’annulation est trop tardive.")
         raise HTTPException(409, "La tâche a changé d'état ; actualisez son statut.")
     status = queue.latest(c.config_path.parent)

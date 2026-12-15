@@ -1,9 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
+import multiprocessing
+import os
 from pathlib import Path
 import sqlite3
+from threading import Event
 
 import pytest
 
+from src.workspace.dispatcher import Dispatcher
 from src.workspace.queue import QueueConflict, QueueFull, TrainingQueue
 
 
@@ -196,3 +200,186 @@ def test_publication_barrier_rejects_late_cancel(tmp_path):
     assert queue.latest(workspace)["step"] == PUBLICATION_STEP
     assert not queue.cancel(job_id, workspace=workspace)
     assert queue.latest(workspace)["state"] == "running"
+
+
+def test_publication_barrier_survives_concurrent_progress_and_cancel(tmp_path):
+    from src.workspace.queue import PUBLICATION_STEP
+
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    workspace = tmp_path / "a"
+    job_id = queue.enqueue(workspace, workspace / "config.yaml")
+    job = queue.claim(1)
+    assert queue.transition(job_id, job["token"], "running")
+    assert queue.begin_publication(job_id, job["token"])
+    progress_written = Event()
+
+    def heartbeat_progress():
+        try:
+            return queue.record_progress(job_id, job["token"], "heartbeat: final fit")
+        finally:
+            progress_written.set()
+
+    def concurrent_cancel():
+        assert progress_written.wait(timeout=5)
+        return queue.cancel(job_id, workspace=workspace)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        progress = pool.submit(heartbeat_progress)
+        cancellation = pool.submit(concurrent_cancel)
+        assert progress.result(timeout=5)
+        assert cancellation.result(timeout=5) is False
+
+    status = queue.latest(workspace)
+    assert status["state"] == "running"
+    assert status["publication_started"] is True
+    assert status["step"] == PUBLICATION_STEP
+
+
+def test_schema_v2_migration_preserves_publication_state(tmp_path):
+    path = tmp_path / "queue.sqlite"
+    workspace = str((tmp_path / "legacy").resolve())
+    db = sqlite3.connect(path)
+    db.execute("""
+        CREATE TABLE training_queue (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            id TEXT NOT NULL UNIQUE,
+            workspace TEXT NOT NULL,
+            config TEXT NOT NULL,
+            resume TEXT,
+            state TEXT NOT NULL,
+            created REAL NOT NULL,
+            token TEXT,
+            protocol INTEGER NOT NULL DEFAULT 2,
+            owner_id TEXT,
+            claimed_at REAL,
+            started_at REAL,
+            heartbeat REAL,
+            finished_at REAL,
+            worker_pid INTEGER,
+            worker_identity TEXT,
+            step TEXT,
+            steps TEXT NOT NULL DEFAULT '[]',
+            run_id TEXT,
+            error TEXT,
+            cancel_requested INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    db.execute("PRAGMA user_version=2")
+    db.execute("""
+        INSERT INTO training_queue(id,workspace,config,state,created,token,step)
+        VALUES ('publishing-job', ?, ?, 'running', 1, 'lease', ?)
+    """, (workspace, str(Path(workspace) / "pipeline.yaml"),
+          "modèle de production (publication)"))
+    db.commit()
+    db.close()
+
+    queue = TrainingQueue(path)
+    status = queue.latest(Path(workspace))
+    assert status["state"] == "running"
+    assert status["publication_started"] is True
+    assert not queue.cancel("publishing-job", workspace=Path(workspace))
+    with sqlite3.connect(path) as migrated:
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 3
+
+
+def test_queue_fingerprint_tracks_config_and_data_manifest(fresh_env, tmp_path):
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    job_id = queue.enqueue(tmp_path / "company", fresh_env.source_file)
+    with sqlite3.connect(queue.path) as db:
+        submitted = db.execute(
+            "SELECT input_fingerprint FROM training_queue WHERE id=?", (job_id,)
+        ).fetchone()[0]
+    assert submitted and len(submitted) == 64
+    assert queue.input_fingerprint(fresh_env.source_file) == submitted
+
+    fresh_env.source_file.write_text(fresh_env.source_file.read_text(encoding="utf-8") + "\n# revised\n",
+                                     encoding="utf-8")
+    assert queue.input_fingerprint(fresh_env.source_file) != submitted
+
+
+@pytest.mark.parametrize("boundary", [
+    "after_reservation_before_launch",
+    "after_launch_before_pid_record",
+    "during_training",
+    "during_publication",
+    "after_publication_before_terminal",
+])
+def test_worker_crash_boundaries_are_fenced_and_preserve_registry(boundary, tmp_path):
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    workspace = tmp_path / boundary
+    job_id = queue.enqueue(workspace, workspace / "pipeline.yaml")
+    job = queue.claim(1, owner_id=f"crashed-{boundary}")
+    assert job["id"] == job_id
+
+    production = tmp_path / "model_production.pkl"
+    production.write_bytes(b"last-valid-model")
+    if boundary != "after_reservation_before_launch":
+        assert queue.transition(job_id, job["token"], "running")
+
+    if boundary in ("during_training", "during_publication", "after_publication_before_terminal"):
+        with queue.worker_lease(job_id):
+            assert queue.worker_started(job_id, job["token"], os.getpid(), f"worker-{boundary}")
+            if boundary in ("during_publication", "after_publication_before_terminal"):
+                assert queue.begin_publication(job_id, job["token"])
+            if boundary == "after_publication_before_terminal":
+                replacement = production.with_suffix(".tmp")
+                replacement.write_bytes(b"new-valid-model")
+                os.replace(replacement, production)
+            assert queue.recover_orphans("restarted-dispatcher") == 0
+
+    assert queue.recover_orphans("restarted-dispatcher") == 1
+    assert queue.latest(workspace)["state"] == "interrupted"
+    assert not queue.worker_started(job_id, job["token"], os.getpid(), "late-worker")
+    assert not queue.transition(job_id, job["token"], "running")
+    assert queue.claim(1) is None
+    expected_model = b"new-valid-model" if boundary == "after_publication_before_terminal" else b"last-valid-model"
+    assert production.read_bytes() == expected_model
+
+
+def test_worker_rejects_config_changed_after_queue_admission(fresh_env, tmp_path, monkeypatch):
+    from src.workspace import jobs
+
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    workspace = tmp_path / "company"
+    job_id = queue.enqueue(workspace, fresh_env.source_file)
+    job = queue.claim(1)
+    assert queue.transition(job_id, job["token"], "running")
+    monkeypatch.setenv("HORIZON_QUEUE_DB", str(queue.path))
+    monkeypatch.setenv("HORIZON_QUEUE_TOKEN", job["token"])
+    monkeypatch.setenv("HORIZON_QUEUE_FINGERPRINT", job["input_fingerprint"])
+    fresh_env.source_file.write_text(fresh_env.source_file.read_text(encoding="utf-8") + "\n# changed while queued\n",
+                                     encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="ont changé depuis la mise en file"):
+        jobs.run_job(fresh_env.source_file, job_id)
+    assert queue.latest(workspace)["state"] == "failed"
+    assert not fresh_env.runs_dir.exists()
+
+
+def _dispatcher_claim_then_crash(queue_path, workspace):
+    import os
+
+    queue = TrainingQueue(Path(queue_path))
+    with queue.dispatcher_lease() as acquired:
+        if not acquired or queue.claim(1, owner_id="crashed-dispatcher") is None:
+            os._exit(2)
+        os._exit(0)
+
+
+def test_dispatcher_process_crash_releases_lease_without_redelivery(tmp_path):
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    workspace = tmp_path / "a"
+    job_id = queue.enqueue(workspace, workspace / "pipeline.yaml")
+    process = multiprocessing.get_context("spawn").Process(
+        target=_dispatcher_claim_then_crash, args=(str(queue.path), str(workspace))
+    )
+    process.start()
+    process.join(timeout=20)
+    assert not process.is_alive()
+    assert process.exitcode == 0
+
+    stop = Event()
+    stop.set()
+    Dispatcher(queue, lambda _job: pytest.fail("recovered reservation must not be redelivered"), limit=1).serve(stop)
+    assert queue.get(job_id)["state"] == "interrupted"
+    assert queue.claim(1) is None
