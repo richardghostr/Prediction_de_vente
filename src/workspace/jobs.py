@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -29,6 +30,8 @@ from src.config import ROOT, load_config
 
 HEARTBEAT_S = 15
 STALE_S = 120
+_START_LOCK = threading.Lock()
+_WRITE_LOCK = threading.Lock()
 
 
 def _now() -> str:
@@ -43,6 +46,11 @@ def jobs_dir(config_path: Path) -> Path:
 
 
 def _write(path: Path, **kw) -> Dict[str, Any]:
+    with _WRITE_LOCK:
+        return _write_locked(path, **kw)
+
+
+def _write_locked(path: Path, **kw) -> Dict[str, Any]:
     st = _read(path) if path.exists() else {}
     st.update(kw)
     tmp = path.with_suffix(".tmp")
@@ -119,11 +127,16 @@ def job_status(config_path: Path) -> Optional[Dict[str, Any]]:
 def start_job(config_path: Path, resume: Optional[str] = None) -> str:
     """Lance l'entraînement complet en arrière-plan ; refuse s'il y en a déjà un en cours.
     `resume` : reprendre un run interrompu après sa validation (voir `run_pipeline`)."""
+    with _START_LOCK:
+        return _start_job_locked(config_path, resume)
+
+
+def _start_job_locked(config_path: Path, resume: Optional[str]) -> str:
     config_path = Path(config_path).resolve()
     cur = job_status(config_path)
     if cur and cur["state"] in ("queued", "running"):
         raise RuntimeError(f"Un entraînement est déjà en cours ({cur['step']}).")
-    job_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    job_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + uuid.uuid4().hex
     d = jobs_dir(config_path)
     _write(d / f"{job_id}.json", id=job_id, state="queued", step="démarrage", started_at=_now(),
            heartbeat=_now(), config=str(config_path))
