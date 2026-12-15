@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $Python = Join-Path $Root ".venv\Scripts\python.exe"
-if (-not (Test-Path $Python)) { $Python = "py" }
+if (-not (Test-Path $Python)) { $Python = "python" }
 $WorkspaceRoot = Join-Path $env:TEMP "horizon-training-windows-$PID"
 $PreviousWorkspace = $env:WORKSPACES_DIR
 $PreviousMaxWorkers = $env:HORIZON_MAX_WORKERS
