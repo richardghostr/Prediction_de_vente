@@ -23,6 +23,7 @@ import threading
 import time
 import traceback
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -30,8 +31,32 @@ from src.config import ROOT, load_config
 
 HEARTBEAT_S = 15
 STALE_S = 120
-_START_LOCK = threading.Lock()
 _WRITE_LOCK = threading.Lock()
+
+
+@contextmanager
+def _process_lock(path: Path):
+    """Exclusive local-filesystem lock, released by the OS on process exit."""
+    with path.open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _now() -> str:
@@ -127,7 +152,8 @@ def job_status(config_path: Path) -> Optional[Dict[str, Any]]:
 def start_job(config_path: Path, resume: Optional[str] = None) -> str:
     """Lance l'entraînement complet en arrière-plan ; refuse s'il y en a déjà un en cours.
     `resume` : reprendre un run interrompu après sa validation (voir `run_pipeline`)."""
-    with _START_LOCK:
+    config_path = Path(config_path).resolve()
+    with _process_lock(jobs_dir(config_path) / '.start.lock'):
         return _start_job_locked(config_path, resume)
 
 
@@ -142,11 +168,16 @@ def _start_job_locked(config_path: Path, resume: Optional[str]) -> str:
            heartbeat=_now(), config=str(config_path))
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONWARNINGS": "ignore"}
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-    with open(d / f"{job_id}.log", "w", encoding="utf-8") as log:
-        subprocess.Popen([sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
+    try:
+        with open(d / f"{job_id}.log", "w", encoding="utf-8") as log:
+            subprocess.Popen([sys.executable, "-m", "src.workspace.jobs", str(config_path), job_id,
                           *([resume] if resume else [])],
                          cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env, creationflags=flags,
                          start_new_session=os.name != "nt")
+    except OSError as exc:
+        _write(d / f"{job_id}.json", state="failed", step="échec du démarrage",
+               error=str(exc), finished_at=_now(), heartbeat=_now())
+        raise RuntimeError("Impossible de lancer l’entraînement.") from exc
     return job_id
 
 
@@ -165,8 +196,9 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         st = _read(path) or {}
         _write(path, step=step, heartbeat=_now(), steps=[*st.get("steps", []), [_now(), step]])
 
-    threading.Thread(target=beat, daemon=True).start()
     _write(path, state="running", heartbeat=_now(), pid=os.getpid(), resumed_from=resume)
+    heartbeat_thread = threading.Thread(target=beat, daemon=True)
+    heartbeat_thread.start()
     try:
         run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume)
         _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
@@ -177,6 +209,7 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         raise
     finally:
         stop.set()
+        heartbeat_thread.join()
 
 
 if __name__ == "__main__":
