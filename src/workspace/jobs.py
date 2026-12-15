@@ -145,7 +145,9 @@ def job_status(config_path: Path) -> Optional[Dict[str, Any]]:
             st["state"] = "stale"
     log = files[-1].with_suffix(".log")
     if log.exists():
-        st["log_tail"] = log.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]
+        with log.open("rb") as handle:
+            handle.seek(max(0, log.stat().st_size - 65536))
+            st["log_tail"] = handle.read(65536).decode("utf-8", errors="replace").splitlines()[-15:]
     return st
 
 
@@ -177,12 +179,23 @@ def _start_job_locked(config_path: Path, resume: Optional[str]) -> str:
         # Record the PID even while the child is still importing its dependencies.
         _write(d / f"{job_id}.json", pid=process.pid)
         # Reap children without blocking the request thread.
-        threading.Thread(target=process.wait, daemon=True).start()
+        threading.Thread(target=_watch_worker, args=(process, d / f"{job_id}.json"), daemon=True).start()
     except OSError as exc:
         _write(d / f"{job_id}.json", state="failed", step="échec du démarrage",
                error=str(exc), finished_at=_now(), heartbeat=_now())
         raise RuntimeError("Impossible de lancer l’entraînement.") from exc
     return job_id
+
+
+def _watch_worker(process, path: Path) -> None:
+    """Record unexpected worker exits without overwriting terminal states."""
+    code = process.wait()
+    with _WRITE_LOCK, _process_lock(path.with_suffix(".state.lock")):
+        state = _read(path)
+        if state.get("state") in ("queued", "running"):
+            _write_locked(path, state="failed", step="processus interrompu",
+                          error=f"Worker exited with code {code}",
+                          finished_at=_now(), heartbeat=_now())
 
 
 @contextmanager
