@@ -33,8 +33,9 @@ Référence officielle : [Vercel — Git Configuration](https://vercel.com/docs/
 
 ## Vérification de cette livraison
 
-- Révision de code : `095d993` sur `refactor/horizon-security`.
-- Les workflows GitHub Actions push [49562167754](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49562167754) et PR [49562182705](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49562182705) sont terminés avec succès : jobs Linux, Windows et lint réussis. La recette Windows rapporte 11 tests réussis, 2 avertissements en 50,09 s.
-- Après chacun des pushs de code, `vercel list prediction-de-vente` n'affichait que les anciennes Previews en erreur; aucun nouveau déploiement n'a été créé. Les statuts Vercel de Preview n'apparaissent plus dans les contrôles de la PR.
-- Le statut GitGuardian Security Checks de la PR reste en échec et est distinct de GitHub Actions; il était déjà en échec avant cette intervention. Il n'a été ni désactivé ni contourné.
-- La PR #16 est restée ouverte et non fusionnée.
+- Révision de code testée : `94b0ec1` sur `refactor/horizon-security` (PR #16).
+- Les workflows GitHub Actions push [49662789248](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49662789248) et PR [49662800177](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49662800177) sont terminés avec succès : lint, tests Linux/Python 3.11 et `windows-training` réussis dans les deux exécutions.
+- Les logs portent une annotation non bloquante : `actions/checkout@v4` et `actions/setup-python@v5` sont forcées sur Node 24 après la dépréciation Node 20; planifier leur mise à jour selon les versions d’actions disponibles.
+- Le projet Vercel a été vérifié via son API : `gitProviderOptions.createDeployments` est `disabled` et `disableRepositoryDispatchEvents` est `true`. Après le push, `vercel ls prediction-de-vente` ne montrait que les anciens déploiements en erreur, âgés d’au moins 9 h; aucun déploiement n’a été créé par cette livraison.
+- GitGuardian Security Checks reste en échec et séparé de GitHub Actions. L’API GitHub refuse la lecture des alertes (403); le test négatif du commit `6fcf41d` paraît utiliser uniquement des valeurs factices, mais l’alerte exacte ne peut pas être confirmée/classifiée ici. Le propriétaire doit vérifier l’alerte dans le tableau de bord GitGuardian; le contrôle n’a été ni désactivé ni contourné.
+- La PR #16 est restée ouverte et non fusionnée. Les résultats antérieurs de `095d993`/`495621…` constituent l’historique de validation précédent.
