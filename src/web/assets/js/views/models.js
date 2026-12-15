@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { columns, lines, trackingChart } from "../charts.js";
 import {
-  $, $$, clock, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
+  $, $$, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -32,7 +32,7 @@ export async function render(el, c, alive) {
     if (!alive()) return;
   }
   const job = s.job && Object.keys(s.job).length ? s.job : null;
-  const running = job && ["running", "queued"].includes(job.state);
+  const running = job && ["running", "queued", "claimed", "cancelling"].includes(job.state);
 
   const ex = c.expert;
   el.innerHTML = `
@@ -44,7 +44,7 @@ export async function render(el, c, alive) {
         <button class="btn primary" id="train" ${running ? "disabled" : ""}>${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : s.run ? "Mettre à jour les prévisions" : "Préparer les prévisions"}</button>
       </div>
     </div>
-    <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex) : ""}</div>
+    <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex, c.space) : ""}</div>
     ${s.run ? '<div id="track-card"></div>' : ""}
     ${perf ? (ex ? perfBody(perf, s) : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
@@ -64,11 +64,11 @@ export async function render(el, c, alive) {
   $("#run-sel", el)?.addEventListener("change", (e) => c.go("models", { run: e.target.value }));
 
   if (running) {
-    const upd = () => { const n = $("#job-elapsed", el); if (n) n.textContent = duration((Date.now() - new Date(job.started_at)) / 1000); };
+    const upd = () => { const n = $("#job-elapsed", el); if (n) { const start = Date.parse(job.started_at || ""); n.textContent = duration(Number.isFinite(start) ? (Date.now() - start) / 1000 : 0); } };
     tick = setInterval(() => (document.body.contains(el) && $("#job-elapsed", el) ? upd() : clearInterval(tick)), 1000);
     const onJob = async () => {
       if (!document.body.contains(el)) return document.removeEventListener("job", onJob);
-      try { const st = await api.job(c.space); $("#job-card", el).innerHTML = jobCard(st, ex); upd(); } catch { /* */ }
+      try { const st = await api.job(c.space); $("#job-card", el).innerHTML = jobCard(st, ex, c.space); upd(); } catch { /* */ }
     };
     document.addEventListener("job", onJob);
   }
@@ -223,20 +223,29 @@ const fmtRun = (r) => {
   return m ? `${m[3]}/${m[2]}/${m[1]} à ${m[4]}:${m[5]}` : r;
 };
 
-function jobCard(j, ex = true) {
-  const running = ["running", "queued"].includes(j.state);
+function jobCard(j, ex = true, space = "") {
+  const running = ["running", "queued", "claimed", "cancelling"].includes(j.state);
   const steps = j.steps || [];
-  const STATE = { running: ["accent", "clock", "En cours"], queued: ["accent", "clock", "En attente"], done: ["good", "good", "Terminée"],
-    failed: ["critical", "critical", "Échec"], stale: ["critical", "critical", "Interrompue"] }[j.state] || ["info", "info", j.state];
+  const STATE = {
+    running: ["accent", "clock", "En cours"], queued: ["accent", "clock", "En attente"],
+    claimed: ["accent", "clock", "Worker réservé"], cancelling: ["warning", "clock", "Annulation"],
+    done: ["good", "good", "Terminée"], failed: ["critical", "critical", "Échec"],
+    stale: ["critical", "critical", "Interrompue"], interrupted: ["critical", "critical", "Interrompue"],
+    cancelled: ["warning", "info", "Annulée"],
+  }[j.state] || ["info", "info", j.state];
   const p = jobProgress(j);
+  const dateLabel = j.started_at ? `Démarrée le ${dateTime(j.started_at)}`
+    : j.submitted_at ? `Demandée le ${dateTime(j.submitted_at)}` : "Date indisponible";
+  const cancelLabel = j.state === "queued" ? "Annuler l’attente"
+    : j.state === "claimed" ? "Annuler avant démarrage" : "Demander l’annulation";
   return `<div class="card" style="margin-bottom:16px">
     <div class="card-head"><div><h2>${running ? "Préparation des prévisions en cours" : "Dernière préparation des prévisions"}</h2>
-      <div class="sub">Démarrée le ${dateTime(j.started_at)}${j.finished_at ? ` · durée ${duration((new Date(j.finished_at) - new Date(j.started_at)) / 1000)}` : ""}</div></div>
+      <div class="sub">${dateLabel}${j.started_at && j.finished_at ? ` · durée ${duration((new Date(j.finished_at) - new Date(j.started_at)) / 1000)}` : ""}</div></div>
       <span class="badge ${STATE[0]}">${icon(STATE[1])}${STATE[2]}</span></div>
     <div class="card-body">
-      ${running ? `<div class="row between small"><span class="strong">${esc(plainStep(j.step))}</span><span class="muted"><b class="num">${Math.round(p.frac * 100)} %</b> · depuis <b class="num" id="job-elapsed">${duration(p.elapsed)}</b>${p.eta ? ` · fin estimée vers <b>${clock(p.eta)}</b>` : ""}</span></div>
-        <div class="progress" style="margin-top:8px"><span style="width:${Math.max(2, p.frac * 100)}%"></span></div>
-        <p class="xs muted" style="margin-top:8px">Chaque méthode est rejouée semaine après semaine sur vos ventes passées ; la meilleure est vérifiée sur des mois jamais vus, puis mise en service.</p>` : ""}
+      ${running ? `<div class="row between small"><span class="strong">${esc(plainStep(j.step))}</span><span class="muted">Depuis <b class="num" id="job-elapsed">${duration(p.elapsed)}</b></span></div>
+        <p class="xs muted" style="margin-top:8px">Chaque méthode est rejouée semaine après semaine sur vos ventes passées ; la meilleure est vérifiée sur des mois jamais vus, puis mise en service.</p>
+        ${j.cancelable ? `<button class="btn" style="margin-top:10px" data-cancel-training="${esc(space)}">${icon("x")}${cancelLabel}</button>` : ""}` : ""}
       ${j.error ? `<div class="alert critical" style="margin-top:4px"><span class="ic">${icon("critical")}</span><div><div class="t">Erreur</div><div class="d ${ex ? "mono" : ""}">${esc(ex ? j.error : "La préparation n'a pas pu aller au bout. Relancez-la ; si le problème se répète, passez en mode expert pour voir le détail.")}</div></div></div>` : ""}
       ${ex && steps.length ? `<details ${running ? "open" : ""} style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Étapes (${steps.length})</summary>
         <table class="t" style="margin-top:6px"><tbody>${steps.map(([t, st], i) => {

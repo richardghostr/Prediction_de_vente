@@ -195,7 +195,7 @@ async function prepare(c, btn) {
 function health(el, c, q) {
   const s = c.summary;
   const st = s.stats || {};
-  const running = s.job && ["running", "queued"].includes(s.job.state);
+  const running = s.job && ["running", "queued", "claimed", "cancelling"].includes(s.job.state);
   const stores = st.n_stores || 1;
   const head = `
     <div class="page-head">

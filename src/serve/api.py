@@ -16,6 +16,8 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Any, Dict, Optional
 
+import src.workspace.resources
+
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware

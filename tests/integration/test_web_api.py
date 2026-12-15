@@ -246,3 +246,59 @@ def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
     monkeypatch.setattr(web, "MAX_UPLOAD", 10_000)
     big = client.post(f"/api/spaces/{sid}/upload", files=files[:500])
     assert big.status_code == 413 and "4 Go" in big.json()["detail"]
+
+
+def test_persistent_training_status_cancel_and_mutation_guard(client, company, monkeypatch, tmp_path):
+    from src.serve import web
+    from src.workspace import jobs
+    from src.workspace.queue import TrainingQueue
+    from src.workspace.store import get_workspace
+
+    sid, _, _ = company
+    workspace = get_workspace(sid)
+    queue = TrainingQueue(tmp_path / "training-queue.sqlite", max_pending=2)
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)
+    monkeypatch.setattr(web, "persistent_queue", lambda: queue)
+
+    submitted = client.post(f"/api/spaces/{sid}/train")
+    assert submitted.status_code == 202, submitted.text
+    job_id = submitted.json()["id"]
+    status = client.get(f"/api/spaces/{sid}/job").json()
+    assert status["id"] == job_id and status["state"] == "queued" and status["cancelable"]
+    assert "token" not in status and "config" not in status
+    summary = client.get(f"/api/spaces/{sid}").json()
+    assert summary["job"]["id"] == job_id and summary["job"]["state"] == "queued"
+
+    update = client.put(f"/api/spaces/{sid}/exclusions", json={"keys": []})
+    assert update.status_code == 409
+    delete = client.delete(f"/api/spaces/{sid}")
+    assert delete.status_code == 409
+    assert workspace.meta_path.exists()
+
+    cancelled = client.post(f"/api/spaces/{sid}/job/cancel")
+    assert cancelled.status_code == 200 and cancelled.json() == {"id": job_id, "state": "cancelled"}
+    status = client.get(f"/api/spaces/{sid}/job").json()
+    assert status["id"] == job_id and status["state"] == "cancelled" and not status["cancelable"]
+
+    running_id = queue.enqueue(workspace.path, workspace.config_path)
+    running = queue.claim(1)
+    assert running["id"] == running_id
+    assert queue.transition(running_id, running["token"], "running")
+    assert queue.worker_started(running_id, running["token"], 1, "test-worker")
+    requested = client.post(f"/api/spaces/{sid}/job/cancel")
+    assert requested.status_code == 200
+    assert requested.json() == {"id": running_id, "state": "cancelling"}
+    status = client.get(f"/api/spaces/{sid}/job").json()
+    assert status["state"] == "cancelling" and not status["cancelable"]
+    assert queue.transition(running_id, running["token"], "cancelled", step="annulé")
+
+    publishing_id = queue.enqueue(workspace.path, workspace.config_path)
+    publishing = queue.claim(1)
+    assert publishing["id"] == publishing_id
+    assert queue.transition(publishing_id, publishing["token"], "running")
+    from src.workspace.queue import PUBLICATION_STEP
+    assert queue.begin_publication(publishing_id, publishing["token"])
+    rejected = client.post(f"/api/spaces/{sid}/job/cancel")
+    assert rejected.status_code == 409
+    assert queue.latest(workspace.path)["step"] == PUBLICATION_STEP

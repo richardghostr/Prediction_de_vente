@@ -11,6 +11,10 @@
 from __future__ import annotations
 
 import argparse
+import os
+
+import src.workspace.resources
+from src.workspace.queue import PUBLICATION_STEP
 
 from src.config import load_config
 from src.data.load import import_sources
@@ -22,11 +26,18 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def run_pipeline(cfg=None, progress=None, resume: str | None = None) -> str:
+def run_pipeline(cfg=None, progress=None, resume: str | None = None, *, _managed: bool = False) -> str:
     """`resume` : identifiant d'un run dont la validation est terminée (interruption pendant le
     test ou la mise en production) ; on reprend à l'évaluation sur le test, sans refaire la
     sélection — les candidats ré-entraînés sur train + validation sont déjà enregistrés."""
     cfg = cfg or load_config()
+    if not _managed:
+        if os.environ.get("HORIZON_PERSISTENT_QUEUE") == "1":
+            raise RuntimeError("Persistent queue mode requires submission through the queue.")
+        from src.workspace.jobs import _worker_slot, workspace_operation_lock
+        with workspace_operation_lock(cfg.source_file, blocking=False):
+            with _worker_slot(blocking=False):
+                return run_pipeline(cfg, progress, resume, _managed=True)
     if not (cfg.data.sources_dir / "checksums.json").exists():
         import_sources(cfg)
     if resume:
@@ -38,7 +49,10 @@ def run_pipeline(cfg=None, progress=None, resume: str | None = None) -> str:
     evaluate_test(cfg, run_dir.name, progress=progress)
     if progress:
         progress("modèle de production (toutes les données)")
-    fit_production(cfg, run_dir.name)
+    fit_production(
+        cfg, run_dir.name,
+        before_publish=(lambda: progress(PUBLICATION_STEP)) if progress else None,
+    )
     logger.info("pipeline terminé : run %s", run_dir.name)
     return run_dir.name
 

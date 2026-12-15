@@ -49,14 +49,15 @@ python -m src.pipeline                     # validation → sélection → test 
 uvicorn src.serve.api:app --port 8000      # application web + API → http://localhost:8000
 ```
 
-Ou avec Docker : `docker compose up` (entraîne si aucun modèle n'existe, puis lance l'application
-sur http://localhost:8000).
+Ou avec Docker : `docker compose up --build app` lance l'application sur http://localhost:8000,
+même sans modèle préentraîné. Pour entraîner le modèle de référence, lancer séparément
+`docker compose --profile training run --rm trainer`.
 
 L'application web (tableau de bord, prévisions par série avec fourchette 80 %, simulation prix /
 promotion, import guidé, suivi des entraînements, comparaison des modèles) est décrite dans
 [docs/application.md](docs/application.md).
 
-Tests : `pip install -r requirements-dev.txt && pytest` (78 tests, données synthétiques).
+Tests : `pip install -r requirements-dev.txt && pytest` (tests unitaires et d'intégration sur données synthétiques).
 
 ## Documentation
 

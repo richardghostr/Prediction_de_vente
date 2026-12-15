@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import src.workspace.resources
+
 import numpy as np
 import pandas as pd
 
@@ -36,7 +38,7 @@ from src.features.build import FeatureSpec
 from src.models import uncertainty
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
-from src.workspace.jobs import job_status, jobs_dir
+from src.workspace.jobs import latest_job_status
 from src.workspace.store import Workspace, get_workspace, list_workspaces
 from src.data.keys import join_key
 from src.utils.logging import get_logger
@@ -142,21 +144,15 @@ def _json(p: Path) -> Dict[str, Any]:
 
 
 def _job_stamp(ctx: Ctx) -> Tuple:
-    """Empreinte de la dernière tâche d'entraînement : son identité et son état (pas son battement
-    de cœur, réécrit toutes les quelques secondes). Pendant qu'elle tourne, l'empreinte change
-    toutes les 5 minutes : le statut « interrompue » dépend du temps écoulé."""
+    """Cache key for the latest job without invalidating on every heartbeat write."""
     if ctx.config_path is None:
         return ()
-    files = sorted(jobs_dir(ctx.config_path).glob("*.json"))
-    if not files:
+    status = latest_job_status(ctx.config_path)
+    if not status:
         return ()
-    f = files[-1]
-    try:
-        st = load_json(f)               # lu directement : pas une entrée de cache par battement
-    except (OSError, ValueError):       # fichier en cours de réécriture
-        return (f.name, "?")
-    live = st.get("state") in ("queued", "running")
-    return (f.name, st.get("state"), st.get("run_id"), int(time.time() // 300) if live else 0)
+    live = status.get("state") in ("queued", "claimed", "running", "cancelling")
+    return (status.get("id"), status.get("state"), status.get("run_id"),
+            int(time.time() // 300) if live else 0)
 
 
 def _state(ctx: Ctx) -> Tuple:
@@ -413,8 +409,10 @@ def _overall(d: Optional[Dict]) -> Optional[Dict[str, float]]:
 def summary(ctx: Ctx) -> Dict[str, Any]:
     out = dict(_summary_static(ctx))
     if ctx.cfg is not None:
-        js = job_status(ctx.config_path)
-        keys = ("id", "state", "step", "error", "run_id", "started_at", "finished_at", "resumed_from")
+        js = latest_job_status(ctx.config_path)
+        keys = ("id", "state", "step", "error", "run_id", "submitted_at", "claimed_at",
+                "started_at", "finished_at", "resumed_from", "created_at", "position",
+                "cancelable", "dispatcher_available", "steps", "log_tail")
         out["job"] = clean({k: js.get(k) for k in keys}) if js else None
     return out
 
@@ -437,6 +435,10 @@ def _summary_compute(ctx: Ctx) -> Dict[str, Any]:
     out["has_stock"] = bool(cfg.data.stock_col)
     out["excluded"] = [" / ".join(k) for k in cfg.data.excluded_keys()]
     out["unreliable_applied"] = len(cfg.data.unreliable_periods)
+    sources = [cfg.data.source_path(split) for split in ("train", "validation", "test")]
+    if ctx.kind == "demo" and not any(path.is_file() for path in sources):
+        out.update(has_data=False, n_series=0, data_end=None, data_start=None, run=None)
+        return clean(out)
     h = history(ctx)
     out["data_end"] = str(h[cfg.data.date_col].max().date())
     out["data_start"] = str(h[cfg.data.date_col].min().date())
