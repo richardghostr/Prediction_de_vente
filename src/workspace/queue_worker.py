@@ -1,6 +1,5 @@
 """Opt-in execution adapter for the persistent dispatcher."""
-import subprocess
-import sys
+import datetime
 import time
 from pathlib import Path
 
@@ -20,8 +19,8 @@ def execute_training(job):
             return
         if state["state"] == "failed":
             raise RuntimeError(state.get("error", "Training failed"))
-        age = (jobs.datetime.datetime.now() -
-               jobs.datetime.datetime.fromisoformat(state["heartbeat"])).total_seconds()
+        age = (datetime.datetime.now() -
+               datetime.datetime.fromisoformat(state["heartbeat"])).total_seconds()
         if age > jobs.STALE_S and not jobs.pid_alive(state.get("pid")):
             raise RuntimeError("Training worker disappeared")
         time.sleep(0.5)
