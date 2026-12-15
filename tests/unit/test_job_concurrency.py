@@ -42,3 +42,29 @@ def test_spawn_failure_is_not_left_queued(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="Impossible"):
         jobs.start_job(config)
     assert jobs.job_status(config)["state"] == "failed"
+
+
+def _update_state(path, index):
+    jobs._write(Path(path), **{f"worker_{index}": index})
+
+
+def test_concurrent_state_writes_preserve_fields(tmp_path):
+    path = tmp_path / "job.json"
+    jobs._write(path, state="running")
+    ctx = multiprocessing.get_context("spawn")
+    workers = [ctx.Process(target=_update_state, args=(str(path), i))
+               for i in range(4)]
+    try:
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=20)
+            assert worker.exitcode == 0
+        state = jobs._read(path)
+        assert state["state"] == "running"
+        assert all(state[f"worker_{i}"] == i for i in range(4))
+    finally:
+        for worker in workers:
+            if worker.is_alive():
+                worker.terminate()
+                worker.join()
