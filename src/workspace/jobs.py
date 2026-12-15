@@ -185,6 +185,44 @@ def _start_job_locked(config_path: Path, resume: Optional[str]) -> str:
     return job_id
 
 
+@contextmanager
+def _worker_slot():
+    """Limit active workers sharing a local workspace root."""
+    from src.workspace.store import workspaces_dir
+
+    limit = int(os.environ.get("HORIZON_MAX_WORKERS", "2"))
+    if not 1 <= limit <= 64:
+        raise ValueError("HORIZON_MAX_WORKERS must be between 1 and 64")
+    root = workspaces_dir().resolve() / ".worker-slots"
+    root.mkdir(parents=True, exist_ok=True)
+    while True:
+        for index in range(limit):
+            with (root / f"{index}.lock").open("a+b") as handle:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError as exc:
+                    import errno
+                    if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                        continue
+                    raise
+                try:
+                    yield
+                finally:
+                    if os.name == "nt":
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                return
+        time.sleep(0.5)
+
+
 def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> None:
     path = jobs_dir(config_path) / f"{job_id}.json"
     stop = threading.Event()
@@ -198,13 +236,15 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         st = _read(path) or {}
         _write(path, step=step, heartbeat=_now(), steps=[*st.get("steps", []), [_now(), step]])
 
-    _write(path, state="running", heartbeat=_now(), pid=os.getpid(), resumed_from=resume)
+    _write(path, state="queued", step="attente d’un worker", heartbeat=_now(), pid=os.getpid(), resumed_from=resume)
     heartbeat_thread = threading.Thread(target=beat, daemon=True)
     heartbeat_thread.start()
     try:
-        from src.pipeline import run_pipeline
-        run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume)
-        _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
+        with _worker_slot():
+            _write(path, state="running", step="démarrage", heartbeat=_now())
+            from src.pipeline import run_pipeline
+            run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume)
+            _write(path, state="done", step="terminé", run_id=run_id, finished_at=_now(), heartbeat=_now())
     except Exception as e:  # l'erreur est montrée telle quelle à l'utilisateur
         traceback.print_exc()
         _write(path, state="failed", step="échec", error=f"{type(e).__name__}: {e}", finished_at=_now(),
