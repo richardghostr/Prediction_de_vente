@@ -17,9 +17,12 @@ from src.workspace.paths import (
     encode_workspace_ref,
     workspace_ref_key,
 )
+from src.workspace.runtime import runtime_build_id
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
+WORKER_PROTOCOL_VERSION = 3
+FENCED_WORKER_PROTOCOLS = (2, WORKER_PROTOCOL_VERSION)
 ACTIVE_STATES = ("queued", "claimed", "running", "cancelling")
 TERMINAL_STATES = ("done", "failed", "cancelled", "interrupted")
 PUBLICATION_STEP = "modèle de production (publication)"
@@ -139,7 +142,14 @@ class TrainingQueue:
             dispatcher_exists = probe.execute("""
                 SELECT 1 FROM sqlite_master WHERE type='table' AND name='training_dispatchers'
             """).fetchone() is not None
-        if version == SCHEMA_VERSION and queue_exists and dispatcher_exists:
+            dispatcher_columns = ({row["name"] for row in probe.execute(
+                "PRAGMA table_info(training_dispatchers)"
+            )} if dispatcher_exists else set())
+        if version > SCHEMA_VERSION:
+            raise RuntimeError("Training queue database schema is newer than this application")
+        required_dispatcher_columns = {"protocol", "build_id", "persistent_mode"}
+        if (version == SCHEMA_VERSION and queue_exists and dispatcher_exists
+                and required_dispatcher_columns.issubset(dispatcher_columns)):
             return
 
         db = self._connect()
@@ -199,9 +209,21 @@ class TrainingQueue:
                     owner_id TEXT PRIMARY KEY,
                     pid INTEGER NOT NULL,
                     heartbeat REAL NOT NULL,
-                    status TEXT NOT NULL CHECK(status IN ('running','stopped'))
+                    status TEXT NOT NULL CHECK(status IN ('running','stopped')),
+                    protocol INTEGER,
+                    build_id TEXT,
+                    persistent_mode INTEGER
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(training_dispatchers)")}
+            for name, declaration in (
+                ("protocol", "INTEGER"),
+                ("build_id", "TEXT"),
+                ("persistent_mode", "INTEGER"),
+            ):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE training_dispatchers ADD COLUMN {name} {declaration}")
+            db.execute("PRAGMA user_version=5")
             db.commit()
         except BaseException:
             db.rollback()
@@ -344,11 +366,12 @@ class TrainingQueue:
                 now = time.time()
                 db.execute("""
                     UPDATE training_queue SET state='claimed',token=?,owner_id=?,claimed_at=?,heartbeat=?,
-                        step='réservation du worker',protocol=2 WHERE id=? AND state='queued'
-                """, (token, owner_id, now, now, row["id"]))
+                        step='réservation du worker',protocol=? WHERE id=? AND state='queued'
+                    """, (token, owner_id, now, now, WORKER_PROTOCOL_VERSION, row["id"]))
                 return {**dict(row), "workspace": str(workspace_path), "config": str(config_path),
                         "state": "claimed", "token": token, "owner_id": owner_id,
-                        "claimed_at": now, "heartbeat": now, "protocol": 2,
+                        "claimed_at": now, "heartbeat": now, "protocol": WORKER_PROTOCOL_VERSION,
+
                         "step": "réservation du worker"}
             return None
 
@@ -493,21 +516,70 @@ class TrainingQueue:
             """).fetchall()
             return {row["state"]: row["count"] for row in rows}
 
-    def heartbeat_dispatcher(self, owner_id: str, pid: int, status="running"):
+    def heartbeat_dispatcher(self, owner_id: str, pid: int, status="running", *,
+                             protocol: int = WORKER_PROTOCOL_VERSION, build_id: str | None = None,
+                             persistent_mode: bool = True):
         now = time.time()
         with self._transaction() as db:
             db.execute("""
-                INSERT INTO training_dispatchers(owner_id,pid,heartbeat,status) VALUES (?,?,?,?)
+                INSERT INTO training_dispatchers
+                    (owner_id,pid,heartbeat,status,protocol,build_id,persistent_mode)
+                VALUES (?,?,?,?,?,?,?)
                 ON CONFLICT(owner_id) DO UPDATE SET pid=excluded.pid,heartbeat=excluded.heartbeat,
-                    status=excluded.status
-            """, (owner_id, int(pid), now, status))
+                    status=excluded.status,protocol=excluded.protocol,build_id=excluded.build_id,
+                    persistent_mode=excluded.persistent_mode
+            """, (owner_id, int(pid), now, status, int(protocol), build_id or runtime_build_id(),
+                  int(bool(persistent_mode))))
 
-    def dispatcher_healthy(self, max_age: float = 60) -> bool:
+    def dispatcher_status(self, max_age: float = 60, expected_build_id: str | None = None):
+        expected_build_id = expected_build_id or runtime_build_id()
         with self._reader() as db:
             row = db.execute("""
-                SELECT heartbeat,status FROM training_dispatchers ORDER BY heartbeat DESC LIMIT 1
+                SELECT heartbeat,status,protocol,build_id,persistent_mode
+                FROM training_dispatchers ORDER BY heartbeat DESC LIMIT 1
             """).fetchone()
-            return bool(row and row["status"] == "running" and time.time() - row["heartbeat"] <= max_age)
+
+        now = time.time()
+        age = max(0.0, now - row["heartbeat"]) if row else None
+        available = bool(row and row["status"] == "running" and age <= max_age)
+        protocol = row["protocol"] if row else None
+        worker_build_id = row["build_id"] if row else None
+        persistent_mode = row["persistent_mode"] if row else None
+        protocol_compatible = protocol == WORKER_PROTOCOL_VERSION
+        mode_compatible = persistent_mode == 1
+        artifact_consistent = bool(worker_build_id and worker_build_id == expected_build_id)
+        compatible = protocol_compatible and mode_compatible
+        ready = available and compatible and artifact_consistent
+
+        if not available:
+            reason = "dispatcher_unavailable"
+        elif protocol is None:
+            reason = "worker_protocol_unknown"
+        elif not protocol_compatible:
+            reason = "worker_protocol_mismatch"
+        elif not mode_compatible:
+            reason = "persistent_mode_mismatch"
+        elif not artifact_consistent:
+            reason = "runtime_build_mismatch"
+        else:
+            reason = None
+
+        return {
+            "available": available,
+            "compatible": compatible,
+            "artifact_consistent": artifact_consistent,
+            "ready": ready,
+            "reason": reason,
+            "protocol": protocol,
+            "required_protocol": WORKER_PROTOCOL_VERSION,
+            "build_id": worker_build_id,
+            "expected_build_id": expected_build_id,
+            "persistent_mode": bool(persistent_mode) if persistent_mode is not None else None,
+            "heartbeat_age_seconds": round(age, 1) if age is not None else None,
+        }
+
+    def dispatcher_healthy(self, max_age: float = 60) -> bool:
+        return self.dispatcher_status(max_age=max_age)["ready"]
 
     def recover_orphans(self, owner_id: str):
         """Fail closed for abandoned v2 claims only after acquiring each worker's OS lock.
@@ -515,12 +587,13 @@ class TrainingQueue:
         Old protocol rows are deliberately left untouched: their process identity was not
         recorded, so expiring them could overlap an old worker that is still publishing.
         """
+        placeholders = ",".join("?" for _ in FENCED_WORKER_PROTOCOLS)
         with self._reader() as db:
-            rows = db.execute("""
+            rows = db.execute(f"""
                 SELECT id,token,state,protocol,owner_id FROM training_queue
-                WHERE state IN ('claimed','running','cancelling') AND protocol=2
+                WHERE state IN ('claimed','running','cancelling') AND protocol IN ({placeholders})
                     AND owner_id IS NOT NULL AND owner_id<>?
-            """, (owner_id,)).fetchall()
+            """, (*FENCED_WORKER_PROTOCOLS, owner_id)).fetchall()
         recovered = 0
         for row in rows:
             with _file_lock(self.worker_lock_path(row["id"]), blocking=False) as acquired:
@@ -528,11 +601,13 @@ class TrainingQueue:
                     continue
                 now = time.time()
                 with self._transaction() as db:
-                    updated = db.execute("""
+                    updated = db.execute(f"""
                         UPDATE training_queue SET state='interrupted',finished_at=?,heartbeat=?,
                             step='travailleur interrompu',error='Le worker s’est arrêté avant la fin.'
                         WHERE id=? AND token=? AND state IN ('claimed','running','cancelling')
-                            AND protocol=2 AND owner_id=?
-                    """, (now, now, row["id"], row["token"], row["owner_id"])).rowcount
+                            AND protocol IN ({placeholders}) AND owner_id=?
+                        """, (now, now, row["id"], row["token"],
+                              *FENCED_WORKER_PROTOCOLS, row["owner_id"])).rowcount
+
                     recovered += updated
         return recovered

@@ -29,6 +29,52 @@ def _no_nan(obj):
     return not (isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)))
 
 
+def test_health_endpoints_detect_dispatcher_and_build_incompatibility(client, monkeypatch, tmp_path):
+    from src.workspace import jobs
+    from src.workspace.queue import TrainingQueue, WORKER_PROTOCOL_VERSION
+    from src.workspace.runtime import runtime_build_id
+
+    workspaces_root = tmp_path / "workspaces"
+    monkeypatch.setenv("WORKSPACES_DIR", str(workspaces_root))
+    queue = TrainingQueue(workspaces_root / ".training-queue.sqlite")
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)
+
+    assert client.get("/health/live").json() == {"status": "ok"}
+    unavailable = client.get("/health/ready")
+    assert unavailable.status_code == 503
+    assert unavailable.json()["detail"]["dispatcher"]["reason"] == "dispatcher_unavailable"
+
+    build_id = runtime_build_id()
+    queue.heartbeat_dispatcher(
+        "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id=build_id
+    )
+    ready = client.get("/health/ready")
+    assert ready.status_code == 200
+    assert ready.json()["dispatcher"]["ready"]
+
+    queue.heartbeat_dispatcher(
+        "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id="different-build"
+    )
+    mismatch = client.get("/health/ready")
+    assert mismatch.status_code == 503
+    assert mismatch.json()["detail"]["dispatcher"]["reason"] == "runtime_build_mismatch"
+
+    queue.heartbeat_dispatcher("worker-health", 123, protocol=2, build_id=build_id)
+    protocol_mismatch = client.get("/health/ready")
+    assert protocol_mismatch.status_code == 503
+    assert protocol_mismatch.json()["detail"]["dispatcher"]["reason"] == "worker_protocol_mismatch"
+
+    queue.heartbeat_dispatcher(
+        "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id=build_id,
+        persistent_mode=True,
+    )
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "0")
+    mode_mismatch = client.get("/health/ready")
+    assert mode_mismatch.status_code == 503
+    assert mode_mismatch.json()["detail"]["reason"] == "api_worker_mode_mismatch"
+
+
 @pytest.fixture(scope="module")
 def company(client, panel_factory):
     """Espace créé, alimenté et entraîné uniquement via l'API web (sauf la tâche,

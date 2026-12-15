@@ -49,9 +49,10 @@ python -m src.pipeline                     # validation → sélection → test 
 uvicorn src.serve.api:app --port 8000      # application web + API → http://localhost:8000
 ```
 
-Ou avec Docker : `docker compose up --build app` lance l'application sur http://localhost:8000,
-même sans modèle préentraîné. Pour entraîner le modèle de référence, lancer séparément
-`docker compose --profile training run --rm trainer`.
+Ou avec Docker : `docker compose build app` construit l'image commune, puis
+`docker compose up -d --force-recreate app training-worker` démarre l'application et sa file persistante
+sur http://localhost:8000. Vérifier `/health/ready` avant de soumettre un entraînement. Pour lancer le
+trainer historique ponctuellement, utiliser `docker compose --profile training run --rm trainer`.
 
 L'application web (tableau de bord, prévisions par série avec fourchette 80 %, simulation prix /
 promotion, import guidé, suivi des entraînements, comparaison des modèles) est décrite dans

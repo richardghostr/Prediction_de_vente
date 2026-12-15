@@ -1,5 +1,4 @@
 """Opt-in process adapter for the persistent, single-host dispatcher."""
-import datetime
 import os
 import signal
 import threading
@@ -13,42 +12,47 @@ from src.workspace.store import workspaces_dir
 
 
 def execute_training(job, queue_path: Path):
-    """Spawn one process with the durable job ID and fenced queue lease."""
+    """Wait for the actual child process, including its final cancellation cleanup."""
     config = Path(job["config"])
     if not config.is_file():
         raise FileNotFoundError("Training configuration is unavailable")
     queue_context = {"database": str(queue_path), "token": job["token"],
                      "input_fingerprint": job.get("input_fingerprint")}
-    job_id = jobs.start_job(config, resume=job["resume"], job_id=job["id"], queue_context=queue_context)
-    while True:
-        state = jobs.job_status_by_id(config, job_id)
-        if state is None:
-            raise RuntimeError("Training worker status is unavailable")
-        if state["state"] == "done":
-            return
-        if state["state"] in ("failed", "stale", "interrupted"):
-            raise RuntimeError(state.get("error") or "Training worker stopped before completion")
-        try:
-            age = (datetime.datetime.now() -
-                   datetime.datetime.fromisoformat(state["heartbeat"])).total_seconds()
-        except (KeyError, TypeError, ValueError):
-            age = jobs.STALE_S + 1
-        if age > jobs.STALE_S and not jobs.pid_alive(state.get("pid")):
-            raise RuntimeError("Training worker disappeared")
-        time.sleep(0.5)
+    job_id, process = jobs.start_job_with_process(
+        config, resume=job["resume"], job_id=job["id"], queue_context=queue_context
+    )
+
+    while process.poll() is None:
+        time.sleep(0.1)
+    process.wait()
+
+    state = jobs.job_status_by_id(config, job_id)
+    if state is None:
+        raise RuntimeError("Training worker status is unavailable")
+    if state["state"] in ("done", "cancelled"):
+        return
+    if state["state"] in ("failed", "stale", "interrupted"):
+        raise RuntimeError(state.get("error") or "Training worker stopped before completion")
+    raise RuntimeError(
+        f"Training worker exited with code {process.returncode} before recording a terminal state"
+    )
 
 
-def _queue():
-    queue_limit = int(os.environ.get("HORIZON_MAX_QUEUE_LENGTH", "100"))
-    history_limit = int(os.environ.get("HORIZON_QUEUE_HISTORY_LIMIT", "5000"))
-    return TrainingQueue(workspaces_dir() / ".training-queue.sqlite", max_pending=queue_limit,
-                         history_limit=history_limit)
+def _queue(settings):
+    return TrainingQueue(workspaces_dir() / ".training-queue.sqlite",
+                         max_pending=settings.max_queue_length,
+                         history_limit=settings.queue_history_limit)
 
 
 def main():
-    queue = _queue()
+    from src.workspace.resources import training_settings
+
+    settings = training_settings()
+    if not settings.persistent_queue:
+        raise RuntimeError("training-worker requires HORIZON_PERSISTENT_QUEUE=1")
+    queue = _queue(settings)
     if os.environ.get("HORIZON_WORKER_HEALTHCHECK") == "1":
-        return 0 if queue.dispatcher_healthy() else 1
+        return 0 if queue.dispatcher_status()["ready"] else 1
 
     stop = threading.Event()
 
@@ -56,8 +60,7 @@ def main():
         stop.set()
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
-    limit = int(os.environ.get("HORIZON_MAX_WORKERS", "2"))
-    Dispatcher(queue, lambda job: execute_training(job, queue.path), limit=limit).serve(stop)
+    Dispatcher(queue, lambda job: execute_training(job, queue.path), limit=settings.max_workers).serve(stop)
     return 0
 
 

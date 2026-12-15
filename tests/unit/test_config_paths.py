@@ -261,3 +261,27 @@ def test_resume_uses_migrated_workspace_run_without_retraining(tmp_path, monkeyp
     assert pipeline.run_pipeline(config, resume=run_id) == run_id
     assert calls == [("test", workspace.path / "runs", run_id),
                      ("production", workspace.path / "runs", run_id)]
+
+
+def test_batch_migration_reports_prior_manifests_on_later_refusal(monkeypatch, capsys, tmp_path):
+    from src.workspace import migrate_paths
+
+    workspaces = [Workspace("first", tmp_path / "first"), Workspace("second", tmp_path / "second")]
+    monkeypatch.setattr(migrate_paths, "list_workspaces", lambda: workspaces)
+
+    def migrate(workspace, *, apply):
+        assert apply
+        if workspace.slug == "first":
+            return {
+                "workspace": "first",
+                "status": "migrated",
+                "backup_manifest": ".portability-backups/first/manifest.json",
+            }
+        raise MigrationError("second workspace needs manual review")
+
+    monkeypatch.setattr(migrate_paths, "migrate_workspace", migrate)
+    assert migrate_paths.main(["--apply"]) == 2
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "partial"
+    assert report["failed_workspace"] == "second"
+    assert report["results"][0]["backup_manifest"].endswith("manifest.json")

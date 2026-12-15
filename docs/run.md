@@ -85,26 +85,40 @@ Détails : [application.md](application.md).
 
 ## Docker
 
-Le service `app` démarre seul et reste disponible sans modèle préentraîné. L'entraînement initial
-est une action séparée ; le mode file persistante reste désactivé par défaut.
+Le démarrage standard lance ensemble l'API et le worker en file persistante SQLite. Ils partagent une
+seule image nommée et le même jeu de variables; le worker fait partie des services par défaut. La
+file demeure mono-hôte et ne fournit pas d'ordonnancement distribué.
 
 ```bash
-docker compose up --build app
-# Facultatif : préparer le modèle de référence si les sources sont présentes
+if [ ! -f .env ]; then cp .env.example .env; fi  # conserver tout .env existant
+export HORIZON_BUILD_ID="$(git rev-parse --short HEAD)"
+docker compose build app             # construit une fois l'image commune
+# Recréer les deux conteneurs ensemble après chaque mise à jour d'image
+docker compose up -d --force-recreate app training-worker
+docker compose ps
+curl -fsS http://127.0.0.1:8000/health/ready
+```
+
+`/health/live` vérifie seulement que l'API répond. `/health/ready` vérifie la file SQLite, la présence
+du dispatcher, son protocole, son identité de build et le mode persistant. Un dispatcher absent ou
+incompatible produit un état not-ready au lieu d'un conteneur faussement healthy. L'API reste liée à
+`127.0.0.1`; l'accès opérateur Basic Auth ne remplace pas l'isolation multi-tenant.
+
+`app` et `training-worker` partagent `./workspaces` (`WORKSPACES_DIR=/app/workspaces`) ainsi que les
+répertoires `models` et `reports`. Le worker est limité par défaut à 2 CPU, 4 Gio de RAM et 32 processus.
+`HORIZON_PERSISTENT_QUEUE` vaut `1` par défaut dans Compose; les valeurs numériques sont validées au
+démarrage. Voir [.env.example](../.env.example) et le guide de recette Windows du [rapport module 01](REFONTE_MODULE_ENTRAINEMENT.md).
+
+Pour un ancien usage sans file, arrêter le worker puis lancer uniquement l'API avec
+`HORIZON_PERSISTENT_QUEUE=0`. N'effacez pas le fichier SQLite pour changer de mode. Le profil Compose
+`training` ne sert qu'au lancement explicite du trainer historique : n'activez pas globalement
+`COMPOSE_PROFILES=training`.
+
+```bash
+HORIZON_PERSISTENT_QUEUE=0 docker compose up -d --force-recreate app
+# Entraînement initial ponctuel, isolé du démarrage standard
 docker compose --profile training run --rm trainer
 ```
-
-Pour activer la file SQLite locale, mettre `HORIZON_PERSISTENT_QUEUE=1` dans le fichier `.env` à la
-racine, puis démarrer l'API et son worker ensemble :
-
-```bash
-docker compose --profile queue up --build app training-worker
-```
-
-`app` et `training-worker` partagent `./workspaces` (`WORKSPACES_DIR=/app/workspaces`) ; le worker
-est limité par défaut à 2 CPU, 4 Gio de RAM et 32 processus. La file et son ordre FIFO sont locaux à
-un hôte et à ce volume : ce n'est pas un ordonnanceur multi-machine. Les contrôles de santé vérifient
-le port API et le heartbeat du dispatcher.
 
 ## Entraînements hors Docker — Linux/macOS
 
@@ -143,16 +157,23 @@ second, lancer `python -m src.workspace.queue_worker`.
 
 ## Limites de ressources et retour arrière
 
-- `HORIZON_MAX_WORKERS` (2), `HORIZON_MAX_QUEUE_LENGTH` (100) et `HORIZON_NUMERIC_THREADS` (1)
-  limitent les workers, la file et les threads natifs configurés avant l'import des bibliothèques ML.
-- `HORIZON_MAX_LOG_BYTES` (2 Mio), `HORIZON_JOB_HISTORY_LIMIT` (100 tâches terminales par espace),
-  `HORIZON_QUEUE_HISTORY_LIMIT` (5 000 lignes terminales) et `HORIZON_JOB_TIMEOUT_SECONDS` (0 =
-  désactivé) sont configurables. Le timeout est coopératif aux frontières d'étape, pas un arrêt
-  préemptif pendant un appel natif long.
+- Les paramètres validés au démarrage sont `HORIZON_PERSISTENT_QUEUE` (`0` ou `1`), `HORIZON_MAX_WORKERS`
+  (1–64), `HORIZON_MAX_QUEUE_LENGTH` (1–10 000), `HORIZON_NUMERIC_THREADS` (1–64),
+  `HORIZON_QUEUE_HISTORY_LIMIT` (100–100 000), `HORIZON_JOB_HISTORY_LIMIT` (1–10 000),
+  `HORIZON_JOB_TIMEOUT_SECONDS` (0–31 536 000) et `HORIZON_MAX_LOG_BYTES` (65 536–104 857 600).
+  Les valeurs par défaut sont montrées dans [.env.example](../.env.example). Le timeout reste coopératif
+  aux frontières d'étape; il ne préempte pas un appel natif long.
+- `WORKSPACES_DIR` doit désigner le même volume local dans l'API et le worker. Compose le fixe à
+  `/app/workspaces` et monte `./workspaces`. `COMPOSE_PROFILES` ne doit pas activer `training` globalement;
+  seul le trainer ponctuel utilise ce profil.
 - Docker impose en plus les limites cgroup CPU/RAM/PID au worker. Aucun quota disque n'est imposé.
-- Pour revenir au mode historique, arrêter le worker proprement et définir
-  `HORIZON_PERSISTENT_QUEUE=0`. Ne pas supprimer le fichier SQLite avant d'avoir vérifié que la file
-  ne contient plus de demandes actives ; les tâches persistées ne sont pas migrées vers le mode historique.
+- Pour repasser en mode historique local, arrêter proprement le worker et lancer uniquement l'API avec
+  `HORIZON_PERSISTENT_QUEUE=0`; ne pas supprimer ni réinitialiser la base SQLite. Les jobs persistés
+  restent dans leur historique et ne sont pas transférés au mode historique.
+- Le schéma SQLite 5 ajoute uniquement les métadonnées de protocole/build du dispatcher. Ne modifiez pas
+  `PRAGMA user_version` manuellement. Pour un rollback applicatif, arrêter et recréer ensemble API et
+  worker depuis un même build connu; vérifier d'abord qu'aucune tâche n'est active. Le migrateur de
+  chemins possède son propre rollback par manifeste (`--rollback`), distinct du rollback applicatif.
 
 ## Espaces entreprise
 
@@ -176,7 +197,10 @@ python -m pytest -q
 python tests/performance/benchmark_training_queue.py
 flake8 src tests --max-line-length=120
 jupyter nbconvert --to notebook --execute --inplace notebooks/01_eda.ipynb notebooks/02_results.ipynb
+bash tests/validate-training-docker.sh  # requires Docker Compose v2 and a running daemon
 ```
+
+Sur Windows avec Docker Desktop, exécuter `powershell -ExecutionPolicy Bypass -File tests/validate-training-windows.ps1` pour les verrous, le handle de worker, la récupération de capacité après annulation et l'E2E synthétique.
 
 Les tests n'utilisent jamais les données ni les runs réels : `tests/conftest.py` crée un
 environnement temporaire via la variable `PIPELINE_CONFIG`. Le benchmark de charge mesure uniquement

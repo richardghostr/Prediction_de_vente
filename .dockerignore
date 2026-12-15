@@ -5,6 +5,8 @@
 .venv/
 venv/
 .env
+.env.*
+.horizon-build-id
 archive/
 data/interim/
 data/external/

@@ -262,17 +262,15 @@ def job_status(config_path: Path) -> Optional[Dict[str, Any]]:
 
 
 def persistent_queue():
-    if os.environ.get("HORIZON_PERSISTENT_QUEUE", "0") != "1":
+    from src.workspace.resources import training_settings
+    settings = training_settings()
+    if not settings.persistent_queue:
         return None
-    try:
-        max_pending = int(os.environ.get("HORIZON_MAX_QUEUE_LENGTH", "100"))
-        history_limit = int(os.environ.get("HORIZON_QUEUE_HISTORY_LIMIT", "5000"))
-    except ValueError as exc:
-        raise RuntimeError("Queue limits must be integers") from exc
     from src.workspace.queue import TrainingQueue
     from src.workspace.store import workspaces_dir
-    return TrainingQueue(workspaces_dir() / ".training-queue.sqlite", max_pending=max_pending,
-                         history_limit=history_limit)
+    return TrainingQueue(workspaces_dir() / ".training-queue.sqlite",
+                         max_pending=settings.max_queue_length,
+                         history_limit=settings.queue_history_limit)
 
 
 def _status_epoch(value):
@@ -352,20 +350,35 @@ def latest_job_status(config_path: Path) -> Optional[Dict[str, Any]]:
 
 
 def start_job(config_path: Path, resume: Optional[str] = None, *, job_id: Optional[str] = None,
-             queue_context: Optional[Dict[str, str]] = None, prepare=None) -> str:
+              queue_context: Optional[Dict[str, str]] = None, prepare=None) -> str:
     """Launch a worker; persistent mode requires a queue lease and stable queue ID."""
+    return _start_job(config_path, resume, job_id=job_id, queue_context=queue_context,
+                      prepare=prepare, include_process=False)
+
+
+def start_job_with_process(config_path: Path, resume: Optional[str] = None, *, job_id: Optional[str] = None,
+                           queue_context: Optional[Dict[str, str]] = None, prepare=None):
+    """Launch a worker and return its waitable process handle to the dispatcher."""
+    return _start_job(config_path, resume, job_id=job_id, queue_context=queue_context,
+                      prepare=prepare, include_process=True)
+
+
+def _start_job(config_path: Path, resume: Optional[str], *, job_id: Optional[str],
+               queue_context: Optional[Dict[str, str]], prepare, include_process: bool):
     config_path = Path(config_path).resolve()
     if os.environ.get("HORIZON_PERSISTENT_QUEUE", "0") == "1" and queue_context is None:
         raise RuntimeError("En mode file persistante, les entraînements doivent passer par la file.")
     try:
         with workspace_operation_lock(config_path, blocking=queue_context is not None):
-            return _start_job_locked(config_path, resume, job_id, queue_context, prepare)
+            return _start_job_locked(config_path, resume, job_id, queue_context, prepare, include_process)
     except WorkspaceOperationBusy as exc:
         raise RuntimeError("Une autre opération utilise déjà cet espace.") from exc
 
 
 def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional[str] = None,
-                      queue_context: Optional[Dict[str, str]] = None, prepare=None) -> str:
+                      queue_context: Optional[Dict[str, str]] = None, prepare=None,
+                      include_process: bool = False):
+
     config_path = Path(config_path).resolve()
     cur = job_status(config_path)
     if cur and cur["state"] in ("queued", "running"):
@@ -435,7 +448,7 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
         threading.Thread(target=_watch_worker, args=(process, status_path), daemon=True).start()
     except Exception:
         pass
-    return job_id
+    return (job_id, process) if include_process else job_id
 
 
 def _watch_worker(process, path: Path) -> None:

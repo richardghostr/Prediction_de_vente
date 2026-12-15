@@ -3,9 +3,9 @@ name: CI
 on:
   workflow_dispatch: {}
   push:
-    branches: [main, refonte]
+    branches: [main, refonte, refactor/horizon-security]
   pull_request:
-    branches: [main]
+    branches: [main, refactor/horizon-security]
 
 jobs:
   test:

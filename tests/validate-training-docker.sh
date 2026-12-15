@@ -19,6 +19,7 @@ command -v curl >/dev/null 2>&1 || { printf '%s\n' 'BLOCKED: curl is required.' 
 TMP_ROOT="$(mktemp -d)"
 export TMP_ROOT
 export HORIZON_ACCEPTANCE_PORT="${HORIZON_ACCEPTANCE_PORT:-18080}"
+export HORIZON_BUILD_ID="${HORIZON_BUILD_ID:-$(git -C "$ROOT" rev-parse --short HEAD)}"
 PROJECT="horizon-training-acceptance-${$}"
 OVERRIDE="$TMP_ROOT/compose.override.yml"
 cat > "$OVERRIDE" <<'YAML'
@@ -28,6 +29,8 @@ services:
       - "127.0.0.1:${HORIZON_ACCEPTANCE_PORT}:8000"
     environment:
       HORIZON_PERSISTENT_QUEUE: "1"
+      HORIZON_ACCESS_USER: ""
+      HORIZON_ACCESS_PASSWORD: ""
     volumes:
       - "${TMP_ROOT}/models:/app/models"
       - "${TMP_ROOT}/reports:/app/reports"
@@ -39,7 +42,7 @@ services:
       - "${TMP_ROOT}/workspaces:/app/workspaces"
 YAML
 mkdir -p "$TMP_ROOT/models" "$TMP_ROOT/reports" "$TMP_ROOT/workspaces"
-COMPOSE=(docker compose --profile queue --project-name "$PROJECT" -f "$ROOT/docker-compose.yml" -f "$OVERRIDE")
+COMPOSE=(docker compose --project-name "$PROJECT" -f "$ROOT/docker-compose.yml" -f "$OVERRIDE")
 cleanup() {
   "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   rm -rf -- "$TMP_ROOT"
@@ -58,15 +61,20 @@ for target in ("/app/models", "/app/reports", "/app/workspaces"):
     app_source = next(v["source"] for v in app["volumes"] if v["target"] == target)
     worker_source = next(v["source"] for v in worker["volumes"] if v["target"] == target)
     assert app_source == worker_source, (target, app_source, worker_source)
+assert app["image"] == worker["image"], (app.get("image"), worker.get("image"))
+assert app["build"] == worker["build"], "API and worker do not share a build definition"
+assert app["environment"]["HORIZON_PERSISTENT_QUEUE"] == "1"
+assert worker["environment"]["HORIZON_PERSISTENT_QUEUE"] == "1"
+assert config["services"]["trainer"]["environment"]["HORIZON_PERSISTENT_QUEUE"] == "0"
 assert float(worker["cpus"]) > 0, worker.get("cpus")
 assert worker.get("mem_limit"), "training-worker has no memory limit"
-assert app.get("healthcheck", {}).get("test"), "API healthcheck is missing"
+assert "/health/ready" in app.get("healthcheck", {}).get("test", [])[-1], "API readiness healthcheck is missing"
 assert worker.get("healthcheck", {}).get("test"), "dispatcher healthcheck is missing"
-print("Compose config: shared workspace/model/report mounts, CPU/RAM limits and healthchecks present")
+print("Compose config: one image, matching queue mode, shared mounts, limits and readiness checks")
 PY
 
-"${COMPOSE[@]}" build app training-worker
-"${COMPOSE[@]}" up -d app training-worker
+"${COMPOSE[@]}" build app
+"${COMPOSE[@]}" up -d --force-recreate app training-worker
 wait_healthy() {
   local service="$1" cid status
   for _ in $(seq 1 90); do
@@ -85,17 +93,34 @@ wait_healthy app
 wait_healthy training-worker
 APP_CID="$("${COMPOSE[@]}" ps -q app)"
 WORKER_CID="$("${COMPOSE[@]}" ps -q training-worker)"
+curl -fsS "http://127.0.0.1:${HORIZON_ACCEPTANCE_PORT}/health/ready" > "$TMP_ROOT/runtime.json"
+python3 - "$TMP_ROOT/runtime.json" <<'PY'
+import json
+import sys
+
+runtime = json.load(open(sys.argv[1], encoding="utf-8"))
+assert runtime["status"] == "ready", runtime
+assert runtime["training_mode"] == "persistent", runtime
+assert runtime["dispatcher"]["ready"], runtime
+assert runtime["dispatcher"]["artifact_consistent"], runtime
+print("Runtime readiness: API and worker protocol/build identities agree")
+PY
 docker inspect "$APP_CID" "$WORKER_CID" > "$TMP_ROOT/containers.json"
 python3 - "$TMP_ROOT/containers.json" <<'PY'
 import json
 import sys
 
 app, worker = json.load(open(sys.argv[1], encoding="utf-8"))
+assert app["Image"] == worker["Image"], (app["Image"], worker["Image"])
+app_env = dict(value.split("=", 1) for value in app["Config"]["Env"] if "=" in value)
+worker_env = dict(value.split("=", 1) for value in worker["Config"]["Env"] if "=" in value)
+assert app_env["HORIZON_PERSISTENT_QUEUE"] == worker_env["HORIZON_PERSISTENT_QUEUE"] == "1"
+assert app_env["HORIZON_BUILD_ID"] == worker_env["HORIZON_BUILD_ID"]
 for target in ("/app/models", "/app/reports", "/app/workspaces"):
     app_source = next(m["Source"] for m in app["Mounts"] if m["Destination"] == target)
     worker_source = next(m["Source"] for m in worker["Mounts"] if m["Destination"] == target)
     assert app_source == worker_source, (target, app_source, worker_source)
-print("Running containers share all three required bind mounts")
+print("Running containers share one immutable image, build ID, queue mode and all required bind mounts")
 PY
 curl -fsS "http://127.0.0.1:${HORIZON_ACCEPTANCE_PORT}/api/spaces" > "$TMP_ROOT/spaces.json"
 "${COMPOSE[@]}" restart app training-worker

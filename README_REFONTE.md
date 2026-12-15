@@ -61,3 +61,12 @@ Les phases peuvent se chevaucher seulement si les dépendances sont maîtrisées
 
 ## 11. Gouvernance et définition de terminé
 Pour chaque chantier : objectif, fichiers, décisions/alternatives, tests avant/après, commandes et résultats réels, risques restants, critères d'acceptation. Commits cohérents sur branche dédiée; PR revue avant fusion; aucune donnée client ni secret dans Git. Ne pas annoncer de test passé sans exécution. Pas de métrique inventée. Documenter les limites et blockers. La baseline évolue par décisions explicites, non par effacement de l'historique.
+
+## 12. Consolidation finale du module 01 — 15 décembre 2026
+
+La consolidation du cycle d'entraînement a corrigé la fin de vie du worker après annulation, aligné les services Compose sur un artefact commun et un mode persistant cohérent, ajouté une vérification de compatibilité runtime/protocole dans la readiness et renforcé la validation de configuration. Les chemins workspace existants et la base SQLite restent préservés; aucun entraînement réel ni migration de données propriétaire n'a été déclenché par cette intervention.
+
+- **Tests automatisés exécutés ici :** suite complète Linux/Python 3.13.17 — 270 réussis, 0 échoué, 18 avertissements, en 166,50 s. `compileall`, `git diff --check` et `bash -n tests/validate-training-docker.sh` passent.
+- **Recette manuelle propriétaire :** les neuf scénarios et le complément après annulation sont rapportés validés avant cette consolidation; ils n'ont pas été présentés comme réexécutés par l'agent.
+- **Limite d'environnement :** Docker CLI présent mais plugin Compose v2 absent et daemon inaccessible; PowerShell/Windows absent. Les scripts de recette sont fournis, mais Compose runtime et la recette Windows restent à exécuter sur la machine cible.
+- **État :** module 01 consolidé avec réserves documentées. Voir [`docs/REFONTE_MODULE_ENTRAINEMENT.md`](docs/REFONTE_MODULE_ENTRAINEMENT.md) pour le détail, la matrice de preuve, les avertissements et le rollback. Le module 02 n'est pas commencé et attend une autorisation explicite.

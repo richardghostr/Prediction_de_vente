@@ -4,16 +4,20 @@
 # Entraînement initial facultatif : docker compose run --rm trainer
 # Ré-entraîner explicitement : docker compose run --rm trainer python -m src.pipeline
 x-app: &app
-  build: .
+  image: horizon-runtime:${HORIZON_IMAGE_TAG:-local}
+  build:
+    context: .
+    args:
+      HORIZON_BUILD_ID: ${HORIZON_BUILD_ID:-}
   volumes:
     - ./models:/app/models
     - ./reports:/app/reports
     - ./workspaces:/app/workspaces
-  environment:
+  environment: &horizon-runtime-environment
     WORKSPACES_DIR: /app/workspaces
     HORIZON_MAX_WORKERS: ${HORIZON_MAX_WORKERS:-2}
     HORIZON_MAX_QUEUE_LENGTH: ${HORIZON_MAX_QUEUE_LENGTH:-100}
-    HORIZON_PERSISTENT_QUEUE: ${HORIZON_PERSISTENT_QUEUE:-0}
+    HORIZON_PERSISTENT_QUEUE: ${HORIZON_PERSISTENT_QUEUE:-1}
     HORIZON_NUMERIC_THREADS: ${HORIZON_NUMERIC_THREADS:-1}
     HORIZON_MAX_LOG_BYTES: ${HORIZON_MAX_LOG_BYTES:-2097152}
     HORIZON_JOB_HISTORY_LIMIT: ${HORIZON_JOB_HISTORY_LIMIT:-100}
@@ -24,6 +28,9 @@ services:
   trainer:
     profiles: [training]
     <<: *app
+    environment:
+      <<: *horizon-runtime-environment
+      HORIZON_PERSISTENT_QUEUE: "0"
     command: python -m src.pipeline --if-missing
 
   app:
@@ -31,27 +38,18 @@ services:
     # Local-only until authentication and tenant authorization are implemented.
     ports: ["127.0.0.1:8000:8000"]
     environment:
-      WORKSPACES_DIR: /app/workspaces
-      HORIZON_MAX_WORKERS: ${HORIZON_MAX_WORKERS:-2}
-      HORIZON_MAX_QUEUE_LENGTH: ${HORIZON_MAX_QUEUE_LENGTH:-100}
-      HORIZON_PERSISTENT_QUEUE: ${HORIZON_PERSISTENT_QUEUE:-0}
-      HORIZON_NUMERIC_THREADS: ${HORIZON_NUMERIC_THREADS:-1}
-      HORIZON_MAX_LOG_BYTES: ${HORIZON_MAX_LOG_BYTES:-2097152}
-      HORIZON_JOB_HISTORY_LIMIT: ${HORIZON_JOB_HISTORY_LIMIT:-100}
-      HORIZON_QUEUE_HISTORY_LIMIT: ${HORIZON_QUEUE_HISTORY_LIMIT:-5000}
-      HORIZON_JOB_TIMEOUT_SECONDS: ${HORIZON_JOB_TIMEOUT_SECONDS:-0}
+      <<: *horizon-runtime-environment
       HORIZON_ACCESS_USER: ${HORIZON_ACCESS_USER:-}
       HORIZON_ACCESS_PASSWORD: ${HORIZON_ACCESS_PASSWORD:-}
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
     healthcheck:
-      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
 
   training-worker:
-    profiles: [queue]
     <<: *app
     init: true
     restart: unless-stopped
@@ -60,15 +58,7 @@ services:
     pids_limit: ${HORIZON_WORKER_PIDS:-32}
     stop_grace_period: ${HORIZON_STOP_GRACE_PERIOD:-1h}
     environment:
-      WORKSPACES_DIR: /app/workspaces
-      HORIZON_MAX_WORKERS: ${HORIZON_MAX_WORKERS:-2}
-      HORIZON_MAX_QUEUE_LENGTH: ${HORIZON_MAX_QUEUE_LENGTH:-100}
-      HORIZON_PERSISTENT_QUEUE: "1"
-      HORIZON_NUMERIC_THREADS: ${HORIZON_NUMERIC_THREADS:-1}
-      HORIZON_MAX_LOG_BYTES: ${HORIZON_MAX_LOG_BYTES:-2097152}
-      HORIZON_JOB_HISTORY_LIMIT: ${HORIZON_JOB_HISTORY_LIMIT:-100}
-      HORIZON_QUEUE_HISTORY_LIMIT: ${HORIZON_QUEUE_HISTORY_LIMIT:-5000}
-      HORIZON_JOB_TIMEOUT_SECONDS: ${HORIZON_JOB_TIMEOUT_SECONDS:-0}
+      <<: *horizon-runtime-environment
     command: python -m src.workspace.queue_worker
     healthcheck:
       test: ["CMD-SHELL", "HORIZON_WORKER_HEALTHCHECK=1 python -m src.workspace.queue_worker"]

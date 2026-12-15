@@ -478,6 +478,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
     mode.add_argument("--rollback", metavar="MANIFEST", help="Restaurer depuis un manifeste de sauvegarde.")
     parser.add_argument("--workspace", help="Limiter à un slug de workspace (défaut: tous).")
     args = parser.parse_args(argv)
+    results = []
     try:
         if args.rollback:
             results = [rollback(Path(args.rollback))]
@@ -487,9 +488,20 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
                 workspaces = [workspace for workspace in workspaces if workspace.slug == args.workspace]
                 if not workspaces:
                     raise MigrationError(f"Workspace introuvable: {args.workspace}")
-            results = [migrate_workspace(workspace, apply=args.apply) for workspace in workspaces]
+            for workspace in workspaces:
+                try:
+                    results.append(migrate_workspace(workspace, apply=args.apply))
+                except (MigrationError, PathResolutionError, OSError, ValueError) as exc:
+                    print(json.dumps({
+                        "status": "partial" if results else "refused",
+                        "results": results,
+                        "failed_workspace": workspace.slug,
+                        "error": str(exc),
+                    }, ensure_ascii=False, indent=2))
+                    return 2
     except (MigrationError, PathResolutionError, OSError, ValueError) as exc:
-        print(json.dumps({"status": "refused", "error": str(exc)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"status": "refused", "results": results,
+                          "error": str(exc)}, ensure_ascii=False, indent=2))
         return 2
     print(json.dumps({"status": "ok", "results": results}, ensure_ascii=False, indent=2))
     return 0

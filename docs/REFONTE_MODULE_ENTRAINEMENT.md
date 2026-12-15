@@ -38,13 +38,13 @@ Configurer threads OpenMP/BLAS/GBM avant imports lourds, budget CPU et RAM via l
 ## Références commits
 069588f (verrous locaux), 4d5f105 (verrous processus), 144ccbd (tests), 1bbfdd0 (états/PID), a709e81 (tests), 0891e92 (slots), c2324c7 (Docker), 8b902ed (sorties/logs), 7a45780 (tests), 590f863 (queue), 3e8ad6e (tests), 8c9f25c (dispatcher), 2617cdc (tests), a013207 (adaptateur), 9c65b59 (nettoyage), 48e1a46 (status), be4f553 (tests), 85812cc (API).
 
-## Rapport final — consolidation du module (15 décembre 2026)
+## Rapport intermédiaire — consolidation du module (15 décembre 2026)
 
 Ce rapport actualise la baseline ci-dessus. Le périmètre est limité à l'ordonnancement et au cycle de vie des entraînements; les fonctions métier de prévision, d'ingestion générale et d'authentification globale n'ont pas été refondues.
 
 ### État livré
 
-- Le mode persistant reste opt-in (`HORIZON_PERSISTENT_QUEUE=1`) ; le mode historique reste le défaut et le retour arrière est documenté.
+- Hors Compose, le mode historique reste le défaut pour préserver les scripts locaux. Le Compose standard active le mode persistant et son worker par défaut; le retour arrière reste documenté.
 - SQLite (schéma versionné) est la source de vérité pour l'admission, les réservations et les états durables de la file. Le même identifiant de job traverse API, file, dispatcher et worker; le JSON de job existant conserve la télémétrie détaillée du pipeline et le lien vers le run produit.
 - Les demandes sont bornées (100 en attente par défaut), FIFO, uniques par espace actif et réservées transactionnellement. Le dispatcher et les slots partagés limitent la capacité par hôte; les processus ne sont lancés que lorsqu'un slot est disponible.
 - Les verrous OS sérialisent les mutations de workspace et coordonnent dispatcher/worker. La récupération est conservatrice : un job actif ambigu devient interrompu, sans réattribution sur la seule expiration d'un délai. Les états terminaux résistent aux écritures tardives.
@@ -99,7 +99,7 @@ Ces chiffres caractérisent uniquement le scheduler SQLite et ne prédisent pas 
 
 Le mode persistant demeure donc une option mono-hôte testée sur Linux, avec une récupération volontairement prudente. Cette livraison ne prétend pas valider les environnements indisponibles ni tous les scénarios de panne de production.
 
-## Addendum — recette finale de clôture (15 décembre 2026)
+## Addendum — portabilité et validation intermédiaire (15 décembre 2026)
 
 Cet addendum actualise et remplace les statuts de validation plus anciens ci-dessus. Le périmètre reste strictement limité au cycle de vie, à l'intégrité et à la concurrence des entraînements.
 
@@ -125,7 +125,7 @@ Cet addendum actualise et remplace les statuts de validation plus anciens ci-des
 - Le flake8 standard sur l'ensemble des fichiers concernés reste non nul: nombreuses lignes longues préexistantes (E501), imports/variables historiques dans `web.py` et indentations historiques de `jobs.py`. Ces éléments ne sont pas refactorés dans cette clôture ciblée.
 - Résultat E2E signifie véritable entraînement des algorithmes configurés sur données synthétiques, avec sous-processus et artefacts réels; il ne signifie pas validation métier sur les données production.
 - Blocages avant toute activation par défaut: exécuter les deux scripts sur des hôtes Docker/Windows réels; refaire une injection de panne par terminaison forcée d'un worker pendant/après publication; décider si le déploiement exige des snapshots complets et empêcher les écritures système de fichiers hors application.
-- Limites acceptées de cette branche: file SQLite et verrous OS mono-hôte/local; annulation coopérative; aucun fencing distribué; pas d'authentification/autorisation multi-tenant générale. Le mode persistant demeure opt-in.
+- Limites acceptées de cette branche: file SQLite et verrous OS mono-hôte/local; annulation coopérative; aucun fencing distribué; pas d'authentification/autorisation multi-tenant générale. À la date de ce rapport intermédiaire, le mode persistant était encore opt-in; le Compose standard est passé depuis au mode persistant par défaut.
 
 ## Addendum — portabilité des workspaces Windows/Linux/Docker (15 décembre 2026)
 
@@ -161,7 +161,9 @@ py -m src.workspace.migrate_paths --rollback .\workspaces\.portability-backups\r
 
 Le rollback refuse de remplacer une configuration qui a été modifiée depuis la migration. Il restaure les octets originaux et ne touche ni aux configurations de runs ni aux modèles. La queue n'est pas modifiée par le migrateur; les références historiques y restent traçables.
 
-### Recette PowerShell locale — Docker Desktop
+### Recette PowerShell historique — remplacée par l'addendum final
+
+Cette procédure antérieure est conservée pour la traçabilité. Elle ne vérifie pas l'identité d'image/protocole et son démarrage Compose a été remplacé. Utilisez exclusivement la procédure « Recette PowerShell actuelle » ajoutée en fin de document.
 
 Exécuter les commandes dans PowerShell, depuis la racine du clone. Remplacer les slugs si le rapport affiche des noms différents. Si `py` n'a pas PyYAML, installer ce prérequis une fois avec `py -m pip install PyYAML`.
 
@@ -274,11 +276,249 @@ if ($peakRunning -lt 2) { throw "Aucun chevauchement de deux jobs observé (pic=
 
 Cette dernière vérification utilise les historiques réels; elle n'efface aucun ancien run. En cas de rollback applicatif, arrêter d'abord `app` et `training-worker`, puis passer le manifeste précis à `--rollback` et reconstruire/redémarrer les images de la même façon.
 
-### Validation de cet addendum
+### Validation de l'addendum de portabilité (état historique, remplacé par les résultats finaux ci-dessous)
+
+Les nombres de tests et limitations de cette section reflètent un run antérieur; ils sont conservés pour la traçabilité et ne décrivent pas le résultat final de la consolidation du 15 décembre.
 
 - Suite complète finale, `.venv/bin/python -m pytest -o addopts= -q`: **263 passed, 18 warnings in 207.25s**. Les avertissements sont des dépréciations/futures warnings des dépendances et de Pandas, pas des échecs.
 - Tests ciblés de résolution et de queue, `.venv/bin/python -m pytest -o addopts= -q tests/integration/test_web_api.py::test_persistent_training_status_cancel_and_mutation_guard tests/unit/test_config_paths.py tests/unit/test_training_queue.py`: **33 passed, 3 warnings in 25.62s**.
 - `.venv/bin/python -m compileall -q src tests` et `git diff --check`: réussis.
 - Le lint des fichiers modifiés hors `jobs.py` est propre avec `flake8 --extend-ignore E501`. Sur `jobs.py`, flake8 signale trois erreurs d'indentation E127/E128 dans des lignes préexistantes; elles sont également présentes dans `HEAD` et restent hors de ce correctif ciblé.
 - Une première exécution complète avait donné 262 réussites et un échec dans le test utilisant une base de queue hors de la racine des workspaces. Le résolveur de chemins de queue a été corrigé pour ne remapper une ancienne référence que si le workspace cible existe sous cette racine; le test ciblé puis la suite complète finale passent.
-- La validation réelle sous Windows/Docker Desktop, sur les workspaces et modèles de Richard, reste à exécuter localement avec la recette PowerShell ci-dessus. Le sandbox Linux n'a pas accès à ces données ni à la machine Docker Desktop; aucune migration réelle n'y a été appliquée.
+- La validation Windows/Docker Desktop de la version courante n'est pas exécutée dans ce sandbox Linux. La recette ci-dessous teste les environnements requis sans modifier les vrais workspaces dans ses tests synthétiques.
+
+## Addendum — consolidation finale du module 01 (15 décembre 2026)
+
+### Résumé technique
+
+L'audit a confirmé que `queue_worker.execute_training` ne traitait pas explicitement l'état JSON `cancelled`; il attendait jusqu'à l'expiration du heartbeat et la disparition du PID. À l'inverse, un état `done` pouvait être observé avant la sortie effective du processus. Les deux comportements risquaient de conserver ou de libérer prématurément un slot. `jobs.start_job_with_process` remet maintenant au dispatcher le handle `Popen`; l'adaptateur attend la fin de ce processus puis lit son état terminal. La capacité du pool/future reste donc réservée pendant le nettoyage final du worker, sans tuer un PID ni prétendre interrompre une opération native instantanément.
+
+La configuration Compose avait deux environnements `app` divergents (valeur par défaut `HORIZON_PERSISTENT_QUEUE=0`) et `training-worker` imposait `1`; l'healthcheck API ne vérifiait que l'ouverture TCP. Les trois services applicatifs utilisent désormais le même tag/image/build, construit une seule fois via `docker compose build app`. `app` et `training-worker` partagent le mode persistant (`1`) et les paramètres de file; le `trainer` ponctuel, sur cette même image, garde explicitement le mode historique `0`. Python hors Docker conserve son défaut historique `0`.
+
+Le build Docker possède une empreinte des sources, dépendances installées et paquets système, combinée au commit configuré dans `HORIZON_BUILD_ID`. Le dispatcher enregistre son protocole, cette identité et son mode dans le schéma SQLite 5 (migration additive). Le protocole de job est maintenant 3; la récupération reste autorisée pour les réservations fenced protocoles 2 et 3. Un worker ancien sans métadonnées, un protocole différent, une identité de build différente ou un mode incohérent rend l'API et le worker not-ready.
+
+`/health/live` mesure la liveness. `/health/ready` vérifie les paramètres, la file, la présence du dispatcher et sa compatibilité; les deux probes ne renvoient ni chemins, ni données métier, ni secrets et restent accessibles au healthcheck Docker même si l'accès opérateur est activé. Cette modification n'implémente pas l'authentification multi-tenant du module 02.
+
+Les paramètres persistants et numériques sont validés au démarrage : mode `0|1`, workers `1–64`, file `1–10 000`, threads `1–64`, rétention file `100–100 000`, rétention jobs `1–10 000`, timeout `0–31 536 000` secondes et logs `65 536–104 857 600` octets. `.env.example` fournit les valeurs sûres sans secret; `.env` et `.env.*` restent ignorés par Git.
+
+### Recette manuelle communiquée par le propriétaire
+
+Ces résultats concernent la recette locale Windows avec Docker Desktop, services `app` et `training-worker`, file SQLite persistante et capacité configurée à deux workers. Ils ont été rapportés par le propriétaire avant cette consolidation; l'agent ne les a pas réexécutés dans le sandbox Linux.
+
+| Scénario manuel | Résultat rapporté |
+|---|---|
+| Consultation des anciens modèles | Validé |
+| Entraînement classique | Validé |
+| Deux entraînements simultanés | Validé |
+| File d'attente | Validé |
+| Protection contre les doublons | Validé |
+| Annulation en attente | Validé |
+| Annulation en cours | Validé |
+| Protection des données | Validé |
+| Persistance après redémarrage | Validé |
+| Complément : nouvel entraînement après annulation | Validé |
+
+Le propriétaire a également rapporté un entraînement réel passé de `running` à `cancelling`, puis `cancelled` sans publication, suivi d'une nouvelle tâche acceptée. Cette preuve confirme la reprise fonctionnelle, mais ne démontre pas à elle seule la libération immédiate d'un slot; le test déterministe ajouté couvre ce point avec un sous-processus contrôlé et une capacité de deux.
+
+### Fichiers et tests de non-régression
+
+- Cycle process/slot : `src/workspace/jobs.py`, `src/workspace/queue_worker.py`, `tests/unit/test_training_dispatcher.py`.
+- Protocole, identité et migration SQLite : `src/workspace/runtime.py`, `src/workspace/queue.py`, `tests/unit/test_training_queue.py`.
+- Configuration et probes : `src/workspace/resources.py`, `src/serve/api.py`, `src/serve/access.py`, `tests/integration/test_web_api.py`, `tests/unit/test_operator_access.py`.
+- Image et démarrage cohérents : `Dockerfile`, `docker-compose.yml`, `.env.example`, `tests/validate-training-docker.sh`.
+- Recette Windows et CI de la branche : `tests/validate-training-windows.ps1`, `.github/workflows/ci.yml`.
+- Une migration de plusieurs workspaces peut échouer après certaines conversions. `migrate_paths --apply` conserve maintenant les résultats/manifeste déjà créés dans sa sortie `partial`, afin qu'un rollback soit traçable.
+
+La régression de capacité utilise trois demandes, un pool de deux slots et de vrais sous-processus contrôlés : une tâche est enregistrée `cancelled` avant la sortie du processus, la troisième reste en file, puis démarre dès que le processus s'est effectivement terminé. L'E2E `test_training_queue_e2e.py` continue de traverser l'API, SQLite, dispatcher, sous-processus et pipeline ML synthétique.
+
+### Recette PowerShell actuelle — Windows + Docker Desktop
+
+Cette procédure remplace la recette historique plus haut. Exécuter depuis PowerShell à la racine du dépôt, avec Python et les dépendances du projet disponibles. Elle ne supprime ni volume ni base; la sauvegarde est créée hors du clone. Ne lancer aucune nouvelle soumission pendant la fenêtre de maintenance.
+
+**1. Mettre à jour la branche et valider le Compose résolu**
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$Root = (Resolve-Path '.').Path
+if (-not (Test-Path (Join-Path $Root 'docker-compose.yml'))) { throw 'Placez-vous à la racine du dépôt.' }
+$Branch = (git branch --show-current).Trim()
+if ($Branch -ne 'refactor/horizon-security') { throw "Branche inattendue: $Branch" }
+if (git status --porcelain) { throw 'Committez ou mettez à l’abri les changements locaux avant la mise à jour.' }
+$PreviousRevision = (git rev-parse HEAD).Trim()
+git pull --ff-only origin refactor/horizon-security
+if ($LASTEXITCODE -ne 0) { throw 'La mise à jour fast-forward a échoué.' }
+$env:HORIZON_BUILD_ID = (git rev-parse --short HEAD).Trim()
+$env:WORKSPACES_DIR = Join-Path $Root 'workspaces'
+$env:HORIZON_PERSISTENT_QUEUE = '1'
+$env:HORIZON_MAX_WORKERS = '2'
+$env:HORIZON_MAX_QUEUE_LENGTH = '100'
+$env:HORIZON_NUMERIC_THREADS = '1'
+if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env' }
+docker compose version
+if ($LASTEXITCODE -ne 0) { throw 'Docker Compose v2 est requis.' }
+docker info *> $null
+if ($LASTEXITCODE -ne 0) { throw 'Le moteur Docker Desktop doit être démarré.' }
+$ComposeJson = docker compose config --format json
+if ($LASTEXITCODE -ne 0) { throw 'docker compose config a refusé la configuration.' }
+$ComposeConfig = ($ComposeJson -join "`n") | ConvertFrom-Json
+if ($ComposeConfig.services.app.image -ne $ComposeConfig.services.training-worker.image) { throw 'Les services n’utilisent pas la même image.' }
+if ($ComposeConfig.services.app.environment.HORIZON_PERSISTENT_QUEUE -ne '1' -or $ComposeConfig.services.training-worker.environment.HORIZON_PERSISTENT_QUEUE -ne '1') { throw 'Le mode persistant diffère entre API et worker.' }
+if ($ComposeConfig.services.trainer.environment.HORIZON_PERSISTENT_QUEUE -ne '0') { throw 'Le trainer ponctuel doit rester en mode historique.' }
+```
+
+**2. Vérifier la file, arrêter l'admission, drainer et sauvegarder**
+
+Le premier contrôle refuse l'opération si une tâche est active. Après l'arrêt de l'API, le worker continue à drainer une éventuelle demande arrivée pendant la transition; il n'est arrêté qu'après retour à zéro.
+
+```powershell
+$Python = Join-Path $Root '.venv\Scripts\python.exe'
+if (-not (Test-Path $Python)) { $Python = 'py' }
+$env:HORIZON_QUEUE_DB = Join-Path $Root 'workspaces\.training-queue.sqlite'
+$QueueReader = @'
+import json, os, sqlite3
+from pathlib import Path
+path = Path(os.environ['HORIZON_QUEUE_DB'])
+if not path.is_file():
+    print('[]')
+else:
+    with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=15) as db:
+        exists = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='training_queue'").fetchone()
+        rows = db.execute("SELECT id,state FROM training_queue WHERE state IN ('queued','claimed','running','cancelling')").fetchall() if exists else []
+    print(json.dumps([{'id': job_id, 'state': state} for job_id, state in rows]))
+'@
+function Get-ActiveTrainingJobs {
+    $Raw = $QueueReader | & $Python -
+    if ($LASTEXITCODE -ne 0) { throw 'Impossible de lire la file SQLite en lecture seule.' }
+    $Parsed = ConvertFrom-Json -InputObject ($Raw -join "`n")
+    if ($null -eq $Parsed) { return @() }
+    return @($Parsed)
+}
+$Active = @(Get-ActiveTrainingJobs)
+if ($Active.Count -gt 0) { $Active | Format-Table; throw 'Terminez ou annulez les tâches dans l’interface, puis relancez la procédure.' }
+Remove-Item Env:HORIZON_QUEUE_DB -ErrorAction SilentlyContinue
+docker compose stop app
+if ($LASTEXITCODE -ne 0) { throw 'Impossible d’arrêter l’API proprement.' }
+$DrainDeadline = (Get-Date).AddHours(4)
+do {
+    $env:HORIZON_QUEUE_DB = Join-Path $Root 'workspaces\.training-queue.sqlite'
+    $Active = @(Get-ActiveTrainingJobs)
+    Remove-Item Env:HORIZON_QUEUE_DB -ErrorAction SilentlyContinue
+    if ($Active.Count -eq 0) { break }
+    $Active | Format-Table
+    Start-Sleep -Seconds 5
+} while ((Get-Date) -lt $DrainDeadline)
+if ($Active.Count -gt 0) { docker compose start app; throw 'La file ne s’est pas vidée; API réouverte, examiner les tâches avant de réessayer.' }
+docker compose stop training-worker
+if ($LASTEXITCODE -ne 0) { docker compose start app; throw 'Impossible d’arrêter le worker proprement.' }
+$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$Backup = Join-Path (Split-Path $Root -Parent) "Prediction_de_vente-backup-$Stamp"
+New-Item -ItemType Directory -Path $Backup | Out-Null
+Set-Content -Path (Join-Path $Backup 'previous-commit.txt') -Value $PreviousRevision
+Copy-Item (Join-Path $Root 'docker-compose.yml') (Join-Path $Backup 'docker-compose.yml')
+foreach ($Name in @('workspaces','models','reports')) {
+    $Source = Join-Path $Root $Name
+    if (Test-Path $Source) {
+        robocopy $Source (Join-Path $Backup $Name) /E /COPY:DAT /R:2 /W:2 /XJ
+        if ($LASTEXITCODE -ge 8) { throw "Sauvegarde incomplète de $Name (robocopy=$LASTEXITCODE)." }
+    }
+}
+"Sauvegarde terminée: $Backup"
+```
+
+**3. Auditer puis, si nécessaire, appliquer la migration de chemins**
+
+Le dry-run est en lecture seule. Toute entrée `ambiguous`, erreur de config historique ou tâche active bloque la suite. La migration ne réécrit que `pipeline.yaml`; le manifeste fournit le rollback exact.
+
+```powershell
+$DryRunText = & $Python -m src.workspace.migrate_paths --dry-run
+$DryRunExit = $LASTEXITCODE
+$DryRunText | Set-Content -Path (Join-Path $Backup 'path-migration-dry-run.json')
+$DryRun = ConvertFrom-Json -InputObject ($DryRunText -join "`n")
+if ($DryRunExit -ne 0 -or $DryRun.status -ne 'ok') { throw 'Dry-run refusé; aucune migration à appliquer.' }
+$Blocked = @($DryRun.results | Where-Object {
+    $_.status -eq 'ambiguous' -or $_.active_queue_jobs -or $_.historical_run_config_errors
+})
+if ($Blocked.Count -gt 0) { docker compose start app training-worker; $Blocked | Format-List; throw 'Résoudre les ambiguïtés avant de continuer.' }
+$Ready = @($DryRun.results | Where-Object { $_.status -eq 'ready' })
+if ($Ready.Count -gt 0) {
+    $Confirm = Read-Host 'Le dry-run propose des changements. Tapez APPLY après examen pour migrer'
+    if ($Confirm -ne 'APPLY') { docker compose start app training-worker; throw 'Migration annulée; services redémarrés sans changement de config.' }
+    $ApplyText = & $Python -m src.workspace.migrate_paths --apply
+    $ApplyExit = $LASTEXITCODE
+    $ApplyText | Set-Content -Path (Join-Path $Backup 'path-migration-apply.json')
+    $ApplyReport = ConvertFrom-Json -InputObject ($ApplyText -join "`n")
+    $Manifests = @($ApplyReport.results | Where-Object { $_.backup_manifest } | ForEach-Object { $_.backup_manifest })
+    if ($Manifests.Count -gt 0) { $Manifests | Set-Content -Path (Join-Path $Backup 'migration-manifests.txt') }
+    if ($ApplyExit -ne 0 -or $ApplyReport.status -ne 'ok') { throw 'Migration partielle/refusée; les manifestes sont conservés dans la sauvegarde.' }
+}
+```
+
+**4. Construire une seule image, recréer les services et vérifier la compatibilité**
+
+```powershell
+docker compose build app
+if ($LASTEXITCODE -ne 0) { throw 'Construction de l’image commune échouée; les services restent arrêtés.' }
+docker compose up -d --force-recreate app training-worker
+if ($LASTEXITCODE -ne 0) { throw 'Recréation des services échouée.' }
+$AppId = (docker compose ps -q app).Trim()
+$WorkerId = (docker compose ps -q training-worker).Trim()
+if (-not $AppId -or -not $WorkerId) { throw 'Un conteneur applicatif est absent.' }
+$AppImage = (docker inspect --format '{{.Image}}' $AppId).Trim()
+$WorkerImage = (docker inspect --format '{{.Image}}' $WorkerId).Trim()
+if ($AppImage -ne $WorkerImage) { throw 'API et worker ne partagent pas le même artefact image.' }
+$Deadline = (Get-Date).AddMinutes(5)
+do {
+    $AppHealth = (docker inspect --format '{{.State.Health.Status}}' $AppId).Trim()
+    $WorkerHealth = (docker inspect --format '{{.State.Health.Status}}' $WorkerId).Trim()
+    if ($AppHealth -eq 'healthy' -and $WorkerHealth -eq 'healthy') { break }
+    Start-Sleep -Seconds 2
+} while ((Get-Date) -lt $Deadline)
+if ($AppHealth -ne 'healthy' -or $WorkerHealth -ne 'healthy') { docker compose ps; docker compose logs --tail 100 app training-worker; throw 'Healthcheck non healthy.' }
+$Ready = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/health/ready' -TimeoutSec 5
+if ($Ready.status -ne 'ready' -or $Ready.training_mode -ne 'persistent' -or -not $Ready.dispatcher.ready) { throw 'L’API n’est pas prête pour les entraînements.' }
+if ($Ready.build_id -ne $Ready.dispatcher.build_id -or $Ready.worker_protocol -ne $Ready.dispatcher.protocol) { throw 'Identité ou protocole API/worker incohérent.' }
+docker compose ps
+docker compose logs --tail 100 app training-worker
+```
+
+**5. Tester annulation, capacité, crash et pipeline synthétique**
+
+Le script utilise un workspace temporaire et des données synthétiques; il ne lance pas d'entraînement sur les données métier et ne modifie pas `workspaces`, `models` ou `reports` du propriétaire.
+
+```powershell
+& (Join-Path $Root 'tests\validate-training-windows.ps1')
+if (-not $?) { throw 'La recette Windows de verrous, annulation/capacité et E2E synthétique a échoué.' }
+```
+
+Le script couvre les verrous Windows, l'héritage du handle de capacité, la fin du processus après état `cancelled`, le redémarrage du dispatcher et un E2E API → SQLite → workers → registre sur données synthétiques. Pour le runtime Docker, exécuter également `bash tests/validate-training-docker.sh` depuis un shell Bash avec Docker Compose v2 actif.
+
+**Rollback**
+
+- Pour annuler une migration `pipeline.yaml`, arrêter les deux services, lire un chemin du fichier `migration-manifests.txt`, puis lancer `& $Python -m src.workspace.migrate_paths --rollback '<chemin-manifest.json>'`. Le migrateur refuse le rollback si cette configuration a changé depuis la migration.
+- Le schéma SQLite 5 n'altère ni les jobs, ni leurs IDs, ni les modèles; ses colonnes de diagnostic sont additives. Ne supprimez pas la base, ne restaurez pas une vieille copie par-dessus de nouveaux jobs et ne modifiez pas `PRAGMA user_version`.
+- Pour revenir au code précédent enregistré dans `previous-commit.txt`, drainer et arrêter les deux services, puis reconstruire les deux services depuis cette révision (qui contient déjà la portabilité `@workspace`): `git switch --detach <revision>`; régler `HORIZON_BUILD_ID` sur ce commit; `docker compose --profile queue build app training-worker`; `docker compose --profile queue up -d --force-recreate app training-worker`. Cette opération revient à cette révision et laisse le checkout détaché; ne l'effectuer qu'après vérification qu'aucune tâche n'est active.
+
+### Références techniques consultées
+
+- [Docker Compose — services](https://docs.docker.com/compose/compose-file/05-services/) : un même `image` nomme l'artefact des services; healthchecks et profils sont des attributs de service. Compose ne garantit pas que des conteneurs déjà créés soient recréés après une construction, d'où `--force-recreate`.
+- [Python `subprocess.Popen.wait`](https://docs.python.org/3/library/subprocess.html#subprocess.Popen.wait) : `poll()` observe la fin et `wait()` récupère le processus; le dispatcher conserve le handle parent pour ne pas réattribuer un slot sur un simple état JSON.
+- [SQLite WAL](https://www.sqlite.org/wal.html) : les processus doivent être sur le même hôte; WAL et ses fichiers associés font partie du stockage persistant. Cette file reste mono-hôte et le backup est effectué services arrêtés.
+- [FastAPI Lifespan](https://fastapi.tiangolo.com/advanced/events/) : validation des paramètres et ouverture/migration de la file avant le service des requêtes, sans charger un modèle dans le healthcheck.
+
+### Validation finale réellement exécutée dans cette session
+
+| Vérification | Résultat | Environnement / limite |
+|---|---|---|
+| Suite complète `HORIZON_WARMUP=0 .venv/bin/python -m pytest -o addopts= -q` | **270 passed, 0 failed, 0 skipped; 18 warnings; 166.50 s** | Linux, Python 3.13.17; inclut les tests unitaires, intégration API/queue et E2E ML synthétique. |
+| `.venv/bin/python -m compileall -q src tests` | Réussi | Linux, sans modifier les données métier. |
+| `git diff --check` | Réussi | Pas d'erreur de whitespace dans les modifications suivies. |
+| `bash -n tests/validate-training-docker.sh` | Réussi | Vérification syntaxique seulement; ne remplace pas Docker Compose runtime. |
+| `docker --version` | Docker CLI 29.10.1 disponible | Le daemon `/var/run/docker.sock` est absent. |
+| `docker compose version` | Non disponible | Plugin Compose v2 absent; pas de config/build/healthcheck Docker réel. |
+| `pwsh --version`, `powershell -Version` | Non disponibles | Recette PowerShell Windows non exécutée ici. |
+
+Les 18 avertissements Python sont issus des dépendances et de conversions/parsing existants : dépréciation Starlette/httpx, argument LightGBM `eval_set`, dtype pandas et inférence de format de dates. Ils n'ont pas fait échouer la suite. Aucun test n'a été ignoré.
+
+### Verdict de clôture
+
+**Module 01 consolidé avec réserves documentées.** Le cycle de vie et la capacité après annulation sont couverts par un test déterministe; le comportement Linux est validé par la suite complète, dont l'E2E utilise de vrais sous-processus et un pipeline ML synthétique. Le démarrage Compose, les healthchecks sur conteneurs réels et le script Windows restent à vérifier sur la machine Windows/Docker Desktop du propriétaire. La recette des neuf scénarios demeure un résultat communiqué par le propriétaire, et non un test exécuté ici. Aucune migration de données réelle n'a été appliquée; le module 02 n'a pas commencé.

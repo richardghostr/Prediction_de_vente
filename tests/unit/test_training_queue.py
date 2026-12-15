@@ -156,6 +156,40 @@ def test_dispatcher_health_requires_fresh_heartbeat(tmp_path):
     assert not queue.dispatcher_healthy()
 
 
+def test_dispatcher_status_distinguishes_protocol_and_build_mismatch(tmp_path):
+    from src.workspace.queue import WORKER_PROTOCOL_VERSION
+
+    queue = TrainingQueue(tmp_path / "queue.sqlite")
+    queue.heartbeat_dispatcher(
+        "worker-a", 123, protocol=WORKER_PROTOCOL_VERSION, build_id="worker-build"
+    )
+    matching_protocol = queue.dispatcher_status(expected_build_id="api-build")
+    assert matching_protocol["available"]
+    assert matching_protocol["compatible"]
+    assert not matching_protocol["artifact_consistent"]
+    assert matching_protocol["reason"] == "runtime_build_mismatch"
+
+    queue.heartbeat_dispatcher("worker-a", 123, protocol=2, build_id="api-build")
+    incompatible = queue.dispatcher_status(expected_build_id="api-build")
+    assert not incompatible["compatible"]
+    assert incompatible["reason"] == "worker_protocol_mismatch"
+
+
+def test_training_settings_validate_modes_and_numeric_limits(monkeypatch):
+    from src.workspace.resources import training_settings
+
+    monkeypatch.delenv("HORIZON_PERSISTENT_QUEUE", raising=False)
+    assert training_settings().persistent_queue is False
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "true")
+    with pytest.raises(RuntimeError, match="must be 0 or 1"):
+        training_settings()
+
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "0")
+    with pytest.raises(RuntimeError, match="HORIZON_MAX_WORKERS"):
+        training_settings()
+
+
 def test_queue_errors_redact_credentials_and_paths(tmp_path):
     queue = TrainingQueue(tmp_path / "queue.sqlite")
     workspace = tmp_path / "a"
@@ -279,7 +313,29 @@ def test_schema_v2_migration_preserves_publication_state(tmp_path):
     assert status["publication_started"] is True
     assert not queue.cancel("publishing-job", workspace=Path(workspace))
     with sqlite3.connect(path) as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 5
+
+
+def test_schema_v4_migration_adds_dispatcher_runtime_metadata(tmp_path):
+    path = tmp_path / "queue.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("""
+        CREATE TABLE training_dispatchers (
+            owner_id TEXT PRIMARY KEY,
+            pid INTEGER NOT NULL,
+            heartbeat REAL NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('running','stopped'))
+        )
+    """)
+    db.execute("PRAGMA user_version=4")
+    db.commit()
+    db.close()
+
+    TrainingQueue(path)
+    with sqlite3.connect(path) as migrated:
+        columns = {row[1] for row in migrated.execute("PRAGMA table_info(training_dispatchers)")}
+        assert {"protocol", "build_id", "persistent_mode"}.issubset(columns)
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 5
 
 
 def test_queue_fingerprint_tracks_config_and_data_manifest(fresh_env, tmp_path):

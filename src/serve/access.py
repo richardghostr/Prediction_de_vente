@@ -22,7 +22,9 @@ class OperatorAccess:
             raise RuntimeError("Invalid operator credentials: password must have at least 16 characters")
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not self.password:
+        public_health_paths = {"/health/live", "/health/ready"}
+        if (scope["type"] != "http" or not self.password
+                or scope.get("path") in public_health_paths):
             await self.app(scope, receive, send)
             return
         headers = dict(scope["headers"])

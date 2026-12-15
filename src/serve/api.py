@@ -34,9 +34,11 @@ logger = get_logger("serve.api")
 
 @asynccontextmanager
 async def _lifespan(_app):
-    """Au démarrage : préparation en arrière-plan des pages de tous les espaces, pour que la
-    première visite soit immédiate (désactivable : HORIZON_WARMUP=0, utilisé par les tests).
-    Termine aussi les suppressions d'espaces interrompues (fichiers qui étaient bloqués)."""
+    """Validate runtime settings and initialize durable queue state before serving."""
+    settings = src.workspace.resources.training_settings()
+    if settings.persistent_queue:
+        from src.workspace.jobs import persistent_queue
+        persistent_queue()
     from src.workspace.store import purge_leftovers
     purge_leftovers()
     if os.environ.get("HORIZON_WARMUP", "1") != "0":
@@ -69,6 +71,64 @@ def _loaded():
 def _report(run: Dict[str, Any], cfg) -> Optional[Dict[str, Any]]:
     p = cfg.reports_dir / run["run_id"] / "metrics_test.json"
     return load_json(p) if p.exists() else None
+
+
+@app.get("/health/live")
+def liveness():
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+def readiness():
+    try:
+        settings = src.workspace.resources.training_settings()
+        from src.workspace.runtime import runtime_build_id
+        build_id = runtime_build_id()
+        response = {
+            "status": "ready",
+            "build_id": build_id,
+            "training_mode": "persistent" if settings.persistent_queue else "legacy",
+        }
+        from src.workspace.queue import SCHEMA_VERSION, TrainingQueue, WORKER_PROTOCOL_VERSION
+        from src.workspace.store import workspaces_dir
+
+        if settings.persistent_queue:
+            from src.workspace.jobs import persistent_queue
+            queue = persistent_queue()
+        else:
+            queue_path = workspaces_dir() / ".training-queue.sqlite"
+            if not queue_path.is_file():
+                return response
+            queue = TrainingQueue(
+                queue_path,
+                max_pending=settings.max_queue_length,
+                history_limit=settings.queue_history_limit,
+            )
+
+        dispatcher = queue.dispatcher_status(expected_build_id=build_id)
+        if not settings.persistent_queue:
+            if dispatcher["available"] and dispatcher["persistent_mode"]:
+                response.update({"status": "not_ready", "reason": "api_worker_mode_mismatch",
+                                 "dispatcher": dispatcher})
+                raise HTTPException(status_code=503, detail=response)
+            return response
+        response.update({
+            "status": "ready" if dispatcher["ready"] else "not_ready",
+            "queue_schema": SCHEMA_VERSION,
+            "worker_protocol": WORKER_PROTOCOL_VERSION,
+            "dispatcher": dispatcher,
+        })
+        if not dispatcher["ready"]:
+            raise HTTPException(status_code=503, detail=response)
+        return response
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Application readiness check failed")
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "reason": "runtime_configuration_or_queue_unavailable"},
+        ) from exc
 
 
 @app.get("/health")
