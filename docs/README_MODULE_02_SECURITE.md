@@ -1,0 +1,47 @@
+# Horizon — Module 02 : sécurité et isolation multi-tenant
+Baseline de mission, 15 décembre 2026. À lire avec README_REFONTE.md et docs/REFONTE_MODULE_ENTRAINEMENT.md. Aucun développement du module 02 n'est revendiqué par ce document.
+
+## 1. Contexte et limites
+Le module 01 est consolidé : 252 tests réussis déclarés sous Linux, véritable E2E ML sur données synthétiques. Windows, Docker runtime et crash brutal pendant publication restent à valider. Mode SQLite opt-in, mono-hôte. Préserver les verrous, empreintes, états, publication et compatibilité du module 01.
+Objectif du module 02 : empêcher accès, modification et fuite de données entre entreprises, sécuriser identité, sessions, API, fichiers et opérations. Ne pas refondre les algorithmes, stocks, ingestion métier, UX générale ou ordonnanceur hors adaptations nécessaires.
+
+## 2. Baseline constatée
+- src/serve/access.py : Basic Auth opérateur facultatif, identifiants globaux via environnement, aucun compte individuel ni autorisation tenant. Sans mot de passe, middleware laisse passer. Contrôle Sec-Fetch-Site partiel, pas une protection CSRF complète.
+- src/serve/api.py : routes globales /health, /model-info, /metrics, /predict et cache de modèle global; vérifier leur périmètre et empêcher toute exposition de données privées.
+- src/serve/web.py : routes /api/spaces et /api/spaces/{space}/... (upload, assemble, import, quality, exclusions, unreliable, train, job, cancel, dashboard, forecasts, CSV, series, simulate, performance, tracking, plan, fill/download). Les gardes d'entraînement ne sont pas des autorisations utilisateur.
+- Upload : MAX_UPLOAD=4 Gio, MAX_PARTS=10000, parsing multipart et fichiers tables.pkl internes. Auditer limites réelles, provenance des fichiers et désérialisation. Ne pas conclure à une exploitation sans preuve.
+- Docker : port publié sur loopback, accès opérateur optionnel. Ne pas exposer publiquement avant validation.
+Sources : fichiers cités, à relire sur HEAD avant toute modification.
+
+## 3. Audit et modèle de menace
+Inventorier toutes routes HTTP, montages statiques, docs OpenAPI, chemins CLI, fichiers, caches, artefacts, jobs, exports, logs et secrets. Identifier frontières de confiance, acteurs anonymes, membres, administrateurs, opérateurs, workers. Cartographier risques OWASP ASVS/API Security : BOLA/IDOR, élévation de privilèges, auth cassée, CSRF, XSS, injection, traversée de chemin, archive bomb, épuisement ressources, fuite logs, dépendances. Tests uniquement sur environnement autorisé et données fictives. Pour chaque constat : preuve, fichier/ligne, impact, gravité, correction et test.
+
+## 4. Architecture identité et autorisation
+Proposition à confirmer par audit : utilisateur, organisation/tenant, membership, workspace appartenant à un tenant; identifiants stables, contraintes FK/unique, migrations versionnées. Un tenant peut avoir plusieurs espaces. Rôles minimaux : administrateur plateforme (opérations explicites auditées, pas d'accès métier implicite), administrateur entreprise (membres et espaces de son tenant), analyste (lecture et opérations métier autorisées), lecteur (lecture seule). Définir matrice précise action/ressource/rôle; moindre privilège, deny by default, pas de rôle fourni par client. Invitations à durée limitée et usage unique; révocation, changement de rôle et désactivation effectifs. Pas d'inscription admin publique.
+Choisir stockage identité durable (SQLite local acceptable si justifié, PostgreSQL si besoin démontré), sans migration globale inutile. Bootstrap admin sécurisé sans mot de passe par défaut, procédure de récupération. Argon2id ou mécanisme éprouvé équivalent pour mots de passe; jamais en clair. Limites login, réponses anti-énumération, reset à jeton aléatoire haché et expirant; ne pas simuler envoi email. MFA/SSO à évaluer, pas de promesse non implémentée.
+Pour frontend même origine, privilégier session opaque serveur et cookie HttpOnly/Secure en HTTPS/SameSite adapté; rotation après login/élévation, expiration absolue et inactivité, révocation logout, CSRF token et validation Origin pour mutations. Si JWT choisi, justifier stockage, validation issuer/audience/expiration, rotation et révocation. HTTPS en production; dev local explicite. CORS allowlist, headers CSP adaptés, nosniff, frame-ancestors, referrer policy; tester UI.
+
+## 5. Isolation exhaustive
+Centraliser dépendance FastAPI et service d'autorisation par action et objet; identité tenant issue de session et membership vérifiés, jamais d'un header ou slug non vérifié. Filtrer listes, recherches, métriques, jobs, exports et caches. Vérifier appartenance de chaque identifiant enfant (run, upload, source, fill, job). Empêcher accès direct fichiers/static et chemins hors racine, symlinks et traversées; noms serveur. Cache indexé tenant/workspace/version, invalidation après révocation/mutation. Routes globales historiques : démo explicitement publique avec données synthétiques ou accès restreint; health minimal sans chemin/metadata privés. Ne pas exposer token worker ni config absolue.
+Workers : identité technique limitée, tâches liées au tenant et workspace, validation avant admission et exécution, politique explicite de révocation pendant job; aucun contournement par CLI non autorisée. Garder verrous et capacité module 01. Autorisation avant opération coûteuse ou acquisition de verrou. Prévenir TOCTOU lors des mutations et changements de membership.
+
+## 6. Sécurité ingestion et fichiers
+Limite de corps ASGI/proxy effective même sans Content-Length, multipart borné, quotas tenant, stockage temporaire et nettoyage sur erreur/annulation, taille décompressée cumulée, ratio, nombre d'entrées, archives imbriquées, traversal, liens, formats non supportés. Streaming/chunks et limites mémoire; ne pas modifier la logique métier de mapping. Vérifier XLSX/ZIP, CSV injection dans exports, XSS dans noms/valeurs. Pickle/joblib uniquement artefacts internes de confiance, jamais upload arbitraire; permissions et intégrité, évaluer format sûr pour tables temporaires. Pas de secret dans logs ou erreurs. Tests avec petits seuils configurables, pas de charge destructive.
+
+## 7. Intégrité, audit et exploitation
+Secrets via environnement/secret store, validation config au démarrage, pas de valeurs par défaut sensibles, rotation et scan Git (ne pas réécrire historique sans accord). Permissions minimales, sauvegarde cohérente identité + workspaces + queue + registre, restauration testée, rétention et suppression contrôlée. Journal d'audit structuré : acteur, tenant, action, cible, résultat, timestamp, request ID; aucun mot de passe/token/donnée brute; accès restreint et protection contre altération selon menace. Documenter données personnelles, minimisation, rétention et droits sans prétendre conformité juridique certifiée.
+Migration des espaces existants : sauvegarde, inventaire, attribution explicite à un tenant, aucun espace privé rendu public, dry-run, idempotence, rollback et test sur copie. Pas de perte des runs/jobs. Mode opérateur historique à retirer ou isoler explicitement; aucun bypass en mode sécurisé.
+
+## 8. Interface limitée à la sécurité
+Login/logout, gestion session expirée, sélection des organisations autorisées, administration membres/invitations et rôles, erreurs 401/403/404 cohérentes. Masquer actions interdites pour UX mais serveur reste autorité. Ne pas refondre les autres écrans. Préserver les parcours module 01.
+
+## 9. Validation et critères de sortie
+- Baseline suite existante, tests de régression et matrice route/action/rôle.
+- Deux tenants A/B, plusieurs rôles, identifiants connus : aucune lecture/écriture croisée, y compris exports, jobs/cancel, cache, téléchargements, routes globales et chemins enfants; anonyme refusé sauf allowlist.
+- Tests login/logout, expiration, rotation, révocation, fixation session, CSRF, brute force bornée, élévation rôle, invitations, CORS et headers.
+- Tests upload chunked sans longueur, limites, archives malformées, traversal, symlinks, nettoyage, erreurs masquées; tests de concurrence auth/mutations.
+- Migration et restauration sur copie, test E2E authentifié API→queue→worker→modèle, suite module 01, Windows/Docker si disponibles. Vérifier CI et dépendances; rapport des commandes et résultats réels.
+- Aucun P0/P1 de sécurité bloquant non résolu avant exposition publique; documenter exceptions et limites. Pas de déclaration production-ready sans preuves.
+
+## 10. Livrables et gouvernance
+Audit avec preuves, architecture et ADR, matrice permissions, implémentation et migrations, tests, guide admin/utilisateur, configuration dev/prod, procédure sauvegarde/rollback, rapport final dans ce fichier (addendum daté). Commits cohérents sur refactor/horizon-security ou branche dérivée explicitement documentée; pas de merge main. Ne pas démarrer module 03. Ne jamais inventer résultats ni exposer données client. Sources de référence à consulter : https://owasp.org/www-project-application-security-verification-standard/ ; https://owasp.org/www-project-api-security/ ; https://cheatsheetseries.owasp.org/ ; https://fastapi.tiangolo.com/ ; https://www.sqlite.org/docs.html . Ces liens sont des références de travail, non une attestation d'audit externe.
