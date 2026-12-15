@@ -212,7 +212,8 @@ def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
 
 MAX_UPLOAD = 4 * 1024 ** 3        # volume total d'un dépôt
 PENDING_TTL = 24 * 3600           # dépôt ni importé ni corrigé : copie effacée au bout de 24 h
-MAX_PARTS = 1_000_000             # plafond technique du nombre de fichiers (Starlette : 1 000 par défaut)
+MAX_PARTS = 10_000                # fichiers par dépôt ; préférer ZIP au-delà
+MAX_FORM_FIELDS = 100
 
 
 def _purge_pending(d: Path) -> None:
@@ -230,10 +231,20 @@ def _purge_pending(d: Path) -> None:
 @router.post("/spaces/{space}/upload")
 async def upload(space: str, request: Request):
     """Un CSV seul : lecture directe. Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel :
-    assemblage (voir src/workspace/assemble.py). Pas de limite pratique sur le nombre de fichiers ;
+    assemblage (voir src/workspace/assemble.py). Nombre de fichiers limité ;
     le volume total est limité à 4 Go."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
-    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            declared = int(length)
+        except ValueError:
+            raise HTTPException(400, "Content-Length invalide.")
+        if declared < 0:
+            raise HTTPException(400, "Content-Length invalide.")
+        if declared > MAX_UPLOAD + 16 * 1024 ** 2:
+            raise HTTPException(413, "Dépôt trop volumineux.")
+    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
     items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
     if not items:
         raise HTTPException(400, "Aucun fichier reçu.")
