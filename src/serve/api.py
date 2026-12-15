@@ -133,3 +133,8 @@ app.include_router(web_router)
 mount_ui(app)
 # réponses JSON compressées (le tableau des prévisions passe de plusieurs Mo à quelques centaines de Ko)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# Optional single-operator gate covers API, docs and static UI.
+from src.serve.access import OperatorAccess
+
+app.add_middleware(OperatorAccess)
