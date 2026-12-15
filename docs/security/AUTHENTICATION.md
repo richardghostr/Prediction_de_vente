@@ -42,8 +42,16 @@ Inactivité max 30 min. Les mutations protégées exigent cookie + en-tête CSRF
 - `HORIZON_ENFORCE_TRAINING_CONTEXT=1` : obligatoire en production. Valeur `0` est autorisée seulement en test/développement.
 - `HORIZON_MAX_ORGANIZATION_STORAGE_BYTES` : quota de fichiers réguliers par organisation (20 Gio par défaut dans Compose).
 - `HORIZON_MAX_UPLOAD_BYTES` : plafond de dépôt HTTP (256 Mio par défaut; maximum configurable 4 Gio).
-- `HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES` : plafond cumulé décompressé ZIP/XLSX par dépôt (512 Mio par défaut; maximum 4 Gio).
+- `HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES` : plafond cumulé déclaré décompressé ZIP/XLSX par dépôt (512 Mio par défaut; maximum 4 Gio); les flux ZIP sont également comptés pendant leur lecture effective.
+- `HORIZON_MAX_IMPORT_TEMP_BYTES` : plafond des octets décompressés écrits dans le répertoire temporaire d'un import (768 Mio par défaut; maximum 4 Gio).
 - `HORIZON_MAX_ARCHIVE_ENTRIES`, `HORIZON_MAX_UPLOAD_PARTS`, `HORIZON_MAX_FORM_FIELDS` : cardinalités bornées (10 000, 10 000, 100 par défaut).
+- Limites structurelles codées dans `src/workspace/assemble.py` (non configurables par variables) : 64 feuilles XLSX, 1 000 000 lignes, 200 colonnes, 5 000 000 cellules et 16 384 caractères par cellule; les lignes/cellules sont comptées avant conversion en DataFrame.
+- Les archives imbriquées sont limitées à deux niveaux; ratio de compression maximal 200 (avec seuils d’application par archive et membre). Les dimensions déclarées XLSX ne sont pas fiables : les feuilles sont remises en dimensions dynamiques et les octets ZIP sont comptés pendant leur lecture réelle.
+- `HORIZON_IMPORT_MEMORY_BYTES` : plafond mémoire dur par processus d'assemblage/import (2 Gio par défaut, 512 Mio à 8 Gio). Linux l'applique avec `RLIMIT_AS`; Windows assigne le processus suspendu à un Job Object mémoire avant de le reprendre; si l'OS refuse la limite, l'import échoue fermé.
+- `HORIZON_IMPORT_TIMEOUT_SECONDS` : limite murale du traitement isolé (300 s par défaut; maximum 3 600 s). Linux ajoute un plafond `RLIMIT_CPU`; Windows applique la limite murale depuis le parent, sans plafond CPU Job Object distinct.
+- Un seul processus d'import lourd est autorisé à la fois par volume de workspaces; un second reçoit HTTP 409. Linux transmet le descripteur flock au worker pour conserver le verrou après perte du parent; sous Windows le Job Object kill-on-close termine le worker si le parent disparaît. Les temporaires sont isolés sous `.horizon-import-temp`, supprimés en fin d’appel et les dossiers orphelins sont purgés au prochain import.
+
+Ces limites mémoire/temps sont distinctes des limites d’entrée et de volume disque. La suite CSV et XLSX matérialise encore des DataFrames complets; la limite OS est la barrière pour les cas de matérialisation. Le benchmark synthétique ne mesure pas la consommation cgroup ni la mémoire totale incluant le parent API.
 
 Le code limite les échecs à 10 par bucket sur 15 minutes. Les buckets utilisent l’email normalisé et le peer TCP. Les headers `X-Forwarded-For` ne sont pas acceptés comme identité IP; configurer l’edge/proxy sans inventer une confiance côté application.
 

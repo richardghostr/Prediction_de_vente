@@ -45,6 +45,8 @@ jobs:
           if ($initialPersistentQueue -cne "1") { throw "Le scénario CI doit commencer en mode persistant." }
           & ./tests/validate-training-windows.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q tests/unit/test_import_limits.py tests/unit/test_security_authorization.py tests/unit/test_security_migration.py tests/integration/test_security_recovery.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $restoredPersistentQueue = [System.Environment]::GetEnvironmentVariable(
             "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
           )

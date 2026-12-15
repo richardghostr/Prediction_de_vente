@@ -1,12 +1,13 @@
 """Assemblage de plusieurs fichiers d'entreprise (ventes, stock, catalogue, promotions)."""
 import io
+from pathlib import Path
 import zipfile
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from src.workspace.assemble import assemble, guess_columns, read_tables
+from src.workspace.assemble import ImportLimitError, assemble, guess_columns, read_tables
 
 STORES, PRODUCTS = ["LYON", "PARIS"], {"A01": "Baguette", "B02": "Croissant", "C03": "Café moulu"}
 
@@ -155,6 +156,93 @@ def test_archive_budgets_cover_multiple_zip_and_excel_inputs(monkeypatch):
     monkeypatch.setattr(assembly, "MAX_UNZIPPED", 1)
     with pytest.raises(ValueError, match="décompressés"):
         read_tables([("workbook.xlsx", _xlsx({"Sales": pd.DataFrame({"A": [1], "B": [2]})}))])
+
+
+def test_csv_shape_limits_fail_the_whole_deposit(monkeypatch):
+    from src.workspace import assemble as assembly
+
+    monkeypatch.setattr(assembly, "MAX_IMPORT_ROWS", 2)
+    with pytest.raises(assembly.ImportLimitError, match="lignes"):
+        read_tables([("sales.csv", b"date,product,quantity\n2024-01-01,A,1\n2024-01-02,A,2\n")])
+
+    monkeypatch.setattr(assembly, "MAX_IMPORT_ROWS", 100)
+    monkeypatch.setattr(assembly, "MAX_IMPORT_COLUMNS", 2)
+    with pytest.raises(assembly.ImportLimitError, match="colonnes"):
+        read_tables([("wide.csv", b"date,product,quantity\n2024-01-01,A,1\n")])
+
+
+def test_csv_at_synthetic_cell_limit_passes_and_over_limit_fails(monkeypatch):
+    from src.workspace import assemble as assembly
+
+    csv_data = b"date,product,quantity\n2024-01-01,A,1\n2024-01-02,B,2\n"
+    monkeypatch.setattr(assembly, "MAX_IMPORT_ROWS", 10)
+    monkeypatch.setattr(assembly, "MAX_IMPORT_COLUMNS", 3)
+    monkeypatch.setattr(assembly, "MAX_IMPORT_CELLS", 9)
+    tables, _ = read_tables([("near-limit.csv", csv_data)])
+    assert len(tables) == 1
+
+    monkeypatch.setattr(assembly, "MAX_IMPORT_CELLS", 8)
+    with pytest.raises(ImportLimitError, match="cellules"):
+        read_tables([("over-limit.csv", csv_data)])
+
+
+def test_malformed_zip_is_rejected():
+    with pytest.raises(ValueError, match="archive ZIP lisible"):
+        read_tables([("broken.zip", b"not a zip file")])
+
+
+def test_failed_archive_expansion_cleans_temporary_files(monkeypatch, tmp_path):
+    from src.workspace import assemble as assembly
+
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as zipped:
+        zipped.writestr("sales.csv", b"date,product,quantity\n2024-01-01,A,1\n")
+    monkeypatch.setattr(assembly, "MAX_TEMP_BYTES", 1)
+    temporary_roots = []
+    original_temporary_directory = assembly.tempfile.TemporaryDirectory
+
+    def tracked_temporary_directory(*args, **kwargs):
+        kwargs["dir"] = tmp_path
+        directory = original_temporary_directory(*args, **kwargs)
+        temporary_roots.append(Path(directory.name))
+        return directory
+
+    monkeypatch.setattr(assembly.tempfile, "TemporaryDirectory", tracked_temporary_directory)
+    with pytest.raises(ValueError, match="plafond temporaire"):
+        read_tables([("cleanup.zip", archive.getvalue())])
+    assert temporary_roots and all(not path.exists() for path in temporary_roots)
+
+
+def test_actual_xlsx_rows_are_checked_when_declared_dimension_is_too_small(monkeypatch):
+    raw = _xlsx({"Sales": pd.DataFrame({"Date": ["2024-01-01", "2024-01-02"],
+                                        "Product": ["A", "B"], "Quantity": [1, 2]})})
+    source, rewritten = io.BytesIO(raw), io.BytesIO()
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(rewritten, "w") as output:
+        for item in original.infolist():
+            content = original.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                worksheet_start = b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                assert content.startswith(worksheet_start)
+                content = content.replace(worksheet_start,
+                                          worksheet_start + b'<dimension ref="A1:A1"/>', 1)
+            output.writestr(item, content)
+    monkeypatch.setattr("src.workspace.assemble.MAX_IMPORT_ROWS", 2)
+    with pytest.raises(ImportLimitError, match="lignes"):
+        read_tables([("misreported.xlsx", rewritten.getvalue())])
+
+
+def test_xlsx_without_declared_dimension_is_readable():
+    from openpyxl import Workbook
+
+    raw = io.BytesIO()
+    workbook = Workbook(write_only=True)
+    sheet = workbook.create_sheet("Sales")
+    sheet.append(["Date", "Product", "Quantity"])
+    sheet.append(["2024-01-01", "A", 1])
+    workbook.save(raw)
+    tables, _ = read_tables([("missing-dimension.xlsx", raw.getvalue())])
+    assert len(tables) == 1
+    assert len(tables[0].df) == 1
 
 
 def test_archive_path_traversal_is_rejected():

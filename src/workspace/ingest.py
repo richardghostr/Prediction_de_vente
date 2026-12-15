@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import unicodedata
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -326,7 +328,8 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
 
 def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], *,
            missing_days: str = "zero", holidays: str = "FR",
-           upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None) -> Dict[str, Any]:
+           upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None,
+           upload_path: Optional[Path] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer)."""
     from src.features.calendar import supported_countries
     if holidays != "none" and holidays not in supported_countries():
@@ -335,7 +338,9 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
 
     up = ws.path / "upload" / re.sub(r"[^\w.\-]", "_", upload_name)
-    if upload_bytes is not None:
+    if upload_path is not None:
+        shutil.copyfile(upload_path, up)
+    elif upload_bytes is not None:
         up.write_bytes(upload_bytes)
     else:
         raw.to_csv(up, index=False)

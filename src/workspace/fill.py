@@ -26,6 +26,8 @@ import csv
 import io
 import math
 import re
+import tempfile
+import uuid
 from copy import copy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -80,55 +82,83 @@ def _read_csv(name: str, raw: bytes) -> Sheet:
     return Sheet(name, name, df, "csv", sep=sep)
 
 
-def _read_xlsx(name: str, raw: bytes) -> List[Sheet]:
+def _read_xlsx(name: str, source, budget: Dict[str, int]) -> List[Sheet]:
     from openpyxl import load_workbook
-    wb = load_workbook(io.BytesIO(raw), data_only=True)
+
+    workbook_source = source if isinstance(source, Path) else io.BytesIO(asm._load(source))
+    wb = load_workbook(workbook_source, read_only=True, data_only=True, keep_links=False)
     out = []
-    for ws in wb.worksheets:
-        if ws.max_row < 2 or ws.max_column < 1:
-            continue
-        grid = list(ws.iter_rows(min_row=1, min_col=1, max_row=ws.max_row, max_col=ws.max_column, values_only=True))
-        block = pd.DataFrame(grid, dtype=object)
-        trimmed = block.dropna(how="all").dropna(axis=1, how="all")
-        if trimmed.shape[0] < 2:
-            continue
-        h = int(trimmed.index[asm._header_row(trimmed)])          # index 0 = ligne Excel 1
-        head = block.iloc[h]
-        cols = {str(v).strip(): j + 1 for j, v in head.items() if not _blank(v)}
-        if len(cols) < 2:
-            continue
-        body = block.iloc[h + 1:, [j - 1 for j in cols.values()]]
-        body = body[~body.map(_blank).all(axis=1)]
-        body.columns = list(cols)
-        label = f"{name} › {ws.title}" if len(wb.worksheets) > 1 else name
-        out.append(Sheet(name, label, body.reset_index(drop=True), "xlsx", ws.title, h + 1,
-                         [int(i) + 1 for i in body.index], cols))
+    try:
+        if len(wb.worksheets) > asm.MAX_EXCEL_SHEETS:
+            raise asm.ImportLimitError(f"Le classeur dépasse la limite de {asm.MAX_EXCEL_SHEETS} feuilles.")
+        for ws in wb.worksheets:
+            ws.reset_dimensions()
+            grid = []
+            for row_number, row in enumerate(ws.iter_rows(values_only=True), start=1):
+                asm._count_cells(row, budget, row_number)
+                grid.append(row)
+            if not grid:
+                continue
+            block = pd.DataFrame(grid, dtype=object)
+            trimmed = block.dropna(how="all").dropna(axis=1, how="all")
+            if trimmed.shape[0] < 2:
+                continue
+            h = int(trimmed.index[asm._header_row(trimmed)])
+            head = block.iloc[h]
+            cols = {str(v).strip(): j + 1 for j, v in head.items() if not _blank(v)}
+            if len(cols) < 2:
+                continue
+            body = block.iloc[h + 1:, [j - 1 for j in cols.values()]]
+            body = body[~body.map(_blank).all(axis=1)]
+            body.columns = list(cols)
+            label = f"{name} › {ws.title}" if len(wb.worksheets) > 1 else name
+            out.append(Sheet(name, label, body.reset_index(drop=True), "xlsx", ws.title, h + 1,
+                             [int(i) + 1 for i in body.index], cols))
+    finally:
+        wb.close()
     return out
 
 
-def read(files: Iterable[Tuple[str, Any]]) -> Tuple[List[Sheet], Dict[str, bytes], List[str]]:
-    """(tableaux, contenu de chaque fichier, remarques). ZIP dépliés ; .xls refusé (format ancien)."""
+def read(files: Iterable[Tuple[str, Any]], temp_dir: Path
+         ) -> Tuple[List[Sheet], Dict[str, Path], List[str]]:
+    """Read tables from bounded temporary files; keep original XLSX files on disk for output."""
     notes: List[str] = []
     sheets: List[Sheet] = []
-    raws: Dict[str, bytes] = {}
-    for name, src in sorted(asm.expand_files(files, notes), key=lambda x: x[0].lower()):
+    raws: Dict[str, Path] = {}
+    budget = {"uncompressed": 0, "entries": 0, "temp_bytes": 0, "rows": 0, "cells": 0}
+    staged = []
+    for index, (name, source) in enumerate(files):
+        if isinstance(source, Path):
+            staged.append((name, source))
+        else:
+            path = temp_dir / f"source-{index}-{uuid.uuid4().hex}{Path(name).suffix[:16]}"
+            path.write_bytes(asm._load(source))
+            staged.append((name, path))
+    expanded = asm.expand_files(staged, notes, _budget=budget, _temp_dir=temp_dir)
+    for name, source in sorted(expanded, key=lambda x: x[0].lower()):
         label = name.split("/", 1)[1] if "/" in name and name.split("/")[0] else name
         low = label.lower()
         try:
-            raw = asm._load(src)
+            path = source if isinstance(source, Path) else temp_dir / f"source-{uuid.uuid4().hex}{Path(name).suffix[:16]}"
+            if not isinstance(source, Path):
+                path.write_bytes(asm._load(source))
             if low.endswith((".xlsx", ".xlsm")):
-                found = _read_xlsx(label, raw)
+                found = _read_xlsx(label, path, budget)
                 if not found:
                     notes.append(f"« {label} » : aucun tableau trouvé dans le classeur.")
+                raws[label] = path
             elif low.endswith(".xls"):
                 notes.append(f"« {label} » : ancien format Excel (.xls). Enregistrez-le en .xlsx ou en CSV.")
                 continue
             else:
-                found = [_read_csv(label, raw)]
-            raws[label] = raw
+                frame, _ = asm.read_csv_path(path, budget)
+                frame.columns = [str(column).strip() for column in frame.columns]
+                found = [Sheet(label, label, frame, "csv")]
             sheets.extend(found)
-        except Exception as e:  # noqa: BLE001 — un fichier illisible n'empêche pas les autres
-            notes.append(f"« {label} » illisible : {e}")
+        except asm.ImportLimitError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — un fichier illisible n'empêche pas les autres
+            notes.append(f"« {label} » illisible : {exc}")
     return sheets, raws, notes
 
 
@@ -371,7 +401,7 @@ def _fmt(v: float, decimal: str) -> str:
     return s.replace(".", decimal)
 
 
-def write_csv(sheet: Sheet, res: Result) -> bytes:
+def write_csv(sheet: Sheet, res: Result, destination: Optional[Path] = None) -> Optional[bytes]:
     df = sheet.df.copy()
     dec = "," if sheet.sep == ";" else "."
     col = res.plan.fill
@@ -383,42 +413,54 @@ def write_csv(sheet: Sheet, res: Result) -> bytes:
         df[col] = np.where(keep, df[col], new.to_numpy())
     if (res.notes != "").any():
         df[_free(NOTE_COL, df.columns)] = res.notes.to_numpy()
+    if destination is not None:
+        df.to_csv(destination, index=False, sep=sheet.sep, quoting=csv.QUOTE_MINIMAL, encoding="utf-8-sig")
+        return None
     buf = io.StringIO()
     df.to_csv(buf, index=False, sep=sheet.sep, quoting=csv.QUOTE_MINIMAL)
     return ("﻿" + buf.getvalue()).encode("utf-8")
 
 
-def write_xlsx(raw: bytes, done: List[Tuple[Sheet, Result]], name: str) -> bytes:
+def write_xlsx(raw, done: List[Tuple[Sheet, Result]], name: str,
+               destination: Optional[Path] = None) -> Optional[bytes]:
     from openpyxl import load_workbook
-    wb = load_workbook(io.BytesIO(raw), keep_vba=name.lower().endswith(".xlsm"))
-    for sheet, res in done:
-        ws = wb[sheet.sheet]
-        last = max(sheet.cols.values())
 
-        def add(title: str, at: int) -> int:
-            src = ws.cell(row=sheet.header_row, column=last)
-            c = ws.cell(row=sheet.header_row, column=at, value=title)
-            if src.has_style:
-                for attr in ("font", "fill", "border", "alignment"):
-                    setattr(c, attr, copy(getattr(src, attr)))
-            letter = c.column_letter
-            ws.column_dimensions[letter].width = max(ws.column_dimensions[letter].width or 0, len(title) + 4)
-            return at
+    workbook_source = raw if isinstance(raw, Path) else io.BytesIO(asm._load(raw))
+    wb = load_workbook(workbook_source, keep_vba=name.lower().endswith(".xlsm"))
+    try:
+        for sheet, res in done:
+            ws = wb[sheet.sheet]
+            last = max(sheet.cols.values())
 
-        col = sheet.cols.get(res.plan.fill) if not res.plan.created else add(res.plan.fill, last + 1)
-        note_col = None
-        if (res.notes != "").any():
-            note_col = add(_free(NOTE_COL, list(sheet.cols) + [res.plan.fill]), max(last, col) + 1)
-        for k, r in enumerate(sheet.rows):
-            v = res.values.iat[k]
-            cell = ws.cell(row=r, column=col)
-            if not np.isnan(v) and _blank(cell.value):
-                cell.value = int(v) if float(v).is_integer() else float(v)
-            if note_col and res.notes.iat[k]:
-                ws.cell(row=r, column=note_col, value=res.notes.iat[k])
-    out = io.BytesIO()
-    wb.save(out)
-    return out.getvalue()
+            def add(title: str, at: int) -> int:
+                src = ws.cell(row=sheet.header_row, column=last)
+                c = ws.cell(row=sheet.header_row, column=at, value=title)
+                if src.has_style:
+                    for attr in ("font", "fill", "border", "alignment"):
+                        setattr(c, attr, copy(getattr(src, attr)))
+                letter = c.column_letter
+                ws.column_dimensions[letter].width = max(ws.column_dimensions[letter].width or 0, len(title) + 4)
+                return at
+
+            col = sheet.cols.get(res.plan.fill) if not res.plan.created else add(res.plan.fill, last + 1)
+            note_col = None
+            if (res.notes != "").any():
+                note_col = add(_free(NOTE_COL, list(sheet.cols) + [res.plan.fill]), max(last, col) + 1)
+            for k, r in enumerate(sheet.rows):
+                v = res.values.iat[k]
+                cell = ws.cell(row=r, column=col)
+                if not np.isnan(v) and _blank(cell.value):
+                    cell.value = int(v) if float(v).is_integer() else float(v)
+                if note_col and res.notes.iat[k]:
+                    ws.cell(row=r, column=note_col, value=res.notes.iat[k])
+        if destination is not None:
+            wb.save(destination)
+            return None
+        out = io.BytesIO()
+        wb.save(out)
+        return out.getvalue()
+    finally:
+        wb.close()
 
 
 def output_name(name: str) -> str:
@@ -431,9 +473,17 @@ def output_name(name: str) -> str:
 # ---------------------------------------------------------------------------
 def fill_files(files: Iterable[Tuple[str, Any]], forecast: Callable[[int], pd.DataFrame], data_end,
                stores: List[str], products: List[str], horizon: int = 7, integer: bool = True,
-               memory: Optional[Dict[str, str]] = None) -> Tuple[List[Tuple[str, bytes]], Dict[str, Any]]:
-    """Renvoie ([(nom du fichier complété, contenu)], compte rendu)."""
-    sheets, raws, notes = read(files)
+               memory: Optional[Dict[str, str]] = None, output_dir: Optional[Path] = None):
+    """Fill uploaded files inside a temporary scope; optionally write outputs directly to disk."""
+    with tempfile.TemporaryDirectory(prefix="horizon-fill-") as temporary:
+        return _fill_files(files, forecast, data_end, stores, products, horizon, integer, memory,
+                           Path(temporary), output_dir)
+
+
+def _fill_files(files: Iterable[Tuple[str, Any]], forecast: Callable[[int], pd.DataFrame], data_end,
+                stores: List[str], products: List[str], horizon: int, integer: bool,
+                memory: Optional[Dict[str, str]], temporary: Path, output_dir: Optional[Path]):
+    sheets, raws, notes = read(files, temporary)
     report: Dict[str, Any] = {"files": [], "notes": notes, "horizon": int(horizon),
                               "data_end": str(pd.Timestamp(data_end).date())}
     by_file: Dict[str, List[Tuple[Sheet, Result]]] = {}
@@ -454,11 +504,16 @@ def fill_files(files: Iterable[Tuple[str, Any]], forecast: Callable[[int], pd.Da
         problems = [f"« {e['name']} » : {e['problem']}" for e in report["files"] if e.get("problem")]
         raise FillError(" ".join(problems + notes) or "Aucun tableau lisible dans ce dépôt.")
     outputs = []
+    if output_dir is not None:
+        output_dir.mkdir(parents=True, exist_ok=True)
     for name, done in by_file.items():
+        output = output_name(name)
+        destination = output_dir / output if output_dir is not None else None
         if name.lower().endswith((".xlsx", ".xlsm")):
-            outputs.append((output_name(name), write_xlsx(raws[name], done, name)))
+            result = write_xlsx(raws[name], done, name, destination)
         else:
-            outputs.append((output_name(name), write_csv(*done[0])))
+            result = write_csv(*done[0], destination=destination)
+        outputs.append(output if destination is not None else (output, result))
     return outputs, report
 
 

@@ -27,3 +27,11 @@ Les anciens workspaces sans binding sont invisibles par défaut, non supprimés 
 ## Limites
 
 Isolation logique applicative uniquement : dossiers restent dans un volume partagé, SQLite est mono-hôte, les modèles pickle internes sont exécutés par l’application et l’opérateur système dispose d’un accès supérieur. Pas de RLS ni d’isolation physique par tenant. Déploiement multi-hôte, réseau partagé ou utilisateurs système non fiables requièrent une architecture distincte.
+
+## Vérification de route — 15 décembre 2026
+
+`test_known_cross_tenant_workspace_ids_are_hidden_on_all_resource_routes` crée un workspace B lié à une autre organisation, puis utilise son slug connu contre 26 routes GET/POST/PUT/DELETE de workspace : résumé, suppression, upload/assemblage/import, qualité, exclusions, périodes non fiables, entraînement/job/annulation, dashboard, prévisions/CSV, séries/simulation, performance/tracking, plan, templates et fill/download. Le test vérifie aussi que la liste A n’inclut pas B. Le principal est un platform admin avec membership dans A mais sans membership dans B : la création d’un workspace par ce rôle dans B est explicite et auditée, mais ne lui donne pas le droit de le lire.
+
+`test_action_matrix_isolation_for_every_role_and_action` vérifie les six actions centrales sur un objet B avec platform admin sans membership, org-admin A, analyst A et viewer A; `test_same_tenant_permission_matrix_is_least_privilege` vérifie les permissions correspondantes dans un tenant autorisé. `test_multi_organization_membership_and_disabled_organization` vérifie un même analyst membre de deux organisations, la révocation d’une adhésion et l’organisation désactivée.
+
+Cette preuve couvre les chemins HTTP de la table et la politique centrale, mais n’est pas une matrice indépendante par rôle sur chaque handler, ni un audit exhaustif de tout identifiant enfant interne/cache/fichier arbitraire. Les fichiers, données et modèles sont testés via leurs routes workspace et la frontière reste l’isolation logique décrite ci-dessus.

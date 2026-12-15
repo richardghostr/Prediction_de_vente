@@ -542,7 +542,7 @@ window.addEventListener("popstate", route);
     [state.spaces] = await Promise.all([api.spaces(), wait()]);
   } catch (e) {
     $("#app").innerHTML = `<div class="content"><div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
-      <h2>Serveur injoignable</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div></div></div>`;
+      <h2>Serveur injoignable</h2><p>${esc(e.message)}</p><button class="btn" data-action="reload">Réessayer</button></div></div></div>`;
     return;
   }
   await route();

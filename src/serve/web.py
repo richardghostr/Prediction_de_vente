@@ -24,6 +24,7 @@ import src.workspace.resources
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
@@ -35,6 +36,10 @@ from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
+from src.workspace.import_limits import (
+    ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
+    run_import_worker,
+)
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
@@ -212,6 +217,22 @@ def _read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
     return pd.read_csv(path, sep=sep, dtype=str, nrows=nrows, encoding="utf-8-sig", encoding_errors="replace")
 
 
+def _count_csv_data_rows(path: Path) -> int:
+    with path.open("rb") as handle:
+        sample = handle.read(65536)
+    text, encoding = asm._decode(sample)
+    delimiter = asm._csv_separator(text)
+    csv.field_size_limit(asm.MAX_CELL_TEXT_CHARS)
+    budget = {"rows": 0, "cells": 0}
+    try:
+        with path.open("r", encoding=encoding, errors="replace", newline="") as handle:
+            for row_number, row in enumerate(csv.reader(handle, delimiter=delimiter), start=1):
+                asm._count_cells(row, budget, row_number)
+    except csv.Error as exc:
+        raise asm.ImportLimitError("Le fichier CSV est mal formé ou contient une cellule trop longue.") from exc
+    return max(0, budget["rows"] - 1)
+
+
 def _pending(ws, upload_id: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
         raise HTTPException(400, "Identifiant de dépôt invalide.")
@@ -292,11 +313,14 @@ def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, O
 
 
 def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
-                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None
+                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None,
+                     suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None
                      ) -> Dict[str, Any]:
     if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
         mapping = {f: f if f in preview.columns else None for f in FIELDS}
         confidence = {f: 1.0 for f, c in mapping.items() if c}
+    elif suggested is not None:
+        mapping, confidence = suggested
     else:
         mapping, confidence = _suggest(preview, memory or {})
     return {
@@ -346,6 +370,20 @@ def _bounded_limit(name: str, default: int, maximum: int) -> int:
     return value
 
 
+def _bounded_import(operation: str, payload: Dict[str, Any], *, slot_held: bool = False,
+                    slot_fd: Optional[int] = None) -> Any:
+    try:
+        return run_import_worker(operation, payload, acquire_slot=not slot_held, lock_fd=slot_fd)
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
+    except ImportWorkerTimeout as exc:
+        raise HTTPException(504, "Le traitement a dépassé sa durée maximale; les fichiers sources sont conservés.") from exc
+    except ImportWorkerUnavailable as exc:
+        raise HTTPException(503, "Les limites système requises pour l’import ne sont pas disponibles.") from exc
+    except ImportWorkerFailure as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+
+
 MAX_UPLOAD = _bounded_limit("HORIZON_MAX_UPLOAD_BYTES", 256 * 1024 ** 2, 4 * 1024 ** 3)
 PENDING_TTL = 24 * 3600
 MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
@@ -364,12 +402,8 @@ def _purge_pending(d: Path) -> None:
             pass
 
 
-@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_training_idle)])
-async def upload(space: str, request: Request):
-    """Un CSV seul : lecture directe. Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel :
-    assemblage (voir src/workspace/assemble.py). Nombre de fichiers limité ;
-    le volume total est limité à 4 Go."""
-    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
+    """Receive and stage one deposit while the host import slot is held."""
     length = request.headers.get("content-length")
     if length is not None:
         try:
@@ -400,44 +434,81 @@ async def upload(space: str, request: Request):
     if len(items) == 1 and single.lower().endswith((".csv", ".txt")):
         name = re.sub(r"[^\w.\-]", "_", single)[:80]
         path = d / f"{uid}__{name}"
-        with path.open("wb") as fh:
-            while chunk := await items[0].read(1 << 20):
-                fh.write(chunk)
         try:
-            preview = _read_csv(path, nrows=200)
-        except Exception as e:  # noqa: BLE001
+            with path.open("wb") as fh:
+                while chunk := await items[0].read(1 << 20):
+                    fh.write(chunk)
+            result = await run_in_threadpool(
+                _bounded_import, "preview", {"path": str(path), "memory": _memory(ws)},
+                slot_held=True, slot_fd=slot_fd,
+            )
+            preview = pd.DataFrame(result["preview"], columns=result["columns"])
+            return _upload_response(
+                uid, name, path, result["rows"], preview,
+                suggested=(result["mapping"], result["confidence"]),
+            )
+        except HTTPException:
             path.unlink(missing_ok=True)
-            raise HTTPException(422, f"Lecture impossible : {e}")
-        with path.open("rb") as fh:
-            rows = max(0, sum(buf.count(b"\n") for buf in iter(lambda: fh.read(1 << 20), b"")) - 1)
-        return _upload_response(uid, name, path, rows, preview, memory=_memory(ws))
+            raise
+        except Exception as exc:  # noqa: BLE001
+            path.unlink(missing_ok=True)
+            raise HTTPException(422, f"Lecture impossible : {exc}") from exc
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
 
     # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
-    src = d / uid / "originaux"
-    src.mkdir(parents=True)
-    received = []
-    manifest = []
-    for i, f in enumerate(items):
-        shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-        dest = src / f"{i:06d}_{safe}"
-        with dest.open("wb") as fh:                 # copie sur disque, sans tout garder en mémoire
-            while chunk := await f.read(1 << 20):
-                fh.write(chunk)
-        received.append((shown, dest))
-        manifest.append({"name": shown, "stored": dest.name})
-    (d / uid / "sources.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-    )
+    bundle = d / uid
+    src = bundle / "originaux"
+    preserve_pending = False
     try:
-        tables, notes = asm.read_tables(received)
-    except ValueError as e:
-        shutil.rmtree(d / uid, ignore_errors=True)
-        raise HTTPException(422, str(e))
-    if not tables:
-        shutil.rmtree(d / uid, ignore_errors=True)
-        raise HTTPException(422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + " ".join(notes))
-    return _run_assembly(d, uid, memory=_memory(ws))
+        src.mkdir(parents=True)
+        manifest = []
+        for i, f in enumerate(items):
+            shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
+            safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+            dest = src / f"{i:06d}_{safe}"
+            with dest.open("wb") as fh:
+                while chunk := await f.read(1 << 20):
+                    fh.write(chunk)
+            manifest.append({"name": shown, "stored": dest.name})
+        (bundle / "sources.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+        try:
+            return await run_in_threadpool(
+                _bounded_import,
+                "assemble",
+                {"pending_dir": str(d), "upload_id": uid, "memory": _memory(ws)},
+                slot_held=True, slot_fd=slot_fd,
+            )
+        except HTTPException as exc:
+            no_sales = isinstance(exc.detail, dict) and exc.detail.get("code") == "no_sales"
+            assembly_report = exc.detail.get("assembly", {}) if no_sales else {}
+            if no_sales and assembly_report.get("tables"):
+                preserve_pending = True
+            elif no_sales:
+                notes = " ".join(assembly_report.get("notes", []))
+                raise HTTPException(
+                    422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + notes,
+                ) from exc
+            raise
+    except BaseException:
+        if not preserve_pending:
+            shutil.rmtree(bundle, ignore_errors=True)
+        raise
+
+
+@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_training_idle)])
+async def upload(space: str, request: Request):
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    try:
+        with import_slot() as slot_fd:
+            return await _receive_upload(space, request, ws, slot_fd)
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
+    except ImportWorkerUnavailable as exc:
+        raise HTTPException(503, "Les limites système requises pour l’import ne sont pas disponibles.") from exc
 
 
 class AssembleBody(BaseModel):
@@ -460,7 +531,11 @@ def reassemble(space: str, body: AssembleBody):
     cols = body.overrides.get("columns") or {}
     _learn(ws, [(col, k) for m in cols.values() if isinstance(m, dict) for k, col in m.items()
                 if k in asm.CONCEPTS and isinstance(col, str)])
-    return _run_assembly(d, body.upload_id, body.overrides, _memory(ws))
+    return _bounded_import(
+        "reassemble",
+        {"pending_dir": str(d), "upload_id": body.upload_id,
+         "overrides": body.overrides, "memory": _memory(ws)},
+    )
 
 
 class ImportBody(BaseModel):
@@ -470,17 +545,14 @@ class ImportBody(BaseModel):
     holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
 
 
-@router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
-def do_import(space: str, body: ImportBody):
-    c = ctx_or_404(space, need_data=False)
-    ws = workspace_or_403(c)
+def _import_workspace(ws, space: str, body: ImportBody) -> Dict[str, Any]:
     path = _pending(ws, body.upload_id)
     try:
-        raw = _read_csv(path)
+        raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
-                     upload_name=path.name.split("__", 1)[1], upload_bytes=path.read_bytes())
+                     upload_name=path.name.split("__", 1)[1], upload_path=path)
     except (DataValidationError, ValueError) as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
     path.unlink(missing_ok=True)
     if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
@@ -506,6 +578,18 @@ def do_import(space: str, body: ImportBody):
             "notes": cleaning + [n for n in res["notes"] if not (cleaning and n.startswith("Format de date"))],
             "corrupted": q["corrupted"], "inactive": q["inactive"],
             "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
+
+
+@router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
+def do_import(space: str, body: ImportBody):
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    result = _bounded_import(
+        "import",
+        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump()},
+    )
+    svc.invalidate(space)
+    return result
 
 
 AUTO_ORIGIN = "repris de l'import des ventes"
@@ -818,46 +902,53 @@ def plan_get(space: str):
 
 @router.post("/spaces/{space}/plan", dependencies=[Depends(_require_training_idle)])
 async def plan_upload(space: str, request: Request):
-    """Dépôt d'un plan (CSV, Excel, ZIP, plusieurs fichiers). Enregistré comme une nouvelle source ;
-    fichiers d'origine conservés tels quels."""
+    """Dépôt d'un plan traité sous le budget mémoire global de l'hôte."""
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
-    can = svc.plannable(c)
-    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
-    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
-    if not items:
-        raise HTTPException(400, "Aucun fichier reçu.")
-    total = sum(f.size or 0 for f in items)
-    if total > MAX_UPLOAD:
-        raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
     try:
-        auth.enforce_storage_quota(request.state.organization_id, total)
-    except auth.StorageQuotaExceeded as exc:
-        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
-    tmp = ws.path / "plan" / "_pending" / uuid.uuid4().hex
-    tmp.mkdir(parents=True)
-    try:
-        received = []
-        for i, f in enumerate(items):
-            shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-            safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-            dest = tmp / f"{i:04d}_{safe}"
-            with dest.open("wb") as fh:
-                while chunk := await f.read(1 << 20):
-                    fh.write(chunk)
-            received.append((shown, dest))
-        try:
-            rows, files, notes = plans.read(received, _memory(ws))
-            h = svc.history(c)
-            plan, findings, stats = plans.resolve(rows, h, h["date"].max(), can)
-        except ValueError as e:                         # PlanError compris : message pour l'utilisateur
-            raise HTTPException(422, str(e))
-        name = ", ".join(n for n, _ in received[:3]) + (f" (+{len(received) - 3})" if len(received) > 3 else "")
-        src = plans.add_source(ws.path, plan, findings + [{"level": "info", "text": n} for n in notes], stats,
-                               name, [p for _, p in received])
-        src["files"] = files
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        with import_slot() as slot_fd:
+            form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
+            items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
+            if not items:
+                raise HTTPException(400, "Aucun fichier reçu.")
+            total = sum(f.size or 0 for f in items)
+            if total > MAX_UPLOAD:
+                raise HTTPException(413, f"Dépôt trop volumineux (limite : {MAX_UPLOAD / 1024 ** 2:.0f} Mio).")
+            try:
+                auth.enforce_storage_quota(request.state.organization_id, total)
+            except auth.StorageQuotaExceeded as exc:
+                raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
+            tmp = ws.path / "plan" / "_pending" / uuid.uuid4().hex
+            tmp.mkdir(parents=True)
+            try:
+                received = []
+                for index, file in enumerate(items):
+                    shown = (file.filename or f"fichier_{index + 1}").replace("\\", "/").strip("/")[:200]
+                    safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+                    dest = tmp / f"{index:04d}_{safe}"
+                    with dest.open("wb") as output:
+                        while chunk := await file.read(1 << 20):
+                            output.write(chunk)
+                    received.append((shown, dest))
+                prepared = tmp / "resolved-plan.csv"
+                payload = {"workspace_slug": ws.slug, "files": [
+                    {"name": name, "path": str(path)} for name, path in received
+                ], "prepared_path": str(prepared), "name": ", ".join(name for name, _ in received[:3])
+                    + (f" (+{len(received) - 3})" if len(received) > 3 else "")}
+                result = await run_in_threadpool(
+                    _bounded_import, "plan", payload, slot_held=True, slot_fd=slot_fd,
+                )
+                _authorize_workspace_request(request, space, "write")
+                src = plans.add_prepared_source(
+                    ws.path, prepared,
+                    result["findings"] + [{"level": "info", "text": note} for note in result["notes"]],
+                    result["stats"], result["name"], [path for _, path in received],
+                )
+                src["files"] = result["descriptions"]
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
     svc.invalidate(space)
     return {"source": src, "plan": svc.plan_summary(c)}
 
@@ -905,49 +996,57 @@ def _fill_dir(ws, fid: str) -> Path:
 
 @router.post("/spaces/{space}/fill", dependencies=[Depends(_require_training_idle)])
 async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
-    """Fichier(s) de l'entreprise (produits, magasins, dates, colonne de quantités vide) : renvoie
-    le compte rendu ; le fichier complété se télécharge ensuite. Les fichiers déposés sont
-    conservés tels quels dans fills/<id>/original/."""
+    """Fill uploaded files in a bounded worker and stage outputs on disk."""
     c = ctx_or_404(space, need_run=True)
     ws = workspace_or_403(c)
-    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
-    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
-    if not items:
-        raise HTTPException(400, "Aucun fichier reçu.")
-    total = sum(f.size or 0 for f in items)
-    if total > MAX_UPLOAD:
-        raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
     try:
-        auth.enforce_storage_quota(request.state.organization_id, total)
-    except auth.StorageQuotaExceeded as exc:
-        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
-    fid = uuid.uuid4().hex
-    d = ws.path / "fills" / fid
-    (d / "original").mkdir(parents=True)
-    received = []
-    for i, f in enumerate(items):
-        shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-        dest = d / "original" / f"{i:04d}_{safe}"
-        with dest.open("wb") as fh:
-            while chunk := await f.read(1 << 20):
-                fh.write(chunk)
-        received.append((shown, dest))
-    fc = svc.fill_context(c)
-    try:
-        outputs, report = fills.fill_files(received, fc["forecast"], fc["data_end"], fc["stores"], fc["products"],
-                                           horizon=horizon, integer=fc["integer"], memory=_memory(ws))
-    except ValueError as e:                              # FillError compris : message pour l'utilisateur
-        shutil.rmtree(d, ignore_errors=True)
-        raise HTTPException(422, str(e))
-    (d / "result").mkdir()
-    for name, data in outputs:
-        (d / "result" / name).write_bytes(data)
-    run = svc.get_run(c)[1]
-    report.update(id=fid, created_at=time.strftime("%Y-%m-%dT%H:%M:%S"), run_id=run["run_id"],
-                  evaluated_horizon=int(run["spec"]["horizon"]),
-                  received=[n for n, _ in received], outputs=[n for n, _ in outputs])
-    (d / "report.json").write_text(json.dumps(jsonable_encoder(report), ensure_ascii=False, indent=1), encoding="utf-8")
+        with import_slot() as slot_fd:
+            form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
+            items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
+            if not items:
+                raise HTTPException(400, "Aucun fichier reçu.")
+            total = sum(f.size or 0 for f in items)
+            if total > MAX_UPLOAD:
+                raise HTTPException(413, f"Dépôt trop volumineux (limite : {MAX_UPLOAD / 1024 ** 2:.0f} Mio).")
+            try:
+                auth.enforce_storage_quota(request.state.organization_id, total)
+            except auth.StorageQuotaExceeded as exc:
+                raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
+            fid = uuid.uuid4().hex
+            directory = ws.path / "fills" / fid
+            (directory / "original").mkdir(parents=True)
+            received = []
+            try:
+                for index, file in enumerate(items):
+                    shown = (file.filename or f"fichier_{index + 1}").replace("\\", "/").strip("/")[:200]
+                    safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+                    destination = directory / "original" / f"{index:04d}_{safe}"
+                    with destination.open("wb") as output:
+                        while chunk := await file.read(1 << 20):
+                            output.write(chunk)
+                    received.append((shown, destination))
+                result = await run_in_threadpool(
+                    _bounded_import,
+                    "fill",
+                    {"workspace_slug": ws.slug,
+                     "files": [{"name": name, "path": str(path)} for name, path in received],
+                     "horizon": horizon, "output_dir": str(directory / "result")},
+                    slot_held=True, slot_fd=slot_fd,
+                )
+                _authorize_workspace_request(request, space, "write")
+                run = svc.get_run(c)[1]
+                report = result["report"]
+                report.update(id=fid, created_at=time.strftime("%Y-%m-%dT%H:%M:%S"), run_id=run["run_id"],
+                              evaluated_horizon=int(run["spec"]["horizon"]),
+                              received=[name for name, _ in received], outputs=result["outputs"])
+                (directory / "report.json").write_text(
+                    json.dumps(jsonable_encoder(report), ensure_ascii=False, indent=1), encoding="utf-8",
+                )
+            except BaseException:
+                shutil.rmtree(directory, ignore_errors=True)
+                raise
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
     return _json_response(report)
 
 
