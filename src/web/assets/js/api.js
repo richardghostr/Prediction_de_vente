@@ -136,6 +136,7 @@ export const api = {
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),
   train: (id) => request("POST", sp(id) + "/train"),
+  cancelJob: (id) => request("POST", sp(id) + "/job/cancel"),
   job: (id) => request("GET", sp(id) + "/job", undefined, { quiet: true }),
   importData: (id, body) => request("POST", sp(id) + "/import", body),
 

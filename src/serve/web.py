@@ -7,6 +7,7 @@ une ressource absente renvoie 404 ; jamais de résultat de repli silencieux.
 from __future__ import annotations
 
 import csv
+import datetime
 import json
 import pickle
 import re
@@ -18,8 +19,10 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import src.workspace.resources
+
 import pandas as pd
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
 from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
@@ -32,7 +35,8 @@ from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
-from src.workspace.jobs import job_status, start_job
+from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
+                                persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -57,6 +61,27 @@ def workspace_or_403(c: svc.Ctx):
     return c.ws
 
 
+def _require_training_idle(space: str):
+    """Hold the cross-process workspace lock through config/data mutations."""
+    c = ctx_or_404(space, need_data=False)
+    config_path = c.config_path or (c.ws.config_path if c.ws is not None else None)
+    if config_path is None:
+        yield
+        return
+    try:
+        with workspace_operation_lock(config_path, blocking=False):
+            current = latest_job_status(config_path)
+            if current and current.get("state") in ("queued", "claimed", "running", "cancelling"):
+                raise HTTPException(409, "Un entraînement est en cours pour cet espace.")
+            queue = _persistent_queue()
+            queued = queue.latest(config_path.parent) if queue is not None else None
+            if queued and queued.get("state") in ("queued", "claimed", "running", "cancelling"):
+                raise HTTPException(409, "Un entraînement est en cours pour cet espace.")
+            yield
+    except WorkspaceOperationBusy as exc:
+        raise HTTPException(409, "Une opération utilise déjà cet espace.") from exc
+
+
 # ---------------------------------------------------------------------------
 # Espaces
 # ---------------------------------------------------------------------------
@@ -79,7 +104,7 @@ class DeleteSpace(BaseModel):
     confirm: str = Field(..., min_length=1, max_length=200)
 
 
-@router.delete("/spaces/{space}")
+@router.delete("/spaces/{space}", dependencies=[Depends(_require_training_idle)])
 def delete_space(space: str, body: DeleteSpace):
     """Efface l'espace et toutes ses données (irréversible). `confirm` : nom exact de l'entreprise,
     tapé par l'utilisateur. Refusé pour la démo et pendant un entraînement."""
@@ -88,10 +113,10 @@ def delete_space(space: str, body: DeleteSpace):
     if body.confirm.strip() != ws.name.strip():
         raise HTTPException(422, f"Pour confirmer, tapez exactement le nom de l'entreprise : « {ws.name} ».")
     # sans configuration (ventes jamais importées), aucun entraînement n'a pu être lancé
-    st = job_status(ws.config_path) if ws.config_path.exists() else None
+    st = latest_job_status(ws.config_path) if ws.config_path.exists() else None
     queue = _persistent_queue()
     queued = queue.latest(ws.config_path.parent) if queue is not None else None
-    if (queued and queued["state"] in ("queued", "claimed", "running")) or (st and st.get("state") in ("queued", "running")):
+    if (queued and queued["state"] in ("queued", "claimed", "running", "cancelling")) or (st and st.get("state") in ("queued", "running")):
         raise HTTPException(409, "Un entraînement est en cours pour cette entreprise : attendez sa fin "
                                  "avant de supprimer l'espace.")
     svc.invalidate(space)
@@ -303,7 +328,7 @@ class AssembleBody(BaseModel):
     overrides: Dict[str, Any] = {}
 
 
-@router.post("/spaces/{space}/assemble")
+@router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_training_idle)])
 def reassemble(space: str, body: AssembleBody):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
@@ -328,7 +353,7 @@ class ImportBody(BaseModel):
     holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
 
 
-@router.post("/spaces/{space}/import")
+@router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
 def do_import(space: str, body: ImportBody):
     c = ctx_or_404(space, need_data=False)
     ws = workspace_or_403(c)
@@ -471,7 +496,7 @@ class Exclusions(BaseModel):
     keys: List[str]
 
 
-@router.put("/spaces/{space}/exclusions")
+@router.put("/spaces/{space}/exclusions", dependencies=[Depends(_require_training_idle)])
 def put_exclusions(space: str, body: Exclusions):
     c = ctx_or_404(space)
     set_exclusions(workspace_or_403(c), body.keys)
@@ -483,7 +508,7 @@ class Unreliable(BaseModel):
     apply: bool
 
 
-@router.put("/spaces/{space}/unreliable")
+@router.put("/spaces/{space}/unreliable", dependencies=[Depends(_require_training_idle)])
 def put_unreliable(space: str, body: Unreliable):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
@@ -503,58 +528,84 @@ def holiday_countries():
 
 
 def _persistent_queue():
-    import os
-    from src.workspace.queue import TrainingQueue
-    from src.workspace.store import workspaces_dir
-    if os.environ.get("HORIZON_PERSISTENT_QUEUE", "0") != "1":
-        return None
-    return TrainingQueue(workspaces_dir() / ".training-queue.sqlite")
+    return persistent_queue()
 
 
 @router.post("/spaces/{space}/train", status_code=202)
 def train(space: str):
     c = ctx_or_404(space)
-    if c.ws is not None and upgrade_config(c.ws):     # espace créé par une version antérieure
-        svc.invalidate(space)
-        c = ctx_or_404(space)
+    upgraded = False
     try:
         queue = _persistent_queue()
         if queue is None:
-            jid = start_job(c.config_path)
+            def prepare():
+                nonlocal upgraded
+                if c.ws is not None:
+                    upgraded = upgrade_config(c.ws)
+            jid = start_job(c.config_path, prepare=prepare)
         else:
-            import sqlite3
-            current = job_status(c.config_path)
-            if current and current.get("state") in ("queued", "running"):
-                raise RuntimeError("Un entraînement est déjà en cours.")
-            try:
+            with workspace_operation_lock(c.config_path, blocking=False):
+                current = latest_job_status(c.config_path)
+                if current and current.get("state") in ("queued", "claimed", "running", "cancelling"):
+                    raise HTTPException(409, "Un entraînement est déjà en cours.")
+                existing = queue.latest(c.config_path.parent)
+                if existing and existing.get("state") in ("queued", "claimed", "running", "cancelling"):
+                    raise HTTPException(409, "Un entraînement est déjà en cours.")
+                if c.ws is not None:
+                    upgraded = upgrade_config(c.ws)
                 jid = queue.enqueue(c.config_path.parent, c.config_path)
-            except sqlite3.IntegrityError as exc:
-                raise RuntimeError("Un entraînement est déjà en attente ou en cours.") from exc
-    except RuntimeError as e:
-        raise HTTPException(409, str(e))
-    return {"job": jid}
+    except WorkspaceOperationBusy as exc:
+        raise HTTPException(409, "Une opération utilise déjà cet espace.") from exc
+    except Exception as exc:
+        from src.workspace.queue import QueueConflict, QueueFull
+        import sqlite3
+        if isinstance(exc, QueueFull):
+            raise HTTPException(429, str(exc)) from exc
+        if isinstance(exc, QueueConflict):
+            raise HTTPException(409, str(exc)) from exc
+        if isinstance(exc, WorkerCapacityFull):
+            raise HTTPException(429, str(exc)) from exc
+        if isinstance(exc, sqlite3.OperationalError):
+            raise HTTPException(503, "La file d'entraînement est temporairement indisponible.") from exc
+        if isinstance(exc, HTTPException):
+            raise
+        if isinstance(exc, RuntimeError):
+            raise HTTPException(409, str(exc)) from exc
+        raise
+    if upgraded:
+        svc.invalidate(space)
+    return {"job": jid, "id": jid, "state": "queued"}
 
 
 @router.get("/spaces/{space}/job")
 def job(space: str):
     c = ctx_or_404(space)
-    st = job_status(c.config_path)
-    queue = _persistent_queue()
-    if queue is not None:
-        request = queue.latest(c.config_path.parent)
-        if request is not None:
-            state = request["state"]
-            if state in ("queued", "claimed"):
-                return {"id": request["id"], "state": "queued", "step": "file d’attente"}
-            if state == "cancelled":
-                return {"id": request["id"], "state": "failed", "step": "annulé"}
-            if state == "failed":
-                return {"id": request["id"], "state": "failed", "step": "échec de la tâche"}
-            if state == "running":
-                return {"id": request["id"], "state": "running", "step": "entraînement en cours"}
-    if st and st.get("state") == "done":
+    status = latest_job_status(c.config_path)
+    if status and status.get("state") == "done":
         svc.invalidate(space)
-    return st or {}
+    return status or {}
+
+
+@router.post("/spaces/{space}/job/cancel")
+def cancel_job(space: str):
+    c = ctx_or_404(space, need_data=False)
+    queue = _persistent_queue()
+    if queue is None:
+        raise HTTPException(409, "L'annulation est disponible uniquement avec la file persistante.")
+    from src.workspace.queue import PUBLICATION_STEP
+    request = queue.latest(c.config_path.parent)
+    if request is None:
+        raise HTTPException(404, "Aucune tâche à annuler.")
+    if request["state"] not in ("queued", "claimed", "running"):
+        raise HTTPException(409, "Cette tâche ne peut plus être annulée.")
+    if not queue.cancel(request["id"], workspace=c.config_path.parent):
+        latest = queue.latest(c.config_path.parent) or {}
+        if latest.get("step") == PUBLICATION_STEP:
+            raise HTTPException(409, "La publication du modèle a commencé ; l’annulation est trop tardive.")
+        raise HTTPException(409, "La tâche a changé d'état ; actualisez son statut.")
+    status = queue.latest(c.config_path.parent)
+    svc.invalidate(space)
+    return {"id": request["id"], "state": status["state"] if status else "cancelled"}
 
 
 # ---------------------------------------------------------------------------
@@ -636,7 +687,7 @@ def plan_get(space: str):
     return svc.plan_summary(ctx_or_404(space))
 
 
-@router.post("/spaces/{space}/plan")
+@router.post("/spaces/{space}/plan", dependencies=[Depends(_require_training_idle)])
 async def plan_upload(space: str, request: Request):
     """Dépôt d'un plan (CSV, Excel, ZIP, plusieurs fichiers). Enregistré comme une nouvelle source ;
     fichiers d'origine conservés tels quels."""
@@ -677,7 +728,7 @@ async def plan_upload(space: str, request: Request):
     return {"source": src, "plan": svc.plan_summary(c)}
 
 
-@router.delete("/spaces/{space}/plan/{source_id}")
+@router.delete("/spaces/{space}/plan/{source_id}", dependencies=[Depends(_require_training_idle)])
 def plan_remove(space: str, source_id: str):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
@@ -687,7 +738,7 @@ def plan_remove(space: str, source_id: str):
     return svc.plan_summary(c)
 
 
-@router.delete("/spaces/{space}/plan")
+@router.delete("/spaces/{space}/plan", dependencies=[Depends(_require_training_idle)])
 def plan_clear(space: str):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
@@ -718,7 +769,7 @@ def _fill_dir(ws, fid: str) -> Path:
     return d
 
 
-@router.post("/spaces/{space}/fill")
+@router.post("/spaces/{space}/fill", dependencies=[Depends(_require_training_idle)])
 async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
     """Fichier(s) de l'entreprise (produits, magasins, dates, colonne de quantités vide) : renvoie
     le compte rendu ; le fichier complété se télécharge ensuite. Les fichiers déposés sont

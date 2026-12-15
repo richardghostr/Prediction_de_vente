@@ -3,7 +3,7 @@
 import { api, clearCache } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
-  $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
+  $, $$, clock, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
   reliaBadge, skeleton, store, toast, toastError,
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
@@ -162,14 +162,13 @@ function initials(name) {
 
 function modelChip(s) {
   const job = s?.job;
-  if (job && (job.state === "running" || job.state === "queued")) {
-    const p = jobProgress(job);
+  if (job && ["running", "queued", "claimed", "cancelling"].includes(job.state)) {
+    const queued = job.state === "queued" || job.state === "claimed";
     return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
-      <div class="t">Préparation des prévisions</div>
+      <div class="t">${queued ? "Demande en attente" : "Préparation des prévisions"}</div>
       <div class="row" style="margin-top:6px"><span class="spinner" style="color:var(--accent)"></span>
       <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(plainStep(job.step))}">${esc(plainStep(job.step))}</span></div>
-      <div class="progress" style="margin-top:8px"><span style="width:${Math.max(3, p.frac * 100)}%"></span></div>
-      <div class="xs muted" style="margin-top:6px">${Math.round(p.frac * 100)} %${p.eta ? ` · fin estimée vers ${clock(p.eta)}` : ""}</div></a>`;
+      <div class="xs muted" style="margin-top:6px">${job.state === "queued" ? "Dans la file d'attente" : job.state === "claimed" ? "Worker réservé" : "Tâche de fond en cours"}</div></a>`;
   }
   const run = s?.run;
   if (!run) return "";
@@ -399,30 +398,49 @@ function toggleTheme() {
 function watchJob() {
   clearInterval(state.poll);
   const j = state.summary?.job;
-  if (!j || !["running", "queued"].includes(j.state)) return;
+  if (!j || !["running", "queued", "claimed", "cancelling"].includes(j.state)) return;
   const space = state.space;
   state.poll = setInterval(async () => {
     if (space !== state.space) return clearInterval(state.poll);
     let st;
     try { st = await api.job(space); } catch { return; }
-    const prevStep = state.summary.job?.step;
+    const previous = state.summary.job || {};
     state.summary.job = st;
-    if (st.state === "running" || st.state === "queued") {
-      if (st.step !== prevStep) {
+    if (["running", "queued", "claimed", "cancelling"].includes(st.state)) {
+      if (st.step !== previous.step || st.state !== previous.state ||
+          st.cancelable !== previous.cancelable || st.position !== previous.position) {
         renderShell();
         document.dispatchEvent(new CustomEvent("job", { detail: st }));
       }
       return;
     }
     clearInterval(state.poll);
-    if (st.state === "done") toast("Entraînement terminé", "Le nouveau modèle est en service. Les prévisions sont à jour.", 7000);
-    else toast("Entraînement interrompu", st.error || "Consultez le journal dans Modèles.", 9000);
+  if (st.state === "done") toast("Entraînement terminé", "Le nouveau modèle est en service. Les prévisions sont à jour.", 7000);
+  else if (st.state === "cancelled") toast("Demande annulée", "L'entraînement n'a pas été lancé.", 6000);
+  else toast("Entraînement interrompu", st.error || "Consultez le journal dans Modèles.", 9000);
     state.seriesIndex = null;
     await reloadSummary();
     await renderView();
   }, 4000);
 }
 export function startWatching() { watchJob(); }
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-cancel-training]");
+  if (!button || button.disabled || button.dataset.cancelTraining !== state.space) return;
+  button.disabled = true;
+  clearInterval(state.poll);
+  try {
+    const result = await api.cancelJob(state.space);
+    toast(result.state === "cancelled" ? "Demande annulée" : "Annulation demandée",
+      result.state === "cancelled" ? "L'entraînement n'a pas été lancé." : "L’arrêt interviendra à la prochaine étape sûre.", 6000);
+    await reloadSummary();
+    await renderView();
+  } catch (error) {
+    button.disabled = false;
+    toastError(error, "Impossible d'annuler l'entraînement.");
+  }
+});
 
 // ---------------------------------------------------------------- Événements globaux
 document.addEventListener("click", (e) => {

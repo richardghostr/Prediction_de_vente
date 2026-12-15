@@ -191,7 +191,7 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     return run_dir
 
 
-def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None) -> Path:
+def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None, before_publish=None) -> Path:
     """Ré-entraîne le modèle retenu sur toutes les données (après l'évaluation test)."""
     cfg = cfg or load_config()
     run_dir = get_run(cfg, run_id)
@@ -203,6 +203,8 @@ def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None) -
     if changed:
         raise RuntimeError(f"Données sources modifiées depuis l'entraînement de ce run : {changed}")
     model = load_model(run_dir / "candidates" / f"{run['selected']}.pkl").refit(data.df)
+    if before_publish is not None:
+        before_publish()
     save_model(model, run_dir / "model_production.pkl")
     run.update(stage="production", production_trained_through=str(data.df[cfg.data.date_col].max().date()),
                production_at=datetime.datetime.now().isoformat(timespec="seconds"))

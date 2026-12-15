@@ -161,9 +161,9 @@ async function onboarding(el, c, stage) {
     return;
   }
   const job = s.job;
-  const running = job && ["running", "queued"].includes(job.state);
+  const running = job && ["running", "queued", "claimed", "cancelling"].includes(job.state);
   if (running) return waiting(el, c, job);
-  const failed = job && ["failed", "stale"].includes(job.state);
+  const failed = job && ["failed", "stale", "interrupted"].includes(job.state);
   el.innerHTML = `<div class="card">${empty({ ic: failed ? "critical" : "models",
     title: failed ? "La préparation des prévisions a échoué" : "Vos données sont prêtes",
     text: failed ? `${esc(job.error || "La tâche s'est interrompue.")} Vous pouvez relancer la préparation ; si l'échec se répète, le détail est dans le menu Fiabilité (mode expert).`
@@ -184,7 +184,7 @@ async function onboarding(el, c, stage) {
   });
 }
 
-/** Écran d'attente pendant la préparation : avancement, heure de fin estimée, étapes expliquées. */
+/** Écran d'attente pendant la préparation, avec les étapes réellement rapportées. */
 function waiting(el, c, job0) {
   const PHASES = [
     ["Comparaison des méthodes", "Chaque méthode prévoit vos ventes passées semaine après semaine, comme si elle ne connaissait pas la suite."],
@@ -194,17 +194,22 @@ function waiting(el, c, job0) {
   ];
   const draw = (job) => {
     const p = jobProgress(job);
-    const phase = /^validation/.test(job.step || "") ? 0 : /^ré-entr/.test(job.step || "") ? 1 : /^test/.test(job.step || "") ? 2 : /^modèle de prod/.test(job.step || "") ? 3 : -1;
+    const phase = p.phase >= 0 && p.phase < PHASES.length ? p.phase : -1;
+    const queued = job.state === "queued";
+    const heading = queued ? "Votre demande est dans la file" : "Nous préparons vos prévisions";
+    const cancelLabel = queued ? "Annuler l’attente" : job.state === "claimed"
+      ? "Annuler avant démarrage" : "Demander l’annulation";
     return `<div class="card" style="max-width:760px;margin:24px auto 0">
       <div class="card-body" style="padding:32px">
         <div class="row" style="gap:14px"><div class="space-avatar" style="width:44px;height:44px;border-radius:12px"><span class="spinner" style="width:20px;height:20px"></span></div>
-          <div><h1 style="font-size:20px">Nous préparons vos prévisions</h1>
-          <p class="muted small">Vous pouvez continuer à utiliser l'application ou fermer cette page : la préparation continue, et nous vous prévenons à la fin.</p></div></div>
+          <div><h1 style="font-size:20px">${heading}</h1>
+          <p class="muted small">Vous pouvez continuer à utiliser l'application ou fermer cette page : la tâche reste enregistrée.</p>
+          ${queued && job.dispatcher_available === false ? `<p class="small" role="status">Votre demande est enregistrée, mais aucun worker n’est détecté. Elle démarrera lorsqu’un worker sera disponible.</p>` : ""}</div></div>
         <div class="row between" style="margin-top:24px"><span class="strong">${esc(plainStep(job.step))}</span>
-          <span class="num strong">${Math.round(p.frac * 100)} %</span></div>
-        <div class="progress" style="margin-top:8px;height:8px"><span style="width:${Math.max(2, p.frac * 100)}%"></span></div>
-        <div class="row between small muted" style="margin-top:8px"><span>Démarrée à ${clock(new Date(job.started_at))} · depuis ${duration(p.elapsed)}</span>
-          <span>${p.eta ? `Fin estimée vers <b>${clock(p.eta)}</b>` : "Estimation de la fin dans quelques minutes…"}</span></div>
+          <span class="small muted">${queued ? (job.position ? `Position ${job.position} dans la file` : "En attente d'un worker") : job.state === "claimed" ? "Worker réservé" : `Depuis <b id="job-elapsed">${duration(p.elapsed)}</b>`}</span></div>
+        <div class="row between small muted" style="margin-top:8px"><span>Demandée à ${clock(new Date(job.submitted_at || job.started_at))}</span>
+          <span>${job.state === "cancelling" ? "Annulation demandée" : job.state === "running" ? "En cours" : job.state === "claimed" ? "Démarrage" : "En attente"}</span></div>
+        ${job.cancelable ? `<button class="btn" style="margin-top:16px" data-cancel-training="${esc(c.space)}">${icon("x")}${cancelLabel}</button>` : ""}
         <ol class="stack tight" style="margin:28px 0 0;padding:0;list-style:none">
           ${PHASES.map(([t, d], i) => `<li class="row" style="align-items:flex-start;gap:12px;${i > phase && phase >= 0 ? "opacity:.55" : ""}">
             <span class="badge ${i < phase ? "good" : i === phase ? "accent" : "info"}" style="min-width:26px;justify-content:center">${i < phase ? icon("check") : i + 1}</span>
@@ -214,7 +219,7 @@ function waiting(el, c, job0) {
   };
   el.innerHTML = draw(job0);
   let job = job0;
-  const tick = setInterval(() => { if (!document.body.contains(el) || !el.querySelector(".progress")) return clearInterval(tick); el.innerHTML = draw(job); }, 30000);
+  const tick = setInterval(() => { if (!document.body.contains(el) || !el.querySelector("#job-elapsed")) return clearInterval(tick); el.innerHTML = draw(job); }, 30000);
   const onJob = (e) => { if (!document.body.contains(el)) return document.removeEventListener("job", onJob); job = e.detail; el.innerHTML = draw(job); };
   document.addEventListener("job", onJob);
 }
