@@ -1,6 +1,7 @@
 # 1. `trainer` exécute le pipeline complet (validation → test → production) si
 #    aucun modèle de production n'existe ; les runs sont conservés dans ./models.
-# 2. `app` démarre ensuite : API + application web sur http://localhost:8000
+# 2. `app` démarre indépendamment : API + application web sur http://localhost:8000
+# Entraînement initial facultatif : docker compose run --rm trainer
 # Ré-entraîner explicitement : docker compose run --rm trainer python -m src.pipeline
 x-app: &app
   build: .
@@ -11,6 +12,7 @@ x-app: &app
 
 services:
   trainer:
+    profiles: [training]
     <<: *app
     command: python -m src.pipeline --if-missing
 
@@ -18,8 +20,5 @@ services:
     <<: *app
     # Local-only until authentication and tenant authorization are implemented.
     ports: ["127.0.0.1:8000:8000"]
-    depends_on:
-      trainer:
-        condition: service_completed_successfully
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
 
