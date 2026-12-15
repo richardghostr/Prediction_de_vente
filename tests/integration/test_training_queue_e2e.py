@@ -1,5 +1,6 @@
 """Real API-to-model-registry acceptance through SQLite, dispatcher and worker processes."""
 from concurrent.futures import ThreadPoolExecutor
+import secrets
 import shutil
 import sqlite3
 import threading
@@ -12,8 +13,8 @@ from src.workspace.dispatcher import Dispatcher
 from src.workspace.queue import TrainingQueue
 
 
-def _create_training_workspace(client, fresh_env, name):
-    response = client.post("/api/spaces", json={"name": name})
+def _create_training_workspace(client, fresh_env, name, organization_id):
+    response = client.post("/api/spaces", json={"name": name, "organization_id": organization_id})
     assert response.status_code == 201, response.text
     from src.workspace.store import get_workspace
 
@@ -45,10 +46,11 @@ def _create_training_workspace(client, fresh_env, name):
 
 
 def test_api_to_registry_runs_real_ml_for_two_concurrent_companies(
-    fresh_env, tmp_path, monkeypatch, panel_factory,
+    fresh_env, tmp_path, monkeypatch, panel_factory, authenticated_client_factory, security_account,
 ):
     from src.serve import service, web
     from src.serve.api import app
+    from src.security import auth
     from src.workspace import jobs
     from src.workspace.queue_worker import execute_training
     from src.workspace.store import workspaces_dir
@@ -56,6 +58,7 @@ def test_api_to_registry_runs_real_ml_for_two_concurrent_companies(
     root = tmp_path / "training-workspaces"
     monkeypatch.setenv("WORKSPACES_DIR", str(root))
     monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    monkeypatch.setenv("HORIZON_ENFORCE_TRAINING_CONTEXT", "1")
     monkeypatch.setenv("HORIZON_MAX_WORKERS", "2")
     monkeypatch.setenv("HORIZON_JOB_TIMEOUT_SECONDS", "600")
     root.mkdir(parents=True)
@@ -64,23 +67,53 @@ def test_api_to_registry_runs_real_ml_for_two_concurrent_companies(
     monkeypatch.setattr(web, "persistent_queue", lambda: queue)
     service.invalidate()
 
-    client = TestClient(app)
+    admin_client = authenticated_client_factory(app)
+    organizations = [
+        auth.create_organization(f"Acceptance Alpha {time.time_ns()}"),
+        auth.create_organization(f"Acceptance Beta {time.time_ns()}"),
+    ]
+    for organization_id in organizations:
+        auth.add_membership(security_account["user_id"], organization_id, "org_admin")
     workspaces = [
-        _create_training_workspace(client, fresh_env, f"Acceptance Alpha {time.time_ns()}"),
-        _create_training_workspace(client, fresh_env, f"Acceptance Beta {time.time_ns()}"),
+        _create_training_workspace(
+            admin_client, fresh_env, f"Acceptance Alpha {time.time_ns()}", organizations[0],
+        ),
+        _create_training_workspace(
+            admin_client, fresh_env, f"Acceptance Beta {time.time_ns()}", organizations[1],
+        ),
     ]
     ids = [workspace.slug for workspace in workspaces]
 
-    # Submit at the same barrier so both requests contend for the real API/SQLite path.
+    analysts = []
+    for index, organization_id in enumerate(organizations):
+        email = f"acceptance-analyst-{index}-{time.time_ns()}@example.invalid"
+        invitation = admin_client.post(
+            f"/api/security/organizations/{organization_id}/invitations",
+            json={"email": email, "role": "analyst"},
+        )
+        assert invitation.status_code == 201, invitation.text
+        analyst = TestClient(app)
+        accepted = analyst.post("/api/auth/invitations/accept", json={
+            "token": invitation.json()["invitation_token"],
+            "display_name": f"Acceptance Analyst {index}",
+            "password": secrets.token_urlsafe(32),
+        })
+        assert accepted.status_code == 200, accepted.text
+        csrf = analyst.cookies.get("horizon_csrf")
+        assert csrf
+        analyst.headers.update({"X-CSRF-Token": csrf})
+        analysts.append(analyst)
+
+    # Submit from separate tenant identities at the same barrier.
     submit_barrier = threading.Barrier(2)
 
-    def submit(space):
-        with TestClient(app) as concurrent_client:
-            submit_barrier.wait(timeout=10)
-            return concurrent_client.post(f"/api/spaces/{space}/train")
+    def submit(item):
+        analyst, space = item
+        submit_barrier.wait(timeout=10)
+        return analyst.post(f"/api/spaces/{space}/train")
 
     with ThreadPoolExecutor(max_workers=2) as submitters:
-        responses = list(submitters.map(submit, ids))
+        responses = list(submitters.map(submit, zip(analysts, ids)))
     assert [response.status_code for response in responses] == [202, 202], [r.text for r in responses]
     job_ids = [response.json()["id"] for response in responses]
     assert len(set(job_ids)) == 2
@@ -142,7 +175,7 @@ def test_api_to_registry_runs_real_ml_for_two_concurrent_companies(
     from src.config import load_config
     from src.models.registry import get_run, load_json
 
-    for workspace, job_id in zip(workspaces, job_ids):
+    for index, (workspace, job_id) in enumerate(zip(workspaces, job_ids)):
         status = queue.latest(workspace.path)
         assert status["id"] == job_id and status["state"] == "done"
         assert status["run_id"]
@@ -155,10 +188,16 @@ def test_api_to_registry_runs_real_ml_for_two_concurrent_companies(
         assert "lightgbm" in run["candidates"]
         worker_status = jobs.job_status_by_id(workspace.config_path, job_id)
         assert worker_status["state"] == "done" and worker_status["run_id"] == status["run_id"]
-        api_status = client.get(f"/api/spaces/{workspace.slug}/job")
+        api_status = analysts[index].get(f"/api/spaces/{workspace.slug}/job")
         assert api_status.status_code == 200
         assert api_status.json()["state"] == "done"
         assert api_status.json()["run_id"] == status["run_id"]
+        visible_spaces = analysts[index].get("/api/spaces")
+        assert visible_spaces.status_code == 200
+        assert {space["id"] for space in visible_spaces.json()} == {workspace.slug}
+        other_workspace = workspaces[1 - index]
+        cross_tenant_status = analysts[index].get(f"/api/spaces/{other_workspace.slug}/job")
+        assert cross_tenant_status.status_code == 404
 
     # Reopening the same database retains the terminal results and their registry links.
     reopened = TrainingQueue(queue.path)

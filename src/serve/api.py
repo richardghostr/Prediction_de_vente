@@ -21,6 +21,10 @@ import src.workspace.resources
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from src.security import auth
+from src.security.middleware import RequestBodyLimitMiddleware, SecurityHeadersMiddleware, SecurityMiddleware
 
 from src.config import load_config
 from src.data.load import DataValidationError
@@ -34,7 +38,9 @@ logger = get_logger("serve.api")
 
 @asynccontextmanager
 async def _lifespan(_app):
-    """Validate runtime settings and initialize durable queue state before serving."""
+    """Validate security/runtime settings before serving requests."""
+    auth.validate_production_security_config()
+    auth.initialize_database()
     settings = src.workspace.resources.training_settings()
     if settings.persistent_queue:
         from src.workspace.jobs import persistent_queue
@@ -47,7 +53,8 @@ async def _lifespan(_app):
     yield
 
 
-app = FastAPI(title="API de prévision des ventes", version="3.0.0", lifespan=_lifespan)
+app = FastAPI(title="API Horizon", version="3.1.0", docs_url=None, redoc_url=None, openapi_url=None,
+              lifespan=_lifespan)
 
 _lock = threading.Lock()
 _cache: Dict[str, Any] = {}
@@ -80,55 +87,34 @@ def liveness():
 
 @app.get("/health/ready")
 def readiness():
+    """Minimal public readiness probe: never return build, queue, filesystem, or model details."""
     try:
         settings = src.workspace.resources.training_settings()
         from src.workspace.runtime import runtime_build_id
-        build_id = runtime_build_id()
-        response = {
-            "status": "ready",
-            "build_id": build_id,
-            "training_mode": "persistent" if settings.persistent_queue else "legacy",
-        }
-        from src.workspace.queue import SCHEMA_VERSION, TrainingQueue, WORKER_PROTOCOL_VERSION
+        from src.workspace.queue import TrainingQueue
         from src.workspace.store import workspaces_dir
 
+        build_id = runtime_build_id()
         if settings.persistent_queue:
             from src.workspace.jobs import persistent_queue
             queue = persistent_queue()
         else:
             queue_path = workspaces_dir() / ".training-queue.sqlite"
             if not queue_path.is_file():
-                return response
-            queue = TrainingQueue(
-                queue_path,
-                max_pending=settings.max_queue_length,
-                history_limit=settings.queue_history_limit,
-            )
-
+                return {"status": "ready"}
+            queue = TrainingQueue(queue_path, max_pending=settings.max_queue_length,
+                                  history_limit=settings.queue_history_limit)
         dispatcher = queue.dispatcher_status(expected_build_id=build_id)
-        if not settings.persistent_queue:
-            if dispatcher["available"] and dispatcher["persistent_mode"]:
-                response.update({"status": "not_ready", "reason": "api_worker_mode_mismatch",
-                                 "dispatcher": dispatcher})
-                raise HTTPException(status_code=503, detail=response)
-            return response
-        response.update({
-            "status": "ready" if dispatcher["ready"] else "not_ready",
-            "queue_schema": SCHEMA_VERSION,
-            "worker_protocol": WORKER_PROTOCOL_VERSION,
-            "dispatcher": dispatcher,
-        })
-        if not dispatcher["ready"]:
-            raise HTTPException(status_code=503, detail=response)
-        return response
+        if (settings.persistent_queue and not dispatcher["ready"]) or (
+                not settings.persistent_queue and dispatcher["available"] and dispatcher["persistent_mode"]):
+            logger.warning("Readiness check failed: %s", dispatcher.get("reason", "runtime_not_ready"))
+            raise HTTPException(status_code=503, detail={"status": "not_ready"})
+        return {"status": "ready"}
     except HTTPException:
         raise
     except Exception as exc:
         logger.exception("Application readiness check failed")
-        raise HTTPException(
-            status_code=503,
-            detail={"status": "not_ready", "reason": "runtime_configuration_or_queue_unavailable"},
-        ) from exc
+        raise HTTPException(status_code=503, detail={"status": "not_ready"}) from exc
 
 
 @app.get("/health")
@@ -188,15 +174,17 @@ def predict(req: ForecastRequest):
             "warnings": res.warnings, "model_info": res.model_info}
 
 
-# Application web (interface + routes /api) : voir src/serve/web.py
+# Application web and security endpoints are mounted on the same same-origin server.
+from src.security.api import admin_router as security_admin_router, router as security_router  # noqa: E402
 from src.serve.web import mount_ui, router as web_router  # noqa: E402
 
+app.include_router(security_router)
+app.include_router(security_admin_router)
 app.include_router(web_router)
 mount_ui(app)
-# réponses JSON compressées (le tableau des prévisions passe de plusieurs Mo à quelques centaines de Ko)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
-
-# Optional single-operator gate covers API, docs and static UI.
-from src.serve.access import OperatorAccess
-
-app.add_middleware(OperatorAccess)
+app.add_middleware(RequestBodyLimitMiddleware)
+app.add_middleware(SecurityMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+if auth.trusted_hosts():
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=auth.trusted_hosts())

@@ -23,6 +23,16 @@ x-app: &app
     HORIZON_JOB_HISTORY_LIMIT: ${HORIZON_JOB_HISTORY_LIMIT:-100}
     HORIZON_QUEUE_HISTORY_LIMIT: ${HORIZON_QUEUE_HISTORY_LIMIT:-5000}
     HORIZON_JOB_TIMEOUT_SECONDS: ${HORIZON_JOB_TIMEOUT_SECONDS:-0}
+    HORIZON_ENV: ${HORIZON_ENV:-development}
+    HORIZON_COOKIE_SECURE: ${HORIZON_COOKIE_SECURE:-0}
+    HORIZON_ALLOWED_HOSTS: ${HORIZON_ALLOWED_HOSTS:-}
+    HORIZON_ENFORCE_TRAINING_CONTEXT: ${HORIZON_ENFORCE_TRAINING_CONTEXT:-1}
+    HORIZON_MAX_ORGANIZATION_STORAGE_BYTES: ${HORIZON_MAX_ORGANIZATION_STORAGE_BYTES:-21474836480}
+    HORIZON_MAX_UPLOAD_BYTES: ${HORIZON_MAX_UPLOAD_BYTES:-268435456}
+    HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES: ${HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES:-536870912}
+    HORIZON_MAX_ARCHIVE_ENTRIES: ${HORIZON_MAX_ARCHIVE_ENTRIES:-10000}
+    HORIZON_MAX_UPLOAD_PARTS: ${HORIZON_MAX_UPLOAD_PARTS:-10000}
+    HORIZON_MAX_FORM_FIELDS: ${HORIZON_MAX_FORM_FIELDS:-100}
 
 services:
   trainer:
@@ -35,12 +45,10 @@ services:
 
   app:
     <<: *app
-    # Local-only until authentication and tenant authorization are implemented.
+    # Keep loopback-only by default; production requires explicit secure settings and host allowlist.
     ports: ["127.0.0.1:8000:8000"]
     environment:
       <<: *horizon-runtime-environment
-      HORIZON_ACCESS_USER: ${HORIZON_ACCESS_USER:-}
-      HORIZON_ACCESS_PASSWORD: ${HORIZON_ACCESS_PASSWORD:-}
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]

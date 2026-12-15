@@ -8,15 +8,14 @@ import shutil
 
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture(scope="module")
-def client(trained_run):
+def client(trained_run, authenticated_client_factory):
     from src.serve import service
     from src.serve.api import app
     service.invalidate()
-    return TestClient(app)
+    return authenticated_client_factory(app)
 
 
 def _sales_csv(panel_factory, seed=5):
@@ -164,7 +163,7 @@ def test_bad_plans_and_read_only_demo(client, space):
     assert r.status_code == 200 and r.json()["source"]["stats"]["price_days"] == 0
     assert any("Prix ignorés" in f["text"] for f in r.json()["source"]["findings"])
     client.delete(f"/api/spaces/{sid}/plan")
-    assert client.post("/api/spaces/demo/plan", files={"files": ("p.csv", PLAN.encode())}).status_code == 403
+    assert client.post("/api/spaces/demo/plan", files={"files": ("p.csv", PLAN.encode())}).status_code == 404
     tpl = client.get(f"/api/spaces/{sid}/plan/modele.csv")
     assert tpl.status_code == 200 and tpl.text.lstrip("\ufeff").startswith("produit;magasin;debut;fin;promotion\n")
 

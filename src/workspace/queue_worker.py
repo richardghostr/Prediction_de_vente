@@ -12,12 +12,16 @@ from src.workspace.store import workspaces_dir
 
 
 def execute_training(job, queue_path: Path):
-    """Wait for the actual child process, including its final cancellation cleanup."""
+    """Revalidate the requester before a worker slot or child process is consumed."""
+    from src.security.auth import assert_training_authorized
+
     config = Path(job["config"])
     if not config.is_file():
         raise FileNotFoundError("Training configuration is unavailable")
+    assert_training_authorized(job["id"], config)
     queue_context = {"database": str(queue_path), "token": job["token"],
-                     "input_fingerprint": job.get("input_fingerprint")}
+                     "input_fingerprint": job.get("input_fingerprint"),
+                     "security_context_id": job["id"]}
     job_id, process = jobs.start_job_with_process(
         config, resume=job["resume"], job_id=job["id"], queue_context=queue_context
     )

@@ -61,8 +61,18 @@ async function send(method, path, body, quiet) {
   }
 }
 
+function csrfToken() {
+  const item = document.cookie.split(";").map((part) => part.trim())
+    .find((part) => part.startsWith("horizon_csrf="));
+  return item ? decodeURIComponent(item.slice("horizon_csrf=".length)) : "";
+}
+const csrfHeaders = () => csrfToken() ? { "X-CSRF-Token": csrfToken() } : {};
+const notifyUnauthorized = (status) => {
+  if (status === 401) window.dispatchEvent(new Event("horizon-auth-expired"));
+};
+
 async function fetchJson(method, path, body) {
-  const opt = { method, headers: {} };
+  const opt = { method, headers: { ...(method === "GET" ? {} : csrfHeaders()) } };
   if (body !== undefined) {
     opt.headers["Content-Type"] = "application/json";
     opt.body = JSON.stringify(body);
@@ -76,7 +86,10 @@ async function fetchJson(method, path, body) {
   const text = await r.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!r.ok) throw new ApiError(r.status, data?.detail ?? data ?? r.statusText, path);
+  if (!r.ok) {
+    notifyUnauthorized(r.status);
+    throw new ApiError(r.status, data?.detail ?? data ?? r.statusText, path);
+  }
   return data;
 }
 
@@ -87,8 +100,18 @@ const q = (o) => {
 const sp = (id) => "/spaces/" + encodeURIComponent(id);
 
 export const api = {
+  me: () => request("GET", "/auth/me"),
+  logout: () => request("POST", "/auth/logout", {}),
+  changePassword: (body) => request("POST", "/auth/change-password", body),
+  acceptInvitation: (body) => request("POST", "/auth/invitations/accept", body),
+  organizations: () => request("GET", "/security/organizations"),
+  createOrganization: (name) => request("POST", "/security/organizations", { name }),
+  members: (organizationId) => request("GET", `/security/organizations/${encodeURIComponent(organizationId)}/members`),
+  inviteMember: (organizationId, body) => request("POST", `/security/organizations/${encodeURIComponent(organizationId)}/invitations`, body),
+  changeMemberRole: (organizationId, userId, role) => request("PATCH", `/security/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}`, { role }),
+  removeMember: (organizationId, userId) => request("DELETE", `/security/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}`),
   spaces: () => request("GET", "/spaces"),
-  createSpace: (name) => request("POST", "/spaces", { name }),
+  createSpace: (name, organizationId) => request("POST", "/spaces", { name, organization_id: organizationId }),
   /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */
   deleteSpace: (id, confirm) => request("DELETE", sp(id), { confirm }),
   summary: (id) => request("GET", sp(id)),
@@ -108,12 +131,12 @@ export const api = {
     const f = new FormData();
     items.forEach((it) => f.append("files", it.file, it.path || it.file.name));
     let r;
-    try { r = await fetch("/api" + sp(id) + "/plan", { method: "POST", body: f }); }
+    try { r = await fetch("/api" + sp(id) + "/plan", { method: "POST", headers: csrfHeaders(), body: f }); }
     catch { throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", "/plan"); }
     const text = await r.text();
     let d = null;
     try { d = text ? JSON.parse(text) : null; } catch { d = text; }
-    if (!r.ok) throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/plan");
+    if (!r.ok) { notifyUnauthorized(r.status); throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/plan"); }
     return d;
   },
   fillTemplateUrl: (id, horizon) => "/api" + sp(id) + "/fill/modele.csv" + q({ horizon }),
@@ -124,12 +147,12 @@ export const api = {
     items.forEach((it) => f.append("files", it.file, it.path || it.file.name));
     const path = sp(id) + "/fill" + q({ horizon });
     let r;
-    try { r = await fetch("/api" + path, { method: "POST", body: f }); }
+    try { r = await fetch("/api" + path, { method: "POST", headers: csrfHeaders(), body: f }); }
     catch { throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", "/fill"); }
     const text = await r.text();
     let d = null;
     try { d = text ? JSON.parse(text) : null; } catch { d = text; }
-    if (!r.ok) throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/fill");
+    if (!r.ok) { notifyUnauthorized(r.status); throw new ApiError(r.status, d?.detail ?? d ?? r.statusText, "/fill"); }
     return d;
   },
   quality: (id, opt) => request("GET", sp(id) + "/quality", undefined, opt),
@@ -152,12 +175,17 @@ export const api = {
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
       x.open("POST", "/api" + sp(id) + "/upload");
+      const csrf = csrfToken();
+      if (csrf) x.setRequestHeader("X-CSRF-Token", csrf);
       x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
       x.onload = () => {
         let d = null;
         try { d = JSON.parse(x.responseText); } catch { /* */ }
         if (x.status >= 200 && x.status < 300) resolve(d);
-        else reject(new ApiError(x.status, d?.detail || x.responseText?.slice(0, 300) || x.statusText || "Échec du dépôt", "/upload"));
+        else {
+          notifyUnauthorized(x.status);
+          reject(new ApiError(x.status, d?.detail || x.responseText?.slice(0, 300) || x.statusText || "Échec du dépôt", "/upload"));
+        }
       };
       x.onerror = () => reject(new ApiError(0, "Connexion interrompue pendant le dépôt.", "/upload"));
       const f = new FormData();

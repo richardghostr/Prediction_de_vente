@@ -352,33 +352,38 @@ def latest_job_status(config_path: Path) -> Optional[Dict[str, Any]]:
 
 
 def start_job(config_path: Path, resume: Optional[str] = None, *, job_id: Optional[str] = None,
-              queue_context: Optional[Dict[str, str]] = None, prepare=None) -> str:
-    """Launch a worker; persistent mode requires a queue lease and stable queue ID."""
+              queue_context: Optional[Dict[str, str]] = None, security_context_id: Optional[str] = None,
+              prepare=None) -> str:
+    """Launch a worker; secure web jobs carry a durable authorizing identity context."""
     return _start_job(config_path, resume, job_id=job_id, queue_context=queue_context,
-                      prepare=prepare, include_process=False)
+                      security_context_id=security_context_id, prepare=prepare, include_process=False)
 
 
 def start_job_with_process(config_path: Path, resume: Optional[str] = None, *, job_id: Optional[str] = None,
-                           queue_context: Optional[Dict[str, str]] = None, prepare=None):
+                           queue_context: Optional[Dict[str, str]] = None,
+                           security_context_id: Optional[str] = None, prepare=None):
     """Launch a worker and return its waitable process handle to the dispatcher."""
     return _start_job(config_path, resume, job_id=job_id, queue_context=queue_context,
-                      prepare=prepare, include_process=True)
+                      security_context_id=security_context_id, prepare=prepare, include_process=True)
 
 
 def _start_job(config_path: Path, resume: Optional[str], *, job_id: Optional[str],
-               queue_context: Optional[Dict[str, str]], prepare, include_process: bool):
+               queue_context: Optional[Dict[str, str]], security_context_id: Optional[str],
+               prepare, include_process: bool):
     config_path = Path(config_path).resolve()
     if os.environ.get("HORIZON_PERSISTENT_QUEUE", "0") == "1" and queue_context is None:
         raise RuntimeError("En mode file persistante, les entraînements doivent passer par la file.")
     try:
         with workspace_operation_lock(config_path, blocking=queue_context is not None):
-            return _start_job_locked(config_path, resume, job_id, queue_context, prepare, include_process)
+            return _start_job_locked(config_path, resume, job_id, queue_context, security_context_id,
+                                     prepare, include_process)
     except WorkspaceOperationBusy as exc:
         raise RuntimeError("Une autre opération utilise déjà cet espace.") from exc
 
 
 def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional[str] = None,
-                      queue_context: Optional[Dict[str, str]] = None, prepare=None,
+                      queue_context: Optional[Dict[str, str]] = None,
+                      security_context_id: Optional[str] = None, prepare=None,
                       include_process: bool = False):
 
     config_path = Path(config_path).resolve()
@@ -411,6 +416,14 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
                 raise ValueError("Invalid training input fingerprint")
             env["HORIZON_QUEUE_FINGERPRINT"] = str(fingerprint)
         env.update(HORIZON_QUEUE_DB=db_path, HORIZON_QUEUE_TOKEN=token)
+    security_context_id = security_context_id or (queue_context or {}).get("security_context_id")
+    from src.security.auth import training_context_required
+    if training_context_required() and not security_context_id:
+        raise RuntimeError("Secure training requires an authorization context")
+    if security_context_id:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,100}", security_context_id):
+            raise ValueError("Invalid training authorization context")
+        env["HORIZON_SECURITY_JOB_ID"] = security_context_id
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     process = None
     try:
@@ -680,11 +693,26 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
     queue = None
     if bool(queue_db) != bool(queue_token):
         raise RuntimeError("Incomplete durable queue lease")
+    from src.workspace.queue import PUBLICATION_STEP
     if queue_db:
-        from src.workspace.queue import PUBLICATION_STEP, TrainingQueue
+        from src.workspace.queue import TrainingQueue
         queue = TrainingQueue(Path(queue_db))
     elif os.environ.get("HORIZON_PERSISTENT_QUEUE") == "1":
         raise RuntimeError("Persistent queue mode requires a fenced queue lease")
+    security_context_id = os.environ.get("HORIZON_SECURITY_JOB_ID")
+    from src.security.auth import assert_training_authorized
+    try:
+        assert_training_authorized(security_context_id, config_path)
+    except Exception as exc:
+        message = _safe_error(exc)
+        _write(path, state="failed", step="autorisation révoquée", error=message,
+               finished_at=_now(), heartbeat=_now())
+        if queue:
+            try:
+                queue.transition(job_id, queue_token, "failed", error=message, step="autorisation révoquée")
+            except Exception:
+                pass
+        raise
     identity = uuid.uuid4().hex
     worker_lease = queue.worker_lease(job_id) if queue else nullcontext()
     if os.name == "nt":
@@ -696,6 +724,7 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
     stop = threading.Event()
     step = ["démarrage"]
     steps = []
+    publication_lease = None
 
     def sync_queue():
         if queue is None:
@@ -717,10 +746,15 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
             raise TrainingTimedOut("Le délai maximal de l’entraînement est dépassé.")
 
     def progress(new_step: str):
-        if queue and new_step == PUBLICATION_STEP:
+        nonlocal publication_lease
+        assert_training_authorized(security_context_id, config_path)
+        if new_step == PUBLICATION_STEP:
             check_cancellation()
-            if not queue.begin_publication(job_id, queue_token):
+            if queue and not queue.begin_publication(job_id, queue_token):
                 raise TrainingCancelled("Annulation demandée avant publication.")
+            from src.security.auth import training_publication_lease
+            publication_lease = training_publication_lease(security_context_id, config_path)
+            publication_lease.__enter__()
         else:
             check_cancellation()
         timestamp = _now()
@@ -740,6 +774,7 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         heartbeat_thread.start()
         try:
             with workspace_operation_lock(config_path, blocking=True):
+                assert_training_authorized(security_context_id, config_path)
                 step[0] = "démarrage"
                 _write(path, state="running", step=step[0], heartbeat=_now())
                 sync_queue()
@@ -781,6 +816,12 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         finally:
             stop.set()
             heartbeat_thread.join()
+            if publication_lease is not None:
+                try:
+                    publication_lease.__exit__(None, None, None)
+                except Exception as exc:
+                    print(f"[{_now()}] publication authorization lease release failed ({type(exc).__name__})",
+                          flush=True)
 
 
 if __name__ == "__main__":

@@ -134,6 +134,37 @@ def test_suspicious_zip_rejected():
         read_tables([("bombe.zip", buf.getvalue())])
 
 
+def test_archive_budgets_cover_multiple_zip_and_excel_inputs(monkeypatch):
+    from src.workspace import assemble as assembly
+
+    first, second = io.BytesIO(), io.BytesIO()
+    with zipfile.ZipFile(first, "w") as archive:
+        archive.writestr("one.csv", b"a,b\n1,2\n")
+    with zipfile.ZipFile(second, "w") as archive:
+        archive.writestr("two.csv", b"a,b\n3,4\n")
+    monkeypatch.setattr(assembly, "MAX_UNZIPPED", 12)
+    with pytest.raises(ValueError, match="cumulée"):
+        read_tables([("first.zip", first.getvalue()), ("second.zip", second.getvalue())])
+
+    monkeypatch.setattr(assembly, "MAX_UNZIPPED", 8 * 1024 ** 2)
+    monkeypatch.setattr(assembly, "MAX_ARCHIVE_ENTRIES", 1)
+    with pytest.raises(ValueError, match="entrées"):
+        read_tables([("entries-a.zip", first.getvalue()), ("entries-b.zip", second.getvalue())])
+
+    monkeypatch.setattr(assembly, "MAX_ARCHIVE_ENTRIES", 10_000)
+    monkeypatch.setattr(assembly, "MAX_UNZIPPED", 1)
+    with pytest.raises(ValueError, match="décompressés"):
+        read_tables([("workbook.xlsx", _xlsx({"Sales": pd.DataFrame({"A": [1], "B": [2]})}))])
+
+
+def test_archive_path_traversal_is_rejected():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("../outside.csv", b"a,b\n1,2\n")
+    with pytest.raises(ValueError, match="chemin d'archive interdit"):
+        read_tables([("unsafe.zip", buf.getvalue())])
+
+
 def test_no_sales_file_is_explained():
     tables, _ = read_tables([("articles.csv", b"Code;Libelle\nA;Pain\nB;Lait\n")])
     with pytest.raises(ValueError, match="Aucun fichier de ventes"):

@@ -23,6 +23,10 @@ _TMP = Path(tempfile.mkdtemp(prefix="pdv_tests_"))
 CONFIG_PATH = _TMP / "pipeline.yaml"
 os.environ["PIPELINE_CONFIG"] = str(CONFIG_PATH)
 os.environ["WORKSPACES_DIR"] = str(_TMP / "workspaces")
+os.environ["HORIZON_SECURITY_DB"] = str(_TMP / "workspaces" / ".horizon-security.sqlite")
+os.environ["HORIZON_ENV"] = "test"
+os.environ["HORIZON_COOKIE_SECURE"] = "0"
+os.environ["HORIZON_ENFORCE_TRAINING_CONTEXT"] = "0"
 os.environ["HORIZON_WARMUP"] = "0"           # pas de préparation en arrière-plan pendant les tests
 
 PERIODS = {"train": ("2023-01-01", "2023-08-31"),
@@ -140,6 +144,39 @@ def trained_run(cfg):
 def panel_factory():
     """Générateur du panel synthétique (pour construire d'autres scénarios)."""
     return make_panel
+
+
+@pytest.fixture(scope="session")
+def security_account():
+    """Real ephemeral identity for API tests; no test-only auth bypass is enabled."""
+    import secrets
+    from src.security import auth
+
+    auth.initialize_database()
+    email = "qa-admin@example.invalid"
+    password = secrets.token_urlsafe(32)
+    user_id = auth.create_initial_platform_admin(email, "Synthetic QA Administrator", password)
+    organization_id = auth.create_organization("Synthetic QA Organization")
+    auth.add_membership(user_id, organization_id, "org_admin")
+    return {"email": email, "password": password, "user_id": user_id,
+            "organization_id": organization_id}
+
+
+@pytest.fixture(scope="session")
+def authenticated_client_factory(security_account):
+    def create(app):
+        from fastapi.testclient import TestClient
+
+        client = TestClient(app)
+        response = client.post("/api/auth/login", json={
+            "email": security_account["email"], "password": security_account["password"],
+        })
+        assert response.status_code == 200, response.text
+        csrf = client.cookies.get("horizon_csrf")
+        assert csrf
+        client.headers.update({"X-CSRF-Token": csrf})
+        return client
+    return create
 
 
 def pytest_sessionfinish(session, exitstatus):

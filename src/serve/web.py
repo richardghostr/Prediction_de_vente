@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import datetime
 import json
-import pickle
+import os
 import re
 import shutil
 import threading
@@ -38,9 +38,48 @@ from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable,
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
+from src.security import auth
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 router = APIRouter(prefix="/api")
+
+
+def _authorize_workspace_request(request: Request, space: str, action: str) -> None:
+    principal = getattr(request.state, "principal", None)
+    if principal is None:
+        raise HTTPException(401, "Authentication required")
+    try:
+        context = auth.authorize_workspace(principal, space, action)
+    except auth.WorkspaceNotVisible as exc:
+        raise HTTPException(404, "Espace introuvable.") from exc
+    except auth.PermissionDenied as exc:
+        raise HTTPException(403, "Action non autorisée.") from exc
+    request.state.organization_id = context["organization_id"]
+    request.state.workspace_role = context["role"]
+
+
+def _require_workspace_read(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "read")
+
+
+def _require_workspace_write(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "write")
+
+
+def _require_workspace_train(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "train")
+
+
+def _require_workspace_simulate(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "simulate")
+
+
+def _require_workspace_export(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "export")
+
+
+def _require_workspace_delete(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "delete")
 
 
 def ctx_or_404(space: str, need_data: bool = True, need_run: bool = False) -> svc.Ctx:
@@ -61,8 +100,9 @@ def workspace_or_403(c: svc.Ctx):
     return c.ws
 
 
-def _require_training_idle(space: str):
-    """Hold the cross-process workspace lock through config/data mutations."""
+def _require_training_idle(space: str, request: Request):
+    """Authorize mutation, then hold the cross-process lock through config/data changes."""
+    _authorize_workspace_request(request, space, "write")
     c = ctx_or_404(space, need_data=False)
     config_path = c.config_path or (c.ws.config_path if c.ws is not None else None)
     if config_path is None:
@@ -87,24 +127,47 @@ def _require_training_idle(space: str):
 # ---------------------------------------------------------------------------
 class NewSpace(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
+    organization_id: Optional[str] = Field(None, min_length=1, max_length=64)
 
 
 @router.get("/spaces")
-def spaces():
-    return svc.list_spaces()
+def spaces(request: Request):
+    return auth.accessible_spaces(request.state.principal)
 
 
 @router.post("/spaces", status_code=201)
-def new_space(body: NewSpace):
-    ws = create_workspace(body.name.strip())
-    return {"id": ws.slug, "name": ws.name}
+def new_space(body: NewSpace, request: Request):
+    principal = request.state.principal
+    eligible = [m for m in auth.memberships_for(principal.id) if m["role"] == "org_admin"]
+    organization_id = body.organization_id
+    if not organization_id and len(eligible) == 1:
+        organization_id = eligible[0]["organization_id"]
+    if not organization_id:
+        raise HTTPException(422, "Sélectionnez une organisation autorisée.")
+    try:
+        auth.require_organization_admin(principal, organization_id)
+    except auth.WorkspaceNotVisible as exc:
+        raise HTTPException(404, "Organisation introuvable.") from exc
+    except auth.PermissionDenied as exc:
+        raise HTTPException(403, "Action non autorisée.") from exc
+    request.state.organization_id = organization_id
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "Le nom de l'espace est obligatoire.")
+    ws = create_workspace(name)
+    try:
+        auth.create_workspace_binding(ws.slug, organization_id, principal.id)
+    except auth.SecurityError as exc:
+        raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
+    request.state.workspace_slug = ws.slug
+    return {"id": ws.slug, "name": ws.name, "organization_id": organization_id}
 
 
 class DeleteSpace(BaseModel):
     confirm: str = Field(..., min_length=1, max_length=200)
 
 
-@router.delete("/spaces/{space}", dependencies=[Depends(_require_training_idle)])
+@router.delete("/spaces/{space}", dependencies=[Depends(_require_workspace_delete), Depends(_require_training_idle)])
 def delete_space(space: str, body: DeleteSpace):
     """Efface l'espace et toutes ses données (irréversible). `confirm` : nom exact de l'entreprise,
     tapé par l'utilisateur. Refusé pour la démo et pendant un entraînement."""
@@ -132,7 +195,7 @@ def delete_space(space: str, body: DeleteSpace):
     return out
 
 
-@router.get("/spaces/{space}")
+@router.get("/spaces/{space}", dependencies=[Depends(_require_workspace_read)])
 def space_summary(space: str):
     return svc.summary(ctx_or_404(space, need_data=False))
 
@@ -156,6 +219,42 @@ def _pending(ws, upload_id: str) -> Path:
     if not hits:
         raise HTTPException(404, "Fichier déposé introuvable : déposez-le à nouveau.")
     return hits[0]
+
+
+def _bundle_tables(bundle: Path):
+    """Re-read user uploads from disk; never deserialize executable workspace artifacts."""
+    manifest = bundle / "sources.json"
+    source_dir = bundle / "originaux"
+    if (bundle.is_symlink() or manifest.is_symlink() or source_dir.is_symlink()
+            or not manifest.is_file() or not source_dir.is_dir()):
+        raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
+    try:
+        entries = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(422, "Manifeste de dépôt illisible.") from exc
+    if not isinstance(entries, list) or len(entries) > MAX_PARTS:
+        raise HTTPException(422, "Manifeste de dépôt invalide.")
+    root = source_dir.resolve()
+    received = []
+    for item in entries:
+        if not isinstance(item, dict):
+            raise HTTPException(422, "Manifeste de dépôt invalide.")
+        name, stored = item.get("name"), item.get("stored")
+        if (not isinstance(name, str) or len(name) > 200 or not isinstance(stored, str)
+                or Path(stored).name != stored or stored in (".", "..")):
+            raise HTTPException(422, "Manifeste de dépôt invalide.")
+        source = source_dir / stored
+        try:
+            if source.is_symlink() or not source.is_file() or source.resolve().parent != root:
+                raise HTTPException(422, "Fichier de dépôt invalide.")
+        except OSError as exc:
+            raise HTTPException(422, "Fichier de dépôt indisponible.") from exc
+        received.append((name, source))
+    try:
+        tables, notes = asm.read_tables(received)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return tables, notes
 
 
 # ---------------------------------------------------------------------------
@@ -218,7 +317,7 @@ CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de 
 def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
                   memory: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`."""
-    tables, notes = pickle.loads((d / uid / "tables.pkl").read_bytes())
+    tables, notes = _bundle_tables(d / uid)
     extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
     try:
         table, report = asm.assemble(tables, overrides, memory)
@@ -237,10 +336,20 @@ def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
                             len(table), table.head(8).astype(str).replace({"nan": ""}), report)
 
 
-MAX_UPLOAD = 4 * 1024 ** 3        # volume total d'un dépôt
-PENDING_TTL = 24 * 3600           # dépôt ni importé ni corrigé : copie effacée au bout de 24 h
-MAX_PARTS = 10_000                # fichiers par dépôt ; préférer ZIP au-delà
-MAX_FORM_FIELDS = 100
+def _bounded_limit(name: str, default: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if not 1 <= value <= maximum:
+        raise RuntimeError(f"{name} must be between 1 and {maximum}")
+    return value
+
+
+MAX_UPLOAD = _bounded_limit("HORIZON_MAX_UPLOAD_BYTES", 256 * 1024 ** 2, 4 * 1024 ** 3)
+PENDING_TTL = 24 * 3600
+MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
+MAX_FORM_FIELDS = _bounded_limit("HORIZON_MAX_FORM_FIELDS", 100, 10_000)
 
 
 def _purge_pending(d: Path) -> None:
@@ -279,6 +388,10 @@ async def upload(space: str, request: Request):
     if total > MAX_UPLOAD:
         raise HTTPException(413, f"Votre dépôt fait {total / 1024 ** 3:.1f} Go, au-delà de la limite de 4 Go : "
                                  "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
+    try:
+        auth.enforce_storage_quota(request.state.organization_id, total)
+    except auth.StorageQuotaExceeded as exc:
+        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
     d = ws.path / "upload" / "_pending"
     d.mkdir(parents=True, exist_ok=True)
     _purge_pending(d)
@@ -303,6 +416,7 @@ async def upload(space: str, request: Request):
     src = d / uid / "originaux"
     src.mkdir(parents=True)
     received = []
+    manifest = []
     for i, f in enumerate(items):
         shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
         safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
@@ -311,6 +425,10 @@ async def upload(space: str, request: Request):
             while chunk := await f.read(1 << 20):
                 fh.write(chunk)
         received.append((shown, dest))
+        manifest.append({"name": shown, "stored": dest.name})
+    (d / uid / "sources.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
     try:
         tables, notes = asm.read_tables(received)
     except ValueError as e:
@@ -319,7 +437,6 @@ async def upload(space: str, request: Request):
     if not tables:
         shutil.rmtree(d / uid, ignore_errors=True)
         raise HTTPException(422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + " ".join(notes))
-    (d / uid / "tables.pkl").write_bytes(pickle.dumps((tables, notes)))
     return _run_assembly(d, uid, memory=_memory(ws))
 
 
@@ -335,7 +452,7 @@ def reassemble(space: str, body: AssembleBody):
     if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
         raise HTTPException(400, "Identifiant de dépôt invalide.")
     d = ws.path / "upload" / "_pending"
-    if not (d / body.upload_id / "tables.pkl").exists():
+    if not (d / body.upload_id / "sources.json").is_file():
         raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
     roles = body.overrides.get("roles", {})
     if any(r not in asm.ROLES for r in roles.values()):
@@ -397,15 +514,14 @@ AUTO_ORIGIN = "repris de l'import des ventes"
 def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
     """Promotions / prix datés APRÈS les ventes, présents dans les fichiers importés : enregistrés
     comme plan (ils remplacent ceux d'un import précédent). Jamais bloquant pour l'import."""
-    pk = bundle / "tables.pkl"
-    if not pk.exists():
+    if not (bundle / "sources.json").is_file():
         return None
     try:
         svc.invalidate(space)
         c = svc.get_ctx(space)
         h = svc.history(c)
         end = h["date"].max()
-        tables, notes = pickle.loads(pk.read_bytes())
+        tables, notes = _bundle_tables(bundle)
         rows, _, _ = plans.from_tables(tables, _memory(ws), notes)
         last = pd.concat([rows[k] for k in ("date", "start", "end") if k in rows], axis=1).max(axis=1)
         rows = rows[last > end]
@@ -450,7 +566,7 @@ def _json_response(obj: Any) -> Response:
     return Response(hit[1], media_type="application/json")
 
 
-@router.get("/spaces/{space}/quality")
+@router.get("/spaces/{space}/quality", dependencies=[Depends(_require_workspace_read)])
 def quality(space: str):
     c = ctx_or_404(space)
     return _json_response(svc.cached_page("quality", c, lambda: _quality(c)))
@@ -531,18 +647,23 @@ def _persistent_queue():
     return persistent_queue()
 
 
-@router.post("/spaces/{space}/train", status_code=202)
-def train(space: str):
+@router.post("/spaces/{space}/train", status_code=202, dependencies=[Depends(_require_workspace_train)])
+def train(space: str, request: Request):
     c = ctx_or_404(space)
+    principal = request.state.principal
+    organization_id = request.state.organization_id
     upgraded = False
     try:
         queue = _persistent_queue()
         if queue is None:
+            jid = uuid.uuid4().hex
+            auth.register_training_context(jid, principal, organization_id, space)
+
             def prepare():
                 nonlocal upgraded
                 if c.ws is not None:
                     upgraded = upgrade_config(c.ws)
-            jid = start_job(c.config_path, prepare=prepare)
+            jid = start_job(c.config_path, job_id=jid, security_context_id=jid, prepare=prepare)
         else:
             with workspace_operation_lock(c.config_path, blocking=False):
                 current = latest_job_status(c.config_path)
@@ -554,11 +675,20 @@ def train(space: str):
                 if c.ws is not None:
                     upgraded = upgrade_config(c.ws)
                 jid = queue.enqueue(c.config_path.parent, c.config_path)
+                try:
+                    auth.register_training_context(jid, principal, organization_id, space)
+                except Exception:
+                    queue.cancel(jid, workspace=c.config_path.parent)
+                    raise
     except WorkspaceOperationBusy as exc:
         raise HTTPException(409, "Une opération utilise déjà cet espace.") from exc
     except Exception as exc:
         from src.workspace.queue import QueueConflict, QueueFull
         import sqlite3
+        if isinstance(exc, auth.WorkspaceNotVisible):
+            raise HTTPException(404, "Espace introuvable.") from exc
+        if isinstance(exc, auth.PermissionDenied):
+            raise HTTPException(403, "Action non autorisée.") from exc
         if isinstance(exc, QueueFull):
             raise HTTPException(429, str(exc)) from exc
         if isinstance(exc, QueueConflict):
@@ -577,7 +707,7 @@ def train(space: str):
     return {"job": jid, "id": jid, "state": "queued"}
 
 
-@router.get("/spaces/{space}/job")
+@router.get("/spaces/{space}/job", dependencies=[Depends(_require_workspace_read)])
 def job(space: str):
     c = ctx_or_404(space)
     status = latest_job_status(c.config_path)
@@ -586,7 +716,7 @@ def job(space: str):
     return status or {}
 
 
-@router.post("/spaces/{space}/job/cancel")
+@router.post("/spaces/{space}/job/cancel", dependencies=[Depends(_require_workspace_train)])
 def cancel_job(space: str):
     c = ctx_or_404(space, need_data=False)
     queue = _persistent_queue()
@@ -613,17 +743,17 @@ def cancel_job(space: str):
 H = Query(7, ge=1, le=56)
 
 
-@router.get("/spaces/{space}/dashboard")
+@router.get("/spaces/{space}/dashboard", dependencies=[Depends(_require_workspace_read)])
 def dashboard(space: str, horizon: int = H):
     return _json_response(svc.dashboard(ctx_or_404(space, need_run=True), horizon))
 
 
-@router.get("/spaces/{space}/forecasts")
+@router.get("/spaces/{space}/forecasts", dependencies=[Depends(_require_workspace_read)])
 def forecasts(space: str, horizon: int = H):
     return _json_response(svc.forecast_table(ctx_or_404(space, need_run=True), horizon))
 
 
-@router.get("/spaces/{space}/forecasts.csv")
+@router.get("/spaces/{space}/forecasts.csv", dependencies=[Depends(_require_workspace_export)])
 def forecasts_csv(space: str, horizon: int = H):
     c = ctx_or_404(space, need_run=True)
     data = "\ufeff" + svc.export_csv(c, horizon)
@@ -631,7 +761,7 @@ def forecasts_csv(space: str, horizon: int = H):
                     headers={"Content-Disposition": f'attachment; filename="previsions_{space}_{horizon}j.csv"'})
 
 
-@router.get("/spaces/{space}/series")
+@router.get("/spaces/{space}/series", dependencies=[Depends(_require_workspace_read)])
 def series(space: str, store: str, product: str, horizon: int = H):
     try:
         return svc.series_detail(ctx_or_404(space, need_run=True), store, product, horizon)
@@ -652,7 +782,7 @@ class Simulation(BaseModel):
     plan: List[PlanDay]
 
 
-@router.post("/spaces/{space}/simulate")
+@router.post("/spaces/{space}/simulate", dependencies=[Depends(_require_workspace_simulate)])
 def simulate(space: str, body: Simulation):
     c = ctx_or_404(space, need_run=True)
     plan = [{k: v for k, v in p.model_dump().items() if v is not None} for p in body.plan]
@@ -664,7 +794,7 @@ def simulate(space: str, body: Simulation):
         raise HTTPException(422, str(e))
 
 
-@router.get("/spaces/{space}/performance")
+@router.get("/spaces/{space}/performance", dependencies=[Depends(_require_workspace_read)])
 def performance(space: str, run: Optional[str] = None):
     try:
         return _json_response(svc.performance(ctx_or_404(space, need_run=True), run))
@@ -672,7 +802,7 @@ def performance(space: str, run: Optional[str] = None):
         raise HTTPException(404, str(e))
 
 
-@router.get("/spaces/{space}/tracking")
+@router.get("/spaces/{space}/tracking", dependencies=[Depends(_require_workspace_read)])
 def tracking(space: str):
     """Suivi des prévisions depuis la mise en service (calcul en arrière-plan : « computing »)."""
     return svc.tracking(ctx_or_404(space, need_run=True))
@@ -681,7 +811,7 @@ def tracking(space: str):
 # ---------------------------------------------------------------------------
 # Plan futur (promotions et prix décidés à l'avance) — src/workspace/plan.py
 # ---------------------------------------------------------------------------
-@router.get("/spaces/{space}/plan")
+@router.get("/spaces/{space}/plan", dependencies=[Depends(_require_workspace_read)])
 def plan_get(space: str):
     return svc.plan_summary(ctx_or_404(space))
 
@@ -697,8 +827,13 @@ async def plan_upload(space: str, request: Request):
     items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
     if not items:
         raise HTTPException(400, "Aucun fichier reçu.")
-    if sum(f.size or 0 for f in items) > MAX_UPLOAD:
+    total = sum(f.size or 0 for f in items)
+    if total > MAX_UPLOAD:
         raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
+    try:
+        auth.enforce_storage_quota(request.state.organization_id, total)
+    except auth.StorageQuotaExceeded as exc:
+        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
     tmp = ws.path / "plan" / "_pending" / uuid.uuid4().hex
     tmp.mkdir(parents=True)
     try:
@@ -746,7 +881,7 @@ def plan_clear(space: str):
     return svc.plan_summary(c)
 
 
-@router.get("/spaces/{space}/plan/modele.csv")
+@router.get("/spaces/{space}/plan/modele.csv", dependencies=[Depends(_require_workspace_read)])
 def plan_template(space: str):
     c = ctx_or_404(space)
     h = svc.history(c)
@@ -779,8 +914,13 @@ async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1
     items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
     if not items:
         raise HTTPException(400, "Aucun fichier reçu.")
-    if sum(f.size or 0 for f in items) > MAX_UPLOAD:
+    total = sum(f.size or 0 for f in items)
+    if total > MAX_UPLOAD:
         raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
+    try:
+        auth.enforce_storage_quota(request.state.organization_id, total)
+    except auth.StorageQuotaExceeded as exc:
+        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
     fid = uuid.uuid4().hex
     d = ws.path / "fills" / fid
     (d / "original").mkdir(parents=True)
@@ -811,7 +951,7 @@ async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1
     return _json_response(report)
 
 
-@router.get("/spaces/{space}/fill/modele.csv")
+@router.get("/spaces/{space}/fill/modele.csv", dependencies=[Depends(_require_workspace_read)])
 def fill_template(space: str, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
     c = ctx_or_404(space, need_run=True)
     fc = svc.fill_context(c)
@@ -820,7 +960,7 @@ def fill_template(space: str, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
                     headers={"Content-Disposition": 'attachment; filename="previsions_a_completer.csv"'})
 
 
-@router.get("/spaces/{space}/fill/{fid}/download")
+@router.get("/spaces/{space}/fill/{fid}/download", dependencies=[Depends(_require_workspace_export)])
 def fill_download(space: str, fid: str):
     c = ctx_or_404(space)
     d = _fill_dir(workspace_or_403(c), fid)

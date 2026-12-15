@@ -81,4 +81,6 @@ La consolidation du cycle d'entraînement a corrigé la fin de vie du worker apr
 6. UX/UI.
 7. MLOps et industrialisation.
 
-Le module 02 n'a pas commencé; aucune implémentation de sécurité/authentification multi-tenant n'est incluse dans cette clôture.
+## 14. Avancement du module 02 — 15 décembre 2026
+
+Le module 02 est en cours d'implémentation sur `refactor/horizon-security`. La base identité SQLite, les sessions, les invitations, le RBAC par organisation, les contrôles objet workspace, les contextes d'entraînement et la première suite de tests synthétiques sont présents. Voir `docs/security/` pour l'audit intermédiaire et les limites. La livraison n'est pas déclarée terminée : le parsing volumineux en mémoire, la CSP report-only, la recette Windows/Docker, la restauration complète, la migration réelle et les vérifications de concurrence restent à traiter ou valider. L'exposition publique reste déconseillée; le module 03 n'a pas commencé.

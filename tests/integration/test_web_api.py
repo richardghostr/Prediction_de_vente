@@ -10,15 +10,14 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture(scope="module")
-def client(trained_run):
+def client(trained_run, authenticated_client_factory):
     from src.serve import service
     from src.serve.api import app
     service.invalidate()
-    return TestClient(app)
+    return authenticated_client_factory(app)
 
 
 def _no_nan(obj):
@@ -43,7 +42,7 @@ def test_health_endpoints_detect_dispatcher_and_build_incompatibility(client, mo
     assert client.get("/health/live").json() == {"status": "ok"}
     unavailable = client.get("/health/ready")
     assert unavailable.status_code == 503
-    assert unavailable.json()["detail"]["dispatcher"]["reason"] == "dispatcher_unavailable"
+    assert unavailable.json()["detail"] == {"status": "not_ready"}
 
     build_id = runtime_build_id()
     queue.heartbeat_dispatcher(
@@ -51,19 +50,19 @@ def test_health_endpoints_detect_dispatcher_and_build_incompatibility(client, mo
     )
     ready = client.get("/health/ready")
     assert ready.status_code == 200
-    assert ready.json()["dispatcher"]["ready"]
+    assert ready.json() == {"status": "ready"}
 
     queue.heartbeat_dispatcher(
         "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id="different-build"
     )
     mismatch = client.get("/health/ready")
     assert mismatch.status_code == 503
-    assert mismatch.json()["detail"]["dispatcher"]["reason"] == "runtime_build_mismatch"
+    assert mismatch.json()["detail"] == {"status": "not_ready"}
 
     queue.heartbeat_dispatcher("worker-health", 123, protocol=2, build_id=build_id)
     protocol_mismatch = client.get("/health/ready")
     assert protocol_mismatch.status_code == 503
-    assert protocol_mismatch.json()["detail"]["dispatcher"]["reason"] == "worker_protocol_mismatch"
+    assert protocol_mismatch.json()["detail"] == {"status": "not_ready"}
 
     queue.heartbeat_dispatcher(
         "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id=build_id,
@@ -72,11 +71,11 @@ def test_health_endpoints_detect_dispatcher_and_build_incompatibility(client, mo
     monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "0")
     mode_mismatch = client.get("/health/ready")
     assert mode_mismatch.status_code == 503
-    assert mode_mismatch.json()["detail"]["reason"] == "api_worker_mode_mismatch"
+    assert mode_mismatch.json()["detail"] == {"status": "not_ready"}
 
 
 @pytest.fixture(scope="module")
-def company(client, panel_factory):
+def company(client, panel_factory, security_account):
     """Espace créé, alimenté et entraîné uniquement via l'API web (sauf la tâche,
     exécutée dans ce processus au lieu d'un sous-processus)."""
     from src.workspace.jobs import jobs_dir, run_job
@@ -89,7 +88,9 @@ def company(client, panel_factory):
                         "Prix": p["price"].map(lambda x: f"{x:.2f}".replace(".", ",")),
                         "Promo": p["on_promo"].astype(int)}).to_csv(sep=";", index=False).encode()
 
-    r = client.post("/api/spaces", json={"name": "Supérette Web"})
+    r = client.post("/api/spaces", json={
+        "name": "Supérette Web", "organization_id": security_account["organization_id"],
+    })
     assert r.status_code == 201
     sid = r.json()["id"]
     up = client.post(f"/api/spaces/{sid}/upload", files={"file": ("ventes caisse.csv", csv, "text/csv")})
@@ -109,8 +110,8 @@ def company(client, panel_factory):
 
 def test_index_and_assets_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "/assets/js/app.js" in r.text
-    for path in ("/assets/app.css", "/assets/js/app.js", "/assets/js/views/dashboard.js",
+    assert r.status_code == 200 and "/assets/js/boot.js" in r.text
+    for path in ("/assets/app.css", "/assets/js/boot.js", "/assets/js/app.js", "/assets/js/views/dashboard.js",
                  "/assets/vendor/echarts.min.js", "/favicon.svg"):
         assert client.get(path).status_code == 200, path
 
@@ -119,8 +120,8 @@ def test_spaces_and_errors(client):
     ids = [s["id"] for s in client.get("/api/spaces").json()]
     assert ids[0] == "demo"
     assert client.get("/api/spaces/inexistant").status_code == 404
-    assert client.post("/api/spaces/demo/upload", files={"file": ("a.csv", b"a,b\n1,2\n")}).status_code == 403
-    assert client.put("/api/spaces/demo/exclusions", json={"keys": []}).status_code == 403
+    assert client.post("/api/spaces/demo/upload", files={"file": ("a.csv", b"a,b\n1,2\n")}).status_code == 404
+    assert client.put("/api/spaces/demo/exclusions", json={"keys": []}).status_code == 404
 
 
 def test_upload_detects_columns_and_separator(company):
@@ -211,7 +212,7 @@ def test_bands_cover_test_errors(client, trained_run):
     assert 0.7 <= cover <= 0.9 and np.isfinite(cover)
 
 
-def test_multi_file_upload_assembles_and_imports(client, panel_factory):
+def test_multi_file_upload_assembles_and_imports(client, panel_factory, security_account):
     """Ventes en deux fichiers + stock séparé, déposés ensemble : assemblage, correction, import.
     Les fichiers d'origine sont conservés tels quels dans l'espace."""
     from src.workspace.store import get_workspace
@@ -224,7 +225,9 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory):
     files = [("files", ("ventes_1.csv", sales[sales["Date"] <= cut].to_csv(index=False).encode(), "text/csv")),
              ("files", ("ventes_2.csv", sales[sales["Date"] > cut].to_csv(index=False).encode(), "text/csv")),
              ("files", ("stock_magasins.csv", stock, "text/csv"))]
-    sid = client.post("/api/spaces", json={"name": "Multi fichiers"}).json()["id"]
+    sid = client.post("/api/spaces", json={
+        "name": "Multi fichiers", "organization_id": security_account["organization_id"],
+    }).json()["id"]
     up = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert up.status_code == 200, up.text
     u = up.json()
@@ -251,7 +254,7 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory):
     assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]
 
 
-def test_no_sales_is_explained_and_correctable(client):
+def test_no_sales_is_explained_and_correctable(client, security_account):
     """Aucun fichier de ventes reconnu : 422 structuré (ce qui a été trouvé, dépôt gardé), l'utilisateur
     désigne la quantité ; sa correction est retenue pour le dépôt suivant de la même entreprise."""
     days = pd.date_range("2024-01-01", periods=200).strftime("%Y-%m-%d")
@@ -259,7 +262,9 @@ def test_no_sales_is_explained_and_correctable(client):
                             "Mesure": np.round(np.random.default_rng(1).uniform(1, 9, 600), 1)})
     files = [("files", ("journal.csv", journal.to_csv(index=False).encode(), "text/csv")),
              ("files", ("articles.csv", b"Ref,Nom\nA1,Pain\nB2,Lait\nC3,Oeufs\n", "text/csv"))]
-    sid = client.post("/api/spaces", json={"name": "Sans ventes"}).json()["id"]
+    sid = client.post("/api/spaces", json={
+        "name": "Sans ventes", "organization_id": security_account["organization_id"],
+    }).json()["id"]
     r = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert r.status_code == 422
     d = r.json()["detail"]

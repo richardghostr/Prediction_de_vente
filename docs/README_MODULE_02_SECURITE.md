@@ -1,5 +1,5 @@
 # Horizon — Module 02 : sécurité et isolation multi-tenant
-Baseline de mission, 15 décembre 2026. À lire avec README_REFONTE.md et docs/REFONTE_MODULE_ENTRAINEMENT.md. Aucun développement du module 02 n'est revendiqué par ce document.
+Baseline de mission rédigée avant l'implémentation du module 02, 15 décembre 2026. Les constats décrivent l'état initial à cette date, pas le code courant. À lire avec README_REFONTE.md et docs/REFONTE_MODULE_ENTRAINEMENT.md; l'état intermédiaire et les risques résiduels sont consignés dans `docs/security/` et dans l'addendum de ce document.
 
 ## 1. Contexte et limites
 Le module 01 est fonctionnellement clôturé sur la baseline fa45a25 : 276 tests réussis, 1 ignoré, 18 avertissements sous Linux selon le rapport de clôture; CI Linux/Windows verte sur 095d993 selon README_REFONTE.md; recette Windows native du propriétaire : 11 réussis, 68 avertissements, 40,81 s, code 0 après initialisation explicite du mode historique. Le script final isole désormais l'environnement du processus enfant. File SQLite persistante mono-hôte, schéma 5, protocole worker 3. Docker runtime sur la dernière révision et crash brutal pendant publication restent à confirmer. Préserver les verrous, empreintes, états, publication et compatibilité du module 01.
@@ -46,6 +46,36 @@ Login/logout, gestion session expirée, sélection des organisations autorisées
 
 ## 10. Livrables et gouvernance
 Audit avec preuves, architecture et ADR, matrice permissions, implémentation et migrations, tests, guide admin/utilisateur, configuration dev/prod, procédure sauvegarde/rollback, rapport final dans ce fichier (addendum daté). Commits cohérents sur refactor/horizon-security ou branche dérivée explicitement documentée; pas de merge main. Ne pas démarrer module 03. Ne jamais inventer résultats ni exposer données client. Sources de référence à consulter : https://owasp.org/www-project-application-security-verification-standard/ ; https://owasp.org/www-project-api-security/ ; https://cheatsheetseries.owasp.org/ ; https://fastapi.tiangolo.com/ ; https://www.sqlite.org/docs.html . Ces liens sont des références de travail, non une attestation d'audit externe.
+
+## Addendum — progression et état du code (15 décembre 2026)
+
+L'implémentation du module 02 a commencé sur la branche dédiée. Les documents initiaux ci-dessus restent la spécification et la baseline; ils ne doivent pas être lus comme un rapport d'état actuel.
+
+### Présent dans le code
+
+- Base SQLite identité versionnée avec utilisateurs, organisations, memberships, platform-admins, bindings, sessions, invitations, tentatives de login, audit et contextes de jobs.
+- Mot de passe Argon2id, sessions opaques/CSRF, expiration et révocation; bootstrap et reset depuis la console locale; invitation à usage unique, expiration 72 h, livraison manuelle.
+- RBAC par action et objet, workspace associé explicitement à une organisation, accès refusé par défaut, API globale historique restreinte, interface de membres/invitations.
+- Validation de session et de contexte avant worker/publication; limites de corps ASGI, quotas tenant, contrôle ZIP, headers et readiness minimal.
+- Migration des bindings sur mapping explicite avec snapshot SQLite; aucune donnée propriétaire n'a été migrée.
+
+### Validation intermédiaire réellement observée
+
+- Sélection API web : **47 tests passés** sur 15 décembre 2026; cela a inclus les anciennes routes, l'UI, l'import et les contrôles d'espaces. Le code a changé après cette exécution; rerun complet requis.
+- Suite ciblée identité/CSRF/Origin/headers/body-limit : **9 tests passés** avant les derniers ajouts audit/snapshot; rerun requis.
+- `git diff --check` est passé lors du précédent lot; `compileall` a passé pour les modules de sécurité et les tests initiaux.
+- Une première exécution a trouvé puis corrigé un `PUBLICATION_STEP` non lié dans le mode historique. Elle a également montré que les tests d'anciennes routes attendent désormais des 404 pour les objets non visibles et que la readiness ne renvoie plus de détails de worker.
+- Le parcours complet concurrent de deux tenants et deux processus worker doit être réexécuté après les changements finaux; aucun statut CI Windows/Docker/PR n'est revendiqué dans cet addendum.
+
+### Risques et validations encore ouverts
+
+- ZIP/CSV/Excel sont plafonnés par dépôt et par taille décompressée (256/512 Mio par défaut), mais restent matérialisés en mémoire; ce n'est pas un budget RAM ni du streaming. **SEC-06 P1 ouvert.**
+- CSP est en `Report-Only`; elle ne bloque pas l'exécution. **SEC-07 P1 ouvert.**
+- Pas de MFA/SSO, envoi e-mail, chiffrement applicatif, journal inviolable ou support multi-hôte.
+- Backup SQLite unitaire est en cours d'ajout de test; restauration complète sur copie non exécutée.
+- Windows natif, Docker runtime, proxy de production, test de charge et migration réelle non vérifiés; aucun déploiement effectué.
+
+Le module 02 n'est pas terminé ni déclaré production-ready. La suite exhaustive et les rapports de résultats réels doivent remplacer cet addendum intermédiaire après validation finale. Voir `docs/security/SECURITY_AUDIT.md`, `THREAT_MODEL.md`, `SECURITY_ARCHITECTURE.md`, `PERMISSIONS_MATRIX.md`, `AUTHENTICATION.md`, `TENANT_ISOLATION.md`, `MIGRATION_AND_RECOVERY.md` et `SECURITY_TEST_REPORT.md`.
 
 ## 11. Compléments de recette — transition module 01 vers module 02
 - Avant toute modification, vérifier HEAD, CI, politique Vercel et établir la baseline des tests. Distinguer preuves directes et résultats rapportés.

@@ -4,18 +4,17 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
-from fastapi.testclient import TestClient
 
 from src.inference.predict import forecast
 from src.models.registry import load_json, load_model
 
 
 @pytest.fixture(scope="module")
-def client(trained_run):
+def client(trained_run, authenticated_client_factory):
     from src.serve import service
     from src.serve.api import app
     service.invalidate()
-    return TestClient(app)
+    return authenticated_client_factory(app)
 
 
 def test_ensemble_through_full_pipeline(tmp_path, panel_factory):

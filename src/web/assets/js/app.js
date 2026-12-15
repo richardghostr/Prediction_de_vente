@@ -11,6 +11,7 @@ import * as forecasts from "./views/forecasts.js";
 import * as data from "./views/data.js";
 import * as models from "./views/models.js";
 import { openSeries } from "./views/series.js";
+import { openMemberManager } from "./security.js";
 
 const VIEWS = {
   dashboard: { mod: dashboard, label: "Tableau de bord", icon: "dashboard", key: "1", horizon: true },
@@ -22,6 +23,7 @@ const viewLabel = (v) => (!isExpert() && v.simpleLabel) || v.label;
 const HORIZONS = [7, 14, 28];
 
 export const state = {
+  session: window.horizonSession || null,
   spaces: [], space: null, summary: null, view: "dashboard", params: {},
   horizon: store.get("horizon", 7), seriesIndex: null, poll: null, renderId: 0,
 };
@@ -229,6 +231,8 @@ function renderShell() {
       <div class="crumb hide-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name || "")}${s.data_end ? ` · données jusqu'au ${date(s.data_end)}` : ""}</div>
     </div>
     ${hs}
+    <span class="account-name hide-sm" title="${esc(state.session?.email || "")}">${esc(state.session?.display_name || "")}</span>
+    <button class="btn ghost sm" data-action="logout" aria-label="Déconnexion">Déconnexion</button>
     <button class="btn" data-action="palette" title="Rechercher (Ctrl + K)">${icon("search")}<span class="hide-sm">Rechercher</span><span class="kbd hide-sm">Ctrl K</span></button>`;
 }
 
@@ -236,15 +240,20 @@ function renderSpaceMenu() {
   const m = $("#space-menu");
   const demo = state.spaces.filter((s) => s.kind === "demo");
   const ws = state.spaces.filter((s) => s.kind !== "demo");
+  const organizations = state.session?.organizations || [];
+  const canCreate = organizations.some((org) => org.role === "org_admin");
+  const canManage = organizations.some((org) => org.role === "org_admin") || state.session?.is_platform_admin;
   const item = (s) => `<button class="menu-item ${s.id === state.space ? "active" : ""}" role="menuitem" data-space="${esc(s.id)}">
       <span class="space-avatar ${s.kind === "demo" ? "demo" : ""}">${esc(initials(s.name))}</span>
       <span class="space-meta"><span class="space-name" style="display:block">${esc(s.name)}</span>
-      <span class="space-kind">${s.kind === "demo" ? "Lecture seule" : s.has_data ? "Données importées" : "À configurer"}</span></span>
+      <span class="space-kind">${s.kind === "demo" ? "Données de référence · admin plateforme" : `${esc(s.organization_name || "Organisation")} · ${s.has_data ? "Données importées" : "À configurer"}`}</span></span>
       ${s.id === state.space ? icon("check") : ""}</button>`;
-  m.innerHTML = `<div class="menu-label">Entreprises</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace pour l\'instant.</div>'}
-    <div class="menu-sep"></div><div class="menu-label">Démonstration</div>${demo.map(item).join("")}
-    <div class="menu-sep"></div><button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>
-    ${state.summary?.kind === "workspace" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
+  m.innerHTML = `<div class="menu-label">Espaces autorisés</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace attribué.</div>'}
+    ${demo.length ? `<div class="menu-sep"></div><div class="menu-label">Référence plateforme</div>${demo.map(item).join("")}` : ""}
+    ${canCreate || canManage ? '<div class="menu-sep"></div>' : ""}
+    ${canCreate ? `<button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>` : ""}
+    ${canManage ? `<button class="menu-item" data-action="manage-members"><span>${state.session?.is_platform_admin ? "Organisations et membres" : "Gérer les membres"}</span></button>` : ""}
+    ${state.spaces.find((item) => item.id === state.space)?.role === "org_admin" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
 }
 
 function deleteSpaceModal() {
@@ -296,12 +305,21 @@ function toggleSpaceMenu(open) {
 }
 
 function newSpaceModal() {
+  const organizations = (state.session?.organizations || []).filter((org) => org.role === "org_admin");
+  if (!organizations.length) return;
+  const organizationField = organizations.length === 1
+    ? `<input type="hidden" name="organization_id" value="${esc(organizations[0].organization_id)}">`
+    : `<label class="field">Organisation
+        <select class="input" name="organization_id" required>${organizations.map((org) =>
+          `<option value="${esc(org.organization_id)}">${esc(org.organization_name)}</option>`
+        ).join("")}</select></label>`;
   const p = openModal(`
     <form id="new-space">
       <div class="modal-head"><h2>Nouvel espace entreprise</h2>
-        <p class="muted small" style="margin-top:4px">Chaque entreprise a son espace isolé : ses données, ses modèles, ses prévisions.</p></div>
+        <p class="muted small" style="margin-top:4px">L’espace sera rattaché à une seule organisation. Ses données resteront privées pour ses membres.</p></div>
       <div class="modal-body"><label class="field">Nom de l'entreprise
-        <input class="input" name="name" required maxlength="80" placeholder="ex. Supermarché du Centre" autocomplete="off"></label></div>
+        <input class="input" name="name" required maxlength="80" placeholder="ex. Supermarché du Centre" autocomplete="off"></label>
+        ${organizationField}</div>
       <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
         <button class="btn primary" type="submit">${icon("plus")}Créer l'espace</button></div>
     </form>`);
@@ -312,7 +330,7 @@ function newSpaceModal() {
     const btn = $("button[type=submit]", f);
     btn.disabled = true;
     try {
-      const r = await api.createSpace(f.name.value.trim());
+      const r = await api.createSpace(f.name.value.trim(), f.elements.organization_id.value);
       state.spaces = await api.spaces();
       closeLayer();
       toast("Espace créé", "Importez maintenant l'historique des ventes.");
@@ -443,7 +461,7 @@ document.addEventListener("click", async (event) => {
 });
 
 // ---------------------------------------------------------------- Événements globaux
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-action]");
   const sp = e.target.closest("[data-space]");
   const hz = e.target.closest("[data-horizon]");
@@ -469,6 +487,16 @@ document.addEventListener("click", (e) => {
   else if (act === "palette") palette();
   else if (act === "shortcuts") shortcuts();
   else if (act === "new-space") { toggleSpaceMenu(false); newSpaceModal(); }
+  else if (act === "manage-members") {
+    toggleSpaceMenu(false);
+    const currentSpace = state.spaces.find((item) => item.id === state.space);
+    openMemberManager(state.session?.organizations, currentSpace?.organization_id);
+  }
+  else if (act === "logout") {
+    a.disabled = true;
+    try { await api.logout(); location.reload(); }
+    catch (error) { a.disabled = false; toastError(error, "se déconnecter"); }
+  }
   else if (act === "delete-space") { toggleSpaceMenu(false); deleteSpaceModal(); }
   else if (act === "nav") $("#app").classList.toggle("nav-open");
   else if (act === "reload") renderView();

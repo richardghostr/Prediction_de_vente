@@ -40,7 +40,9 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
+import stat
 import unicodedata
 import zipfile
 from dataclasses import dataclass, field
@@ -57,10 +59,19 @@ from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
 ROLES = {"sales": "Ventes", "stock": "Stock", "prices": "Prix", "promotions": "Promotions",
          "catalog": "Catalogue produits", "stores": "Magasins", "other": "Non utilisé"}
 TABLE_EXT = (".csv", ".txt", ".tsv", ".xlsx", ".xlsm")
-MAX_UNZIPPED = 4 * 1024 ** 3          # 4 Go décompressés par archive
-MAX_RATIO = 200                       # taux de compression suspect (archive piégée)
-# Pas de limite sur le nombre de fichiers : un export « un fichier par jour et par magasin »
-# en compte des milliers. Ce qui protège le serveur, c'est le volume (ci-dessus et à l'envoi).
+def _archive_limit(name: str, default: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if not 1 <= value <= maximum:
+        raise RuntimeError(f"{name} must be between 1 and {maximum}")
+    return value
+
+
+MAX_UNZIPPED = _archive_limit("HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES", 512 * 1024 ** 2, 4 * 1024 ** 3)
+MAX_RATIO = 200
+MAX_ARCHIVE_ENTRIES = _archive_limit("HORIZON_MAX_ARCHIVE_ENTRIES", 10_000, 100_000)
 
 # concept → synonymes normalisés (minuscules, sans accents ni ponctuation)
 CONCEPTS: Dict[str, List[str]] = {
@@ -210,10 +221,66 @@ def _load(src: Source) -> bytes:
     return src()
 
 
-def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: int = 0) -> List[Tuple[str, Source]]:
-    """(nom, contenu) des fichiers tabulaires, archives ZIP dépliées (un niveau d'imbrication).
-    Les contenus sont lus à la demande, un fichier à la fois : des milliers de fichiers ne sont
-    jamais tous en mémoire ensemble."""
+def _account_archive_budget(budget: Dict[str, int], name: str, uncompressed: int, entries: int) -> None:
+    budget["uncompressed"] += uncompressed
+    budget["entries"] += entries
+    if budget["uncompressed"] > MAX_UNZIPPED:
+        raise ValueError(f"« {name} » dépasse la limite cumulée de {MAX_UNZIPPED} octets décompressés.")
+    if budget["entries"] > MAX_ARCHIVE_ENTRIES:
+        raise ValueError(f"« {name} » dépasse la limite cumulée de {MAX_ARCHIVE_ENTRIES} entrées d'archive.")
+
+
+def _validated_archive_infos(name: str, zf: zipfile.ZipFile, *, check_ratio: bool):
+    all_infos = zf.infolist()
+    if len(all_infos) > MAX_ARCHIVE_ENTRIES:
+        raise ValueError(f"« {name} » contient trop d'entrées (limite : {MAX_ARCHIVE_ENTRIES}).")
+    infos = []
+    for info in all_infos:
+        normalized = info.filename.replace("\\", "/")
+        parts = normalized.split("/")
+        mode = (info.external_attr >> 16) & 0xFFFF
+        file_type = stat.S_IFMT(mode)
+        if (normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized)
+                or any(part in (".", "..") for part in parts)):
+            raise ValueError(f"« {name} » contient un chemin d'archive interdit.")
+        if file_type not in (0, stat.S_IFREG, stat.S_IFDIR) or info.flag_bits & 0x1:
+            raise ValueError(f"« {name} » contient un lien, un fichier spécial ou une entrée chiffrée.")
+        if not info.is_dir():
+            infos.append(info)
+    total = sum(info.file_size for info in infos)
+    compressed = sum(info.compress_size for info in infos)
+    if total > MAX_UNZIPPED:
+        raise ValueError(f"« {name} » dépasse la limite de {MAX_UNZIPPED} octets décompressés.")
+    if check_ratio and total > 50 * 1024 ** 2 and total / max(compressed, 1) > MAX_RATIO:
+        raise ValueError(f"« {name} » est anormalement compressée (archive suspecte).")
+    if check_ratio and any(
+        info.file_size > 1024 ** 2 and info.file_size / max(info.compress_size, 1) > MAX_RATIO
+        for info in infos
+    ):
+        raise ValueError(f"« {name} » contient un fichier anormalement compressé (archive suspecte).")
+    return infos, total, len(all_infos)
+
+
+def _read_zip_member(source: Source, filename: str) -> bytes:
+    archive_source = source if isinstance(source, Path) else io.BytesIO(_load(source))
+    with zipfile.ZipFile(archive_source) as zf:
+        return zf.read(filename)
+
+
+def _validate_excel_archive(name: str, source: Source) -> Tuple[int, int]:
+    archive_source = source if isinstance(source, Path) else io.BytesIO(_load(source))
+    try:
+        with zipfile.ZipFile(archive_source) as zf:
+            _infos, total, entries = _validated_archive_infos(name, zf, check_ratio=False)
+            return total, entries
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"« {name} » est illisible ou n'est pas un classeur Excel valide.") from exc
+
+
+def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: int = 0,
+                 _budget: Optional[Dict[str, int]] = None) -> List[Tuple[str, Source]]:
+    """Expand tabular inputs with aggregate per-upload limits and lazy member reads."""
+    budget = _budget if _budget is not None else {"uncompressed": 0, "entries": 0}
     out: List[Tuple[str, Source]] = []
     skipped: Dict[str, List[str]] = {}
     for name, src in files:
@@ -224,8 +291,13 @@ def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: i
             if depth >= 2:
                 notes.append(f"« {name} » : archive dans une archive dans une archive, ignorée.")
                 continue
-            out += expand_files(_unzip(name, src, notes), notes, depth + 1)
+            expanded, uncompressed, entries = _unzip(name, src, notes)
+            _account_archive_budget(budget, name, uncompressed, entries)
+            out += expand_files(expanded, notes, depth + 1, budget)
         elif low.endswith(TABLE_EXT):
+            if low.endswith((".xlsx", ".xlsm")):
+                uncompressed, entries = _validate_excel_archive(name, src)
+                _account_archive_budget(budget, name, uncompressed, entries)
             out.append((name, src))
         elif low.endswith(".xls"):
             notes.append(f"« {name} » : ancien format Excel (.xls). Enregistrez-le en .xlsx ou en CSV.")
@@ -239,23 +311,17 @@ def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: i
     return out
 
 
-def _unzip(name: str, src: Source, notes: List[str]) -> List[Tuple[str, Source]]:
+def _unzip(name: str, src: Source, notes: List[str]) -> Tuple[List[Tuple[str, Source]], int, int]:
+    archive_source = src if isinstance(src, Path) else io.BytesIO(_load(src))
     try:
-        zf = zipfile.ZipFile(src if isinstance(src, Path) else io.BytesIO(_load(src)))
-    except zipfile.BadZipFile:
-        raise ValueError(f"« {name} » n'est pas une archive ZIP lisible.")
-    infos = [i for i in zf.infolist() if not i.is_dir()]
-    total = sum(i.file_size for i in infos)
-    if total > MAX_UNZIPPED:
-        raise ValueError(f"« {name} » dépasse {MAX_UNZIPPED // 1024 ** 3} Go une fois décompressé : "
-                         "découpez l'archive en plusieurs dépôts.")
-    out: List[Tuple[str, Source]] = []
-    for i in infos:
-        if i.compress_size and i.file_size / i.compress_size > MAX_RATIO and i.file_size > 50 * 1024 ** 2:
-            raise ValueError(f"« {name} » : le fichier « {i.filename} » est anormalement compressé (archive suspecte).")
-        # le nom sert d'étiquette seulement : rien n'est écrit sur disque à partir de ce chemin
-        out.append((f"{Path(name).stem}/{i.filename}", lambda zf=zf, i=i: zf.read(i)))
-    return out
+        with zipfile.ZipFile(archive_source) as zf:
+            infos, total, entries = _validated_archive_infos(name, zf, check_ratio=True)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"« {name} » n'est pas une archive ZIP lisible.") from exc
+    out = [(f"{Path(name).stem}/{info.filename}",
+            lambda source=src, filename=info.filename: _read_zip_member(source, filename))
+           for info in infos]
+    return out, total, entries
 
 
 def read_tables(files: Iterable[Tuple[str, Source]]) -> Tuple[List[Table], List[str]]:

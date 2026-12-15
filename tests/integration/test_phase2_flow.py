@@ -2,17 +2,16 @@
 import shutil
 
 import pytest
-from fastapi.testclient import TestClient
 
 from src.models.registry import load_json
 
 
 @pytest.fixture(scope="module")
-def client(trained_run):
+def client(trained_run, authenticated_client_factory):
     from src.serve import service
     from src.serve.api import app
     service.invalidate()
-    return TestClient(app)
+    return authenticated_client_factory(app)
 
 
 def test_run_has_profiles_and_quantiles_verified_on_test(cfg, trained_run):
@@ -46,8 +45,8 @@ def test_api_exposes_profiles_stock_and_weekly_reliability(client):
     assert dash["profiles"] and dash["store_total"]["WAPE"] >= 0
     perf = client.get("/api/spaces/demo/performance").json()
     assert perf["test_analysis"]["quantile_coverage"] and perf["quantiles"]["source"] == "validation"
-    csv = client.get("/api/spaces/demo/forecasts.csv?horizon=7").text
-    assert "bas_80" in csv and "haut_80" in csv
+    csv = client.get("/api/spaces/demo/forecasts.csv?horizon=7")
+    assert csv.status_code == 404
 
 
 def _flat(d, pre=""):
