@@ -116,12 +116,12 @@ Cet addendum actualise et remplace les statuts de validation plus anciens ci-des
 | Chemins applicatifs de mutation | Oui — chemins identifiés | Upload, assemblage, import, exclusions, périodes non fiables, planification, remplissage et suppression sont gardés pendant les jobs actifs. Les CLI d'import sources, entraînement/production et évaluation prennent également le verrou. Test API: upload, exclusion et suppression refusés pendant la file active. | Les appels Python directs aux fonctions internes et les opérations manuelles sur fichiers ne sont pas une frontière d'autorisation. |
 | Ressources et nettoyage local | Partiellement | Tests de verrous multi-processus, capacité de slots, arrêt de dispatcher; après la suite, aucune ligne de processus `src.workspace.jobs` ne restait. Le worker Docker déclare limites CPU/RAM/PID et un healthcheck. | Les limites conteneur et healthchecks n'ont pas été observés en runtime ici; aucune mesure de mémoire/CPU d'un dataset volumineux. |
 | Docker Compose | Script reproductible livré | YAML parse et invariants statiques (montages partagés, limites et healthchecks) passés; `bash -n tests/validate-training-docker.sh` passé. `bash tests/validate-training-docker.sh` s'arrête avec code 2 et `BLOCKED: Docker Compose v2 plugin is not installed.` `docker info` échoue aussi car `/var/run/docker.sock` est absent. | **Non validé**: `docker compose config`, construction, démarrage, healthchecks réels, partage de volumes en conteneur, restart/stop. Script: `tests/validate-training-docker.sh`. |
-| Windows / transmission des handles | Test et script livrés | La branche Windows du test vérifie l'héritage de handle du slot (`close_fds=False`), la contention des verrous et la récupération après crash de dispatcher. Script: `tests/validate-training-windows.ps1`. | **Non exécuté**: ni `pwsh` ni Windows PowerShell dans ce Linux. Exécuter localement `powershell -ExecutionPolicy Bypass -File tests/validate-training-windows.ps1`. |
-| Suite complète | Oui | `.venv/bin/python -m pytest -o addopts= -q` — **252 passed, 18 warnings, 235.20 s** (Python 3.13.17, Linux). | Warnings préexistants: Starlette/httpx, API LightGBM dépréciée, pandas dtype et parsing de dates; aucun test en échec. |
+| Windows / capacité des slots | Validé sur runner Windows natif | Le workflow `windows-training` a exécuté la recette sur Windows Server 2025 / Python 3.11.9 : **11 passed, 2 warnings en 31.47 s**. Elle couvre les modes historique et persistant, l'acquisition par le worker, la contention, les crashes/abandons, l'annulation et l'E2E synthétique. | L'exécution n'utilise pas Docker Desktop; le runtime Compose reste à valider sur un hôte Docker. |
+| Suite complète | Oui | `.venv/bin/python -m pytest -o addopts= -q` — **275 passed, 1 skipped, 18 warnings, 170.45 s** (Python 3.13.17, Linux). Le job Linux GitHub Actions a aussi terminé avec succès sur Python 3.11.18. | Le test ignoré localement est le test de démarrage propre à Windows; il a réussi dans le job Windows natif. Warnings préexistants des dépendances et de Pandas. |
 
 ### Qualité, commandes et limites de livraison
 
-- Vérifications passées: `git diff --check`; `.venv/bin/python -m compileall -q src tests`; `bash -n tests/validate-training-docker.sh`; parse YAML et assertions statiques Docker; flake8 ciblé sur les nouveaux tests et composants de file (hors E501) sans erreur.
+- Vérifications passées: `git diff --check`; `.venv/bin/python -m compileall -q src tests`; parse YAML des configurations pipeline, Compose et CI; flake8 bloquant CI (`E9,F63,F7,F82`) sans erreur. La syntaxe de `tests/validate-training-docker.sh` passe avec `bash -n`; l'exécution Docker runtime reste bloquée par l'absence du plugin Compose v2 dans cet environnement.
 - Le flake8 standard sur l'ensemble des fichiers concernés reste non nul: nombreuses lignes longues préexistantes (E501), imports/variables historiques dans `web.py` et indentations historiques de `jobs.py`. Ces éléments ne sont pas refactorés dans cette clôture ciblée.
 - Résultat E2E signifie véritable entraînement des algorithmes configurés sur données synthétiques, avec sous-processus et artefacts réels; il ne signifie pas validation métier sur les données production.
 - Blocages avant toute activation par défaut: exécuter les deux scripts sur des hôtes Docker/Windows réels; refaire une injection de panne par terminaison forcée d'un worker pendant/après publication; décider si le déploiement exige des snapshots complets et empêcher les écritures système de fichiers hors application.
@@ -490,7 +490,7 @@ Le script utilise un workspace temporaire et des données synthétiques; il ne l
 if (-not $?) { throw 'La recette Windows de verrous, annulation/capacité et E2E synthétique a échoué.' }
 ```
 
-Le script couvre les verrous Windows, l'héritage du handle de capacité, la fin du processus après état `cancelled`, le redémarrage du dispatcher et un E2E API → SQLite → workers → registre sur données synthétiques. Pour le runtime Docker, exécuter également `bash tests/validate-training-docker.sh` depuis un shell Bash avec Docker Compose v2 actif.
+Le script couvre les verrous Windows, l'acquisition directe du mutex par le worker (sans transfert depuis le parent), le backpressure, les arrêts de processus, la libération après annulation, la récupération du dispatcher et un E2E API → SQLite → workers → registre sur données synthétiques. Le run GitHub final a passé les 10 tests avec un avertissement. Pour le runtime Docker, exécuter également `bash tests/validate-training-docker.sh` depuis un shell Bash avec Docker Compose v2 actif.
 
 **Rollback**
 
@@ -515,10 +515,73 @@ Le script couvre les verrous Windows, l'héritage du handle de capacité, la fin
 | `bash -n tests/validate-training-docker.sh` | Réussi | Vérification syntaxique seulement; ne remplace pas Docker Compose runtime. |
 | `docker --version` | Docker CLI 29.10.1 disponible | Le daemon `/var/run/docker.sock` est absent. |
 | `docker compose version` | Non disponible | Plugin Compose v2 absent; pas de config/build/healthcheck Docker réel. |
-| `pwsh --version`, `powershell -Version` | Non disponibles | Recette PowerShell Windows non exécutée ici. |
+| PowerShell local | Non disponible | La recette a réussi dans GitHub Actions sur Windows Server 2025; le sandbox local est Linux. |
 
-Les 18 avertissements Python sont issus des dépendances et de conversions/parsing existants : dépréciation Starlette/httpx, argument LightGBM `eval_set`, dtype pandas et inférence de format de dates. Ils n'ont pas fait échouer la suite. Aucun test n'a été ignoré.
+Les 18 avertissements Python sont issus des dépendances et de conversions/parsing existants : dépréciation Starlette/httpx, argument LightGBM `eval_set`, dtype pandas et inférence de format de dates. Ils n'ont pas fait échouer la suite. Un test Windows-only est ignoré sur Linux et exécuté par le workflow Windows natif.
 
 ### Verdict de clôture
 
-**Module 01 consolidé avec réserves documentées.** Le cycle de vie et la capacité après annulation sont couverts par un test déterministe; le comportement Linux est validé par la suite complète, dont l'E2E utilise de vrais sous-processus et un pipeline ML synthétique. Le démarrage Compose, les healthchecks sur conteneurs réels et le script Windows restent à vérifier sur la machine Windows/Docker Desktop du propriétaire. La recette des neuf scénarios demeure un résultat communiqué par le propriétaire, et non un test exécuté ici. Aucune migration de données réelle n'a été appliquée; le module 02 n'a pas commencé.
+**Module 01 consolidé avec réserves documentées.** Le cycle de vie est validé par la suite Linux complète et par le job Windows natif, dont l'E2E utilise de vrais sous-processus et un pipeline ML synthétique. Le runtime Docker/Compose et les healthchecks de conteneurs réels restent à vérifier sur un hôte Docker Desktop. La recette manuelle du propriétaire demeure un résultat rapporté, non une nouvelle exécution ici. Aucune migration de données réelle n'a été appliquée; le module 02 n'a pas commencé.
+
+## Addendum — clôture du correctif de capacité Windows (15 décembre 2026)
+
+### État communiqué par le propriétaire
+
+La révision `42ade74` a été testée sur sa machine Windows avec Docker Desktop. Le propriétaire rapporte que les sauvegardes des workspaces, modèles et rapports, la construction de `horizon-runtime:local`, la recréation de `app` et `training-worker`, les deux états `healthy`, l'identité SHA-256 des images, `/health/live` (`status: ok`), `/health/ready` (`status: ready`), le mode persistant, `queue_schema=5`, `worker_protocol=3`, les quatre indicateurs `dispatcher` à `true`, `reason=null` et l'identité des builds API/worker ont tous réussi. Ces observations demeurent rapportées par le propriétaire; elles ne sont pas présentées comme une nouvelle exécution de Docker Desktop.
+
+### Cause racine
+
+Le verrou de région CRT (`msvcrt.locking`) ne transmet pas sa propriété au processus enfant par simple héritage du handle. Le premier remplacement par mutex nommé n'était pas suffisant : un mutex Win32 appartient au thread qui l'acquiert. Le parent détenait donc le mutex, démarrait l'enfant, puis devait appeler `ReleaseMutex`; si l'enfant n'était pas encore dans `WaitForSingleObject`, un autre parent pouvait acquérir le slot avant lui. L'enfant attendait ensuite le mutex, créant précisément une fenêtre de transfert et une compétition que l'ancien test à temporisation ne détectait pas de façon déterministe.
+
+### Correctif et garanties
+
+Le parent fait uniquement un contrôle d'admission temporaire (`_worker_slot`), puis le relâche avant `Popen`; il ne passe aucun handle de mutex ni ne prétend transférer une réservation. Chaque worker Windows ouvre le mutex nommé du slot et l'acquiert lui-même, sur son thread principal, avant d'entrer dans le pipeline. Cette acquisition worker est la frontière d'exclusion faisant autorité : un processus qui perd la compétition attend le slot et ne lance pas d'entraînement tant qu'il ne le détient pas.
+
+- Les slots sont des mutex noyau `Local\HorizonWorkerSlot-<32 premiers caractères hex du SHA-256 de WORKSPACES_DIR/.worker-slots résolu et normalisé>-<index>`, ce qui isole les installations dont les racines de workspaces diffèrent.
+- `WAIT_ABANDONED` est traité comme une acquisition réussie. Le mutex ne protège que la capacité, sans état applicatif à réparer; un crash du worker rend donc le slot récupérable par le prochain waiter.
+- Les contextes `with` libèrent et ferment le mutex après succès, annulation coopérative ou exception. Un échec de `Popen` intervient après le contrôle temporaire et conserve l'état JSON `failed`, sans slot parent à nettoyer.
+- Le mode historique et la file persistante passent par le même `run_job` et la même acquisition worker. Le chemin POSIX (`flock` et handle hérité) n'a pas été modifié; Linux/Docker conserve ainsi son protocole existant.
+
+### Tests déterministes et résultats réels
+
+Les tests ajoutés ou renforcés synchronisent les processus par événements/fichiers, sans `sleep` utilisé comme preuve de propriété : capacité atteinte simultanément à 2 avec cinq processus concurrents; acquisition du slot par un worker démarré alors qu'un autre le détient; contrôle d'admission relâché avant `Popen`; échec de démarrage; isolation de deux installations; crash du détenteur et du lanceur; récupération d'un mutex abandonné; annulation/fin effective du processus et E2E API → SQLite → dispatcher → worker → registre synthétique.
+
+- Linux local, Python 3.13.17 : `.venv/bin/python -m pytest -o addopts= -q` — **275 passed, 1 skipped, 18 warnings, 170.45 s**. `compileall`, flake8 CI, parse YAML et `git diff --check` ont réussi.
+- GitHub Actions sur le commit `516b8a890a561a5564568647ff510cf2627c376b` : le run push `49553793284` a réussi sur Linux (Python 3.11.18, lint bloquant et suite complète) et Windows (Windows Server 2025 / Python 3.11.9, **11 passed, 2 warnings**). Le run pull request `49553808189` a également réussi.
+- Le premier run Windows a d'abord buté sur le lock Linux `requirements.lock` (`nvidia-nccl-cu12` sans distribution Windows); le second sur le lanceur `py` qui choisissait Python 3.15 sans `pytest`. Le job Windows utilise maintenant `requirements.txt` portable et le `python` sélectionné par `setup-python`. Le script ajoute aussi le test `test_job_completed_and_run_is_isolated` pour exercer explicitement le mode historique sur Windows; les deux modes sont maintenant vérifiés.
+
+### CI/CD, commits et liens
+
+La CI GitHub ne lance que des tests Linux et Windows. Le projet Vercel annonce `main` comme branche de production; les pushes de cette intervention sont restés sur `refactor/horizon-security` et n'ont pas ciblé la production. Vercel a créé une Preview automatique (`target: preview`) qui est en erreur; aucun déploiement Production n'a été lancé. L'état de Preview est distinct des tests GitHub réussis et reste hors du correctif du module 01.
+
+- Workflow : [CI](https://github.com/richardghostr/Prediction_de_vente/actions/workflows/ci.yml)
+- Résultat final du push sur le commit de code : [run 49553793284](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49553793284)
+- Résultat final du pull request sur le commit de code : [run 49553808189](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49553808189)
+- Correctif du mutex et tests : `05fc96beebfa3cc7bc05bc05b1dce06be33c7a3c`
+- Dépendances compatibles Windows dans la CI : `fd2abd00a9e2bbcf8d79a6524055ba19ff3a3272`
+- Sélection du Python `setup-python` dans PowerShell : `162c71d23d8775a3c6669a865da6aefa12f086c6`
+- Couverture Windows explicite du mode historique : `516b8a890a561a5564568647ff510cf2627c376b`
+
+### Commandes exactes de validation locale
+
+Depuis la racine du dépôt, avec l'environnement virtuel activé :
+
+```bash
+.venv/bin/python -m pytest -o addopts= -q
+.venv/bin/python -m compileall -q src tests
+.venv/bin/flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics
+.venv/bin/python -c 'import yaml; from pathlib import Path; files=[Path("configs/pipeline.yaml"),Path("docker-compose.yml"),Path(".github/workflows/ci.yml")]; [yaml.safe_load(p.read_text(encoding="utf-8")) for p in files]; print("YAML parse OK:", ", ".join(map(str, files)))'
+git diff --check
+```
+
+Sur Windows avec Python et les dépendances installés : `pwsh -File tests/validate-training-windows.ps1`. Le script est aussi exécuté par le workflow CI Windows. Dans le sandbox de cette livraison, le parse YAML est passé, mais `docker compose version` échoue car le plugin Docker Compose v2 n'est pas installé; la résolution de config, la construction et l'exécution Compose n'ont donc pas été validées ici.
+
+### Limites résiduelles
+
+La capacité est mono-hôte. Le namespace `Local\` exige que l'API et les workers partagent la même session Windows, la même racine `WORKSPACES_DIR` et la même valeur `HORIZON_MAX_WORKERS`. Le contrôle parent est volontairement non liant : deux soumissions concurrentes peuvent chacune le réussir et créer un processus worker qui attend le mutex; cela ne permet pas à plus de `HORIZON_MAX_WORKERS` pipelines d'entrer en exécution, mais ne constitue pas un plafond sur le nombre de processus en attente. L'annulation reste coopérative aux points de contrôle du pipeline. Le runtime Docker/Compose n'a pas été exécuté dans ce sandbox. Aucun entraînement n'a touché les données utilisateur et le module 02 n'a pas commencé.
+
+### Documentation technique
+
+- [Python `msvcrt.locking`](https://docs.python.org/3/library/msvcrt.html#msvcrt.locking) et [Python `subprocess.Popen`](https://docs.python.org/3/library/subprocess.html#popen-constructor) : verrouillage de région et héritage des handles.
+- [Microsoft CRT `_locking`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/locking?view=msvc-170), [`LockFileEx`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex) et [héritage des handles](https://learn.microsoft.com/en-us/windows/win32/procthread/inheritance) : les handles hérités ne transfèrent pas la propriété des verrous de région.
+- [Objets mutex](https://learn.microsoft.com/en-us/windows/win32/sync/mutex-objects), [`WaitForSingleObject`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) et [`ReleaseMutex`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-releasemutex) : propriété par thread, résultat `WAIT_ABANDONED` et libération explicite.
