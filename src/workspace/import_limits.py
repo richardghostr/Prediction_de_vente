@@ -424,7 +424,12 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
             | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
             | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         )
-        limits.BasicLimitInformation.ActiveProcessLimit = 1
+        base_executable = getattr(sys, "_base_executable", None) or sys.executable
+        uses_venv_launcher = os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(
+            os.path.abspath(base_executable)
+        )
+        # A Windows venv launcher starts the base interpreter as its child; both stay in this job.
+        limits.BasicLimitInformation.ActiveProcessLimit = 2 if uses_venv_launcher else 1
         limits.ProcessMemoryLimit = memory_bytes
         limits.JobMemoryLimit = memory_bytes
         if not kernel.SetInformationJobObject(
