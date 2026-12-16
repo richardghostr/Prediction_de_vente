@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$PythonPath,
     [string]$OutputRoot,
@@ -28,6 +28,7 @@ $Blocked = $false
 $ComposeStarted = $false
 $script:Commit = ""
 $script:ReportStatus = $null
+$script:ReportStatusCode = $null
 $script:ComposeReady = $false
 $PythonExe = $null
 $PythonVersion = $null
@@ -102,11 +103,40 @@ function Invoke-QaFinallyAction([string]$Stage, [scriptblock]$Action) {
     }
 }
 
-function Get-QaExitCode([string]$Failure, [bool]$Blocked, [string]$ReportStatus) {
+function ConvertTo-QaStatusCode([string]$Status) {
+    switch -CaseSensitive ($Status) {
+        "VALIDÉ" { return "PASS" }
+        "ÉCHEC" { return "FAIL" }
+        "PARTIEL" { return "PARTIAL" }
+        "NON EXÉCUTÉ" { return "NOT_RUN" }
+        "BLOQUÉ" { return "BLOCKED" }
+        default { throw "Invalid report status: $Status" }
+    }
+}
+
+function ConvertFrom-QaStatusCode([string]$StatusCode) {
+    switch -CaseSensitive ($StatusCode) {
+        "PASS" { return "VALIDÉ" }
+        "FAIL" { return "ÉCHEC" }
+        "PARTIAL" { return "PARTIEL" }
+        "NOT_RUN" { return "NON EXÉCUTÉ" }
+        "BLOCKED" { return "BLOQUÉ" }
+        default { throw "Invalid report status code: $StatusCode" }
+    }
+}
+
+function Get-QaExitCode([string]$Failure, [bool]$Blocked, [string]$StatusCode) {
     if ($Failure) { if ($Blocked) { return 2 }; return 1 }
-    if ($ReportStatus -eq "ÉCHEC") { return 1 }
-    if ($ReportStatus -in @("PARTIEL", "BLOQUÉ")) { return 2 }
+    if ($StatusCode -eq "FAIL") { return 1 }
+    if ($StatusCode -in @("PARTIAL", "BLOCKED")) { return 2 }
     return 0
+}
+
+function Get-DockerExecArguments([string]$ContainerId, [string[]]$Command) {
+    if ([string]::IsNullOrWhiteSpace($ContainerId)) { throw "docker exec requires a resolved container ID." }
+    if ($null -eq $Command -or $Command.Count -eq 0) { throw "docker exec requires a container command." }
+    if ($Command -contains "-T") { throw "docker exec does not support Compose exec's -T option." }
+    return @("exec", $ContainerId) + $Command
 }
 
 function ConvertTo-NativeArgument([string]$Value) {
@@ -173,11 +203,11 @@ function Invoke-Native([string]$File, [string[]]$Arguments, [hashtable]$Environm
 }
 
 function Add-Record([string]$Id, [string]$Objective, [string]$Command, [double]$Duration, [string]$Expected, [string]$Actual, [object]$ExitCode, [string]$Evidence, [string]$Status) {
-    if ($Status -notin @("VALIDÉ", "ÉCHEC", "PARTIEL", "NON EXÉCUTÉ", "BLOQUÉ")) { throw "Invalid report status: $Status" }
+    $StatusCode = ConvertTo-QaStatusCode $Status
     $Records.Add([PSCustomObject]@{
         id = $Id; objective = $Objective; command = (Protect-Text $Command); duration_seconds = $Duration
         expected = (Protect-Text $Expected); actual = (Protect-Text $Actual); exit_code = $ExitCode
-        evidence = (Protect-Text $Evidence); status = $Status
+        evidence = (Protect-Text $Evidence); status = $Status; status_code = $StatusCode
     })
 }
 
@@ -239,21 +269,31 @@ function Save-Reports {
     $DiagnosticsPath = Join-Path $ReportDir "diagnostics-redacted.txt"
     $DiagnosticsWrite = Write-QaText $DiagnosticsPath ($Diagnostics -join "`n`n")
     if (-not $DiagnosticsWrite.Succeeded) { Add-QaFinalizationFailure "diagnostics report" $DiagnosticsWrite.Error }
+    $StatusCodes = @($Records | ForEach-Object { $_.status_code })
+    if ($Failure) { $StatusCode = if ($Blocked) { "BLOCKED" } else { "FAIL" } }
+    elseif ($StatusCodes -contains "FAIL") { $StatusCode = "FAIL" }
+    elseif ($StatusCodes -contains "BLOCKED") { $StatusCode = "BLOCKED" }
+    elseif ($StatusCodes -contains "PARTIAL" -or $StatusCodes -contains "NOT_RUN") { $StatusCode = "PARTIAL" }
+    else { $StatusCode = "PASS" }
+    $StatusLabel = ConvertFrom-QaStatusCode $StatusCode
     $Summary = [PSCustomObject]@{
         qa_id = $QaId; project = $Project; image_tag = "horizon-runtime:$ImageTag"; git_commit = $script:Commit
         python = $PythonVersion; port = $Port; started_at = $StartedAt.ToString("o"); finished_at = (Get-Date).ToString("o")
-        status = if ($Failure) { if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" } } elseif (@($Records | Where-Object { $_.status -in @("ÉCHEC", "BLOQUÉ") }).Count -gt 0) { "ÉCHEC" } elseif (@($Records | Where-Object { $_.status -in @("PARTIEL", "NON EXÉCUTÉ") }).Count -gt 0) { "PARTIEL" } else { "VALIDÉ" }
+        status = $StatusLabel; status_code = $StatusCode
         failure = (Protect-Text $Failure); secondary_failures = @($script:SecondaryFailures.ToArray())
         results = @($Records.ToArray()); diagnostics_file = "diagnostics-redacted.txt"
     }
     $script:ReportStatus = $Summary.status
+    $script:ReportStatusCode = $Summary.status_code
     $JsonWrite = Write-QaText $JsonPath ($Summary | ConvertTo-Json -Depth 12)
     if (-not $JsonWrite.Succeeded) { Add-QaFinalizationFailure "JSON report" $JsonWrite.Error }
     if ($Failure) {
-        $Summary.status = if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" }
+        $Summary.status_code = if ($Blocked) { "BLOCKED" } else { "FAIL" }
+        $Summary.status = ConvertFrom-QaStatusCode $Summary.status_code
         $Summary.failure = Protect-Text $Failure
         $Summary.secondary_failures = @($script:SecondaryFailures.ToArray())
         $script:ReportStatus = $Summary.status
+        $script:ReportStatusCode = $Summary.status_code
     }
     $Lines = New-Object System.Collections.Generic.List[string]
     $Lines.Add("# Horizon Module 02 QA")
@@ -262,7 +302,7 @@ function Save-Reports {
     $Lines.Add("- Commit: ``$($script:Commit)``")
     $Lines.Add("- Image: ``horizon-runtime:$ImageTag``")
     $Lines.Add("- Python: ``$PythonVersion``")
-    $Lines.Add("- Status: **$($Summary.status)**")
+    $Lines.Add("- Status: **$($Summary.status)** — code: $($Summary.status_code)")
     if ($Failure) { $Lines.Add("- Blocage/échec: $(Protect-Text $Failure)") }
     $Lines.Add("")
     $Lines.Add("| ID | Objectif | Commande | Durée (s) | Attendu | Obtenu | Code | Statut | Preuve |")
@@ -277,10 +317,12 @@ function Save-Reports {
     $MarkdownWrite = Write-QaText $MarkdownPath ($Lines -join "`n")
     if (-not $MarkdownWrite.Succeeded) {
         Add-QaFinalizationFailure "Markdown report" $MarkdownWrite.Error
-        $Summary.status = if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" }
+        $Summary.status_code = if ($Blocked) { "BLOCKED" } else { "FAIL" }
+        $Summary.status = ConvertFrom-QaStatusCode $Summary.status_code
         $Summary.failure = Protect-Text $Failure
         $Summary.secondary_failures = @($script:SecondaryFailures.ToArray())
         $script:ReportStatus = $Summary.status
+        $script:ReportStatusCode = $Summary.status_code
         $JsonRefresh = Write-QaText $JsonPath ($Summary | ConvertTo-Json -Depth 12)
         if (-not $JsonRefresh.Succeeded) { Add-QaFinalizationFailure "JSON report refresh" $JsonRefresh.Error }
     }
@@ -310,7 +352,7 @@ function Collect-ComposeDiagnostics {
         $Ids = Invoke-Native "docker" (Get-ComposeArgs @("ps", "-q", "app", "training-worker")) @{} 30
         if ($Ids.ExitCode -eq 0) {
             foreach ($ContainerId in @($Ids.Stdout -split "\s+" | Where-Object { $_ })) {
-                $Inspect = Invoke-Native "docker" @("inspect", "--format", "{{json .State}} {{json .HostConfig.Memory}} {{json .Config.User}}", $ContainerId) @{} 30
+                $Inspect = Invoke-Native "docker" @("inspect", "--format", "{{json .State}} {{json .HostConfig.Memory}} {{json .HostConfig.PidsLimit}} {{json .HostConfig.ReadonlyRootfs}} {{json .HostConfig.CapDrop}} {{json .HostConfig.SecurityOpt}} {{json .HostConfig.Tmpfs}} {{json .Config.User}}", $ContainerId) @{} 30
                 Save-Diagnostics ("## container-inspect $ContainerId`n" + $Inspect.Stdout + $Inspect.Stderr)
             }
         }
@@ -345,10 +387,23 @@ function Invoke-QaSelfTests {
 
         $FailedWrite = Write-QaText (Join-Path $TempRoot "simulated.txt") "test" { param($Path, $Text) throw "simulated write failure" }
         Assert-QaSelfTest (-not $FailedWrite.Succeeded) "report writer failure is contained"
-        Assert-QaSelfTest ((Get-QaExitCode $null $false "VALIDÉ") -eq 0) "successful exit code"
-        Assert-QaSelfTest ((Get-QaExitCode "failed" $false "ÉCHEC") -eq 1) "failed exit code"
-        Assert-QaSelfTest ((Get-QaExitCode "blocked" $true "BLOQUÉ") -eq 2) "blocked exit code"
-        Assert-QaSelfTest ((Get-QaExitCode $null $false "PARTIEL") -eq 2) "partial exit code"
+        Assert-QaSelfTest ((Get-QaExitCode $null $false "PASS") -eq 0) "successful exit code"
+        Assert-QaSelfTest ((Get-QaExitCode "failed" $false "FAIL") -eq 1) "failed exit code"
+        Assert-QaSelfTest ((Get-QaExitCode "blocked" $true "BLOCKED") -eq 2) "blocked exit code"
+        Assert-QaSelfTest ((Get-QaExitCode $null $false "PARTIAL") -eq 2) "partial exit code"
+        Assert-QaSelfTest ((ConvertTo-QaStatusCode "ÉCHEC") -eq "FAIL" -and (ConvertFrom-QaStatusCode "NOT_RUN") -eq "NON EXÉCUTÉ") "localized labels map to language-independent codes"
+
+        $RuntimePython = "import json; print({'persistent_queue': True})"
+        $DockerExecArgs = Get-DockerExecArguments "container-123" @("python", "-c", $RuntimePython)
+        $ExpectedDockerExecArgs = @("exec", "container-123", "python", "-c", $RuntimePython)
+        Assert-QaSelfTest (([string]::Join([char]0, $DockerExecArgs) -ceq [string]::Join([char]0, $ExpectedDockerExecArgs)) -and $DockerExecArgs -notcontains "-T") "docker exec receives exact argv without Compose-only -T"
+        $RejectedComposeFlag = $false
+        try { Get-DockerExecArguments "container-123" @("-T", "python") | Out-Null } catch { $RejectedComposeFlag = $true }
+        Assert-QaSelfTest $RejectedComposeFlag "docker exec rejects the Compose-only -T flag"
+        $ScriptSource = [System.IO.File]::ReadAllText($PSCommandPath, [System.Text.Encoding]::UTF8)
+        Assert-QaSelfTest ($ScriptSource -notmatch '@\("exec",\s*"-T"') "QA script contains no unsupported direct exec flag"
+        Assert-QaSelfTest ((ConvertTo-NativeArgument "python -c 'print(1)'" ) -ceq "`"python -c 'print(1)'`"") "Windows native argument quoting preserves Python code"
+        Assert-QaSelfTest ((ConvertTo-NativeArgument "C:\QA folder\") -ceq "`"C:\QA folder\\`"") "Windows native argument quoting escapes trailing backslashes"
 
         $script:ReportDir = $TempRoot
         $script:Failure = $null
@@ -377,7 +432,7 @@ function Invoke-QaSelfTests {
         $FailedReports = Save-Reports
         $FailedJson = [System.IO.File]::ReadAllText($FailedReports.Json, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         Assert-QaSelfTest ((Test-Path $FailedReports.Markdown) -and (Test-Path $FailedReports.Json) -and (Test-Path $FailedReports.Diagnostics)) "reports are persisted after simulated build/start failures"
-        Assert-QaSelfTest ($FailedJson.status -eq "ÉCHEC") "failure report retains a failed status"
+        Assert-QaSelfTest ($FailedJson.status -eq "ÉCHEC" -and $FailedJson.status_code -eq "FAIL") "failure report retains a localized label and stable failure code"
 
         $script:Failure = "original build failure"
         $script:SecondaryFailures.Clear()
@@ -398,8 +453,14 @@ function Invoke-QaSelfTests {
         $script:PythonVersion = "3.11.0"
         $script:Port = 54321
         $script:StartedAt = Get-Date
+        Add-Record "SELFTEST-UTF8" "Accès QA — Supérette" "synthetic accented text" 0 "libellé UTF-8" "données conservées" 0 "PowerShell 5.1 and 7 report encoding regression" "VALIDÉ"
         $Saved = Save-Reports
         Assert-QaSelfTest ((Test-Path $Saved.Markdown) -and (Test-Path $Saved.Json) -and (Test-Path $Saved.Diagnostics)) "all reports are produced when storage is available"
+        $MarkdownText = [System.IO.File]::ReadAllText($Saved.Markdown, [System.Text.Encoding]::UTF8)
+        $SuccessJson = [System.IO.File]::ReadAllText($Saved.Json, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $Utf8Record = @($SuccessJson.results | Where-Object { $_.id -eq "SELFTEST-UTF8" })[0]
+        Assert-QaSelfTest ($MarkdownText.Contains("Accès QA — Supérette") -and $MarkdownText.Contains("VALIDÉ")) "Markdown report retains accented French text"
+        Assert-QaSelfTest ($Utf8Record.objective -eq "Accès QA — Supérette" -and $Utf8Record.status_code -eq "PASS" -and $SuccessJson.status_code -eq "PASS") "JSON report retains accented text and stable status codes"
         return $script:SelfTestCount
     } finally {
         $script:SelfTestNativeInvoker = $null
@@ -527,8 +588,10 @@ services:
     if (@($Config.services.app.ports).Count -ne 1 -or $Config.services.app.ports[0].host_ip -ne "127.0.0.1" -or [string]$Config.services.app.ports[0].published -ne [string]$Port) { throw "Compose must publish only the selected QA port on loopback." }
     if ($Config.services.app.environment.HORIZON_PERSISTENT_QUEUE -ne "1" -or $Config.services.'training-worker'.environment.HORIZON_PERSISTENT_QUEUE -ne "1" -or $Config.services.trainer.environment.HORIZON_PERSISTENT_QUEUE -ne "0") { throw "Compose queue profiles do not match the tested contracts." }
     foreach ($ServiceName in @("app", "training-worker")) {
-        if ($Config.services.$ServiceName.image -ne $Config.services.app.image) { throw "Services do not share one QA image." }
-        if (-not $Config.services.$ServiceName.mem_limit -or -not $Config.services.$ServiceName.pids_limit) { throw "$ServiceName has no bounded memory/PID configuration." }
+        $ServiceConfig = $Config.services.$ServiceName
+        if ($ServiceConfig.image -ne $Config.services.app.image) { throw "Services do not share one QA image." }
+        if (-not $ServiceConfig.mem_limit -or -not $ServiceConfig.pids_limit) { throw "$ServiceName has no bounded memory/PID configuration." }
+        if ($ServiceConfig.user -ne "1000:1000" -or -not $ServiceConfig.read_only -or @($ServiceConfig.cap_drop) -notcontains "ALL" -or @($ServiceConfig.security_opt) -notcontains "no-new-privileges:true" -or @($ServiceConfig.tmpfs | Where-Object { [string]$_ -like "/tmp:*" }).Count -eq 0) { throw "$ServiceName lacks the required non-root, read-only-root, capability-drop, no-new-privileges, or temporary-filesystem policy." }
         foreach ($Target in @("/app/models", "/app/reports", "/app/workspaces")) {
             $Mount = @($Config.services.$ServiceName.volumes | Where-Object { $_.target -eq $Target })
             if ($Mount.Count -ne 1 -or -not $Mount[0].source.StartsWith($QaRootCompose, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe or missing QA bind mount: $ServiceName $Target" }
@@ -574,17 +637,80 @@ services:
     Add-Record "API-02" "Public readiness contract remains minimal" "GET /health/ready" 0 "HTTP 200, exactly {status: ready}; no queue/build/worker metadata" $ReadyJson 0 "Verified response keys: status only" "VALIDÉ"
 
     $RuntimeCode = "import json; from src.workspace.resources import training_settings; from src.workspace.runtime import runtime_build_id; from src.workspace.jobs import persistent_queue; s=training_settings(); d=persistent_queue().dispatcher_status(expected_build_id=runtime_build_id()); print(json.dumps({'persistent_queue':s.persistent_queue,'dispatcher_ready':d.get('ready'),'artifact_consistent':d.get('artifact_consistent')}))"
-    $InternalResult = Invoke-Step "RUNTIME-01" "Inspect privileged runtime diagnostics inside the QA container" "docker" @("exec", "-T", (Invoke-Native "docker" ($ComposeBase + @("ps", "-q", "app")) @{} 30).Stdout.Trim(), "python", "-c", $RuntimeCode) @{} 30 "Persistent mode and dispatcher/build consistency are true; no public endpoint exposes these fields"
+    $AppContainerQuery = Invoke-Native "docker" ($ComposeBase + @("ps", "-q", "app")) @{} 30
+    if ($AppContainerQuery.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($AppContainerQuery.Stdout)) { throw "Could not resolve the QA app container ID for the private runtime check." }
+    $AppContainerId = $AppContainerQuery.Stdout.Trim()
+    $RuntimeArgs = Get-DockerExecArguments $AppContainerId @("python", "-c", $RuntimeCode)
+    $InternalResult = Invoke-Step "RUNTIME-01" "Inspect privileged runtime diagnostics inside the QA container" "docker" $RuntimeArgs @{} 30 "Persistent mode and dispatcher/build consistency are true; no public endpoint exposes these fields"
     $Internal = $InternalResult.Stdout | ConvertFrom-Json
     if (-not $Internal.persistent_queue -or -not $Internal.dispatcher_ready -or -not $Internal.artifact_consistent) { throw "Internal dispatcher diagnostics indicate incompatible runtime state." }
     Add-Record "RUNTIME-02" "Validate worker protocol/build compatibility using container-local diagnostics" $InternalResult.Command $InternalResult.Duration "Persistent queue and dispatcher artifact consistent" ($InternalResult.Stdout.Trim()) 0 "docker exec only; endpoint remains minimal" "VALIDÉ"
 
     foreach ($ServiceName in @("app", "training-worker")) {
-        $Cid = (Invoke-Native "docker" ($ComposeBase + @("ps", "-q", $ServiceName)) @{} 30).Stdout.Trim()
-        $Uid = Invoke-Step ("DOCKER-UID-" + $ServiceName) ("Record container UID for " + $ServiceName) "docker" @("exec", "-T", $Cid, "python", "-c", "import os; print(str(os.getuid()) + ':' + str(os.getgid()))") @{} 30 "UID/GID recorded; root execution flagged, not concealed"
+        $CidResult = Invoke-Native "docker" ($ComposeBase + @("ps", "-q", $ServiceName)) @{} 30
+        if ($CidResult.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($CidResult.Stdout)) { throw "Could not resolve the QA container ID for $ServiceName." }
+        $Cid = $CidResult.Stdout.Trim()
+        $UidArgs = Get-DockerExecArguments $Cid @("python", "-c", "import os; print(str(os.getuid()) + ':' + str(os.getgid()))")
+        $Uid = Invoke-Step ("DOCKER-UID-" + $ServiceName) ("Record container UID for " + $ServiceName) "docker" $UidArgs @{} 30 "UID/GID recorded; root execution flagged, not concealed"
         $UidText = $Uid.Stdout.Trim()
-        Add-Record ("DOCKER-UID-STATUS-" + $ServiceName) ("Classify effective UID for " + $ServiceName) $Uid.Command $Uid.Duration "Non-root preferred" $UidText 0 "Root is reported as residual hardening work; no bind-mount ownership mutation" $(if ($UidText -match '^0:0$') { "PARTIEL" } else { "VALIDÉ" })
+        $UidStatus = if ($UidText -eq "1000:1000") { "VALIDÉ" } else { "ÉCHEC" }
+        Add-Record ("DOCKER-UID-STATUS-" + $ServiceName) ("Verify fixed non-root UID/GID for " + $ServiceName) $Uid.Command $Uid.Duration "1000:1000" $UidText 0 "No bind-mount ownership or permissions changed" $UidStatus
+        if ($UidStatus -ne "VALIDÉ") { throw "$ServiceName did not run as the required unprivileged UID/GID." }
+
+        $SecurityResult = Invoke-Step ("DOCKER-SECURITY-" + $ServiceName) ("Inspect runtime security policy for " + $ServiceName) "docker" @("inspect", "--format", "{{json .HostConfig}}", $Cid) @{} 30 "ReadonlyRootfs, CapDrop=ALL, no-new-privileges, and /tmp tmpfs"
+        $RuntimeHostConfig = $SecurityResult.Stdout | ConvertFrom-Json
+        $TmpfsMount = $RuntimeHostConfig.Tmpfs.PSObject.Properties["/tmp"]
+        $RuntimeSecurityValid = $RuntimeHostConfig.ReadonlyRootfs -and @($RuntimeHostConfig.CapDrop) -contains "ALL" -and @($RuntimeHostConfig.SecurityOpt) -contains "no-new-privileges:true" -and $null -ne $TmpfsMount
+        Add-Record ("DOCKER-SECURITY-RESULT-" + $ServiceName) ("Classify runtime security policy for " + $ServiceName) $SecurityResult.Command $SecurityResult.Duration "Read-only root, no Linux capabilities, no-new-privileges, dedicated /tmp" ($SecurityResult.Stdout.Trim()) 0 "Docker inspect configuration; not a Windows ACL evaluation" $(if ($RuntimeSecurityValid) { "VALIDÉ" } else { "ÉCHEC" })
+        if (-not $RuntimeSecurityValid) { throw "$ServiceName runtime security options differ from the validated Compose policy." }
     }
+
+    $StorageProbeCode = @'
+import json
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+roots = [Path('/app/models'), Path('/app/reports'), Path('/app/workspaces')]
+probe_files = []
+connection = None
+try:
+    for root in roots:
+        probe = root / '.horizon-qa-write-probe'
+        with probe.open('xb') as target:
+            target.write(b'qa')
+        probe_files.append(probe)
+    with tempfile.NamedTemporaryFile(dir='/tmp') as target:
+        target.write(b'qa')
+        target.flush()
+    database = Path('/app/workspaces/.horizon-qa-wal-probe.sqlite')
+    connection = sqlite3.connect(database)
+    journal = connection.execute('PRAGMA journal_mode=WAL').fetchone()[0]
+    connection.execute('CREATE TABLE probe(value INTEGER)')
+    connection.execute('INSERT INTO probe VALUES (1)')
+    connection.commit()
+    wal_exists = Path(str(database) + '-wal').is_file()
+    shm_exists = Path(str(database) + '-shm').is_file()
+    if journal.lower() != 'wal' or not wal_exists or not shm_exists:
+        raise AssertionError('SQLite WAL/SHM creation failed')
+    child = subprocess.run([sys.executable, '-c', 'import os; assert os.getuid() == 1000 and os.getgid() == 1000'], check=True)
+    print(json.dumps({'mounts_writable': True, 'tmp_writable': True, 'sqlite_wal': journal,
+                      'sqlite_wal_file': wal_exists, 'sqlite_shm_file': shm_exists,
+                      'nonroot_child': child.returncode == 0}))
+finally:
+    if connection is not None:
+        connection.close()
+    for path in probe_files:
+        path.unlink(missing_ok=True)
+    for suffix in ('', '-wal', '-shm'):
+        Path('/app/workspaces/.horizon-qa-wal-probe.sqlite' + suffix).unlink(missing_ok=True)
+'@
+    $StorageProbeArgs = Get-DockerExecArguments $AppContainerId @("python", "-c", $StorageProbeCode)
+    $StorageProbe = Invoke-Step "DOCKER-STORAGE-01" "Probe synthetic writable mounts, tmpfs, SQLite WAL/SHM and non-root subprocess" "docker" $StorageProbeArgs @{} 30 "Synthetic write probe cleans up; no existing files touched"
+    $StorageProbeData = $StorageProbe.Stdout | ConvertFrom-Json
+    if (-not $StorageProbeData.mounts_writable -or -not $StorageProbeData.tmp_writable -or $StorageProbeData.sqlite_wal -ne "wal" -or -not $StorageProbeData.sqlite_wal_file -or -not $StorageProbeData.sqlite_shm_file -or -not $StorageProbeData.nonroot_child) { throw "The non-root read-only-root runtime failed a synthetic storage or subprocess probe." }
 
     if (-not $SkipHostSuite) {
         $QaEnvironment = @{
@@ -630,8 +756,11 @@ for key, candidates in paths.items():
             continue
 print(json.dumps(values))
 '@
-    $AppCidForMemory = (Invoke-Native "docker" ($ComposeBase + @("ps", "-q", "app")) @{} 30).Stdout.Trim()
-    $MemoryResult = Invoke-Native "docker" @("exec", "-T", $AppCidForMemory, "python", "-c", $MemoryProbe) @{} 30
+    $MemoryContainerQuery = Invoke-Native "docker" ($ComposeBase + @("ps", "-q", "app")) @{} 30
+    if ($MemoryContainerQuery.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($MemoryContainerQuery.Stdout)) { throw "Could not resolve the QA app container ID for the memory check." }
+    $AppCidForMemory = $MemoryContainerQuery.Stdout.Trim()
+    $MemoryArgs = Get-DockerExecArguments $AppCidForMemory @("python", "-c", $MemoryProbe)
+    $MemoryResult = Invoke-Native "docker" $MemoryArgs @{} 30
     $MemoryData = $null
     try { $MemoryData = $MemoryResult.Stdout | ConvertFrom-Json } catch { }
     $MemoryStatus = if ($MemoryResult.ExitCode -eq 0 -and $null -ne $MemoryData -and $null -ne $MemoryData.PSObject.Properties["peak_bytes"]) { "VALIDÉ" } else { "PARTIEL" }
@@ -738,4 +867,4 @@ sys.exit(1 if any(result != "ok" for result in results) else 0)
         Write-Output "Report directory: $ReportDir"
     }
 }
-exit (Get-QaExitCode $Failure $Blocked $script:ReportStatus)
+exit (Get-QaExitCode $Failure $Blocked $script:ReportStatusCode)

@@ -2,16 +2,12 @@ FROM python:3.11-slim
 
 ARG HORIZON_BUILD_ID=
 WORKDIR /app
-RUN if [ -z "$HORIZON_BUILD_ID" ]; then \
-      echo 'HORIZON_BUILD_ID must be set to the source commit before building.' >&2; \
-      exit 1; \
-    fi
-ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app HORIZON_BUILD_ID=${HORIZON_BUILD_ID}
-LABEL org.opencontainers.image.revision=${HORIZON_BUILD_ID}
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1 \
+    HOME=/tmp XDG_CACHE_HOME=/tmp/cache MPLCONFIGDIR=/tmp/matplotlib
 
 # libgomp1 : runtime OpenMP requis par LightGBM / XGBoost
 RUN apt-get update -y \
- && apt-get install -y --no-install-recommends libgomp1 \
+ && apt-get install -y --no-install-recommends libgomp1 passwd \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.lock ./
@@ -20,6 +16,10 @@ RUN pip install --no-cache-dir -r requirements.lock
 COPY configs ./configs
 COPY src ./src
 COPY data/raw/sales ./data/raw/sales
+RUN test -n "$HORIZON_BUILD_ID" || { \
+      echo 'HORIZON_BUILD_ID must be set to the source commit before building.' >&2; \
+      exit 1; \
+    }
 RUN python - <<'PY'
 import hashlib
 import subprocess
@@ -43,6 +43,13 @@ for command in (
     digest.update(subprocess.check_output(command, stderr=subprocess.STDOUT))
 (root / '.horizon-build-id').write_text(digest.hexdigest(), encoding='ascii')
 PY
+ENV HORIZON_BUILD_ID=${HORIZON_BUILD_ID}
+LABEL org.opencontainers.image.revision=${HORIZON_BUILD_ID}
+RUN groupadd --gid 1000 horizon \
+ && useradd --uid 1000 --gid 1000 --home-dir /home/horizon --create-home --shell /usr/sbin/nologin horizon \
+ && mkdir -p /app/models /app/reports /app/workspaces \
+ && chown -R 1000:1000 /app/models /app/reports /app/workspaces /home/horizon
+USER 1000:1000
 
 EXPOSE 8000
 CMD ["uvicorn", "src.serve.api:app", "--host", "0.0.0.0", "--port", "8000"]

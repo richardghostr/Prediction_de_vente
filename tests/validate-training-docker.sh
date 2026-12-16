@@ -51,7 +51,7 @@ fi
 
 if ((${#PYTHON_CMD[@]} == 0)); then
   printf '%s\n' 'BLOCKED: Python 3.11 or experimental Python 3.14 is unavailable.' >&2
-  printf '{"status":"BLOQUÉ","reason":"No supported Python interpreter found","results":[]}\n' > "$REPORT_DIR/rapport.json"
+  printf '{"status":"BLOQUÉ","status_code":"BLOCKED","reason":"No supported Python interpreter found","results":[]}\n' > "$REPORT_DIR/rapport.json"
   printf '# Horizon QA\n\nStatus: BLOQUÉ — Python 3.11/3.14 absent.\n' > "$REPORT_DIR/rapport.md"
   exit 2
 fi
@@ -63,7 +63,7 @@ redact() {
 
 record_test() {
   local id="$1" objective="$2" command="$3" duration="$4" expected="$5" actual="$6" code="$7" evidence="$8" status="$9"
-  py_run -c 'import json,runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); f=open(sys.argv[1],"a",encoding="utf-8"); f.write(json.dumps(dict(id=sys.argv[2],objective=r["redact_output"](sys.argv[3]),command=r["redact_output"](sys.argv[4]),duration_seconds=float(sys.argv[5]),expected=r["redact_output"](sys.argv[6]),actual=r["redact_output"](sys.argv[7]),exit_code=None if sys.argv[8]=="None" else int(sys.argv[8]),evidence=r["redact_output"](sys.argv[9]),status=sys.argv[10]),ensure_ascii=False)+"\n"); f.close()' \
+  py_run -c 'import json,runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); f=open(sys.argv[1],"a",encoding="utf-8"); codes={"VALIDÉ":"PASS","ÉCHEC":"FAIL","PARTIEL":"PARTIAL","NON EXÉCUTÉ":"NOT_RUN","BLOQUÉ":"BLOCKED"}; code=codes[sys.argv[10]]; f.write(json.dumps(dict(id=sys.argv[2],objective=r["redact_output"](sys.argv[3]),command=r["redact_output"](sys.argv[4]),duration_seconds=float(sys.argv[5]),expected=r["redact_output"](sys.argv[6]),actual=r["redact_output"](sys.argv[7]),exit_code=None if sys.argv[8]=="None" else int(sys.argv[8]),evidence=r["redact_output"](sys.argv[9]),status=sys.argv[10],status_code=code),ensure_ascii=False)+"\n"); f.close()' \
     "$RECORDS" "$id" "$objective" "$command" "$duration" "$expected" "$actual" "$code" "$evidence" "$status"
 }
 
@@ -125,20 +125,21 @@ for test_id, objective, command in expected:
     if test_id not in seen:
         records.append(dict(id=test_id, objective=objective, command=command, duration_seconds=0,
                             expected="Executed by the default recipe", actual="Not reached", exit_code=None,
-                            evidence="No result was produced before the run stopped.", status="NON EXÉCUTÉ"))
-statuses = {item["status"] for item in records}
-if failure == "1": status = "BLOQUÉ" if blocked == "1" else "ÉCHEC"
-elif "ÉCHEC" in statuses: status = "ÉCHEC"
-elif "BLOQUÉ" in statuses: status = "BLOQUÉ"
-elif "PARTIEL" in statuses or "NON EXÉCUTÉ" in statuses: status = "PARTIEL"
-else: status = "VALIDÉ"
+                            evidence="No result was produced before the run stopped.", status="NON EXÉCUTÉ", status_code="NOT_RUN"))
+status_codes = {item["status_code"] for item in records}
+if failure == "1": status_code = "BLOCKED" if blocked == "1" else "FAIL"
+elif "FAIL" in status_codes: status_code = "FAIL"
+elif "BLOCKED" in status_codes: status_code = "BLOCKED"
+elif "PARTIAL" in status_codes or "NOT_RUN" in status_codes: status_code = "PARTIAL"
+else: status_code = "PASS"
+status = {"PASS":"VALIDÉ", "FAIL":"ÉCHEC", "PARTIAL":"PARTIEL", "NOT_RUN":"NON EXÉCUTÉ", "BLOCKED":"BLOQUÉ"}[status_code]
 summary = dict(qa_id=run_id, compose_project=project, image=f"horizon-runtime:{image_tag}", git_commit=commit,
-               python=py_version, host_port=port, status=status, results=records,
+               python=py_version, host_port=port, status=status, status_code=status_code, results=records,
                diagnostics_file="diagnostics-redacted.txt", raw_logs_retained=False)
 (root / "rapport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 lines = ["# Horizon Module 02 — validation Docker", "", f"- QA: `{run_id}`", f"- Commit: `{commit}`",
          f"- Image: `horizon-runtime:{image_tag}`", f"- Python: `{py_version}`", f"- Port local: `{port}`",
-         f"- Résultat: **{status}**", "", "| ID | Objectif | Commande | Durée (s) | Attendu | Obtenu | Code | Statut | Preuve |",
+         f"- Résultat: **{status}** — code: {status_code}", "", "| ID | Objectif | Commande | Durée (s) | Attendu | Obtenu | Code | Statut | Preuve |",
          "|---|---|---|---:|---|---|---:|---|---|"]
 for item in records:
     values = [item.get("id"), item.get("objective"), item.get("command"), item.get("duration_seconds"),
@@ -146,7 +147,7 @@ for item in records:
     lines.append("| " + " | ".join(str(value if value is not None else "—").replace("|", "\\|").replace("\n", "<br>") for value in values) + " |")
 lines += ["", "Les preuves et diagnostics sont filtrés des secrets. Aucun journal brut n'est conservé."]
 (root / "rapport.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-print(status)
+print(status_code)
 PY
 }
 
@@ -186,12 +187,12 @@ finish() {
   else
     record_test "CLEANUP-01" "No QA container cleanup required" "not started" 0 "No non-QA resource modified" "No QA containers started" None "No cleanup command issued" "NON EXÉCUTÉ"
   fi
-  local report_status
-  report_status="$(write_reports 2>/dev/null | tail -n 1)"
-  printf 'QA status: %s\nMarkdown: %s/rapport.md\nJSON: %s/rapport.json\nSanitized diagnostics: %s\n' \
-    "$report_status" "$REPORT_DIR" "$REPORT_DIR" "$DIAGNOSTICS"
+  local report_status_code
+  report_status_code="$(write_reports 2>/dev/null | tail -n 1)"
+  printf 'QA status code: %s\nMarkdown: %s/rapport.md\nJSON: %s/rapport.json\nSanitized diagnostics: %s\n' \
+    "$report_status_code" "$REPORT_DIR" "$REPORT_DIR" "$DIAGNOSTICS"
   if ((original_status != 0)); then exit "$original_status"; fi
-  case "$report_status" in VALIDÉ) exit 0 ;; PARTIEL) exit 2 ;; BLOQUÉ) exit 2 ;; *) exit 1 ;; esac
+  case "$report_status_code" in PASS) exit 0 ;; PARTIAL) exit 2 ;; BLOCKED) exit 2 ;; *) exit 1 ;; esac
 }
 trap finish EXIT
 
@@ -312,7 +313,7 @@ CONFIG="$("${COMPOSE[@]}" config --format json 2>&1)" || {
   record_test "COMPOSE-01" "Resolve Compose profiles and isolated configuration" "docker compose config --format json" 0 "Valid config with training profile" "Compose config failed" 1 "$safe" "ÉCHEC"
   exit 1
 }
-if printf '%s' "$CONFIG" | env QA_IMAGE_TAG="$IMAGE_TAG" QA_BUILD_ID="$COMMIT" QA_ROOT_PATH="$QA_ROOT_COMPOSE" QA_PORT="$PORT" "${PYTHON_CMD[@]}" -c 'import json,os,sys; c=json.load(sys.stdin); tag=os.environ["QA_IMAGE_TAG"]; sha=os.environ["QA_BUILD_ID"]; root=os.environ["QA_ROOT_PATH"].replace(chr(92),"/").rstrip("/").lower(); s=c["services"]; assert all(x in s for x in ("app","training-worker","trainer")); assert s["app"]["image"]==s["training-worker"]["image"]=="horizon-runtime:"+tag; assert s["app"]["image"]!="horizon-runtime:local"; assert s["app"]["build"]["args"]["HORIZON_BUILD_ID"]==sha; assert len(s["app"]["ports"])==1 and s["app"]["ports"][0]["host_ip"]=="127.0.0.1" and str(s["app"]["ports"][0]["published"])==os.environ["QA_PORT"]; assert s["app"]["environment"]["HORIZON_PERSISTENT_QUEUE"]=="1" and s["training-worker"]["environment"]["HORIZON_PERSISTENT_QUEUE"]=="1" and s["trainer"]["environment"]["HORIZON_PERSISTENT_QUEUE"]=="0"; [(_ for _ in ()).throw(AssertionError((x,t))) if len([v for v in s[x]["volumes"] if v["target"]==t])!=1 or not [v for v in s[x]["volumes"] if v["target"]==t][0]["source"].replace(chr(92),"/").lower().startswith(root) else None for x in ("app","training-worker") for t in ("/app/models","/app/reports","/app/workspaces")]; [(_ for _ in ()).throw(AssertionError("missing resource limit")) if not s[x].get("mem_limit") or not s[x].get("pids_limit") or float(s[x].get("cpus",0))<=0 else None for x in ("app","training-worker")]; print("Compose profiles, QA image, full SHA, isolated bind mounts, queue modes and resource limits validated")'; then
+if printf '%s' "$CONFIG" | env QA_IMAGE_TAG="$IMAGE_TAG" QA_BUILD_ID="$COMMIT" QA_ROOT_PATH="$QA_ROOT_COMPOSE" QA_PORT="$PORT" "${PYTHON_CMD[@]}" -c 'import json,os,sys; c=json.load(sys.stdin); tag=os.environ["QA_IMAGE_TAG"]; sha=os.environ["QA_BUILD_ID"]; root=os.environ["QA_ROOT_PATH"].replace(chr(92),"/").rstrip("/").lower(); s=c["services"]; assert all(x in s for x in ("app","training-worker","trainer")); assert s["app"]["image"]==s["training-worker"]["image"]=="horizon-runtime:"+tag; assert s["app"]["image"]!="horizon-runtime:local"; assert s["app"]["build"]["args"]["HORIZON_BUILD_ID"]==sha; assert len(s["app"]["ports"])==1 and s["app"]["ports"][0]["host_ip"]=="127.0.0.1" and str(s["app"]["ports"][0]["published"])==os.environ["QA_PORT"]; assert s["app"]["environment"]["HORIZON_PERSISTENT_QUEUE"]=="1" and s["training-worker"]["environment"]["HORIZON_PERSISTENT_QUEUE"]=="1" and s["trainer"]["environment"]["HORIZON_PERSISTENT_QUEUE"]=="0"; [(_ for _ in ()).throw(AssertionError((x,t))) if len([v for v in s[x]["volumes"] if v["target"]==t])!=1 or not [v for v in s[x]["volumes"] if v["target"]==t][0]["source"].replace(chr(92),"/").lower().startswith(root) else None for x in ("app","training-worker") for t in ("/app/models","/app/reports","/app/workspaces")]; [(_ for _ in ()).throw(AssertionError("missing resource limit")) if not s[x].get("mem_limit") or not s[x].get("pids_limit") or float(s[x].get("cpus",0))<=0 else None for x in ("app","training-worker")]; [(_ for _ in ()).throw(AssertionError(("missing hardening",x))) if s[x].get("user")!="1000:1000" or not s[x].get("read_only") or "ALL" not in s[x].get("cap_drop",[]) or "no-new-privileges:true" not in s[x].get("security_opt",[]) or not any(str(v).startswith("/tmp:") for v in s[x].get("tmpfs",[])) else None for x in ("app","training-worker")]; print("Compose profiles, QA image/SHA, isolated mounts, queue modes, resources and least-privilege policy validated")'; then
   record_test "COMPOSE-01" "Resolve Compose profile, isolate volumes/image, verify full SHA and resource limits" "docker compose --profile training config --format json" 0 "Fail-closed assertions pass before build/start" "Compose configuration validated" 0 "No real data path used" "VALIDÉ"
 else
   FAILURE=1
@@ -365,9 +366,48 @@ record_test "RUNTIME-01" "Internal dispatcher/build compatibility" "docker compo
 for service in app training-worker; do
   cid="$("${COMPOSE[@]}" ps -q "$service")"
   uid="$(docker exec "$cid" python -c 'import os; print(str(os.getuid())+":"+str(os.getgid()))')"
-  if [[ "$uid" == "0:0" ]]; then uid_status="PARTIEL"; else uid_status="VALIDÉ"; fi
-  record_test "DOCKER-UID-$service" "Effective UID/GID for $service" "docker exec python os.getuid/os.getgid" 0 "Non-root preferred" "$uid" 0 "Root status recorded without changing mounted ownership" "$uid_status"
+  if [[ "$uid" == "1000:1000" ]]; then uid_status="VALIDÉ"; else uid_status="ÉCHEC"; fi
+  record_test "DOCKER-UID-$service" "Effective fixed non-root UID/GID for $service" "docker exec python os.getuid/os.getgid" 0 "1000:1000" "$uid" 0 "No bind-mount ownership or permissions changed" "$uid_status"
+  if [[ "$uid_status" != "VALIDÉ" ]]; then FAILURE=1; exit 1; fi
+  if security_json="$(docker inspect --format '{{json .HostConfig}}' "$cid")" && printf '%s' "$security_json" | py_run -c 'import json,sys; h=json.load(sys.stdin); assert h.get("ReadonlyRootfs") is True; assert "ALL" in h.get("CapDrop",[]); assert "no-new-privileges:true" in h.get("SecurityOpt",[]); assert "/tmp" in h.get("Tmpfs",{}); print("read-only root, all capabilities dropped, no-new-privileges, /tmp tmpfs")'; then
+    record_test "DOCKER-SECURITY-$service" "Runtime least-privilege policy for $service" "docker inspect HostConfig" 0 "Read-only root; CapDrop ALL; no-new-privileges; tmpfs /tmp" "Policy verified" 0 "Docker configuration evidence only; not Windows ACL verification" "VALIDÉ"
+  else
+    record_test "DOCKER-SECURITY-$service" "Runtime least-privilege policy for $service" "docker inspect HostConfig" 0 "Read-only root; CapDrop ALL; no-new-privileges; tmpfs /tmp" "Policy mismatch or inspect failed" 1 "No real data permissions changed" "ÉCHEC"
+    FAILURE=1; exit 1
+  fi
 done
+
+STORAGE_CODE="$(cat <<'PY'
+import json, sqlite3, subprocess, sys, tempfile
+from pathlib import Path
+roots=[Path('/app/models'),Path('/app/reports'),Path('/app/workspaces')]
+created=[]; db=Path('/app/workspaces/.horizon-qa-wal-probe.sqlite'); connection=None
+try:
+    for root in roots:
+        path=root/'.horizon-qa-write-probe'
+        with path.open('xb') as target: target.write(b'qa')
+        created.append(path)
+    with tempfile.NamedTemporaryFile(dir='/tmp') as target:
+        target.write(b'qa'); target.flush()
+    connection=sqlite3.connect(db)
+    mode=connection.execute('PRAGMA journal_mode=WAL').fetchone()[0]
+    connection.execute('CREATE TABLE probe(value INTEGER)'); connection.execute('INSERT INTO probe VALUES(1)'); connection.commit()
+    wal=Path(str(db)+'-wal').is_file(); shm=Path(str(db)+'-shm').is_file()
+    assert mode.lower()=='wal' and wal and shm
+    child=subprocess.run([sys.executable,'-c','import os; assert os.getuid()==1000 and os.getgid()==1000'],check=True)
+    print(json.dumps({'mounts_writable':True,'tmp_writable':True,'sqlite_wal':mode,'sqlite_wal_file':wal,'sqlite_shm_file':shm,'nonroot_child':child.returncode==0}))
+finally:
+    if connection is not None: connection.close()
+    for path in created: path.unlink(missing_ok=True)
+    for suffix in ('','-wal','-shm'): Path(str(db)+suffix).unlink(missing_ok=True)
+PY
+)"
+if STORAGE_JSON="$(docker exec "$APP_CID" python -c "$STORAGE_CODE")" && printf '%s' "$STORAGE_JSON" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert x["mounts_writable"] and x["tmp_writable"] and x["sqlite_wal"]=="wal" and x["sqlite_wal_file"] and x["sqlite_shm_file"] and x["nonroot_child"]; print("synthetic mounts, /tmp, SQLite WAL/SHM and non-root child passed")'; then
+  record_test "DOCKER-STORAGE-01" "Synthetic mounts/tmpfs/SQLite WAL/SHM/non-root subprocess" "docker exec app python -c <probe>" 0 "Read/write smoke passes and removes only QA probe files" "$STORAGE_JSON" 0 "All touched paths are inside this isolated QA project" "VALIDÉ"
+else
+  record_test "DOCKER-STORAGE-01" "Synthetic mounts/tmpfs/SQLite WAL/SHM/non-root subprocess" "docker exec app python -c <probe>" 0 "Read/write smoke passes and removes only QA probe files" "Probe failed" 1 "No real data permissions changed" "ÉCHEC"
+  FAILURE=1; exit 1
+fi
 
 MEMORY_CODE="$(cat <<'PY'
 from pathlib import Path
@@ -396,7 +436,7 @@ if py_run -c 'import pytest' >/dev/null 2>&1; then
   mkdir -p "$HOST_WORKSPACES"
   if run_step "PYTEST-01" "Run full synthetic functional/security suite with credential redaction" "Full suite passes; synthetic DB/workspaces only" env WORKSPACES_DIR="$HOST_WORKSPACES" HORIZON_PYTEST_CASE_REPORT="$PYTEST_CASE_REPORT" HORIZON_PERSISTENT_QUEUE=0 HORIZON_WARMUP=0 HORIZON_NUMERIC_THREADS=1 HORIZON_IMPORT_TIMEOUT_SECONDS=60 HORIZON_IMPORT_MEMORY_BYTES=2147483648 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 "${PYTHON_CMD[@]}" "$ROOT/tests/run_pytest_redacted.py" -o addopts= -q; then PYTEST_EXIT=0; else PYTEST_EXIT=$?; FAILURE=1; fi
   if [[ -f "$PYTEST_CASE_REPORT" ]]; then
-    py_run -c 'import json,runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); p=json.load(open(sys.argv[1],encoding="utf-8")); f=open(sys.argv[2],"a",encoding="utf-8"); [f.write(json.dumps({**x,"id":r["redact_output"](x["id"]),"objective":r["redact_output"](x["objective"]),"command":r["redact_output"](x["command"]),"expected":r["redact_output"](x["expected"]),"actual":r["redact_output"](x["actual"]),"evidence":r["redact_output"](x["evidence"])},ensure_ascii=False)+"\n") for x in p["results"]]; f.close()' "$PYTEST_CASE_REPORT" "$RECORDS"
+    py_run -c 'import json,runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); p=json.load(open(sys.argv[1],encoding="utf-8")); f=open(sys.argv[2],"a",encoding="utf-8"); [f.write(json.dumps({**x,"id":r["redact_output"](x["id"]),"objective":r["redact_output"](x["objective"]),"command":r["redact_output"](x["command"]),"expected":r["redact_output"](x["expected"]),"actual":r["redact_output"](x["actual"]),"evidence":r["redact_output"](x["evidence"]),"status_code":{"VALIDÉ":"PASS","ÉCHEC":"FAIL","PARTIEL":"PARTIAL","NON EXÉCUTÉ":"NOT_RUN","BLOQUÉ":"BLOCKED"}[x["status"]]},ensure_ascii=False)+"\n") for x in p["results"]]; f.close()' "$PYTEST_CASE_REPORT" "$RECORDS"
   fi
   if ((PYTEST_EXIT != 0)); then exit 1; fi
 else
