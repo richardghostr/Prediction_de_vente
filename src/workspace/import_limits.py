@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import errno
 import json
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -15,6 +16,8 @@ import time
 from typing import Any, Iterator
 
 from src.workspace.store import workspaces_dir
+
+logger = logging.getLogger("horizon.import")
 
 
 MIB = 1024 * 1024
@@ -321,6 +324,11 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
         wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
     ]
     kernel.SetInformationJobObject.restype = wintypes.BOOL
+    kernel.QueryInformationJobObject.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    kernel.QueryInformationJobObject.restype = wintypes.BOOL
     kernel.CreatePipe.argtypes = [
         ctypes.POINTER(wintypes.HANDLE), ctypes.POINTER(wintypes.HANDLE),
         ctypes.POINTER(SecurityAttributes), wintypes.DWORD,
@@ -399,6 +407,19 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
             job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits),
         ):
             raise ImportWorkerUnavailable("Unable to configure the Windows import memory job")
+
+        def read_job_memory() -> dict[str, int] | None:
+            usage = ExtendedLimitInformation()
+            returned = wintypes.DWORD()
+            if not kernel.QueryInformationJobObject(
+                job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(usage),
+                ctypes.sizeof(usage), ctypes.byref(returned),
+            ):
+                return None
+            return {
+                "peak_process_commit_bytes": int(usage.PeakProcessMemoryUsed),
+                "peak_job_commit_bytes": int(usage.PeakJobMemoryUsed),
+            }
 
         inheritable = SecurityAttributes(ctypes.sizeof(SecurityAttributes), None, True)
         stdout_read_handle = wintypes.HANDLE()
@@ -514,6 +535,9 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
             "process": process_handle,
             "pid": process_info.dwProcessId,
             "stdout": stdout_stream,
+            "read_job_memory": read_job_memory,
+            "memory_limit_bytes": memory_bytes,
+            "peak_memory": None,
         }
         keep_worker = True
         return worker
@@ -559,10 +583,19 @@ def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event
             if not worker["job"] or not kernel.TerminateJobObject(worker["job"], 1):
                 kernel.TerminateProcess(process_handle, 1)
             kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
+            worker["peak_memory"] = worker["read_job_memory"]()
+            usage = worker.get("peak_memory") or {}
+            logger.warning(
+                "Windows import worker timed out: peak_process_commit_bytes=%s peak_job_commit_bytes=%s "
+                "limit_bytes=%s",
+                usage.get("peak_process_commit_bytes"), usage.get("peak_job_commit_bytes"),
+                worker.get("memory_limit_bytes"),
+            )
             raise ImportWorkerTimeout("Import exceeded its time budget")
         wait_ms = min(100, max(1, int(remaining * 1000)))
         status = kernel.WaitForSingleObject(process_handle, wait_ms)
         if status == WAIT_OBJECT_0:
+            worker["peak_memory"] = worker["read_job_memory"]()
             exit_code = wintypes.DWORD()
             if not kernel.GetExitCodeProcess(process_handle, ctypes.byref(exit_code)):
                 raise ImportWorkerUnavailable("Unable to read the Windows import worker exit status")
@@ -573,6 +606,7 @@ def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event
             if not worker["job"] or not kernel.TerminateJobObject(worker["job"], 1):
                 kernel.TerminateProcess(process_handle, 1)
             kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
+            worker["peak_memory"] = worker["read_job_memory"]()
             exit_code = wintypes.DWORD()
             if not kernel.GetExitCodeProcess(process_handle, ctypes.byref(exit_code)):
                 raise ImportWorkerUnavailable("Unable to read the Windows import worker exit status")
@@ -593,6 +627,17 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
     reader, output, errors, exceeded = _start_bounded_reader(worker["stdout"], terminate)
     try:
         return_code = _windows_wait(worker, timeout_seconds, exceeded)
+        if return_code != 0:
+            usage = worker.get("peak_memory") or {}
+            peak_process = usage.get("peak_process_commit_bytes")
+            peak_job = usage.get("peak_job_commit_bytes")
+            logger.error(
+                "Windows import worker exited unexpectedly: exit_code=%s peak_process_commit_bytes=%s "
+                "peak_job_commit_bytes=%s limit_bytes=%s resource_limit_observed=%s",
+                return_code, peak_process, peak_job, worker.get("memory_limit_bytes"),
+                bool(peak_process and peak_process >= worker.get("memory_limit_bytes", 0)
+                     or peak_job and peak_job >= worker.get("memory_limit_bytes", 0)),
+            )
         _join_bounded_reader(reader, worker["stdout"])
         if errors:
             raise ImportWorkerUnavailable("Unable to read the Windows import worker output")
@@ -707,7 +752,13 @@ def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: 
                 )
 
     if return_code != 0:
-        raise ImportWorkerFailure(422, "Import exceeded its configured process resource budget")
+        logger.error(
+            "Import worker exited with code %s; resource-limit termination could not be confirmed",
+            return_code,
+        )
+        raise ImportWorkerFailure(
+            422, "Import worker exited unexpectedly; resource-limit termination could not be confirmed",
+        )
     try:
         result = json.loads(stdout)
     except (TypeError, ValueError) as exc:

@@ -71,7 +71,7 @@ try {
         "tests/integration/test_training_queue_e2e.py::test_api_to_registry_runs_real_ml_for_two_concurrent_companies",
         "tests/integration/test_workspace_flow.py::test_job_completed_and_run_is_isolated"
     )
-    $TestArguments = @("-m", "pytest", "-o", "addopts=", "-q") + $TestTargets
+    $TestArguments = @("tests/run_pytest_redacted.py", "-o", "addopts=", "-q") + $TestTargets
     $StartInfo.Arguments = $TestArguments -join " "
 
     $TestProcess = New-Object System.Diagnostics.Process

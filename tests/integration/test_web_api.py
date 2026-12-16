@@ -51,6 +51,7 @@ def test_health_endpoints_detect_dispatcher_and_build_incompatibility(client, mo
     ready = client.get("/health/ready")
     assert ready.status_code == 200
     assert ready.json() == {"status": "ready"}
+    assert set(ready.json()) == {"status"}
 
     queue.heartbeat_dispatcher(
         "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id="different-build"

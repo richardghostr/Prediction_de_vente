@@ -21,7 +21,7 @@ jobs:
       - name: Lint (erreurs bloquantes)
         run: flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics
       - name: Tests (données synthétiques, sans les données réelles)
-        run: pytest -q
+        run: python tests/run_pytest_redacted.py -q
 
   windows-training:
     runs-on: windows-latest
@@ -35,7 +35,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*
       - name: Installer les dépendances compatibles Windows
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+        run: python -m pip install -r requirements.lock -r requirements-dev.txt
+      - name: Valider la syntaxe PowerShell 5.1 du scénario Docker natif
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "tests/validate-training-docker.ps1"), [ref]$tokens, [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | Format-List; throw "Le script Docker PowerShell ne se parse pas sous Windows PowerShell 5.1." }
       - name: Accepter le cycle de vie Windows depuis un environnement persistant
         shell: pwsh
         run: |
@@ -45,7 +54,7 @@ jobs:
           if ($initialPersistentQueue -cne "1") { throw "Le scénario CI doit commencer en mode persistant." }
           & ./tests/validate-training-windows.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest -q tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py tests/unit/test_security_authorization.py tests/unit/test_security_migration.py tests/integration/test_security_recovery.py
+          python tests/run_pytest_redacted.py -q tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py tests/unit/test_security_authorization.py tests/unit/test_security_migration.py tests/integration/test_security_recovery.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $restoredPersistentQueue = [System.Environment]::GetEnvironmentVariable(
             "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
@@ -68,8 +77,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*
       - name: Installer les dépendances Windows portables
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+        run: python -m pip install -r requirements.lock -r requirements-dev.txt
       - name: Vérifier l'exécution native Windows
         run: python -c "import os; assert os.name == 'nt', 'Ce job doit exécuter les tests sur Windows natif'"
       - name: Exécuter les tests du worker réel
-        run: python -m pytest -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
+        run: python tests/run_pytest_redacted.py -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
