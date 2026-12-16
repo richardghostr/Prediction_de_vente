@@ -33,9 +33,9 @@ Référence officielle : [Vercel — Git Configuration](https://vercel.com/docs/
 
 ## Vérification de cette livraison
 
-- Révision de code testée : `94b0ec1` sur `refactor/horizon-security` (PR #16).
-- Les workflows GitHub Actions push [49662789248](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49662789248) et PR [49662800177](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49662800177) sont terminés avec succès : lint, tests Linux/Python 3.11 et `windows-training` réussis dans les deux exécutions.
-- Les logs portent une annotation non bloquante : `actions/checkout@v4` et `actions/setup-python@v5` sont forcées sur Node 24 après la dépréciation Node 20; planifier leur mise à jour selon les versions d’actions disponibles.
-- Le projet Vercel a été vérifié via son API : `gitProviderOptions.createDeployments` est `disabled` et `disableRepositoryDispatchEvents` est `true`. Après le push, `vercel ls prediction-de-vente` ne montrait que les anciens déploiements en erreur, âgés d’au moins 9 h; aucun déploiement n’a été créé par cette livraison.
+- Révision de code testée : `aed3c9f40d545da0067f8cd53eeffb13d45cd431` sur `refactor/horizon-security` (PR #16).
+- CI du push [49712447501](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49712447501) et CI de la PR [49712455519](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49712455519) terminées avec succès : lint/tests Linux, `windows-training` et imports Windows CPython 3.11/3.14 réussis dans les deux exécutions.
+- Les logs portent un avertissement non bloquant : `actions/checkout@v4` et `actions/setup-python@v5` sont forcées sur Node 24 après la dépréciation Node 20; planifier leur mise à jour selon les versions d’actions disponibles.
+- Le projet Vercel a été vérifié via son API : `gitProviderOptions.createDeployments` est `disabled` et `disableRepositoryDispatchEvents` est `true`. Aucun déploiement n’a été lancé par cette livraison.
 - GitGuardian Security Checks reste en échec et séparé de GitHub Actions. L’API GitHub refuse la lecture des alertes (403); l’alerte exacte ne peut pas être confirmée ni classifiée ici. Aucune hypothèse de faux positif n’est retenue. Le propriétaire doit vérifier l’alerte dans le tableau de bord GitGuardian; le contrôle n’a été ni désactivé ni contourné.
-- La PR #16 est restée ouverte et non fusionnée. Les résultats antérieurs de `095d993`/`495621…` constituent l’historique de validation précédent.
+- La PR #16 reste ouverte et non fusionnée. Aucun déploiement ni merge n'a été lancé.

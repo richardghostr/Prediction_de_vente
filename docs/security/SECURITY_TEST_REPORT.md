@@ -341,9 +341,10 @@ Le critère du benchmark est passé (temps <300 s, RSS/processus <2 Gio, tempora
 
 ### E. Git, CI et dépendances
 
-- Branche de travail : `refactor/horizon-security`; PR #16 vers `main`, conservée ouverte. Aucun merge, force-push ou déploiement; aucun changement de branche base.
-- HEAD de départ : `76982314b5a19b5475f495ee255b35872a9a6b50`. Les checks à ce HEAD passaient sur Linux et Windows; GitGuardian échouait.
-- Résultats CI des nouveaux commits : à actualiser après push (le présent rapport distingue les checks observés de ceux qui restent en cours).
+- Commit de consolidation poussé : `aed3c9f40d545da0067f8cd53eeffb13d45cd431` sur `refactor/horizon-security`; PR #16 vers `main` toujours ouverte. Aucun merge, force-push ou déploiement.
+- CI du push ([run 49712447501](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49712447501)) et CI de la PR ([run 49712455519](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49712455519)) : **succès** sur le même SHA. Lint/tests Linux, `windows-training`, imports Windows CPython 3.11 et 3.14 réussis.
+- GitGuardian Security Checks reste en échec. L'API GitHub refuse l'accès au détail de l'alerte; aucune cause ou sévérité n'est inventée, aucun check n'a été désactivé.
+- Les runs signalent l'avertissement non bloquant de dépréciation Node 20 pour `actions/checkout@v4` et `actions/setup-python@v5`, forcées sur Node 24; mise à jour future des versions d'actions à planifier.
 - Python : `pip-audit -r requirements.lock` — aucun avis connu; `pip check` — aucun conflit. Aucun manifeste npm/pnpm/yarn n'est présent dans le dépôt.
 - Docker CLI présent, mais `docker compose` inconnu et `/var/run/docker.sock` absent. Aucun build/image/container, UID runtime, `mem_limit`, restore Docker ou validation bind mount n'est revendiqué.
 - GitGuardian : échec toujours non classifié; le check n'a pas été désactivé. La politique de non-déploiement est respectée : aucun deploy Vercel n'a été lancé.
