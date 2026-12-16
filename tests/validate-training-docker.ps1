@@ -326,11 +326,11 @@ services:
     foreach ($ServiceName in @("app", "training-worker", "trainer")) {
         if (-not $Config.services.$ServiceName) { throw "Compose profile training did not resolve service $ServiceName." }
     }
-    if ($Config.services.app.image -ne "horizon-runtime:$ImageTag" -or $Config.services.training-worker.image -ne "horizon-runtime:$ImageTag") { throw "Compose resolved a non-unique or local runtime image." }
+    if ($Config.services.app.image -ne "horizon-runtime:$ImageTag" -or $Config.services.'training-worker'.image -ne "horizon-runtime:$ImageTag") { throw "Compose resolved a non-unique or local runtime image." }
     if ($Config.services.app.image -eq "horizon-runtime:local") { throw "Fail-closed: forbidden local image tag resolved." }
     if ($Config.services.app.build.args.HORIZON_BUILD_ID -ne $script:Commit) { throw "Compose build metadata does not contain the complete source SHA." }
     if (@($Config.services.app.ports).Count -ne 1 -or $Config.services.app.ports[0].host_ip -ne "127.0.0.1" -or [string]$Config.services.app.ports[0].published -ne [string]$Port) { throw "Compose must publish only the selected QA port on loopback." }
-    if ($Config.services.app.environment.HORIZON_PERSISTENT_QUEUE -ne "1" -or $Config.services.training-worker.environment.HORIZON_PERSISTENT_QUEUE -ne "1" -or $Config.services.trainer.environment.HORIZON_PERSISTENT_QUEUE -ne "0") { throw "Compose queue profiles do not match the tested contracts." }
+    if ($Config.services.app.environment.HORIZON_PERSISTENT_QUEUE -ne "1" -or $Config.services.'training-worker'.environment.HORIZON_PERSISTENT_QUEUE -ne "1" -or $Config.services.trainer.environment.HORIZON_PERSISTENT_QUEUE -ne "0") { throw "Compose queue profiles do not match the tested contracts." }
     foreach ($ServiceName in @("app", "training-worker")) {
         if ($Config.services.$ServiceName.image -ne $Config.services.app.image) { throw "Services do not share one QA image." }
         if (-not $Config.services.$ServiceName.mem_limit -or -not $Config.services.$ServiceName.pids_limit) { throw "$ServiceName has no bounded memory/PID configuration." }
