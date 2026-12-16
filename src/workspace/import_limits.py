@@ -655,7 +655,7 @@ def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event
 
 
 def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str], memory_bytes: int,
-                        timeout_seconds: int) -> tuple[bytes, int]:
+                        timeout_seconds: int, diagnostic_stderr: list[bytes] | None = None) -> tuple[bytes, int]:
     WAIT_OBJECT_0 = 0
     WAIT_TIMEOUT = 258
     WAIT_INFINITE = 0xFFFFFFFF
@@ -689,9 +689,12 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
             )
         _join_bounded_reader(reader, worker["stdout"])
         _join_bounded_reader(stderr_reader, worker["stderr"])
+        stderr_bytes = stderr_output.get("stdout", b"")
+        if diagnostic_stderr is not None:
+            diagnostic_stderr.append(stderr_bytes)
         if return_code != 0:
             logger.error("Windows import worker stderr summary: %s",
-                         _summarize_worker_stderr(stderr_output.get("stdout", b"")))
+                         _summarize_worker_stderr(stderr_bytes))
         if errors or stderr_errors:
             raise ImportWorkerUnavailable("Unable to read the Windows import worker output")
         if exceeded.is_set():
@@ -773,10 +776,12 @@ def _run_posix_worker(request_path: Path, cwd: Path, worker_env: dict[str, str],
 
 
 def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: bool = True,
-                      lock_fd: int | None = None) -> Any:
+                      lock_fd: int | None = None, _diagnostic_stderr: list[bytes] | None = None) -> Any:
     """Run work in a resource-capped child while retaining the host slot through child exit."""
     if operation not in {"assemble", "reassemble", "import", "preview", "plan", "fill", "probe"}:
         raise ValueError("Unsupported import operation")
+    if _diagnostic_stderr is not None and (operation != "probe" or os.name != "nt"):
+        raise ValueError("Worker stderr capture is restricted to the native Windows probe")
     if not acquire_slot and lock_fd is None:
         raise RuntimeError("A held import slot descriptor is required")
     request = {"operation": operation, "payload": payload}
@@ -807,6 +812,7 @@ def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: 
             if os.name == "nt":
                 stdout, return_code = _run_windows_worker(
                     request_path, cwd, worker_env, IMPORT_MEMORY_BYTES, IMPORT_TIMEOUT_SECONDS,
+                    diagnostic_stderr=_diagnostic_stderr,
                 )
             else:
                 stdout, return_code = _run_posix_worker(

@@ -26,8 +26,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="horizon-worker-diagnostic-") as temporary:
         workspaces = Path(temporary) / "workspaces"
         os.environ["WORKSPACES_DIR"] = str(workspaces)
+        stderr_capture: list[bytes] = []
         try:
-            result = run_import_worker("probe", {})
+            result = run_import_worker("probe", {}, _diagnostic_stderr=stderr_capture)
             status = "passed" if result.get("platform") == "windows" else "failed"
             reason = None
         except ImportWorkerFailure as exc:
@@ -51,6 +52,12 @@ def main() -> int:
         "temporary_roots_cleaned": not leftovers,
         "failure": reason,
     }
+    if status == "failed" and stderr_capture:
+        from run_pytest_redacted import redact_output
+
+        stderr_preview = redact_output(stderr_capture[0].decode("utf-8", errors="replace")).strip()
+        if stderr_preview:
+            payload["stderr_preview"] = stderr_preview[:2048]
     print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
     return 0 if status == "passed" and not leftovers else 1
 

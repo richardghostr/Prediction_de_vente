@@ -375,7 +375,7 @@ function Invoke-QaSelfTests {
         Assert-QaSelfTest ($CodeTwoResult.ExitCode -eq 2) "native exit code 2 is preserved"
         $script:Failure = "simulated build failure"
         $FailedReports = Save-Reports
-        $FailedJson = Get-Content -LiteralPath $FailedReports.Json -Raw | ConvertFrom-Json
+        $FailedJson = [System.IO.File]::ReadAllText($FailedReports.Json, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         Assert-QaSelfTest ((Test-Path $FailedReports.Markdown) -and (Test-Path $FailedReports.Json) -and (Test-Path $FailedReports.Diagnostics)) "reports are persisted after simulated build/start failures"
         Assert-QaSelfTest ($FailedJson.status -eq "ÉCHEC") "failure report retains a failed status"
 

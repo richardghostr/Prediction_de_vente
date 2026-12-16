@@ -42,6 +42,12 @@ def test_unexpected_worker_exit_is_not_reported_as_confirmed_memory_exhaustion(m
     assert not list((tmp_path / ".horizon-import-temp").glob("worker-*"))
 
 
+def test_worker_stderr_capture_is_limited_to_native_windows_probe():
+    operation = "import" if os.name == "nt" else "probe"
+    with pytest.raises(ValueError, match="restricted to the native Windows probe"):
+        import_limits.run_import_worker(operation, {}, _diagnostic_stderr=[])
+
+
 def test_import_slot_rejects_a_second_local_operation(monkeypatch, tmp_path):
     monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
     with import_limits.import_slot():
