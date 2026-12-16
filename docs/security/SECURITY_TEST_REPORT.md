@@ -222,7 +222,9 @@ foreach ($name in @("workspaces", "models", "reports")) {
   Copy-Item -Recurse -LiteralPath (Join-Path $qaRoot $name) -Destination $backupRoot
   Copy-Item -Recurse -LiteralPath (Join-Path $backupRoot $name) -Destination $restoreRoot
 }
-Get-ChildItem -LiteralPath $backupRoot -Recurse -File | Get-FileHash -Algorithm SHA256
+$backupHashes = @(Get-ChildItem -LiteralPath $backupRoot -Recurse -File | Sort-Object FullName | Get-FileHash -Algorithm SHA256 | ForEach-Object Hash)
+$restoreHashes = @(Get-ChildItem -LiteralPath $restoreRoot -Recurse -File | Sort-Object FullName | Get-FileHash -Algorithm SHA256 | ForEach-Object Hash)
+if (($backupHashes -join "`n") -cne ($restoreHashes -join "`n")) { throw "Le hash de la copie restaurée diffère du backup synthétique." }
 ```
 
 Sur la copie synthétique uniquement, les deux commandes suivantes sont en lecture seule par défaut; ne leur ajouter ni `--apply` ni `--confirm` :
@@ -238,7 +240,35 @@ if ($LASTEXITCODE -ne 0) { throw "Le dry-run des chemins a échoué." }
 if ($LASTEXITCODE -ne 0) { throw "Les tests synthétiques de migration/rollback/restauration ont échoué." }
 ```
 
-Pour vérifier Docker après restauration, créez un second fichier env identique mais avec `HORIZON_TEST_ROOT` pointant vers `$restoreRoot`, un port libre et un `--project-name` différent; redémarrez API/worker avec le même override, puis répétez readiness et connexion synthétique. Laissez le premier backup intact. `test_cold_backup_restore_keeps_synthetic_horizon_state_portable` valide aussi la copie complète sur des chemins distincts.
+Pour vérifier le démarrage Docker depuis la copie restaurée, utilisez un port et un nom de projet distincts; le premier backup reste intact :
+
+```powershell
+$restorePort = 18081
+$restoreRootForCompose = $restoreRoot.Replace('\', '/')
+$restoreEnvFile = Join-Path $qaRoot "restore.env"
+@"
+HORIZON_IMAGE_TAG=sec07-$qaId
+HORIZON_BUILD_ID=sec07-$qaId
+HORIZON_TEST_ROOT=$restoreRootForCompose
+HORIZON_TEST_PORT=$restorePort
+"@ | Set-Content -LiteralPath $restoreEnvFile -Encoding utf8
+$restoreProject = "$projectName-restore"
+$composeRestore = @(
+  "compose", "--project-name", $restoreProject, "--env-file", $restoreEnvFile,
+  "-f", (Resolve-Path .\docker-compose.yml).Path, "-f", $override
+)
+& docker @composeRestore config --quiet
+if ($LASTEXITCODE -ne 0) { throw "La configuration Compose restaurée est invalide." }
+& docker @composeRestore up -d --force-recreate app training-worker
+if ($LASTEXITCODE -ne 0) { throw "Le démarrage depuis la copie restaurée a échoué." }
+& docker @composeRestore ps
+$restoredReady = Invoke-RestMethod -Uri "http://127.0.0.1:$restorePort/health/ready"
+if ($restoredReady.status -ne "ready" -or -not $restoredReady.dispatcher.ready) {
+  throw "La copie restaurée n'est pas prête."
+}
+```
+
+Dans un profil privé, se reconnecter avec le compte administrateur synthétique et vérifier les deux organisations, memberships, espaces et données. Arrêter ensuite le second projet uniquement : `& docker @composeRestore down`. `test_cold_backup_restore_keeps_synthetic_horizon_state_portable` valide aussi la copie complète sur des chemins distincts.
 
 Le rollback réel n'est pas exécuté dans cette procédure : le scénario historique reste en dry-run. Le test de rollback manipule uniquement sa DB temporaire. Toute restauration de données réelles requiert une sauvegarde approuvée, un arrêt contrôlé des services, vérification d'intégrité et autorisation explicite du propriétaire; ne lancez aucune commande `--rollback-from`, `--apply` ou `migrate_paths --apply` contre ces chemins. Conservez `$qaRoot` jusqu'à revue des journaux et des hashes; supprimez uniquement ce dossier précis après validation, sans `Remove-Item` générique ni `docker compose down --volumes`.
 
@@ -248,4 +278,7 @@ Le rollback réel n'est pas exécuté dans cette procédure : le scénario histo
 - Flake8 bloquant : 0 erreur. `compileall`, `bash -n tests/validate-training-docker.sh`, `git diff --check` et le parsing YAML de Compose/CI réussissent.
 - QA navigateur authentifiée sur données synthétiques : dashboard et graphiques, navigation entre deux workspaces/organisations, imports CSV/XLSX/ZIP et étape de mapping, formulaires membres/invitations, entraînement synthétique et annulation, prévisions/filtres/export, déconnexion et viewport mobile 390×844. La session console n'a signalé aucune erreur ni violation CSP pendant les parcours exercés; CSP reste enforce. La vidéo mobile avec chronologie des contrôles est livrée dans ce chat et n'est pas versionnée.
 - Docker CLI présent, mais `docker compose` est inconnu et `/var/run/docker.sock` absent. Le build, l'exécution API/worker, les limites cgroup et une restauration réelle Docker ne sont donc **pas exécutés ni validés** dans ce workspace. Le test de restauration complète sur copie synthétique reste une preuve distincte; aucune migration réelle n'a été lancée.
-- Le résultat CI du commit livré, le statut GitGuardian et l'absence de nouveau déploiement automatique Vercel sont à confirmer après le push final; GitGuardian ne sera ni désactivé ni contourné.
+- Commit d'implémentation `216fe4353dd30a8a5c3f1ac6c51a7f03feed4730` : les exécutions GitHub Actions [push `49679486764`](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49679486764) et [PR `49679491694`](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49679491694) ont réussi leurs jobs `test` Linux, `windows-training` et `windows-import-worker-versions` sur Python 3.11 et 3.14. Les logs montrent Windows Server 2025, Python 3.11.9/3.14.11 et le garde-fou `os.name == "nt"` réussi. Dans les jobs versions, les 4 tests de `test_windows_import_worker.py` ont été exécutés (aucun skip dans ce fichier) et réussis; les 3 skips concernent des vérifications spécifiques POSIX de `test_import_limits.py`.
+- GitGuardian Security Checks reste en échec sur la PR #16. Le contrôle est conservé et n'a été ni désactivé ni contourné; l'alerte exacte n'est pas accessible avec les permissions de ce workspace. Le propriétaire doit examiner l'alerte dans son tableau de bord GitGuardian; aucune classification de faux positif n'est revendiquée.
+- Après le push, `vercel ls` ne montre aucun déploiement nouveau : les entrées récentes de `prediction-de-vente` ont au moins 10 h. La politique de désactivation des déploiements automatiques avait été vérifiée sur le projet lié; aucune configuration Vercel n'a été modifiée pendant cette tâche. `vercel project inspect` confirme que le projet lié reste `prediction-de-vente` (`prj_bpBkNEsHrkIgi7ryUo9pOO0oWAr1`).
+- La PR #16 reste ouverte, branche `refactor/horizon-security` vers `main`; aucun merge ni fermeture n'a été effectué. Le push documentaire suivant ne change pas le code validé; son état de checks est vérifié séparément avant la livraison.
