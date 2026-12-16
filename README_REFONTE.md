@@ -81,6 +81,14 @@ La consolidation du cycle d'entraînement a corrigé la fin de vie du worker apr
 6. UX/UI.
 7. MLOps et industrialisation.
 
-## 14. Avancement du module 02 — 15 décembre 2026
+## 14. Avancement du module 02 — snapshot historique du 15 décembre 2026 (remplacé par §15)
 
 Le module 02 est en cours de consolidation sur `refactor/horizon-security`. L'import lourd est maintenant dirigé vers un processus enfant avec une limite mémoire imposée par le système (Linux `RLIMIT_AS`, Windows Job Object), un délai maximal et un verrou de capacité mono-hôte; Compose borne également CPU/RAM du service API. La CSP est désormais contraignante pour les scripts et ressources, après déplacement du bootstrap de thème vers un fichier local; les styles inline demeurent autorisés pour les gabarits existants et ECharts. Les nouvelles garanties et leurs limites doivent être confirmées par la suite de tests et le navigateur avant de clore SEC-06/SEC-07. Docker runtime, Windows natif, restauration complète, migration historique sur copie, GitGuardian et la matrice exhaustive restent à vérifier; l'exposition publique reste déconseillée et le module 03 n'a pas commencé.
+
+## 15. Consolidation sécurité du module 02 — 16 décembre 2026
+
+Cette section est l'état courant; le §14 reste un instantané historique du 15 décembre. Le lanceur Windows n'utilise pas d'attributs privés de `subprocess.Popen` : le worker est créé suspendu, affecté au Job Object à la création, puis repris après installation des limites. Les tests d'intégration produisent de vrais imports synthétiques CSV, XLSX et ZIP; GitHub Actions est configuré pour les exécuter sur Windows natif en Python 3.11 et 3.14. Le Job Object limite la mémoire engagée du processus/job, Linux `RLIMIT_AS` limite l'espace d'adressage virtuel; aucun des deux ne mesure le RSS global.
+
+La QA navigateur authentifiée a couvert les graphiques du tableau de bord, la navigation entre workspaces, l'import multi-format, les formulaires d'organisation et de membres, l'entraînement synthétique et son annulation, les prévisions/exports, la déconnexion et la vue mobile 390×844. Les consoles contrôlées n'ont remonté ni erreur ni violation CSP; la CSP reste en application et n'a pas été relâchée. Les identifiants et données étaient synthétiques.
+
+La restauration complète sur copie synthétique rapportée par le test automatisé est distincte d'une restauration réelle dans Docker, qui reste à valider sur l'hôte du propriétaire. Aucun workspace réel n'a été migré; aucune migration `--apply`, fusion dans `main`, fermeture de la PR #16 ou activité du module 03 n'a eu lieu. **SEC-06 et SEC-07 restent P1 ouverts** tant que les validations Docker/stockage et l'examen complet de la politique CSP dans l'environnement cible ne sont pas terminés. Voir `docs/security/SECURITY_TEST_REPORT.md` pour les commandes, résultats et limites.

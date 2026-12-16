@@ -86,6 +86,29 @@ def test_worker_memory_limit_rejects_an_oversized_allocation(monkeypatch, tmp_pa
         import_limits.run_import_worker("probe", {"allocate_bytes": 768 * import_limits.MIB})
 
 
+def test_worker_request_limit_rejects_oversized_json_before_spawn(monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
+    monkeypatch.setattr(import_limits, "IMPORT_REQUEST_MAX_BYTES", 32)
+    with pytest.raises(import_limits.ImportWorkerFailure) as error:
+        import_limits.run_import_worker("probe", {"value": "x" * 128})
+    assert error.value.status_code == 413
+    assert not list((tmp_path / ".horizon-import-temp").glob("worker-*"))
+    with import_limits.import_slot():
+        pass
+
+
+def test_worker_stdout_limit_terminates_reader(monkeypatch):
+    monkeypatch.setattr(import_limits, "IMPORT_RESULT_MAX_BYTES", 8)
+    terminated = threading.Event()
+    reader, output, errors, exceeded = import_limits._start_bounded_reader(
+        io.BytesIO(b"x" * 9), terminated.set,
+    )
+    reader.join(timeout=2)
+    assert not reader.is_alive()
+    assert exceeded.is_set() and terminated.is_set()
+    assert output == {} and errors == []
+
+
 def test_linux_child_has_kernel_enforced_address_space_and_cpu_limits(monkeypatch, tmp_path):
     if os.name == "nt":
         pytest.skip("Windows applies the memory cap through a Job Object, not RLIMIT_AS")
@@ -98,7 +121,7 @@ def test_linux_child_has_kernel_enforced_address_space_and_cpu_limits(monkeypatc
         monkeypatch.setattr(import_limits, "IMPORT_MEMORY_BYTES", previous)
     assert result["address_space_soft"] == 512 * import_limits.MIB
     assert result["address_space_hard"] == 512 * import_limits.MIB
-    assert result["cpu_soft"] == import_limits.IMPORT_TIMEOUT_SECONDS
+    assert result["cpu_soft"] == import_limits.IMPORT_TIMEOUT_SECONDS + 5
 
 
 def test_timeout_kills_the_child_and_releases_the_slot(monkeypatch, tmp_path):
@@ -108,6 +131,53 @@ def test_timeout_kills_the_child_and_releases_the_slot(monkeypatch, tmp_path):
         import_limits.run_import_worker("probe", {"sleep_seconds": 3})
     monkeypatch.setattr(import_limits, "IMPORT_TIMEOUT_SECONDS", 10)
     assert import_limits.run_import_worker("probe", {})
+
+
+def test_linux_parent_crash_kills_worker_and_releases_the_slot(monkeypatch, tmp_path):
+    if not sys.platform.startswith("linux"):
+        pytest.skip("Linux parent-death signal is used for crash cleanup")
+    monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
+    project_root = Path(__file__).resolve().parents[2]
+    code = "from src.workspace.import_limits import run_import_worker; run_import_worker('probe', {'sleep_seconds': 5})"
+    parent = subprocess.Popen([sys.executable, "-c", code], cwd=project_root, env=os.environ.copy())
+    child_pid = None
+    try:
+        children_file = Path(f"/proc/{parent.pid}/task/{parent.pid}/children")
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and parent.poll() is None:
+            try:
+                children = children_file.read_text(encoding="ascii").split()
+            except FileNotFoundError:
+                children = []
+            if children:
+                child_pid = int(children[0])
+                break
+            time.sleep(0.05)
+        assert child_pid is not None, "the supervising process did not spawn an import worker"
+
+        parent.kill()
+        parent.wait(timeout=5)
+        child_stat = Path(f"/proc/{child_pid}/stat")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                state = child_stat.read_text(encoding="ascii").split(")", 1)[1].split()[0]
+            except FileNotFoundError:
+                break
+            if state == "Z":
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("the orphaned import worker remained active after parent death")
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+            parent.wait(timeout=5)
+
+    with import_limits.import_slot():
+        pass
+    import_limits.run_import_worker("probe", {})
+    assert not list((tmp_path / ".horizon-import-temp").glob("worker-*"))
 
 
 def test_cancelled_upload_removes_partial_staging(monkeypatch, tmp_path):

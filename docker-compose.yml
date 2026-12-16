@@ -50,6 +50,7 @@ services:
     <<: *app
     cpus: ${HORIZON_API_CPUS:-2}
     mem_limit: ${HORIZON_API_MEMORY:-3g}
+    pids_limit: ${HORIZON_API_PIDS:-32}
     # Keep loopback-only by default; production requires explicit secure settings and host allowlist.
     ports: ["127.0.0.1:8000:8000"]
     environment:

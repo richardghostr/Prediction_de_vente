@@ -66,8 +66,12 @@ assert app["build"] == worker["build"], "API and worker do not share a build def
 assert app["environment"]["HORIZON_PERSISTENT_QUEUE"] == "1"
 assert worker["environment"]["HORIZON_PERSISTENT_QUEUE"] == "1"
 assert config["services"]["trainer"]["environment"]["HORIZON_PERSISTENT_QUEUE"] == "0"
+assert float(app["cpus"]) > 0, app.get("cpus")
+assert app.get("mem_limit"), "app has no memory limit"
+assert app.get("pids_limit"), "app has no PID limit"
 assert float(worker["cpus"]) > 0, worker.get("cpus")
 assert worker.get("mem_limit"), "training-worker has no memory limit"
+assert worker.get("pids_limit"), "training-worker has no PID limit"
 assert "/health/ready" in app.get("healthcheck", {}).get("test", [])[-1], "API readiness healthcheck is missing"
 assert worker.get("healthcheck", {}).get("test"), "dispatcher healthcheck is missing"
 print("Compose config: one image, matching queue mode, shared mounts, limits and readiness checks")

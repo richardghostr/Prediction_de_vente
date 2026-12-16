@@ -294,9 +294,13 @@ def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
     up = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert up.status_code == 200, up.text[:300]
     assert up.json()["rows"] == 1200 and len(up.json()["assembly"]["tables"]) == 1200
-    monkeypatch.setattr(web, "MAX_UPLOAD", 10_000)
-    big = client.post(f"/api/spaces/{sid}/upload", files=files[:500])
-    assert big.status_code == 413 and "4 Go" in big.json()["detail"]
+    monkeypatch.setattr(web, "MAX_UPLOAD", 1024 ** 2)
+    oversized_files = [
+        ("files", (f"large_{i}.csv", b"date,product,quantity\n" + b"x" * 4096, "text/csv"))
+        for i in range(300)
+    ]
+    big = client.post(f"/api/spaces/{sid}/upload", files=oversized_files)
+    assert big.status_code == 413 and "1 Mio" in big.json()["detail"]
 
 
 def test_persistent_training_status_cancel_and_mutation_guard(client, company, monkeypatch, tmp_path):

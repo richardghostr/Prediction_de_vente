@@ -1,6 +1,6 @@
 # Rapport de validation sécurité — module 02
 
-**État :** suite complète validée sur sandbox Linux, 15 décembre 2026. Données synthétiques et DB/fichiers temporaires uniquement. Ces résultats ne constituent ni une certification ni un test de production.
+**État initial :** suite complète validée sur sandbox Linux, 15 décembre 2026. Données synthétiques et DB/fichiers temporaires uniquement. Ces résultats sont conservés comme historique; l'addendum daté en fin de document décrit la consolidation courante. Ils ne constituent ni une certification ni un test de production.
 
 ## Exigences vérifiées
 
@@ -61,3 +61,191 @@ Le workflow `windows-training` ajoute aussi les tests de concurrence, dispatcher
 ## Limites de preuve
 
 Les tests et la restauration complète utilisent SQLite temporaire et des données synthétiques; aucune migration réelle, suppression de données utilisateur ou réentraînement de modèle utilisateur n’a été exécuté. Les fichiers tabulaires restent lus en mémoire : les plafonds et l’isolation mémoire par processus réduisent le risque, mais ne constituent pas du streaming de bout en bout ni un budget RSS du conteneur. Aucun scan offensif, pentest, test de proxy réel ou essai en production n’a été effectué. Les résultats ne démontrent ni l’isolation physique du filesystem ni l’absence de vulnérabilité. **SEC-06 et SEC-07 restent P1 non clôturés; ce rapport n’autorise pas l’exposition publique.**
+
+## Procédure PowerShell propriétaire — validation isolée et sans migration réelle
+
+Cette procédure est un guide à exécuter par le propriétaire sur Windows; elle n'a pas été exécutée dans ce sandbox. Utiliser PowerShell 7, Python 3.11, Docker Desktop avec Compose v2.24.4 ou plus récent, et un compte Windows non administrateur si possible. Les volumes ci-dessous sont tous créés sous un nouveau dossier temporaire et aucun `.env` du dépôt n'est chargé. Ne pas réutiliser ces commandes contre les volumes de production. Aucune étape n'inclut `--apply`, une migration réelle, ni une suppression de données.
+
+### 1. Mettre à jour la branche et contrôler les prérequis
+
+Depuis la racine d'un clone dédié. Arrêter si le clone contient des changements non commités; ne pas les écraser et ne pas fusionner dans `main`.
+
+```powershell
+git status --short
+if (git status --porcelain) { throw "Le clone n'est pas propre; sauvegardez vos changements avant la mise à jour." }
+git fetch origin
+if ($LASTEXITCODE -ne 0) { throw "git fetch a échoué." }
+git switch refactor/horizon-security
+if ($LASTEXITCODE -ne 0) { throw "Impossible de sélectionner la branche de validation." }
+git pull --ff-only origin refactor/horizon-security
+if ($LASTEXITCODE -ne 0) { throw "La mise à jour fast-forward a échoué." }
+git status --short --branch
+py -3.11 --version
+docker compose version
+docker info
+```
+
+Vérifier visuellement que la branche est `refactor/horizon-security`, que les commandes Docker répondent et que les ports de validation choisis ne sont pas occupés. Ouvrir une nouvelle fenêtre PowerShell dédiée permet de limiter les variables d'environnement temporaires à cette session.
+
+### 2. Tests natifs et imports réels sous Job Object
+
+```powershell
+$python = ".\.venv\Scripts\python.exe"
+if (-not (Test-Path $python)) { py -3.11 -m venv .venv }
+if ($LASTEXITCODE -ne 0) { throw "La création de l'environnement Python a échoué." }
+& $python -m pip install -r requirements.txt -r requirements-dev.txt
+if ($LASTEXITCODE -ne 0) { throw "L'installation des dépendances a échoué." }
+$env:HORIZON_PERSISTENT_QUEUE = "1"
+& $python -m pytest -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
+if ($LASTEXITCODE -ne 0) { throw "Les tests du worker d'import Windows ont échoué." }
+& .\tests\validate-training-windows.ps1
+if ($LASTEXITCODE -ne 0) { throw "La recette Windows isolée des workers d'entraînement a échoué." }
+& $python -m pytest -q
+if ($LASTEXITCODE -ne 0) { throw "La suite complète a échoué." }
+```
+
+Le test `test_real_csv_xlsx_and_zip_imports_run_under_windows_job_limits` génère des fichiers fictifs et démarre le vrai sous-processus pour CSV, XLSX et ZIP; il ne mocke pas le lanceur. Les tests de dépassement mémoire, timeout, fermeture des handles, échec d'affectation et crash du parent font partie des sélections Windows. Le workflow CI répète les tests Windows natifs sur Python 3.11 et 3.14.
+
+### 3. Démarrer API et worker avec des volumes synthétiques
+
+Créer un identifiant et un root neufs; ne pas pointer ce chemin vers `workspaces`, `models` ou `reports` réels.
+
+```powershell
+$qaId = [guid]::NewGuid().ToString("N")
+$qaRoot = Join-Path $env:TEMP "horizon-sec07-$qaId"
+$null = New-Item -ItemType Directory -Force -Path `
+  (Join-Path $qaRoot "workspaces"), (Join-Path $qaRoot "models"), (Join-Path $qaRoot "reports")
+$port = 18080
+$rootForCompose = $qaRoot.Replace('\', '/')
+$envFile = Join-Path $qaRoot "compose.env"
+$override = Join-Path $qaRoot "compose.override.yml"
+@"
+HORIZON_IMAGE_TAG=sec07-$qaId
+HORIZON_BUILD_ID=sec07-$qaId
+HORIZON_TEST_ROOT=$rootForCompose
+HORIZON_TEST_PORT=$port
+"@ | Set-Content -LiteralPath $envFile -Encoding utf8
+```
+
+L'override remplace les ports et bind-mounts par des chemins uniques. Le tag `!override` nécessite Compose v2.24.4+; il empêche l'ajout accidentel du port 8000 ou des volumes du dépôt.
+
+```powershell
+@'
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:${HORIZON_TEST_PORT}:8000"
+    volumes: !override
+      - type: bind
+        source: "${HORIZON_TEST_ROOT}/models"
+        target: /app/models
+      - type: bind
+        source: "${HORIZON_TEST_ROOT}/reports"
+        target: /app/reports
+      - type: bind
+        source: "${HORIZON_TEST_ROOT}/workspaces"
+        target: /app/workspaces
+  training-worker:
+    volumes: !override
+      - type: bind
+        source: "${HORIZON_TEST_ROOT}/models"
+        target: /app/models
+      - type: bind
+        source: "${HORIZON_TEST_ROOT}/reports"
+        target: /app/reports
+      - type: bind
+        source: "${HORIZON_TEST_ROOT}/workspaces"
+        target: /app/workspaces
+'@ | Set-Content -LiteralPath $override -Encoding utf8
+$projectName = "horizon-sec07-$qaId"
+$compose = @(
+  "compose", "--project-name", $projectName, "--env-file", $envFile,
+  "-f", (Resolve-Path .\docker-compose.yml).Path, "-f", $override
+)
+& docker @compose config --quiet
+if ($LASTEXITCODE -ne 0) { throw "La configuration Compose synthétique est invalide." }
+& docker @compose build app
+if ($LASTEXITCODE -ne 0) { throw "Le build Docker a échoué." }
+& docker @compose up -d --force-recreate app training-worker
+if ($LASTEXITCODE -ne 0) { throw "Le démarrage de l'API/worker synthétique a échoué." }
+& docker @compose ps
+```
+
+Attendre l'état `healthy`, puis contrôler readiness avant d'ouvrir l'UI :
+
+```powershell
+$ready = Invoke-RestMethod -Uri "http://127.0.0.1:$port/health/ready"
+if ($ready.status -ne "ready" -or -not $ready.dispatcher.ready -or -not $ready.dispatcher.artifact_consistent) {
+  throw "L'API et le worker ne sont pas prêts ou leur build/protocole diffère."
+}
+```
+
+Le Compose normal impose 3 Gio au conteneur API (API + enfant d'import) et 4 Gio au conteneur training-worker. Ces plafonds de conteneur sont indépendants; ils ne représentent pas une limite mémoire globale de l'hôte. Vérifier le résultat de `docker compose config` et les conteneurs avant de poursuivre.
+
+### 4. Bootstrap synthétique et parcours multi-organisation
+
+Créer le premier administrateur uniquement dans la base isolée du conteneur, avec un e-mail `example.invalid` et un mot de passe de test conservé dans un gestionnaire local temporaire. La commande est interactive; aucun mot de passe n'est passé en argument ou écrit dans le dépôt.
+
+```powershell
+& docker @compose exec -it app python -m src.security.cli bootstrap-platform-admin
+if ($LASTEXITCODE -ne 0) { throw "Le bootstrap synthétique a échoué." }
+```
+
+Ouvrir `http://127.0.0.1:$port` dans un profil navigateur privé. Avec l'administrateur synthétique, créer deux organisations distinctes. Inviter deux comptes fictifs séparés, un par organisation; accepter les invitations dans deux profils séparés, créer un espace et importer des données synthétiques dans chaque. Vérifier les rôles, la liste des espaces, les téléchargements et l'absence d'accès croisé : depuis le compte A, ouvrir directement un identifiant d'espace de B et confirmer le 404/masquage; refaire dans l'autre sens. Un platform-admin ne reçoit pas d'accès implicite aux données métier.
+
+Depuis chaque espace, tester les formulaires d'import/mapping, les invites et rôles, la préparation et l'annulation d'un entraînement, puis prévisions, filtres et export. Utiliser exclusivement des fixtures produites pour la recette, jamais les données de l'entreprise.
+
+### 5. Vérifier les en-têtes CSP et le navigateur
+
+```powershell
+$page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -Method Get
+$csp = [string]$page.Headers["Content-Security-Policy"]
+if ([string]::IsNullOrWhiteSpace($csp)) { throw "L'en-tête CSP enforce n'est pas présent." }
+foreach ($directive in @("script-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'")) {
+  if (-not $csp.Contains($directive)) { throw "Directive CSP absente: $directive" }
+}
+```
+
+Dans les outils développeur du navigateur, vérifier les parcours authentifiés ci-dessus et la console CSP. Ne pas remplacer `Content-Security-Policy` par `Report-Only`, ne pas ajouter `unsafe-eval` ni une source tierce pour faire disparaître une erreur; investiguer la ressource concernée.
+
+### 6. Snapshot, migration en dry-run, restauration et rollback synthétiques
+
+Arrêter d'abord uniquement le projet Docker unique créé ci-dessus. La sauvegarde suivante ne porte que sur les bind-mounts synthétiques; conserver l'original et restaurer vers un autre chemin, jamais en écrasant une instance active.
+
+```powershell
+& docker @compose down
+if ($LASTEXITCODE -ne 0) { throw "L'arrêt du projet de recette a échoué." }
+$backupRoot = Join-Path $qaRoot "backup"
+$restoreRoot = Join-Path $qaRoot "restore"
+$null = New-Item -ItemType Directory -Force -Path $backupRoot, $restoreRoot
+foreach ($name in @("workspaces", "models", "reports")) {
+  Copy-Item -Recurse -LiteralPath (Join-Path $qaRoot $name) -Destination $backupRoot
+  Copy-Item -Recurse -LiteralPath (Join-Path $backupRoot $name) -Destination $restoreRoot
+}
+Get-ChildItem -LiteralPath $backupRoot -Recurse -File | Get-FileHash -Algorithm SHA256
+```
+
+Sur la copie synthétique uniquement, les deux commandes suivantes sont en lecture seule par défaut; ne leur ajouter ni `--apply` ni `--confirm` :
+
+```powershell
+$env:WORKSPACES_DIR = Join-Path $qaRoot "workspaces"
+$env:HORIZON_SECURITY_DB = Join-Path $env:WORKSPACES_DIR ".horizon-security.sqlite"
+& $python -m src.security.migrate
+if ($LASTEXITCODE -ne 0) { throw "Le dry-run de bindings a signalé une erreur ou un conflit." }
+& $python -m src.workspace.migrate_paths --dry-run
+if ($LASTEXITCODE -ne 0) { throw "Le dry-run des chemins a échoué." }
+& $python -m pytest -q tests/unit/test_security_migration.py tests/integration/test_security_recovery.py
+if ($LASTEXITCODE -ne 0) { throw "Les tests synthétiques de migration/rollback/restauration ont échoué." }
+```
+
+Pour vérifier Docker après restauration, créez un second fichier env identique mais avec `HORIZON_TEST_ROOT` pointant vers `$restoreRoot`, un port libre et un `--project-name` différent; redémarrez API/worker avec le même override, puis répétez readiness et connexion synthétique. Laissez le premier backup intact. `test_cold_backup_restore_keeps_synthetic_horizon_state_portable` valide aussi la copie complète sur des chemins distincts.
+
+Le rollback réel n'est pas exécuté dans cette procédure : le scénario historique reste en dry-run. Le test de rollback manipule uniquement sa DB temporaire. Toute restauration de données réelles requiert une sauvegarde approuvée, un arrêt contrôlé des services, vérification d'intégrité et autorisation explicite du propriétaire; ne lancez aucune commande `--rollback-from`, `--apply` ou `migrate_paths --apply` contre ces chemins. Conservez `$qaRoot` jusqu'à revue des journaux et des hashes; supprimez uniquement ce dossier précis après validation, sans `Remove-Item` générique ni `docker compose down --volumes`.
+
+## Consolidation locale observée — 16 décembre 2026
+
+- Python local : 3.13.17. Le test ciblé `tests/unit/test_import_limits.py` + `tests/integration/test_windows_import_worker.py` a donné **13 réussis, 4 ignorés** (les quatre cas natifs Windows sont ignorés sur Linux). Le test de régression `test_upload_has_no_practical_file_count_limit` passe après alignement de son assertion sur la limite synthétique de 1 Mio. La suite complète collecte **322 tests** et s'est terminée avec **0 échec**; 5 tests sont ignorés sur ce runner Linux (dont les 4 scénarios Windows), les 317 autres passent.
+- Flake8 bloquant : 0 erreur. `compileall`, `bash -n tests/validate-training-docker.sh`, `git diff --check` et le parsing YAML de Compose/CI réussissent.
+- QA navigateur authentifiée sur données synthétiques : dashboard et graphiques, navigation entre deux workspaces/organisations, imports CSV/XLSX/ZIP et étape de mapping, formulaires membres/invitations, entraînement synthétique et annulation, prévisions/filtres/export, déconnexion et viewport mobile 390×844. La session console n'a signalé aucune erreur ni violation CSP pendant les parcours exercés; CSP reste enforce. La vidéo mobile avec chronologie des contrôles est livrée dans ce chat et n'est pas versionnée.
+- Docker CLI présent, mais `docker compose` est inconnu et `/var/run/docker.sock` absent. Le build, l'exécution API/worker, les limites cgroup et une restauration réelle Docker ne sont donc **pas exécutés ni validés** dans ce workspace. Le test de restauration complète sur copie synthétique reste une preuve distincte; aucune migration réelle n'a été lancée.
+- Le résultat CI du commit livré, le statut GitGuardian et l'absence de nouveau déploiement automatique Vercel sont à confirmer après le push final; GitGuardian ne sera ni désactivé ni contourné.

@@ -166,7 +166,26 @@ second, lancer `python -m src.workspace.queue_worker`.
 - `WORKSPACES_DIR` doit désigner le même volume local dans l'API et le worker. Compose le fixe à
   `/app/workspaces` et monte `./workspaces`. `COMPOSE_PROFILES` ne doit pas activer `training` globalement;
   seul le trainer ponctuel utilise ce profil.
-- Docker impose en plus les limites cgroup CPU/RAM/PID au worker. Aucun quota disque n'est imposé.
+- L'API et ses imports sont dans le même conteneur Compose (`HORIZON_API_CPUS=2`, `HORIZON_API_MEMORY=3g`,
+  `HORIZON_API_PIDS=32` par défaut). Le processus enfant d'import est borné à 2 Gio par défaut; sous Linux,
+  `RLIMIT_AS` borne l'espace d'adressage virtuel du seul enfant, pas son RSS ni la mémoire du parent. Sous
+  Windows 10 / Windows Server 2016+, le Job Object borne la mémoire engagée (commit charge) du processus
+  et du job; ce n'est ni une limite RSS ni une limite d'espace d'adressage. Les versions supportées du
+  runtime testées en CI sont Python 3.11 et 3.14.
+- Le cgroup `mem_limit` de l'API englobe le parent API et son enfant d'import; les limites d'adresse ou de
+  commit de l'enfant ne s'additionnent pas à cette limite de conteneur. Les uploads multipart sont plafonnés
+  par le middleware à `HORIZON_MAX_UPLOAD_BYTES` plus 16 Mio de marge, puis par le quota organisationnel
+  (20 Gio par défaut). Les copies temporaires d'archives sont plafonnées par 512 Mio décompressés et
+  `HORIZON_MAX_IMPORT_TEMP_BYTES` (768 Mio par défaut); les requêtes JSON du worker et sa réponse stdout
+  sont plafonnées à 16 Mio chacune, et stderr n'est pas capturé en mémoire. Ces plafonds ne constituent pas
+  une limite de disque globale : les fichiers multipart temporaires, autres traitements et volumes Docker
+  dépendent encore du stockage de l'hôte.
+- Le worker d'entraînement est un service distinct, plafonné à 2 CPU, 4 Gio et 32 PID par défaut. Les deux
+  workers configurés par `HORIZON_MAX_WORKERS=2` partagent le plafond mémoire de 4 Gio; il n'existe pas de
+  budget mémoire par entraînement. Une import peut donc chevaucher des entraînements d'autres espaces,
+  même si les mutations d'un même espace sont refusées pendant l'entraînement. Les plafonds des deux
+  conteneurs sont indépendants (3 Gio + 4 Gio), et aucun budget mémoire global de l'hôte n'est configuré
+  ni revendiqué. Docker Compose n'impose pas de quota disque.
 - Pour repasser en mode historique local, arrêter proprement le worker et lancer uniquement l'API avec
   `HORIZON_PERSISTENT_QUEUE=0`; ne pas supprimer ni réinitialiser la base SQLite. Les jobs persistés
   restent dans leur historique et ne sont pas transférés au mode historique.
@@ -206,3 +225,19 @@ Les tests n'utilisent jamais les données ni les runs réels : `tests/conftest.p
 environnement temporaire via la variable `PIPELINE_CONFIG`. Le benchmark de charge mesure uniquement
 l'ordonnanceur SQLite avec des tâches déterministes de 5 ms ; il ne simule pas un entraînement ML et
 n'impose aucun seuil de performance.
+
+### Import protégé sous Windows
+
+Sur Windows natif, Python 3.11 ou 3.14, exécuter les tests qui lancent réellement le worker CSV/XLSX/ZIP
+sous Job Object, ainsi que les limites, délais et nettoyages :
+
+```powershell
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pytest -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
+if ($LASTEXITCODE -ne 0) { throw "Les tests d'import Windows ont échoué." }
+```
+
+Le workflow `windows-import-worker-versions` de GitHub Actions vérifie `os.name == "nt"` et exécute ces
+tests sur les deux versions; ils ne sont donc pas comptés comme un succès s'ils sont ignorés sur un runner
+non-Windows. Le guide isolé complet, incluant Docker Compose, authentification synthétique et restauration,
+se trouve dans [SECURITY_TEST_REPORT.md](security/SECURITY_TEST_REPORT.md).

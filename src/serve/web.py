@@ -420,7 +420,8 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
         raise HTTPException(400, "Aucun fichier reçu.")
     total = sum(f.size or 0 for f in items)
     if total > MAX_UPLOAD:
-        raise HTTPException(413, f"Votre dépôt fait {total / 1024 ** 3:.1f} Go, au-delà de la limite de 4 Go : "
+        limit_mib = MAX_UPLOAD / 1024 ** 2
+        raise HTTPException(413, f"Votre dépôt dépasse la limite de {limit_mib:.0f} Mio : "
                                  "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
     try:
         auth.enforce_storage_quota(request.state.organization_id, total)

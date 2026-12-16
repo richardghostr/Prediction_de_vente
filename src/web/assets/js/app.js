@@ -35,6 +35,25 @@ export function href(view, params = {}, space = state.space) {
 }
 export const go = (view, params = {}, space = state.space) => { location.hash = href(view, params, space); };
 
+function renderNoSpaces() {
+  const organizations = state.session?.organizations || [];
+  const canCreateSpace = organizations.some((org) => org.role === "org_admin");
+  const canManageOrganizations = canCreateSpace || state.session?.is_platform_admin;
+  const managementLabel = state.session?.is_platform_admin ? "Organisations et membres" : "Gérer les membres";
+  $("#app").innerHTML = `
+    <main class="auth-screen">
+      <section class="auth-panel" aria-labelledby="no-spaces-title">
+        <div class="auth-brand"><span class="auth-mark" aria-hidden="true">H</span><span>Horizon</span></div>
+        <h1 id="no-spaces-title">Aucun espace disponible</h1>
+        <p class="auth-description">Votre compte est actif, mais aucun espace de travail ne vous est accessible pour le moment.</p>
+        <p class="auth-note">${canCreateSpace ? "Créez un espace pour commencer." : "Demandez à un administrateur de vous attribuer un espace."}</p>
+        ${canCreateSpace ? '<button class="btn primary auth-submit" data-action="new-space">Créer un espace entreprise</button>' : ""}
+        ${canManageOrganizations ? `<button class="auth-switch" data-action="manage-members">${managementLabel}</button>` : ""}
+        <button class="auth-switch" data-action="logout">Déconnexion</button>
+      </section>
+    </main>`;
+}
+
 function parseHash() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const [space, view] = path.split("/").map(decodeURIComponent);
@@ -44,6 +63,20 @@ function parseHash() {
 async function route() {
   const r = parseHash();
   const known = state.spaces.find((s) => s.id === r.space);
+  if (!known && !state.spaces.length) {
+    state.space = null;
+    state.summary = null;
+    state.seriesIndex = null;
+    state.view = "dashboard";
+    state.params = {};
+    state.pkey = "";
+    if (state.poll) clearInterval(state.poll);
+    state.poll = null;
+    store.set("space", null);
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    renderNoSpaces();
+    return;
+  }
   if (!known) {
     const fallback = store.get("space");
     const id = state.spaces.find((s) => s.id === fallback) ? fallback : (state.spaces.find((s) => s.kind === "workspace" && s.has_data) || state.spaces[0]).id;
@@ -112,6 +145,10 @@ export async function refresh() { await renderView(); }
 export async function reloadSummary() {
   clearCache();
   try { state.spaces = await api.spaces(); } catch { /* garde la liste actuelle */ }
+  if (!state.spaces.some((item) => item.id === state.space)) {
+    await route();
+    return;
+  }
   await loadSummary();
   renderShell();
 }
@@ -232,7 +269,7 @@ function renderShell() {
     </div>
     ${hs}
     <span class="account-name hide-sm" title="${esc(state.session?.email || "")}">${esc(state.session?.display_name || "")}</span>
-    <button class="btn ghost sm" data-action="logout" aria-label="Déconnexion">Déconnexion</button>
+    <button class="btn ghost sm" data-action="logout" aria-label="Déconnexion">${icon("logout")}<span class="hide-sm">Déconnexion</span></button>
     <button class="btn" data-action="palette" title="Rechercher (Ctrl + K)">${icon("search")}<span class="hide-sm">Rechercher</span><span class="kbd hide-sm">Ctrl K</span></button>`;
 }
 
@@ -287,7 +324,8 @@ function deleteSpaceModal() {
       if (r.left?.length) toast("Espace supprimé, avec une réserve", `${r.left.length} fichier(s) ouvert(s) dans un autre programme n'ont pas pu être effacés ; ils le seront au prochain démarrage de l'application.`, 9000, "warning");
       else toast("Espace supprimé", `« ${r.name} » et toutes ses données ont été effacés.`, 5000, "good");
       const next = state.spaces.find((x) => x.kind === "workspace") || state.spaces[0];
-      go("dashboard", {}, next.id);
+      if (next) go("dashboard", {}, next.id);
+      else await route();
     } catch (err) {
       btn.disabled = false;
       toastError(err, "supprimer cet espace");

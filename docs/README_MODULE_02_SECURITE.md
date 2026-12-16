@@ -84,3 +84,11 @@ Le module 02 n'est pas terminé ni déclaré production-ready. La suite exhausti
 - Conserver les protections de capacité globale et ajouter des quotas tenant justifiés; vérifier qu'un refus d'autorisation ne consomme pas de slot.
 - Utiliser OWASP ASVS 5.0.0 et API Security Top 10 2023 comme référentiels de traçabilité, sans revendiquer une certification. Référencer les exigences effectivement testées.
 - Ne pas commencer le module 03, ne pas fusionner main, ne pas modifier les données réelles ni déployer. Documenter les limites et les actions locales restantes.
+
+## État consolidé — 16 décembre 2026
+
+Le précédent addendum du 15 décembre est un relevé historique, pas l'état de validation courant. L'intégration Windows lance maintenant CSV/XLSX/ZIP dans un sous-processus réel affecté atomiquement à un Job Object avant son exécution; GitHub Actions cible les runners Windows natifs en Python 3.11 et 3.14. La vérification du CI sur le commit livré et les résultats de la suite complète sont consignés dans [le rapport de validation](security/SECURITY_TEST_REPORT.md).
+
+La QA navigateur authentifiée couvre les graphiques ECharts, le changement de workspace, les imports CSV/XLSX/ZIP, les formulaires et membres, l'entraînement et l'annulation, les prévisions, les téléchargements, la déconnexion et la mise en page mobile. Aucune erreur console ni violation CSP n'a été observée dans les parcours exercés; la politique CSP reste appliquée sans assouplissement. Les jeux de test sont synthétiques.
+
+Le test de restauration complète sur copie synthétique reste une preuve distincte; **la restauration/récupération réelle avec Docker Compose n'a pas été exécutée dans ce workspace**. Aucune migration réelle ni migration `--apply` n'a été exécutée. SEC-06 reste ouvert, notamment faute de mesures du RSS/stockage global et de validation Docker. SEC-07 reste ouvert jusqu'à la vérification complète de la CSP et des en-têtes dans l'environnement cible. La PR #16 demeure ouverte, aucun merge dans `main`, et le module 03 n'a pas commencé.

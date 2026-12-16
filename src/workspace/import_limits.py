@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from typing import Any, Iterator
 
 from src.workspace.store import workspaces_dir
@@ -86,18 +88,51 @@ def import_slot() -> Iterator[int]:
         handle.close()
 
 
+IMPORT_REQUEST_MAX_BYTES = 16 * MIB
+IMPORT_RESULT_MAX_BYTES = 16 * MIB
+
+
 _BOOTSTRAP = r'''import json, os, sys
-request = json.loads(sys.stdin.readline())
-memory = int(request["memory_bytes"])
-timeout = int(request["timeout_seconds"])
-if os.name != "nt":
-    import resource
-    if not hasattr(resource, "RLIMIT_AS") or not hasattr(resource, "RLIMIT_CPU"):
-        raise RuntimeError("This platform cannot enforce import resource limits")
-    for which, limit in ((resource.RLIMIT_AS, memory), (resource.RLIMIT_CPU, timeout)):
-        _, hard = resource.getrlimit(which)
-        effective = min(limit, hard) if hard != resource.RLIM_INFINITY else limit
-        resource.setrlimit(which, (effective, effective))
+memory = int(os.environ["HORIZON_WORKER_LIMIT_MEMORY_BYTES"])
+timeout = int(os.environ["HORIZON_WORKER_LIMIT_TIMEOUT_SECONDS"])
+request_limit = int(os.environ["HORIZON_WORKER_REQUEST_MAX_BYTES"])
+result_limit = int(os.environ["HORIZON_WORKER_RESULT_MAX_BYTES"])
+
+try:
+    if os.name != "nt":
+        import resource
+        if not hasattr(resource, "RLIMIT_AS") or not hasattr(resource, "RLIMIT_CPU"):
+            raise RuntimeError("This platform cannot enforce import resource limits")
+        for which, limit in ((resource.RLIMIT_AS, memory), (resource.RLIMIT_CPU, timeout + 5)):
+            _, hard = resource.getrlimit(which)
+            effective = min(limit, hard) if hard != resource.RLIM_INFINITY else limit
+            resource.setrlimit(which, (effective, effective))
+    if sys.platform == "linux":
+        import ctypes, signal
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong,
+                               ctypes.c_ulong, ctypes.c_ulong]
+        libc.prctl.restype = ctypes.c_int
+        parent_pid = int(os.environ["HORIZON_WORKER_PARENT_PID"])
+        if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0:
+            raise RuntimeError("Unable to configure import parent-death cleanup")
+        if os.getppid() != parent_pid:
+            os._exit(125)
+except Exception:
+    sys.stdout.buffer.write(
+        b'{"ok":false,"status_code":503,"detail":"Import resource limits unavailable"}'
+    )
+    sys.stdout.buffer.flush()
+    raise SystemExit(0)
+
+raw_request = sys.stdin.buffer.readline(request_limit + 1)
+if len(raw_request) > request_limit or not raw_request.endswith(b"\n"):
+    sys.stdout.buffer.write(
+        b'{"ok":false,"status_code":413,"detail":"Import request exceeds its size limit"}'
+    )
+    sys.stdout.buffer.flush()
+    raise SystemExit(0)
+request = json.loads(raw_request)
 from src.workspace.import_worker import dispatch
 from src.workspace.import_limits import ImportWorkerFailure
 try:
@@ -106,89 +141,538 @@ except ImportWorkerFailure as exc:
     result = {"ok": False, "status_code": exc.status_code, "detail": exc.detail}
 except Exception:
     result = {"ok": False, "status_code": 500, "detail": "Import processing failed"}
-sys.stdout.write(json.dumps(result, ensure_ascii=False, default=str, separators=(",", ":")))
+
+encoded_result = bytearray()
+for part in json.JSONEncoder(ensure_ascii=False, default=str, separators=(",", ":")).iterencode(result):
+    if len(part) > result_limit - len(encoded_result):
+        encoded_result = bytearray(
+            b'{"ok":false,"status_code":500,"detail":"Import result exceeds its size limit"}'
+        )
+        break
+    encoded_part = part.encode("utf-8")
+    if len(encoded_part) > result_limit - len(encoded_result):
+        encoded_result = bytearray(
+            b'{"ok":false,"status_code":500,"detail":"Import result exceeds its size limit"}'
+        )
+        break
+    encoded_result.extend(encoded_part)
+sys.stdout.buffer.write(encoded_result)
+sys.stdout.buffer.flush()
 '''
 
 
-class _IO_COUNTERS(__import__("ctypes").Structure):
-    _fields_ = [(name, __import__("ctypes").c_ulonglong) for name in (
-        "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
-        "ReadTransferCount", "WriteTransferCount", "OtherTransferCount",
-    )]
+def _write_bounded_request(path: Path, request: dict[str, Any]) -> None:
+    encoder = json.JSONEncoder(ensure_ascii=False, separators=(",", ":"))
+    written = 0
+    with path.open("wb") as stream:
+        for part in encoder.iterencode(request):
+            if len(part) > IMPORT_REQUEST_MAX_BYTES - written:
+                raise ImportWorkerFailure(413, "Import request exceeds its size limit")
+            encoded = part.encode("utf-8")
+            if len(encoded) > IMPORT_REQUEST_MAX_BYTES - written:
+                raise ImportWorkerFailure(413, "Import request exceeds its size limit")
+            stream.write(encoded)
+            written += len(encoded)
+        if written + 1 > IMPORT_REQUEST_MAX_BYTES:
+            raise ImportWorkerFailure(413, "Import request exceeds its size limit")
+        stream.write(b"\n")
 
 
-class _JOBOBJECT_BASIC_LIMIT_INFORMATION(__import__("ctypes").Structure):
-    _fields_ = [
-        ("PerProcessUserTimeLimit", __import__("ctypes").c_longlong),
-        ("PerJobUserTimeLimit", __import__("ctypes").c_longlong),
-        ("LimitFlags", __import__("ctypes").c_ulong),
-        ("MinimumWorkingSetSize", __import__("ctypes").c_size_t),
-        ("MaximumWorkingSetSize", __import__("ctypes").c_size_t),
-        ("ActiveProcessLimit", __import__("ctypes").c_ulong),
-        ("Affinity", __import__("ctypes").c_size_t),
-        ("PriorityClass", __import__("ctypes").c_ulong),
-        ("SchedulingClass", __import__("ctypes").c_ulong),
-    ]
+def _start_bounded_reader(stream, terminate):
+    result: dict[str, bytes] = {}
+    errors: list[BaseException] = []
+    exceeded = threading.Event()
+
+    def read_output() -> None:
+        try:
+            data = stream.read(IMPORT_RESULT_MAX_BYTES + 1)
+            if len(data) > IMPORT_RESULT_MAX_BYTES:
+                exceeded.set()
+                try:
+                    terminate()
+                except Exception:
+                    pass
+            else:
+                result["stdout"] = data
+        except BaseException as exc:
+            errors.append(exc)
+            try:
+                terminate()
+            except Exception:
+                pass
+
+    reader = threading.Thread(target=read_output, name="horizon-import-stdout", daemon=True)
+    reader.start()
+    return reader, result, errors, exceeded
 
 
-class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(__import__("ctypes").Structure):
-    _fields_ = [
-        ("BasicLimitInformation", _JOBOBJECT_BASIC_LIMIT_INFORMATION),
-        ("IoInfo", _IO_COUNTERS),
-        ("ProcessMemoryLimit", __import__("ctypes").c_size_t),
-        ("JobMemoryLimit", __import__("ctypes").c_size_t),
-        ("PeakProcessMemoryUsed", __import__("ctypes").c_size_t),
-        ("PeakJobMemoryUsed", __import__("ctypes").c_size_t),
-    ]
+def _join_bounded_reader(reader: threading.Thread, stream) -> None:
+    reader.join(timeout=5)
+    if reader.is_alive():
+        try:
+            stream.close()
+        except Exception:
+            pass
+        reader.join(timeout=1)
+        if reader.is_alive():
+            raise ImportWorkerUnavailable("Unable to close the import worker output pipe")
 
 
-def _windows_memory_job(process: subprocess.Popen, memory_bytes: int):
-    """Apply a kernel Job Object process-memory ceiling before the worker receives input."""
+def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, str], memory_bytes: int):
+    """Create a suspended child assigned atomically to a memory-limited Job Object."""
     import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+    JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008
+    JOB_OBJECT_LIMIT_PROCESS_MEMORY = 0x00000100
+    JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002
+    PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D
+    CREATE_SUSPENDED = 0x00000004
+    CREATE_UNICODE_ENVIRONMENT = 0x00000400
+    EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+    CREATE_NO_WINDOW = 0x08000000
+    STARTF_USE_STDHANDLES = 0x00000100
+    HANDLE_FLAG_INHERIT = 0x00000001
+    GENERIC_READ = 0x80000000
+    GENERIC_WRITE = 0x40000000
+    FILE_SHARE_READ = 0x00000001
+    FILE_SHARE_READ_WRITE = 0x00000003
+    OPEN_EXISTING = 3
+    FILE_ATTRIBUTE_NORMAL = 0x00000080
+    WAIT_INFINITE = 0xFFFFFFFF
+
+    class IoCounters(ctypes.Structure):
+        _fields_ = [(name, ctypes.c_ulonglong) for name in (
+            "ReadOperationCount", "WriteOperationCount", "OtherOperationCount",
+            "ReadTransferCount", "WriteTransferCount", "OtherTransferCount",
+        )]
+
+    class BasicLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_longlong),
+            ("PerJobUserTimeLimit", ctypes.c_longlong),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class ExtendedLimitInformation(ctypes.Structure):
+        _fields_ = [
+            ("BasicLimitInformation", BasicLimitInformation),
+            ("IoInfo", IoCounters),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    class SecurityAttributes(ctypes.Structure):
+        _fields_ = [
+            ("nLength", wintypes.DWORD),
+            ("lpSecurityDescriptor", ctypes.c_void_p),
+            ("bInheritHandle", wintypes.BOOL),
+        ]
+
+    class StartupInfo(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("lpReserved", wintypes.LPWSTR),
+            ("lpDesktop", wintypes.LPWSTR),
+            ("lpTitle", wintypes.LPWSTR),
+            ("dwX", wintypes.DWORD),
+            ("dwY", wintypes.DWORD),
+            ("dwXSize", wintypes.DWORD),
+            ("dwYSize", wintypes.DWORD),
+            ("dwXCountChars", wintypes.DWORD),
+            ("dwYCountChars", wintypes.DWORD),
+            ("dwFillAttribute", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("wShowWindow", wintypes.WORD),
+            ("cbReserved2", wintypes.WORD),
+            ("lpReserved2", ctypes.POINTER(wintypes.BYTE)),
+            ("hStdInput", wintypes.HANDLE),
+            ("hStdOutput", wintypes.HANDLE),
+            ("hStdError", wintypes.HANDLE),
+        ]
+
+    class StartupInfoEx(ctypes.Structure):
+        _fields_ = [("StartupInfo", StartupInfo), ("lpAttributeList", ctypes.c_void_p)]
+
+    class ProcessInformation(ctypes.Structure):
+        _fields_ = [
+            ("hProcess", wintypes.HANDLE),
+            ("hThread", wintypes.HANDLE),
+            ("dwProcessId", wintypes.DWORD),
+            ("dwThreadId", wintypes.DWORD),
+        ]
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateJobObjectW.restype = ctypes.c_void_p
-    kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
-    kernel.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
-    kernel.SetInformationJobObject.restype = ctypes.c_int
-    kernel.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    kernel.AssignProcessToJobObject.restype = ctypes.c_int
-    kernel.ResumeThread.argtypes = [ctypes.c_void_p]
-    kernel.ResumeThread.restype = ctypes.c_ulong
-    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    kernel.CloseHandle.restype = ctypes.c_int
+    kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+    ]
+    kernel.SetInformationJobObject.restype = wintypes.BOOL
+    kernel.CreatePipe.argtypes = [
+        ctypes.POINTER(wintypes.HANDLE), ctypes.POINTER(wintypes.HANDLE),
+        ctypes.POINTER(SecurityAttributes), wintypes.DWORD,
+    ]
+    kernel.CreatePipe.restype = wintypes.BOOL
+    kernel.SetHandleInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD]
+    kernel.SetHandleInformation.restype = wintypes.BOOL
+    kernel.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(SecurityAttributes), wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.InitializeProcThreadAttributeList.argtypes = [
+        ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(ctypes.c_size_t),
+    ]
+    kernel.InitializeProcThreadAttributeList.restype = wintypes.BOOL
+    kernel.UpdateProcThreadAttribute.argtypes = [
+        ctypes.c_void_p, wintypes.DWORD, ctypes.c_size_t, ctypes.c_void_p,
+        ctypes.c_size_t, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
+    ]
+    kernel.UpdateProcThreadAttribute.restype = wintypes.BOOL
+    kernel.DeleteProcThreadAttributeList.argtypes = [ctypes.c_void_p]
+    kernel.DeleteProcThreadAttributeList.restype = None
+    kernel.CreateProcessW.argtypes = [
+        wintypes.LPCWSTR, ctypes.POINTER(wintypes.WCHAR), ctypes.c_void_p, ctypes.c_void_p,
+        wintypes.BOOL, wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR,
+        ctypes.c_void_p, ctypes.POINTER(ProcessInformation),
+    ]
+    kernel.CreateProcessW.restype = wintypes.BOOL
+    kernel.ResumeThread.argtypes = [wintypes.HANDLE]
+    kernel.ResumeThread.restype = wintypes.DWORD
+    kernel.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.TerminateJobObject.restype = wintypes.BOOL
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.TerminateProcess.restype = wintypes.BOOL
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
 
-    job = kernel.CreateJobObjectW(None, None)
-    if not job:
-        raise ImportWorkerUnavailable("Unable to create the Windows import memory job")
-    info = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-    info.BasicLimitInformation.LimitFlags = 0x00000100 | 0x00002000  # process memory + kill on close
-    info.ProcessMemoryLimit = memory_bytes
-    if not kernel.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
-        kernel.CloseHandle(job)
-        raise ImportWorkerUnavailable("Unable to configure the Windows import memory limit")
-    if not kernel.AssignProcessToJobObject(job, ctypes.c_void_p(int(process._handle))):
-        kernel.CloseHandle(job)
-        raise ImportWorkerUnavailable("Unable to assign the import worker to its memory limit")
-    if kernel.ResumeThread(ctypes.c_void_p(int(process._thread))) == 0xFFFFFFFF:
-        kernel.CloseHandle(job)
-        raise ImportWorkerUnavailable("Unable to start the import worker under its memory limit")
-    return kernel, job
+    invalid_handle = ctypes.c_void_p(-1).value
+    job = None
+    process_handle = None
+    thread_handle = None
+    stdout_read = None
+    stdout_write = None
+    request_handle = None
+    stderr_handle = None
+    stdout_stream = None
+    attribute_buffer = None
+    attribute_pointer = None
+    attribute_list_initialized = False
+    keep_worker = False
+
+    def close_handle(handle) -> None:
+        if handle not in (None, 0, invalid_handle):
+            kernel.CloseHandle(handle)
+
+    try:
+        job = kernel.CreateJobObjectW(None, None)
+        if not job:
+            raise ImportWorkerUnavailable("Unable to create the Windows import memory job")
+        limits = ExtendedLimitInformation()
+        limits.BasicLimitInformation.LimitFlags = (
+            JOB_OBJECT_LIMIT_PROCESS_MEMORY
+            | JOB_OBJECT_LIMIT_JOB_MEMORY
+            | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        )
+        limits.BasicLimitInformation.ActiveProcessLimit = 1
+        limits.ProcessMemoryLimit = memory_bytes
+        limits.JobMemoryLimit = memory_bytes
+        if not kernel.SetInformationJobObject(
+            job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits),
+        ):
+            raise ImportWorkerUnavailable("Unable to configure the Windows import memory job")
+
+        inheritable = SecurityAttributes(ctypes.sizeof(SecurityAttributes), None, True)
+        stdout_read_handle = wintypes.HANDLE()
+        stdout_write_handle = wintypes.HANDLE()
+        if not kernel.CreatePipe(ctypes.byref(stdout_read_handle), ctypes.byref(stdout_write_handle),
+                                 ctypes.byref(inheritable), 0):
+            raise ImportWorkerUnavailable("Unable to create the Windows import output pipe")
+        stdout_read, stdout_write = stdout_read_handle.value, stdout_write_handle.value
+        if not kernel.SetHandleInformation(stdout_read, HANDLE_FLAG_INHERIT, 0):
+            raise ImportWorkerUnavailable("Unable to secure the Windows import output pipe")
+
+        request_handle = kernel.CreateFileW(
+            str(request_path), GENERIC_READ, FILE_SHARE_READ, ctypes.byref(inheritable),
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None,
+        )
+        if not request_handle or request_handle == invalid_handle:
+            raise ImportWorkerUnavailable("Unable to open the bounded Windows import request")
+        stderr_handle = kernel.CreateFileW(
+            "NUL", GENERIC_WRITE, FILE_SHARE_READ_WRITE, ctypes.byref(inheritable),
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None,
+        )
+        if not stderr_handle or stderr_handle == invalid_handle:
+            raise ImportWorkerUnavailable("Unable to configure the Windows import error stream")
+
+        attribute_size = ctypes.c_size_t()
+        kernel.InitializeProcThreadAttributeList(None, 2, 0, ctypes.byref(attribute_size))
+        if not attribute_size.value:
+            raise ImportWorkerUnavailable("Windows process attributes are unavailable")
+        attribute_buffer = ctypes.create_string_buffer(attribute_size.value)
+        attribute_pointer = ctypes.cast(attribute_buffer, ctypes.c_void_p)
+        if not kernel.InitializeProcThreadAttributeList(
+            attribute_pointer, 2, 0, ctypes.byref(attribute_size),
+        ):
+            raise ImportWorkerUnavailable("Unable to initialize Windows process attributes")
+        attribute_list_initialized = True
+
+        inherited_handles = (wintypes.HANDLE * 3)(request_handle, stdout_write, stderr_handle)
+        job_handles = (wintypes.HANDLE * 1)(job)
+        # PROC_THREAD_ATTRIBUTE_JOB_LIST is supported on Windows 10 / Server 2016+.
+        # Assignment is atomic with process creation; older systems fail closed here.
+        if not kernel.UpdateProcThreadAttribute(
+            attribute_pointer, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, ctypes.cast(inherited_handles, ctypes.c_void_p),
+            ctypes.sizeof(inherited_handles), None, None,
+        ):
+            raise ImportWorkerUnavailable("Unable to restrict inherited import worker handles")
+        if not kernel.UpdateProcThreadAttribute(
+            attribute_pointer, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, ctypes.cast(job_handles, ctypes.c_void_p),
+            ctypes.sizeof(job_handles), None, None,
+        ):
+            raise ImportWorkerUnavailable("Unable to assign the import worker to its memory job")
+
+        startup = StartupInfoEx()
+        startup.StartupInfo.cb = ctypes.sizeof(StartupInfoEx)
+        startup.StartupInfo.dwFlags = STARTF_USE_STDHANDLES
+        startup.StartupInfo.hStdInput = request_handle
+        startup.StartupInfo.hStdOutput = stdout_write
+        startup.StartupInfo.hStdError = stderr_handle
+        startup.lpAttributeList = attribute_pointer
+        process_info = ProcessInformation()
+        command_line = subprocess.list2cmdline([sys.executable, "-c", _BOOTSTRAP])
+        command_buffer = ctypes.create_unicode_buffer(command_line)
+        environment = "\0".join(
+            f"{key}={value}" for key, value in sorted(worker_env.items(), key=lambda item: item[0].casefold())
+        ) + "\0\0"
+        environment_buffer = ctypes.create_unicode_buffer(environment)
+        creation_flags = (
+            CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW
+        )
+        if not kernel.CreateProcessW(
+            sys.executable, command_buffer, None, None, True, creation_flags,
+            ctypes.cast(environment_buffer, ctypes.c_void_p), str(cwd),
+            ctypes.byref(startup), ctypes.byref(process_info),
+        ):
+            raise ImportWorkerUnavailable(
+                f"Windows could not create the import worker in its memory job (error {ctypes.get_last_error()})"
+            )
+        process_handle = process_info.hProcess
+        thread_handle = process_info.hThread
+        kernel.DeleteProcThreadAttributeList(attribute_pointer)
+        attribute_list_initialized = False
+
+        for handle_name in ("request_handle", "stdout_write", "stderr_handle"):
+            handle = request_handle if handle_name == "request_handle" else (
+                stdout_write if handle_name == "stdout_write" else stderr_handle
+            )
+            if handle:
+                if not kernel.CloseHandle(handle):
+                    raise ImportWorkerUnavailable("Unable to close an inherited Windows worker handle")
+                if handle_name == "request_handle":
+                    request_handle = None
+                elif handle_name == "stdout_write":
+                    stdout_write = None
+                else:
+                    stderr_handle = None
+
+        stdout_fd = msvcrt.open_osfhandle(int(stdout_read), os.O_RDONLY | os.O_BINARY)
+        stdout_read = None
+        try:
+            stdout_stream = os.fdopen(stdout_fd, "rb")
+        except BaseException:
+            os.close(stdout_fd)
+            raise
+        previous_suspend_count = kernel.ResumeThread(thread_handle)
+        if previous_suspend_count != 1:
+            raise ImportWorkerUnavailable("Unable to resume the import worker under its memory job")
+        if not kernel.CloseHandle(thread_handle):
+            raise ImportWorkerUnavailable("Unable to close the Windows import thread handle")
+        thread_handle = None
+
+        worker = {
+            "kernel": kernel,
+            "job": job,
+            "process": process_handle,
+            "pid": process_info.dwProcessId,
+            "stdout": stdout_stream,
+        }
+        keep_worker = True
+        return worker
+    except BaseException:
+        if process_handle and job:
+            if not kernel.TerminateJobObject(job, 1):
+                kernel.TerminateProcess(process_handle, 1)
+            close_handle(job)
+            job = None
+            kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
+        raise
+    finally:
+        if attribute_list_initialized:
+            kernel.DeleteProcThreadAttributeList(attribute_pointer)
+        close_handle(thread_handle)
+        close_handle(stdout_read)
+        close_handle(stdout_write)
+        close_handle(request_handle)
+        close_handle(stderr_handle)
+        if not keep_worker:
+            if stdout_stream:
+                try:
+                    stdout_stream.close()
+                except Exception:
+                    pass
+            close_handle(process_handle)
+            close_handle(job)
+
+
+def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event) -> int:
+    import ctypes
+    from ctypes import wintypes
+
+    WAIT_OBJECT_0 = 0
+    WAIT_TIMEOUT = 258
+    WAIT_INFINITE = 0xFFFFFFFF
+    kernel = worker["kernel"]
+    process_handle = worker["process"]
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if not worker["job"] or not kernel.TerminateJobObject(worker["job"], 1):
+                kernel.TerminateProcess(process_handle, 1)
+            kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
+            raise ImportWorkerTimeout("Import exceeded its time budget")
+        wait_ms = min(100, max(1, int(remaining * 1000)))
+        status = kernel.WaitForSingleObject(process_handle, wait_ms)
+        if status == WAIT_OBJECT_0:
+            exit_code = wintypes.DWORD()
+            if not kernel.GetExitCodeProcess(process_handle, ctypes.byref(exit_code)):
+                raise ImportWorkerUnavailable("Unable to read the Windows import worker exit status")
+            return exit_code.value
+        if status != WAIT_TIMEOUT:
+            raise ImportWorkerUnavailable("Unable to wait for the Windows import worker")
+        if output_exceeded.is_set():
+            if not worker["job"] or not kernel.TerminateJobObject(worker["job"], 1):
+                kernel.TerminateProcess(process_handle, 1)
+            kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
+            exit_code = wintypes.DWORD()
+            if not kernel.GetExitCodeProcess(process_handle, ctypes.byref(exit_code)):
+                raise ImportWorkerUnavailable("Unable to read the Windows import worker exit status")
+            return exit_code.value
+
+
+def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str], memory_bytes: int,
+                        timeout_seconds: int) -> tuple[bytes, int]:
+    WAIT_OBJECT_0 = 0
+    WAIT_TIMEOUT = 258
+    WAIT_INFINITE = 0xFFFFFFFF
+    worker = _windows_start_worker(request_path, cwd, worker_env, memory_bytes)
+
+    def terminate() -> None:
+        if not worker["job"] or not worker["kernel"].TerminateJobObject(worker["job"], 1):
+            worker["kernel"].TerminateProcess(worker["process"], 1)
+
+    reader, output, errors, exceeded = _start_bounded_reader(worker["stdout"], terminate)
+    try:
+        return_code = _windows_wait(worker, timeout_seconds, exceeded)
+        _join_bounded_reader(reader, worker["stdout"])
+        if errors:
+            raise ImportWorkerUnavailable("Unable to read the Windows import worker output")
+        if exceeded.is_set():
+            raise ImportWorkerFailure(500, "Import result exceeds its size limit")
+        return output.get("stdout", b""), return_code
+    finally:
+        kernel = worker["kernel"]
+        process_handle = worker["process"]
+        status = kernel.WaitForSingleObject(process_handle, 0)
+        if status != WAIT_OBJECT_0:
+            terminate()
+            if worker["job"]:
+                if not kernel.CloseHandle(worker["job"]):
+                    kernel.TerminateProcess(process_handle, 1)
+                worker["job"] = None
+            kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
+        reader.join(timeout=5)
+        try:
+            worker["stdout"].close()
+        except Exception:
+            pass
+        if worker["job"]:
+            kernel.CloseHandle(worker["job"])
+        kernel.CloseHandle(process_handle)
+
+
+def _run_posix_worker(request_path: Path, cwd: Path, worker_env: dict[str, str],
+                      held_lock_fd: int | None, timeout_seconds: int) -> tuple[bytes, int]:
+    spawn_options = {"pass_fds": (held_lock_fd,)} if held_lock_fd is not None else {}
+    try:
+        with request_path.open("rb") as request_stream:
+            process = subprocess.Popen(
+                [sys.executable, "-c", _BOOTSTRAP],
+                stdin=request_stream,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                cwd=cwd,
+                env=worker_env,
+                **spawn_options,
+            )
+    except OSError as exc:
+        raise ImportWorkerUnavailable("Unable to start the bounded import worker") from exc
+
+    reader, output, errors, exceeded = _start_bounded_reader(
+        process.stdout, lambda: process.kill() if process.poll() is None else None,
+    )
+    timed_out = False
+    try:
+        try:
+            return_code = process.wait(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+        _join_bounded_reader(reader, process.stdout)
+        process.stdout.close()
+
+    if timed_out:
+        raise ImportWorkerTimeout("Import exceeded its time budget")
+    if errors:
+        raise ImportWorkerUnavailable("Unable to read the import worker output")
+    if exceeded.is_set():
+        raise ImportWorkerFailure(500, "Import result exceeds its size limit")
+    return output.get("stdout", b""), return_code
 
 
 def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: bool = True,
                       lock_fd: int | None = None) -> Any:
-    """Run import work in a resource-capped child while retaining the host slot through child exit."""
+    """Run work in a resource-capped child while retaining the host slot through child exit."""
     if operation not in {"assemble", "reassemble", "import", "preview", "plan", "fill", "probe"}:
         raise ValueError("Unsupported import operation")
     if not acquire_slot and lock_fd is None:
         raise RuntimeError("A held import slot descriptor is required")
-    request = {
-        "operation": operation,
-        "payload": payload,
-        "memory_bytes": IMPORT_MEMORY_BYTES,
-        "timeout_seconds": IMPORT_TIMEOUT_SECONDS,
-    }
+    request = {"operation": operation, "payload": payload}
     slot = import_slot() if acquire_slot else contextlib.nullcontext(lock_fd)
     with slot as held_lock_fd:
         worker_env = os.environ.copy()
@@ -200,51 +684,36 @@ def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: 
             elif stale.is_dir():
                 shutil.rmtree(stale, ignore_errors=True)
         with tempfile.TemporaryDirectory(prefix="worker-", dir=temporary_parent) as temporary:
-            worker_env.update({"TMPDIR": temporary, "TEMP": temporary, "TMP": temporary})
-            spawn_options = {}
+            worker_env.update({
+                "TMPDIR": temporary,
+                "TEMP": temporary,
+                "TMP": temporary,
+                "HORIZON_WORKER_LIMIT_MEMORY_BYTES": str(IMPORT_MEMORY_BYTES),
+                "HORIZON_WORKER_LIMIT_TIMEOUT_SECONDS": str(IMPORT_TIMEOUT_SECONDS),
+                "HORIZON_WORKER_REQUEST_MAX_BYTES": str(IMPORT_REQUEST_MAX_BYTES),
+                "HORIZON_WORKER_RESULT_MAX_BYTES": str(IMPORT_RESULT_MAX_BYTES),
+                "HORIZON_WORKER_PARENT_PID": str(os.getpid()),
+            })
+            request_path = Path(temporary) / "request.json"
+            _write_bounded_request(request_path, request)
+            cwd = Path(__file__).resolve().parents[2]
             if os.name == "nt":
-                spawn_options["creationflags"] = subprocess.CREATE_SUSPENDED
-            elif held_lock_fd is not None:
-                spawn_options["pass_fds"] = (held_lock_fd,)
-            process = subprocess.Popen(
-                [sys.executable, "-c", _BOOTSTRAP],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                cwd=Path(__file__).resolve().parents[2],
-                env=worker_env,
-                **spawn_options,
-            )
-            job = None
-            try:
-                if os.name == "nt":
-                    job = _windows_memory_job(process, IMPORT_MEMORY_BYTES)
-                try:
-                    stdout, _stderr = process.communicate(json.dumps(request, ensure_ascii=False) + "\n",
-                                                          timeout=IMPORT_TIMEOUT_SECONDS)
-                except subprocess.TimeoutExpired as exc:
-                    process.kill()
-                    process.communicate()
-                    raise ImportWorkerTimeout("Import exceeded its time budget") from exc
-            except BaseException:
-                if process.poll() is None:
-                    process.kill()
-                    process.communicate()
-                raise
-            finally:
-                if job:
-                    kernel, handle = job
-                    kernel.CloseHandle(handle)
+                stdout, return_code = _run_windows_worker(
+                    request_path, cwd, worker_env, IMPORT_MEMORY_BYTES, IMPORT_TIMEOUT_SECONDS,
+                )
+            else:
+                stdout, return_code = _run_posix_worker(
+                    request_path, cwd, worker_env, held_lock_fd, IMPORT_TIMEOUT_SECONDS,
+                )
 
-    if process.returncode != 0:
+    if return_code != 0:
         raise ImportWorkerFailure(422, "Import exceeded its configured process resource budget")
     try:
         result = json.loads(stdout)
     except (TypeError, ValueError) as exc:
         raise ImportWorkerFailure(500, "Import worker returned an invalid result") from exc
+    if not isinstance(result, dict):
+        raise ImportWorkerFailure(500, "Import worker returned an invalid result")
     if not result.get("ok"):
         raise ImportWorkerFailure(int(result.get("status_code", 500)), result.get("detail", "Import failed"))
     return result.get("value")

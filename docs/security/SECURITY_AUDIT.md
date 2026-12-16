@@ -1,6 +1,6 @@
 # Horizon — audit de sécurité du module 02
 
-**État :** audit de code interne, non indépendant; état intermédiaire au 15 décembre 2026. Ce document ne constitue ni une certification OWASP ni une autorisation d’exposition publique.
+**État :** audit de code interne, non indépendant; état consolidé au 16 décembre 2026. Les vérifications intermédiaires du 15 décembre restent historiques et sont corrigées par le dernier addendum. Ce document ne constitue ni une certification OWASP ni une autorisation d’exposition publique.
 
 ## Périmètre et méthode
 
@@ -32,3 +32,15 @@ Lecture des routes FastAPI et de leurs dépendances, du middleware HTTP, du regi
 - Validation locale Linux/Python 3.13 : suite pytest complète réussie avec un test ignoré; lint bloquant Flake8 et `compileall` réussis. La QA navigateur enregistrée vérifie l’accès à l’espace, la déconnexion et le rejet d’identifiants invalides. Les deux exécutions GitHub Actions (push et PR) sur `94b0ec1` ont aussi réussi les jobs Linux/Python 3.11 et Windows.
 - Le runtime Docker Compose et la restauration complète après sauvegarde ne sont pas validés; le plugin Compose n’est pas installé dans le workspace. Aucun résultat de test de charge mémoire du conteneur ou de son processus API n’est revendiqué.
 - Aucun P0 n’est déclaré sur la base des tests exécutés ici; **SEC-06 et SEC-07 restent P1 ouverts**. L’exposition publique reste déconseillée tant qu’ils ne sont pas traités et que l’exploitation/proxy ne sont pas validés.
+
+## Mise à jour de validation — 16 décembre 2026
+
+Cette mise à jour remplace les mentions de « QA partielle » de la ligne SEC-07 pour les parcours exercés, sans clore le risque. La QA locale authentifiée a couvert dashboard et graphiques ECharts, navigation entre workspaces, import CSV/XLSX/ZIP, gestion organisations/membres/invitations, formulaires, entraînement synthétique et annulation, prévisions/filtres, téléchargement CSV, déconnexion et affichage mobile 390×844. Les sessions testées ne signalent pas d'erreur console ni de violation CSP. Une sonde de script inline reste bloquée par `script-src`; aucun assouplissement CSP n'a été effectué. Cette preuve ne remplace pas une revue complète de CSP ni une validation derrière proxy/domaine de production.
+
+Le lanceur d'import Windows n'accède pas aux attributs privés `_thread`/`_handle` de `subprocess.Popen` et n'utilise pas une constante d'API privée : il configure un Job Object, crée l'enfant suspendu avec `PROC_THREAD_ATTRIBUTE_JOB_LIST`, puis le reprend après que les limites sont effectives. Les réponses et requêtes JSON sont bornées à 16 Mio; le lecteur stdout lit au plus limite+1 octets et tue le worker en dépassement; stderr est redirigé vers `DEVNULL`/`NUL`, sans buffer `communicate()`. Les sorties d'entraînement vont vers un fichier de log tronqué à `HORIZON_MAX_LOG_BYTES`, pas vers un buffer parent non borné.
+
+Les budgets restent distincts : `RLIMIT_AS` Linux = espace d'adressage virtuel de l'enfant, pas RSS; Job Object Windows = mémoire engagée/commit du job, pas RSS ni adresse virtuelle; la limite Docker `mem_limit` de l'API (3 Gio par défaut) englobe API et import enfant. Le worker d'entraînement (4 Gio par défaut) est un conteneur séparé, ses processus configurés partagent ce plafond. Le dépôt n'impose pas de quota disque global et aucun budget mémoire hôte combiné n'est revendiqué. Les tests de sous-processus peuvent vérifier les refus/terminaisons, mais ne mesurent pas le RSS maximal du conteneur.
+
+Les tests Windows natifs CSV/XLSX/ZIP, les échecs de lancement/handles, les limites et le crash parent sont déclarés dans `windows-import-worker-versions` pour CPython 3.11 et 3.14; le job vérifie `os.name == "nt"` pour empêcher un faux succès par skip. Les résultats réellement observés après le push, ainsi que le décompte local final, sont consignés dans `SECURITY_TEST_REPORT.md`.
+
+La restauration de l'état Horizon complet sur copie synthétique a réussi selon `test_cold_backup_restore_keeps_synthetic_horizon_state_portable`; elle porte sur des copies SQLite/fichiers temporaires et ne constitue pas une restauration runtime sous Docker. Aucune migration réelle n'a été lancée. **SEC-06 reste ouvert** jusqu'aux mesures/validations Docker, du stockage et de la concurrence sur hôte cible; **SEC-07 reste ouvert** jusqu'à la revue CSP complète et validation de l'environnement cible. La PR #16 reste ouverte, GitGuardian reste activé, les déploiements automatiques Vercel restent désactivés et le module 03 n'a pas commencé.

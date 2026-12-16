@@ -479,6 +479,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   .app.nav-open .sidebar { transform: none; }
   .menu-toggle { display: inline-flex; }
   .topbar { padding: 0 16px; }
+  .topbar .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .content { padding: 16px 16px 40px; }
   .g-2, .g-3 { grid-template-columns: minmax(0, 1fr); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -486,6 +487,11 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   .hide-sm { display: none !important; }
   .stepper .step span.lbl { display: none; }
   .drawer-body { padding: 16px; }
+}
+@media (max-width: 520px) {
+  .topbar { gap: 8px; padding: 0 12px; }
+  .topbar .seg { padding: 2px; gap: 1px; }
+  .topbar .seg button { padding: 0 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
