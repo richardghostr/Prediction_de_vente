@@ -321,7 +321,7 @@ else
 fi
 
 run_step "IMAGE-01" "Build unique QA image without replacing local image tags" "horizon-runtime:$IMAGE_TAG with OCI revision $COMMIT" "${COMPOSE[@]}" build app
-run_step "IMAGE-02" "Verify image OCI revision" "$COMMIT" docker image inspect --format '{{.Config.Labels.org.opencontainers.image.revision}}' "horizon-runtime:$IMAGE_TAG"
+run_step "IMAGE-02" "Verify image OCI revision" "$COMMIT" docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "horizon-runtime:$IMAGE_TAG"
 COMPOSE_STARTED=1
 run_step "CONTAINER-01" "Start isolated API and worker (trainer profile not run)" "app and training-worker started" "${COMPOSE[@]}" up --detach --no-build app training-worker
 COMPOSE_STARTED=1

@@ -3,7 +3,8 @@ param(
     [string]$PythonPath,
     [string]$OutputRoot,
     [int]$StartupTimeoutSeconds = 300,
-    [switch]$SkipHostSuite
+    [switch]$SkipHostSuite,
+    [switch]$SelfTest
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,10 +20,14 @@ $ReportDir = Join-Path $OutputRoot $QaId
 $QaRoot = Join-Path $ReportDir "runtime"
 $Records = New-Object System.Collections.Generic.List[object]
 $Diagnostics = New-Object System.Collections.Generic.List[string]
+$script:SecondaryFailures = New-Object System.Collections.Generic.List[string]
+$script:SelfTestMode = [bool]$SelfTest
+$script:SelfTestNativeInvoker = $null
 $Failure = $null
 $Blocked = $false
 $ComposeStarted = $false
 $script:Commit = ""
+$script:ReportStatus = $null
 $script:ComposeReady = $false
 $PythonExe = $null
 $PythonVersion = $null
@@ -42,6 +47,66 @@ function Protect-Text([string]$Text) {
     $Value = [regex]::Replace($Value, "\bAKIA[0-9A-Z]{16}\b", "[REDACTED_AWS_ACCESS_KEY]")
     $Value = [regex]::Replace($Value, '(?i)(https?://[^:/\s]+:)([^@/\s]+)(@)', '$1[REDACTED]$3')
     return [regex]::Replace($Value, '\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b', '[REDACTED_JWT]')
+}
+
+function Get-QaImageRevision([string]$LabelsJson, [string]$LabelName = "org.opencontainers.image.revision") {
+    try {
+        $Labels = ConvertFrom-Json -InputObject $LabelsJson -ErrorAction Stop
+        if ($null -eq $Labels) { return $null }
+        $Property = $Labels.PSObject.Properties[$LabelName]
+        if ($null -eq $Property -or $null -eq $Property.Value) { return $null }
+        return [string]$Property.Value
+    } catch { return $null }
+}
+
+function Measure-QaStorage([string]$Path, [scriptblock]$Enumerator = $null) {
+    try {
+        if (-not $Enumerator -and -not (Test-Path -LiteralPath $Path -PathType Container -ErrorAction Stop)) {
+            return [PSCustomObject]@{ Bytes = 0L; Status = "PARTIEL"; Detail = "Directory absent or not initialized" }
+        }
+        if ($Enumerator) { $Files = @(& $Enumerator $Path) }
+        else { $Files = @(Get-ChildItem -LiteralPath $Path -File -Recurse -ErrorAction Stop) }
+        [long]$Bytes = 0
+        foreach ($File in $Files) { $Bytes += [long]$File.Length }
+        return [PSCustomObject]@{ Bytes = $Bytes; Status = "VALIDÉ"; Detail = "Accessible; $($Files.Count) file(s)" }
+    } catch {
+        return [PSCustomObject]@{ Bytes = $null; Status = "PARTIEL"; Detail = (Protect-Text ("Storage measurement unavailable: " + $_.Exception.GetType().Name)) }
+    }
+}
+
+function Write-QaText([string]$Path, [string]$Content, [scriptblock]$Writer = $null) {
+    try {
+        $Parent = Split-Path -Parent $Path
+        if ($Parent) { [void][System.IO.Directory]::CreateDirectory($Parent) }
+        if ($Writer) { & $Writer $Path $Content }
+        else { [System.IO.File]::WriteAllText($Path, $Content, ([System.Text.UTF8Encoding]::new($false))) }
+        return [PSCustomObject]@{ Succeeded = $true; Error = $null }
+    } catch {
+        return [PSCustomObject]@{ Succeeded = $false; Error = (Protect-Text ($_.Exception.GetType().Name + ": " + $_.Exception.Message)) }
+    }
+}
+
+function Add-QaFinalizationFailure([string]$Stage, [string]$Message) {
+    $SafeMessage = Protect-Text $Message
+    $script:SecondaryFailures.Add(("$Stage failed: $SafeMessage"))
+    if (-not $script:Failure) { $script:Failure = "QA finalization failed during $Stage: $SafeMessage" }
+}
+
+function Invoke-QaFinallyAction([string]$Stage, [scriptblock]$Action) {
+    try {
+        $Value = & $Action
+        return [PSCustomObject]@{ Succeeded = $true; Value = $Value }
+    } catch {
+        Add-QaFinalizationFailure $Stage ($_.Exception.GetType().Name + ": " + $_.Exception.Message)
+        return [PSCustomObject]@{ Succeeded = $false; Value = $null }
+    }
+}
+
+function Get-QaExitCode([string]$Failure, [bool]$Blocked, [string]$ReportStatus) {
+    if ($Failure) { if ($Blocked) { return 2 }; return 1 }
+    if ($ReportStatus -eq "ÉCHEC") { return 1 }
+    if ($ReportStatus -in @("PARTIEL", "BLOQUÉ")) { return 2 }
+    return 0
 }
 
 function ConvertTo-NativeArgument([string]$Value) {
@@ -66,6 +131,9 @@ function ConvertTo-NativeArgument([string]$Value) {
 }
 
 function Invoke-Native([string]$File, [string[]]$Arguments, [hashtable]$Environment = @{}, [int]$TimeoutSeconds = 120) {
+    if ($script:SelfTestMode -and $null -ne $script:SelfTestNativeInvoker) {
+        return & $script:SelfTestNativeInvoker $File $Arguments $Environment $TimeoutSeconds
+    }
     $Info = New-Object System.Diagnostics.ProcessStartInfo
     $Info.FileName = $File
     $Info.Arguments = (($Arguments | ForEach-Object { ConvertTo-NativeArgument ([string]$_) }) -join ' ')
@@ -169,15 +237,24 @@ function Save-Reports {
     $JsonPath = Join-Path $ReportDir "rapport.json"
     $MarkdownPath = Join-Path $ReportDir "rapport.md"
     $DiagnosticsPath = Join-Path $ReportDir "diagnostics-redacted.txt"
-    [System.IO.File]::WriteAllText($DiagnosticsPath, ($Diagnostics -join "`n`n"), ([System.Text.UTF8Encoding]::new($false)))
+    $DiagnosticsWrite = Write-QaText $DiagnosticsPath ($Diagnostics -join "`n`n")
+    if (-not $DiagnosticsWrite.Succeeded) { Add-QaFinalizationFailure "diagnostics report" $DiagnosticsWrite.Error }
     $Summary = [PSCustomObject]@{
         qa_id = $QaId; project = $Project; image_tag = "horizon-runtime:$ImageTag"; git_commit = $script:Commit
         python = $PythonVersion; port = $Port; started_at = $StartedAt.ToString("o"); finished_at = (Get-Date).ToString("o")
         status = if ($Failure) { if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" } } elseif (@($Records | Where-Object { $_.status -in @("ÉCHEC", "BLOQUÉ") }).Count -gt 0) { "ÉCHEC" } elseif (@($Records | Where-Object { $_.status -in @("PARTIEL", "NON EXÉCUTÉ") }).Count -gt 0) { "PARTIEL" } else { "VALIDÉ" }
-        failure = (Protect-Text $Failure); results = @($Records.ToArray()); diagnostics_file = "diagnostics-redacted.txt"
+        failure = (Protect-Text $Failure); secondary_failures = @($script:SecondaryFailures.ToArray())
+        results = @($Records.ToArray()); diagnostics_file = "diagnostics-redacted.txt"
     }
     $script:ReportStatus = $Summary.status
-    [System.IO.File]::WriteAllText($JsonPath, ($Summary | ConvertTo-Json -Depth 12), ([System.Text.UTF8Encoding]::new($false)))
+    $JsonWrite = Write-QaText $JsonPath ($Summary | ConvertTo-Json -Depth 12)
+    if (-not $JsonWrite.Succeeded) { Add-QaFinalizationFailure "JSON report" $JsonWrite.Error }
+    if ($Failure) {
+        $Summary.status = if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" }
+        $Summary.failure = Protect-Text $Failure
+        $Summary.secondary_failures = @($script:SecondaryFailures.ToArray())
+        $script:ReportStatus = $Summary.status
+    }
     $Lines = New-Object System.Collections.Generic.List[string]
     $Lines.Add("# Horizon Module 02 QA")
     $Lines.Add("")
@@ -197,14 +274,24 @@ function Save-Reports {
     }
     $Lines.Add("")
     $Lines.Add("Les journaux et inspections ont été filtrés des champs de secrets avant écriture. Les journaux bruts ne sont pas conservés.")
-    [System.IO.File]::WriteAllText($MarkdownPath, ($Lines -join "`n"), ([System.Text.UTF8Encoding]::new($false)))
-    return [PSCustomObject]@{ Json = $JsonPath; Markdown = $MarkdownPath }
+    $MarkdownWrite = Write-QaText $MarkdownPath ($Lines -join "`n")
+    if (-not $MarkdownWrite.Succeeded) {
+        Add-QaFinalizationFailure "Markdown report" $MarkdownWrite.Error
+        $Summary.status = if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" }
+        $Summary.failure = Protect-Text $Failure
+        $Summary.secondary_failures = @($script:SecondaryFailures.ToArray())
+        $script:ReportStatus = $Summary.status
+        $JsonRefresh = Write-QaText $JsonPath ($Summary | ConvertTo-Json -Depth 12)
+        if (-not $JsonRefresh.Succeeded) { Add-QaFinalizationFailure "JSON report refresh" $JsonRefresh.Error }
+    }
+    return [PSCustomObject]@{ Json = $JsonPath; Markdown = $MarkdownPath; Diagnostics = $DiagnosticsPath }
 }
 
 function Save-Diagnostics([string]$Text) {
     $Diagnostics.Add((Protect-Text $Text))
     $Path = Join-Path $ReportDir "diagnostics-redacted.txt"
-    [System.IO.File]::WriteAllText($Path, ($Diagnostics -join "`n`n"), ([System.Text.UTF8Encoding]::new($false)))
+    $Write = Write-QaText $Path ($Diagnostics -join "`n`n")
+    if (-not $Write.Succeeded) { Add-QaFinalizationFailure "diagnostics report" $Write.Error }
 }
 
 function Collect-ComposeDiagnostics {
@@ -230,12 +317,120 @@ function Collect-ComposeDiagnostics {
     } catch { Save-Diagnostics ("## container-inspect`nDiagnostic command failed: " + $_.Exception.Message) }
 }
 
+function Assert-QaSelfTest([bool]$Condition, [string]$Name) {
+    if (-not $Condition) { throw "Self-test failed: $Name" }
+    $script:SelfTestCount = $script:SelfTestCount + 1
+}
+
+function Invoke-QaSelfTests {
+    $script:SelfTestCount = 0
+    $TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("Horizon-QA-selftest-" + [Guid]::NewGuid().ToString("N"))
+    [void][System.IO.Directory]::CreateDirectory($TempRoot)
+    try {
+        $ValidSha = "a" * 40
+        Assert-QaSelfTest ((Get-QaImageRevision ('{"org.opencontainers.image.revision":"' + $ValidSha + '"}')) -eq $ValidSha) "valid dotted OCI label"
+        Assert-QaSelfTest ($null -eq (Get-QaImageRevision '{"other":"value"}')) "missing OCI label"
+        $WrongRevision = Get-QaImageRevision '{"org.opencontainers.image.revision":"wrong"}'
+        Assert-QaSelfTest ($WrongRevision -eq "wrong" -and $WrongRevision -ne $ValidSha) "incorrect OCI label fails the full-SHA comparison"
+        Assert-QaSelfTest ($null -eq (Get-QaImageRevision 'not-json')) "invalid label JSON fails closed"
+
+        $EmptyPath = Join-Path $TempRoot "empty"
+        [void][System.IO.Directory]::CreateDirectory($EmptyPath)
+        $EmptyMeasure = Measure-QaStorage $EmptyPath
+        Assert-QaSelfTest ($EmptyMeasure.Status -eq "VALIDÉ" -and $EmptyMeasure.Bytes -eq 0) "empty directory has zero size"
+        $MissingMeasure = Measure-QaStorage (Join-Path $TempRoot "missing")
+        Assert-QaSelfTest ($MissingMeasure.Status -eq "PARTIEL") "missing directory is classified"
+        $InaccessibleMeasure = Measure-QaStorage $EmptyPath { param($Path) throw "simulated access denied" }
+        Assert-QaSelfTest ($InaccessibleMeasure.Status -eq "PARTIEL" -and $null -eq $InaccessibleMeasure.Bytes) "inaccessible directory is handled"
+
+        $FailedWrite = Write-QaText (Join-Path $TempRoot "simulated.txt") "test" { param($Path, $Text) throw "simulated write failure" }
+        Assert-QaSelfTest (-not $FailedWrite.Succeeded) "report writer failure is contained"
+        Assert-QaSelfTest ((Get-QaExitCode $null $false "VALIDÉ") -eq 0) "successful exit code"
+        Assert-QaSelfTest ((Get-QaExitCode "failed" $false "ÉCHEC") -eq 1) "failed exit code"
+        Assert-QaSelfTest ((Get-QaExitCode "blocked" $true "BLOQUÉ") -eq 2) "blocked exit code"
+        Assert-QaSelfTest ((Get-QaExitCode $null $false "PARTIEL") -eq 2) "partial exit code"
+
+        $script:ReportDir = $TempRoot
+        $script:Failure = $null
+        $Records.Clear()
+        $Diagnostics.Clear()
+        $script:SelfTestNativeInvoker = {
+            param($File, $Arguments, $Environment, $TimeoutSeconds)
+            [PSCustomObject]@{ ExitCode = $script:SelfTestExitCode; TimedOut = $false; Duration = 0.01; Stdout = ""; Stderr = ""; Command = "$File $($Arguments -join ' ')" }
+        }
+        foreach ($Stage in @(
+            @{ Id = "SELFTEST-BUILD"; Name = "simulated Docker build" },
+            @{ Id = "SELFTEST-START"; Name = "simulated service start" }
+        )) {
+            $script:SelfTestExitCode = 1
+            try { Invoke-Step $Stage.Id $Stage.Name "docker" @("simulated") @{} 1 "simulated success" | Out-Null } catch { }
+            $Record = @($Records | Where-Object { $_.id -eq $Stage.Id })[-1]
+            Assert-QaSelfTest ($Record.status -eq "ÉCHEC" -and $Record.exit_code -eq 1) ($Stage.Name + " is recorded")
+        }
+        $script:SelfTestExitCode = 0
+        $SuccessResult = Invoke-Step "SELFTEST-OK" "simulated successful step" "docker" @("simulated") @{} 1 "simulated success"
+        Assert-QaSelfTest ($SuccessResult.ExitCode -eq 0) "successful command is surfaced"
+        $script:SelfTestExitCode = 2
+        $CodeTwoResult = Invoke-Step "SELFTEST-2" "simulated partial step" "docker" @("simulated") @{} 1 "simulated result" -AllowFailure
+        Assert-QaSelfTest ($CodeTwoResult.ExitCode -eq 2) "native exit code 2 is preserved"
+        $script:Failure = "simulated build failure"
+        $FailedReports = Save-Reports
+        $FailedJson = Get-Content -LiteralPath $FailedReports.Json -Raw | ConvertFrom-Json
+        Assert-QaSelfTest ((Test-Path $FailedReports.Markdown) -and (Test-Path $FailedReports.Json) -and (Test-Path $FailedReports.Diagnostics)) "reports are persisted after simulated build/start failures"
+        Assert-QaSelfTest ($FailedJson.status -eq "ÉCHEC") "failure report retains a failed status"
+
+        $script:Failure = "original build failure"
+        $script:SecondaryFailures.Clear()
+        [void](Invoke-QaFinallyAction "diagnostic collection" { throw "diagnostic unavailable" })
+        [void](Invoke-QaFinallyAction "cleanup" { throw "cleanup unavailable" })
+        Assert-QaSelfTest ($script:Failure -eq "original build failure") "diagnostics and cleanup preserve primary failure"
+        Assert-QaSelfTest ($script:SecondaryFailures.Count -eq 2) "secondary finalization failures are retained"
+
+        $script:Failure = $null
+        $script:SecondaryFailures.Clear()
+        $Records.Clear()
+        $Diagnostics.Clear()
+        $script:ReportDir = $TempRoot
+        $script:QaId = "selftest"
+        $script:Project = "horizon-qa-selftest"
+        $script:ImageTag = "qa-selftest"
+        $script:Commit = $ValidSha
+        $script:PythonVersion = "3.11.0"
+        $script:Port = 54321
+        $script:StartedAt = Get-Date
+        $Saved = Save-Reports
+        Assert-QaSelfTest ((Test-Path $Saved.Markdown) -and (Test-Path $Saved.Json) -and (Test-Path $Saved.Diagnostics)) "all reports are produced when storage is available"
+        return $script:SelfTestCount
+    } finally {
+        $script:SelfTestNativeInvoker = $null
+        $script:SelfTestMode = $false
+        if (Test-Path -LiteralPath $TempRoot) { Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+if ($SelfTest) {
+    try {
+        $SelfTestCount = Invoke-QaSelfTests
+        Write-Output "PowerShell version: $($PSVersionTable.PSVersion)"
+        Write-Output "PowerShell QA self-tests passed: $SelfTestCount"
+        exit 0
+    } catch {
+        [System.Console]::Error.WriteLine((Protect-Text ($_.Exception.GetType().Name + ": " + $_.Exception.Message)))
+        exit 1
+    }
+}
+
 try {
     $ResolvedRoot = [System.IO.Path]::GetFullPath($Root).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
     $ResolvedReportDir = [System.IO.Path]::GetFullPath($ReportDir).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
     if ($ResolvedReportDir.StartsWith($ResolvedRoot, [System.StringComparison]::OrdinalIgnoreCase) -or $ResolvedRoot.StartsWith($ResolvedReportDir, [System.StringComparison]::OrdinalIgnoreCase)) {
         $Blocked = $true
-        throw "QA output must be outside the repository to avoid bind-mounting project data."
+        $Failure = "QA output must be outside the repository to avoid bind-mounting project data."
+        $ReportDir = Join-Path ([System.IO.Path]::GetTempPath()) ("Horizon-Module02-QA-fallback-" + $QaId)
+        $QaRoot = Join-Path $ReportDir "runtime"
+        $OverrideFile = Join-Path $ReportDir "compose.qa.yml"
+        $EnvFile = Join-Path $ReportDir "compose.qa.env"
+        throw $Failure
     }
     New-Item -ItemType Directory -Path $ReportDir -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $QaRoot "models") -Force | Out-Null
@@ -342,8 +537,9 @@ services:
     Add-Record "COMPOSE-02" "Assert profile, unique tag, full SHA, and synthetic data mounts" $ConfigResult.Command $ConfigResult.Duration "All assertions pass before any start" "Validated; no project data paths referenced" 0 "Resolved config held in memory only" "VALIDÉ"
 
     Invoke-Step "IMAGE-01" "Build isolated QA image" "docker" ($ComposeBase + @("build", "app")) @{} 1800 "Image horizon-runtime:$ImageTag built with OCI revision $script:Commit"
-    $ImageInspect = Invoke-Step "IMAGE-02" "Verify unique image and OCI revision label" "docker" @("image", "inspect", "--format", "{{.Config.Labels.org.opencontainers.image.revision}}", "horizon-runtime:$ImageTag") @{} 30 "OCI revision equals full git SHA"
-    if ($ImageInspect.Stdout.Trim() -ne $script:Commit) { throw "QA image revision label differs from the full source SHA." }
+    $ImageInspect = Invoke-Step "IMAGE-02" "Verify unique image and OCI revision label" "docker" @("image", "inspect", "--format", "{{json .Config.Labels}}", "horizon-runtime:$ImageTag") @{} 30 "OCI revision equals full git SHA"
+    $ImageRevision = Get-QaImageRevision $ImageInspect.Stdout
+    if ($ImageRevision -ne $script:Commit) { throw "QA image revision label is absent or differs from the full source SHA." }
     $script:ComposeReady = $true
     $ComposeStarted = $true
     Invoke-Step "CONTAINER-01" "Start isolated API and training worker" "docker" ($ComposeBase + @("up", "--detach", "--no-build", "app", "training-worker")) @{} 180 "QA API and worker started; trainer is not run"
@@ -451,12 +647,26 @@ catch {
 }
 finally {
     if ($ComposeStarted -or $script:ComposeReady) {
-        Collect-ComposeDiagnostics
-        $Stop = Invoke-Native "docker" (Get-ComposeArgs @("stop", "--timeout", "30", "app", "training-worker")) @{} 120
-        Add-Record "CLEANUP-01" "Stop only this QA Compose project after diagnostic collection" $Stop.Command $Stop.Duration "QA services stopped; containers/image/volumes from other projects untouched" $(if ($Stop.ExitCode -eq 0) { "QA services stopped" } else { "Stop command failed" }) $Stop.ExitCode ($Stop.Stdout + $Stop.Stderr) $(if ($Stop.ExitCode -eq 0) { "VALIDÉ" } else { "ÉCHEC" })
-        if ($Stop.ExitCode -ne 0 -and -not $Failure) { $Failure = "Could not stop QA services cleanly; inspect the retained project containers." }
-        if ($Stop.ExitCode -ne 0) { Collect-ComposeDiagnostics }
-        if ($Stop.ExitCode -eq 0) {
+        [void](Invoke-QaFinallyAction "diagnostic collection before stop" { Collect-ComposeDiagnostics })
+        $StopOutcome = Invoke-QaFinallyAction "QA Compose stop" {
+            Invoke-Native "docker" (Get-ComposeArgs @("stop", "--timeout", "30", "app", "training-worker")) @{} 120
+        }
+        $Stop = $StopOutcome.Value
+        if ($StopOutcome.Succeeded -and $null -ne $Stop) {
+            $StopStatus = if ($Stop.ExitCode -eq 0) { "VALIDÉ" } else { "ÉCHEC" }
+            [void](Invoke-QaFinallyAction "record Compose stop" {
+                Add-Record "CLEANUP-01" "Stop only this QA Compose project after diagnostic collection" $Stop.Command $Stop.Duration "QA services stopped; containers/image/volumes from other projects untouched" $(if ($Stop.ExitCode -eq 0) { "QA services stopped" } else { "Stop command failed" }) $Stop.ExitCode ($Stop.Stdout + $Stop.Stderr) $StopStatus
+            })
+            if ($Stop.ExitCode -ne 0) {
+                Add-QaFinalizationFailure "QA Compose stop" "exit code $($Stop.ExitCode); resources are retained for inspection"
+                [void](Invoke-QaFinallyAction "diagnostic collection after stop failure" { Collect-ComposeDiagnostics })
+            }
+        } else {
+            [void](Invoke-QaFinallyAction "record Compose stop failure" {
+                Add-Record "CLEANUP-01" "Stop only this QA Compose project after diagnostic collection" "docker compose stop" 0 "QA services stopped; containers/image/volumes from other projects untouched" "Stop command raised an exception" 1 ($script:SecondaryFailures -join "; ") "ÉCHEC"
+            })
+        }
+        if ($StopOutcome.Succeeded -and $null -ne $Stop -and $Stop.ExitCode -eq 0) {
             $SqliteCode = @'
 import json
 import sqlite3
@@ -471,34 +681,61 @@ for path in files:
 print(json.dumps({"count": len(results), "integrity": results}))
 sys.exit(1 if any(result != "ok" for result in results) else 0)
 '@
-            $SqliteResult = Invoke-Native $PythonExe @("-c", $SqliteCode, (Join-Path $QaRoot "workspaces")) @{} 60
-            $SqliteData = $null
-            try { $SqliteData = $SqliteResult.Stdout | ConvertFrom-Json } catch { }
-            if ($SqliteResult.ExitCode -ne 0) { $SqliteStatus = "ÉCHEC" }
-            elseif ($null -eq $SqliteData -or $SqliteData.count -eq 0) { $SqliteStatus = "PARTIEL" }
-            else { $SqliteStatus = "VALIDÉ" }
-            Add-Record "SQLITE-01" "Read-only integrity_check after stopping QA containers" $SqliteResult.Command $SqliteResult.Duration "All isolated QA SQLite files return ok" $SqliteResult.Stdout.Trim() $SqliteResult.ExitCode "Only runtime/workspaces under this QA run" $SqliteStatus
+            $SqliteOutcome = Invoke-QaFinallyAction "read-only SQLite integrity check" {
+                Invoke-Native $PythonExe @("-c", $SqliteCode, (Join-Path $QaRoot "workspaces")) @{} 60
+            }
+            if ($SqliteOutcome.Succeeded) {
+                $SqliteResult = $SqliteOutcome.Value
+                $SqliteData = $null
+                try { $SqliteData = $SqliteResult.Stdout | ConvertFrom-Json } catch { }
+                if ($SqliteResult.ExitCode -ne 0) { $SqliteStatus = "ÉCHEC"; Add-QaFinalizationFailure "SQLite integrity check" "read-only QA integrity_check returned nonzero" }
+                elseif ($null -eq $SqliteData -or $SqliteData.count -eq 0) { $SqliteStatus = "PARTIEL" }
+                else { $SqliteStatus = "VALIDÉ" }
+                [void](Invoke-QaFinallyAction "record SQLite result" {
+                    Add-Record "SQLITE-01" "Read-only integrity_check after stopping QA containers" $SqliteResult.Command $SqliteResult.Duration "All isolated QA SQLite files return ok" $SqliteResult.Stdout.Trim() $SqliteResult.ExitCode "Only runtime/workspaces under this QA run" $SqliteStatus
+                })
+            } else {
+                [void](Invoke-QaFinallyAction "record SQLite check failure" {
+                    Add-Record "SQLITE-01" "Read-only integrity_check after stopping QA containers" "python sqlite3 PRAGMA integrity_check" 0 "All isolated QA SQLite files return ok" "SQLite check could not run" 1 ($script:SecondaryFailures -join "; ") "ÉCHEC"
+                })
+            }
         }
     } elseif ($Failure) {
-        Add-Record "CLEANUP-01" "Docker cleanup" "Not started" 0 "No QA containers to stop" "Docker stack never started" $null "No pre-existing resources touched" "NON EXÉCUTÉ"
+        [void](Invoke-QaFinallyAction "record unavailable cleanup" {
+            Add-Record "CLEANUP-01" "Docker cleanup" "Not started" 0 "No QA containers to stop" "Docker stack never started" $null "No pre-existing resources touched" "NON EXÉCUTÉ"
+        })
     }
-    if (Test-Path -LiteralPath $QaRoot) {
-        $FileMeasure = Get-ChildItem -LiteralPath $QaRoot -File -Recurse -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum
-        $TempBytes = if ($null -eq $FileMeasure.Sum) { 0 } else { [long]$FileMeasure.Sum }
-        Add-Record "TEMP-01" "Measure isolated QA storage after tests" "Get-ChildItem -Recurse under QA runtime only" 0 "All generated bytes confined to unique runtime directory" "$TempBytes bytes" 0 "No production project folders traversed" "VALIDÉ"
+
+    $StorageOutcome = Invoke-QaFinallyAction "measure isolated QA storage" { Measure-QaStorage $QaRoot }
+    if ($StorageOutcome.Succeeded) {
+        $Storage = $StorageOutcome.Value
+        $StorageCode = if ($Storage.Status -eq "VALIDÉ") { 0 } else { $null }
+        [void](Invoke-QaFinallyAction "record isolated QA storage" {
+            Add-Record "TEMP-01" "Measure isolated QA storage after tests" "Get-ChildItem -Recurse under QA runtime only" 0 "All generated bytes confined to unique runtime directory" $(if ($null -eq $Storage.Bytes) { $Storage.Detail } else { "$($Storage.Bytes) bytes" }) $StorageCode $Storage.Detail $Storage.Status
+        })
     }
     $ExpectedIds = @("GIT-01", "DOCKER-01", "DOCKER-02", "PY-02", "PY-03", "COMPOSE-01", "IMAGE-01", "IMAGE-02", "CONTAINER-01", "CONTAINER-02", "API-01", "API-02", "RUNTIME-01", "RESOURCE-01", "PYTEST-01", "SQLITE-01", "TEMP-01", "CLEANUP-01")
     foreach ($ExpectedId in $ExpectedIds) {
         if (@($Records | Where-Object { $_.id -eq $ExpectedId }).Count -eq 0) {
-            Add-Record $ExpectedId "Expected QA check" "Not reached" 0 "Executed by the default recipe" "Not executed" $null "Earlier prerequisite or failure prevented execution" "NON EXÉCUTÉ"
+            [void](Invoke-QaFinallyAction "record not-executed check $ExpectedId" {
+                Add-Record $ExpectedId "Expected QA check" "Not reached" 0 "Executed by the default recipe" "Not executed" $null "Earlier prerequisite or failure prevented execution" "NON EXÉCUTÉ"
+            })
         }
     }
-    $ReportPaths = Save-Reports
-    Write-Output "QA status: $($script:ReportStatus)"
-    Write-Output "Markdown report: $($ReportPaths.Markdown)"
-    Write-Output "JSON report: $($ReportPaths.Json)"
-    Write-Output "Sanitized diagnostics: $(Join-Path $ReportDir 'diagnostics-redacted.txt')"
+    $ReportOutcome = Invoke-QaFinallyAction "write QA reports" { Save-Reports }
+    if ($ReportOutcome.Succeeded) {
+        $ReportPaths = $ReportOutcome.Value
+        Write-Output "QA status: $($script:ReportStatus)"
+        Write-Output "Markdown report: $($ReportPaths.Markdown)"
+        Write-Output "JSON report: $($ReportPaths.Json)"
+        Write-Output "Sanitized diagnostics: $($ReportPaths.Diagnostics)"
+    } else {
+        $FallbackError = Protect-Text ($script:Failure + "`n" + ($script:SecondaryFailures -join "`n"))
+        [void](Write-QaText (Join-Path $ReportDir "diagnostics-redacted.txt") $FallbackError)
+        [void](Write-QaText (Join-Path $ReportDir "rapport.json") (([PSCustomObject]@{ status = if ($Blocked) { "BLOQUÉ" } else { "ÉCHEC" }; failure = $FallbackError; results = @($Records.ToArray()) }) | ConvertTo-Json -Depth 8))
+        [void](Write-QaText (Join-Path $ReportDir "rapport.md") ("# Horizon Module 02 QA`n`nStatus: **ÉCHEC**`n`n" + $FallbackError))
+        Write-Output "QA status: ÉCHEC (report generator failed)"
+        Write-Output "Report directory: $ReportDir"
+    }
 }
-if ($Failure) { exit 1 }
-if ($script:ReportStatus -in @("PARTIEL", "BLOQUÉ")) { exit 2 }
-exit 0
+exit (Get-QaExitCode $Failure $Blocked $script:ReportStatus)

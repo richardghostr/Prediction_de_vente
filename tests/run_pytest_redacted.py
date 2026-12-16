@@ -40,6 +40,7 @@ def redact_output(text: str) -> str:
 class PerTestReport:
     def __init__(self) -> None:
         self.cases: dict[str, dict[str, object]] = {}
+        self.skipped: set[str] = set()
 
     def pytest_runtest_logreport(self, report) -> None:
         nodeid = redact_output(str(report.nodeid))
@@ -62,9 +63,10 @@ class PerTestReport:
             result.update(actual=f"{report.when} failed", exit_code=1, status="ÉCHEC")
             result["evidence"] = redact_output(str(getattr(report, "longreprtext", report.longrepr)))
         elif report.outcome == "skipped" and result["status"] != "ÉCHEC":
+            self.skipped.add(nodeid)
             result.update(actual=f"{report.when} skipped", status="NON EXÉCUTÉ")
             result["evidence"] = redact_output(str(getattr(report, "longreprtext", report.longrepr)))
-        elif report.outcome == "passed" and result["status"] == "NON EXÉCUTÉ":
+        elif report.outcome == "passed" and nodeid not in self.skipped and result["status"] == "NON EXÉCUTÉ":
             result.update(actual="passed", exit_code=0, status="VALIDÉ", evidence="pytest reported pass")
 
 

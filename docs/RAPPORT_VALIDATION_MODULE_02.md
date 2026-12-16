@@ -59,3 +59,37 @@ Depuis la racine du dépôt dans Windows PowerShell 5.1 ou PowerShell 7 :
 ```
 
 Le script rend le code de sortie `0` uniquement si tous les contrôles exécutés sont validés; `2` signale un résultat partiel/bloqué et `1` un échec. Les rapports sont écrits sous le répertoire temporaire Windows `Horizon-Module02-QA`; les journaux bruts contenant des secrets ne sont pas conservés.
+
+## Addendum — correction ciblée du 16 décembre 2026
+
+### Faits établis et corrections
+
+- La dernière validation propriétaire a échoué avant ses conteneurs et sa suite. Les causes confirmées dans `tests/validate-training-docker.ps1` étaient la lecture Go-template d'une clé OCI ponctuée et l'accès fragile à `Measure-Object.Sum` pour un répertoire sans fichiers; le `finally` pouvait lui-même échouer avant d'écrire les rapports. Le script utilise maintenant l'inspection JSON des labels avec comparaison au SHA complet, mesure le stockage de façon sûre pour les chemins absents/vides/inaccessibles, protège chaque étape de diagnostic/nettoyage et essaie séparément d'écrire les trois rapports. Les erreurs secondaires ne remplacent pas l'échec primaire; un chemin de rapport dans le dépôt est refusé et basculé vers `%TEMP%`.
+- Les scénarios sans Docker sont testés par `-SelfTest`; le workflow `windows-qa-script` doit les exécuter sous Windows PowerShell 5.1 et PowerShell 7. Ils couvrent labels valides/absents/incorrects, répertoire vide/absent/inaccessible, échecs simulés de build/démarrage/diagnostic/nettoyage/écriture, préservation de l'erreur primaire, rapports et codes 0/1/2. **Aucune exécution PowerShell Windows n'est disponible dans ce workspace : la compatibilité et le résultat de ces tests restent à confirmer par le workflow.**
+- La recette shell utilise elle aussi le lookup OCI `index` et conserve l'API publique `/health/ready` strictement minimale. Les détails dispatcher/build restent obtenus par `docker exec`, jamais ajoutés à la route publique.
+- Le code `101` du worker Windows n'est pas expliqué par les preuves historiques : les pics commit consignés (1 306 624 / 2 304 608 octets) sont très inférieurs à la limite de 2 Gio. Le code ne redirige plus silencieusement `stderr` du child vers `NUL`: il le lit depuis un pipe plafonné à 16 Kio, tue le Job si la sortie déborde et ne journalise que le nombre d'octets et des marqueurs de diagnostic autorisés. Aucune limite Job Object, limite mémoire ou restriction de processus n'a été modifiée. Le script `tests/diagnose_windows_import_worker.py` exécute un probe réel sans Docker ni données tabulaires; la CI compare Python 3.11 et 3.14 natifs puis leurs venvs.
+- L'écart ZIP est reproduit. `32 768 001` octets = 31,25 MiB, sous la limite QA de 32 MiB (`33 554 432` octets); le ratio extrait/compressé observé est `1 028,60:1`, supérieur au seuil `MAX_RATIO=200`, et le code refuse le fichier comme compression suspecte. Ce rejet n'est donc pas une preuve de dépassement du quota décompressé. La reproduction synthétique retourne bien ce motif.
+
+### Vérifications locales effectivement exécutées
+
+- Python 3.13.17, Linux, `tests/run_pytest_redacted.py -o addopts= -q` : **334 réussis, 5 ignorés, 18 avertissements, code 0 en 271,84 s**. Le rapport machine contient 339 cas, **334 `VALIDÉ` + 5 `NON EXÉCUTÉ`**, avec les 9 champs attendus. La reprise de la collecte des skips a été ajoutée après avoir détecté qu'un teardown réussi les marquait auparavant à tort `VALIDÉ`.
+- Tests ciblés limites/worker sous Linux : **16 réussis, 4 ignorés** (les cas marqués Windows natif); tests ciblés rapport pytest + limites : **19 réussis**.
+- `compileall`, lint Flake8 bloquant, `bash -n`, parsing YAML du workflow et `git diff --check` : réussis. Reproduction ZIP synthétique : motif ratio confirmé.
+- Pull request #16 était toujours ouverte sur `refactor/horizon-security` vers `main`. Sur le commit de base `cd77a0311f58f6cb72a7c1d4031c6f32f2092663`, les checks Linux, `windows-training`, et Windows imports 3.11/3.14 étaient verts; GitGuardian échouait sans détail accessible. Ces checks sont antérieurs à cette correction.
+- **PowerShell natif, Docker build/runtime, authentification navigateur sur un runtime Docker, UID non-root, métriques cgroup, restauration Docker et GitGuardian détaillé ne sont pas validés ici.** Le daemon Docker et PowerShell ne sont pas installés dans le workspace. SEC-06 et SEC-07 restent ouverts; l'image tourne encore en root tant que l'essai des montages Windows n'est pas réalisé.
+
+### Commandes propriétaires
+
+Recette Windows/Docker complète, depuis la racine dans Windows PowerShell 5.1 ou PowerShell 7 :
+
+```powershell
+& .\tests\validate-training-docker.ps1
+```
+
+Probe léger du lanceur Windows avec l'environnement déjà dépendancé (aucun Docker ni import volumineux) :
+
+```powershell
+& .\.venv\Scripts\python.exe tests\diagnose_windows_import_worker.py
+```
+
+Le diagnostic donne l'interpréteur, sa version et son statut venv, exécute le sous-processus protégé réel sur `probe`, confirme le nettoyage temporaire et renvoie un code non nul en cas d'échec. Ne pas l'interpréter comme un test d'import CSV/XLSX/ZIP ni comme une mesure RSS.

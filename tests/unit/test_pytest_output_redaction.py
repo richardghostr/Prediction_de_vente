@@ -28,6 +28,33 @@ def test_redacts_password_cookie_csrf_and_tokens_from_tracebacks():
     assert sanitized.count("[REDACTED]") >= 3
 
 
+def test_skip_status_survives_successful_teardown_report():
+    plugin = REPORTER["PerTestReport"]()
+    setup = SimpleNamespace(
+        nodeid="tests/test_platform.py::test_linux_only",
+        duration=0.01,
+        outcome="skipped",
+        when="setup",
+        longrepr="requires Linux",
+        longreprtext="requires Linux",
+    )
+    teardown = SimpleNamespace(
+        nodeid=setup.nodeid,
+        duration=0.0,
+        outcome="passed",
+        when="teardown",
+        longrepr=None,
+        longreprtext="",
+    )
+
+    plugin.pytest_runtest_logreport(setup)
+    plugin.pytest_runtest_logreport(teardown)
+    result = plugin.cases[setup.nodeid]
+
+    assert result["status"] == "NON EXÉCUTÉ"
+    assert result["actual"] == "setup skipped"
+
+
 def test_failed_case_evidence_and_test_id_are_redacted():
     plugin = REPORTER["PerTestReport"]()
     token = "ghp_abcdefghijklmnopqrstuvwxyz1234567890"

@@ -63,6 +63,21 @@ jobs:
             throw "Le script Windows n'a pas restauré le mode persistant initial."
           }
 
+  windows-qa-script:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PowerShell 5.1 parser and Docker-free regression scenarios
+        shell: powershell
+        run: |
+          & ./tests/validate-training-docker.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: PowerShell 7 parser and Docker-free regression scenarios
+        shell: pwsh
+        run: |
+          & ./tests/validate-training-docker.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   windows-import-worker-versions:
     runs-on: windows-latest
     strategy:
@@ -80,5 +95,26 @@ jobs:
         run: python -m pip install -r requirements.lock -r requirements-dev.txt
       - name: Vérifier l'exécution native Windows
         run: python -c "import os; assert os.name == 'nt', 'Ce job doit exécuter les tests sur Windows natif'"
-      - name: Exécuter les tests du worker réel
+      - name: Diagnostiquer le worker avec l'interpréteur natif sélectionné
+        run: python tests/diagnose_windows_import_worker.py
+      - name: Exécuter les imports CSV, XLSX et ZIP avec le lanceur réel
+        run: python tests/run_pytest_redacted.py -q -rs tests/integration/test_windows_import_worker.py::test_real_csv_xlsx_and_zip_imports_run_under_windows_job_limits
+      - name: Exécuter la suite ciblée depuis l'interpréteur natif
         run: python tests/run_pytest_redacted.py -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
+      - name: Créer un venv qui réutilise les dépendances déjà installées
+        run: python -m venv --system-site-packages .venv-windows-import-worker
+      - name: Diagnostiquer le worker depuis le venv
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\diagnose_windows_import_worker.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exécuter les imports CSV, XLSX et ZIP depuis le venv
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\integration\test_windows_import_worker.py::test_real_csv_xlsx_and_zip_imports_run_under_windows_job_limits
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exécuter la suite ciblée depuis le venv
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\unit\test_import_limits.py tests\integration\test_windows_import_worker.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

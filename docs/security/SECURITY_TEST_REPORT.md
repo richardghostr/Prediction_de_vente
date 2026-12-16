@@ -365,3 +365,13 @@ Le critère du benchmark est passé (temps <300 s, RSS/processus <2 Gio, tempora
 ### G. Décision finale
 
 **Module 02 fonctionnel, mais clôture conditionnée à quelques vérifications.** Les principales protections et régressions sont démontrées par la suite et les tests ciblés. La clôture reste conditionnée à l'examen GitGuardian, au test Docker sur volumes QA (notamment l'identité root et les permissions), à la mesure mémoire/cgroup et à la validation CSP derrière le proxy cible. SEC-06 et SEC-07 restent P1 ouverts; ce résultat n'autorise pas l'exposition publique. Aucun pourcentage de tests n'est interprété comme un niveau absolu de sécurité.
+
+## Addendum de correction ciblée — 16 décembre 2026
+
+Cette correction est une suite à la campagne précédente, sans changement d'authentification, de quotas ou d'algorithmes. Les modifications détaillées, l'analyse des causes et les commandes propriétaires sont consignées dans `docs/RAPPORT_VALIDATION_MODULE_02.md`.
+
+- Sur l'environnement Linux/Python 3.13.17 : suite complète **334 réussis, 5 ignorés, 18 avertissements, code 0**; le rapport filtré compte 339 cas (`334 VALIDÉ`, `5 NON EXÉCUTÉ`). Tests ciblés report/worker : 19 réussis. Ces résultats ne remplacent pas Python 3.11 CI ni Windows natif.
+- Le `stderr` du worker Windows est désormais capturé séparément avec une limite dure de 16 Kio, les contenus bruts ne sont jamais consignés; la cause du code 101 reste **non démontrée** jusqu'à la sortie du workflow Windows mis à jour. L'affectation atomique au Job Object, les limites de mémoire et les restrictions de processus restent intactes.
+- Les tests sans Docker du script PowerShell sont branchés à deux versions PowerShell sous Windows CI. Le script et le probe léger Windows ne sont pas encore exécutés dans ce workspace.
+- Le ZIP de 32 768 001 octets est sous le plafond de 32 MiB; une reproduction locale confirme son refus par le ratio `MAX_RATIO=200` (ratio 1 028,60:1), pas par le quota de taille décompressée.
+- Docker Desktop/daemon et PowerShell ne sont pas disponibles ici. Aucun test runtime Docker, conteneur non-root, restauration sous Docker ou validation CSP/proxy n'est revendiqué. SEC-06/SEC-07 restent ouverts. GitGuardian est toujours activé et son alerte reste non classifiée.

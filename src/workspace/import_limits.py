@@ -93,6 +93,7 @@ def import_slot() -> Iterator[int]:
 
 IMPORT_REQUEST_MAX_BYTES = 16 * MIB
 IMPORT_RESULT_MAX_BYTES = 16 * MIB
+IMPORT_DIAGNOSTIC_MAX_BYTES = 16 * 1024
 
 
 _BOOTSTRAP = r'''import json, os, sys
@@ -181,15 +182,18 @@ def _write_bounded_request(path: Path, request: dict[str, Any]) -> None:
         stream.write(b"\n")
 
 
-def _start_bounded_reader(stream, terminate):
+def _start_bounded_reader(stream, terminate, *, max_bytes: int | None = None,
+                          name: str = "horizon-import-output"):
+    if max_bytes is None:
+        max_bytes = IMPORT_RESULT_MAX_BYTES
     result: dict[str, bytes] = {}
     errors: list[BaseException] = []
     exceeded = threading.Event()
 
     def read_output() -> None:
         try:
-            data = stream.read(IMPORT_RESULT_MAX_BYTES + 1)
-            if len(data) > IMPORT_RESULT_MAX_BYTES:
+            data = stream.read(max_bytes + 1)
+            if len(data) > max_bytes:
                 exceeded.set()
                 try:
                     terminate()
@@ -204,9 +208,27 @@ def _start_bounded_reader(stream, terminate):
             except Exception:
                 pass
 
-    reader = threading.Thread(target=read_output, name="horizon-import-stdout", daemon=True)
+    reader = threading.Thread(target=read_output, name=name, daemon=True)
     reader.start()
     return reader, result, errors, exceeded
+
+
+def _summarize_worker_stderr(data: bytes) -> str:
+    """Return a bounded, content-free diagnostic summary for untrusted child output."""
+    sample = data[:IMPORT_DIAGNOSTIC_MAX_BYTES].decode("utf-8", errors="replace").casefold()
+    markers = (
+        ("fatal_python", "fatal python error"),
+        ("traceback", "traceback (most recent call last)"),
+        ("module_not_found", "modulenotfounderror"),
+        ("import_error", "importerror"),
+        ("dll_load_failed", "dll load failed"),
+        ("memory_error", "memoryerror"),
+        ("access_denied", "access is denied"),
+        ("file_not_found", "filenotfounderror"),
+        ("python_path_config", "python path configuration"),
+    )
+    found = [name for name, marker in markers if marker in sample]
+    return f"bytes_captured={len(data)} markers={','.join(found) if found else 'none'}"
 
 
 def _join_bounded_reader(reader: threading.Thread, stream) -> None:
@@ -377,9 +399,11 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
     thread_handle = None
     stdout_read = None
     stdout_write = None
+    stderr_read = None
+    stderr_write = None
     request_handle = None
-    stderr_handle = None
     stdout_stream = None
+    stderr_stream = None
     attribute_buffer = None
     attribute_pointer = None
     attribute_list_initialized = False
@@ -431,19 +455,21 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
         if not kernel.SetHandleInformation(stdout_read, HANDLE_FLAG_INHERIT, 0):
             raise ImportWorkerUnavailable("Unable to secure the Windows import output pipe")
 
+        stderr_read_handle = wintypes.HANDLE()
+        stderr_write_handle = wintypes.HANDLE()
+        if not kernel.CreatePipe(ctypes.byref(stderr_read_handle), ctypes.byref(stderr_write_handle),
+                                 ctypes.byref(inheritable), 0):
+            raise ImportWorkerUnavailable("Unable to create the Windows import diagnostic pipe")
+        stderr_read, stderr_write = stderr_read_handle.value, stderr_write_handle.value
+        if not kernel.SetHandleInformation(stderr_read, HANDLE_FLAG_INHERIT, 0):
+            raise ImportWorkerUnavailable("Unable to secure the Windows import diagnostic pipe")
+
         request_handle = kernel.CreateFileW(
             str(request_path), GENERIC_READ, FILE_SHARE_READ, ctypes.byref(inheritable),
             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None,
         )
         if not request_handle or request_handle == invalid_handle:
             raise ImportWorkerUnavailable("Unable to open the bounded Windows import request")
-        stderr_handle = kernel.CreateFileW(
-            "NUL", GENERIC_WRITE, FILE_SHARE_READ_WRITE, ctypes.byref(inheritable),
-            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None,
-        )
-        if not stderr_handle or stderr_handle == invalid_handle:
-            raise ImportWorkerUnavailable("Unable to configure the Windows import error stream")
-
         attribute_size = ctypes.c_size_t()
         kernel.InitializeProcThreadAttributeList(None, 2, 0, ctypes.byref(attribute_size))
         if not attribute_size.value:
@@ -456,7 +482,7 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
             raise ImportWorkerUnavailable("Unable to initialize Windows process attributes")
         attribute_list_initialized = True
 
-        inherited_handles = (wintypes.HANDLE * 3)(request_handle, stdout_write, stderr_handle)
+        inherited_handles = (wintypes.HANDLE * 3)(request_handle, stdout_write, stderr_write)
         job_handles = (wintypes.HANDLE * 1)(job)
         # PROC_THREAD_ATTRIBUTE_JOB_LIST is supported on Windows 10 / Server 2016+.
         # Assignment is atomic with process creation; older systems fail closed here.
@@ -476,7 +502,7 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
         startup.StartupInfo.dwFlags = STARTF_USE_STDHANDLES
         startup.StartupInfo.hStdInput = request_handle
         startup.StartupInfo.hStdOutput = stdout_write
-        startup.StartupInfo.hStdError = stderr_handle
+        startup.StartupInfo.hStdError = stderr_write
         startup.lpAttributeList = attribute_pointer
         process_info = ProcessInformation()
         command_line = subprocess.list2cmdline([sys.executable, "-c", _BOOTSTRAP])
@@ -501,10 +527,8 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
         kernel.DeleteProcThreadAttributeList(attribute_pointer)
         attribute_list_initialized = False
 
-        for handle_name in ("request_handle", "stdout_write", "stderr_handle"):
-            handle = request_handle if handle_name == "request_handle" else (
-                stdout_write if handle_name == "stdout_write" else stderr_handle
-            )
+        for handle_name, handle in (("request_handle", request_handle), ("stdout_write", stdout_write),
+                                    ("stderr_write", stderr_write)):
             if handle:
                 if not kernel.CloseHandle(handle):
                     raise ImportWorkerUnavailable("Unable to close an inherited Windows worker handle")
@@ -513,7 +537,7 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
                 elif handle_name == "stdout_write":
                     stdout_write = None
                 else:
-                    stderr_handle = None
+                    stderr_write = None
 
         stdout_fd = msvcrt.open_osfhandle(int(stdout_read), os.O_RDONLY | os.O_BINARY)
         stdout_read = None
@@ -522,6 +546,15 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
         except BaseException:
             os.close(stdout_fd)
             raise
+
+        stderr_fd = msvcrt.open_osfhandle(int(stderr_read), os.O_RDONLY | os.O_BINARY)
+        stderr_read = None
+        try:
+            stderr_stream = os.fdopen(stderr_fd, "rb")
+        except BaseException:
+            os.close(stderr_fd)
+            raise
+
         previous_suspend_count = kernel.ResumeThread(thread_handle)
         if previous_suspend_count != 1:
             raise ImportWorkerUnavailable("Unable to resume the import worker under its memory job")
@@ -535,6 +568,7 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
             "process": process_handle,
             "pid": process_info.dwProcessId,
             "stdout": stdout_stream,
+            "stderr": stderr_stream,
             "read_job_memory": read_job_memory,
             "memory_limit_bytes": memory_bytes,
             "peak_memory": None,
@@ -555,19 +589,26 @@ def _windows_start_worker(request_path: Path, cwd: Path, worker_env: dict[str, s
         close_handle(thread_handle)
         close_handle(stdout_read)
         close_handle(stdout_write)
+        close_handle(stderr_read)
+        close_handle(stderr_write)
         close_handle(request_handle)
-        close_handle(stderr_handle)
         if not keep_worker:
             if stdout_stream:
                 try:
                     stdout_stream.close()
                 except Exception:
                     pass
+            if stderr_stream:
+                try:
+                    stderr_stream.close()
+                except Exception:
+                    pass
             close_handle(process_handle)
             close_handle(job)
 
 
-def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event) -> int:
+def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event,
+                  diagnostic_exceeded: threading.Event | None = None) -> int:
     import ctypes
     from ctypes import wintypes
 
@@ -602,7 +643,7 @@ def _windows_wait(worker, timeout_seconds: int, output_exceeded: threading.Event
             return exit_code.value
         if status != WAIT_TIMEOUT:
             raise ImportWorkerUnavailable("Unable to wait for the Windows import worker")
-        if output_exceeded.is_set():
+        if output_exceeded.is_set() or (diagnostic_exceeded and diagnostic_exceeded.is_set()):
             if not worker["job"] or not kernel.TerminateJobObject(worker["job"], 1):
                 kernel.TerminateProcess(process_handle, 1)
             kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
@@ -624,9 +665,17 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
         if not worker["job"] or not worker["kernel"].TerminateJobObject(worker["job"], 1):
             worker["kernel"].TerminateProcess(worker["process"], 1)
 
-    reader, output, errors, exceeded = _start_bounded_reader(worker["stdout"], terminate)
+    reader = None
+    stderr_reader = None
     try:
-        return_code = _windows_wait(worker, timeout_seconds, exceeded)
+        reader, output, errors, exceeded = _start_bounded_reader(
+            worker["stdout"], terminate, name="horizon-import-stdout",
+        )
+        stderr_reader, stderr_output, stderr_errors, stderr_exceeded = _start_bounded_reader(
+            worker["stderr"], terminate, max_bytes=IMPORT_DIAGNOSTIC_MAX_BYTES,
+            name="horizon-import-stderr",
+        )
+        return_code = _windows_wait(worker, timeout_seconds, exceeded, stderr_exceeded)
         if return_code != 0:
             usage = worker.get("peak_memory") or {}
             peak_process = usage.get("peak_process_commit_bytes")
@@ -639,10 +688,16 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
                      or peak_job and peak_job >= worker.get("memory_limit_bytes", 0)),
             )
         _join_bounded_reader(reader, worker["stdout"])
-        if errors:
+        _join_bounded_reader(stderr_reader, worker["stderr"])
+        if return_code != 0:
+            logger.error("Windows import worker stderr summary: %s",
+                         _summarize_worker_stderr(stderr_output.get("stdout", b"")))
+        if errors or stderr_errors:
             raise ImportWorkerUnavailable("Unable to read the Windows import worker output")
         if exceeded.is_set():
             raise ImportWorkerFailure(500, "Import result exceeds its size limit")
+        if stderr_exceeded.is_set():
+            logger.error("Windows import worker diagnostic output exceeded its bounded capture")
         return output.get("stdout", b""), return_code
     finally:
         kernel = worker["kernel"]
@@ -655,9 +710,16 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
                     kernel.TerminateProcess(process_handle, 1)
                 worker["job"] = None
             kernel.WaitForSingleObject(process_handle, WAIT_INFINITE)
-        reader.join(timeout=5)
+        if reader is not None:
+            reader.join(timeout=5)
+        if stderr_reader is not None:
+            stderr_reader.join(timeout=5)
         try:
             worker["stdout"].close()
+        except Exception:
+            pass
+        try:
+            worker["stderr"].close()
         except Exception:
             pass
         if worker["job"]:

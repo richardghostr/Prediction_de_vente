@@ -133,6 +133,18 @@ def test_worker_stdout_limit_terminates_reader(monkeypatch):
     assert output == {} and errors == []
 
 
+def test_worker_stderr_summary_is_bounded_and_never_echoes_child_text():
+    secret = b"password=private-value"
+    summary = import_limits._summarize_worker_stderr(
+        b"Traceback (most recent call last):\\nImportError\\n" + secret,
+    )
+    assert "traceback" in summary
+    assert "import_error" in summary
+    assert "bytes_captured=" in summary
+    assert "private-value" not in summary
+    assert "password=" not in summary
+
+
 def test_linux_child_has_kernel_enforced_address_space_and_cpu_limits(monkeypatch, tmp_path):
     if os.name == "nt":
         pytest.skip("Windows applies the memory cap through a Job Object, not RLIMIT_AS")
