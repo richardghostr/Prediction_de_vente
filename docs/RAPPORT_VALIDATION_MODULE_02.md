@@ -38,7 +38,8 @@ Aucune limite mémoire, autorisation, protection CSRF, isolation multi-tenant, l
 - Syntaxe Bash (`bash -n`) et analyse PEP 508 des entrées de `requirements.lock` : réussies.
 - Recette Bash : produit un rapport `BLOQUÉ` car le plugin Docker Compose v2 manque dans l’espace de développement; aucun conteneur QA n’a été créé. Le moteur Docker CLI existe, mais le socket du daemon n’est pas présent.
 - Recette PowerShell native : non exécutée ici; PowerShell n’est pas installé. La CI comporte maintenant un parseur Windows PowerShell 5.1 pour le script.
-- Données initiales de CI du commit de base : jobs Linux, Windows training et tests ciblés Python 3.11/3.14 passaient; GitGuardian échouait. Ces résultats précèdent les modifications décrites ici et ne sont pas présentés comme des résultats du nouveau commit.
+- Données initiales de CI du commit de base : jobs Linux, Windows training et tests ciblés Python 3.11/3.14 passaient; GitGuardian échouait. Ces résultats précèdent les modifications décrites ici.
+- CI de `88d85af` : les jobs `test`, `windows-training`, `windows-import-worker-versions (3.11)` et `(3.14)` passent dans les événements `push` et `pull_request`. Le check GitGuardian échoue toujours; GitHub ne fournit ici que le lien du tableau de bord, pas l’alerte détaillée.
 
 ## Preuves à obtenir avant de conclure SEC-06/SEC-07
 
