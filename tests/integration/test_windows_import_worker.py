@@ -204,13 +204,22 @@ def test_windows_job_kills_worker_if_supervising_parent_crashes(tmp_path):
     )
     worker_handle = None
     try:
+        worker_pid = None
         deadline = time.monotonic() + 15
-        while not pid_file.exists() and supervisor.poll() is None and time.monotonic() < deadline:
+        while supervisor.poll() is None and time.monotonic() < deadline:
+            try:
+                pid_text = pid_file.read_text(encoding="ascii").strip()
+            except (OSError, UnicodeError):
+                pid_text = ""
+            if pid_text.isdecimal() and int(pid_text) > 0:
+                worker_pid = int(pid_text)
+                break
             time.sleep(0.05)
-        if not pid_file.exists():
+        if worker_pid is None:
+            if supervisor.poll() is None:
+                supervisor.terminate()
             stdout, stderr = supervisor.communicate(timeout=5)
-            pytest.fail(f"Windows worker supervisor failed: {stdout}\n{stderr}")
-        worker_pid = int(pid_file.read_text(encoding="ascii"))
+            pytest.fail(f"Windows worker supervisor did not publish a valid PID: {stdout}\n{stderr}")
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         kernel.OpenProcess.restype = wintypes.HANDLE
