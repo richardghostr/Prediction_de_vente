@@ -56,10 +56,6 @@ def _process_lock(path: Path, blocking=True):
     with path.open("a+b") as handle:
         if os.name == "nt":
             import msvcrt
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"\0")
-                handle.flush()
             while True:
                 handle.seek(0)
                 try:
@@ -73,6 +69,11 @@ def _process_lock(path: Path, blocking=True):
                         yield False
                         return
                     time.sleep(0.1)
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                # Serialize first-byte creation under the byte-range lock on Windows.
+                handle.write(b"\0")
+                handle.flush()
         else:
             import fcntl
             mode = fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB)
