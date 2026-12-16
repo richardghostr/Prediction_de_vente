@@ -32,7 +32,7 @@ def test_upload_size_error_reports_limit_and_actual_size(monkeypatch):
 def test_unexpected_worker_exit_is_not_reported_as_confirmed_memory_exhaustion(monkeypatch, tmp_path):
     monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
     runner_name = "_run_windows_worker" if os.name == "nt" else "_run_posix_worker"
-    monkeypatch.setattr(import_limits, runner_name, lambda *args: (b"", 23))
+    monkeypatch.setattr(import_limits, runner_name, lambda *args, **kwargs: (b"", 23))
 
     with pytest.raises(import_limits.ImportWorkerFailure) as error:
         import_limits.run_import_worker("probe", {})
