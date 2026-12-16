@@ -174,19 +174,39 @@ def read_csv_bytes(raw: bytes) -> Tuple[pd.DataFrame, str]:
     return df, enc
 
 
+def _format_count(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
+
+
 def _count_cells(values: Iterable[Any], budget: Dict[str, int], row_number: int) -> None:
     width = len(values)
     if width > MAX_IMPORT_COLUMNS:
-        raise ImportLimitError(f"Le fichier dépasse la limite de {MAX_IMPORT_COLUMNS} colonnes.")
+        raise ImportLimitError(
+            f"Votre fichier dépasse la limite autorisée de {_format_count(MAX_IMPORT_COLUMNS)} colonnes "
+            f"({_format_count(width)} détectées). Réduisez le nombre de colonnes avant de réessayer; "
+            "les données précédentes ne sont pas modifiées."
+        )
     budget["rows"] += 1
     budget["cells"] += sum(value is not None and value != "" for value in values)
     if budget["rows"] > MAX_IMPORT_ROWS:
-        raise ImportLimitError(f"Le dépôt dépasse la limite de {MAX_IMPORT_ROWS} lignes.")
+        raise ImportLimitError(
+            f"Votre fichier dépasse la limite autorisée de {_format_count(MAX_IMPORT_ROWS)} lignes "
+            f"(au moins {_format_count(budget['rows'])} détectées). Réduisez le volume des données avant "
+            "de réessayer; les données précédentes ne sont pas modifiées."
+        )
     if budget["cells"] > MAX_IMPORT_CELLS:
-        raise ImportLimitError(f"Le dépôt dépasse la limite de {MAX_IMPORT_CELLS} cellules renseignées.")
+        raise ImportLimitError(
+            f"Votre fichier dépasse la limite autorisée de {_format_count(MAX_IMPORT_CELLS)} cellules "
+            f"renseignées (au moins {_format_count(budget['cells'])} détectées). Réduisez le volume des "
+            "données avant de réessayer; les données précédentes ne sont pas modifiées."
+        )
     for value in values:
         if isinstance(value, str) and len(value) > MAX_CELL_TEXT_CHARS:
-            raise ImportLimitError(f"Une cellule dépasse la limite de {MAX_CELL_TEXT_CHARS} caractères (ligne {row_number}).")
+            raise ImportLimitError(
+                f"Une cellule dépasse la limite autorisée de {_format_count(MAX_CELL_TEXT_CHARS)} caractères "
+                f"({_format_count(len(value))} détectés, ligne {_format_count(row_number)}). Réduisez le "
+                "contenu de cette cellule avant de réessayer; les données précédentes ne sont pas modifiées."
+            )
 
 
 def read_csv_path(path: Path, budget: Dict[str, int]) -> Tuple[pd.DataFrame, str]:

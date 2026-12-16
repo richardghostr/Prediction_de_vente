@@ -2,6 +2,10 @@ FROM python:3.11-slim
 
 ARG HORIZON_BUILD_ID=
 WORKDIR /app
+RUN if [ -z "$HORIZON_BUILD_ID" ]; then \
+      echo 'HORIZON_BUILD_ID must be set to the source commit before building.' >&2; \
+      exit 1; \
+    fi
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app HORIZON_BUILD_ID=${HORIZON_BUILD_ID}
 LABEL org.opencontainers.image.revision=${HORIZON_BUILD_ID}
 

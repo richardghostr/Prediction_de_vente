@@ -44,7 +44,6 @@ function renderForm(mode, error = "", hasSession = false) {
   if (error) errorNode.textContent = error;
 
   root.querySelector("#auth-switch")?.addEventListener("click", () => {
-    history.replaceState(null, "", `${location.pathname}${location.search}`);
     renderForm("login");
   });
 
@@ -70,12 +69,23 @@ function renderForm(mode, error = "", hasSession = false) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (invitation && response.status === 401) {
-          throw new Error("Connectez-vous avec l’adresse invitée, puis rouvrez votre lien d’invitation.");
+          throw new Error("Connectez-vous avec l’adresse invitée pour reprendre votre invitation.");
+        }
+        if (!invitation && response.status === 429) {
+          const retryAfter = Number(response.headers.get("Retry-After"));
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            const delay = retryAfter >= 60 ? `${Math.ceil(retryAfter / 60)} min` : `${retryAfter} s`;
+            throw new Error(`Trop de tentatives de connexion. Réessayez dans ${delay}.`);
+          }
         }
         throw new Error(result.detail || "Connexion impossible. Vérifiez vos informations puis réessayez.");
       }
       if (invitation) history.replaceState(null, "", `${location.pathname}${location.search}`);
       window.horizonSession = result.user;
+      if (!invitation && inviteToken()) {
+        renderForm("invite", "", true);
+        return;
+      }
       await import("./app.js");
     } catch (cause) {
       errorNode.textContent = cause instanceof Error ? cause.message : "Connexion impossible.";

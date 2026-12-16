@@ -182,8 +182,11 @@ def test_csv_at_synthetic_cell_limit_passes_and_over_limit_fails(monkeypatch):
     assert len(tables) == 1
 
     monkeypatch.setattr(assembly, "MAX_IMPORT_CELLS", 8)
-    with pytest.raises(ImportLimitError, match="cellules"):
+    with pytest.raises(ImportLimitError, match="cellules") as error:
         read_tables([("over-limit.csv", csv_data)])
+    assert "limite autorisée de 8 cellules renseignées" in str(error.value)
+    assert "au moins 9 détectées" in str(error.value)
+    assert "les données précédentes ne sont pas modifiées" in str(error.value)
 
 
 def test_malformed_zip_is_rejected():

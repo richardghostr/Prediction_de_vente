@@ -105,7 +105,11 @@ def login(body: LoginPayload, request: Request, response: Response):
         user = auth.authenticate_credentials(body.email, body.password, remote_address)
     except auth.RateLimitExceeded as exc:
         _audit(request, actor_id=None, action="auth.login", result="denied", reason_code="rate_limited")
-        raise HTTPException(429, "Too many authentication attempts", headers={"Retry-After": "900"}) from exc
+        raise HTTPException(
+            429,
+            "Too many authentication attempts",
+            headers={"Retry-After": str(exc.retry_after), "Cache-Control": "no-store"},
+        ) from exc
     except auth.InvalidCredentials as exc:
         _audit(request, actor_id=None, action="auth.login", result="denied", reason_code="credentials_rejected")
         raise HTTPException(401, "Invalid email or password", headers={"Cache-Control": "no-store"}) from exc

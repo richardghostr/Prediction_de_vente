@@ -18,6 +18,17 @@ from starlette.concurrency import run_in_threadpool
 from src.workspace import import_limits
 
 
+def test_upload_size_error_reports_limit_and_actual_size(monkeypatch):
+    from src.serve import web
+
+    monkeypatch.setattr(web, "MAX_UPLOAD", 1024 ** 2)
+    error = web._upload_size_error(2 * 1024 ** 2)
+    assert error.status_code == 413
+    assert "limite autorisée de 1 Mio" in error.detail
+    assert "2 Mio reçus" in error.detail
+    assert "les données précédentes ne sont pas modifiées" in error.detail
+
+
 def test_import_slot_rejects_a_second_local_operation(monkeypatch, tmp_path):
     monkeypatch.setenv("WORKSPACES_DIR", str(tmp_path))
     with import_limits.import_slot():

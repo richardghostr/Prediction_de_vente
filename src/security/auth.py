@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -32,6 +33,7 @@ SESSION_TOUCH_SECONDS = 60
 INVITATION_TTL_SECONDS = 72 * 60 * 60
 AUTH_WINDOW_SECONDS = 15 * 60
 AUTH_MAX_FAILURES = 10
+AUTH_IP_MAX_FAILURES = 100
 DB_SCHEMA_VERSION = 1
 ROLES = ("viewer", "analyst", "org_admin")
 ROLE_RANK = {"viewer": 1, "analyst": 2, "org_admin": 3}
@@ -63,7 +65,9 @@ class InvalidCredentials(SecurityError):
 
 
 class RateLimitExceeded(SecurityError):
-    pass
+    def __init__(self, retry_after: int):
+        super().__init__("Too many authentication attempts")
+        self.retry_after = max(1, int(retry_after))
 
 
 class InvalidInvitation(SecurityError):
@@ -433,38 +437,86 @@ def revoke_session(token: Optional[str]) -> None:
         db.execute("DELETE FROM auth_sessions WHERE session_hash=?", (_digest(token),))
 
 
-def _login_buckets(email: str, remote_address: str) -> tuple[str, str]:
+def _login_buckets(email: Optional[str], remote_address: str) -> tuple[Optional[str], str]:
     # Do not trust X-Forwarded-For here; use only the connection peer established by Uvicorn.
-    return _digest("email:" + email), _digest("peer:" + remote_address[:200])
+    account = _digest("email:" + email) if email else None
+    peer = _digest("peer:" + remote_address[:200])
+    return account, peer
+
+
+def _bucket_retry_after(db: sqlite3.Connection, bucket: str, now: float, limit: int) -> int:
+    """Count failed attempts and negative-timestamp reservations still being verified."""
+    attempts = db.execute(
+        "SELECT ABS(attempted_at) AS attempted_at FROM auth_attempts "
+        "WHERE bucket_hash=? AND ABS(attempted_at)>? ORDER BY ABS(attempted_at)",
+        (bucket, now - AUTH_WINDOW_SECONDS),
+    ).fetchall()
+    if len(attempts) < limit:
+        return 0
+    expirations_needed = len(attempts) - limit + 1
+    retry_at = float(attempts[expirations_needed - 1]["attempted_at"]) + AUTH_WINDOW_SECONDS
+    return max(1, math.ceil(retry_at - now))
+
+
+def _finish_login_attempt(
+    reservations: list[tuple[int, str]], account_bucket: Optional[str], now: float, outcome: str,
+) -> None:
+    with connection(write=True) as db:
+        for row_id, bucket in reservations:
+            if outcome == "failed":
+                db.execute(
+                    "UPDATE auth_attempts SET attempted_at=? WHERE rowid=? AND bucket_hash=?",
+                    (now, row_id, bucket),
+                )
+            else:
+                db.execute("DELETE FROM auth_attempts WHERE rowid=? AND bucket_hash=?", (row_id, bucket))
+        if outcome != "success":
+            return None
+        if account_bucket:
+            db.execute("DELETE FROM auth_attempts WHERE bucket_hash=? AND attempted_at>0", (account_bucket,))
+        return None
 
 
 def authenticate_credentials(email: str, password: str, remote_address: str) -> dict[str, str]:
     normalized = email.strip().lower()[:254] if isinstance(email, str) else ""
-    lookup_email = normalized if _EMAIL.fullmatch(normalized) else "invalid-address"
-    buckets = _login_buckets(lookup_email, remote_address or "unknown")
+    valid_address = bool(_EMAIL.fullmatch(normalized))
+    lookup_email = normalized if valid_address else "invalid-address"
+    account_bucket, peer_bucket = _login_buckets(
+        lookup_email if valid_address else None, remote_address or "unknown",
+    )
     now = time.time()
+    row_buckets = [bucket for bucket in (account_bucket, peer_bucket) if bucket]
+    reservations: list[tuple[int, str]] = []
     with connection(write=True) as db:
-        db.execute("DELETE FROM auth_attempts WHERE attempted_at<?", (now - 24 * 60 * 60,))
-        counts = [db.execute(
-            "SELECT COUNT(*) FROM auth_attempts WHERE bucket_hash=? AND attempted_at>?",
-            (bucket, now - AUTH_WINDOW_SECONDS),
-        ).fetchone()[0] for bucket in buckets]
-        if max(counts, default=0) >= AUTH_MAX_FAILURES:
-            raise RateLimitExceeded("Too many authentication attempts")
+        db.execute("DELETE FROM auth_attempts WHERE ABS(attempted_at)<?", (now - 24 * 60 * 60,))
+        retry_after = max(
+            _bucket_retry_after(db, account_bucket, now, AUTH_MAX_FAILURES) if account_bucket else 0,
+            _bucket_retry_after(db, peer_bucket, now, AUTH_IP_MAX_FAILURES),
+        )
+        if retry_after:
+            raise RateLimitExceeded(retry_after)
         row = db.execute(
             "SELECT id,email,display_name,password_hash,status FROM users WHERE email=? COLLATE NOCASE",
             (lookup_email,),
         ).fetchone()
-    with _LOGIN_HASH_LIMIT:
-        encoded = row["password_hash"] if row else _DUMMY_HASH
-        valid = verify_password(password, encoded)
-    if not valid or not row or row["status"] != "active":
-        with connection(write=True) as db:
-            db.executemany("INSERT INTO auth_attempts(bucket_hash,attempted_at) VALUES(?,?)",
-                           [(bucket, now) for bucket in buckets])
+        # Reserve a slot before Argon2 verification so parallel requests share the same limit.
+        for bucket in row_buckets:
+            cursor = db.execute(
+                "INSERT INTO auth_attempts(bucket_hash,attempted_at) VALUES(?,?)", (bucket, -now),
+            )
+            reservations.append((int(cursor.lastrowid), bucket))
+    try:
+        with _LOGIN_HASH_LIMIT:
+            encoded = row["password_hash"] if row else _DUMMY_HASH
+            password_valid = verify_password(password, encoded)
+    except BaseException:
+        _finish_login_attempt(reservations, account_bucket, now, "abandoned")
+        raise
+    if not password_valid or not row or row["status"] != "active":
+        _finish_login_attempt(reservations, account_bucket, now, "failed")
         raise InvalidCredentials("Invalid email or password")
+    _finish_login_attempt(reservations, account_bucket, now, "success")
     with connection(write=True) as db:
-        db.executemany("DELETE FROM auth_attempts WHERE bucket_hash=?", [(bucket,) for bucket in buckets])
         db.execute("UPDATE users SET last_login_at=?,updated_at=? WHERE id=?", (now, now, row["id"]))
         admin = db.execute("SELECT 1 FROM platform_admins WHERE user_id=?", (row["id"],)).fetchone()
     return {

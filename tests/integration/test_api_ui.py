@@ -27,6 +27,23 @@ def test_anonymous_login_is_public_but_workspace_api_is_protected(security_accou
     assert response.status_code == 200, response.text
 
 
+def test_login_rate_limit_returns_calculated_retry_after(monkeypatch):
+    from src.security import auth
+    from src.serve.api import app
+
+    def rate_limited(*_args, **_kwargs):
+        raise auth.RateLimitExceeded(37)
+
+    monkeypatch.setattr(auth, "authenticate_credentials", rate_limited)
+    response = TestClient(app).post("/api/auth/login", json={
+        "email": "qa-user@example.invalid", "password": "incorrect",
+    })
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "37"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["detail"] == "Too many authentication attempts"
+
+
 def test_csrf_origin_and_security_headers(security_account):
     from src.serve.api import app
 

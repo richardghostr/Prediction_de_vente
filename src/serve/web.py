@@ -390,6 +390,27 @@ MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
 MAX_FORM_FIELDS = _bounded_limit("HORIZON_MAX_FORM_FIELDS", 100, 10_000)
 
 
+def _format_upload_size(size_bytes: int) -> str:
+    if size_bytes < 1024 ** 2:
+        return f"{size_bytes:,}".replace(",", " ") + " octets"
+    mib = size_bytes / 1024 ** 2
+    if size_bytes % (1024 ** 2) == 0:
+        value = f"{int(mib):,}".replace(",", " ")
+    else:
+        whole, fraction = f"{mib:,.1f}".split(".")
+        value = f"{whole.replace(',', ' ')},{fraction}"
+    return value + " Mio"
+
+
+def _upload_size_error(actual_bytes: int) -> HTTPException:
+    return HTTPException(
+        413,
+        f"Votre dépôt dépasse la limite autorisée de {_format_upload_size(MAX_UPLOAD)} "
+        f"({_format_upload_size(actual_bytes)} reçus). Réduisez le volume des fichiers avant de réessayer; "
+        "les données précédentes ne sont pas modifiées.",
+    )
+
+
 def _purge_pending(d: Path) -> None:
     """Efface les copies de dépôts abandonnés (jamais importés). Les originaux restent chez le client ;
     un dépôt importé a déjà été déplacé dans upload/sources/."""
@@ -420,9 +441,7 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
         raise HTTPException(400, "Aucun fichier reçu.")
     total = sum(f.size or 0 for f in items)
     if total > MAX_UPLOAD:
-        limit_mib = MAX_UPLOAD / 1024 ** 2
-        raise HTTPException(413, f"Votre dépôt dépasse la limite de {limit_mib:.0f} Mio : "
-                                 "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
+        raise _upload_size_error(total)
     try:
         auth.enforce_storage_quota(request.state.organization_id, total)
     except auth.StorageQuotaExceeded as exc:
@@ -914,7 +933,7 @@ async def plan_upload(space: str, request: Request):
                 raise HTTPException(400, "Aucun fichier reçu.")
             total = sum(f.size or 0 for f in items)
             if total > MAX_UPLOAD:
-                raise HTTPException(413, f"Dépôt trop volumineux (limite : {MAX_UPLOAD / 1024 ** 2:.0f} Mio).")
+                raise _upload_size_error(total)
             try:
                 auth.enforce_storage_quota(request.state.organization_id, total)
             except auth.StorageQuotaExceeded as exc:
@@ -1008,7 +1027,7 @@ async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1
                 raise HTTPException(400, "Aucun fichier reçu.")
             total = sum(f.size or 0 for f in items)
             if total > MAX_UPLOAD:
-                raise HTTPException(413, f"Dépôt trop volumineux (limite : {MAX_UPLOAD / 1024 ** 2:.0f} Mio).")
+                raise _upload_size_error(total)
             try:
                 auth.enforce_storage_quota(request.state.organization_id, total)
             except auth.StorageQuotaExceeded as exc:

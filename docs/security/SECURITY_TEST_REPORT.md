@@ -281,4 +281,86 @@ Le rollback réel n'est pas exécuté dans cette procédure : le scénario histo
 - Commit d'implémentation `216fe4353dd30a8a5c3f1ac6c51a7f03feed4730` : les exécutions GitHub Actions [push `49679486764`](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49679486764) et [PR `49679491694`](https://github.com/richardghostr/Prediction_de_vente/actions/runs/49679491694) ont réussi leurs jobs `test` Linux, `windows-training` et `windows-import-worker-versions` sur Python 3.11 et 3.14. Les logs montrent Windows Server 2025, Python 3.11.9/3.14.11 et le garde-fou `os.name == "nt"` réussi. Dans les jobs versions, les 4 tests de `test_windows_import_worker.py` ont été exécutés (aucun skip dans ce fichier) et réussis; les 3 skips concernent des vérifications spécifiques POSIX de `test_import_limits.py`.
 - GitGuardian Security Checks reste en échec sur la PR #16. Le contrôle est conservé et n'a été ni désactivé ni contourné; l'alerte exacte n'est pas accessible avec les permissions de ce workspace. Le propriétaire doit examiner l'alerte dans son tableau de bord GitGuardian; aucune classification de faux positif n'est revendiquée.
 - Après le push, `vercel ls` ne montre aucun déploiement nouveau : les entrées récentes de `prediction-de-vente` ont au moins 10 h. La politique de désactivation des déploiements automatiques avait été vérifiée sur le projet lié; aucune configuration Vercel n'a été modifiée pendant cette tâche. `vercel project inspect` confirme que le projet lié reste `prediction-de-vente` (`prj_bpBkNEsHrkIgi7ryUo9pOO0oWAr1`).
-- La PR #16 reste ouverte, branche `refactor/horizon-security` vers `main`; aucun merge ni fermeture n'a été effectué. Le push documentaire suivant ne change pas le code validé; son état de checks est vérifié séparément avant la livraison.
+- La PR #16 reste ouverte, branche `refactor/horizon-security` vers `main`; aucun merge ni fermeture n'a été effectué. Aucun déploiement n'a été lancé.
+
+## Rapport final de consolidation — 16 décembre 2026
+
+Cette synthèse complète l'historique ci-dessus. L'addendum final prévaut sur les décomptes et statuts antérieurs lorsqu'ils diffèrent.
+
+### A. Résumé exécutif
+
+- État initial vérifié : branche `refactor/horizon-security`, HEAD `76982314b5a19b5475f495ee255b35872a9a6b50`, arbre propre, PR #16 ouverte vers `main`. Les checks du HEAD d'entrée passaient sur Linux et Windows, à l'exception de GitGuardian.
+- Corrections réalisées : limitation de connexion atomique par compte et par pair réseau; seuils différenciés, `Retry-After` calculé et affiché; reprise du lien d'invitation après connexion; messages détaillés pour les limites de cellules, de corps et de dépôt; garde de build Docker sur l'identifiant du commit et assertion de son label OCI dans le script QA.
+- L'audit a confirmé que les imports multipart prennent déjà le slot global avant parsing, et que les contrôles objet/rôle, la reprise de file, le backup synthétique et la CSP enforcing disposent de tests existants. Ils n'ont pas été réécrits.
+- Vérifications locales : suite complète au moment de l'exécution, **333 collectés, 328 réussis, 5 ignorés, 0 échec**; après cette exécution, le test additionnel d'identité d'invitation a été exécuté dans la suite ciblée, qui totalise **29 réussis**. L'inventaire courant est de 334 tests. Lint bloquant, `compileall`, `bash -n`, `node --check` et `git diff --check` réussis. `pip-audit -r requirements.lock` : aucun avis connu; `pip check` : aucun conflit.
+- Résiduel : SEC-06 n'est pas du streaming de bout en bout et le RSS/cgroup Docker reste non mesuré; SEC-07 reste à valider sur reverse proxy/domaine cible; l'image Docker s'exécute encore en root; GitGuardian est toujours en échec et non classifié. Ces limites interdisent de conclure à une autorisation d'exposition publique.
+- Aucune migration de données réelles, suppression de données, rotation de secrets, merge, fermeture de PR ou déploiement n'a été effectué.
+
+### B. Registre des anomalies consolidé
+
+| ID / gravité / état | Cause racine ou hypothèse | Fichiers et correction | Vérification / résultat |
+|---|---|---|---|
+| AUTH-01 / P2 / corrigé | Même seuil compte/IP, effacement du bucket IP après une connexion réussie et contrôle séparé du hash permettant un dépassement concurrent. | `src/security/auth.py`, `src/security/api.py`, `src/web/assets/js/boot.js`; réservations SQLite avant Argon2, 10 échecs/compte et 100/pair sur 15 min, compteur IP conservé, `Retry-After` réel et délai lisible dans le formulaire. | Tests de seuil, NAT partagé, concurrence déterministe et réponse HTTP 429; navigateur avec réponse 429 synthétique affiche le délai attendu. Le pair reste l'adresse directe; proxy de confiance non configuré.
+| INV-01 / P2 / corrigé | Le bouton « J'ai déjà un compte » supprimait le fragment contenant le jeton et imposait de rouvrir le lien. | `src/web/assets/js/boot.js`; conservation du fragment pendant login et reprise de l'étape d'acceptation, sans demander de nouveau mot de passe. | Test serveur négatif/positif sur identité destinataire et QA navigateur. La réponse de login du parcours vidéo est simulée; aucun faux login réel n'est revendiqué.
+| IMP-UX-01 / P2 / corrigé | Les rejets de volume ne donnaient pas toujours une limite, la quantité observée, une action ou l'état des données précédentes. | `src/workspace/assemble.py`, `src/serve/web.py`, `src/security/middleware.py`; messages localisés avec limite et quantité réellement observée quand disponible. | Assertions de limites réduites; tests de corps chunked/déclaré et taille multipart; dépassement rejeté avant modification des données existantes.
+| DOCKER-ID-01 / P2 / garde ajoutée, runtime à confirmer | `HORIZON_BUILD_ID` était vide par défaut dans Compose, laissant le label de révision vide et l'identité réduite à l'empreinte de contenu. | `Dockerfile`, `docs/run.md`, `tests/validate-training-docker.sh`; échec explicite au build sans commit ID, assertion label OCI = `HORIZON_BUILD_ID`. | `bash -n` réussi; build non exécuté car Compose/daemon indisponibles. Le script QA vérifie l'identité sur des conteneurs temporaires.
+| SEC-06 / P1 / mitigé, ouvert | Les tables finissent en DataFrames complets; la limite de processus n'est pas une limite RSS du conteneur et le parent API n'est pas isolé. | `src/workspace/assemble.py`, `src/workspace/import_limits.py`; slot et sous-processus limités conservés. | Benchmark synthétique Linux réussi ci-dessous; Windows CI antérieur exécuté sur 3.11/3.14. Pas de mesure cgroup/Docker, ni de streaming end-to-end.
+| SEC-07 / P1 / ouvert | La CSP est enforce localement; la politique et l'application derrière le proxy/domaine réel ne sont pas prouvées. | `src/security/middleware.py`; aucune directive assouplie. | Tests d'en-tête et QA précédente; nouvelle UI QA sans erreur console. Revue CSP complète et proxy réel restent à faire.
+| DOCKER-ROOT-01 / P2 / ouvert | Pas de directive `USER`; l'image utilise l'utilisateur root par défaut. | `Dockerfile`, `docs/run.md`, `SECURITY_AUDIT.md`; le risque et la vérification d'UID sont documentés, aucun `chown` ou UID arbitraire appliqué aux volumes existants. | Docker non disponible. Décision non-root différée jusqu'à vérification des propriétaires/permissions sur les seuls volumes QA.
+| GG-01 / gravité non classifiée / bloquant pour clôture | GitGuardian échoue; l'alerte exacte n'est pas consultable avec les permissions du workspace. | `docs/CI_CD.md`, `docs/README_MODULE_02_SECURITE.md`; aucune désactivation, suppression ou classification spéculative. | Intervention du propriétaire dans le tableau de bord requise; voir checklist.
+
+### C. Résultats des TEST 01 à TEST 11
+
+| Test | Couverture et preuve | Résultat | Limites / suite requise |
+|---|---|---|---|
+| TEST 01 — Persistance | Résultat de redémarrage Docker rapporté manuellement par le propriétaire; `test_cold_backup_restore_keeps_synthetic_horizon_state_portable`. | Manuel : toutes les catégories citées conservées. Automatisé : copie SQLite/fichiers synthétiques restaurée et vérifiée. | Pas de restauration runtime Docker dans ce sandbox; aucune donnée réelle touchée.
+| TEST 02 — Authentification | Sessions opaque/rotation, expiration absolue et idle, révocation, CSRF, rate limit unitaire et HTTP, réponse anti-énumération. | Automatisé réussi; tests de compteur atomique, pair partagé et `Retry-After` réussis. Fonctionnement de base rapporté manuellement. | Reverse proxy et rotation/révocation sur l'instance cible non exercés ici.
+| TEST 03 — RBAC | Matrice `org_admin`/`analyst`/`viewer`, contrôles positifs et négatifs sur routes API, rôle platform admin sans accès métier implicite. | Tests de permission et d'API réussis; les refus ne reposent pas sur l'UI. | La configuration du déploiement réel n'est pas examinée.
+| TEST 04 — Isolation multi-tenant | Identifiants croisés testés sur lecture, mutation, import, entraînement, prévisions, exports et téléchargements. | Alpha→Beta et Beta→Alpha masqués en 404; accès légitime testé. | Filesystem mono-hôte; aucun test multi-host/réseau.
+| TEST 05 — CSP | En-tête enforce `script-src 'self'`, script inline bloqué, ECharts local, non-régression UI rapportée et testée précédemment. | Pas de `unsafe-inline`/`unsafe-eval` réintroduit; CSP et headers actuels préservés. | Domaine, proxy, journaux CSP et revue de toutes les ressources restent à valider.
+| TEST 06 — Imports | CSV/XLSX/ZIP, dimensions réelles, valeurs, archives, nettoyage, quotas et sous-processus borné; régression des messages d'erreur. | Tests unitaires/integration réussis; import Windows antérieur vert sur Python 3.11/3.14. Le manuel 12/12 est un résultat rapporté par le propriétaire. | Parsing tabulaire toujours matérialisé; tests sur volumes/fichiers réels non effectués.
+| TEST 07 — Limites de ressources | Limites configurées : upload 256 Mio, archive décompressée 512 Mio, temporaire 768 Mio, import enfant 2 Gio/300 s, 10 000 fichiers multipart/entrées, 5 000 000 cellules, quota organisation 20 Gio, conteneur API 3 Gio, worker 4 Gio. | Tests synthétiques proche/au-dessus des seuils; benchmark 100 000 × 7 conforme; 1 import accepté/1 refusé en concurrence. | L'identité `qa-alpha` vs `qa-sales-alpha` du résultat manuel à 5M cellules reste non confirmée; quotas disque/cgroup non mesurés ici.
+| TEST 08 — Entraînements simultanés | Claims concurrents, révocation à la publication, worker crash/reprise et E2E de deux organisations/arbres d'artefacts. | Suite complète et tests queue/E2E réussis; CI Windows antérieure exécutée. | Runtime Docker et révocation sur l'hôte cible restent à valider.
+| TEST 09 — SQLite sous charge | Transactions `BEGIN IMMEDIATE`, WAL, busy timeout 15 s, contention de claims, publication et récupération orpheline testées sur bases temporaires. | Tests locaux de concurrence et de reprise réussis; aucune corruption reproduite. | Les anciens `disk I/O error`/`unable to open` ne sont pas attribués à une cause racine; bind mounts Windows/Docker et stress disque non testés. Les contrôles historiques `quick_check`/`integrity_check` sont rapportés par le propriétaire.
+| TEST 10 — Sauvegarde/restauration | Base identité, données/workspaces, file, artefacts, rapports et audit sur copie synthétique; sessions révoquées non réactivées. | Test automatisé de restauration synthétique réussi dans la suite complète. | Pas de restauration Docker avec modèles réels; aucune migration ni rollback de données réelles.
+| TEST 11 — GitGuardian | Check GitGuardian Security Checks de la PR #16. | Toujours en échec; aucun secret réel ni faux positif confirmé dans ce workspace. | Le propriétaire doit ouvrir l'alerte exacte et agir/faire classer selon la preuve.
+
+### D. Rapport de performances
+
+Mesure reproductible `tests/performance/benchmark_imports.py --rows 100000`, Linux `6.18.67`, glibc `2.34`, Python `3.13.17`, 4 CPU logiques, CSV/ZIP/XLSX synthétiques de 7 colonnes. Comparaison de la version de référence `6e7acdf` et du parseur borné courant; RSS maximal du seul processus parseur, hors API/cgroup.
+
+| Format | Référence : temps / RSS pic / temporaire | Borné : temps / RSS pic / temporaire |
+|---|---:|---:|
+| CSV | 0,955 s / 143 343 616 o / 0 o | 1,095 s / 141 746 176 o / 0 o |
+| ZIP contenant CSV | 0,936 s / 143 163 392 o / 0 o | 1,107 s / 141 881 344 o / 3 266 556 o |
+| XLSX | 8,851 s / 174 424 064 o / 0 o | 8,483 s / 190 455 808 o / 0 o |
+
+Le critère du benchmark est passé (temps <300 s, RSS/processus <2 Gio, temporaire <768 Mio, archive <512 Mio, dépôt <256 Mio, cellules <5M); une demande concurrente a été refusée pendant que l'autre utilisait le slot. Les résultats ne montrent pas de baisse mémoire uniforme : la variante XLSX bornée utilise ici environ 15,3 Mio de RSS supplémentaires à 100k lignes, pour un temps légèrement inférieur; aucune amélioration générale n'est revendiquée. Une observation préalable à 500k lignes (561 836 032 o RSS XLSX, 56,220 s) est conservée dans l'audit, mais n'est pas comparée directement à ce test 100k.
+
+Échantillon API au repos après redémarrage du service preview : RSS `44 716 kB`, VmSize `1 405 468 kB`, VmHWM `44 716 kB`, après 283 s; aucune donnée d'espace n'était chargée. Ce point unique n'est pas comparable à l'ancien plateau rapporté de 1,73 Gio et ne prouve ni fuite ni absence de fuite. Le pic RSS du conteneur API, du parent et du cgroup reste non mesuré.
+
+### E. Git, CI et dépendances
+
+- Branche de travail : `refactor/horizon-security`; PR #16 vers `main`, conservée ouverte. Aucun merge, force-push ou déploiement; aucun changement de branche base.
+- HEAD de départ : `76982314b5a19b5475f495ee255b35872a9a6b50`. Les checks à ce HEAD passaient sur Linux et Windows; GitGuardian échouait.
+- Résultats CI des nouveaux commits : à actualiser après push (le présent rapport distingue les checks observés de ceux qui restent en cours).
+- Python : `pip-audit -r requirements.lock` — aucun avis connu; `pip check` — aucun conflit. Aucun manifeste npm/pnpm/yarn n'est présent dans le dépôt.
+- Docker CLI présent, mais `docker compose` inconnu et `/var/run/docker.sock` absent. Aucun build/image/container, UID runtime, `mem_limit`, restore Docker ou validation bind mount n'est revendiqué.
+- GitGuardian : échec toujours non classifié; le check n'a pas été désactivé. La politique de non-déploiement est respectée : aucun deploy Vercel n'a été lancé.
+
+### F. Checklist de reprise pour le propriétaire
+
+1. **Classer GitGuardian** — PR #16 → Checks → `GitGuardian Security Checks` → ouvrir le résultat dans GitGuardian. Si un vrai secret est confirmé, révoquer/rotater immédiatement et vérifier l'exposition; si faux positif, le classer avec la preuve. Résultat attendu : alerte examinée et check résolu sans désactivation ni réécriture d'historique.
+2. **Valider Docker isolé** — PowerShell 7, Docker Desktop avec Compose v2.24.4+, depuis la racine du dépôt :
+   ```powershell
+   $ErrorActionPreference = 'Stop'
+   $env:HORIZON_ACCEPTANCE_PORT = '18080'
+   bash ./tests/validate-training-docker.sh
+   if ($LASTEXITCODE -ne 0) { throw 'La validation Docker QA isolée a échoué.' }
+   ```
+   Le script crée un projet Compose à nom unique et des volumes temporaires sous `$TMP_ROOT`, puis ne nettoie que ce projet. Résultat attendu : API/worker healthy, build ID/label OCI identiques, readiness après restart et ligne UID de chaque conteneur. Le runtime actuel est root; ne pas changer UID/GID avant d'avoir vérifié l'accès en écriture sur ces volumes synthétiques.
+3. **Clore la revue proxy/CSP** — sur le domaine QA réel, vérifier `Content-Security-Policy` enforce, scripts inline bloqués, login/import/export authentifiés et absence de violation utile dans la console. Ne pas assouplir `script-src` pour corriger un écran; noter le proxy et son mode d'en-têtes. Critère : UI légitime rendue sans violation ni erreur, aucun script inline exécuté.
+
+### G. Décision finale
+
+**Module 02 fonctionnel, mais clôture conditionnée à quelques vérifications.** Les principales protections et régressions sont démontrées par la suite et les tests ciblés. La clôture reste conditionnée à l'examen GitGuardian, au test Docker sur volumes QA (notamment l'identité root et les permissions), à la mesure mémoire/cgroup et à la validation CSP derrière le proxy cible. SEC-06 et SEC-07 restent P1 ouverts; ce résultat n'autorise pas l'exposition publique. Aucun pourcentage de tests n'est interprété comme un niveau absolu de sécurité.

@@ -53,6 +53,30 @@ def _request_limit(path: str) -> int:
     return MAX_JSON_BODY
 
 
+def _request_too_large_detail(
+    path: str, limit: int, observed_bytes: int | None = None, *, declared: bool = False,
+) -> str:
+    if path.startswith("/api/spaces/") and path.endswith(UPLOAD_SUFFIXES):
+        from src.serve.web import MAX_UPLOAD, _format_upload_size
+
+        upload_limit = _format_upload_size(MAX_UPLOAD)
+        state = "déclaré" if declared else "reçu"
+        observed = (
+            f" Le corps multipart {state} est de {observed_bytes:,} octets.".replace(",", " ")
+            if observed_bytes is not None else ""
+        )
+        return (
+            f"Votre dépôt dépasse la limite autorisée de {upload_limit} (métadonnées multipart comprises)."
+            f"{observed} Réduisez le volume des fichiers avant de réessayer; les données précédentes ne sont "
+            "pas modifiées."
+        )
+    limit_mib = f"{limit / 1024 ** 2:,.0f}".replace(",", " ")
+    return (
+        f"Le corps de la requête dépasse la limite autorisée de {limit_mib} Mio. Réduisez le contenu avant "
+        "de réessayer; aucune modification n'a été appliquée."
+    )
+
+
 class RequestBodyLimitMiddleware:
     """Bound declared and streamed request bodies, including chunked requests without a length."""
 
@@ -77,7 +101,9 @@ class RequestBodyLimitMiddleware:
                 await JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)(scope, receive, send)
                 return
             if size > limit:
-                await JSONResponse({"detail": "Request body is too large"}, status_code=413)(scope, receive, send)
+                await JSONResponse(
+                    {"detail": _request_too_large_detail(path, limit, size, declared=True)}, status_code=413,
+                )(scope, receive, send)
                 return
 
         total = 0
@@ -88,7 +114,7 @@ class RequestBodyLimitMiddleware:
             if message.get("type") == "http.request":
                 total += len(message.get("body", b""))
                 if total > limit:
-                    raise HTTPException(status_code=413, detail="Request body is too large")
+                    raise HTTPException(status_code=413, detail=_request_too_large_detail(path, limit, total))
             return message
 
         await self.app(scope, limited_receive, send)

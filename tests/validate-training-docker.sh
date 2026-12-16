@@ -109,6 +109,12 @@ assert runtime["dispatcher"]["ready"], runtime
 assert runtime["dispatcher"]["artifact_consistent"], runtime
 print("Runtime readiness: API and worker protocol/build identities agree")
 PY
+APP_UID="$(docker exec "$APP_CID" python -c 'import os; print(os.getuid())')"
+WORKER_UID="$(docker exec "$WORKER_CID" python -c 'import os; print(os.getuid())')"
+printf 'Container process UIDs: app=%s training-worker=%s\n' "$APP_UID" "$WORKER_UID"
+if [[ "$APP_UID" == "0" || "$WORKER_UID" == "0" ]]; then
+  printf '%s\n' 'RISK: one or more services run as root; verify the mount permissions before proposing a non-root UID/GID.'
+fi
 docker inspect "$APP_CID" "$WORKER_CID" > "$TMP_ROOT/containers.json"
 python3 - "$TMP_ROOT/containers.json" <<'PY'
 import json
@@ -120,6 +126,8 @@ app_env = dict(value.split("=", 1) for value in app["Config"]["Env"] if "=" in v
 worker_env = dict(value.split("=", 1) for value in worker["Config"]["Env"] if "=" in value)
 assert app_env["HORIZON_PERSISTENT_QUEUE"] == worker_env["HORIZON_PERSISTENT_QUEUE"] == "1"
 assert app_env["HORIZON_BUILD_ID"] == worker_env["HORIZON_BUILD_ID"]
+labels = app.get("Config", {}).get("Labels") or {}
+assert labels.get("org.opencontainers.image.revision") == app_env["HORIZON_BUILD_ID"]
 for target in ("/app/models", "/app/reports", "/app/workspaces"):
     app_source = next(m["Source"] for m in app["Mounts"] if m["Destination"] == target)
     worker_source = next(m["Source"] for m in worker["Mounts"] if m["Destination"] == target)

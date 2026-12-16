@@ -29,6 +29,8 @@ def test_streamed_body_without_content_length_is_bounded():
         with pytest.raises(HTTPException) as error:
             await middleware(scope, receive, send)
         assert error.value.status_code == 413
+        assert "limite autorisée de 2 Mio" in error.value.detail
+        assert "aucune modification n'a été appliquée" in error.value.detail
 
     asyncio.run(exercise())
 
@@ -59,6 +61,8 @@ def test_chunked_upload_body_is_bounded_without_content_length(monkeypatch):
         with pytest.raises(HTTPException) as error:
             await RequestBodyLimitMiddleware(app)(scope, receive, send)
         assert error.value.status_code == 413
+        assert "limite autorisée de 8 octets" in error.value.detail
+        assert "données précédentes ne sont pas modifiées" in error.value.detail
 
     asyncio.run(exercise())
 
@@ -88,3 +92,5 @@ def test_declared_oversized_body_is_rejected_before_app_runs():
     assert not called
     assert sent[0]["type"] == "http.response.start"
     assert sent[0]["status"] == 413
+    body = b"".join(message.get("body", b"") for message in sent)
+    assert b"limite autoris\xc3\xa9e de 2 Mio" in body

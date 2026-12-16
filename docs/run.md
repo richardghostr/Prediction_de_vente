@@ -99,6 +99,11 @@ docker compose ps
 curl -fsS http://127.0.0.1:8000/health/ready
 ```
 
+Le build refuse désormais un `HORIZON_BUILD_ID` vide. Il doit identifier le commit source; le même
+identifiant est injecté dans l'image et dans le label OCI `org.opencontainers.image.revision`. À
+l'exécution, l'API et le worker le combinent avec l'empreinte des sources/dépendances du runtime. Le
+script `tests/validate-training-docker.sh` vérifie cette cohérence sur un projet Docker temporaire.
+
 `/health/live` vérifie seulement que l'API répond. `/health/ready` vérifie la file SQLite, la présence
 du dispatcher, son protocole, son identité de build et le mode persistant. Un dispatcher absent ou
 incompatible produit un état not-ready au lieu d'un conteneur faussement healthy. L'API reste liée à
@@ -106,6 +111,8 @@ incompatible produit un état not-ready au lieu d'un conteneur faussement health
 
 `app` et `training-worker` partagent `./workspaces` (`WORKSPACES_DIR=/app/workspaces`) ainsi que les
 répertoires `models` et `reports`. Le worker est limité par défaut à 2 CPU, 4 Gio de RAM et 32 processus.
+L'image n'impose pas encore de directive `USER` et s'exécute donc en root; ne forcez pas un UID/GID non-root
+sur des volumes existants sans vérifier leurs permissions sur une copie QA, car cela peut casser les écritures.
 `HORIZON_PERSISTENT_QUEUE` vaut `1` par défaut dans Compose; les valeurs numériques sont validées au
 démarrage. Voir [.env.example](../.env.example) et le guide de recette Windows du [rapport module 01](REFONTE_MODULE_ENTRAINEMENT.md).
 

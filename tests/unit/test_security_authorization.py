@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import secrets
 import sqlite3
+import threading
 
 import pytest
 
@@ -88,22 +89,67 @@ def test_session_ids_are_server_generated_and_not_stored_in_cleartext(security_s
     assert first not in stored and second not in stored
 
 
-def test_login_failures_are_generic_and_rate_limited(security_store):
+def test_login_failures_are_generic_and_rate_limited(security_store, monkeypatch):
     admin, _ = _platform_admin(security_store)
+    clock = [1_700_000_000.0]
+    monkeypatch.setattr(security_store.time, "time", lambda: clock[0])
     for _ in range(security_store.AUTH_MAX_FAILURES):
         with pytest.raises(security_store.InvalidCredentials, match="Invalid email or password"):
             security_store.authenticate_credentials(admin.email, "wrong password", "198.51.100.25")
-    with pytest.raises(security_store.RateLimitExceeded):
+    with pytest.raises(security_store.RateLimitExceeded) as blocked:
         security_store.authenticate_credentials(admin.email, "wrong password", "198.51.100.25")
+    assert blocked.value.retry_after == security_store.AUTH_WINDOW_SECONDS
+    clock[0] += 40
+    with pytest.raises(security_store.RateLimitExceeded) as still_blocked:
+        security_store.authenticate_credentials(admin.email, "wrong password", "198.51.100.25")
+    assert still_blocked.value.retry_after == security_store.AUTH_WINDOW_SECONDS - 40
+
+    organization_id = security_store.create_organization("Authentication Test Tenant")
+    other_user, other_password, _ = _invited_user(security_store, admin, organization_id, "analyst")
+    authenticated = security_store.authenticate_credentials(
+        other_user.email, other_password, "198.51.100.25",
+    )
+    assert authenticated["id"] == other_user.id
+    peer_bucket = security_store._digest("peer:198.51.100.25")
+    with security_store.connection() as db:
+        remaining_peer_failures = db.execute(
+            "SELECT COUNT(*) FROM auth_attempts WHERE bucket_hash=?", (peer_bucket,),
+        ).fetchone()[0]
+    assert remaining_peer_failures == security_store.AUTH_MAX_FAILURES
+
+    monkeypatch.setattr(security_store, "AUTH_IP_MAX_FAILURES", security_store.AUTH_MAX_FAILURES)
+    with pytest.raises(security_store.RateLimitExceeded):
+        security_store.authenticate_credentials(other_user.email, other_password, "198.51.100.25")
+
     with pytest.raises(security_store.InvalidCredentials) as unknown:
         security_store.authenticate_credentials("absent@example.invalid", "wrong password", "203.0.113.4")
-    organization_id = security_store.create_organization("Authentication Test Tenant")
-    known_user, known_password, _ = _invited_user(
-        security_store, admin, organization_id, "analyst",
-    )
     with pytest.raises(security_store.InvalidCredentials) as incorrect:
-        security_store.authenticate_credentials(known_user.email, known_password + "x", "203.0.113.5")
+        security_store.authenticate_credentials(other_user.email, other_password + "x", "203.0.113.5")
     assert str(unknown.value) == str(incorrect.value)
+
+
+def test_concurrent_login_attempts_reserve_rate_limit_slots(security_store, monkeypatch):
+    admin, _ = _platform_admin(security_store)
+    started = threading.Event()
+    release = threading.Event()
+    monkeypatch.setattr(security_store, "AUTH_MAX_FAILURES", 1)
+
+    def delayed_verification(_password, _encoded):
+        started.set()
+        assert release.wait(timeout=5)
+        return False
+
+    monkeypatch.setattr(security_store, "verify_password", delayed_verification)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(
+            security_store.authenticate_credentials, admin.email, "wrong", "198.51.100.29",
+        )
+        assert started.wait(timeout=5)
+        with pytest.raises(security_store.RateLimitExceeded):
+            security_store.authenticate_credentials(admin.email, "wrong", "198.51.100.29")
+        release.set()
+        with pytest.raises(security_store.InvalidCredentials):
+            pending.result(timeout=5)
 
 
 def test_tenant_rbac_invitation_and_training_revocation(security_store):
@@ -344,6 +390,38 @@ def test_expired_invitation_and_disabled_account_are_rejected(security_store, mo
     assert security_store.authenticate_session(session) is None
     with pytest.raises(security_store.InvalidCredentials):
         security_store.authenticate_credentials(user.email, password, "203.0.113.9")
+
+
+def test_existing_user_resumes_only_their_invitation(security_store):
+    platform_admin, _ = _platform_admin(security_store)
+    invited_org = security_store.create_organization("Existing Invite Tenant")
+    other_org = security_store.create_organization("Existing User Tenant")
+    invited_user, _password, _ = _invited_user(security_store, platform_admin, other_org, "analyst")
+    other_user, _other_password, _ = _invited_user(security_store, platform_admin, other_org, "viewer")
+    token, _expires_at = security_store.create_invitation(
+        platform_admin, invited_org, invited_user.email, "viewer",
+    )
+
+    with pytest.raises(security_store.InvitationRequiresSignIn):
+        security_store.accept_invitation(token, "Other Account", None, principal=other_user)
+    with security_store.connection() as db:
+        invitation = db.execute(
+            "SELECT accepted_at FROM invitations WHERE token_hash=?",
+            (security_store._digest(token),),
+        ).fetchone()
+    assert invitation["accepted_at"] is None
+
+    accepted = security_store.accept_invitation(
+        token, "Existing Display Name", None, principal=invited_user,
+    )
+    assert accepted["user"]["id"] == invited_user.id
+    assert accepted["organization_id"] == invited_org
+    with security_store.connection() as db:
+        role = db.execute(
+            "SELECT role FROM memberships WHERE user_id=? AND organization_id=?",
+            (invited_user.id, invited_org),
+        ).fetchone()["role"]
+    assert role == "viewer"
 
 
 def test_last_active_organization_admin_cannot_be_removed(security_store):
