@@ -89,7 +89,7 @@ function Write-QaText([string]$Path, [string]$Content, [scriptblock]$Writer = $n
 function Add-QaFinalizationFailure([string]$Stage, [string]$Message) {
     $SafeMessage = Protect-Text $Message
     $script:SecondaryFailures.Add(("$Stage failed: $SafeMessage"))
-    if (-not $script:Failure) { $script:Failure = "QA finalization failed during $Stage: $SafeMessage" }
+    if (-not $script:Failure) { $script:Failure = "QA finalization failed during ${Stage}: $SafeMessage" }
 }
 
 function Invoke-QaFinallyAction([string]$Stage, [scriptblock]$Action) {

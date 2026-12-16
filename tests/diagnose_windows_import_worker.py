@@ -8,13 +8,17 @@ import sys
 import tempfile
 import time
 
-from src.workspace.import_limits import ImportWorkerFailure, run_import_worker
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
 
 
 def main() -> int:
     if os.name != "nt":
         print(json.dumps({"status": "blocked", "reason": "native Windows is required"}))
         return 2
+
+    from src.workspace.import_limits import ImportWorkerFailure, run_import_worker
 
     version = ".".join(str(part) for part in sys.version_info[:3])
     is_venv = sys.prefix != sys.base_prefix
