@@ -84,16 +84,6 @@ def _to_number(s: pd.Series) -> pd.Series:
     return pd.to_numeric(s, errors="coerce")
 
 
-def _to_promo(s: pd.Series) -> pd.Series:
-    if s.dtype == bool:
-        return s.astype(float)
-    txt = s.astype(str).str.strip().str.lower()
-    out = _to_number(s)
-    out[txt.isin(TRUE_WORDS)] = 1.0
-    out[txt.isin(FALSE_WORDS) | s.isna()] = 0.0
-    return out
-
-
 def _parse_dates(s: pd.Series) -> Tuple[pd.Series, str]:
     """Dates d'un fichier, formats mêlés acceptés ligne à ligne (voir clean.parse_text_dates)."""
     if pd.api.types.is_datetime64_any_dtype(s):

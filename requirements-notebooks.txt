@@ -1,0 +1,6 @@
+# Notebooks d'exploration (notebooks/) : non nécessaires à l'application, aux tests ni à la CI.
+# Installation à la demande : python -m pip install -r requirements-notebooks.txt
+-r requirements-dev.txt
+nbformat>=5.9
+nbconvert>=7.0
+ipykernel>=6.25

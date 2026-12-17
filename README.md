@@ -50,6 +50,10 @@ python -m src.security.cli bootstrap-platform-admin  # première identité, invi
 uvicorn src.serve.api:app --port 8000      # application web + API → http://localhost:8000
 ```
 
+Sous Windows, sans Docker : `horizon-setup.bat` (une fois), puis `horizon-start.bat`, `horizon-status.bat`,
+`horizon-stop.bat` — API et worker natifs sur http://127.0.0.1:8000, voir
+[docs/DEMARRAGE_LOCAL_WINDOWS.md](docs/DEMARRAGE_LOCAL_WINDOWS.md).
+
 Ou avec Docker : `docker compose build app` construit l'image commune; avant le premier démarrage,
 créer le platform admin avec `docker compose run --rm app python -m src.security.cli bootstrap-platform-admin`.
 Puis `docker compose up -d --force-recreate app training-worker` démarre l'application et sa file persistante
@@ -80,6 +84,8 @@ Tests : `pip install -r requirements-dev.txt && pytest` (tests unitaires et d'in
 | [docs/architecture.md](docs/architecture.md) | Arborescence, flux de données, artefacts d'un run |
 | [docs/entreprise.md](docs/entreprise.md) | Utilisation avec les données d'une entreprise : import, ruptures, découpage automatique, volume nécessaire |
 | [docs/run.md](docs/run.md) | Toutes les commandes (pipeline, prévision, API, UI, Docker, tests) |
+| [docs/DEMARRAGE_LOCAL_WINDOWS.md](docs/DEMARRAGE_LOCAL_WINDOWS.md) | Démarrage natif Windows sans Docker (setup/start/stop/status) |
+| [docs/MAINTENANCE_PROJET.md](docs/MAINTENANCE_PROJET.md) | Nettoyage des caches, environnements, dépendances, worktrees |
 | [docs/security/SECURITY_AUDIT.md](docs/security/SECURITY_AUDIT.md) | Audit de sécurité, preuves et risques résiduels |
 | [docs/security/PERMISSIONS_MATRIX.md](docs/security/PERMISSIONS_MATRIX.md) | Matrice rôles, actions et routes |
 | [docs/security/SECURITY_TEST_REPORT.md](docs/security/SECURITY_TEST_REPORT.md) | Tests de sécurité, résultats et limites de validation |
