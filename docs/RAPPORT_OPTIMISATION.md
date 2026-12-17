@@ -42,6 +42,13 @@ le poste de développement (Windows 11, 15,25 Gio de RAM, Python 3.14.1).
 | Temporaires de tests et caches Python | 651 Mo | 179 `pdv_tests_*`, `pytest-of-*`, `__pycache__`, `.pytest_cache` |
 | Objets Git | 11 Mo | `git gc` standard |
 
+**Correctif après revue.** Le nettoyage manuel du 17/12 a supprimé `%TEMP%\pytest-of-<utilisateur>` (22 Mo).
+Ce répertoire est partagé par tous les projets Python de la machine : il pouvait contenir des temporaires
+de pytest appartenant à d'autres projets. pytest les recrée à chaque session et ne conserve que les trois
+dernières, mais leur appartenance à Horizon n'était pas démontrée. Depuis, `clean-horizon.ps1` exige une
+preuve d'appartenance et ne considère plus jamais ce répertoire (voir
+[MAINTENANCE_PROJET.md](MAINTENANCE_PROJET.md)).
+
 Chaque venv a été vérifié avant suppression : aucun processus actif, structure standard uniquement
 (`Include`, `Lib`, `Scripts`, `share`, `pyvenv.cfg`), aucun lien. Chaque worktree était propre, et ses
 commits étaient accessibles depuis une branche distante.

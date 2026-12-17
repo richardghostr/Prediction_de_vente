@@ -28,6 +28,10 @@ if _INHERITED_TMP and Path(_INHERITED_TMP).is_dir():
 else:
     _TMP, _TMP_OWNER = Path(tempfile.mkdtemp(prefix="pdv_tests_")), os.getpid()
     os.environ["PDV_TESTS_TMP"] = str(_TMP)
+    # Preuve d'appartenance lue par scripts/maintenance/clean-horizon.ps1 : sans ce marqueur, un dossier
+    # resté après une session interrompue n'est jamais supprimé par l'outil de nettoyage.
+    (_TMP / ".horizon-owner.json").write_text(
+        '{"owner": "horizon", "project": "prediction-de-vente", "kind": "pytest-session"}', encoding="utf-8")
 CONFIG_PATH = _TMP / "pipeline.yaml"
 os.environ["PIPELINE_CONFIG"] = str(CONFIG_PATH)
 os.environ["WORKSPACES_DIR"] = str(_TMP / "workspaces")

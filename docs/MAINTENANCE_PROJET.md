@@ -9,41 +9,54 @@ l'inventaire et ne supprime rien.
 horizon-clean.bat                                   :: inventaire (défaut), rien n'est supprimé
 horizon-clean.bat -Mode DryRun -IncludePipCache     :: simulation journalisée
 horizon-clean.bat -Mode Execute                     :: suppression (Horizon doit être arrêté)
-horizon-clean.bat -Mode Execute -IncludePipCache    :: + cache de téléchargement pip
+horizon-clean.bat -Mode Execute -IncludePipCache    :: + cache pip partagé (option globale explicite)
 ```
 
-### Ce qui peut être supprimé (liste stricte)
+### Principe : preuve d'appartenance, sinon conservation
 
-| Élément | Emplacement | Pourquoi c'est sans risque |
-|---|---|---|
-| `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache` | dépôt, hors répertoires protégés | régénérés automatiquement |
-| `pdv_tests_*` | `%TEMP%` | temporaires de la suite de tests ; seuls ceux de forme reconnue sont retenus |
-| `pytest-of-<utilisateur>` | `%TEMP%` | temporaires de pytest |
-| Cache pip (avec `-IncludePipCache`) | `pip cache dir` | téléchargements seulement (`pip cache purge`), aucun paquet n'est désinstallé |
+Un élément n'est supprimable que si son appartenance à Horizon est **démontrée**. Son nom, ou la présence
+de fichiers aux noms familiers (`pipeline.yaml`, `original/`…), ne suffit jamais. En cas de doute, ou si
+un contrôle du système de fichiers échoue, l'élément est conservé et la raison est journalisée.
 
-### Ce qui n'est jamais supprimé
+| Candidat | Preuve d'appartenance exigée |
+|---|---|
+| `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache` **dans le dépôt** | chemin réel sous la racine du dépôt (aucun lien ni jonction sur le trajet), hors `.git`, `venv`, `node_modules` et hors `workspaces/`, `data/`, `models/`, `reports/`, `archive/` à la racine, et **aucun fichier suivi par Git** à l'intérieur |
+| `%TEMP%\pdv_tests_*`, `%TEMP%\horizon-qa-*` | marqueur `.horizon-owner.json` à leur racine (voir ci-dessous) |
+| Cache pip (option explicite `-IncludePipCache`) | aucune : il est partagé entre projets, d'où l'option explicite, jamais activée par défaut |
 
-- **Environnement et code** : le venv (`%LOCALAPPDATA%\Horizon\venv`), `.git`, les branches, les stashes.
-- **Données métier** : `workspaces/`, `data/`, `models/`, `reports/`, `archive/`.
-- **Fichiers sensibles** : toute base SQLite et ses fichiers associés (`-wal`, `-shm`, `-journal`), les
-  fichiers `.env`, la configuration utilisateur.
-- **Hors périmètre** : les caches globaux npm, Conda ou d'autres outils, les données d'autres projets, les
-  installations Python.
+**Jamais candidat** : `%TEMP%\pytest-of-<utilisateur>`. Ce répertoire est partagé par tous les projets
+Python de la machine, il n'est donc ni parcouru ni supprimé.
 
-### Protections
+**Refus systématique, même avec une preuve d'appartenance** :
+- élément qui est, ou qui contient, un lien symbolique ou une jonction ;
+- élément qui contient une base SQLite (`.sqlite`, `.sqlite3`, `.db` et leurs `-wal`, `-shm`, `-journal`) ;
+- élément qui contient un fichier `.env*` ;
+- élément qui contient un fichier suivi par Git ;
+- élément dont l'inspection complète échoue (droits, fichier verrouillé) ;
+- élément pour lequel le contrôle Git est impossible.
 
-- Seuls le dépôt et `%TEMP%` sont autorisés ; tout autre chemin est refusé.
-- Un élément situé sous un répertoire protégé est refusé.
-- Un élément qui est, ou qui contient, un lien symbolique ou une jonction est refusé : la suppression ne
-  suit jamais un lien hors du périmètre.
-- Un élément qui contient une base SQLite ou un `.env` est refusé.
-- Un dossier `pdv_tests_*` dont le contenu n'est pas reconnu est conservé.
-- Chaque élément est revérifié juste avant sa suppression.
-- L'exécution est refusée tant qu'Horizon tourne.
-- Toutes les décisions, refus compris, sont journalisées dans
-  `%LOCALAPPDATA%\Horizon\logs\clean-<mode>-<horodatage>.log`.
-- Aucune tâche planifiée n'est créée. Une exécution automatique demanderait l'accord explicite du
-  propriétaire.
+Tous les contrôles sont **refaits juste avant chaque suppression**. L'exécution est refusée tant
+qu'Horizon tourne.
+
+### Marqueur de propriété des artefacts temporaires
+
+Tout dossier temporaire créé hors du dépôt par Horizon (tests, recettes QA) doit contenir, à sa racine :
+
+```json
+{"owner": "horizon", "project": "prediction-de-vente", "kind": "pytest-session"}
+```
+
+`kind` vaut `pytest-session` (écrit par `tests/conftest.py`) ou `qa-run` (recettes QA futures, dossier
+`%TEMP%\horizon-qa-*`). Un dossier sans marqueur valide, ou dont le marqueur désigne un autre propriétaire,
+n'est jamais supprimé par l'outil. Les dossiers anciens, antérieurs au marqueur, se suppriment à la main
+après vérification.
+
+### Tests
+
+`tests/unit/test_clean_horizon.py` vérifie tous ces cas dans un bac à sable synthétique (faux dépôt Git,
+faux `%TEMP%`, faux `HORIZON_HOME`) : cache légitime, cache d'un projet étranger, répertoire pytest
+partagé, `.env`, SQLite, fichier suivi, jonction, lien symbolique, inspection impossible, absence de
+preuve, et les trois modes. La CI Windows exécute ces tests sous PowerShell 5.1 et 7.
 
 ## Environnements Python
 
