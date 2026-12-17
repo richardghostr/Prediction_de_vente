@@ -1,0 +1,127 @@
+# CLAUDE.md — Horizon (Prediction_de_vente)
+
+Guide de reprise pour les sessions Claude Code. Concis par construction : les détails sont dans les documents
+cités. **Toujours revérifier sur le code courant** ; ce fichier peut être en retard. Il ne contient aucun
+secret et ne doit jamais en contenir.
+
+## Produit
+
+Plateforme de prévision des ventes et d'aide à la décision multi-entreprises (organisations → espaces →
+imports → modèles → prévisions → stocks). Utilisateurs non data scientists : chaque décision sur les données
+doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail : **français**.
+
+## Architecture (vue courte)
+
+- `src/serve/api.py` : application FastAPI ; `src/serve/web.py` : routes `/api/spaces/...` ;
+  `src/serve/service.py` : calculs de pages et cache.
+- `src/security/` : identité SQLite, Argon2id, sessions, CSRF, RBAC objet, middleware (CSP, limites de corps).
+- `src/workspace/` :
+  - ingestion : `ingest.py`, `assemble.py`, `clean.py`, `colmatch.py` ;
+  - import borné : `import_limits.py`, `import_worker.py` ;
+  - file d'entraînement : `queue.py`, `queue_worker.py`, `dispatcher.py`, `jobs.py` ;
+  - chemins portables : `paths.py` ;
+  - espaces : `store.py`.
+- `src/data`, `src/features`, `src/models`, `src/evaluation`, `src/inference` : pipeline ML
+  (`src/pipeline.py`).
+- `src/web/` : SPA en JS natif, sans étape de build.
+- Schéma d'architecture observé : `docs/PASSATION_HORIZON_MODULE_03.md` §2.
+  `docs/architecture.md` est **partiellement obsolète** (pas de sécurité ni de file).
+
+## Commandes
+
+```powershell
+# venv isolé (ne jamais modifier le Python système)
+py -3.14 -m venv <dossier-hors-depot>\venv ; <venv>\Scripts\python -m pip install -r requirements.lock pytest
+# application
+uvicorn src.serve.api:app --host 127.0.0.1 --port 8000
+$env:HORIZON_PERSISTENT_QUEUE = "1"; python -m src.workspace.queue_worker   # worker (2e terminal)
+python -m src.security.cli bootstrap-platform-admin                         # premier admin (console locale)
+# tests (conftest.py isole WORKSPACES_DIR, HORIZON_SECURITY_DB, PIPELINE_CONFIG dans un dossier temporaire)
+python -m pytest -o addopts="" -q -rs tests/unit/test_assemble.py            # sans -o, pytest.ini ajoute -q → -qq sans décompte
+python -m pytest -o addopts="" -q -rs tests                                  # suite complète (~4 min)
+python tests/diagnose_windows_import_worker.py
+powershell -File tests/validate-training-docker.ps1 -SelfTest                # sans Docker
+flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics   # lint bloquant de la CI
+```
+
+Docker : `docker-compose.yml` (services `app`, `training-worker`, profil `training`). La recette isolée est
+`tests/validate-training-docker.ps1` (projet Compose unique, volumes temporaires). **Ne la lancer que si au
+moins 8 Go de RAM sont libres.** Ne jamais lancer de nettoyage Docker global : d'autres projets tournent sur la
+machine.
+
+## Environnement et contraintes Windows
+
+- Windows 11, PowerShell 5.1 (pas de `&&`, pas de `?:`), Python 3.14 natif ; image Docker en 3.11 ; environ
+  16 Go de RAM, souvent moins de 2 Go libres.
+- **Ne jamais lancer deux jobs lourds en parallèle** (entraînements, suite complète, build Docker) : risque
+  d'épuisement mémoire. Vérifier la RAM libre avant.
+- Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
+  `PYTHONIOENCODING`).
+- Suite complète sous Windows : **4 échecs connus et antérieurs** (WIN-SUITE-01, voir
+  `docs/module_03/BILAN_TRANSITION_MODULE_02.md` §4). Comparer les listes nominatives, pas les totaux.
+
+## Règles de travail (non négociables)
+
+- **Données.** Ne jamais lire, modifier, migrer ni supprimer `workspaces/`, `models/`, `reports/`, les bases
+  SQLite ou les fichiers non suivis. Tests et sondes : données synthétiques dans un dossier temporaire ou QA
+  (`%LOCALAPPDATA%\Horizon-QA\`), worktree isolé de préférence.
+- **Ne jamais** fabriquer d'observations, supprimer ou imputer en silence, mélanger train / validation / test,
+  ni améliorer artificiellement une métrique. Pas de division par epsilon pour un gain indéfini.
+- **Sécurité.** Ne jamais abaisser une protection du module 02 (autorisation, CSRF, CSP, limites, quotas,
+  worker borné, non-root Compose). Aucun secret dans Git, les logs ou les rapports. Ne pas lire les `.env`
+  privés.
+- **Déploiement.** Aucun. `vercel.json` garde `git.deploymentEnabled: false`. Aucune commande Vercel. Ne
+  modifier aucune intégration, aucun webhook ni secret GitHub. Ne jamais désactiver GitGuardian.
+- **Git.**
+  - Commit ou push **uniquement sur demande explicite**.
+  - Jamais de merge vers `main`, de force-push, de `reset --hard`, de `clean` destructif, ni de suppression
+    de branche.
+  - Branche de travail : `refactor/horizon-security` (PR #16) ou branche dérivée.
+  - Ne pas versionner `src/features/build.py` si son diff ne porte que sur les fins de ligne.
+- **Preuves.** Distinguer documenté / implémenté / testé / observé. Ne jamais annoncer un test passé sans
+  l'avoir exécuté, et citer la commande, le SHA et le résultat exact.
+
+## Conventions de code
+
+- Python 3.11 compatible (CI), typage léger, messages utilisateur en français courant, erreurs HTTP 422 / 409 /
+  404 explicites, jamais de repli silencieux.
+- Toute transformation de données est comptée et décrite (notes ou rapport). Module 03 : elle doit être
+  *proposée* puis décidée.
+- Écritures de fichiers d'état : atomiques (temporaire + `os.replace`).
+- Tests : `pytest`, données synthétiques avec graine fixe ; nouveaux défauts couverts par un test
+  (`xfail(strict=True)` tant qu'ils ne sont pas corrigés).
+
+## État des modules (17/12/2026)
+
+| Module | État |
+|---|---|
+| 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows à prévoir (WIN-SUITE-01) |
+| 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
+| 03 Data Engineering et ingestion | **audit et conception faits, implémentation non commencée** ; verdict GO CONDITIONNEL ; premier lot recommandé L00 + L01, puis L02 |
+| 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
+
+## Dettes techniques principales
+
+- Ingestion : 8 constats P1 (fusion de codes, montant pris pour une quantité, aperçu cp1252, décodage avec
+  remplacement, import non atomique, réimport destructif, sémantique des retours, jours absents mis à zéro).
+  Voir `docs/module_03/AUDIT_INGESTION_EXISTANTE.md`.
+- `upgrade_config()` écrase `models` et `selection` ; le réimport réécrit tout `pipeline.yaml` (MODEL-CONFIG
+  élargi).
+- 4 tests en échec sous Windows (portabilité) ; `FutureWarning` pandas dans `assemble.py:868`.
+- Documentation : `docs/architecture.md` obsolète ; DOCKER-ROOT-01 à requalifier (Compose déjà non-root).
+
+## Documentation de référence
+
+`README_REFONTE.md`, `docs/REFONTE_MODULE_ENTRAINEMENT.md`, `docs/README_MODULE_02_SECURITE.md`,
+`docs/security/SECURITY_TEST_REPORT.md`, `docs/RAPPORT_VALIDATION_MODULE_02.md`,
+`docs/PASSATION_HORIZON_MODULE_03.md`, `docs/module_03/*.md`, `docs/run.md`, `docs/entreprise.md`.
+
+## Reprise après changement de conversation
+
+1. `git fetch origin` ; `git status -sb` ; `git log -5 --oneline` ; `git worktree list`. Comparer au dernier
+   SHA cité ici et dans le dernier rapport de module.
+2. Lire ce fichier, puis le dernier addendum daté de `README_REFONTE.md` et du rapport du module en cours.
+3. Vérifier la RAM libre, les processus Python et les ports (8000 = serveur du propriétaire, ne pas l'arrêter).
+4. Rejouer l'ensemble ciblé du module en cours dans un venv isolé et comparer avec la référence nominative.
+5. Ne reprendre un lot qu'après avoir relu sa section dans `docs/module_03/PLAN_IMPLEMENTATION.md` et ses
+   critères dans `PLAN_VALIDATION.md`.

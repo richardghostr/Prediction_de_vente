@@ -1,0 +1,98 @@
+# Module 03 — Plan de validation
+
+Objectif : rendre chaque lot de [PLAN_IMPLEMENTATION.md](PLAN_IMPLEMENTATION.md) vérifiable par des preuves
+reproductibles, sans données réelles et sans dépasser les ressources de la machine locale (16 Go, souvent moins
+de 2 Go libres).
+
+## 1. Principes
+
+- **Données synthétiques uniquement.** Générateurs déterministes (`numpy.random.default_rng(seed)`, graine
+  fixée par entreprise), écrits dans un `tmp_path`. Jamais `workspaces/`, `models/` ni `reports/` réels.
+- **Références indépendantes du code testé.** Les totaux et comptes attendus viennent du générateur (il sait
+  ce qu'il a écrit), pas de la fonction testée.
+- **Une preuve = commande + version + SHA + résultat exact.** Journal par lot dans le dossier QA.
+- **Sondes inversées.** P01-P13 et C01-C08 de l'audit deviennent des tests : `xfail(strict=True)` tant que le
+  défaut existe, tests normaux une fois corrigés.
+
+## 2. Entreprises synthétiques
+
+Paramètres communs : 2023-01-01 → 2024-12-31 (731 jours) sauf mention contraire. Chaque scénario garde une
+taille par défaut de moins de 50 000 lignes, en restant paramétrable.
+
+| | Structure | Difficultés | Comportement attendu | Références calculées par le générateur | Erreurs à détecter | Transformations autorisées | Contrôles de conservation | Critères d'acceptation |
+|---|---|---|---|---|---|---|---|---|
+| **A** Commerce FR | 1 CSV cp1252, `;`, décimales `,`, en-têtes accentués (`Date;Code article;Libellé;Qté vendue;Prix unitaire`), 3 magasins, 40 produits | encodage, accents, décimales, espace insécable de milliers | import du fichier seul sans erreur ; aperçu identique à l'import | Σ quantités, Σ CA, nombre de séries | aucune | agrégation au jour | Σ quantités et nombre de (magasin, produit) identiques | P03 conforme ; mapping complet sans question |
+| **B** Excel anglais | XLSX : feuilles `Sales` (titre sur 2 lignes), `Products`, `Notes` (texte libre) ; dates en cellules date ; codes `SKU` numériques sur 5 chiffres | en-tête décalé, feuille non tabulaire, zéros initiaux, formules | `Sales` = ventes, `Products` = catalogue, `Notes` ignorée avec note | Σ quantités, libellés | perte des zéros initiaux si cellule numérique (question proposée) | rattachement du catalogue | Σ quantités ; 100 % des produits reliés après décision | C03, C04 conformes |
+| **C** Multi-fichiers | `ventes.csv` (magasin, produit, date, qté), `produits.xlsx`, `magasins.csv`, `promotions.csv` (périodes), `stocks.csv` (hebdomadaire), `calendrier.csv` | clés en doublon dans les dimensions, lignes non appariées, promotions futures | jointures par cardinalité contrôlée, conflits rapportés, promotions futures → plan | Σ quantités, nombre de jours en promotion, taux de rattachement | catalogue n-n, magasin inconnu | rattachements, développement des périodes | Σ quantités et lignes de faits **égaux** avant et après chaque rattachement | C01, P09 conformes ; rapport de cardinalité complet |
+| **D** Journalier agrégé | 1 CSV `date,total_ventes` (un seul total par jour, pas de produit) | aucune clé produit | **refus expliqué** (le contrat exige un produit) ou produit implicite **sur décision explicite** (À VALIDER) ; jamais de désagrégation | — | absence de produit | aucune sans décision | — | message de refus clair ; aucune série fabriquée |
+| **E** Volume | 20 magasins × 3 000 produits, 730 j, ventes intermittentes (≈ 4 M de lignes au palier maximal, paramétrable) | mémoire, temps, limites M02 | accepté sous les limites, ou refusé proprement au-delà | Σ quantités, nombre de séries | dépassement des limites (lignes, cellules, temps) | agrégation | Σ quantités | pic RSS et temps conformes au §5 ; refus propre au-delà, données précédentes intactes |
+| **F** Sales | CSV avec 3 % de dates invalides, 2 % de doublons exacts (avec n° de ligne), doublons partiels, quantités textuelles, cellules vides, une date en 1970, un paquet de ventes réelles isolé | qualité | rapport de qualité **avant** publication ; chaque anomalie classée et chiffrée ; refus si > 1 % de dates illisibles (comportement actuel conservé et expliqué) | comptes exacts de chaque anomalie injectée | toutes les anomalies injectées | celles décidées | Σ quantités des lignes valides = attendu | chaque anomalie injectée apparaît avec son compte exact ; P08 : décision requise |
+| **G** Retours | lignes de ticket avec ventes, retours négatifs, annulations (`statut=annulé`), une journée à total négatif | sémantique de la cible | `quantity_returned` séparé ; cible = choix explicite ; annulations proposées à l'exclusion | Σ ventes brutes, Σ retours, Σ annulées | — | exclusion des annulations ; choix brute / nette | Σ brutes − Σ retours − Σ annulées = Σ nette | P06 : même cible quel que soit le nombre de lignes de retour |
+| **H** Incrémental | 4 dépôts : janvier-juin, juillet-décembre, octobre-décembre corrigé (chevauchement), juillet-décembre renommé et réordonné | idempotence, chevauchements | dépôt 2 : ajout ; dépôt 3 : correction **proposée** avec delta ; dépôt 4 : « déjà importé » | empreinte canonique attendue de chaque état | conflits de valeurs sur la plage chevauchée | ajout, correction décidée | lignes hors plage corrigée identiques à l'octet ; versions antérieures restaurables | P11, P12 conformes ; 3 versions publiées, pas 4 |
+| **I** Intermittent | 200 séries dont 70 % de jours sans vente, 10 % de jours fermés (`calendrier.csv`), ruptures (stock 0) | zéros, fermetures, ruptures | `day_status` distingue `observed` (0 réel), `closed`, `stockout`, `unknown` | nombre de jours par statut | — | statuts | nombre de jours par statut = généré | P07 conforme |
+| **J** Identifiants piégés | codes `00123` / `123`, `A-1` / `A1` (produits **distincts**), dates `01/02/2024` à `12/12/2024` en MM/JJ, EAN de 13 chiffres en texte et en nombre | identité, dates ambiguës | aucune fusion sans décision ; question sur l'ordre jour/mois | nombre de produits distincts | fusion silencieuse, inversion de dates | groupes de codes **décidés** | nombre de séries = généré | P01, C05 conformes |
+
+Chaque générateur produit aussi un fichier `expected.json` (totaux, comptes, statuts) qui sert d'oracle.
+
+## 3. Matrice de tests par lot
+
+| Lot | Unitaires | Intégration | Fonctionnels / API | Sécurité (M02) | Non-régression M01 |
+|---|---|---|---|---|---|
+| L00 | déterminisme des générateurs | sondes `xfail` strictes | — | — | — |
+| L01 | contrat, JSON Schema, validation | sortie actuelle de `normalize` conforme au contrat | — | — | suite complète |
+| L02 | matrice encodages × séparateurs × conventions numériques ; BOM | aperçu = import (A, B) | dépôt d'un fichier seul cp1252 | limites de lignes, cellules, colonnes, ZIP inchangées | suite complète |
+| L03 | cas FR/EN/ES, ambiguïtés, montant / quantité | mémoire par organisation | parcours de correction | **isolation de la mémoire A / B** | — |
+| L04 | chaque règle : proposition / application / refus | `legacy-v0` à l'identique | rapport de qualité avant publication | — | — |
+| L05 | cardinalités, conflits | C ; propriétés sur jointures aléatoires | — | — | — |
+| L06 | manifestes, empreintes | **pannes injectées** à chaque étape ; restauration | run → version | sauvegarde / restauration étendue | `test_training_queue*`, `test_job_concurrency`, empreinte d'entrée |
+| L07 | delta, modes | H complet | réimport par l'API | deux organisations en parallèle | import pendant un entraînement : 409 |
+| L08 | lecture par blocs = lecture entière (empreinte) | E par paliers | — | limites du worker (Job Object / RLIMIT) | — |
+| L09 | — | — | Playwright A, C, F, H ; console sans erreur | matrice rôle × route × organisation ; CSRF ; CSP | parcours entraînement / annulation |
+| L10 | tout | tout | tout | recette M02 ciblée | recette M01 ciblée |
+
+## 4. Suite de non-régression (référence du commit `3006a97`)
+
+Mesurée pendant l'audit, Windows 11, Python 3.14.1, venv isolé :
+
+| Ensemble | Résultat de référence |
+|---|---|
+| Suite complète `pytest tests` | **360 réussis, 4 échoués, 5 ignorés**, 19 avertissements, 227 s |
+| Échecs connus (antérieurs, hors ingestion) | `test_config_paths::test_ambiguous_and_external_paths_are_not_rewritten`, `test_config_paths::test_legacy_sqlite_queue_paths_rebase_after_workspace_move`, `test_job_concurrency::test_submission_applies_backpressure_before_spawning`, `test_job_concurrency::test_job_history_prunes_only_old_terminal_records` (analyse : [BILAN_TRANSITION_MODULE_02.md](BILAN_TRANSITION_MODULE_02.md) §4) |
+
+**Règle.** Un lot ne peut ni ajouter d'échec ni retirer un test existant. Les 4 échecs connus sont suivis
+séparément (dette du module 01) et ne masquent pas les nouveaux. La comparaison se fait sur la liste
+nominative des tests, pas sur les seuls totaux.
+
+## 5. Benchmark reproductible (L08, contribution à SEC-06)
+
+- **Script.** `tests/performance/benchmark_ingestion.py`, qui étend `benchmark_imports.py`.
+- **Paliers.** Entreprise E à 10 k, 100 k, 500 k, 1 M, puis 2 M lignes, en CSV, XLSX et ZIP. Le palier
+  suivant n'est lancé que si :
+  - le précédent passe ;
+  - la RAM libre mesurée avant lancement dépasse 2 × le pic du palier précédent.
+- **Mesures.**
+  - Temps mur.
+  - Pic RSS de l'**enfant** et du **parent** API (échantillonnage à 100 ms).
+  - Octets temporaires.
+  - Taille stockée.
+  - Empreinte canonique de sortie (identique entre variantes).
+- **Comparaisons.** Lecture actuelle contre lecture par blocs ; stockage CSV gzip contre Parquet (seulement si
+  la décision d'ajouter PyArrow est envisagée, et dans un venv séparé).
+- **Conditions.**
+  - Aucun autre job lourd en parallèle.
+  - Machine décrite : OS, CPU, RAM totale et libre, version de Python.
+  - Résultats rattachés au SHA.
+  - Trois répétitions, médiane rapportée.
+- **Hors de portée locale.** Mesure cgroup Docker (`docker stats`, `memory.peak`) : seulement sur une machine
+  disposant de ressources libres, via un projet Compose QA isolé.
+
+## 6. Critères de clôture du module 03
+
+1. Tous les constats ING de priorité P1 sont corrigés : sonde verte et test dédié.
+2. Les 10 entreprises sont vertes de bout en bout (A, C, F et H aussi dans le navigateur).
+3. Conservation prouvée sur chaque scénario (§2).
+4. Suite complète : aucun nouvel échec par rapport au §4, sous Windows et Linux ; Python 3.11 exécuté au moins
+   une fois (CI ou hôte).
+5. Isolation M02 étendue aux nouvelles routes et verte.
+6. Benchmark L08 publié ; SEC-06 mis à jour avec les mesures (pas forcément clos).
+7. Documentation utilisateur et technique à jour ; contradictions de documentation résolues.
