@@ -48,6 +48,28 @@ def _queue(settings):
                          history_limit=settings.queue_history_limit)
 
 
+def _watch_stop_file(stop: threading.Event, poll_seconds: float = 1.0) -> None:
+    """Arrêt propre demandé par fichier (``HORIZON_STOP_FILE``), pour Windows.
+
+    Sous Windows, un autre processus ne peut pas envoyer SIGINT ou SIGTERM de façon fiable à un worker
+    lancé en arrière-plan. Le script d'arrêt crée donc ce fichier. Le worker cesse alors de réclamer des
+    tâches, termine celles qu'il a acceptées (même sémantique qu'un SIGTERM), puis sort. Sans la variable,
+    rien ne change.
+    """
+    path = os.environ.get("HORIZON_STOP_FILE")
+    if not path:
+        return
+    stop_file = Path(path)
+    stop_file.unlink(missing_ok=True)           # une demande ancienne ne doit pas arrêter un nouveau worker
+
+    def watch():
+        while not stop.wait(poll_seconds):
+            if stop_file.exists():
+                stop.set()
+                return
+    threading.Thread(target=watch, name="horizon-stop-file", daemon=True).start()
+
+
 def main():
     from src.workspace.resources import training_settings
 
@@ -64,6 +86,7 @@ def main():
         stop.set()
     signal.signal(signal.SIGINT, shutdown)
     signal.signal(signal.SIGTERM, shutdown)
+    _watch_stop_file(stop)
     Dispatcher(queue, lambda job: execute_training(job, queue.path), limit=settings.max_workers).serve(stop)
     return 0
 
