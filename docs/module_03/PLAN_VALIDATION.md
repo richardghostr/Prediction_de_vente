@@ -63,6 +63,18 @@ Mesurée pendant l'audit, Windows 11, Python 3.14.1, venv isolé :
 séparément (dette du module 01) et ne masquent pas les nouveaux. La comparaison se fait sur la liste
 nominative des tests, pas sur les seuls totaux.
 
+### Référence L00 (ensemble ciblé ingestion + sécurité + pipeline périodique)
+
+Même commande, avant et après chaque lot ([RAPPORT_L00.md](RAPPORT_L00.md) §4) :
+
+| Ensemble | Base `a7fd387` | Après L00 |
+|---|---|---|
+| Tests existants ciblés (102) | 99 réussis, 3 ignorés (Linux uniquement) | identique |
+| `tests/module03` | — | 124 réussis, 64 xfail stricts, 0 xpass |
+
+**Règle ajoutée.** Un XFAIL qui devient XPASS fait échouer la suite. Il faut retirer le marqueur et mettre à
+jour [MATRICE_TRACABILITE.md](MATRICE_TRACABILITE.md) dans le même commit.
+
 ## 5. Benchmark reproductible (L08, contribution à SEC-06)
 
 - **Script.** `tests/performance/benchmark_ingestion.py`, qui étend `benchmark_imports.py`.

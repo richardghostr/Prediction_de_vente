@@ -1,0 +1,235 @@
+# Module 03 — Registre des décisions d'architecture
+
+Format inspiré de `docs/security/adr/` : statut, contexte, décision, conséquences. Une décision n'est
+modifiée que par une nouvelle entrée qui la remplace (« remplacée par DXX »), jamais réécrite en silence.
+
+- **Source des arbitrages D01-D13 :** autorisation de démarrage M03-L00/L01 du 17 décembre 2026, qui accepte
+  le verdict GO CONDITIONNEL de l'audit ([AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md)).
+- **Décisions techniques D14 et suivantes :** prises pendant les lots, avec leur justification.
+
+Statuts : **acceptée** (s'applique), **à confirmer** (orientation retenue, confirmation utilisateur requise
+au moment de l'implémentation), **différée** (lot ultérieur nommé).
+
+| ID | Sujet | Statut | Lots concernés | Traduction dans le contrat L01 |
+|---|---|---|---|---|
+| D01 | Absence de magasin | acceptée (sur confirmation explicite par import) | L01, L04, L09 | `entity_id = "__single__"` réservé, `entity_implicit` |
+| D02 | Ventes et retours | acceptée | L01, L04 ; module 04 | mesures séparées, `target_measure` déclaré |
+| D03 | Jours absents | acceptée | L01, L04 | `observation_status`, absence = `missing` |
+| D04 | Stockage | acceptée (Parquet à l'étude) | L06, L08 | contrat indépendant du format physique |
+| D05 | Mémoire des mappings | acceptée | L03 | hors contrat (métadonnée d'import) |
+| D06 | Rétention | acceptée, aucune suppression automatique | L06 | `dataset_version_id` |
+| D07 | Anciens espaces | acceptée, aucune migration pendant L00/L01 | L06, L10 | adaptateur `legacy` en lecture seule |
+| D08 | Équité des imports | différée | L08 | — |
+| D09 | Branche Git | acceptée | tous | — |
+| D10 | Absence de produit | à confirmer par l'utilisateur | L01, L04, L09 | `granularity.product = "aggregate"` |
+| D11 | Volumétrie | objectif de conception, non acquis | L08 | validation vectorisée |
+| D12 | Python | acceptée | tous | code compatible 3.11 |
+| D13 | WIN-SUITE-01 | acceptée | maintenance M01 | — |
+| D14 | Défauts connus en tests (L00) | acceptée | L00 → L10 | — |
+| D15 | Forme du contrat (L01) | acceptée | L01 | voir [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md) |
+| D16 | Validation vectorisée, sans objet par ligne (L01) | acceptée | L01, L08 | — |
+| D17 | Pas de nouvelle dépendance (L01) | acceptée | L01 | — |
+| D18 | Réévaluation ING-05 en P0 (L00) | acceptée | L06 (ordre des lots) | — |
+
+---
+
+## D01 — Entreprise sans colonne magasin
+
+- **Contexte.** L'existant écrit `store_id = "MAGASIN"`, une valeur ordinaire qui peut entrer en collision avec
+  un vrai magasin de ce nom (ING-25, test `test_c_implicit_store_cannot_collide_with_a_real_store`).
+- **Décision.**
+  - Une entreprise mono-magasin peut importer sans colonne magasin, **après confirmation explicite**.
+  - L'identifiant technique est `__single__`. Il est réservé : le contrat refuse toute valeur fournie par
+    l'entreprise qui commence par `__`.
+  - Le caractère implicite est tracé au niveau du jeu de données (`entity_implicit = true`), pas sur chaque
+    ligne.
+  - Aucun nom commercial n'est inventé : le libellé affiché est « Magasin unique (implicite) ».
+  - Pour évoluer vers plusieurs magasins, une version de données ultérieure remplace `__single__` par des
+    identifiants réels. La ré-attribution est une décision explicite, jamais automatique.
+  - L'hypothèse ne s'applique **jamais** automatiquement à un fichier qui contient plusieurs magasins.
+- **Conséquences.**
+  - Le contrat L01 porte la règle.
+  - Le passage de « MAGASIN » à `__single__` dans l'import réel relève de L04/L09 (changement de
+    comportement visible).
+  - L'adaptateur `legacy` reconnaît « MAGASIN » comme magasin implicite *uniquement* si le manifeste
+    historique le déclare. Sinon, il signale l'ambiguïté.
+
+## D02 — Ventes, retours, annulations, chiffre d'affaires
+
+- **Contexte.** ING-07 : la cible est brute ou nette selon un seuil de 5 % de lignes multiples.
+- **Décision.**
+  - Mesures séparées, toutes facultatives : `quantity_sold` (brut, ≥ 0), `quantity_returned` (≥ 0),
+    `quantity_net` (dérivée ou fournie), `quantity_cancelled` (≥ 0), `revenue_gross`, `revenue_net`.
+  - **Cible par défaut** des prévisions futures : `quantity_sold`, lorsqu'elle est identifiable. Le choix est
+    déclaré dans les métadonnées du jeu de données (`target_measure`), configurable et tracé.
+  - Le brut n'est jamais reconstruit à partir du net. Une quantité négative n'est pas automatiquement un
+    retour : le contrat la refuse dans `quantity_sold`, et sa qualification relève d'une règle décidée (L04).
+  - Le seuil de 5 % disparaîtra à L04 (règle remplacée par une qualification explicite).
+- **Conséquences.**
+  - `quantity_net = quantity_sold − quantity_returned` est vérifiée quand les trois sont présentes.
+  - Le choix de la cible relève du module 04, mais le contrat la rend explicite.
+
+## D03 — Observations absentes
+
+- **Décision.**
+  - Une observation absente est **inconnue par défaut**.
+  - Statut d'observation par ligne (`observation_status`) :
+    - `observed` : au moins une quantité non nulle observée ;
+    - `explicit_zero` : quantités fournies par l'entreprise et toutes égales à 0 ;
+    - `missing` : observation absente ;
+    - `invalid` : valeur rejetée ;
+    - `closed` : magasin fermé ;
+    - `stockout` : rupture de stock ;
+    - `censored` : demande potentiellement censurée ;
+    - `imputed` : valeur imputée selon une politique nommée.
+  - Les règles de cohérence entre statut et mesures sont dans [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md) §6.
+  - `imputed` n'est autorisé qu'avec une politique nommée dans les métadonnées (`imputation_policy`).
+  - Aucune imputation silencieuse.
+- **Conséquences.**
+  - L'actuel `missing_days="zero"` par défaut devient non conforme. Il est caractérisé en L00
+    (`test_a_default_missing_days_policy_is_zero`) et attendu en L04 (`test_c_absent_day_is_unknown_by_default`).
+
+## D04 — Stockage
+
+- **Décision.**
+  - Les formats actuels (CSV des découpages, `checksums.json`) restent lisibles jusqu'à L10.
+  - Parquet est un format cible *candidat* pour les données normalisées. Le benchmark de L08 mesure le temps
+    de lecture et d'écriture, la taille, le pic mémoire, la conservation des types, la compatibilité Windows
+    et Docker, et le coût de la dépendance.
+  - Aucune dépendance lourde sans gain mesuré.
+- **Conséquences.** Le contrat L01 est indépendant du format physique (JSON Schema + règles vectorisées sur
+  DataFrame).
+
+## D05 — Mémoire des correspondances
+
+- **Décision.**
+  - Une mémoire par **organisation**, avec surcharge possible par espace.
+  - Isolation stricte et contrôle d'autorisation.
+  - Mémoire versionnée, invalidation des correspondances obsolètes, détection des changements de schéma.
+  - Confirmation humaine en cas d'ambiguïté.
+- **Conséquences.** Lot L03 ; ING-13 reste en xfail jusque-là.
+
+## D06 — Rétention
+
+- **Décision.**
+  - 5 versions récentes par défaut, configurable.
+  - Les versions référencées par un modèle, une prévision, un rapport ou une opération active sont protégées.
+  - **Aucune suppression automatique** dans les lots actuels.
+- **Conséquences.** Lot L06 ; le contrat expose `dataset_version_id` pour rendre la référence possible.
+
+## D07 — Espaces existants
+
+- **Décision.**
+  - Migration progressive, explicite, sauvegardée, réversible et idempotente.
+  - Aucune migration réelle avant le lot dédié.
+- **Conséquences.** L01 fournit seulement un adaptateur `legacy` **en lecture**, sans écriture.
+
+## D08 — Équité des imports entre organisations
+
+- **Décision.** Stratégie d'ordonnancement équitable à étudier, avec une limite de concurrence par
+  organisation (ING-17).
+- **Statut.** Différée au lot L08.
+
+## D09 — Git
+
+- **Décision.** Branche `feature/module-03-data-engineering`, issue de `a7fd387`, worktree isolé.
+  Commits locaux par lot. Aucun push, aucune PR, aucun merge.
+
+## D10 — Historique sans produit
+
+- **Décision.**
+  - Ingestion agrégée autorisée **à terme**, sur confirmation de l'utilisateur.
+  - Le niveau d'agrégation est représenté explicitement (`granularity.product = "aggregate"`, identifiant
+    réservé `__all__`).
+  - Aucune prévision par produit n'est prétendue, et aucune désagrégation n'est faite.
+- **Conséquences.** Le contrat L01 accepte la représentation. L'import réel la refuse encore
+  (`test_a_history_without_product_is_refused_with_explanation`).
+
+## D11 — Volumétrie
+
+- **Décision.** Objectif nominal initial de 1 million de lignes, **à démontrer par benchmark** par paliers
+  compatibles avec la machine (vérification de la RAM libre).
+- **Conséquences.** Validation L01 vectorisée, mesurée sur des paliers (voir [RAPPORT_L01.md](RAPPORT_L01.md)).
+  Aucune capacité n'est déclarée acquise.
+
+## D12 — Python
+
+- **Décision.** Aucune modification du Python système. Venv QA en 3.14.1. Code compatible 3.11 (image
+  Docker, CI). Venv 3.11 isolé à prévoir si nécessaire.
+
+## D13 — WIN-SUITE-01
+
+- **Décision.**
+  - Les 4 échecs Windows restent dans un chantier de maintenance M01 distinct.
+  - Aucun masquage, aucune assertion modifiée.
+  - Ils sont rejoués et comparés par nom à chaque lot.
+
+## D14 — Défauts connus exprimés en tests (L00)
+
+- **Contexte.** L'audit a démontré ses défauts par des sondes hors dépôt.
+- **Décision.**
+  - Chaque défaut ouvert devient un test du comportement *attendu*, marqué
+    `known_defect("ING-XX", précision)`. Ce marqueur est un `xfail(strict=True, raises=AssertionError)`.
+  - Le registre `tests/module03/m03_defects.py` porte la sévérité, la cause, la condition de suppression et le
+    lot responsable de chaque défaut.
+  - `tests/module03/conftest.py` **refuse la collecte** de tout xfail du dossier qui n'est pas conforme.
+  - Un XPASS fait échouer la suite.
+  - Les comportements actuels destinés à changer par décision sont caractérisés (`test_a_*`), et leur
+    docstring nomme la décision et le lot.
+- **Alternatives écartées.**
+  - Assertions sur le comportement fautif : elles approuveraient un défaut.
+  - Tests ignorés (`skip`) : ils masqueraient une correction involontaire.
+  - xfail non strict : un succès inattendu passerait inaperçu.
+- **Preuves.** `logs/10-guard-xpass.log` (XPASS → rc 1) et `logs/11-guard-generic.log` (xfail générique →
+  collecte refusée, rc 4).
+
+## D15 — Forme du contrat canonique (L01)
+
+- **Décision.**
+  - Un module `src/ingestion/contract.py`, sans dépendance FastAPI ni stockage.
+  - Il décrit des **définitions de champs déclaratives** (dataclasses figées, une par champ), trois niveaux de
+    métadonnées (ligne, jeu de données, import), des statuts et des énumérations.
+  - Il exporte un JSON Schema (draft 2020-12) et une sérialisation JSON stricte.
+  - Le contrat s'appelle `horizon.sales`, en version `1.0.0` (SemVer : majeure = rupture, mineure = ajout
+    facultatif).
+- **Alternatives.**
+  - Modèle pydantic par ligne (pydantic est déjà présent via FastAPI) : écarté pour les lignes, car un objet
+    par ligne n'est pas viable à 1 M de lignes (D16).
+  - pandera ou Great Expectations : nouvelle dépendance non justifiée (D17).
+  - Frictionless Table Schema : forme reprise (champs, contraintes, clés), mais pas la bibliothèque.
+
+## D16 — Validation vectorisée par lots (L01)
+
+- **Décision.**
+  - `validate_frame(df, metadata)` applique les règles colonne par colonne avec pandas et numpy.
+  - Elle renvoie des violations **agrégées par règle et par champ** : code, gravité, nombre de lignes, au plus
+    5 exemples d'index.
+  - Elle ne renvoie jamais une liste d'objets par ligne. La séparation entre définition (contrat) et
+    mécanisme (validateur) est explicite.
+- **Conséquences.** Le coût est linéaire et mesuré (voir RAPPORT_L01) ; un dépassement mémoire reste borné par
+  le worker du module 02.
+
+## D17 — Pas de nouvelle dépendance pour L01
+
+- **Décision.** Implémentation avec `pandas`, `numpy` et la bibliothèque standard. JSON Schema produit en
+  dictionnaire Python et figé par un test d'instantané. Aucune validation externe (`jsonschema` absent de
+  `requirements.lock`).
+- **Tests génératifs.** `hypothesis` est absent : remplacé par des tests de propriétés à graine fixe
+  (`numpy.random.default_rng`), sans ajout de dépendance.
+
+## D18 — ING-05 reclassé P0 (L00)
+
+- **Contexte.** Réévaluation demandée pour ING-01, 02, 05 et 06 (log `logs/00-reeval-p0.json`, tests
+  `test_c_failure_at_any_step_keeps_previous_training_view`,
+  `test_c_late_failure_does_not_publish_data_the_user_was_told_failed`).
+- **Décision.**
+  - ING-05 passe **P0** : une panne tardive (plafond mémoire ou délai du worker, qui existent précisément pour
+    se déclencher) renvoie une erreur à l'utilisateur. Pourtant, l'entraînement suivant lirait les **nouvelles**
+    données, sans les exclusions validées, alors que l'interface affiche toujours l'ancienne période.
+  - ING-01, ING-02 et ING-06 restent **P1**. Leurs effets sont annoncés (note, correspondance visible,
+    avertissement « il remplacera l'actuel »), même s'ils ne sont pas refusables.
+  - La correction de ING-05 reste dans **L06** (publication atomique), aucun correctif applicatif n'étant
+    autorisé dans cette mission.
+- **Recommandation.** Démarrer L06 juste après L01, en parallèle de L02, comme le plan l'autorisait déjà.
+  À défaut, décider explicitement d'un correctif de confinement séparé (voir [RAPPORT_L00.md](RAPPORT_L00.md)
+  §3).

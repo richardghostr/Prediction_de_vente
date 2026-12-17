@@ -39,6 +39,7 @@ python -m src.security.cli bootstrap-platform-admin                         # pr
 # tests (conftest.py isole WORKSPACES_DIR, HORIZON_SECURITY_DB, PIPELINE_CONFIG dans un dossier temporaire)
 python -m pytest -o addopts="" -q -rs tests/unit/test_assemble.py            # sans -o, pytest.ini ajoute -q → -qq sans décompte
 python -m pytest -o addopts="" -q -rs tests                                  # suite complète (~4 min)
+python -m pytest -o addopts="" -q -rxX tests/module03                       # socle M03 (~15 s) : XFAIL = défauts connus
 python tests/diagnose_windows_import_worker.py
 powershell -File tests/validate-training-docker.ps1 -SelfTest                # sans Docker
 flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics   # lint bloquant de la CI
@@ -88,8 +89,10 @@ machine.
 - Toute transformation de données est comptée et décrite (notes ou rapport). Module 03 : elle doit être
   *proposée* puis décidée.
 - Écritures de fichiers d'état : atomiques (temporaire + `os.replace`).
-- Tests : `pytest`, données synthétiques avec graine fixe ; nouveaux défauts couverts par un test
-  (`xfail(strict=True)` tant qu'ils ne sont pas corrigés).
+- Tests : `pytest`, données synthétiques avec graine fixe. Défaut connu = `known_defect("ING-XX", précision)`
+  (`tests/module03/m03_defects.py` : xfail strict ciblé, registre cause / condition de retrait / lot). Un xfail
+  générique est refusé à la collecte ; un XPASS fait échouer la suite → retirer le marqueur et mettre à jour
+  `docs/module_03/MATRICE_TRACABILITE.md` dans le même commit.
 
 ## État des modules (17/12/2026)
 
@@ -97,7 +100,7 @@ machine.
 |---|---|
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows à prévoir (WIN-SUITE-01) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | **audit et conception faits, implémentation non commencée** ; verdict GO CONDITIONNEL ; premier lot recommandé L00 + L01, puis L02 |
+| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 terminé** (socle `tests/module03`, 64 xfail stricts) ; L01 (contrat canonique) en cours ; ING-05 reclassé **P0** → L06 à prioriser |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

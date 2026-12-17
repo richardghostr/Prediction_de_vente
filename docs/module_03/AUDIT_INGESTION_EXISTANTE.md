@@ -36,6 +36,25 @@ Aucun constat **P0** n'a été démontré : pas de contamination entre organisat
 sont conservés. **8 constats P1**, **15 P2** et **6 P3** sont documentés au §5. Les P1 sont démontrés par
 exécution, sauf ING-05 dont le scénario de panne est simulé.
 
+### Mise à jour du lot L00 (17 décembre 2026)
+
+- **ING-05 reclassé P0.** Une panne tardive renvoie une erreur à l'utilisateur, mais l'entraînement suivant
+  lirait les nouvelles données, sans les exclusions validées, alors que l'interface affiche l'ancienne période.
+  Voir [RAPPORT_L00.md](RAPPORT_L00.md) §3 et [DECISIONS_ARCHITECTURE.md](DECISIONS_ARCHITECTURE.md) D18.
+- **ING-01 aggravé.** Tout code sans caractère ASCII (chinois, cyrillique, grec) a une clé vide : tous ces
+  produits sont réunis en un seul. Le constat reste P1, car il est visible dans les notes et les statistiques.
+- **Nouveaux constats :**
+
+  | ID | Sév. | Constat | Lot |
+  |---|---|---|---|
+  | ING-30 | P2 | Valeurs non finies (`inf`, `Infinity`) acceptées comme quantités jusqu'aux découpages | L02 |
+  | ING-31 | P2 | Ligne CSV plus longue que l'en-tête : colonnes décalées en silence (champs pris comme index par pandas) | L02 |
+  | ING-32 | P3 | Fichier vide : `EmptyDataError` anglaise au lieu d'une erreur française | L02 |
+
+- **ING-25 démontré.** Le magasin implicite « MAGASIN » est indiscernable d'un vrai magasin de ce nom.
+- **Suivi.** Chaque défaut ouvert a désormais un test xfail strict. Correspondance complète :
+  [MATRICE_TRACABILITE.md](MATRICE_TRACABILITE.md).
+
 ## 2. Périmètre et méthode
 
 Fichiers lus intégralement : `src/workspace/ingest.py`, `assemble.py`, `clean.py`, `colmatch.py`,
@@ -165,7 +184,7 @@ Chaque constat a été vérifié sur le commit audité. Les identifiants `P01`�
 - **Complexité.** S.
 - **Test de correction.** P04 doit produire `CAFÉ` ou un refus explicite.
 
-#### ING-05 · P1 · Import non atomique : un échec laisse un espace incohérent
+#### ING-05 · ~~P1~~ **P0 (reclassé en L00, D18)** · Import non atomique : un échec laisse un espace incohérent
 
 - **Description.** `ingest.ingest` (l. 340-368) écrit successivement, en place : la copie du dépôt,
   `pipeline.yaml`, les trois découpages, la copie des sources et leurs empreintes, `quality.json`, puis

@@ -1,0 +1,87 @@
+# Module 03 — Matrice de traçabilité des défauts et des règles (L00)
+
+- **Mesure :** branche `feature/module-03-data-engineering`, code applicatif identique à `3006a97`.
+- **Fichiers de test :** `tests/module03/`, notés `probes`, `parsing`, `files`, `business`, `integrity` et
+  `companies` pour `test_m03_<nom>.py`.
+
+**Catégories de tests :**
+
+- **A** : caractérisation d'un comportement actuel destiné à changer par décision ;
+- **B** : non-régression d'un comportement correct ;
+- **C** : comportement attendu d'un défaut connu (`known_defect` = xfail strict).
+
+**Résultat actuel :**
+
+- **XFAIL** : défaut toujours présent ;
+- **OK** : test réussi.
+
+Un XPASS fait échouer la suite. Il faut alors retirer le marqueur et passer la ligne à « corrigé par … ».
+`tests/module03/test_m03_traceability.py` vérifie que chaque identifiant du registre et chaque test cité ici
+existent.
+
+## 1. Défauts connus (catégorie C)
+
+| Défaut | Sév. | Règle métier attendue | Scénario | Test(s) | Attendu | Actuel | Lot |
+|---|---|---|---|---|---|---|---|
+| ING-01 | P1 | Un identifiant est une chaîne exacte : aucune fusion sans décision | `00123`/`123`, `1-2`/`12`, `AB-1`/`AB1`, casse, espaces internes, accents, écritures non latines | `probes::test_p01_distinct_codes_stay_distinct`, `parsing::test_c_distinct_identifiers_are_not_merged` (6 cas), `parsing::test_c_non_latin_identifiers_are_not_collapsed`, `companies::test_c_company_j_identifiers` | codes distincts conservés | XFAIL (fusion ; tout code sans ASCII → clé vide) | L04 |
+| ING-02 | P1 | Un montant n'est jamais une quantité sans question | export e-commerce sans quantité ; « Ventes (€) » ; assemblage multi-fichiers | `probes::test_p02c_revenue_only_is_not_a_quantity`, `probes::test_p02d_french_amount_is_not_a_quantity`, `business::test_c_multi_file_revenue_only_asks_a_question` | quantité non proposée ou question posée | XFAIL (« Sales » retenu, confiance 0,88, aucune question) | L03 |
+| ING-03 | P1 | Aperçu = import | CSV cp1252 accentué, dépôt d'un fichier seul (entreprise A) | `probes::test_p03_cp1252_preview_matches_import`, `files::test_c_preview_matches_import_for_cp1252`, `companies::test_c_company_a_single_file_import` | mêmes colonnes, import abouti | XFAIL | L02 |
+| ING-04 | P1 | Décodage strict | octets cp1252 après 64 Kio | `probes::test_p04_late_non_utf8_bytes_are_not_silently_replaced` | `CAFÉ` ou refus | XFAIL (`CAF�`) | L02 |
+| ING-05 | **P0** | Publication atomique : ancien état complet ou nouvel état complet | panne injectée à chaque étape d'`ingest` | `probes::test_p12_failed_ingest_leaves_previous_state_intact`, `integrity::test_c_failure_at_any_step_keeps_previous_training_view` (5 étapes), `integrity::test_c_late_failure_does_not_publish_data_the_user_was_told_failed` | vue d'entraînement et métadonnées inchangées | XFAIL (configuration réécrite, exclusions perdues ; panne tardive → nouvelles données lues) | L06 |
+| ING-06 | P1 | Les décisions de l'utilisateur survivent au réimport | exclusions, périodes non fiables, réglage de sélection, dépôt d'une période suivante (H) | `probes::test_p11_reimport_keeps_user_exclusions`, `integrity::test_c_reimport_keeps_unreliable_periods`, `integrity::test_c_custom_model_settings_survive_upgrade`, `companies::test_c_company_h_second_deposit_appends` | conservées, ou abandon confirmé ; ajout possible | XFAIL | L07 (MODEL-CONFIG : L06/L07) |
+| ING-07 | P1 | Mesures brutes et retours séparées, cible explicite (D02) | retours en proportion variable ; tickets G | `probes::test_p06_returns_semantics_independent_of_line_share`, `business::test_c_returns_are_kept_as_a_separate_measure`, `companies::test_c_company_g_gross_and_returns_kept` | même cible, retours conservés | XFAIL | L04 |
+| ING-08 | P1 | Absence = inconnu, statut par jour (D03) | historique creux ; entreprise I | `probes::test_p07_missing_days_keep_an_observation_status`, `business::test_c_absent_day_is_unknown_by_default`, `companies::test_c_company_i_day_status_counts` | statut d'observation, défaut inconnu | XFAIL | L04 |
+| ING-09 | P2 | Convention numérique profilée | `1.234`, `1.234,56`, `1,234.56` | `probes::test_p05_dot_thousands_separator_not_read_as_decimal`, `parsing::test_c_numbers_with_both_separators` (6 cas) | 1234 / 1234,56 ou ambiguïté signalée | XFAIL | L02 |
+| ING-10 | P2 | Exclusion de dates proposée, pas appliquée | paquet isolé de 5 jours | `probes::test_p08_isolated_real_sales_not_dropped_without_decision` | conservé jusqu'à décision | XFAIL | L04 |
+| ING-11 | P2 | Cardinalité des dimensions contrôlée | catalogue avec clé en double | `probes::test_p09_duplicate_catalog_key_is_reported` | conflit rapporté | XFAIL | L05 |
+| ING-12 | P2 | Conservation entre fichiers | deux boutiques, recouvrement faible | `probes::test_p10_low_overlap_files_keep_total_or_ask` | total conservé ou question | XFAIL | L05 |
+| ING-13 | P2 | Le contenu prime sur la mémoire | colonne de dates mémorisée comme quantité | `probes::test_p13_memory_does_not_override_content` | refusée | XFAIL | L03 |
+| ING-20 | P2 | Liaison des identifiants entre fichiers | `42` (Excel) contre `00042` (CSV) | `probes::test_c04_leading_zeros_between_excel_and_csv` | liaison proposée | XFAIL | L05 |
+| ING-21 | P2 | Dates ambiguës → question | fichier MM/JJ entièrement ≤ 12 | `probes::test_c05_ambiguous_month_first_dates`, `parsing::test_c_fully_ambiguous_dates_are_not_silently_day_first` | question | XFAIL | L03 |
+| ING-22 | P2 | UTF-16 reconnu | export « Texte Unicode », BOM LE / BE | `probes::test_c08_utf16_text_export`, `files::test_c_utf16` (3 cas) | vrais en-têtes | XFAIL | L02 |
+| ING-25 | P3 | Le magasin implicite ne peut pas entrer en collision (D01) | vrai magasin nommé « MAGASIN » | `business::test_c_implicit_store_cannot_collide_with_a_real_store` | identifiant réservé | XFAIL | L04 |
+| ING-30 | P2 | Valeurs non finies rejetées | `inf`, `-inf`, `Infinity` | `parsing::test_c_non_finite_numbers_are_rejected` (9 cas), `parsing::test_c_non_finite_quantity_does_not_reach_normalized_history` | rejet signalé | XFAIL (inf traverse `normalize` et `ingest`) | L02 (règle portée par le contrat L01) |
+| ING-31 | P2 | Ligne CSV mal formée jamais décalée | ligne à 5 champs pour 3 en-têtes | `files::test_c_ragged_rows_are_not_silently_shifted` | refus ou signalement | XFAIL (champs pris comme index) | L02 |
+| ING-32 | P3 | Erreur explicite en français | fichier vide | `files::test_c_empty_file_gives_a_french_validation_error` | `DataValidationError` | XFAIL (`EmptyDataError`) | L02 |
+
+**Nouveaux constats découverts en L00 :** ING-30, ING-31, ING-32, l'aggravation d'ING-01 (écritures non
+latines) et la collision ING-25 démontrée. Ils sont reportés dans
+[AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) §5.
+
+## 2. Comportements corrects protégés (catégorie B)
+
+| Domaine | Règle | Test(s) | Actuel |
+|---|---|---|---|
+| Identifiants | identifiant seul conservé exactement (zéros, 80 caractères, > 2**53, accents, non latin) | `parsing::test_b_single_identifier_is_preserved_exactly` (9 cas), `files::test_b_values_are_read_as_text` | OK |
+| Identifiants | quantités par code sans collision | `parsing::test_b_identifier_quantities_are_kept_per_code` | OK |
+| Nombres | `1 234,56`, NBSP, négatifs, zéro, décimales `,` et `.` | `parsing::test_b_numbers_read` (21 cas) | OK |
+| Nombres | vide / illisible = inconnu, jamais 0 | `parsing::test_b_empty_or_unreadable_numbers_are_unknown_not_zero` | OK |
+| Nombres | total journalier négatif → inconnu et signalé | `parsing::test_b_negative_daily_total_becomes_unknown_not_zero` | OK |
+| Dates | ISO, JJ/MM, JJ-MM-AA, JJ.MM, 29/02 bissextile, heure ignorée | `parsing::test_b_dates_read` | OK |
+| Dates | MM/JJ détecté si un jour > 12 ; dates impossibles illisibles ; > 1 % illisibles → refus | `parsing::test_b_month_first_detected_when_a_day_exceeds_12`, `parsing::test_b_impossible_dates_are_unreadable`, `parsing::test_b_too_many_unreadable_dates_refuse_the_import` | OK |
+| Fichiers | séparateurs `, ; \t |` × UTF-8, UTF-8 BOM, cp1252 (lecteur d'import) | `files::test_b_separators_and_encodings` (12 cas) | OK |
+| Fichiers | aperçu = import en UTF-8 | `files::test_b_preview_matches_import_for_utf8` | OK |
+| Fichiers | XLSX avec titre, ZIP, oracle pandas | `files::test_b_xlsx_sheet_read_with_header_offset`, `files::test_b_zip_members_are_read`, `files::test_b_identical_frames_from_reader_and_pandas_oracle` | OK |
+| Sécurité M02 | limites de lignes appliquées par le lecteur | `files::test_b_import_limits_still_apply_in_reader` | OK |
+| Métier | quantité explicite préférée au montant | `probes::test_p02a_*`, `probes::test_p02b_*`, `business::test_b_explicit_quantity_column_wins_over_amount_columns` | OK |
+| Métier | annulations écartées et signalées | `business::test_b_cancelled_orders_are_removed_and_reported` | OK |
+| Métier | zéro écrit ≠ jour absent (mode « inconnu ») | `business::test_b_explicit_zero_is_kept_and_absent_day_unknown_when_asked` | OK |
+| Métier | ruptures comptées ; doublons techniques (n° de ligne) une fois ; transactions identiques légitimes gardées ; hebdomadaire refusé | `business::test_b_stockout_days_are_counted`, `business::test_b_exact_duplicates_with_line_id_counted_once`, `business::test_b_identical_legitimate_transactions_without_line_id_are_kept`, `business::test_b_weekly_data_is_refused` | OK |
+| Intégrité | conservation des quantités, identifiants, CA (Σ prix × qté), découpages sans doublon | `integrity::test_b_normalize_conserves_quantities_and_identifiers`, `integrity::test_b_daily_aggregation_conserves_revenue`, `integrity::test_b_ingest_splits_conserve_the_normalized_history` | OK |
+| Intégrité | réimport identique → mêmes empreintes ; panne avant écriture → état intact | `integrity::test_b_reimport_of_identical_file_gives_identical_data`, `integrity::test_b_failure_before_any_write_keeps_previous_state` | OK |
+| Isolation | un import dans A ne change aucun octet de B ; mémoire par espace ; jamais `workspaces/` réel | `integrity::test_b_ingest_in_one_workspace_leaves_another_untouched`, `integrity::test_b_mapping_memory_is_per_workspace`, `integrity::test_b_real_workspaces_dir_is_never_used` | OK |
+| Jointures | stock, prix et promotions ne multiplient pas les ventes ; format large ; Excel multi-feuilles ; dates mêlées ; CSV français | `probes::test_c01_*`, `probes::test_c02_*`, `probes::test_c03_*`, `probes::test_c06_*`, `probes::test_c07_*` | OK |
+| Entreprises | générateurs déterministes (< 30 s) ; A (assemblage), B, C, E, F : oracles respectés | `companies::test_b_*` | OK |
+
+## 3. Comportements caractérisés (catégorie A, changement prévu par décision)
+
+| Comportement actuel | Test | Décision | Lot qui le changera |
+|---|---|---|---|
+| espaces de bord retirés des identifiants | `parsing::test_a_surrounding_spaces_are_trimmed` | règle conservée | — |
+| date horodatée avec décalage : jour écrit retenu | `parsing::test_a_offset_timestamps_keep_the_written_calendar_day` | contrat : jour civil local | L02 (documenter dans le profil) |
+| en-têtes sans ligne → table vide | `files::test_a_header_only_file_gives_an_empty_table` | — | L02 |
+| jours absents = 0 par défaut | `business::test_a_default_missing_days_policy_is_zero` | D03 | L04 |
+| sans produit → refus | `business::test_a_history_without_product_is_refused_with_explanation`, `companies::test_a_company_d_without_product_is_refused` | D10 | L04/L09 |
+| sans magasin → « MAGASIN » | `business::test_a_single_store_without_column_uses_implicit_label` | D01 | L04/L09 |
+| réimport = remplacement complet | `integrity::test_a_reimport_replaces_the_whole_history` | D07 / ING-06 | L07 |
+| tickets G : cible actuelle = brut sans annulations | `companies::test_a_company_g_current_target_is_gross_without_cancellations` | D02 | L04 |

@@ -1,0 +1,154 @@
+"""L00 — identifiants, nombres et dates (couverture minimale §5 de la mission M03-L00/L01).
+
+Catégories : [A] caractérisation de l'existant (comportement actuel, à faire évoluer par un lot nommé),
+[B] non-régression d'un comportement correct, [C] comportement attendu d'un défaut connu (xfail strict).
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+from m03_defects import known_defect
+from m03_synth import days
+
+from src.workspace import assemble as asm
+from src.workspace import clean
+from src.workspace import ingest as ing
+
+MAP = {"date": "date", "product_id": "p", "quantity": "q"}
+PARSERS = [ing._to_number, clean.to_number, asm._num]
+
+
+def _products(codes, n_days=150):
+    raw = pd.DataFrame({"date": np.repeat(days(n_days), len(codes)), "p": list(codes) * n_days,
+                        "q": list(range(1, len(codes) + 1)) * n_days})
+    df, _ = ing.normalize(raw, MAP)
+    return df
+
+
+# ---------------------------------------------------------------------------
+# Identifiants
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("code", ["AB12X", "SKU-0042-B", "X" * 80, "9007199254740993", "0012345678905",
+                                  "LAIT 1L", "CAFÉ-250", "Müsli", "日本茶"])
+def test_b_single_identifier_is_preserved_exactly(code):
+    """[B] Un identifiant seul (sans homonyme proche) ressort à l'identique : zéros, longueur, espaces
+    internes, accents, écritures non latines, entiers au-delà de 2**53 (lus en texte)."""
+    df = _products([code])
+    assert df["product_id"].unique().tolist() == [code]
+
+
+def test_b_identifier_quantities_are_kept_per_code():
+    """[B] Des codes sans clé commune gardent chacun leurs quantités (oracle : générateur)."""
+    df = _products(["P1", "P2", "P3"])
+    per = df.groupby("product_id")["quantity"].sum().to_dict()
+    assert per == {"P1": 150.0, "P2": 300.0, "P3": 450.0}
+
+
+def test_a_surrounding_spaces_are_trimmed():
+    """[A] Espaces de bord retirés (règle conservée par l'architecture cible : seuls les bords)."""
+    assert _products([" P1 "])["product_id"].unique().tolist() == ["P1"]
+
+
+@pytest.mark.parametrize("pair", [("00123", "123"), ("ab1", "AB1"), ("LAIT 1L", "LAIT1L"), ("CAFÉ", "CAFE"),
+                                  ("Müsli", "Musli"), ("A-1", "A1")])
+@known_defect("ING-01", "codes distincts réunis par la clé normalisée")
+def test_c_distinct_identifiers_are_not_merged(pair):
+    assert sorted(_products(list(pair))["product_id"].unique()) == sorted(pair)
+
+
+@known_defect("ING-01", "aggravation L00 : tout code sans caractère ASCII a la clé vide → tous fusionnés")
+def test_c_non_latin_identifiers_are_not_collapsed():
+    codes = ["日本茶", "緑茶", "Молоко", "Хлеб", "Γάλα"]
+    assert _products(codes)["product_id"].nunique() == len(codes)
+
+
+# ---------------------------------------------------------------------------
+# Nombres
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("parse", PARSERS, ids=lambda f: f"{f.__module__.rsplit('.', 1)[1]}.{f.__name__}")
+@pytest.mark.parametrize("text,value", [("1 234,56", 1234.56), ("1 234,56", 1234.56), ("-3", -3.0),
+                                        ("0", 0.0), ("2,5", 2.5), ("2.5", 2.5), ("1 200", 1200.0)])
+def test_b_numbers_read(parse, text, value):
+    assert parse(pd.Series([text, "1"], dtype=object)).iloc[0] == pytest.approx(value)
+
+
+@pytest.mark.parametrize("parse", PARSERS, ids=lambda f: f.__name__)
+@pytest.mark.parametrize("text", ["", "abc", "NaN"])
+def test_b_empty_or_unreadable_numbers_are_unknown_not_zero(parse, text):
+    assert np.isnan(parse(pd.Series([text, "1"], dtype=object)).iloc[0])
+
+
+@pytest.mark.parametrize("parse", PARSERS, ids=lambda f: f.__name__)
+@pytest.mark.parametrize("text", ["1.234,56", "1,234.56"])
+@known_defect("ING-09", "nombre à deux séparateurs illisible")
+def test_c_numbers_with_both_separators(parse, text):
+    assert parse(pd.Series([text, "1"], dtype=object)).iloc[0] == pytest.approx(1234.56)
+
+
+@pytest.mark.parametrize("parse", PARSERS, ids=lambda f: f.__name__)
+@pytest.mark.parametrize("text", ["inf", "-inf", "Infinity"])
+@known_defect("ING-30", "valeur non finie lue comme un nombre")
+def test_c_non_finite_numbers_are_rejected(parse, text):
+    v = parse(pd.Series([text, "1"], dtype=object)).iloc[0]
+    assert not np.isinf(v)
+
+
+@known_defect("ING-30", "« inf » traverse normalize jusqu'aux données d'entraînement")
+def test_c_non_finite_quantity_does_not_reach_normalized_history():
+    raw = pd.DataFrame({"date": days(200), "p": "A", "q": ["2"] * 150 + ["inf"] + ["2"] * 49})
+    df, rep = ing.normalize(raw, MAP)
+    assert np.isfinite(df["quantity"].dropna()).all()
+
+
+def test_b_negative_daily_total_becomes_unknown_not_zero():
+    """[B] Un jour au total négatif n'est ni gardé négatif ni mis à zéro : inconnu, et signalé."""
+    raw = pd.DataFrame({"date": days(150) + [days(150)[10]], "p": "A", "q": [5] * 150 + [-9]})
+    df, rep = ing.normalize(raw, MAP)
+    q = df.set_index("date").loc[pd.Timestamp(days(150)[10]), "quantity"]
+    assert np.isnan(q)
+    assert any("négatif" in n for n in rep["notes"])
+
+
+# ---------------------------------------------------------------------------
+# Dates
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("text,iso", [("2024-03-05", "2024-03-05"), ("05/03/2024", "2024-03-05"),
+                                      ("05-03-24", "2024-03-05"), ("05.03.2024", "2024-03-05"),
+                                      ("29/02/2024", "2024-02-29"), ("2024-03-05 14:30", "2024-03-05")])
+def test_b_dates_read(text, iso):
+    parsed, _ = clean.parse_text_dates(pd.Series([text]))
+    assert str(parsed.iloc[0].date()) == iso
+
+
+def test_b_month_first_detected_when_a_day_exceeds_12():
+    parsed, fmt = clean.parse_text_dates(pd.Series(["12/25/2024", "01/02/2024"]))
+    assert [str(x.date()) for x in parsed] == ["2024-12-25", "2024-01-02"]
+
+
+@pytest.mark.parametrize("text", ["31/02/2024", "29/02/2023", "2024-13-01", "00/01/2024", "pas une date"])
+def test_b_impossible_dates_are_unreadable(text):
+    parsed, fmt = clean.parse_text_dates(pd.Series([text]))
+    assert pd.isna(parsed.iloc[0]) and fmt.iloc[0] == ""
+
+
+def test_b_too_many_unreadable_dates_refuse_the_import():
+    """[B] Plus de 1 % de dates illisibles : refus explicite plutôt que perte silencieuse."""
+    from src.data.load import DataValidationError
+    raw = pd.DataFrame({"date": days(150) + ["32/13/2024"] * 5, "p": "A", "q": 1})
+    with pytest.raises(DataValidationError, match="dates illisibles"):
+        ing.normalize(raw, MAP)
+
+
+def test_a_offset_timestamps_keep_the_written_calendar_day():
+    """[A] « 2024-03-10T23:30:00-05:00 » → 2024-03-10 : le jour écrit est retenu, sans conversion de fuseau.
+    Conforme au contrat cible (jour civil local de l'entité) ; L02 devra le documenter dans le profil."""
+    parsed, _ = clean.parse_text_dates(pd.Series(["2024-03-10T23:30:00-05:00"]))
+    assert str(parsed.iloc[0].date()) == "2024-03-10"
+
+
+@known_defect("ING-21", "fichier MM/JJ entièrement ambigu lu JJ/MM sans question")
+def test_c_fully_ambiguous_dates_are_not_silently_day_first():
+    us = [f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)]
+    _, fmt = clean.parse_text_dates(pd.Series(us))
+    assert set(fmt) != {"/4"}        # « /4 » = JJ/MM/AAAA choisi d'office

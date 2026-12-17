@@ -1,7 +1,17 @@
 # Module 03 — Plan d'implémentation
 
 Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats ING-xx) et
-[ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md). Chaque lot est **vérifiable indépendamment**, livré sur une
+[ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md). Décisions : [DECISIONS_ARCHITECTURE.md](DECISIONS_ARCHITECTURE.md).
+
+**Avancement (17/12/2026)** — branche `feature/module-03-data-engineering` (D09) :
+
+| Lot | État | Rapport |
+|---|---|---|
+| L00 | terminé | [RAPPORT_L00.md](RAPPORT_L00.md) |
+| L01 | en cours | [RAPPORT_L01.md](RAPPORT_L01.md) |
+| L02-L10 | non commencés | — |
+
+Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
 suite de non-régression du [PLAN_VALIDATION.md](PLAN_VALIDATION.md).
 
@@ -59,6 +69,11 @@ flowchart LR
 ## 3. Lots
 
 ### L00 — Harnais de tests
+
+> **Réalisé** (voir RAPPORT_L00). Écarts avec le plan ci-dessous : fichiers réunis sous `tests/module03/`
+> (`m03_synth.py` remplace `tests/fixtures/companies.py`) ; registre `m03_defects.py` et refus de collecte des
+> xfail non conformes ; 3 nouveaux constats (ING-30, 31, 32) ; ING-05 reclassé P0.
+
 
 - **Objectif.** Rendre mesurable chaque constat et chaque scénario d'entreprise avant de modifier le code.
 - **Périmètre.**
@@ -326,6 +341,10 @@ Ordre de grandeur pour un développeur, hors attente de revue :
 | Taille | M | S | M | M | L | M | L | M | M | L | M |
 
 ## 5. Premier lot recommandé
+
+> **Mise à jour L00 (D18).** ING-05 étant P0, l'ordre recommandé devient **L01 → L06 (publication atomique)
+> en parallèle de L02**, ou un correctif de confinement séparé décidé explicitement.
+
 
 **L00 + L01**, puis **L02**. L02 corrige les deux défauts les plus visibles pour une entreprise française
 (ING-03, ING-04), à faible risque et sans toucher au pipeline ML. L06 peut démarrer juste après L01 si un
