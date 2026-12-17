@@ -33,21 +33,45 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 
 ## Commandes
 
+Runtime natif Windows, sans Docker : c'est le mode de lancement par défaut depuis la PR #24 (17/12/2026).
+Détails dans `docs/DEMARRAGE_LOCAL_WINDOWS.md`.
+
 ```powershell
-# venv isolé (ne jamais modifier le Python système)
-py -3.14 -m venv <dossier-hors-depot>\venv ; <venv>\Scripts\python -m pip install -r requirements.lock pytest
-# application
-uvicorn src.serve.api:app --host 127.0.0.1 --port 8000
-$env:HORIZON_PERSISTENT_QUEUE = "1"; python -m src.workspace.queue_worker   # worker (2e terminal)
-python -m src.security.cli bootstrap-platform-admin                         # premier admin (console locale)
-# tests (conftest.py isole WORKSPACES_DIR, HORIZON_SECURITY_DB, PIPELINE_CONFIG dans un dossier temporaire)
-python -m pytest -o addopts="" -q -rs tests/unit/test_assemble.py            # sans -o, pytest.ini ajoute -q → -qq sans décompte
-python -m pytest -o addopts="" -q -rs tests                                  # suite complète (~4 min)
-python -m pytest -o addopts="" -q -rxX tests/module03                       # socle M03 (~15 s) : XFAIL = défauts connus
-python tests/diagnose_windows_import_worker.py
+.\horizon-setup.bat                     # venv UNIQUE %LOCALAPPDATA%\Horizon\venv (lock + dev) ; ne réinstalle que si les requirements changent
+.\horizon-start.bat [-Light] [-Port N]  # API + worker sur 127.0.0.1 ; -Light = sans le fil de préchauffage (HORIZON_WARMUP=0)
+.\horizon-status.bat                    # PID, mémoire, santé, file
+.\horizon-stop.bat [-Force]             # n'arrête que les processus Horizon dont la propriété est prouvée ; worker arrêté proprement
+.\horizon-clean.bat                     # inventaire seul ; -Mode DryRun | Execute (voir docs/MAINTENANCE_PROJET.md)
+$PY = "$env:LOCALAPPDATA\Horizon\venv\Scripts\python.exe"
+& $PY -m src.security.cli bootstrap-platform-admin                      # premier admin (console locale)
+# recette sur données synthétiques : .\horizon-start.bat -WorkspacesDir <dossier temporaire> (jamais workspaces/)
+# tests (conftest.py isole WORKSPACES_DIR, HORIZON_SECURITY_DB, PIPELINE_CONFIG dans un dossier temporaire marqué .horizon-owner.json)
+& $PY -X utf8 -m pytest -o addopts="" -q -rs tests/unit/test_assemble.py   # sans -o, pytest.ini ajoute -q → -qq sans décompte
+& $PY -X utf8 -m pytest -o addopts="" -q -rs tests                         # suite complète (~5 min)
+& $PY -X utf8 -m pytest -o addopts="" -q -rxX tests/module03              # socle M03 (~15 s) : XFAIL = défauts connus
+& $PY tests/diagnose_windows_import_worker.py
 powershell -File tests/validate-training-docker.ps1 -SelfTest                # sans Docker
-flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics   # lint bloquant de la CI
+& $PY -m flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics   # lint bloquant de la CI
 ```
+
+Règles du runtime natif et de la maintenance (propriétaire, 17/12/2026) :
+
+- **Environnements.** Un seul venv de travail, `%LOCALAPPDATA%\Horizon\venv`. Pas de nouveau venv
+  durable : une recette qui exige un autre interpréteur crée un venv temporaire, puis le supprime une fois
+  ses rapports archivés. Ne rien installer dans le Python global. Notebooks :
+  `pip install -r requirements-notebooks.txt`, hors du dev.
+- **Lancement.** Ne jamais lancer le runtime natif et Docker en même temps sur le même `workspaces/`. Ne
+  pas rediriger la sortie de `horizon-start.bat` vers un pipe : les serveurs en héritent sous PowerShell
+  5.1. Ne laisser aucun processus Horizon actif après une validation.
+- **Nettoyage.** Uniquement avec `horizon-clean.bat`, qui exige une preuve d'appartenance : marqueur
+  `.horizon-owner.json` hors du dépôt, et aucun fichier suivi par Git dans le dépôt. Ne jamais toucher
+  `%TEMP%\pytest-of-<utilisateur>`, les caches globaux (pip, npm, Conda) sans autorisation explicite,
+  `archive/`, la sauvegarde `horizon-backup-20261215-134604` ni `reports/20261215-235024/`. Aucune tâche
+  planifiée.
+- **Nouveaux artefacts temporaires** de QA hors du dépôt (`%TEMP%\horizon-qa-*`) : écrire à leur racine
+  `{"owner": "horizon", "project": "prediction-de-vente", "kind": "qa-run"}` dans `.horizon-owner.json`.
+- **Worktrees.** Les retirer avec `git worktree remove`, puis `git worktree prune`. Jamais de suppression
+  manuelle, jamais de `--force` sur des modifications.
 
 Docker : `docker-compose.yml` (services `app`, `training-worker`, profil `training`). La recette isolée est
 `tests/validate-training-docker.ps1` (projet Compose unique, volumes temporaires). **Ne la lancer que si au
@@ -69,14 +93,14 @@ Règles Docker (propriétaire, 17/12/2026) :
 
 ## Environnement et contraintes Windows
 
-- Windows 11, PowerShell 5.1 (pas de `&&`, pas de `?:`), Python 3.14 natif ; image Docker en 3.11 ; environ
+- Windows 11, PowerShell 5.1 (pas de `&&`, pas de `?:`), Python 3.14 natif (venv unique `%LOCALAPPDATA%\Horizon\venv`) ; image Docker en 3.11 ; environ
   16 Go de RAM, souvent moins de 2 Go libres.
 - **Ne jamais lancer deux jobs lourds en parallèle** (entraînements, suite complète, build Docker) : risque
   d'épuisement mémoire. Vérifier la RAM libre avant.
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
-  394 réussis, 5 ignorés sur `main`). Tout échec est une régression ; comparer les listes nominatives.
+  400 réussis, 9 ignorés sur `main` après la PR #24). Tout échec est une régression ; comparer les listes nominatives.
 
 ## Règles de travail (non négociables)
 
