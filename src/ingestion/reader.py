@@ -40,8 +40,9 @@ from src.ingestion import encoding as encoding_mod
 from src.ingestion.diagnostics import ERROR, INFO, WARNING, Collector, Diagnostic, ReadError
 from src.ingestion.profiler import TableProfiler
 
-PROFILE_VERSION = "1.0"
-READER_VERSION = "1.0.0"
+PROFILE_VERSION = "1.1"           # 1.1 (M03-L03) : indices de contenu `traits`, ordre des dates par succession
+READABLE_PROFILE_VERSIONS = ("1.0", "1.1")   # 1.0 se relit : changement additif
+READER_VERSION = "1.1.0"
 DELIMITERS = (";", ",", "\t", "|")
 DELIMITER_LABELS = {";": "point-virgule", ",": "virgule", "\t": "tabulation", "|": "barre verticale"}
 SNIFF_CHARS = 256 * 1024
@@ -106,7 +107,7 @@ class SourceProfile:
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "SourceProfile":
-        if not isinstance(data, dict) or data.get("profile_version") != PROFILE_VERSION:
+        if not isinstance(data, dict) or data.get("profile_version") not in READABLE_PROFILE_VERSIONS:
             raise ValueError("Version de profil de lecture non prise en charge.")
         fields = ("format", "source", "encoding", "dialect", "header", "columns", "rows", "records", "sheets",
                   "anomalies", "ambiguities", "confirmations", "profile_version", "reader_version")

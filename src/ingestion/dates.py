@@ -9,6 +9,13 @@ d'office. La conversion reste faite par `clean.parse_text_dates`, avec l'ordre c
 
 Décalages horaires (« 2024-03-10T23:30:00-05:00 ») : le jour civil écrit est retenu, sans conversion de
 fuseau (contrat `horizon.sales`, jour local de l'entité) ; le profil compte ces valeurs pour le dire.
+
+Succession des lignes (M03-L03, ING-21) : quand les valeurs ne prouvent rien (aucun nombre > 12), l'ordre
+des lignes du fichier peut le faire. Un export trié par date avance pas à pas selon la bonne lecture et
+recule souvent selon l'autre : « 01/12, 01/13 » n'existe pas, mais « 01/02, 01/03, … 01/12, 02/01 »
+avance d'un jour à la fois en MM/JJ et saute d'un mois à l'autre en JJ/MM. La règle est stricte (au moins
+`SEQ_MIN_STEPS` changements, au plus 1 % de retours en arrière pour la lecture retenue, au moins 5 % pour
+l'autre) ; sinon la question reste posée. Le profil dit d'où vient l'ordre (`order_evidence`).
 """
 from __future__ import annotations
 
@@ -27,6 +34,9 @@ _ISO = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})(?:([T ])(\d{1,2}):(\d{2})(?::(\
                   r"\s*(Z|[+-]\d{2}:?\d{2})?)?$")
 _DMY = re.compile(r"^(\d{1,2})([/.\-])(\d{1,2})\2(\d{2,4})(?:[ T](\d{1,2}):(\d{2})(?::\d{2})?)?$")
 MAX_DISTINCT = 100_000
+SEQ_MIN_STEPS = 20          # changements de date consécutifs nécessaires pour conclure
+SEQ_KEPT_BACKWARD = 0.01    # part maximale de retours en arrière de la lecture retenue
+SEQ_OTHER_BACKWARD = 0.05   # part minimale de retours en arrière de l'autre lecture (1/12 ≈ 8 % pour un fichier trié)
 
 
 def _valid(y: int, m: int, d: int) -> bool:
@@ -43,6 +53,86 @@ def _year(text: str) -> int:
         pivot = dt.date.today().year % 100 + 1
         y += 2000 if y <= pivot else 1900
     return y
+
+
+def _short_years(y: np.ndarray, short: np.ndarray) -> np.ndarray:
+    pivot = dt.date.today().year % 100 + 1
+    return np.where(short, np.where(y <= pivot, 2000 + y, 1900 + y), y)
+
+
+_DAYS_IN_MONTH = np.array([0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+
+
+def _both_valid(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Lignes lisibles dans les deux ordres (jour ≤ longueur du mois, février compté à 29 : prudent)."""
+    ok = (a >= 1) & (a <= 12) & (b >= 1) & (b <= 12)
+    return ok & (a <= _DAYS_IN_MONTH[np.clip(b, 0, 12)]) & (b <= _DAYS_IN_MONTH[np.clip(a, 0, 12)])
+
+
+@dataclass
+class Sequence:
+    """Pas d'une date à la suivante, dans l'ordre du fichier, selon chaque lecture (comptes seulement)."""
+    steps_day_first: int = 0
+    back_day_first: int = 0
+    steps_month_first: int = 0
+    back_month_first: int = 0
+    _last: Optional[Tuple[int, int]] = None        # (clé jour/mois, clé mois/jour) de la dernière ligne
+
+    def observe(self, a: np.ndarray, b: np.ndarray, y: np.ndarray) -> None:
+        """`a`, `b`, `y` : premier nombre, second nombre, année, dans l'ordre des lignes (lignes lisibles
+        dans les deux ordres seulement : les autres prouvent déjà l'ordre par leurs valeurs)."""
+        keep = _both_valid(a, b)
+        if not keep.any():
+            return
+        a, b, y = a[keep].astype(np.int64), b[keep].astype(np.int64), y[keep].astype(np.int64)
+        k_df = y * 512 + b * 32 + a
+        k_mf = y * 512 + a * 32 + b
+        if self._last is not None:
+            k_df = np.concatenate(([self._last[0]], k_df))
+            k_mf = np.concatenate(([self._last[1]], k_mf))
+        d_df, d_mf = np.diff(k_df), np.diff(k_mf)
+        self.steps_day_first += int((d_df != 0).sum())
+        self.back_day_first += int((d_df < 0).sum())
+        self.steps_month_first += int((d_mf != 0).sum())
+        self.back_month_first += int((d_mf < 0).sum())
+        self._last = (int(k_df[-1]), int(k_mf[-1]))
+
+    def decide(self) -> Optional[str]:
+        sd, sm = self.steps_day_first, self.steps_month_first
+        if min(sd, sm) < SEQ_MIN_STEPS:
+            return None
+        rd, rm = self.back_day_first / sd, self.back_month_first / sm
+        if rm <= SEQ_KEPT_BACKWARD and rd >= SEQ_OTHER_BACKWARD:
+            return MONTH_FIRST
+        if rd <= SEQ_KEPT_BACKWARD and rm >= SEQ_OTHER_BACKWARD:
+            return DAY_FIRST
+        return None
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"steps": max(self.steps_day_first, self.steps_month_first),
+                "backward_day_first": self.back_day_first, "backward_month_first": self.back_month_first}
+
+
+def sequence_order(a: Any, b: Any, y: Any) -> Optional[str]:
+    """Ordre jour/mois prouvé par la succession des lignes, ou None (voir l'en-tête du module)."""
+    seq = Sequence()
+    seq.observe(np.asarray(a, dtype=np.int64), np.asarray(b, dtype=np.int64), np.asarray(y, dtype=np.int64))
+    return seq.decide()
+
+
+_DMY_PARTS = r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{2,4})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?\s*$"
+
+
+def split_dmy(s: pd.Series) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(premier nombre, second nombre, année) des valeurs JJ/MM ou MM/JJ d'une série, dans son ordre."""
+    parts = s.astype(str).str.extract(_DMY_PARTS)
+    parts = parts[parts[0].notna()]
+    if parts.empty:
+        empty = np.array([], dtype=np.int64)
+        return empty, empty, empty
+    y = parts[3].astype(np.int64).to_numpy()
+    y = _short_years(y, (parts[3].str.len() <= 2).to_numpy())
+    return parts[0].astype(np.int64).to_numpy(), parts[2].astype(np.int64).to_numpy(), y
 
 
 @dataclass
@@ -62,6 +152,7 @@ class ColumnDates:
     native: int = 0                    # valeurs déjà datées (cellules Excel au format date)
     unreadable: int = 0
     signatures: Dict[str, _Signature] = field(default_factory=dict)
+    sequence: Sequence = field(default_factory=Sequence)
     _days: set = field(default_factory=set)            # jours distincts lisibles sans ambiguïté
     _pending: Dict[str, List[Tuple[int, int, int, int]]] = field(default_factory=dict)  # (a, b, y, n)
 
@@ -117,10 +208,27 @@ class ColumnDates:
         if len(self._days) < MAX_DISTINCT:
             self._days.add(day)
 
+    def observe_sequence(self, s: pd.Series) -> None:
+        """Succession des dates d'un lot, dans l'ordre du fichier (appelé lot après lot)."""
+        a, b, y = split_dmy(s)
+        if len(a):
+            self.sequence.observe(a, b, y)
+
+    def order_evidence(self, key: str) -> Optional[str]:
+        """« values » (un nombre > 12 tranche), « sequence » (succession des lignes), None (question)."""
+        sig = self.signatures[key]
+        if sig.day_first_invalid == 0 and sig.month_first_invalid == 0:
+            if sig.distinct_pairs == 0:
+                return "values"
+            return "sequence" if self.sequence.decide() else None
+        return "values"
+
     def order(self, key: str) -> Optional[str]:
         sig = self.signatures[key]
         if sig.day_first_invalid == 0 and sig.month_first_invalid == 0:
-            return DAY_FIRST if sig.distinct_pairs == 0 else None      # jj == mm partout : sans importance
+            if sig.distinct_pairs == 0:
+                return DAY_FIRST                                       # jj == mm partout : sans importance
+            return self.sequence.decide()                              # None : question
         if sig.day_first_invalid == 0:
             return DAY_FIRST
         if sig.month_first_invalid == 0:
@@ -183,7 +291,10 @@ class ColumnDates:
                 label = f"??{sep}??{sep}{year}"
             formats[label] = formats.get(label, 0) + sig.values
         orders = {k: self.order(k) for k in self.signatures}
-        return {"formats": formats, "orders": orders, "needs_confirmation": self.needs_confirmation,
+        evidence = {k: self.order_evidence(k) for k in self.signatures}
+        return {"formats": formats, "orders": orders, "order_evidence": evidence,
+                "sequence": self.sequence.to_dict() if self.signatures else None,
+                "needs_confirmation": self.needs_confirmation,
                 "readable": self.readable, "unreadable": self.unreadable, "absent": self.absent,
                 "with_time": self.with_time, "offsets": self.offsets,
                 "first": str(days[0]) if days else None, "last": str(days[-1]) if days else None,
@@ -192,6 +303,8 @@ class ColumnDates:
 
 def profile_series(s: pd.Series) -> ColumnDates:
     acc = ColumnDates()
+    if s.dtype == object:
+        acc.observe_sequence(s)
     codes, uniques = pd.factorize(s, use_na_sentinel=True)
     acc.absent += int((codes < 0).sum())
     if len(uniques):

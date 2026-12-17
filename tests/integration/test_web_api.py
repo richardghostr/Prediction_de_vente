@@ -279,6 +279,14 @@ def test_no_sales_is_explained_and_correctable(client, security_account):
     assert fixed.status_code == 200, fixed.text
     assert fixed.json()["rows"] == 600
 
+    # M03-L03 : une correction n'est retenue qu'après PUBLICATION de l'import, jamais à la simple correction
+    early = client.post(f"/api/spaces/{sid}/upload", files=files)
+    assert early.status_code == 422 and early.json()["detail"]["code"] == "no_sales"
+    up = fixed.json()
+    imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": up["upload_id"], "mapping": up["mapping"],
+                                                          "missing_days": "zero", "holidays": "none"})
+    assert imp.status_code == 200, imp.text
+
     again = client.post(f"/api/spaces/{sid}/upload", files=files)        # « Mesure » est désormais connue
     assert again.status_code == 200, again.text
     sales = next(t for t in again.json()["assembly"]["tables"] if t["name"] == "journal.csv")

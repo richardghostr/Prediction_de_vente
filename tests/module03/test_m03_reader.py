@@ -311,7 +311,13 @@ def test_dates_formats_and_orders_are_profiled_on_the_whole_column():
     assert _dates(["25/12/2024", "01/02/2024"])["orders"] == {"/4": "day_first"}
     assert _dates(["12/25/2024", "01/02/2024"])["orders"] == {"/4": "month_first"}
     assert _dates(["05.03.2024", "31.12.2024"])["orders"] == {".4": "day_first"}
-    ambiguous = _dates([f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)])
+    us = [f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)]
+    # L03 (ING-21) : une colonne triée prouve son ordre par la succession des lignes…
+    ordered = _dates(us)
+    assert ordered["orders"] == {"/4": "month_first"} and ordered["order_evidence"] == {"/4": "sequence"}
+    assert not ordered["needs_confirmation"]
+    # … une colonne dans le désordre, sans aucun nombre > 12, reste une question
+    ambiguous = _dates([us[(i * 37) % len(us)] for i in range(len(us))])
     assert ambiguous["needs_confirmation"] and ambiguous["orders"] == {"/4": None}
 
 

@@ -355,10 +355,12 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
            upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None,
            upload_path: Optional[Path] = None, number_conventions: Optional[Dict[str, str]] = None,
            date_orders: Optional[Dict[str, str]] = None,
-           reading: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+           reading: Optional[Dict[str, Any]] = None,
+           mapping_spec: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer).
 
-    `reading` : profil de lecture de la source (M03-L02), publié avec l'import dans workspace.json."""
+    `reading` : profil de lecture de la source (M03-L02), publié avec l'import dans workspace.json.
+    `mapping_spec` : correspondance validée (`MappingSpec`, M03-L03), publiée dans la même transaction."""
     from src.features.calendar import supported_countries
     if holidays != "none" and holidays not in supported_countries():
         raise DataValidationError(f"Pays inconnu pour les jours fériés : {holidays}")
@@ -406,7 +408,8 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         stage.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
                           plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
                           notes=report["notes"], proposed_exclusions=quality["corrupted"],
-                          proposed_unreliable=quality.get("collapsed_periods", []), reading=reading)
+                          proposed_unreliable=quality.get("collapsed_periods", []), reading=reading,
+                          mapping_spec=mapping_spec)
 
         # validation complète de l'état préparé avant de toucher à l'espace
         verify_checksums(load_config(stage.config_path))

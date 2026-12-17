@@ -26,6 +26,8 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from src.ingestion import dates as ingestion_dates
+
 CANCEL_WORDS = ("annul", "cancel", "void", "supprim", "abandon")
 STATUS_NAMES = ("statut", "status", "etat", "state")
 PERCENT_NAMES = ("remise", "discount", "rabais", "reduc", "percent", "pct", "taux")
@@ -92,8 +94,11 @@ def parse_text_dates(txt: pd.Series, order: Optional[str] = None) -> Tuple[pd.Se
             m = sig == key
             if order in ("day_first", "month_first"):       # ordre confirmé par l'utilisateur (M03-L02)
                 month_first = order == "month_first"
-            else:
+            elif (b[m] > 12).any() or (a[m] > 12).any():                # les valeurs tranchent
                 month_first = bool((b[m] > 12).any() and not (a[m] > 12).any())
+            else:       # aucun nombre > 12 : la succession des lignes peut trancher (ING-21, M03-L03)
+                month_first = ingestion_dates.sequence_order(a[m].to_numpy(), b[m].to_numpy(),
+                                                             y[m].to_numpy()) == ingestion_dates.MONTH_FIRST
             day, month = (b[m], a[m]) if month_first else (a[m], b[m])
             idx = m[m].index
             out[idx] = pd.to_datetime(pd.DataFrame({"year": y[m], "month": month, "day": day}), errors="coerce")

@@ -10,6 +10,7 @@ import csv
 import datetime
 import json
 import os
+import sqlite3
 import re
 import shutil
 import threading
@@ -31,6 +32,8 @@ from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
 from src.ingestion import reader
+from src.ingestion import mapping as ingestion_mapping
+from src.ingestion import memory as mapping_memory
 from src.serve import service as svc
 from src.workspace import assemble as asm
 from src.workspace import colmatch
@@ -313,12 +316,82 @@ def _memory(ws) -> Dict[str, str]:
 
 
 def _learn(ws, pairs) -> None:
-    """Retient « nom de colonne → information » (nom normalisé : « Qté vendue » = « QTE_VENDUE »)."""
+    """Ancien apprentissage (`HORIZON_INGESTION_READER=legacy` seulement) : « nom de colonne → information »
+    écrit dans `mapping_memory.json`. Le chemin M03-L03 n'écrit plus ce fichier (lecture seule) : la mémoire
+    est apprise après publication dans `src/ingestion/memory.py`."""
     mem = _memory(ws)
     new = {colmatch.norm(col): concept for col, concept in pairs if col and concept and colmatch.norm(col)}
     if any(mem.get(k) != v for k, v in new.items()):
         mem.update(new)
         (ws.path / MEMORY_FILE).write_text(json.dumps(mem, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _memory_payload(request: Request, ws) -> Dict[str, Any]:
+    """Mémoire transmise au worker : ancienne mémoire de l'espace (lecture seule) et souvenirs de
+    l'organisation et de l'espace (M03-L03). Lue par le processus autorisé, figée pour tout le dépôt."""
+    hints: List[Dict[str, Any]] = []
+    organization_id = getattr(request.state, "organization_id", None)
+    if reader.enabled() and organization_id:
+        try:
+            hints = mapping_memory.hints_to_payload(mapping_memory.hints(organization_id, ws.slug))
+        except (OSError, ValueError, RuntimeError, sqlite3.Error):
+            hints = []                 # la mémoire n'est qu'une aide : jamais bloquante
+    return {"memory": _memory(ws), "memory_hints": hints}
+
+
+def _worker_memory(payload: Dict[str, Any]) -> Any:
+    """Mémoire reçue par le worker : indices du moteur M03-L03, ou ancienne forme pour le moteur legacy."""
+    if not reader.enabled():
+        return payload.get("memory")
+    return ingestion_mapping.legacy_hints(payload.get("memory")) + \
+        mapping_memory.hints_from_payload(payload.get("memory_hints"))
+
+
+def _mapping_path(upload: Path) -> Path:
+    """Propositions serveur d'un dépôt : « <id>.mapping.json », à côté de « <id>.profile.json »."""
+    upload = Path(upload)
+    return upload.with_name(upload.name.split("__", 1)[0] + ".mapping.json")
+
+
+def _proposal_view(proposal: "ingestion_mapping.Proposal") -> Dict[str, Any]:
+    """Ce que l'interface affiche : niveaux, raisons, alternatives, questions. Jamais de score chiffré."""
+    fields = {}
+    for fld, d in proposal.fields.items():
+        key = "on_promo" if fld == "promo" else fld
+        fields[key] = {k: d[k] for k in ("column", "column_id", "concept_label", "level", "origin", "reasons",
+                                         "against", "alternatives")}
+    checks = {("on_promo" if f == "promo" else f): v for f, v in proposal.checks.items() if v}
+    questions = [{**q, "field": "on_promo" if q.get("field") == "promo" else q.get("field")}
+                 for q in proposal.questions]
+    return {"engine": proposal.engine, "fields": fields, "questions": questions, "checks": checks,
+            "columns": [{k: c[k] for k in ("id", "name", "kind", "recognized_label", "used_for", "candidates",
+                                           "languages", "currency", "unit")} for c in proposal.columns],
+            "relations": [r["text"] for r in proposal.relations], "notes": proposal.notes,
+            "memory": proposal.memory, "languages": proposal.languages, "implicit": proposal.implicit,
+            "collisions": proposal.collisions}
+
+
+def _import_mapping(proposal: "ingestion_mapping.Proposal") -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
+    """Propositions du moteur → champs d'import (`on_promo` pour la promotion)."""
+    g, conf = proposal.mapping(), proposal.confidence()
+    out = {f: g.get(FIELD_CONCEPT.get(f, f)) for f in FIELDS}
+    confidence = {f: conf.get(FIELD_CONCEPT.get(f, f), 0.5) for f, c in out.items() if c}
+    return out, confidence
+
+
+def _propose_for_upload(path: Path, profile: "reader.SourceProfile", preview: pd.DataFrame,
+                        payload: Dict[str, Any]):
+    """Aperçu d'un fichier seul : propositions du moteur, enregistrées côté serveur avec la mémoire utilisée
+    (l'import rejoue exactement le même contexte ; le navigateur ne renvoie que des choix)."""
+    hints = _worker_memory(payload)
+    proposal, _engine = ingestion_mapping.propose_profile(profile.columns, sample=preview, memory=hints)
+    record = {"engine": ingestion_mapping.ENGINE_VERSION, "file_sha256": profile.source.get("sha256"),
+              "proposal": proposal.to_dict(), "memory_hints": mapping_memory.hints_to_payload(hints)}
+    target = _mapping_path(path)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(json.dumps(record, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+    os.replace(tmp, target)
+    return _import_mapping(proposal), _proposal_view(proposal)
 
 
 def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
@@ -335,7 +408,8 @@ def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, O
 def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
                      assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None,
                      suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None,
-                     reading: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                     reading: Optional[Dict[str, Any]] = None,
+                     proposal: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
         mapping = {f: f if f in preview.columns else None for f in FIELDS}
         confidence = {f: 1.0 for f, c in mapping.items() if c}
@@ -348,7 +422,7 @@ def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.Dat
         "columns": list(preview.columns), "preview": preview.head(8).fillna("").to_dict("records"),
         "mapping": mapping, "confidence": confidence,
         "fields": [{"key": k, "label": lbl, "required": req} for k, (lbl, req, _) in FIELDS.items()],
-        "assembly": assembly, "reading": reading,
+        "assembly": assembly, "reading": reading, "mapping_proposal": proposal,
     }
 
 
@@ -479,25 +553,29 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
                 while chunk := await items[0].read(1 << 20):
                     fh.write(chunk)
             result = await run_in_threadpool(
-                _bounded_import, "preview", {"path": str(path), "memory": _memory(ws)},
+                _bounded_import, "preview", {"path": str(path), **_memory_payload(request, ws)},
                 slot_held=True, slot_fd=slot_fd,
             )
             preview = pd.DataFrame(result["preview"], columns=result["columns"])
             return _upload_response(
                 uid, name, path, result["rows"], preview,
                 suggested=(result["mapping"], result["confidence"]), reading=result.get("reading"),
+                proposal=result.get("mapping_proposal"),
             )
         except HTTPException:
             path.unlink(missing_ok=True)
             reader.profile_path(path).unlink(missing_ok=True)
+            _mapping_path(path).unlink(missing_ok=True)
             raise
         except Exception as exc:  # noqa: BLE001
             path.unlink(missing_ok=True)
             reader.profile_path(path).unlink(missing_ok=True)
+            _mapping_path(path).unlink(missing_ok=True)
             raise HTTPException(422, f"Lecture impossible : {exc}") from exc
         except BaseException:
             path.unlink(missing_ok=True)
             reader.profile_path(path).unlink(missing_ok=True)
+            _mapping_path(path).unlink(missing_ok=True)
             raise
 
     # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
@@ -522,7 +600,7 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
             return await run_in_threadpool(
                 _bounded_import,
                 "assemble",
-                {"pending_dir": str(d), "upload_id": uid, "memory": _memory(ws)},
+                {"pending_dir": str(d), "upload_id": uid, **_memory_payload(request, ws)},
                 slot_held=True, slot_fd=slot_fd,
             )
         except HTTPException as exc:
@@ -559,8 +637,11 @@ class AssembleBody(BaseModel):
     overrides: Dict[str, Any] = {}
 
 
+CONFIRM_VALUES = {"yes", "", "point", "comma", "day_first", "month_first"}
+
+
 @router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_training_idle)])
-def reassemble(space: str, body: AssembleBody):
+def reassemble(space: str, body: AssembleBody, request: Request):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
     if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
@@ -571,17 +652,21 @@ def reassemble(space: str, body: AssembleBody):
     roles = body.overrides.get("roles", {})
     if any(r not in asm.ROLES for r in roles.values()):
         raise HTTPException(422, "Rôle de fichier inconnu.")
-    conventions = body.overrides.get("numbers") or {}
-    if not isinstance(conventions, dict) or len(conventions) > 200 or any(
-            not isinstance(k, str) or v not in ("point", "comma") for k, v in conventions.items()):
-        raise HTTPException(422, "Séparateur décimal inconnu.")
-    cols = body.overrides.get("columns") or {}
-    _learn(ws, [(col, k) for m in cols.values() if isinstance(m, dict) for k, col in m.items()
-                if k in asm.CONCEPTS and isinstance(col, str)])
+    # réponses aux questions de l'assemblage, chacune propre à un fichier ou à une famille de fichiers
+    # (M03-L03, décision 2) : « <fichier>:number:<colonne> » → point|comma, « <famille>:role:… » → yes|c<n>|""
+    confirm = body.overrides.get("confirm") or {}
+    if not isinstance(confirm, dict) or len(confirm) > 500 or any(
+            not isinstance(k, str) or len(k) > 300 or not isinstance(v, str)
+            or not (v in CONFIRM_VALUES or re.fullmatch(r"c\d{1,4}", v)) for k, v in confirm.items()):
+        raise HTTPException(422, "Réponse inattendue à une question de l'assemblage.")
+    if "numbers" in body.overrides:
+        raise HTTPException(422, "Les séparateurs décimaux se précisent fichier par fichier (questions de "
+                                 "l'assemblage).")
+    # aucune correspondance n'est apprise ici : la mémoire n'apprend qu'après publication (M03-L03)
     return _bounded_import(
         "reassemble",
         {"pending_dir": str(d), "upload_id": body.upload_id,
-         "overrides": body.overrides, "memory": _memory(ws)},
+         "overrides": body.overrides, **_memory_payload(request, ws)},
     )
 
 
@@ -595,33 +680,111 @@ class ImportBody(BaseModel):
     conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
 
 
-def _import_workspace(ws, space: str, body: ImportBody) -> Dict[str, Any]:
+ROLE_ANSWER = re.compile(r"^role:[a-z_]{2,20}:c\d{1,4}$")
+
+
+def _split_answers(conventions: Dict[str, str]) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """(réponses de lecture L02, confirmations de mapping « role:<champ>:c<n> » → yes)."""
+    reading_answers, role_answers = {}, {}
+    for k, v in (conventions or {}).items():
+        if k.startswith("role:"):
+            if not ROLE_ANSWER.fullmatch(k) or v != "yes":
+                raise HTTPException(422, "Réponse inattendue à une question sur les colonnes.")
+            role_answers[k] = v
+        else:
+            reading_answers[k] = v
+    return reading_answers, role_answers
+
+
+def _assembly_blocking(bundle: Path) -> List[Dict[str, Any]]:
+    """Questions bloquantes encore ouvertes dans le rapport d'assemblage (réponses via POST /assemble)."""
+    try:
+        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [q for q in rep.get("questions", []) if q.get("blocking") and q.get("value") is None]
+
+
+def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Optional[str] = None,
+                      user_id: Optional[str] = None) -> Dict[str, Any]:
     path = _pending(ws, body.upload_id)
     numbers: Dict[str, str] = {}
     orders: Dict[str, str] = {}
     reading: Optional[Dict[str, Any]] = None
+    spec: Optional["ingestion_mapping.MappingSpec"] = None
+    engine: Optional["ingestion_mapping.Engine"] = None
+    assembled = path.name.endswith("__assemblage.csv")
+    bundle = path.parent / body.upload_id
     try:
         if not reader.enabled():
             raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
         else:
+            reading_answers, role_answers = _split_answers(body.conventions)
             raw, profile = _read_for_import(path)
-            numbers, orders, pending = reader.resolve_confirmations(profile, body.mapping, body.conventions)
+            numbers, orders, pending = reader.resolve_confirmations(profile, body.mapping, reading_answers)
+            hints: List[Any] = []
+            if assembled:
+                pending += _assembly_blocking(bundle)
+                validation = ingestion_mapping.Validation([], [], {})
+            else:
+                stored = _mapping_path(path)
+                try:
+                    record = json.loads(stored.read_text(encoding="utf-8"))
+                    if record.get("file_sha256") != profile.source.get("sha256"):
+                        raise ValueError("propositions d'un autre fichier")
+                    hints = mapping_memory.hints_from_payload(record.get("memory_hints"))
+                except FileNotFoundError:
+                    hints = []                     # dépôt antérieur à L03 : moteur sans mémoire
+                except (OSError, ValueError) as exc:
+                    raise HTTPException(422, "Propositions de colonnes illisibles : déposez le fichier à "
+                                             "nouveau.") from exc
+            engine = ingestion_mapping.Engine(profile.columns, sample=raw.head(200), memory=hints)
+            if not assembled:
+                # le serveur reste l'autorité : chaque colonne choisie est contrôlée sur le profil serveur
+                validation = ingestion_mapping.validate(engine, body.mapping, role_answers)
+                if validation.refused:
+                    raise HTTPException(422, {
+                        "code": "invalid_mapping",
+                        "message": "Correspondance refusée : " + " ".join(
+                            p["reason"][0].upper() + p["reason"][1:] + "." for p in validation.refused),
+                        "problems": validation.refused})
+                pending += validation.pending
             if pending:
                 raise HTTPException(422, {
                     "code": "confirmation_required",
-                    "message": "La lecture de votre fichier demande une précision avant l'import : "
-                               + " ".join(q["question"] for q in pending),
+                    "message": "Votre fichier demande une précision avant l'import : "
+                               + " ".join(q.get("question") or q.get("text", "") for q in pending),
                     "questions": pending})
             profile.confirmations = {k: v for k, v in body.conventions.items()}
             reading = profile.to_dict()
+            proposal = engine.propose()
+            spec = ingestion_mapping.build_spec(
+                engine, proposal, body.mapping, validation, numbers=numbers, orders=orders,
+                source={"file_sha256": str(profile.source.get("sha256") or ""),
+                        "profile_version": profile.profile_version, "reader_version": profile.reader_version,
+                        "kind": "assemblage" if assembled else "fichier"},
+                audit={"validated_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+                       .isoformat(), "validated_by": user_id or "", "workspace": ws.slug,
+                       "organization_id": organization_id or "", "upload_id": body.upload_id})
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
                      upload_name=path.name.split("__", 1)[1], upload_path=path,
-                     number_conventions=numbers, date_orders=orders, reading=reading)
+                     number_conventions=numbers, date_orders=orders, reading=reading,
+                     mapping_spec=spec.to_dict() if spec is not None else None)
     except (DataValidationError, ValueError) as e:
         raise HTTPException(422, str(e)) from e
     path.unlink(missing_ok=True)
     reader.profile_path(path).unlink(missing_ok=True)
-    if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
+    _mapping_path(path).unlink(missing_ok=True)
+    # Import PUBLIÉ : la correspondance validée peut être retenue (M03-L03). Un échec ici ne défait pas
+    # l'import : la mémoire n'est qu'une aide, et le résultat le dit.
+    memory_note: Optional[str] = None
+    if spec is not None and organization_id:
+        try:
+            items = ingestion_mapping.learnable(spec, engine) if not assembled else _assembly_learnable(bundle)
+            mapping_memory.remember(organization_id, ws.slug, items, spec.fingerprint)
+        except Exception:  # noqa: BLE001 — publication faite ; mémoire non mise à jour, signalé
+            memory_note = "Import publié, mais la correspondance des colonnes n'a pas pu être mémorisée."
+    elif not reader.enabled() and not assembled:     # ancien chemin (legacy) : ancien apprentissage
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
     bundle = path.parent / body.upload_id
     future_plan = _plan_from_bundle(ws, space, bundle)
@@ -642,21 +805,82 @@ def _import_workspace(ws, space: str, body: ImportBody) -> Dict[str, Any]:
     q = res["quality"]
     return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
             # la table assemblée est réécrite en AAAA-MM-JJ : son « format de date » ne dit rien du fichier
-            "notes": cleaning + [n for n in res["notes"] if not (cleaning and n.startswith("Format de date"))],
+            "notes": cleaning + [n for n in res["notes"] if not (cleaning and n.startswith("Format de date"))]
+            + ([memory_note] if memory_note else []),
+            "mapping_fingerprint": spec.fingerprint if spec is not None else None,
             "corrupted": q["corrupted"], "inactive": q["inactive"],
             "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
 
 
 @router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
-def do_import(space: str, body: ImportBody):
+def do_import(space: str, body: ImportBody, request: Request):
     c = ctx_or_404(space, need_data=False)
     ws = workspace_or_403(c)
+    principal = getattr(request.state, "principal", None)
     result = _bounded_import(
         "import",
-        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump()},
+        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump(),
+         "organization_id": getattr(request.state, "organization_id", None),
+         "user_id": getattr(principal, "id", None)},
     )
     svc.invalidate(space)
     return result
+
+
+def _assembly_learnable(bundle: Path) -> List[Tuple[str, str, Dict[str, Any], str]]:
+    """Correspondances d'un assemblage publié : colonnes utilisées par les fichiers retenus, avec la signature
+    de contenu relevée à l'assemblage."""
+    from src.ingestion import concepts
+    try:
+        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for t in rep.get("tables", []):
+        if t.get("role") in (None, "other") or t.get("problem"):
+            continue
+        sigs = t.get("signatures") or {}
+        for fld, col in (t.get("used") or {}).items():
+            if isinstance(col, str) and col in sigs and fld in concepts.FIELDS:
+                out.append((concepts.memory_key(col), fld, sigs[col], col))
+    return out
+
+
+@router.get("/spaces/{space}/mapping-memory", dependencies=[Depends(_require_workspace_read)])
+def mapping_memory_list(space: str, request: Request):
+    """Correspondances retenues visibles depuis cet espace (les siennes et celles de l'organisation)."""
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    organization_id = getattr(request.state, "organization_id", None)
+    if not organization_id:
+        raise HTTPException(404, "Espace introuvable.")
+    legacy = _memory(ws)
+    return {"entries": mapping_memory.entries(organization_id, ws.slug),
+            "legacy": {"count": len(legacy), "read_only": True},
+            "can_edit_workspace": request.state.workspace_role in ("analyst", "org_admin"),
+            "can_edit_organization": request.state.workspace_role == "org_admin"}
+
+
+class ForgetBody(BaseModel):
+    scope: str = Field(..., pattern="^(workspace|organization)$")
+    key: Optional[str] = Field(None, max_length=200)
+    field: Optional[str] = Field(None, max_length=30)
+
+
+@router.post("/spaces/{space}/mapping-memory/forget", dependencies=[Depends(_require_workspace_write)])
+def mapping_memory_forget(space: str, body: ForgetBody, request: Request):
+    """Oublie des correspondances : celles de l'espace (analyste, administrateur), celles de toute
+    l'organisation (administrateur de l'organisation seulement)."""
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    organization_id = getattr(request.state, "organization_id", None)
+    if not organization_id:
+        raise HTTPException(404, "Espace introuvable.")
+    if body.scope == "organization" and request.state.workspace_role != "org_admin":
+        raise HTTPException(403, "Action non autorisée.")
+    try:
+        n = mapping_memory.forget(organization_id, ws.slug, body.scope, body.key, body.field)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"forgotten": n}
 
 
 def _read_for_import(path: Path) -> Tuple[pd.DataFrame, "reader.SourceProfile"]:

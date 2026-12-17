@@ -37,14 +37,16 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
                 Path(payload["pending_dir"]),
                 payload["upload_id"],
                 payload.get("overrides"),
-                payload.get("memory"),
+                web._worker_memory(payload),
             )
         if operation == "import":
             from src.workspace.store import Workspace
 
             workspace = Workspace(payload["workspace_slug"], Path(payload["workspace_path"]))
             body = web.ImportBody(**payload["body"])
-            return web._import_workspace(workspace, payload["workspace_slug"], body)
+            return web._import_workspace(workspace, payload["workspace_slug"], body,
+                                         organization_id=payload.get("organization_id"),
+                                         user_id=payload.get("user_id"))
         if operation == "preview":
             reading = None
             try:
@@ -53,10 +55,12 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
                     # une seule passe : profil complet (aperçu = import), premières lignes, limites M02
                     profile, preview = web._preview_csv(path, 200, path.name.split("__", 1)[-1])
                     rows, reading = profile.rows, profile.summary()
+                    # mapping M03-L03 : profil serveur + premières lignes (relations) + mémoire figée
+                    suggested, proposal_view = web._propose_for_upload(path, profile, preview, payload)
                 else:
                     rows = web._count_csv_data_rows(path)
                     preview = web._read_csv(path, 200)
-                suggested = web._suggest(preview, payload.get("memory", {}))
+                    suggested, proposal_view = web._suggest(preview, payload.get("memory", {})), None
                 visible = preview.head(8).copy()
                 for column in visible.columns:
                     visible[column] = visible[column].map(
@@ -66,7 +70,8 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
                 raise HTTPException(422, f"Lecture impossible : {exc}") from exc
             return {"rows": rows, "columns": list(preview.columns),
                     "preview": visible.fillna("").to_dict("records"),
-                    "mapping": suggested[0], "confidence": suggested[1], "reading": reading}
+                    "mapping": suggested[0], "confidence": suggested[1], "reading": reading,
+                    "mapping_proposal": proposal_view}
         if operation == "plan":
             context = web.ctx_or_404(payload["workspace_slug"])
             workspace = web.workspace_or_403(context)

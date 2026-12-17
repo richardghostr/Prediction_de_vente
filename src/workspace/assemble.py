@@ -55,6 +55,7 @@ import numpy as np
 import pandas as pd
 
 from src.ingestion import encoding as ingestion_encoding
+from src.ingestion import mapping as ingestion_mapping
 from src.ingestion import numbers as ingestion_numbers
 from src.ingestion import reader as ingestion_reader
 from src.workspace import colmatch
@@ -570,12 +571,13 @@ def _by_unique(s: pd.Series, fn) -> pd.Series:
     return out
 
 
-def parse_dates(s: pd.Series) -> pd.Series:
-    """Dates en Timestamp : objets date, numéros de série Excel, AAAA-MM-JJ, JJ/MM/AAAA."""
-    return _by_unique(s, _parse_dates)
+def parse_dates(s: pd.Series, order: Optional[str] = None) -> pd.Series:
+    """Dates en Timestamp : objets date, numéros de série Excel, AAAA-MM-JJ, JJ/MM/AAAA. `order` : ordre
+    jour/mois confirmé pour ce fichier (M03-L03, décision 2), sinon décidé par les valeurs ou la succession."""
+    return _by_unique(s, lambda x: _parse_dates(x, order))
 
 
-def _parse_dates(s: pd.Series) -> pd.Series:
+def _parse_dates(s: pd.Series, order: Optional[str] = None) -> pd.Series:
     if pd.api.types.is_datetime64_any_dtype(s):
         return pd.to_datetime(s, errors="coerce").dt.normalize()
     head = s.dropna().head(200)
@@ -589,7 +591,7 @@ def _parse_dates(s: pd.Series) -> pd.Series:
         return pd.Series(pd.NaT, index=s.index)
     # formats mêlés acceptés ligne à ligne (ERP qui change de format) ; colonne de dates si 90 %
     # des valeurs renseignées sont lues
-    parsed, _ = clean.parse_text_dates(txt)
+    parsed, _ = clean.parse_text_dates(txt, order)
     filled = s.notna() & (txt != "")
     if filled.any() and parsed[filled].notna().mean() > 0.9:
         return parsed
@@ -633,13 +635,42 @@ def guess_columns(df: pd.DataFrame, memory: Optional[Dict[str, str]] = None) -> 
     return guess_columns_scored(df, memory)[0]
 
 
-def guess_columns_scored(df: pd.DataFrame, memory: Optional[Dict[str, str]] = None
+def _memory_hints(memory: Any) -> List["ingestion_mapping.MemoryHint"]:
+    """Mémoire reçue : ancienne forme (nom normalisé → information) ou indices de `memory.py`."""
+    if not memory:
+        return []
+    if isinstance(memory, dict):
+        return ingestion_mapping.legacy_hints(memory)
+    return [m for m in memory if isinstance(m, ingestion_mapping.MemoryHint)]
+
+
+def _spread(df: pd.DataFrame, n: int = 20000) -> pd.DataFrame:
+    """Échantillon régulier qui garde l'ordre des lignes (la succession des dates sert de preuve)."""
+    if len(df) <= n:
+        return df
+    return df.iloc[::int(np.ceil(len(df) / n))]
+
+
+def propose_columns(df: pd.DataFrame, memory: Any = None):
+    """(information → colonne, confiance, propositions, moteur) : moteur de mapping M03-L03."""
+    proposal, engine = ingestion_mapping.propose_frame(_spread(df), _memory_hints(memory))
+    out = proposal.mapping()
+    # tableau remis à plat (une colonne par jour) : la valeur sans nom
+    if "valeur" in df.columns and "valeur" not in out.values():
+        out["_value"] = "valeur"
+    return out, proposal.confidence(), proposal, engine
+
+
+def guess_columns_scored(df: pd.DataFrame, memory: Any = None
                          ) -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
-    """(information → colonne, information → confiance). Nom mot par mot, contenu, mémoire de
-    l'entreprise : voir src/workspace/colmatch.py."""
-    if len(df) > 20000:
-        df = df.sample(20000, random_state=0)
-    out, conf = colmatch.match(df, parse_dates, memory)
+    """(information → colonne, information → confiance). Moteur de mapping M03-L03
+    (src/ingestion/mapping.py) ; `HORIZON_INGESTION_READER=legacy` : ancien moteur (colmatch)."""
+    if ingestion_reader.enabled():
+        out, conf, _proposal, _engine = propose_columns(df, memory)
+    else:
+        if len(df) > 20000:
+            df = df.sample(20000, random_state=0)
+        out, conf = colmatch.match(df, parse_dates, memory if isinstance(memory, dict) else None)
     # tableau remis à plat : la valeur sans nom
     if "valeur" in df.columns and "valeur" not in out.values():
         out["_value"] = "valeur"
@@ -758,16 +789,56 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
     families: Dict[Tuple[str, ...], List[Table]] = {}
     for t in tables:
         families.setdefault(tuple(map(str, t.df.columns)), []).append(t)
+    engine_on = ingestion_reader.enabled()
     guess_of = {}
     for cols, ts in families.items():
         sample = ts[0].df if len(ts) == 1 else pd.concat([x.df.head(2000) for x in ts[:50]], ignore_index=True)
-        guess_of[cols] = guess_columns_scored(sample, memory)
+        if engine_on:
+            guess_of[cols] = propose_columns(sample, memory)
+        else:
+            guess_of[cols] = (*guess_columns_scored(sample, memory), None, None)
+    confirm = ov.get("confirm") or {}
+    numbers_by_table: Dict[str, Dict[str, str]] = {}
+    orders_by_table: Dict[str, Dict[str, str]] = {}
+    asked: Dict[str, Dict[str, Any]] = {}
+
+    def ask(qid: str, q: Dict[str, Any], source: str) -> None:
+        """Question bloquante d'une famille de fichiers (réponse valable pour les fichiers cités, pas d'autres)."""
+        if qid in asked:
+            asked[qid]["sources"].append(source)
+            return
+        asked[qid] = {**q, "id": qid, "blocking": True, "value": None, "sources": [source]}
+        questions.append(asked[qid])
 
     batches: Dict[Tuple, List[Table]] = {}
     for t in tables:
-        g0, conf = guess_of[tuple(map(str, t.df.columns))]
+        cols_key = tuple(map(str, t.df.columns))
+        g0, conf, proposal, engine = guess_of[cols_key]
+        family = families[cols_key][0].id          # questions de mapping : par famille d'en-têtes identiques
         g = dict(g0)
         conf = dict(conf)
+        provisional: Dict[str, str] = {}
+        accepted: set = set()                     # champs confirmés par une réponse à la question de rôle
+        refused_notes: List[str] = []
+        if proposal is not None:
+            # champ requis écarté parce que douteux (« Sales » à deux décimales…) : question, jamais d'office
+            for fld, col in proposal.pending.items():
+                if g.get(fld):
+                    continue
+                q = next((x for x in proposal.questions if x["id"] == f"role:{fld}"), None)
+                qid = f"{family}:role:{fld}"
+                answer = confirm.get(qid)
+                cid = proposal.column_id(col)
+                if answer == cid:
+                    g[fld], conf[fld] = col, 1.0
+                    accepted.add(fld)
+                elif answer is None and q is not None:
+                    g[fld], conf[fld] = col, 0.0           # provisoire : l'import reste bloqué
+                    provisional[fld] = qid
+                    ask(qid, {"kind": "role", "field": fld, "column": col, "title": "Quantité ou montant ?"
+                              if fld == "quantity" else "Colonne à confirmer", "text": q["question"],
+                              "options": [{"value": o["value"], "label": o["label"]} for o in q["options"]]},
+                        t.name)
         role, why = classify(t, g)
         if ov.get("roles", {}).get(t.id):
             role, why = ov["roles"][t.id], "Rôle choisi par vous."
@@ -775,6 +846,45 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             if k in CONCEPTS:
                 g[k] = v if v in t.df.columns else None
                 conf[k] = 1.0                       # choisi par l'utilisateur
+                provisional.pop(k, None)
+        if engine is not None:
+            # chaque colonne retenue est contrôlée : règle d'intégrité (refus) ou doute (confirmation)
+            for k in USES[role]:
+                col = g.get(k)
+                if not col or k in provisional or k in accepted:
+                    continue
+                cid = proposal.column_id(col)
+                chk = engine.check_pair(k, cid, proposal.fields) if cid else {"status": "refused",
+                                                                              "reason": f"colonne « {col} » inconnue"}
+                if chk["status"] == "refused":
+                    refused_notes.append(chk["reason"])
+                    g[k] = None
+                elif chk["status"] == "confirm":
+                    qid = f"{family}:{chk['id']}"
+                    if confirm.get(qid) != "yes":
+                        provisional[k] = qid
+                        ask(qid, {"kind": "role", "field": k, "column": col, "title": "Colonne à confirmer",
+                                  "text": chk["question"],
+                                  "options": [{"value": "yes", "label": "Oui, c'est bien cela"}]}, t.name)
+            # lecture : séparateur décimal et ordre des dates, propres à CE fichier (décision 2)
+            for a in (t.reading or {}).get("ambiguities", []) if isinstance(t.reading, dict) else []:
+                col = a.get("column")
+                is_num = a.get("kind") == "number"
+                used_here = col in {g.get(k) for k in (("quantity", "stock", "price") if is_num
+                                                       else ("date", "start", "end")) if k in USES[role]}
+                if not used_here:
+                    continue
+                qid = f"{t.id}:{a['id']}"
+                answer = confirm.get(qid)
+                allowed = {o["value"] for o in a.get("options", [])}
+                if answer in allowed:
+                    (numbers_by_table if is_num else orders_by_table).setdefault(t.id, {})[col] = answer
+                else:
+                    provisional[f"reading:{a['id']}"] = qid
+                    ask(qid, {"kind": a.get("kind"), "column": col, "title": "Lecture à préciser",
+                              "text": f"Fichier « {t.name} » : {a['question']}",
+                              "options": [{"value": o["value"], "label": o["label"]} for o in a.get("options", [])]},
+                        t.name)
         used = {k: g.get(k) for k in USES[role] if g.get(k)}
         missing = [k for k in NEEDS[role] if not g.get(k)]
         if role == "promotions" and not (g.get("date") or g.get("start")):
@@ -785,6 +895,14 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
                  "confidence": {k: conf.get(k, 0.5) for k in used},
                  # fichiers de même nature (même rôle, mêmes colonnes) : affichés et corrigés ensemble
                  "group": role + "|" + "|".join(map(str, t.df.columns))}
+        if proposal is not None:
+            entry["mapping"] = {k: proposal.fields[k] for k in used if k in proposal.fields
+                                and proposal.fields[k].get("column") == used[k]}
+            entry["pending"] = sorted(provisional.values())
+            entry["signatures"] = {c["name"]: c["signature"] for c in proposal.columns if c["name"] in used.values()}
+            entry["notes"] += [f"Colonne écartée : {r}" for r in refused_notes]
+            if proposal.memory.get("ignored"):
+                entry["notes"] += [f"« {m['column']} » : {m['reason']}." for m in proposal.memory["ignored"]]
         if missing and role != "other":
             entry["problem"] = "Colonnes introuvables : " + ", ".join(missing) + ". Indiquez-les ou ignorez ce fichier."
             role = "other"
@@ -810,14 +928,14 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             cleaning += notes
             for t in ts:
                 entries[t.id]["notes"] += notes if len(ts) == 1 else []
-        part = _standardize(df, dict(gitems), role, entries, ov.get("numbers") or {})
+        part = _standardize(df, dict(gitems), role, entries, numbers_by_table, orders_by_table)
         cleaning += part.attrs.pop("cleaning", [])
         std[role].append(part)
     if not std["sales"]:
         raise NoSalesError(
             "Aucun fichier de ventes reconnu (il faut au moins une date, un produit et une quantité). "
             "Indiquez quel fichier contient vos ventes.",
-            {"tables": info, "findings": [], "questions": [], "period": None, "rows": 0,
+            {"tables": info, "findings": [], "questions": questions, "period": None, "rows": 0,
              "n_products": 0, "n_stores": 0})
     stack = {r: pd.concat(v, ignore_index=True) for r, v in std.items() if v}
     odd = clean.date_outliers(stack["sales"]["date"])
@@ -851,20 +969,42 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
     out = out[[c for c in ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock"]
                if c in out.columns and (c != "store_id" or has_store)]]
     report = {"tables": info, "findings": findings, "questions": questions, "cleaning": cleaning,
+              "blocking": [q["id"] for q in questions if q.get("blocking") and q.get("value") is None],
               "period": _period(sales["date"]), "rows": len(out),
               "n_products": int(sales["product_id"].nunique()),
               "n_stores": int(sales["store_id"].nunique()) if has_store else 1}
     return out.reset_index(drop=True), report
 
 
+def _per_table(df: pd.DataFrame, answers: Dict[str, Dict[str, str]], col: str):
+    """Groupes de lignes par réponse propre à chaque fichier (une réponse ne vaut que pour son fichier)."""
+    tids = df["_tid"]
+    chosen = tids.map(lambda tid: (answers.get(tid) or {}).get(col))
+    for value in chosen.dropna().unique().tolist() + ([None] if chosen.isna().any() else []):
+        mask = chosen.isna() if value is None else chosen == value
+        yield value, mask
+
+
 def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
-                 entries: Dict[str, Dict[str, Any]], conventions: Optional[Dict[str, str]] = None) -> pd.DataFrame:
-    """Colonnes canoniques d'un lot de fichiers de même famille (colonne `_tid` = fichier d'origine)."""
+                 entries: Dict[str, Dict[str, Any]], conventions: Optional[Dict[str, Dict[str, str]]] = None,
+                 orders: Optional[Dict[str, Dict[str, str]]] = None) -> pd.DataFrame:
+    """Colonnes canoniques d'un lot de fichiers de même famille (colonne `_tid` = fichier d'origine).
+    `conventions` / `orders` : réponses par fichier ({id du fichier: {colonne: réponse}}), jamais étendues
+    aux autres fichiers du lot (M03-L03, décision 2)."""
     out = pd.DataFrame({"_tid": df["_tid"]}, index=df.index)
     promo_notes: List[str] = []
+    conventions = conventions or {}
+    orders = orders or {}
     for c in ("date", "start", "end"):
         if g.get(c) and c in USES[role]:
-            out[c] = parse_dates(df[g[c]])
+            parts = list(_per_table(df, orders, g[c]))
+            if len(parts) == 1:
+                out[c] = parse_dates(df[g[c]], parts[0][0])
+            else:
+                res = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+                for value, mask in parts:
+                    res[mask] = parse_dates(df.loc[mask, g[c]], value)
+                out[c] = res
     for c in ("store_id", "product_id"):
         if g.get(c) and c in USES[role]:
             out[c] = _key(df[g[c]])
@@ -873,19 +1013,26 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
             if not ingestion_reader.enabled():
                 out[c] = _num(df[g[c]])
                 continue
-            chosen = (conventions or {}).get(g[c])
-            parsed = ingestion_numbers.parse_series(df[g[c]], chosen if chosen in ingestion_numbers.CONVENTIONS
-                                                    else None, strip_percent=True)
-            out[c] = parsed.values
+            values = pd.Series(np.nan, index=df.index, dtype="float64")
+            unresolved = non_finite = incompatible = 0
+            for chosen, mask in _per_table(df, conventions, g[c]):
+                parsed = ingestion_numbers.parse_series(df.loc[mask, g[c]],
+                                                        chosen if chosen in ingestion_numbers.CONVENTIONS else None,
+                                                        strip_percent=True)
+                values[mask] = np.asarray(parsed.values, dtype="float64")
+                unresolved += parsed.unresolved
+                non_finite += parsed.profile.non_finite
+                incompatible += parsed.incompatible
+            out[c] = values
             problems = []
-            if parsed.unresolved:
-                problems.append(f"{_int(parsed.unresolved)} valeur(s) de « {g[c]} » ambiguë(s) (« 1.234 » = 1,234 "
+            if unresolved:
+                problems.append(f"{_int(unresolved)} valeur(s) de « {g[c]} » ambiguë(s) (« 1.234 » = 1,234 "
                                 "ou 1 234 ?) laissée(s) inconnue(s) : précisez le séparateur décimal")
-            if parsed.profile.non_finite:
-                problems.append(f"{_int(parsed.profile.non_finite)} valeur(s) non finie(s) (inf, NaN) dans "
+            if non_finite:
+                problems.append(f"{_int(non_finite)} valeur(s) non finie(s) (inf, NaN) dans "
                                 f"« {g[c]} » rejetée(s)")
-            if parsed.incompatible:
-                problems.append(f"{_int(parsed.incompatible)} valeur(s) de « {g[c]} » incompatibles avec le "
+            if incompatible:
+                problems.append(f"{_int(incompatible)} valeur(s) de « {g[c]} » incompatibles avec le "
                                 "séparateur décimal choisi, laissée(s) inconnue(s)")
             for tid in df["_tid"].unique():
                 entries[tid]["notes"] += [p_ + "." for p_ in problems]

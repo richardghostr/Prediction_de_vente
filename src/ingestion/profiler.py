@@ -8,11 +8,20 @@ valeurs distinctes de chaque lot et ne dépendent ni de l'ordre ni de la taille 
 
 Aucune valeur de cellule n'est conservée dans le profil : seulement des comptes, des formes (« 9.999 ») et
 les bornes de dates.
+
+Indices de contenu pour le mapping (M03-L03, `traits`) : nombre de valeurs distinctes (exact jusqu'à
+`MAX_DISTINCT`, borné au-delà), entiers, nombres à deux décimales, négatifs, zéros, nombre de chiffres de la
+plus grande partie entière, textes avec lettres, avec espaces, codes courts, codes-barres (8, 12, 13 ou 14
+chiffres), oui/non. Ce sont des comptes : le mapping en tire des indices, jamais une décision seule. Pour
+une colonne de dates JJ/MM, la succession des lignes est suivie lot après lot (`dates.Sequence`).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
+
+import re
+from decimal import Decimal
 
 import numpy as np
 import pandas as pd
@@ -23,6 +32,36 @@ from src.ingestion.diagnostics import INFO, WARNING, Diagnostic
 
 NULL_TOKENS = ("na", "n/a", "null", "none", "nan", "#n/a", "nil", "-")
 KIND_SHARE = 0.9
+MAX_DISTINCT = 200_000
+FLAG_WORDS = frozenset({"oui", "non", "yes", "no", "true", "false", "vrai", "faux", "o", "n", "y", "x", "si",
+                        "sim", "nao", "não", "ja", "nein", "wahr", "falsch", "verdadero", "falso"})
+_TWO_DECIMALS = re.compile(r"\d[.,]\d{2}(?!\d)")
+_THREE_DECIMALS = re.compile(r"\d[.,]\d{3}(?!\d)")
+_LETTERS = re.compile(r"[^\W\d_]{2,}")
+_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\-/]{0,24}")
+_EAN_LENGTHS = (8, 12, 13, 14)
+
+
+@dataclass
+class Traits:
+    """Comptes d'indices de contenu (pondérés par le nombre d'occurrences)."""
+    integral: int = 0          # nombres entiers (« 12 », « 12,00 »)
+    two_decimals: int = 0      # nombres écrits avec exactement deux décimales (« 12,50 »)
+    negative: int = 0
+    zeros: int = 0
+    max_digits: int = 0        # chiffres de la plus grande partie entière (ordre de grandeur, pas la valeur)
+    letters: int = 0           # textes avec au moins deux lettres
+    with_space: int = 0        # textes avec lettres et espace (« Thé vert »)
+    code_like: int = 0         # codes courts avec au moins un chiffre (« A-042 », « 00123 »)
+    ean_like: int = 0          # 8, 12, 13 ou 14 chiffres
+    flags: int = 0             # oui/non, vrai/faux, 0/1…
+    distinct: int = 0
+    distinct_capped: bool = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {k: getattr(self, k) for k in ("integral", "two_decimals", "negative", "zeros", "max_digits",
+                                              "letters", "with_space", "code_like", "ean_like", "flags",
+                                              "distinct", "distinct_capped")}
 
 
 @dataclass
@@ -37,6 +76,46 @@ class ColumnProfile:
     max_length: int = 0
     numbers: numbers_mod.ColumnNumbers = field(default_factory=numbers_mod.ColumnNumbers)
     dates: dates_mod.ColumnDates = field(default_factory=dates_mod.ColumnDates)
+    traits: Traits = field(default_factory=Traits)
+    _seen: set = field(default_factory=set, repr=False)
+
+    def observe_traits(self, value: Any, reading: "numbers_mod.Reading", n: int) -> None:
+        t = self.traits
+        if len(self._seen) < MAX_DISTINCT:
+            self._seen.add(value)
+            t.distinct = len(self._seen)
+        else:
+            t.distinct_capped = True
+        if reading.kind == numbers_mod.NUMBER and reading.values:
+            v = reading.values[0][1]
+            if not reading.ambiguous and v == v.to_integral_value():
+                t.integral += n
+            if v < 0:
+                t.negative += n
+            if v == 0:
+                t.zeros += n
+            whole = abs(v).to_integral_value()
+            digits = len(str(whole)) if whole < Decimal(10) ** 30 else 31
+            t.max_digits = max(t.max_digits, digits)
+            if isinstance(value, str):
+                if _TWO_DECIMALS.search(value) and not _THREE_DECIMALS.search(value):
+                    t.two_decimals += n
+            elif isinstance(value, float) and value != round(value) and round(value, 2) == value:
+                t.two_decimals += n
+        if isinstance(value, str):
+            text = value.strip()
+            if text.lower() in FLAG_WORDS or text in ("0", "1"):
+                t.flags += n
+            if _LETTERS.search(text):
+                t.letters += n
+                if " " in text:
+                    t.with_space += n
+            if _CODE.fullmatch(text) and any(ch.isdigit() for ch in text):
+                t.code_like += n
+            if text.isdigit() and len(text) in _EAN_LENGTHS:
+                t.ean_like += n
+        elif isinstance(value, (bool, np.bool_)) or (isinstance(value, (int, np.integer)) and value in (0, 1)):
+            t.flags += n
 
     @property
     def kind(self) -> str:
@@ -59,6 +138,7 @@ class ColumnProfile:
             out["number"] = self.numbers.to_dict()
         if kind == "date":
             out["date"] = self.dates.to_dict()
+        out["traits"] = self.traits.to_dict()
         return out
 
 
@@ -93,6 +173,10 @@ class TableProfiler:
                 if reading.ambiguous:
                     prof.numbers.add_shape(value, n)
                 prof.dates.add(value, n)
+                prof.observe_traits(value, reading, n)
+            if prof.dates.signatures and s.dtype == object and any(
+                    prof.dates.order_evidence(k) != "values" for k in prof.dates.signatures):
+                prof.dates.observe_sequence(s)          # ordre des lignes : JJ/MM ou MM/JJ (ING-21)
             prof.numbers.absent = prof.empty
 
     def finish(self) -> Dict[str, Any]:
@@ -128,6 +212,13 @@ class TableProfiler:
                                 "jour/mois ou mois/jour. Dans quel ordre sont-elles écrites ?",
                     "count": sum(s.values for k, s in c.dates.signatures.items() if c.dates.order(k) is None),
                     "options": dates_mod.describe_options()})
+            if kind == "date" and any(c.dates.order_evidence(k) == "sequence" for k in c.dates.signatures):
+                order = next(c.dates.order(k) for k in c.dates.signatures if c.dates.order_evidence(k) == "sequence")
+                diags.append(Diagnostic("date.order_from_sequence", INFO,
+                                        f"Dans « {c.name} », aucun jour ne dépasse 12, mais les lignes se suivent "
+                                        f"dans l'ordre chronologique en lecture {dates_mod.ORDER_LABELS[order]} : "
+                                        "c'est la lecture retenue.", column=c.name,
+                                        details={"order": order, **c.dates.sequence.to_dict()}))
             if kind == "date" and c.dates.offsets:
                 diags.append(Diagnostic("date.offsets", INFO,
                                         f"{c.dates.offsets} date(s) de « {c.name} » portent un décalage horaire : "
