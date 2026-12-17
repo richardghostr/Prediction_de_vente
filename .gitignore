@@ -5,6 +5,15 @@ __pycache__/
 venv/
 .pytest_cache/
 .ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+build/
+dist/
 .env
 .env.*
 !.env.example

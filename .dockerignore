@@ -2,6 +2,12 @@
 **/__pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+*.log
 .venv/
 venv/
 .env
@@ -16,3 +22,8 @@ notebooks/
 tests/
 docs/
 workspaces/
+# Runtime natif Windows et outils de maintenance : inutiles dans l'image
+scripts/
+*.bat
+requirements-dev.txt
+requirements-notebooks.txt

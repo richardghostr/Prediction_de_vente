@@ -9,8 +9,12 @@ un avertissement de dépréciation interne pandas/numpy, sans effet, apparaît a
 python -m venv .venv && source .venv/bin/activate      # Windows : .venv\Scripts\Activate.ps1
 pip install -r requirements.txt                        # bornes minimales
 # ou, pour les versions exactes validées : pip install -r requirements.lock
-pip install -r requirements-dev.txt                    # tests, lint, notebooks
+pip install -r requirements-dev.txt                    # tests, lint
+pip install -r requirements-notebooks.txt              # facultatif : exécuter les notebooks
 ```
+
+Sous Windows, `horizon-setup.bat` fait tout cela dans `%LOCALAPPDATA%\Horizon\venv` (voir
+[DEMARRAGE_LOCAL_WINDOWS.md](DEMARRAGE_LOCAL_WINDOWS.md)), et `horizon-start.bat` lance l'API et le worker sans Docker.
 
 ## Données
 
