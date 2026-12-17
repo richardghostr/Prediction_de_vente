@@ -10,15 +10,14 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture(scope="module")
-def client(trained_run):
+def client(trained_run, authenticated_client_factory):
     from src.serve import service
     from src.serve.api import app
     service.invalidate()
-    return TestClient(app)
+    return authenticated_client_factory(app)
 
 
 def _no_nan(obj):
@@ -29,8 +28,55 @@ def _no_nan(obj):
     return not (isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)))
 
 
+def test_health_endpoints_detect_dispatcher_and_build_incompatibility(client, monkeypatch, tmp_path):
+    from src.workspace import jobs
+    from src.workspace.queue import TrainingQueue, WORKER_PROTOCOL_VERSION
+    from src.workspace.runtime import runtime_build_id
+
+    workspaces_root = tmp_path / "workspaces"
+    monkeypatch.setenv("WORKSPACES_DIR", str(workspaces_root))
+    queue = TrainingQueue(workspaces_root / ".training-queue.sqlite")
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)
+
+    assert client.get("/health/live").json() == {"status": "ok"}
+    unavailable = client.get("/health/ready")
+    assert unavailable.status_code == 503
+    assert unavailable.json()["detail"] == {"status": "not_ready"}
+
+    build_id = runtime_build_id()
+    queue.heartbeat_dispatcher(
+        "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id=build_id
+    )
+    ready = client.get("/health/ready")
+    assert ready.status_code == 200
+    assert ready.json() == {"status": "ready"}
+    assert set(ready.json()) == {"status"}
+
+    queue.heartbeat_dispatcher(
+        "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id="different-build"
+    )
+    mismatch = client.get("/health/ready")
+    assert mismatch.status_code == 503
+    assert mismatch.json()["detail"] == {"status": "not_ready"}
+
+    queue.heartbeat_dispatcher("worker-health", 123, protocol=2, build_id=build_id)
+    protocol_mismatch = client.get("/health/ready")
+    assert protocol_mismatch.status_code == 503
+    assert protocol_mismatch.json()["detail"] == {"status": "not_ready"}
+
+    queue.heartbeat_dispatcher(
+        "worker-health", 123, protocol=WORKER_PROTOCOL_VERSION, build_id=build_id,
+        persistent_mode=True,
+    )
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "0")
+    mode_mismatch = client.get("/health/ready")
+    assert mode_mismatch.status_code == 503
+    assert mode_mismatch.json()["detail"] == {"status": "not_ready"}
+
+
 @pytest.fixture(scope="module")
-def company(client, panel_factory):
+def company(client, panel_factory, security_account):
     """Espace créé, alimenté et entraîné uniquement via l'API web (sauf la tâche,
     exécutée dans ce processus au lieu d'un sous-processus)."""
     from src.workspace.jobs import jobs_dir, run_job
@@ -43,7 +89,9 @@ def company(client, panel_factory):
                         "Prix": p["price"].map(lambda x: f"{x:.2f}".replace(".", ",")),
                         "Promo": p["on_promo"].astype(int)}).to_csv(sep=";", index=False).encode()
 
-    r = client.post("/api/spaces", json={"name": "Supérette Web"})
+    r = client.post("/api/spaces", json={
+        "name": "Supérette Web", "organization_id": security_account["organization_id"],
+    })
     assert r.status_code == 201
     sid = r.json()["id"]
     up = client.post(f"/api/spaces/{sid}/upload", files={"file": ("ventes caisse.csv", csv, "text/csv")})
@@ -63,8 +111,8 @@ def company(client, panel_factory):
 
 def test_index_and_assets_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "/assets/js/app.js" in r.text
-    for path in ("/assets/app.css", "/assets/js/app.js", "/assets/js/views/dashboard.js",
+    assert r.status_code == 200 and "/assets/js/boot.js" in r.text
+    for path in ("/assets/app.css", "/assets/js/boot.js", "/assets/js/app.js", "/assets/js/views/dashboard.js",
                  "/assets/vendor/echarts.min.js", "/favicon.svg"):
         assert client.get(path).status_code == 200, path
 
@@ -73,8 +121,8 @@ def test_spaces_and_errors(client):
     ids = [s["id"] for s in client.get("/api/spaces").json()]
     assert ids[0] == "demo"
     assert client.get("/api/spaces/inexistant").status_code == 404
-    assert client.post("/api/spaces/demo/upload", files={"file": ("a.csv", b"a,b\n1,2\n")}).status_code == 403
-    assert client.put("/api/spaces/demo/exclusions", json={"keys": []}).status_code == 403
+    assert client.post("/api/spaces/demo/upload", files={"file": ("a.csv", b"a,b\n1,2\n")}).status_code == 404
+    assert client.put("/api/spaces/demo/exclusions", json={"keys": []}).status_code == 404
 
 
 def test_upload_detects_columns_and_separator(company):
@@ -165,7 +213,7 @@ def test_bands_cover_test_errors(client, trained_run):
     assert 0.7 <= cover <= 0.9 and np.isfinite(cover)
 
 
-def test_multi_file_upload_assembles_and_imports(client, panel_factory):
+def test_multi_file_upload_assembles_and_imports(client, panel_factory, security_account):
     """Ventes en deux fichiers + stock séparé, déposés ensemble : assemblage, correction, import.
     Les fichiers d'origine sont conservés tels quels dans l'espace."""
     from src.workspace.store import get_workspace
@@ -178,7 +226,9 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory):
     files = [("files", ("ventes_1.csv", sales[sales["Date"] <= cut].to_csv(index=False).encode(), "text/csv")),
              ("files", ("ventes_2.csv", sales[sales["Date"] > cut].to_csv(index=False).encode(), "text/csv")),
              ("files", ("stock_magasins.csv", stock, "text/csv"))]
-    sid = client.post("/api/spaces", json={"name": "Multi fichiers"}).json()["id"]
+    sid = client.post("/api/spaces", json={
+        "name": "Multi fichiers", "organization_id": security_account["organization_id"],
+    }).json()["id"]
     up = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert up.status_code == 200, up.text
     u = up.json()
@@ -205,7 +255,7 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory):
     assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]
 
 
-def test_no_sales_is_explained_and_correctable(client):
+def test_no_sales_is_explained_and_correctable(client, security_account):
     """Aucun fichier de ventes reconnu : 422 structuré (ce qui a été trouvé, dépôt gardé), l'utilisateur
     désigne la quantité ; sa correction est retenue pour le dépôt suivant de la même entreprise."""
     days = pd.date_range("2024-01-01", periods=200).strftime("%Y-%m-%d")
@@ -213,7 +263,9 @@ def test_no_sales_is_explained_and_correctable(client):
                             "Mesure": np.round(np.random.default_rng(1).uniform(1, 9, 600), 1)})
     files = [("files", ("journal.csv", journal.to_csv(index=False).encode(), "text/csv")),
              ("files", ("articles.csv", b"Ref,Nom\nA1,Pain\nB2,Lait\nC3,Oeufs\n", "text/csv"))]
-    sid = client.post("/api/spaces", json={"name": "Sans ventes"}).json()["id"]
+    sid = client.post("/api/spaces", json={
+        "name": "Sans ventes", "organization_id": security_account["organization_id"],
+    }).json()["id"]
     r = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert r.status_code == 422
     d = r.json()["detail"]
@@ -243,6 +295,68 @@ def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
     up = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert up.status_code == 200, up.text[:300]
     assert up.json()["rows"] == 1200 and len(up.json()["assembly"]["tables"]) == 1200
-    monkeypatch.setattr(web, "MAX_UPLOAD", 10_000)
-    big = client.post(f"/api/spaces/{sid}/upload", files=files[:500])
-    assert big.status_code == 413 and "4 Go" in big.json()["detail"]
+    monkeypatch.setattr(web, "MAX_UPLOAD", 1024 ** 2)
+    oversized_files = [
+        ("files", (f"large_{i}.csv", b"date,product,quantity\n" + b"x" * 4096, "text/csv"))
+        for i in range(300)
+    ]
+    big = client.post(f"/api/spaces/{sid}/upload", files=oversized_files)
+    assert big.status_code == 413 and "1 Mio" in big.json()["detail"]
+
+
+def test_persistent_training_status_cancel_and_mutation_guard(client, company, monkeypatch, tmp_path):
+    from src.serve import web
+    from src.workspace import jobs
+    from src.workspace.queue import TrainingQueue
+    from src.workspace.store import get_workspace
+
+    sid, _, _ = company
+    workspace = get_workspace(sid)
+    queue = TrainingQueue(tmp_path / "training-queue.sqlite", max_pending=2)
+    monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
+    monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)
+    monkeypatch.setattr(web, "persistent_queue", lambda: queue)
+
+    submitted = client.post(f"/api/spaces/{sid}/train")
+    assert submitted.status_code == 202, submitted.text
+    job_id = submitted.json()["id"]
+    status = client.get(f"/api/spaces/{sid}/job").json()
+    assert status["id"] == job_id and status["state"] == "queued" and status["cancelable"]
+    assert "token" not in status and "config" not in status
+    summary = client.get(f"/api/spaces/{sid}").json()
+    assert summary["job"]["id"] == job_id and summary["job"]["state"] == "queued"
+
+    update = client.put(f"/api/spaces/{sid}/exclusions", json={"keys": []})
+    assert update.status_code == 409
+    upload = client.post(f"/api/spaces/{sid}/upload", files={"file": ("later.csv", b"date,quantity\\n2024-01-01,1\\n")})
+    assert upload.status_code == 409
+    delete = client.delete(f"/api/spaces/{sid}")
+    assert delete.status_code == 409
+    assert workspace.meta_path.exists()
+
+    cancelled = client.post(f"/api/spaces/{sid}/job/cancel")
+    assert cancelled.status_code == 200 and cancelled.json() == {"id": job_id, "state": "cancelled"}
+    status = client.get(f"/api/spaces/{sid}/job").json()
+    assert status["id"] == job_id and status["state"] == "cancelled" and not status["cancelable"]
+
+    running_id = queue.enqueue(workspace.path, workspace.config_path)
+    running = queue.claim(1)
+    assert running["id"] == running_id
+    assert queue.transition(running_id, running["token"], "running")
+    assert queue.worker_started(running_id, running["token"], 1, "test-worker")
+    requested = client.post(f"/api/spaces/{sid}/job/cancel")
+    assert requested.status_code == 200
+    assert requested.json() == {"id": running_id, "state": "cancelling"}
+    status = client.get(f"/api/spaces/{sid}/job").json()
+    assert status["state"] == "cancelling" and not status["cancelable"]
+    assert queue.transition(running_id, running["token"], "cancelled", step="annulé")
+
+    publishing_id = queue.enqueue(workspace.path, workspace.config_path)
+    publishing = queue.claim(1)
+    assert publishing["id"] == publishing_id
+    assert queue.transition(publishing_id, publishing["token"], "running")
+    from src.workspace.queue import PUBLICATION_STEP
+    assert queue.begin_publication(publishing_id, publishing["token"])
+    rejected = client.post(f"/api/spaces/{sid}/job/cancel")
+    assert rejected.status_code == 409
+    assert queue.latest(workspace.path)["step"] == PUBLICATION_STEP

@@ -1,24 +1,91 @@
 # 1. `trainer` exécute le pipeline complet (validation → test → production) si
 #    aucun modèle de production n'existe ; les runs sont conservés dans ./models.
-# 2. `app` démarre ensuite : API + application web sur http://localhost:8000
+# 2. `app` démarre indépendamment : API + application web sur http://localhost:8000
+# Entraînement initial facultatif : docker compose run --rm trainer
 # Ré-entraîner explicitement : docker compose run --rm trainer python -m src.pipeline
 x-app: &app
-  build: .
+  image: horizon-runtime:${HORIZON_IMAGE_TAG:-local}
+  user: "1000:1000"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=1g,mode=1777
+  build:
+    context: .
+    args:
+      HORIZON_BUILD_ID: ${HORIZON_BUILD_ID:-}
   volumes:
     - ./models:/app/models
     - ./reports:/app/reports
     - ./workspaces:/app/workspaces
+  environment: &horizon-runtime-environment
+    WORKSPACES_DIR: /app/workspaces
+    HORIZON_MAX_WORKERS: ${HORIZON_MAX_WORKERS:-2}
+    HORIZON_MAX_QUEUE_LENGTH: ${HORIZON_MAX_QUEUE_LENGTH:-100}
+    HORIZON_PERSISTENT_QUEUE: ${HORIZON_PERSISTENT_QUEUE:-1}
+    HORIZON_NUMERIC_THREADS: ${HORIZON_NUMERIC_THREADS:-1}
+    HORIZON_MAX_LOG_BYTES: ${HORIZON_MAX_LOG_BYTES:-2097152}
+    HORIZON_JOB_HISTORY_LIMIT: ${HORIZON_JOB_HISTORY_LIMIT:-100}
+    HORIZON_QUEUE_HISTORY_LIMIT: ${HORIZON_QUEUE_HISTORY_LIMIT:-5000}
+    HORIZON_JOB_TIMEOUT_SECONDS: ${HORIZON_JOB_TIMEOUT_SECONDS:-0}
+    HORIZON_ENV: ${HORIZON_ENV:-development}
+    HORIZON_COOKIE_SECURE: ${HORIZON_COOKIE_SECURE:-0}
+    HORIZON_ALLOWED_HOSTS: ${HORIZON_ALLOWED_HOSTS:-}
+    HORIZON_ENFORCE_TRAINING_CONTEXT: ${HORIZON_ENFORCE_TRAINING_CONTEXT:-1}
+    HORIZON_MAX_ORGANIZATION_STORAGE_BYTES: ${HORIZON_MAX_ORGANIZATION_STORAGE_BYTES:-21474836480}
+    HORIZON_MAX_UPLOAD_BYTES: ${HORIZON_MAX_UPLOAD_BYTES:-268435456}
+    HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES: ${HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES:-536870912}
+    HORIZON_MAX_ARCHIVE_ENTRIES: ${HORIZON_MAX_ARCHIVE_ENTRIES:-10000}
+    HORIZON_MAX_IMPORT_TEMP_BYTES: ${HORIZON_MAX_IMPORT_TEMP_BYTES:-805306368}
+    HORIZON_IMPORT_MEMORY_BYTES: ${HORIZON_IMPORT_MEMORY_BYTES:-2147483648}
+    HORIZON_IMPORT_TIMEOUT_SECONDS: ${HORIZON_IMPORT_TIMEOUT_SECONDS:-300}
+    HORIZON_MAX_UPLOAD_PARTS: ${HORIZON_MAX_UPLOAD_PARTS:-10000}
+    HORIZON_MAX_FORM_FIELDS: ${HORIZON_MAX_FORM_FIELDS:-100}
 
 services:
   trainer:
+    profiles: [training]
     <<: *app
+    environment:
+      <<: *horizon-runtime-environment
+      HORIZON_PERSISTENT_QUEUE: "0"
     command: python -m src.pipeline --if-missing
 
   app:
     <<: *app
-    ports: ["8000:8000"]
-    depends_on:
-      trainer:
-        condition: service_completed_successfully
+    cpus: ${HORIZON_API_CPUS:-2}
+    mem_limit: ${HORIZON_API_MEMORY:-3g}
+    pids_limit: ${HORIZON_API_PIDS:-32}
+    # Keep loopback-only by default; production requires explicit secure settings and host allowlist.
+    ports: ["127.0.0.1:${HORIZON_API_PORT:-8000}:8000"]
+    environment:
+      <<: *horizon-runtime-environment
     command: uvicorn src.serve.api:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  training-worker:
+    <<: *app
+    init: true
+    restart: unless-stopped
+    cpus: ${HORIZON_WORKER_CPUS:-2}
+    mem_limit: ${HORIZON_WORKER_MEMORY:-4g}
+    pids_limit: ${HORIZON_WORKER_PIDS:-32}
+    stop_grace_period: ${HORIZON_STOP_GRACE_PERIOD:-1h}
+    environment:
+      <<: *horizon-runtime-environment
+    command: python -m src.workspace.queue_worker
+    healthcheck:
+      test: ["CMD-SHELL", "HORIZON_WORKER_HEALTHCHECK=1 python -m src.workspace.queue_worker"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 

@@ -3,9 +3,9 @@ name: CI
 on:
   workflow_dispatch: {}
   push:
-    branches: [main, refonte]
+    branches: [main, refonte, refactor/horizon-security]
   pull_request:
-    branches: [main]
+    branches: [main, refactor/horizon-security]
 
 jobs:
   test:
@@ -21,4 +21,100 @@ jobs:
       - name: Lint (erreurs bloquantes)
         run: flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics
       - name: Tests (données synthétiques, sans les données réelles)
-        run: pytest -q
+        run: python tests/run_pytest_redacted.py -q
+
+  windows-training:
+    runs-on: windows-latest
+    env:
+      HORIZON_PERSISTENT_QUEUE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*
+      - name: Installer les dépendances compatibles Windows
+        run: python -m pip install -r requirements.lock -r requirements-dev.txt
+      - name: Valider la syntaxe PowerShell 5.1 du scénario Docker natif
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "tests/validate-training-docker.ps1"), [ref]$tokens, [ref]$parseErrors
+          ) | Out-Null
+          if ($parseErrors.Count -gt 0) { $parseErrors | Format-List; throw "Le script Docker PowerShell ne se parse pas sous Windows PowerShell 5.1." }
+      - name: Accepter le cycle de vie Windows depuis un environnement persistant
+        shell: pwsh
+        run: |
+          $initialPersistentQueue = [System.Environment]::GetEnvironmentVariable(
+            "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
+          )
+          if ($initialPersistentQueue -cne "1") { throw "Le scénario CI doit commencer en mode persistant." }
+          & ./tests/validate-training-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/run_pytest_redacted.py -q tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py tests/unit/test_security_authorization.py tests/unit/test_security_migration.py tests/integration/test_security_recovery.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $restoredPersistentQueue = [System.Environment]::GetEnvironmentVariable(
+            "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
+          )
+          if ($restoredPersistentQueue -cne $initialPersistentQueue) {
+            throw "Le script Windows n'a pas restauré le mode persistant initial."
+          }
+
+  windows-qa-script:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PowerShell 5.1 parser and Docker-free regression scenarios
+        shell: powershell
+        run: |
+          & ./tests/validate-training-docker.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: PowerShell 7 parser and Docker-free regression scenarios
+        shell: pwsh
+        run: |
+          & ./tests/validate-training-docker.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  windows-import-worker-versions:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements*
+      - name: Installer les dépendances Windows portables
+        run: python -m pip install -r requirements.lock -r requirements-dev.txt
+      - name: Vérifier l'exécution native Windows
+        run: python -c "import os; assert os.name == 'nt', 'Ce job doit exécuter les tests sur Windows natif'"
+      - name: Diagnostiquer le worker avec l'interpréteur natif sélectionné
+        run: python tests/diagnose_windows_import_worker.py
+      - name: Exécuter les imports CSV, XLSX et ZIP avec le lanceur réel
+        run: python tests/run_pytest_redacted.py -q -rs tests/integration/test_windows_import_worker.py::test_real_csv_xlsx_and_zip_imports_run_under_windows_job_limits
+      - name: Exécuter la suite ciblée depuis l'interpréteur natif
+        run: python tests/run_pytest_redacted.py -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
+      - name: Créer un venv qui réutilise les dépendances déjà installées
+        run: python -m venv --system-site-packages .venv-windows-import-worker
+      - name: Diagnostiquer le worker depuis le venv
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\diagnose_windows_import_worker.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exécuter les imports CSV, XLSX et ZIP depuis le venv
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\integration\test_windows_import_worker.py::test_real_csv_xlsx_and_zip_imports_run_under_windows_job_limits
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Exécuter la suite ciblée depuis le venv
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\unit\test_import_limits.py tests\integration\test_windows_import_worker.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

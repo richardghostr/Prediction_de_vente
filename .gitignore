@@ -6,6 +6,9 @@ venv/
 .pytest_cache/
 .ipynb_checkpoints/
 .env
+.env.*
+!.env.example
+.horizon-build-id
 
 # OS / logs
 .DS_Store

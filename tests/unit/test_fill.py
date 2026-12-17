@@ -1,5 +1,6 @@
 """Compléter le fichier d'une entreprise avec nos prévisions (src/workspace/fill.py)."""
 import io
+import zipfile
 
 import numpy as np
 import pandas as pd
@@ -7,6 +8,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 
+from src.workspace import assemble as asm
 from src.workspace import fill
 
 END = pd.Timestamp("2026-12-13")
@@ -112,6 +114,23 @@ def test_several_files_and_problems_reported():
     assert [n for n, _ in outs] == ["a_previsions.csv"]
     assert any("xls" in n for n in rep["notes"])
     assert any(f.get("problem") for f in rep["files"])
+
+
+def test_zip_archive_members_are_streamed_into_fill_pipeline():
+    archive = io.BytesIO()
+    source = b"produit;magasin\nA7;S01\n"
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
+        zipped.writestr("commandes/commande.csv", source)
+    outputs, report = run([("commandes.zip", archive.getvalue())])
+    assert outputs[0][0] == "commande_previsions.csv"
+    assert report["files"][0]["filled"] == 1
+    assert csv_out(outputs)[1]["Quantité prévue"].tolist() == ["11"]
+
+
+def test_fill_csv_obeys_import_row_budget(monkeypatch):
+    monkeypatch.setattr(asm, "MAX_IMPORT_ROWS", 2)
+    with pytest.raises(asm.ImportLimitError, match="lignes"):
+        run([("large.csv", b"produit;magasin\nA7;S01\nA7;S02\n")])
 
 
 def test_nothing_usable_raises_a_clear_message():

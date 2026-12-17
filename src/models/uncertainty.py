@@ -25,8 +25,11 @@ MIN_PER_BIN = 20       # au moins 20 cas par tranche : moins de tranches quand i
 
 def weekly(preds: pd.DataFrame) -> pd.DataFrame:
     """Somme par série et par origine : la quantité d'une semaine de commande."""
-    p = preds.dropna(subset=["y_true"])
-    return p.groupby(["series_key", "origin"], as_index=False)[["y_true", "y_pred"]].sum()
+    p = preds.dropna(subset=["y_true", "y_pred"])
+    p = p[p["h"].isin(range(1, 8))]
+    groups = p.groupby(["series_key", "origin"])
+    complete = groups.filter(lambda g: len(g) == 7 and g["h"].nunique() == 7)
+    return complete.groupby(["series_key", "origin"], as_index=False)[["y_true", "y_pred"]].sum()
 
 
 def _fit(df: pd.DataFrame, levels: Iterable[float], n_bins: int) -> Optional[Dict[str, Any]]:
@@ -37,8 +40,7 @@ def _fit(df: pd.DataFrame, levels: Iterable[float], n_bins: int) -> Optional[Dic
     pos = p > 0
     zero = {str(a): float(np.quantile(y[~pos], a)) if (~pos).any() else 0.0 for a in levels}
     if pos.sum() < MIN_PER_BIN:
-        return {"edges": [], "ratios": {}, "fallback": {str(a): 1.0 for a in levels}, "zero": zero,
-                "n": int(len(df))}
+        return None  # insufficient positive forecasts: do not invent calibrated quantiles
     r = y[pos] / p[pos]
     n_bins = max(1, min(n_bins, int(pos.sum()) // MIN_PER_BIN))
     edges = np.unique(np.quantile(p[pos], np.linspace(0, 1, n_bins + 1))[1:-1])

@@ -3,7 +3,7 @@
 import { api, clearCache } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
-  $, $$, clock, closeLayer, date, esc, icon, isExpert, jobProgress, layerOpen, openModal, openPalette, pct, plainStep,
+  $, $$, clock, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
   reliaBadge, skeleton, store, toast, toastError,
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
@@ -11,6 +11,7 @@ import * as forecasts from "./views/forecasts.js";
 import * as data from "./views/data.js";
 import * as models from "./views/models.js";
 import { openSeries } from "./views/series.js";
+import { openMemberManager } from "./security.js";
 
 const VIEWS = {
   dashboard: { mod: dashboard, label: "Tableau de bord", icon: "dashboard", key: "1", horizon: true },
@@ -22,6 +23,7 @@ const viewLabel = (v) => (!isExpert() && v.simpleLabel) || v.label;
 const HORIZONS = [7, 14, 28];
 
 export const state = {
+  session: window.horizonSession || null,
   spaces: [], space: null, summary: null, view: "dashboard", params: {},
   horizon: store.get("horizon", 7), seriesIndex: null, poll: null, renderId: 0,
 };
@@ -33,6 +35,25 @@ export function href(view, params = {}, space = state.space) {
 }
 export const go = (view, params = {}, space = state.space) => { location.hash = href(view, params, space); };
 
+function renderNoSpaces() {
+  const organizations = state.session?.organizations || [];
+  const canCreateSpace = organizations.some((org) => org.role === "org_admin");
+  const canManageOrganizations = canCreateSpace || state.session?.is_platform_admin;
+  const managementLabel = state.session?.is_platform_admin ? "Organisations et membres" : "Gérer les membres";
+  $("#app").innerHTML = `
+    <main class="auth-screen">
+      <section class="auth-panel" aria-labelledby="no-spaces-title">
+        <div class="auth-brand"><span class="auth-mark" aria-hidden="true">H</span><span>Horizon</span></div>
+        <h1 id="no-spaces-title">Aucun espace disponible</h1>
+        <p class="auth-description">Votre compte est actif, mais aucun espace de travail ne vous est accessible pour le moment.</p>
+        <p class="auth-note">${canCreateSpace ? "Créez un espace pour commencer." : "Demandez à un administrateur de vous attribuer un espace."}</p>
+        ${canCreateSpace ? '<button class="btn primary auth-submit" data-action="new-space">Créer un espace entreprise</button>' : ""}
+        ${canManageOrganizations ? `<button class="auth-switch" data-action="manage-members">${managementLabel}</button>` : ""}
+        <button class="auth-switch" data-action="logout">Déconnexion</button>
+      </section>
+    </main>`;
+}
+
 function parseHash() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const [space, view] = path.split("/").map(decodeURIComponent);
@@ -42,6 +63,20 @@ function parseHash() {
 async function route() {
   const r = parseHash();
   const known = state.spaces.find((s) => s.id === r.space);
+  if (!known && !state.spaces.length) {
+    state.space = null;
+    state.summary = null;
+    state.seriesIndex = null;
+    state.view = "dashboard";
+    state.params = {};
+    state.pkey = "";
+    if (state.poll) clearInterval(state.poll);
+    state.poll = null;
+    store.set("space", null);
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    renderNoSpaces();
+    return;
+  }
   if (!known) {
     const fallback = store.get("space");
     const id = state.spaces.find((s) => s.id === fallback) ? fallback : (state.spaces.find((s) => s.kind === "workspace" && s.has_data) || state.spaces[0]).id;
@@ -110,6 +145,10 @@ export async function refresh() { await renderView(); }
 export async function reloadSummary() {
   clearCache();
   try { state.spaces = await api.spaces(); } catch { /* garde la liste actuelle */ }
+  if (!state.spaces.some((item) => item.id === state.space)) {
+    await route();
+    return;
+  }
   await loadSummary();
   renderShell();
 }
@@ -162,14 +201,13 @@ function initials(name) {
 
 function modelChip(s) {
   const job = s?.job;
-  if (job && (job.state === "running" || job.state === "queued")) {
-    const p = jobProgress(job);
+  if (job && ["running", "queued", "claimed", "cancelling"].includes(job.state)) {
+    const queued = job.state === "queued" || job.state === "claimed";
     return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
-      <div class="t">Préparation des prévisions</div>
+      <div class="t">${queued ? "Demande en attente" : "Préparation des prévisions"}</div>
       <div class="row" style="margin-top:6px"><span class="spinner" style="color:var(--accent)"></span>
       <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(plainStep(job.step))}">${esc(plainStep(job.step))}</span></div>
-      <div class="progress" style="margin-top:8px"><span style="width:${Math.max(3, p.frac * 100)}%"></span></div>
-      <div class="xs muted" style="margin-top:6px">${Math.round(p.frac * 100)} %${p.eta ? ` · fin estimée vers ${clock(p.eta)}` : ""}</div></a>`;
+      <div class="xs muted" style="margin-top:6px">${job.state === "queued" ? "Dans la file d'attente" : job.state === "claimed" ? "Worker réservé" : "Tâche de fond en cours"}</div></a>`;
   }
   const run = s?.run;
   if (!run) return "";
@@ -230,6 +268,8 @@ function renderShell() {
       <div class="crumb hide-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name || "")}${s.data_end ? ` · données jusqu'au ${date(s.data_end)}` : ""}</div>
     </div>
     ${hs}
+    <span class="account-name hide-sm" title="${esc(state.session?.email || "")}">${esc(state.session?.display_name || "")}</span>
+    <button class="btn ghost sm" data-action="logout" aria-label="Déconnexion">${icon("logout")}<span class="hide-sm">Déconnexion</span></button>
     <button class="btn" data-action="palette" title="Rechercher (Ctrl + K)">${icon("search")}<span class="hide-sm">Rechercher</span><span class="kbd hide-sm">Ctrl K</span></button>`;
 }
 
@@ -237,15 +277,20 @@ function renderSpaceMenu() {
   const m = $("#space-menu");
   const demo = state.spaces.filter((s) => s.kind === "demo");
   const ws = state.spaces.filter((s) => s.kind !== "demo");
+  const organizations = state.session?.organizations || [];
+  const canCreate = organizations.some((org) => org.role === "org_admin");
+  const canManage = organizations.some((org) => org.role === "org_admin") || state.session?.is_platform_admin;
   const item = (s) => `<button class="menu-item ${s.id === state.space ? "active" : ""}" role="menuitem" data-space="${esc(s.id)}">
       <span class="space-avatar ${s.kind === "demo" ? "demo" : ""}">${esc(initials(s.name))}</span>
       <span class="space-meta"><span class="space-name" style="display:block">${esc(s.name)}</span>
-      <span class="space-kind">${s.kind === "demo" ? "Lecture seule" : s.has_data ? "Données importées" : "À configurer"}</span></span>
+      <span class="space-kind">${s.kind === "demo" ? "Données de référence · admin plateforme" : `${esc(s.organization_name || "Organisation")} · ${s.has_data ? "Données importées" : "À configurer"}`}</span></span>
       ${s.id === state.space ? icon("check") : ""}</button>`;
-  m.innerHTML = `<div class="menu-label">Entreprises</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace pour l\'instant.</div>'}
-    <div class="menu-sep"></div><div class="menu-label">Démonstration</div>${demo.map(item).join("")}
-    <div class="menu-sep"></div><button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>
-    ${state.summary?.kind === "workspace" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
+  m.innerHTML = `<div class="menu-label">Espaces autorisés</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace attribué.</div>'}
+    ${demo.length ? `<div class="menu-sep"></div><div class="menu-label">Référence plateforme</div>${demo.map(item).join("")}` : ""}
+    ${canCreate || canManage ? '<div class="menu-sep"></div>' : ""}
+    ${canCreate ? `<button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>` : ""}
+    ${canManage ? `<button class="menu-item" data-action="manage-members"><span>${state.session?.is_platform_admin ? "Organisations et membres" : "Gérer les membres"}</span></button>` : ""}
+    ${state.spaces.find((item) => item.id === state.space)?.role === "org_admin" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
 }
 
 function deleteSpaceModal() {
@@ -279,7 +324,8 @@ function deleteSpaceModal() {
       if (r.left?.length) toast("Espace supprimé, avec une réserve", `${r.left.length} fichier(s) ouvert(s) dans un autre programme n'ont pas pu être effacés ; ils le seront au prochain démarrage de l'application.`, 9000, "warning");
       else toast("Espace supprimé", `« ${r.name} » et toutes ses données ont été effacés.`, 5000, "good");
       const next = state.spaces.find((x) => x.kind === "workspace") || state.spaces[0];
-      go("dashboard", {}, next.id);
+      if (next) go("dashboard", {}, next.id);
+      else await route();
     } catch (err) {
       btn.disabled = false;
       toastError(err, "supprimer cet espace");
@@ -297,12 +343,21 @@ function toggleSpaceMenu(open) {
 }
 
 function newSpaceModal() {
+  const organizations = (state.session?.organizations || []).filter((org) => org.role === "org_admin");
+  if (!organizations.length) return;
+  const organizationField = organizations.length === 1
+    ? `<input type="hidden" name="organization_id" value="${esc(organizations[0].organization_id)}">`
+    : `<label class="field">Organisation
+        <select class="input" name="organization_id" required>${organizations.map((org) =>
+          `<option value="${esc(org.organization_id)}">${esc(org.organization_name)}</option>`
+        ).join("")}</select></label>`;
   const p = openModal(`
     <form id="new-space">
       <div class="modal-head"><h2>Nouvel espace entreprise</h2>
-        <p class="muted small" style="margin-top:4px">Chaque entreprise a son espace isolé : ses données, ses modèles, ses prévisions.</p></div>
+        <p class="muted small" style="margin-top:4px">L’espace sera rattaché à une seule organisation. Ses données resteront privées pour ses membres.</p></div>
       <div class="modal-body"><label class="field">Nom de l'entreprise
-        <input class="input" name="name" required maxlength="80" placeholder="ex. Supermarché du Centre" autocomplete="off"></label></div>
+        <input class="input" name="name" required maxlength="80" placeholder="ex. Supermarché du Centre" autocomplete="off"></label>
+        ${organizationField}</div>
       <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
         <button class="btn primary" type="submit">${icon("plus")}Créer l'espace</button></div>
     </form>`);
@@ -313,7 +368,7 @@ function newSpaceModal() {
     const btn = $("button[type=submit]", f);
     btn.disabled = true;
     try {
-      const r = await api.createSpace(f.name.value.trim());
+      const r = await api.createSpace(f.name.value.trim(), f.elements.organization_id.value);
       state.spaces = await api.spaces();
       closeLayer();
       toast("Espace créé", "Importez maintenant l'historique des ventes.");
@@ -399,24 +454,26 @@ function toggleTheme() {
 function watchJob() {
   clearInterval(state.poll);
   const j = state.summary?.job;
-  if (!j || !["running", "queued"].includes(j.state)) return;
+  if (!j || !["running", "queued", "claimed", "cancelling"].includes(j.state)) return;
   const space = state.space;
   state.poll = setInterval(async () => {
     if (space !== state.space) return clearInterval(state.poll);
     let st;
     try { st = await api.job(space); } catch { return; }
-    const prevStep = state.summary.job?.step;
+    const previous = state.summary.job || {};
     state.summary.job = st;
-    if (st.state === "running" || st.state === "queued") {
-      if (st.step !== prevStep) {
+    if (["running", "queued", "claimed", "cancelling"].includes(st.state)) {
+      if (st.step !== previous.step || st.state !== previous.state ||
+          st.cancelable !== previous.cancelable || st.position !== previous.position) {
         renderShell();
         document.dispatchEvent(new CustomEvent("job", { detail: st }));
       }
       return;
     }
     clearInterval(state.poll);
-    if (st.state === "done") toast("Entraînement terminé", "Le nouveau modèle est en service. Les prévisions sont à jour.", 7000);
-    else toast("Entraînement interrompu", st.error || "Consultez le journal dans Modèles.", 9000);
+  if (st.state === "done") toast("Entraînement terminé", "Le nouveau modèle est en service. Les prévisions sont à jour.", 7000);
+  else if (st.state === "cancelled") toast("Demande annulée", "L'entraînement n'a pas été lancé.", 6000);
+  else toast("Entraînement interrompu", st.error || "Consultez le journal dans Modèles.", 9000);
     state.seriesIndex = null;
     await reloadSummary();
     await renderView();
@@ -424,8 +481,25 @@ function watchJob() {
 }
 export function startWatching() { watchJob(); }
 
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-cancel-training]");
+  if (!button || button.disabled || button.dataset.cancelTraining !== state.space) return;
+  button.disabled = true;
+  clearInterval(state.poll);
+  try {
+    const result = await api.cancelJob(state.space);
+    toast(result.state === "cancelled" ? "Demande annulée" : "Annulation demandée",
+      result.state === "cancelled" ? "L'entraînement n'a pas été lancé." : "L’arrêt interviendra à la prochaine étape sûre.", 6000);
+    await reloadSummary();
+    await renderView();
+  } catch (error) {
+    button.disabled = false;
+    toastError(error, "Impossible d'annuler l'entraînement.");
+  }
+});
+
 // ---------------------------------------------------------------- Événements globaux
-document.addEventListener("click", (e) => {
+document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-action]");
   const sp = e.target.closest("[data-space]");
   const hz = e.target.closest("[data-horizon]");
@@ -451,6 +525,16 @@ document.addEventListener("click", (e) => {
   else if (act === "palette") palette();
   else if (act === "shortcuts") shortcuts();
   else if (act === "new-space") { toggleSpaceMenu(false); newSpaceModal(); }
+  else if (act === "manage-members") {
+    toggleSpaceMenu(false);
+    const currentSpace = state.spaces.find((item) => item.id === state.space);
+    openMemberManager(state.session?.organizations, currentSpace?.organization_id);
+  }
+  else if (act === "logout") {
+    a.disabled = true;
+    try { await api.logout(); location.reload(); }
+    catch (error) { a.disabled = false; toastError(error, "se déconnecter"); }
+  }
   else if (act === "delete-space") { toggleSpaceMenu(false); deleteSpaceModal(); }
   else if (act === "nav") $("#app").classList.toggle("nav-open");
   else if (act === "reload") renderView();
@@ -496,7 +580,7 @@ window.addEventListener("popstate", route);
     [state.spaces] = await Promise.all([api.spaces(), wait()]);
   } catch (e) {
     $("#app").innerHTML = `<div class="content"><div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
-      <h2>Serveur injoignable</h2><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Réessayer</button></div></div></div>`;
+      <h2>Serveur injoignable</h2><p>${esc(e.message)}</p><button class="btn" data-action="reload">Réessayer</button></div></div></div>`;
     return;
   }
   await route();

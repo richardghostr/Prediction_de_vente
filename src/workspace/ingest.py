@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import unicodedata
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -26,10 +28,11 @@ import pandas as pd
 import yaml
 
 from src.config import DEFAULT_CONFIG, load_config
-from src.data.load import DataValidationError, import_sources, validate_frame
+from src.data.load import DataValidationError, import_sources, validate_frame, verify_checksums
 from src.data.quality import quality_report
 from src.workspace import clean
-from src.workspace.store import Workspace
+from src.workspace.publish import ImportTransaction
+from src.workspace.store import Workspace, atomic_write_text
 
 # champ canonique : (libellé, obligatoire, synonymes reconnus)
 FIELDS: Dict[str, Tuple[str, bool, List[str]]] = {
@@ -303,9 +306,11 @@ def _merge(base: Dict, over: Dict) -> Dict:
 
 def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holidays: str) -> Dict[str, Any]:
     raw = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    raw["schema_version"] = 1
+    raw["path_base"] = "workspace"
     raw["data"] = {
-        "original_dir": str(ws.path / "data" / "original"),
-        "sources_dir": str(ws.path / "data" / "sources"),
+        "original_dir": "data/original",
+        "sources_dir": "data/sources",
         "files": {"train": "train.csv", "validation": "validation.csv", "test": "test.csv"},
         "date_col": "date", "series_cols": ["store_id", "product_id"], "target": "quantity",
         "known_future": [c for c in ("price", "on_promo") if c in columns],
@@ -318,47 +323,67 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
     raw["features"]["calendar_events"] = holidays != "none"
     if holidays != "none":
         raw["features"]["holiday_country"] = holidays
-    raw["paths"] = {"runs_dir": str(ws.path / "runs"), "reports_dir": str(ws.path / "reports")}
+    raw["paths"] = {"runs_dir": "runs", "reports_dir": "reports"}
     return _merge(raw, plan["overrides"])
 
 
 def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], *,
            missing_days: str = "zero", holidays: str = "FR",
-           upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None) -> Dict[str, Any]:
+           upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None,
+           upload_path: Optional[Path] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer)."""
     from src.features.calendar import supported_countries
     if holidays != "none" and holidays not in supported_countries():
         raise DataValidationError(f"Pays inconnu pour les jours fériés : {holidays}")
     df, report = normalize(raw, mapping, missing_days)
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
+    upload_relative = Path("upload") / re.sub(r"[^\w.\-]", "_", upload_name)
 
-    up = ws.path / "upload" / re.sub(r"[^\w.\-]", "_", upload_name)
-    if upload_bytes is not None:
-        up.write_bytes(upload_bytes)
-    else:
-        raw.to_csv(up, index=False)
+    # ING-05 : tout le nouvel état est préparé dans un mini-espace isolé, validé, puis publié en une
+    # transaction journalisée (src/workspace/publish.py). Une panne avant ou pendant la publication laisse
+    # l'espace exactement dans son état antérieur : données, configuration, exclusions, qualité, métadonnées.
+    with ImportTransaction(ws.path) as tx:
+        stage = Workspace(ws.slug, tx.root)
+        shutil.copyfile(ws.meta_path, stage.meta_path)       # rend les chemins relatifs au mini-espace
+        up = tx.root / upload_relative
+        up.parent.mkdir(parents=True, exist_ok=True)
+        if upload_path is not None:
+            shutil.copyfile(upload_path, up)
+        elif upload_bytes is not None:
+            up.write_bytes(upload_bytes)
+        else:
+            raw.to_csv(up, index=False)
 
-    raw_cfg = build_config(ws, list(df.columns), plan, holidays)
-    ws.config_path.write_text(yaml.safe_dump(raw_cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")
-    cfg = load_config(ws.config_path)
+        raw_cfg = build_config(ws, list(df.columns), plan, holidays)
+        stage.config_path.write_text(yaml.safe_dump(raw_cfg, allow_unicode=True, sort_keys=False),
+                                     encoding="utf-8")
+        cfg = load_config(stage.config_path)
+        for directory in (cfg.data.original_dir, cfg.data.sources_dir):
+            directory.resolve().relative_to(tx.root.resolve())   # jamais d'écriture hors de la préparation
+            directory.mkdir(parents=True, exist_ok=True)
 
-    out = df.assign(date=df["date"].dt.strftime("%Y-%m-%d"))
-    for split in ("train", "validation", "test"):
-        a, b = plan[split]
-        part = out[(out["date"] >= a) & (out["date"] <= b)]
-        part.to_csv(cfg.data.original_dir / f"{split}.csv", index=False)
-    import_sources(cfg, force=True)
+        out = df.assign(date=df["date"].dt.strftime("%Y-%m-%d"))
+        for split in ("train", "validation", "test"):
+            a, b = plan[split]
+            part = out[(out["date"] >= a) & (out["date"] <= b)]
+            part.to_csv(cfg.data.original_dir / f"{split}.csv", index=False)
+        import_sources(cfg, force=True)
 
-    train = df[df["date"] <= pd.Timestamp(plan["train"][1])]
-    train, _ = validate_frame(train, cfg, "train")
-    quality = quality_report(train, cfg)
-    (ws.path / "quality.json").write_text(
-        json.dumps(quality, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        train = df[df["date"] <= pd.Timestamp(plan["train"][1])]
+        train, _ = validate_frame(train, cfg, "train")
+        quality = quality_report(train, cfg)
+        (tx.root / "quality.json").write_text(
+            json.dumps(quality, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
-    ws.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
-                   plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
-                   notes=report["notes"], proposed_exclusions=quality["corrupted"],
-                   proposed_unreliable=quality.get("collapsed_periods", []))
+        stage.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
+                          plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
+                          notes=report["notes"], proposed_exclusions=quality["corrupted"],
+                          proposed_unreliable=quality.get("collapsed_periods", []))
+
+        # validation complète de l'état préparé avant de toucher à l'espace
+        verify_checksums(load_config(stage.config_path))
+        tx.publish(["data/original", "data/sources", upload_relative.as_posix(), "pipeline.yaml",
+                    "quality.json", "workspace.json"])
     return {"plan": plan, **report, "quality": quality}
 
 
@@ -378,7 +403,7 @@ def upgrade_config(ws: Workspace) -> bool:
         d["carried_forward"] = ["price"] if "price" in (d.get("known_future") or []) else []
     if yaml.safe_dump(raw, sort_keys=True) == before:
         return False
-    ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    atomic_write_text(ws.config_path, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False))
     return True
 
 
@@ -386,7 +411,7 @@ def set_unreliable(ws: Workspace, periods: List[Dict[str, str]]) -> None:
     """Écrit les périodes non fiables validées par l'utilisateur (cible inconnue sur ces jours)."""
     raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
     raw["data"]["unreliable_periods"] = [dict(p) for p in periods]
-    ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    atomic_write_text(ws.config_path, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False))
 
 
 def set_exclusions(ws: Workspace, keys: List[str], reason: str = "exclue par l'utilisateur après l'audit qualité"):
@@ -397,4 +422,4 @@ def set_exclusions(ws: Workspace, keys: List[str], reason: str = "exclue par l'u
         store, prod = k.split(" / ", 1)
         excl.append({"store_id": store, "product_id": prod, "reason": reason})
     raw["data"]["excluded_series"] = excl
-    ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    atomic_write_text(ws.config_path, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False))

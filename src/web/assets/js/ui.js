@@ -48,6 +48,7 @@ const P = {
   chart: '<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="5"/><rect x="12" y="8" width="3" height="9"/><rect x="17" y="5" width="3" height="12"/>',
   keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  logout: '<path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
   logo: '<path d="M4 17l5-5 4 3 7-7"/><path d="M15 8h5v5"/>',
 };
 export const icon = (name, cls = "") =>
@@ -285,8 +286,6 @@ export const store = {
 };
 
 // ---------------------------------------------------------------- Préparation des prévisions (tâche)
-// Étapes du pipeline : 6 comparaisons (validation), consolidation, 6 vérifications
-// (test), mise en service. Poids relatifs observés : validation ≈ test, consolidation courte.
 const STEP_RE = [
   [/^validation (\d+)\/(\d+)/, (m) => ({ i: +m[1] - 1, n: +m[2], phase: 0 }), (m) => `Comparaison des méthodes de prévision (${m[1]}/${m[2]})`],
   [/^ré-entraînement/, () => ({ phase: 1 }), () => "Consolidation sur tout l'historique sauf les derniers mois"],
@@ -298,27 +297,17 @@ export function plainStep(step) {
   for (const [re, , lbl] of STEP_RE) { const m = re.exec(step || ""); if (m) return lbl(m); }
   return step === "démarrage" || !step ? "Démarrage" : step;
 }
-/** Avancement (0–1) et heure de fin estimée d'une tâche en cours. */
+/** Durée réelle et phase rapportées; aucune estimation de pourcentage ou de fin. */
 export function jobProgress(job) {
-  const W = [6, 0.6, 6, 1.2];                          // poids des 4 phases
-  const total = W.reduce((a, b) => a + b, 0);
-  let done = 0;
-  for (const [re, f] of STEP_RE) {
-    const m = re.exec(job?.step || "");
-    if (!m) continue;
-    const p = f(m);
-    if (p.phase === 4) return { frac: 1, eta: null };
-    done = W.slice(0, p.phase).reduce((a, b) => a + b, 0) + (p.i != null ? (W[p.phase] * p.i) / p.n : 0);
-    break;
+  const started = Date.parse(job?.started_at || "");
+  const elapsed = Number.isFinite(started) ? Math.max(0, (Date.now() - started) / 1000) : 0;
+  for (const [re, describe] of STEP_RE) {
+    const match = re.exec(job?.step || "");
+    if (!match) continue;
+    const phase = describe(match);
+    return { phase: phase.phase, index: phase.i == null ? null : phase.i + 1, total: phase.n ?? null, elapsed };
   }
-  const frac = done / total;
-  const elapsed = (Date.now() - new Date(job?.started_at).getTime()) / 1000;
-  // une reprise démarre après la comparaison des méthodes : la vitesse se mesure depuis ce point
-  const base = job?.resumed_from ? (W[0] + W[1]) / total : 0;
-  const rate = (frac - base) / Math.max(elapsed, 1);
-  // estimation seulement après assez d'avancement pour être crédible
-  const eta = frac - base >= 0.08 && elapsed > 60 ? new Date(Date.now() + ((1 - frac) / rate) * 1000) : null;
-  return { frac, eta, elapsed };
+  return { phase: -1, index: null, total: null, elapsed };
 }
 export const clock = (d) => d ? new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(d) : "";
 

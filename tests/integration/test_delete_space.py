@@ -6,13 +6,12 @@ import os
 import shutil
 
 import pytest
-from fastapi.testclient import TestClient
 
 
 @pytest.fixture(scope="module")
-def client():
+def client(authenticated_client_factory):
     from src.serve.api import app
-    return TestClient(app)
+    return authenticated_client_factory(app)
 
 
 def _space_with_files(client, name):
@@ -58,7 +57,7 @@ def test_wrong_confirmation_deletes_nothing(client):
 
 def test_demo_cannot_be_deleted(client):
     r = client.request("DELETE", "/api/spaces/demo", json={"confirm": "demo"})
-    assert r.status_code == 403
+    assert r.status_code == 404
 
 
 def test_running_training_blocks_deletion(client, cfg, monkeypatch):
@@ -66,7 +65,7 @@ def test_running_training_blocks_deletion(client, cfg, monkeypatch):
     from src.workspace.store import get_workspace
     sid, path = _space_with_files(client, "Magasin occupe")
     shutil.copy(os.environ["PIPELINE_CONFIG"], get_workspace(sid).config_path)   # config valide
-    monkeypatch.setattr(web, "job_status", lambda _p: {"state": "running"})
+    monkeypatch.setattr(web, "latest_job_status", lambda _p: {"state": "running"})
     r = client.request("DELETE", f"/api/spaces/{sid}", json={"confirm": "Magasin occupe"})
     assert r.status_code == 409
     assert path.exists()

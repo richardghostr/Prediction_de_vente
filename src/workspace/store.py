@@ -9,6 +9,7 @@ ses runs et ses rapports, isolés des autres.
         quality.json          audit qualité (période d'entraînement)
         pipeline.yaml         configuration générée pour cet espace
         runs/  reports/  jobs/
+        .import-staging/ .import-backup/ .import-journal.json   import en cours (voir publish.py)
 
 Le dossier racine est `workspaces/` (modifiable par la variable WORKSPACES_DIR).
 Cette organisation est celle qu'utilisera la version en ligne (un espace par client).
@@ -31,6 +32,20 @@ from src.config import ROOT, Config, load_config
 
 def workspaces_dir() -> Path:
     return Path(os.environ.get("WORKSPACES_DIR") or ROOT / "workspaces")
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Écrit un fichier d'état d'un bloc : un lecteur voit l'ancien ou le nouveau, jamais un fichier tronqué."""
+    path = Path(path)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def slugify(name: str) -> str:
@@ -59,7 +74,7 @@ class Workspace:
     def update_meta(self, **kw) -> None:
         m = self.meta
         m.update(kw)
-        self.meta_path.write_text(json.dumps(m, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        atomic_write_text(self.meta_path, json.dumps(m, indent=2, ensure_ascii=False, default=str))
 
     @property
     def name(self) -> str:
@@ -103,6 +118,12 @@ def get_workspace(slug: str) -> Workspace:
     if not slug or slug.startswith(".") or "/" in slug or "\\" in slug or slug != slug.strip():
         raise FileNotFoundError(f"Espace inconnu : {slug}")
     ws = Workspace(slug, workspaces_dir() / slug)
+    if not ws.meta_path.exists() and not (ws.path / ".import-journal.json").exists():
+        raise FileNotFoundError(f"Espace inconnu : {slug}")
+    # ING-05 : un import interrompu (panne, arrêt brutal) est réparé au premier accès, sans attendre et
+    # seulement si aucune opération ne tient l'espace.
+    from src.workspace.publish import recover_if_idle
+    recover_if_idle(ws.path)
     if not ws.meta_path.exists():
         raise FileNotFoundError(f"Espace inconnu : {slug}")
     return ws

@@ -46,17 +46,31 @@ nos prévisions et une remarque pour chaque ligne laissée vide (`src/workspace/
 pip install -r requirements.txt            # Python 3.11 (versions exactes : requirements.lock)
 python -m src.data.load --import-sources   # copie data/interim/{train,validation,test}.csv + empreintes
 python -m src.pipeline                     # validation → sélection → test → modèle de production (~4 min)
+python -m src.security.cli bootstrap-platform-admin  # première identité, invite interactive
 uvicorn src.serve.api:app --port 8000      # application web + API → http://localhost:8000
 ```
 
-Ou avec Docker : `docker compose up` (entraîne si aucun modèle n'existe, puis lance l'application
-sur http://localhost:8000).
+Ou avec Docker : `docker compose build app` construit l'image commune; avant le premier démarrage,
+créer le platform admin avec `docker compose run --rm app python -m src.security.cli bootstrap-platform-admin`.
+Puis `docker compose up -d --force-recreate app training-worker` démarre l'application et sa file persistante
+sur http://localhost:8000. L'exposition Compose par défaut reste liée à loopback. Vérifier `/health/ready`
+avant de soumettre un entraînement. Pour lancer le trainer historique ponctuellement, utiliser
+`docker compose --profile training run --rm trainer`.
+
+### Sécurité et comptes
+
+L’API exige une connexion; il n’existe ni compte par défaut ni inscription publique. Le premier
+administrateur se crée depuis la console de confiance, puis crée une organisation et invite ses
+membres depuis l’application. Les accès aux workspaces sont limités au membership et au rôle de
+l’organisation. La configuration de développement ci-dessus n’est pas une configuration de production.
+Voir [`docs/security/AUTHENTICATION.md`](docs/security/AUTHENTICATION.md) et
+[`docs/security/MIGRATION_AND_RECOVERY.md`](docs/security/MIGRATION_AND_RECOVERY.md) avant tout déploiement.
 
 L'application web (tableau de bord, prévisions par série avec fourchette 80 %, simulation prix /
 promotion, import guidé, suivi des entraînements, comparaison des modèles) est décrite dans
 [docs/application.md](docs/application.md).
 
-Tests : `pip install -r requirements-dev.txt && pytest` (78 tests, données synthétiques).
+Tests : `pip install -r requirements-dev.txt && pytest` (tests unitaires et d'intégration sur données synthétiques).
 
 ## Documentation
 
@@ -66,6 +80,9 @@ Tests : `pip install -r requirements-dev.txt && pytest` (78 tests, données synt
 | [docs/architecture.md](docs/architecture.md) | Arborescence, flux de données, artefacts d'un run |
 | [docs/entreprise.md](docs/entreprise.md) | Utilisation avec les données d'une entreprise : import, ruptures, découpage automatique, volume nécessaire |
 | [docs/run.md](docs/run.md) | Toutes les commandes (pipeline, prévision, API, UI, Docker, tests) |
+| [docs/security/SECURITY_AUDIT.md](docs/security/SECURITY_AUDIT.md) | Audit de sécurité, preuves et risques résiduels |
+| [docs/security/PERMISSIONS_MATRIX.md](docs/security/PERMISSIONS_MATRIX.md) | Matrice rôles, actions et routes |
+| [docs/security/SECURITY_TEST_REPORT.md](docs/security/SECURITY_TEST_REPORT.md) | Tests de sécurité, résultats et limites de validation |
 | [docs/audit.md](docs/audit.md) | Audit, erreurs de l'ancien projet, corrections, avant/après, limites |
 | [reports/20261211-204020/evaluation.md](reports/20261211-204020/evaluation.md) | Rapport d'évaluation finale (généré) |
 | [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb) · [02_results.ipynb](notebooks/02_results.ipynb) | Exploration (train seul) · lecture des résultats |

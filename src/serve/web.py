@@ -7,8 +7,9 @@ une ressource absente renvoie 404 ; jamais de résultat de repli silencieux.
 from __future__ import annotations
 
 import csv
+import datetime
 import json
-import pickle
+import os
 import re
 import shutil
 import threading
@@ -18,9 +19,12 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import src.workspace.resources
+
 import pandas as pd
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
@@ -32,11 +36,55 @@ from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
-from src.workspace.jobs import job_status, start_job
+from src.workspace.import_limits import (
+    ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
+    run_import_worker,
+)
+from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
+                                persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
+from src.security import auth
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 router = APIRouter(prefix="/api")
+
+
+def _authorize_workspace_request(request: Request, space: str, action: str) -> None:
+    principal = getattr(request.state, "principal", None)
+    if principal is None:
+        raise HTTPException(401, "Authentication required")
+    try:
+        context = auth.authorize_workspace(principal, space, action)
+    except auth.WorkspaceNotVisible as exc:
+        raise HTTPException(404, "Espace introuvable.") from exc
+    except auth.PermissionDenied as exc:
+        raise HTTPException(403, "Action non autorisée.") from exc
+    request.state.organization_id = context["organization_id"]
+    request.state.workspace_role = context["role"]
+
+
+def _require_workspace_read(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "read")
+
+
+def _require_workspace_write(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "write")
+
+
+def _require_workspace_train(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "train")
+
+
+def _require_workspace_simulate(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "simulate")
+
+
+def _require_workspace_export(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "export")
+
+
+def _require_workspace_delete(space: str, request: Request) -> None:
+    _authorize_workspace_request(request, space, "delete")
 
 
 def ctx_or_404(space: str, need_data: bool = True, need_run: bool = False) -> svc.Ctx:
@@ -57,29 +105,74 @@ def workspace_or_403(c: svc.Ctx):
     return c.ws
 
 
+def _require_training_idle(space: str, request: Request):
+    """Authorize mutation, then hold the cross-process lock through config/data changes."""
+    _authorize_workspace_request(request, space, "write")
+    c = ctx_or_404(space, need_data=False)
+    config_path = c.config_path or (c.ws.config_path if c.ws is not None else None)
+    if config_path is None:
+        yield
+        return
+    try:
+        with workspace_operation_lock(config_path, blocking=False):
+            current = latest_job_status(config_path)
+            if current and current.get("state") in ("queued", "claimed", "running", "cancelling"):
+                raise HTTPException(409, "Un entraînement est en cours pour cet espace.")
+            queue = _persistent_queue()
+            queued = queue.latest(config_path.parent) if queue is not None else None
+            if queued and queued.get("state") in ("queued", "claimed", "running", "cancelling"):
+                raise HTTPException(409, "Un entraînement est en cours pour cet espace.")
+            yield
+    except WorkspaceOperationBusy as exc:
+        raise HTTPException(409, "Une opération utilise déjà cet espace.") from exc
+
+
 # ---------------------------------------------------------------------------
 # Espaces
 # ---------------------------------------------------------------------------
 class NewSpace(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
+    organization_id: Optional[str] = Field(None, min_length=1, max_length=64)
 
 
 @router.get("/spaces")
-def spaces():
-    return svc.list_spaces()
+def spaces(request: Request):
+    return auth.accessible_spaces(request.state.principal)
 
 
 @router.post("/spaces", status_code=201)
-def new_space(body: NewSpace):
-    ws = create_workspace(body.name.strip())
-    return {"id": ws.slug, "name": ws.name}
+def new_space(body: NewSpace, request: Request):
+    principal = request.state.principal
+    eligible = [m for m in auth.memberships_for(principal.id) if m["role"] == "org_admin"]
+    organization_id = body.organization_id
+    if not organization_id and len(eligible) == 1:
+        organization_id = eligible[0]["organization_id"]
+    if not organization_id:
+        raise HTTPException(422, "Sélectionnez une organisation autorisée.")
+    try:
+        auth.require_organization_admin(principal, organization_id)
+    except auth.WorkspaceNotVisible as exc:
+        raise HTTPException(404, "Organisation introuvable.") from exc
+    except auth.PermissionDenied as exc:
+        raise HTTPException(403, "Action non autorisée.") from exc
+    request.state.organization_id = organization_id
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "Le nom de l'espace est obligatoire.")
+    ws = create_workspace(name)
+    try:
+        auth.create_workspace_binding(ws.slug, organization_id, principal.id)
+    except auth.SecurityError as exc:
+        raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
+    request.state.workspace_slug = ws.slug
+    return {"id": ws.slug, "name": ws.name, "organization_id": organization_id}
 
 
 class DeleteSpace(BaseModel):
     confirm: str = Field(..., min_length=1, max_length=200)
 
 
-@router.delete("/spaces/{space}")
+@router.delete("/spaces/{space}", dependencies=[Depends(_require_workspace_delete), Depends(_require_training_idle)])
 def delete_space(space: str, body: DeleteSpace):
     """Efface l'espace et toutes ses données (irréversible). `confirm` : nom exact de l'entreprise,
     tapé par l'utilisateur. Refusé pour la démo et pendant un entraînement."""
@@ -88,8 +181,10 @@ def delete_space(space: str, body: DeleteSpace):
     if body.confirm.strip() != ws.name.strip():
         raise HTTPException(422, f"Pour confirmer, tapez exactement le nom de l'entreprise : « {ws.name} ».")
     # sans configuration (ventes jamais importées), aucun entraînement n'a pu être lancé
-    st = job_status(ws.config_path) if ws.config_path.exists() else None
-    if st and st.get("state") in ("queued", "running"):
+    st = latest_job_status(ws.config_path) if ws.config_path.exists() else None
+    queue = _persistent_queue()
+    queued = queue.latest(ws.config_path.parent) if queue is not None else None
+    if (queued and queued["state"] in ("queued", "claimed", "running", "cancelling")) or (st and st.get("state") in ("queued", "running")):
         raise HTTPException(409, "Un entraînement est en cours pour cette entreprise : attendez sa fin "
                                  "avant de supprimer l'espace.")
     svc.invalidate(space)
@@ -105,7 +200,7 @@ def delete_space(space: str, body: DeleteSpace):
     return out
 
 
-@router.get("/spaces/{space}")
+@router.get("/spaces/{space}", dependencies=[Depends(_require_workspace_read)])
 def space_summary(space: str):
     return svc.summary(ctx_or_404(space, need_data=False))
 
@@ -122,6 +217,22 @@ def _read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
     return pd.read_csv(path, sep=sep, dtype=str, nrows=nrows, encoding="utf-8-sig", encoding_errors="replace")
 
 
+def _count_csv_data_rows(path: Path) -> int:
+    with path.open("rb") as handle:
+        sample = handle.read(65536)
+    text, encoding = asm._decode(sample)
+    delimiter = asm._csv_separator(text)
+    csv.field_size_limit(asm.MAX_CELL_TEXT_CHARS)
+    budget = {"rows": 0, "cells": 0}
+    try:
+        with path.open("r", encoding=encoding, errors="replace", newline="") as handle:
+            for row_number, row in enumerate(csv.reader(handle, delimiter=delimiter), start=1):
+                asm._count_cells(row, budget, row_number)
+    except csv.Error as exc:
+        raise asm.ImportLimitError("Le fichier CSV est mal formé ou contient une cellule trop longue.") from exc
+    return max(0, budget["rows"] - 1)
+
+
 def _pending(ws, upload_id: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
         raise HTTPException(400, "Identifiant de dépôt invalide.")
@@ -129,6 +240,42 @@ def _pending(ws, upload_id: str) -> Path:
     if not hits:
         raise HTTPException(404, "Fichier déposé introuvable : déposez-le à nouveau.")
     return hits[0]
+
+
+def _bundle_tables(bundle: Path):
+    """Re-read user uploads from disk; never deserialize executable workspace artifacts."""
+    manifest = bundle / "sources.json"
+    source_dir = bundle / "originaux"
+    if (bundle.is_symlink() or manifest.is_symlink() or source_dir.is_symlink()
+            or not manifest.is_file() or not source_dir.is_dir()):
+        raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
+    try:
+        entries = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(422, "Manifeste de dépôt illisible.") from exc
+    if not isinstance(entries, list) or len(entries) > MAX_PARTS:
+        raise HTTPException(422, "Manifeste de dépôt invalide.")
+    root = source_dir.resolve()
+    received = []
+    for item in entries:
+        if not isinstance(item, dict):
+            raise HTTPException(422, "Manifeste de dépôt invalide.")
+        name, stored = item.get("name"), item.get("stored")
+        if (not isinstance(name, str) or len(name) > 200 or not isinstance(stored, str)
+                or Path(stored).name != stored or stored in (".", "..")):
+            raise HTTPException(422, "Manifeste de dépôt invalide.")
+        source = source_dir / stored
+        try:
+            if source.is_symlink() or not source.is_file() or source.resolve().parent != root:
+                raise HTTPException(422, "Fichier de dépôt invalide.")
+        except OSError as exc:
+            raise HTTPException(422, "Fichier de dépôt indisponible.") from exc
+        received.append((name, source))
+    try:
+        tables, notes = asm.read_tables(received)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return tables, notes
 
 
 # ---------------------------------------------------------------------------
@@ -166,11 +313,14 @@ def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, O
 
 
 def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
-                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None
+                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None,
+                     suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None
                      ) -> Dict[str, Any]:
     if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
         mapping = {f: f if f in preview.columns else None for f in FIELDS}
         confidence = {f: 1.0 for f, c in mapping.items() if c}
+    elif suggested is not None:
+        mapping, confidence = suggested
     else:
         mapping, confidence = _suggest(preview, memory or {})
     return {
@@ -191,7 +341,7 @@ CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de 
 def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
                   memory: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`."""
-    tables, notes = pickle.loads((d / uid / "tables.pkl").read_bytes())
+    tables, notes = _bundle_tables(d / uid)
     extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
     try:
         table, report = asm.assemble(tables, overrides, memory)
@@ -210,9 +360,55 @@ def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
                             len(table), table.head(8).astype(str).replace({"nan": ""}), report)
 
 
-MAX_UPLOAD = 4 * 1024 ** 3        # volume total d'un dépôt
-PENDING_TTL = 24 * 3600           # dépôt ni importé ni corrigé : copie effacée au bout de 24 h
-MAX_PARTS = 1_000_000             # plafond technique du nombre de fichiers (Starlette : 1 000 par défaut)
+def _bounded_limit(name: str, default: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if not 1 <= value <= maximum:
+        raise RuntimeError(f"{name} must be between 1 and {maximum}")
+    return value
+
+
+def _bounded_import(operation: str, payload: Dict[str, Any], *, slot_held: bool = False,
+                    slot_fd: Optional[int] = None) -> Any:
+    try:
+        return run_import_worker(operation, payload, acquire_slot=not slot_held, lock_fd=slot_fd)
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
+    except ImportWorkerTimeout as exc:
+        raise HTTPException(504, "Le traitement a dépassé sa durée maximale; les fichiers sources sont conservés.") from exc
+    except ImportWorkerUnavailable as exc:
+        raise HTTPException(503, "Les limites système requises pour l’import ne sont pas disponibles.") from exc
+    except ImportWorkerFailure as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+
+
+MAX_UPLOAD = _bounded_limit("HORIZON_MAX_UPLOAD_BYTES", 256 * 1024 ** 2, 4 * 1024 ** 3)
+PENDING_TTL = 24 * 3600
+MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
+MAX_FORM_FIELDS = _bounded_limit("HORIZON_MAX_FORM_FIELDS", 100, 10_000)
+
+
+def _format_upload_size(size_bytes: int) -> str:
+    if size_bytes < 1024 ** 2:
+        return f"{size_bytes:,}".replace(",", " ") + " octets"
+    mib = size_bytes / 1024 ** 2
+    if size_bytes % (1024 ** 2) == 0:
+        value = f"{int(mib):,}".replace(",", " ")
+    else:
+        whole, fraction = f"{mib:,.1f}".split(".")
+        value = f"{whole.replace(',', ' ')},{fraction}"
+    return value + " Mio"
+
+
+def _upload_size_error(actual_bytes: int) -> HTTPException:
+    return HTTPException(
+        413,
+        f"Votre dépôt dépasse la limite autorisée de {_format_upload_size(MAX_UPLOAD)} "
+        f"({_format_upload_size(actual_bytes)} reçus). Réduisez le volume des fichiers avant de réessayer; "
+        "les données précédentes ne sont pas modifiées.",
+    )
 
 
 def _purge_pending(d: Path) -> None:
@@ -227,20 +423,29 @@ def _purge_pending(d: Path) -> None:
             pass
 
 
-@router.post("/spaces/{space}/upload")
-async def upload(space: str, request: Request):
-    """Un CSV seul : lecture directe. Plusieurs fichiers, un dossier, un ZIP ou un classeur Excel :
-    assemblage (voir src/workspace/assemble.py). Pas de limite pratique sur le nombre de fichiers ;
-    le volume total est limité à 4 Go."""
-    ws = workspace_or_403(ctx_or_404(space, need_data=False))
-    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
+async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
+    """Receive and stage one deposit while the host import slot is held."""
+    length = request.headers.get("content-length")
+    if length is not None:
+        try:
+            declared = int(length)
+        except ValueError:
+            raise HTTPException(400, "Content-Length invalide.")
+        if declared < 0:
+            raise HTTPException(400, "Content-Length invalide.")
+        if declared > MAX_UPLOAD + 16 * 1024 ** 2:
+            raise HTTPException(413, "Dépôt trop volumineux.")
+    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
     items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
     if not items:
         raise HTTPException(400, "Aucun fichier reçu.")
     total = sum(f.size or 0 for f in items)
     if total > MAX_UPLOAD:
-        raise HTTPException(413, f"Votre dépôt fait {total / 1024 ** 3:.1f} Go, au-delà de la limite de 4 Go : "
-                                 "envoyez une archive ZIP (plus légère) ou découpez-le en plusieurs dépôts.")
+        raise _upload_size_error(total)
+    try:
+        auth.enforce_storage_quota(request.state.organization_id, total)
+    except auth.StorageQuotaExceeded as exc:
+        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
     d = ws.path / "upload" / "_pending"
     d.mkdir(parents=True, exist_ok=True)
     _purge_pending(d)
@@ -249,40 +454,81 @@ async def upload(space: str, request: Request):
     if len(items) == 1 and single.lower().endswith((".csv", ".txt")):
         name = re.sub(r"[^\w.\-]", "_", single)[:80]
         path = d / f"{uid}__{name}"
-        with path.open("wb") as fh:
-            while chunk := await items[0].read(1 << 20):
-                fh.write(chunk)
         try:
-            preview = _read_csv(path, nrows=200)
-        except Exception as e:  # noqa: BLE001
+            with path.open("wb") as fh:
+                while chunk := await items[0].read(1 << 20):
+                    fh.write(chunk)
+            result = await run_in_threadpool(
+                _bounded_import, "preview", {"path": str(path), "memory": _memory(ws)},
+                slot_held=True, slot_fd=slot_fd,
+            )
+            preview = pd.DataFrame(result["preview"], columns=result["columns"])
+            return _upload_response(
+                uid, name, path, result["rows"], preview,
+                suggested=(result["mapping"], result["confidence"]),
+            )
+        except HTTPException:
             path.unlink(missing_ok=True)
-            raise HTTPException(422, f"Lecture impossible : {e}")
-        with path.open("rb") as fh:
-            rows = max(0, sum(buf.count(b"\n") for buf in iter(lambda: fh.read(1 << 20), b"")) - 1)
-        return _upload_response(uid, name, path, rows, preview, memory=_memory(ws))
+            raise
+        except Exception as exc:  # noqa: BLE001
+            path.unlink(missing_ok=True)
+            raise HTTPException(422, f"Lecture impossible : {exc}") from exc
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
 
     # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
-    src = d / uid / "originaux"
-    src.mkdir(parents=True)
-    received = []
-    for i, f in enumerate(items):
-        shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-        dest = src / f"{i:06d}_{safe}"
-        with dest.open("wb") as fh:                 # copie sur disque, sans tout garder en mémoire
-            while chunk := await f.read(1 << 20):
-                fh.write(chunk)
-        received.append((shown, dest))
+    bundle = d / uid
+    src = bundle / "originaux"
+    preserve_pending = False
     try:
-        tables, notes = asm.read_tables(received)
-    except ValueError as e:
-        shutil.rmtree(d / uid, ignore_errors=True)
-        raise HTTPException(422, str(e))
-    if not tables:
-        shutil.rmtree(d / uid, ignore_errors=True)
-        raise HTTPException(422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + " ".join(notes))
-    (d / uid / "tables.pkl").write_bytes(pickle.dumps((tables, notes)))
-    return _run_assembly(d, uid, memory=_memory(ws))
+        src.mkdir(parents=True)
+        manifest = []
+        for i, f in enumerate(items):
+            shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
+            safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+            dest = src / f"{i:06d}_{safe}"
+            with dest.open("wb") as fh:
+                while chunk := await f.read(1 << 20):
+                    fh.write(chunk)
+            manifest.append({"name": shown, "stored": dest.name})
+        (bundle / "sources.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+        try:
+            return await run_in_threadpool(
+                _bounded_import,
+                "assemble",
+                {"pending_dir": str(d), "upload_id": uid, "memory": _memory(ws)},
+                slot_held=True, slot_fd=slot_fd,
+            )
+        except HTTPException as exc:
+            no_sales = isinstance(exc.detail, dict) and exc.detail.get("code") == "no_sales"
+            assembly_report = exc.detail.get("assembly", {}) if no_sales else {}
+            if no_sales and assembly_report.get("tables"):
+                preserve_pending = True
+            elif no_sales:
+                notes = " ".join(assembly_report.get("notes", []))
+                raise HTTPException(
+                    422, "Aucun tableau lisible (CSV ou Excel) dans ce dépôt. " + notes,
+                ) from exc
+            raise
+    except BaseException:
+        if not preserve_pending:
+            shutil.rmtree(bundle, ignore_errors=True)
+        raise
+
+
+@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_training_idle)])
+async def upload(space: str, request: Request):
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    try:
+        with import_slot() as slot_fd:
+            return await _receive_upload(space, request, ws, slot_fd)
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
+    except ImportWorkerUnavailable as exc:
+        raise HTTPException(503, "Les limites système requises pour l’import ne sont pas disponibles.") from exc
 
 
 class AssembleBody(BaseModel):
@@ -290,14 +536,14 @@ class AssembleBody(BaseModel):
     overrides: Dict[str, Any] = {}
 
 
-@router.post("/spaces/{space}/assemble")
+@router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_training_idle)])
 def reassemble(space: str, body: AssembleBody):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
     if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
         raise HTTPException(400, "Identifiant de dépôt invalide.")
     d = ws.path / "upload" / "_pending"
-    if not (d / body.upload_id / "tables.pkl").exists():
+    if not (d / body.upload_id / "sources.json").is_file():
         raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
     roles = body.overrides.get("roles", {})
     if any(r not in asm.ROLES for r in roles.values()):
@@ -305,7 +551,11 @@ def reassemble(space: str, body: AssembleBody):
     cols = body.overrides.get("columns") or {}
     _learn(ws, [(col, k) for m in cols.values() if isinstance(m, dict) for k, col in m.items()
                 if k in asm.CONCEPTS and isinstance(col, str)])
-    return _run_assembly(d, body.upload_id, body.overrides, _memory(ws))
+    return _bounded_import(
+        "reassemble",
+        {"pending_dir": str(d), "upload_id": body.upload_id,
+         "overrides": body.overrides, "memory": _memory(ws)},
+    )
 
 
 class ImportBody(BaseModel):
@@ -315,17 +565,14 @@ class ImportBody(BaseModel):
     holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
 
 
-@router.post("/spaces/{space}/import")
-def do_import(space: str, body: ImportBody):
-    c = ctx_or_404(space, need_data=False)
-    ws = workspace_or_403(c)
+def _import_workspace(ws, space: str, body: ImportBody) -> Dict[str, Any]:
     path = _pending(ws, body.upload_id)
     try:
-        raw = _read_csv(path)
+        raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
-                     upload_name=path.name.split("__", 1)[1], upload_bytes=path.read_bytes())
+                     upload_name=path.name.split("__", 1)[1], upload_path=path)
     except (DataValidationError, ValueError) as e:
-        raise HTTPException(422, str(e))
+        raise HTTPException(422, str(e)) from e
     path.unlink(missing_ok=True)
     if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
@@ -353,21 +600,32 @@ def do_import(space: str, body: ImportBody):
             "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
 
 
+@router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
+def do_import(space: str, body: ImportBody):
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    result = _bounded_import(
+        "import",
+        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump()},
+    )
+    svc.invalidate(space)
+    return result
+
+
 AUTO_ORIGIN = "repris de l'import des ventes"
 
 
 def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
     """Promotions / prix datés APRÈS les ventes, présents dans les fichiers importés : enregistrés
     comme plan (ils remplacent ceux d'un import précédent). Jamais bloquant pour l'import."""
-    pk = bundle / "tables.pkl"
-    if not pk.exists():
+    if not (bundle / "sources.json").is_file():
         return None
     try:
         svc.invalidate(space)
         c = svc.get_ctx(space)
         h = svc.history(c)
         end = h["date"].max()
-        tables, notes = pickle.loads(pk.read_bytes())
+        tables, notes = _bundle_tables(bundle)
         rows, _, _ = plans.from_tables(tables, _memory(ws), notes)
         last = pd.concat([rows[k] for k in ("date", "start", "end") if k in rows], axis=1).max(axis=1)
         rows = rows[last > end]
@@ -412,7 +670,7 @@ def _json_response(obj: Any) -> Response:
     return Response(hit[1], media_type="application/json")
 
 
-@router.get("/spaces/{space}/quality")
+@router.get("/spaces/{space}/quality", dependencies=[Depends(_require_workspace_read)])
 def quality(space: str):
     c = ctx_or_404(space)
     return _json_response(svc.cached_page("quality", c, lambda: _quality(c)))
@@ -458,7 +716,7 @@ class Exclusions(BaseModel):
     keys: List[str]
 
 
-@router.put("/spaces/{space}/exclusions")
+@router.put("/spaces/{space}/exclusions", dependencies=[Depends(_require_training_idle)])
 def put_exclusions(space: str, body: Exclusions):
     c = ctx_or_404(space)
     set_exclusions(workspace_or_403(c), body.keys)
@@ -470,7 +728,7 @@ class Unreliable(BaseModel):
     apply: bool
 
 
-@router.put("/spaces/{space}/unreliable")
+@router.put("/spaces/{space}/unreliable", dependencies=[Depends(_require_training_idle)])
 def put_unreliable(space: str, body: Unreliable):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
@@ -489,26 +747,98 @@ def holiday_countries():
     return {"countries": supported_countries(), "detailed": ["FR", "EC"]}
 
 
-@router.post("/spaces/{space}/train", status_code=202)
-def train(space: str):
+def _persistent_queue():
+    return persistent_queue()
+
+
+@router.post("/spaces/{space}/train", status_code=202, dependencies=[Depends(_require_workspace_train)])
+def train(space: str, request: Request):
     c = ctx_or_404(space)
-    if c.ws is not None and upgrade_config(c.ws):     # espace créé par une version antérieure
-        svc.invalidate(space)
-        c = ctx_or_404(space)
+    principal = request.state.principal
+    organization_id = request.state.organization_id
+    upgraded = False
     try:
-        jid = start_job(c.config_path)
-    except RuntimeError as e:
-        raise HTTPException(409, str(e))
-    return {"job": jid}
+        queue = _persistent_queue()
+        if queue is None:
+            jid = uuid.uuid4().hex
+            auth.register_training_context(jid, principal, organization_id, space)
+
+            def prepare():
+                nonlocal upgraded
+                if c.ws is not None:
+                    upgraded = upgrade_config(c.ws)
+            jid = start_job(c.config_path, job_id=jid, security_context_id=jid, prepare=prepare)
+        else:
+            with workspace_operation_lock(c.config_path, blocking=False):
+                current = latest_job_status(c.config_path)
+                if current and current.get("state") in ("queued", "claimed", "running", "cancelling"):
+                    raise HTTPException(409, "Un entraînement est déjà en cours.")
+                existing = queue.latest(c.config_path.parent)
+                if existing and existing.get("state") in ("queued", "claimed", "running", "cancelling"):
+                    raise HTTPException(409, "Un entraînement est déjà en cours.")
+                if c.ws is not None:
+                    upgraded = upgrade_config(c.ws)
+                jid = queue.enqueue(c.config_path.parent, c.config_path)
+                try:
+                    auth.register_training_context(jid, principal, organization_id, space)
+                except Exception:
+                    queue.cancel(jid, workspace=c.config_path.parent)
+                    raise
+    except WorkspaceOperationBusy as exc:
+        raise HTTPException(409, "Une opération utilise déjà cet espace.") from exc
+    except Exception as exc:
+        from src.workspace.queue import QueueConflict, QueueFull
+        import sqlite3
+        if isinstance(exc, auth.WorkspaceNotVisible):
+            raise HTTPException(404, "Espace introuvable.") from exc
+        if isinstance(exc, auth.PermissionDenied):
+            raise HTTPException(403, "Action non autorisée.") from exc
+        if isinstance(exc, QueueFull):
+            raise HTTPException(429, str(exc)) from exc
+        if isinstance(exc, QueueConflict):
+            raise HTTPException(409, str(exc)) from exc
+        if isinstance(exc, WorkerCapacityFull):
+            raise HTTPException(429, str(exc)) from exc
+        if isinstance(exc, sqlite3.OperationalError):
+            raise HTTPException(503, "La file d'entraînement est temporairement indisponible.") from exc
+        if isinstance(exc, HTTPException):
+            raise
+        if isinstance(exc, RuntimeError):
+            raise HTTPException(409, str(exc)) from exc
+        raise
+    if upgraded:
+        svc.invalidate(space)
+    return {"job": jid, "id": jid, "state": "queued"}
 
 
-@router.get("/spaces/{space}/job")
+@router.get("/spaces/{space}/job", dependencies=[Depends(_require_workspace_read)])
 def job(space: str):
     c = ctx_or_404(space)
-    st = job_status(c.config_path)
-    if st and st.get("state") == "done":
+    status = latest_job_status(c.config_path)
+    if status and status.get("state") == "done":
         svc.invalidate(space)
-    return st or {}
+    return status or {}
+
+
+@router.post("/spaces/{space}/job/cancel", dependencies=[Depends(_require_workspace_train)])
+def cancel_job(space: str):
+    c = ctx_or_404(space, need_data=False)
+    queue = _persistent_queue()
+    if queue is None:
+        raise HTTPException(409, "L'annulation est disponible uniquement avec la file persistante.")
+    request = queue.latest(c.config_path.parent)
+    if request is None:
+        raise HTTPException(404, "Aucune tâche à annuler.")
+    if request["state"] not in ("queued", "claimed", "running"):
+        raise HTTPException(409, "Cette tâche ne peut plus être annulée.")
+    if not queue.cancel(request["id"], workspace=c.config_path.parent):
+        latest = queue.latest(c.config_path.parent) or {}
+        if latest.get("publication_started"):
+            raise HTTPException(409, "La publication du modèle a commencé ; l’annulation est trop tardive.")
+        raise HTTPException(409, "La tâche a changé d'état ; actualisez son statut.")
+    status = queue.latest(c.config_path.parent)
+    svc.invalidate(space)
+    return {"id": request["id"], "state": status["state"] if status else "cancelled"}
 
 
 # ---------------------------------------------------------------------------
@@ -517,17 +847,17 @@ def job(space: str):
 H = Query(7, ge=1, le=56)
 
 
-@router.get("/spaces/{space}/dashboard")
+@router.get("/spaces/{space}/dashboard", dependencies=[Depends(_require_workspace_read)])
 def dashboard(space: str, horizon: int = H):
     return _json_response(svc.dashboard(ctx_or_404(space, need_run=True), horizon))
 
 
-@router.get("/spaces/{space}/forecasts")
+@router.get("/spaces/{space}/forecasts", dependencies=[Depends(_require_workspace_read)])
 def forecasts(space: str, horizon: int = H):
     return _json_response(svc.forecast_table(ctx_or_404(space, need_run=True), horizon))
 
 
-@router.get("/spaces/{space}/forecasts.csv")
+@router.get("/spaces/{space}/forecasts.csv", dependencies=[Depends(_require_workspace_export)])
 def forecasts_csv(space: str, horizon: int = H):
     c = ctx_or_404(space, need_run=True)
     data = "\ufeff" + svc.export_csv(c, horizon)
@@ -535,7 +865,7 @@ def forecasts_csv(space: str, horizon: int = H):
                     headers={"Content-Disposition": f'attachment; filename="previsions_{space}_{horizon}j.csv"'})
 
 
-@router.get("/spaces/{space}/series")
+@router.get("/spaces/{space}/series", dependencies=[Depends(_require_workspace_read)])
 def series(space: str, store: str, product: str, horizon: int = H):
     try:
         return svc.series_detail(ctx_or_404(space, need_run=True), store, product, horizon)
@@ -556,7 +886,7 @@ class Simulation(BaseModel):
     plan: List[PlanDay]
 
 
-@router.post("/spaces/{space}/simulate")
+@router.post("/spaces/{space}/simulate", dependencies=[Depends(_require_workspace_simulate)])
 def simulate(space: str, body: Simulation):
     c = ctx_or_404(space, need_run=True)
     plan = [{k: v for k, v in p.model_dump().items() if v is not None} for p in body.plan]
@@ -568,7 +898,7 @@ def simulate(space: str, body: Simulation):
         raise HTTPException(422, str(e))
 
 
-@router.get("/spaces/{space}/performance")
+@router.get("/spaces/{space}/performance", dependencies=[Depends(_require_workspace_read)])
 def performance(space: str, run: Optional[str] = None):
     try:
         return _json_response(svc.performance(ctx_or_404(space, need_run=True), run))
@@ -576,7 +906,7 @@ def performance(space: str, run: Optional[str] = None):
         raise HTTPException(404, str(e))
 
 
-@router.get("/spaces/{space}/tracking")
+@router.get("/spaces/{space}/tracking", dependencies=[Depends(_require_workspace_read)])
 def tracking(space: str):
     """Suivi des prévisions depuis la mise en service (calcul en arrière-plan : « computing »)."""
     return svc.tracking(ctx_or_404(space, need_run=True))
@@ -585,53 +915,65 @@ def tracking(space: str):
 # ---------------------------------------------------------------------------
 # Plan futur (promotions et prix décidés à l'avance) — src/workspace/plan.py
 # ---------------------------------------------------------------------------
-@router.get("/spaces/{space}/plan")
+@router.get("/spaces/{space}/plan", dependencies=[Depends(_require_workspace_read)])
 def plan_get(space: str):
     return svc.plan_summary(ctx_or_404(space))
 
 
-@router.post("/spaces/{space}/plan")
+@router.post("/spaces/{space}/plan", dependencies=[Depends(_require_training_idle)])
 async def plan_upload(space: str, request: Request):
-    """Dépôt d'un plan (CSV, Excel, ZIP, plusieurs fichiers). Enregistré comme une nouvelle source ;
-    fichiers d'origine conservés tels quels."""
+    """Dépôt d'un plan traité sous le budget mémoire global de l'hôte."""
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
-    can = svc.plannable(c)
-    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
-    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
-    if not items:
-        raise HTTPException(400, "Aucun fichier reçu.")
-    if sum(f.size or 0 for f in items) > MAX_UPLOAD:
-        raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
-    tmp = ws.path / "plan" / "_pending" / uuid.uuid4().hex
-    tmp.mkdir(parents=True)
     try:
-        received = []
-        for i, f in enumerate(items):
-            shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-            safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-            dest = tmp / f"{i:04d}_{safe}"
-            with dest.open("wb") as fh:
-                while chunk := await f.read(1 << 20):
-                    fh.write(chunk)
-            received.append((shown, dest))
-        try:
-            rows, files, notes = plans.read(received, _memory(ws))
-            h = svc.history(c)
-            plan, findings, stats = plans.resolve(rows, h, h["date"].max(), can)
-        except ValueError as e:                         # PlanError compris : message pour l'utilisateur
-            raise HTTPException(422, str(e))
-        name = ", ".join(n for n, _ in received[:3]) + (f" (+{len(received) - 3})" if len(received) > 3 else "")
-        src = plans.add_source(ws.path, plan, findings + [{"level": "info", "text": n} for n in notes], stats,
-                               name, [p for _, p in received])
-        src["files"] = files
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        with import_slot() as slot_fd:
+            form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
+            items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
+            if not items:
+                raise HTTPException(400, "Aucun fichier reçu.")
+            total = sum(f.size or 0 for f in items)
+            if total > MAX_UPLOAD:
+                raise _upload_size_error(total)
+            try:
+                auth.enforce_storage_quota(request.state.organization_id, total)
+            except auth.StorageQuotaExceeded as exc:
+                raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
+            tmp = ws.path / "plan" / "_pending" / uuid.uuid4().hex
+            tmp.mkdir(parents=True)
+            try:
+                received = []
+                for index, file in enumerate(items):
+                    shown = (file.filename or f"fichier_{index + 1}").replace("\\", "/").strip("/")[:200]
+                    safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+                    dest = tmp / f"{index:04d}_{safe}"
+                    with dest.open("wb") as output:
+                        while chunk := await file.read(1 << 20):
+                            output.write(chunk)
+                    received.append((shown, dest))
+                prepared = tmp / "resolved-plan.csv"
+                payload = {"workspace_slug": ws.slug, "files": [
+                    {"name": name, "path": str(path)} for name, path in received
+                ], "prepared_path": str(prepared), "name": ", ".join(name for name, _ in received[:3])
+                    + (f" (+{len(received) - 3})" if len(received) > 3 else "")}
+                result = await run_in_threadpool(
+                    _bounded_import, "plan", payload, slot_held=True, slot_fd=slot_fd,
+                )
+                _authorize_workspace_request(request, space, "write")
+                src = plans.add_prepared_source(
+                    ws.path, prepared,
+                    result["findings"] + [{"level": "info", "text": note} for note in result["notes"]],
+                    result["stats"], result["name"], [path for _, path in received],
+                )
+                src["files"] = result["descriptions"]
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
     svc.invalidate(space)
     return {"source": src, "plan": svc.plan_summary(c)}
 
 
-@router.delete("/spaces/{space}/plan/{source_id}")
+@router.delete("/spaces/{space}/plan/{source_id}", dependencies=[Depends(_require_training_idle)])
 def plan_remove(space: str, source_id: str):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
@@ -641,7 +983,7 @@ def plan_remove(space: str, source_id: str):
     return svc.plan_summary(c)
 
 
-@router.delete("/spaces/{space}/plan")
+@router.delete("/spaces/{space}/plan", dependencies=[Depends(_require_training_idle)])
 def plan_clear(space: str):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
@@ -650,7 +992,7 @@ def plan_clear(space: str):
     return svc.plan_summary(c)
 
 
-@router.get("/spaces/{space}/plan/modele.csv")
+@router.get("/spaces/{space}/plan/modele.csv", dependencies=[Depends(_require_workspace_read)])
 def plan_template(space: str):
     c = ctx_or_404(space)
     h = svc.history(c)
@@ -672,50 +1014,63 @@ def _fill_dir(ws, fid: str) -> Path:
     return d
 
 
-@router.post("/spaces/{space}/fill")
+@router.post("/spaces/{space}/fill", dependencies=[Depends(_require_training_idle)])
 async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
-    """Fichier(s) de l'entreprise (produits, magasins, dates, colonne de quantités vide) : renvoie
-    le compte rendu ; le fichier complété se télécharge ensuite. Les fichiers déposés sont
-    conservés tels quels dans fills/<id>/original/."""
+    """Fill uploaded files in a bounded worker and stage outputs on disk."""
     c = ctx_or_404(space, need_run=True)
     ws = workspace_or_403(c)
-    form = await request.form(max_files=MAX_PARTS, max_fields=MAX_PARTS)
-    items = [f for k in ("file", "files") for f in form.getlist(k) if isinstance(f, UploadFile)]
-    if not items:
-        raise HTTPException(400, "Aucun fichier reçu.")
-    if sum(f.size or 0 for f in items) > MAX_UPLOAD:
-        raise HTTPException(413, "Dépôt trop volumineux (4 Go au plus).")
-    fid = uuid.uuid4().hex
-    d = ws.path / "fills" / fid
-    (d / "original").mkdir(parents=True)
-    received = []
-    for i, f in enumerate(items):
-        shown = (f.filename or f"fichier_{i + 1}").replace("\\", "/").strip("/")[:200]
-        safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
-        dest = d / "original" / f"{i:04d}_{safe}"
-        with dest.open("wb") as fh:
-            while chunk := await f.read(1 << 20):
-                fh.write(chunk)
-        received.append((shown, dest))
-    fc = svc.fill_context(c)
     try:
-        outputs, report = fills.fill_files(received, fc["forecast"], fc["data_end"], fc["stores"], fc["products"],
-                                           horizon=horizon, integer=fc["integer"], memory=_memory(ws))
-    except ValueError as e:                              # FillError compris : message pour l'utilisateur
-        shutil.rmtree(d, ignore_errors=True)
-        raise HTTPException(422, str(e))
-    (d / "result").mkdir()
-    for name, data in outputs:
-        (d / "result" / name).write_bytes(data)
-    run = svc.get_run(c)[1]
-    report.update(id=fid, created_at=time.strftime("%Y-%m-%dT%H:%M:%S"), run_id=run["run_id"],
-                  evaluated_horizon=int(run["spec"]["horizon"]),
-                  received=[n for n, _ in received], outputs=[n for n, _ in outputs])
-    (d / "report.json").write_text(json.dumps(jsonable_encoder(report), ensure_ascii=False, indent=1), encoding="utf-8")
+        with import_slot() as slot_fd:
+            form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
+            items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
+            if not items:
+                raise HTTPException(400, "Aucun fichier reçu.")
+            total = sum(f.size or 0 for f in items)
+            if total > MAX_UPLOAD:
+                raise _upload_size_error(total)
+            try:
+                auth.enforce_storage_quota(request.state.organization_id, total)
+            except auth.StorageQuotaExceeded as exc:
+                raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
+            fid = uuid.uuid4().hex
+            directory = ws.path / "fills" / fid
+            (directory / "original").mkdir(parents=True)
+            received = []
+            try:
+                for index, file in enumerate(items):
+                    shown = (file.filename or f"fichier_{index + 1}").replace("\\", "/").strip("/")[:200]
+                    safe = re.sub(r"[^\w.\-]", "_", shown.split("/")[-1])[:80]
+                    destination = directory / "original" / f"{index:04d}_{safe}"
+                    with destination.open("wb") as output:
+                        while chunk := await file.read(1 << 20):
+                            output.write(chunk)
+                    received.append((shown, destination))
+                result = await run_in_threadpool(
+                    _bounded_import,
+                    "fill",
+                    {"workspace_slug": ws.slug,
+                     "files": [{"name": name, "path": str(path)} for name, path in received],
+                     "horizon": horizon, "output_dir": str(directory / "result")},
+                    slot_held=True, slot_fd=slot_fd,
+                )
+                _authorize_workspace_request(request, space, "write")
+                run = svc.get_run(c)[1]
+                report = result["report"]
+                report.update(id=fid, created_at=time.strftime("%Y-%m-%dT%H:%M:%S"), run_id=run["run_id"],
+                              evaluated_horizon=int(run["spec"]["horizon"]),
+                              received=[name for name, _ in received], outputs=result["outputs"])
+                (directory / "report.json").write_text(
+                    json.dumps(jsonable_encoder(report), ensure_ascii=False, indent=1), encoding="utf-8",
+                )
+            except BaseException:
+                shutil.rmtree(directory, ignore_errors=True)
+                raise
+    except ImportSlotBusy as exc:
+        raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
     return _json_response(report)
 
 
-@router.get("/spaces/{space}/fill/modele.csv")
+@router.get("/spaces/{space}/fill/modele.csv", dependencies=[Depends(_require_workspace_read)])
 def fill_template(space: str, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
     c = ctx_or_404(space, need_run=True)
     fc = svc.fill_context(c)
@@ -724,7 +1079,7 @@ def fill_template(space: str, horizon: int = Query(7, ge=1, le=fills.MAX_DAYS)):
                     headers={"Content-Disposition": 'attachment; filename="previsions_a_completer.csv"'})
 
 
-@router.get("/spaces/{space}/fill/{fid}/download")
+@router.get("/spaces/{space}/fill/{fid}/download", dependencies=[Depends(_require_workspace_export)])
 def fill_download(space: str, fid: str):
     c = ctx_or_404(space)
     d = _fill_dir(workspace_or_403(c), fid)

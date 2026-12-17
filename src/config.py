@@ -15,14 +15,17 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
+from src.workspace.paths import resolve_configured_path
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "configs" / "pipeline.yaml"
 SPLITS = ("train", "validation", "test")
 
 
-def _resolve(p: str) -> Path:
-    path = Path(p)
-    return path if path.is_absolute() else ROOT / path
+def _resolve(p: str, *, field: str, config_path: Path, path_base: str) -> Path:
+    return resolve_configured_path(
+        p, field=field, config_path=config_path, project_root=ROOT, path_base=path_base
+    )
 
 
 @dataclass(frozen=True)
@@ -101,10 +104,16 @@ def _read_yaml(path: Path) -> Dict[str, Any]:
 def load_config(path: Optional[os.PathLike] = None) -> Config:
     cfg_path = Path(path or os.environ.get("PIPELINE_CONFIG") or DEFAULT_CONFIG)
     raw = _read_yaml(cfg_path)
+    schema_version = raw.get("schema_version")
+    if schema_version is not None and int(schema_version) != 1:
+        raise ValueError(f"Unsupported configuration schema version: {schema_version}")
+    path_base = str(raw.get("path_base") or ("config" if schema_version is not None else "project"))
     d = raw["data"]
     data = DataConfig(
-        original_dir=_resolve(d["original_dir"]),
-        sources_dir=_resolve(d["sources_dir"]),
+        original_dir=_resolve(d["original_dir"], field="data.original_dir", config_path=cfg_path,
+                              path_base=path_base),
+        sources_dir=_resolve(d["sources_dir"], field="data.sources_dir", config_path=cfg_path,
+                             path_base=path_base),
         files=dict(d["files"]),
         date_col=d["date_col"],
         series_cols=list(d["series_cols"]),
@@ -141,8 +150,10 @@ def load_config(path: Optional[os.PathLike] = None) -> Config:
         selection_reference_margin=float(raw["selection"].get("reference_margin", 0.0)),
         complexity_order=list(raw["selection"]["complexity_order"]),
         models={k: dict(v or {}) for k, v in raw["models"].items()},
-        runs_dir=_resolve(raw["paths"]["runs_dir"]),
-        reports_dir=_resolve(raw["paths"]["reports_dir"]),
+        runs_dir=_resolve(raw["paths"]["runs_dir"], field="paths.runs_dir", config_path=cfg_path,
+                          path_base=path_base),
+        reports_dir=_resolve(raw["paths"]["reports_dir"], field="paths.reports_dir", config_path=cfg_path,
+                             path_base=path_base),
         source_file=cfg_path.resolve(),
         raw=raw,
     )

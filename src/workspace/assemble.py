@@ -40,8 +40,12 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
+import stat
+import tempfile
 import unicodedata
+import uuid
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,10 +61,25 @@ from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
 ROLES = {"sales": "Ventes", "stock": "Stock", "prices": "Prix", "promotions": "Promotions",
          "catalog": "Catalogue produits", "stores": "Magasins", "other": "Non utilisé"}
 TABLE_EXT = (".csv", ".txt", ".tsv", ".xlsx", ".xlsm")
-MAX_UNZIPPED = 4 * 1024 ** 3          # 4 Go décompressés par archive
-MAX_RATIO = 200                       # taux de compression suspect (archive piégée)
-# Pas de limite sur le nombre de fichiers : un export « un fichier par jour et par magasin »
-# en compte des milliers. Ce qui protège le serveur, c'est le volume (ci-dessus et à l'envoi).
+def _archive_limit(name: str, default: int, maximum: int) -> int:
+    try:
+        value = int(os.environ.get(name, str(default)))
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if not 1 <= value <= maximum:
+        raise RuntimeError(f"{name} must be between 1 and {maximum}")
+    return value
+
+
+MAX_UNZIPPED = _archive_limit("HORIZON_MAX_UNZIPPED_ARCHIVE_BYTES", 512 * 1024 ** 2, 4 * 1024 ** 3)
+MAX_TEMP_BYTES = _archive_limit("HORIZON_MAX_IMPORT_TEMP_BYTES", 768 * 1024 ** 2, 4 * 1024 ** 3)
+MAX_RATIO = 200
+MAX_ARCHIVE_ENTRIES = _archive_limit("HORIZON_MAX_ARCHIVE_ENTRIES", 10_000, 100_000)
+MAX_EXCEL_SHEETS = 64
+MAX_IMPORT_ROWS = 1_000_000
+MAX_IMPORT_COLUMNS = 200
+MAX_IMPORT_CELLS = 5_000_000
+MAX_CELL_TEXT_CHARS = 16_384
 
 # concept → synonymes normalisés (minuscules, sans accents ni ponctuation)
 CONCEPTS: Dict[str, List[str]] = {
@@ -120,6 +139,10 @@ class NoSalesError(ValueError):
         self.report = report
 
 
+class ImportLimitError(ValueError):
+    """The whole deposit exceeds an enforced parsing or resource boundary."""
+
+
 @dataclass
 class Table:
     id: str
@@ -137,15 +160,71 @@ def _decode(raw: bytes) -> Tuple[str, str]:
     return raw.decode("latin-1"), "latin-1"
 
 
+def _csv_separator(sample: str) -> str:
+    try:
+        return csv.Sniffer().sniff(sample.split("\n", 1)[0] + "\n", delimiters=",;\t|").delimiter
+    except csv.Error:
+        return ","
+
+
 def read_csv_bytes(raw: bytes) -> Tuple[pd.DataFrame, str]:
     text, enc = _decode(raw)
-    head = text[:65536]
-    try:
-        sep = csv.Sniffer().sniff(head.split("\n", 1)[0] + "\n", delimiters=",;\t|").delimiter
-    except csv.Error:
-        sep = ","
-    df = pd.read_csv(io.StringIO(text), sep=sep, dtype=str, keep_default_na=False, na_values=[""])
+    df = pd.read_csv(io.StringIO(text), sep=_csv_separator(text[:65536]), dtype=str,
+                     keep_default_na=False, na_values=[""])
     return df, enc
+
+
+def _format_count(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
+
+
+def _count_cells(values: Iterable[Any], budget: Dict[str, int], row_number: int) -> None:
+    width = len(values)
+    if width > MAX_IMPORT_COLUMNS:
+        raise ImportLimitError(
+            f"Votre fichier dépasse la limite autorisée de {_format_count(MAX_IMPORT_COLUMNS)} colonnes "
+            f"({_format_count(width)} détectées). Réduisez le nombre de colonnes avant de réessayer; "
+            "les données précédentes ne sont pas modifiées."
+        )
+    budget["rows"] += 1
+    budget["cells"] += sum(value is not None and value != "" for value in values)
+    if budget["rows"] > MAX_IMPORT_ROWS:
+        raise ImportLimitError(
+            f"Votre fichier dépasse la limite autorisée de {_format_count(MAX_IMPORT_ROWS)} lignes "
+            f"(au moins {_format_count(budget['rows'])} détectées). Réduisez le volume des données avant "
+            "de réessayer; les données précédentes ne sont pas modifiées."
+        )
+    if budget["cells"] > MAX_IMPORT_CELLS:
+        raise ImportLimitError(
+            f"Votre fichier dépasse la limite autorisée de {_format_count(MAX_IMPORT_CELLS)} cellules "
+            f"renseignées (au moins {_format_count(budget['cells'])} détectées). Réduisez le volume des "
+            "données avant de réessayer; les données précédentes ne sont pas modifiées."
+        )
+    for value in values:
+        if isinstance(value, str) and len(value) > MAX_CELL_TEXT_CHARS:
+            raise ImportLimitError(
+                f"Une cellule dépasse la limite autorisée de {_format_count(MAX_CELL_TEXT_CHARS)} caractères "
+                f"({_format_count(len(value))} détectés, ligne {_format_count(row_number)}). Réduisez le "
+                "contenu de cette cellule avant de réessayer; les données précédentes ne sont pas modifiées."
+            )
+
+
+def read_csv_path(path: Path, budget: Dict[str, int]) -> Tuple[pd.DataFrame, str]:
+    with path.open("rb") as handle:
+        sample = handle.read(65536)
+    sample = sample.rsplit(b"\n", 1)[0] or sample
+    _text, enc = _decode(sample)
+    separator = _csv_separator(sample.decode(enc, errors="replace"))
+    csv.field_size_limit(MAX_CELL_TEXT_CHARS)
+    try:
+        with path.open("r", encoding=enc, errors="replace", newline="") as handle:
+            for row_number, values in enumerate(csv.reader(handle, delimiter=separator), start=1):
+                _count_cells(values, budget, row_number)
+    except csv.Error as exc:
+        raise ImportLimitError("Le CSV contient une cellule invalide ou trop longue.") from exc
+    frame = pd.read_csv(path, sep=separator, dtype=str, keep_default_na=False, na_values=[""],
+                        encoding=enc, encoding_errors="replace")
+    return frame, enc
 
 
 def _header_row(block: pd.DataFrame) -> int:
@@ -169,19 +248,40 @@ def _looks_number(v: Any) -> bool:
         return False
 
 
-def read_excel_bytes(raw: bytes) -> List[Tuple[str, pd.DataFrame, int]]:
+def read_excel_path(path: Path, budget: Dict[str, int]) -> List[Tuple[str, pd.DataFrame, int]]:
+    from openpyxl import load_workbook
+    workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
     out = []
-    sheets = pd.read_excel(io.BytesIO(raw), sheet_name=None, header=None, engine="openpyxl")
-    for sheet, block in sheets.items():
-        block = block.dropna(how="all").dropna(axis=1, how="all")
-        if block.shape[0] < 2 or block.shape[1] < 2:
-            continue
-        h = _header_row(block)
-        cols = [str(c).strip() if pd.notna(c) else f"colonne_{j + 1}" for j, c in enumerate(block.iloc[h])]
-        df = block.iloc[h + 1:].copy()
-        df.columns = _dedupe(cols)
-        out.append((str(sheet), df.reset_index(drop=True), h))
+    try:
+        if len(workbook.worksheets) > MAX_EXCEL_SHEETS:
+            raise ImportLimitError(f"Le classeur dépasse la limite de {MAX_EXCEL_SHEETS} feuilles.")
+        for sheet in workbook.worksheets:
+            sheet.reset_dimensions()
+            values = []
+            for row_number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+                _count_cells(row, budget, row_number)
+                values.append(row)
+            if not values:
+                continue
+            block = pd.DataFrame(values).dropna(how="all").dropna(axis=1, how="all")
+            if block.shape[0] < 2 or block.shape[1] < 2:
+                continue
+            header = _header_row(block)
+            cols = [str(c).strip() if pd.notna(c) else f"colonne_{j + 1}"
+                    for j, c in enumerate(block.iloc[header])]
+            df = block.iloc[header + 1:].copy()
+            df.columns = _dedupe(cols)
+            out.append((str(sheet.title), df.reset_index(drop=True), header))
+    finally:
+        workbook.close()
     return out
+
+
+def read_excel_bytes(raw: bytes) -> List[Tuple[str, pd.DataFrame, int]]:
+    with tempfile.TemporaryDirectory(prefix="horizon-xlsx-") as temporary:
+        path = Path(temporary) / "workbook.xlsx"
+        path.write_bytes(raw)
+        return read_excel_path(path, {"rows": 0, "cells": 0})
 
 
 def _dedupe(cols: List[str]) -> List[str]:
@@ -210,10 +310,95 @@ def _load(src: Source) -> bytes:
     return src()
 
 
-def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: int = 0) -> List[Tuple[str, Source]]:
-    """(nom, contenu) des fichiers tabulaires, archives ZIP dépliées (un niveau d'imbrication).
-    Les contenus sont lus à la demande, un fichier à la fois : des milliers de fichiers ne sont
-    jamais tous en mémoire ensemble."""
+def _account_archive_budget(budget: Dict[str, int], name: str, uncompressed: int, entries: int) -> None:
+    budget["uncompressed"] += uncompressed
+    budget["entries"] += entries
+    if budget["uncompressed"] > MAX_UNZIPPED:
+        raise ValueError(f"« {name} » dépasse la limite cumulée de {MAX_UNZIPPED} octets décompressés.")
+    if budget["entries"] > MAX_ARCHIVE_ENTRIES:
+        raise ValueError(f"« {name} » dépasse la limite cumulée de {MAX_ARCHIVE_ENTRIES} entrées d'archive.")
+
+
+def _validated_archive_infos(name: str, zf: zipfile.ZipFile, *, check_ratio: bool):
+    all_infos = zf.infolist()
+    if len(all_infos) > MAX_ARCHIVE_ENTRIES:
+        raise ValueError(f"« {name} » contient trop d'entrées (limite : {MAX_ARCHIVE_ENTRIES}).")
+    infos = []
+    for info in all_infos:
+        normalized = info.filename.replace("\\", "/")
+        parts = normalized.split("/")
+        mode = (info.external_attr >> 16) & 0xFFFF
+        file_type = stat.S_IFMT(mode)
+        if (normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized)
+                or any(part in (".", "..") for part in parts)):
+            raise ValueError(f"« {name} » contient un chemin d'archive interdit.")
+        if file_type not in (0, stat.S_IFREG, stat.S_IFDIR) or info.flag_bits & 0x1:
+            raise ValueError(f"« {name} » contient un lien, un fichier spécial ou une entrée chiffrée.")
+        if not info.is_dir():
+            infos.append(info)
+    total = sum(info.file_size for info in infos)
+    compressed = sum(info.compress_size for info in infos)
+    if total > MAX_UNZIPPED:
+        raise ValueError(f"« {name} » dépasse la limite de {MAX_UNZIPPED} octets décompressés.")
+    if check_ratio and total > 50 * 1024 ** 2 and total / max(compressed, 1) > MAX_RATIO:
+        raise ValueError(f"« {name} » est anormalement compressée (archive suspecte).")
+    if check_ratio and any(
+        info.file_size > 1024 ** 2 and info.file_size / max(info.compress_size, 1) > MAX_RATIO
+        for info in infos
+    ):
+        raise ValueError(f"« {name} » contient un fichier anormalement compressé (archive suspecte).")
+    return infos, total, len(all_infos)
+
+
+def _read_zip_member(source: Source, filename: str) -> bytes:
+    archive_source = source if isinstance(source, Path) else io.BytesIO(_load(source))
+    with zipfile.ZipFile(archive_source) as zf:
+        return zf.read(filename)
+
+
+def _validate_excel_archive(name: str, source: Source) -> Tuple[int, int]:
+    archive_source = source if isinstance(source, Path) else io.BytesIO(_load(source))
+    try:
+        with zipfile.ZipFile(archive_source) as zf:
+            infos, declared_total, entries = _validated_archive_infos(name, zf, check_ratio=False)
+            actual_total = 0
+            for info in infos:
+                entry_bytes = 0
+                with zf.open(info) as member:
+                    while chunk := member.read(1024 * 1024):
+                        entry_bytes += len(chunk)
+                        actual_total += len(chunk)
+                        if actual_total > MAX_UNZIPPED:
+                            raise ValueError(f"« {name} » dépasse le plafond décompressé pendant la lecture.")
+                if entry_bytes != info.file_size:
+                    raise ValueError(f"« {name} » contient une entrée de taille incohérente.")
+            if actual_total != declared_total:
+                raise ValueError(f"« {name} » contient des tailles ZIP incohérentes.")
+            return actual_total, entries
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"« {name} » est illisible ou n'est pas un classeur Excel valide.") from exc
+
+
+def _stream_member(zf: zipfile.ZipFile, info: zipfile.ZipInfo, destination: Path,
+                   budget: Dict[str, int]) -> None:
+    actual = 0
+    with zf.open(info) as source, destination.open("xb") as target:
+        while chunk := source.read(1024 * 1024):
+            actual += len(chunk)
+            budget["temp_bytes"] += len(chunk)
+            if budget["temp_bytes"] > MAX_TEMP_BYTES:
+                raise ValueError(f"Le dépôt dépasse le plafond temporaire de {MAX_TEMP_BYTES} octets.")
+            if actual > MAX_UNZIPPED:
+                raise ValueError("Un membre d'archive dépasse le plafond décompressé pendant la lecture.")
+            target.write(chunk)
+    if actual != info.file_size:
+        raise ValueError("Une entrée d'archive présente une taille déclarée incohérente.")
+
+
+def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: int = 0,
+                 _budget: Optional[Dict[str, int]] = None, _temp_dir: Optional[Path] = None) -> List[Tuple[str, Source]]:
+    """Expand archives to bounded temporary files; uploaded member bytes are never returned as one blob."""
+    budget = _budget if _budget is not None else {"uncompressed": 0, "entries": 0, "temp_bytes": 0}
     out: List[Tuple[str, Source]] = []
     skipped: Dict[str, List[str]] = {}
     for name, src in files:
@@ -224,8 +409,15 @@ def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: i
             if depth >= 2:
                 notes.append(f"« {name} » : archive dans une archive dans une archive, ignorée.")
                 continue
-            out += expand_files(_unzip(name, src, notes), notes, depth + 1)
+            if _temp_dir is None:
+                raise RuntimeError("Temporary storage is required for archive extraction")
+            expanded, uncompressed, entries = _unzip(name, src, notes, _temp_dir, budget)
+            _account_archive_budget(budget, name, uncompressed, entries)
+            out += expand_files(expanded, notes, depth + 1, budget, _temp_dir)
         elif low.endswith(TABLE_EXT):
+            if low.endswith((".xlsx", ".xlsm")):
+                uncompressed, entries = _validate_excel_archive(name, src)
+                _account_archive_budget(budget, name, uncompressed, entries)
             out.append((name, src))
         elif low.endswith(".xls"):
             notes.append(f"« {name} » : ancien format Excel (.xls). Enregistrez-le en .xlsx ou en CSV.")
@@ -239,53 +431,72 @@ def expand_files(files: Iterable[Tuple[str, Source]], notes: List[str], depth: i
     return out
 
 
-def _unzip(name: str, src: Source, notes: List[str]) -> List[Tuple[str, Source]]:
+def _unzip(name: str, src: Source, notes: List[str], temp_dir: Path,
+           budget: Dict[str, int]) -> Tuple[List[Tuple[str, Source]], int, int]:
+    archive_source = src if isinstance(src, Path) else io.BytesIO(_load(src))
     try:
-        zf = zipfile.ZipFile(src if isinstance(src, Path) else io.BytesIO(_load(src)))
-    except zipfile.BadZipFile:
-        raise ValueError(f"« {name} » n'est pas une archive ZIP lisible.")
-    infos = [i for i in zf.infolist() if not i.is_dir()]
-    total = sum(i.file_size for i in infos)
-    if total > MAX_UNZIPPED:
-        raise ValueError(f"« {name} » dépasse {MAX_UNZIPPED // 1024 ** 3} Go une fois décompressé : "
-                         "découpez l'archive en plusieurs dépôts.")
-    out: List[Tuple[str, Source]] = []
-    for i in infos:
-        if i.compress_size and i.file_size / i.compress_size > MAX_RATIO and i.file_size > 50 * 1024 ** 2:
-            raise ValueError(f"« {name} » : le fichier « {i.filename} » est anormalement compressé (archive suspecte).")
-        # le nom sert d'étiquette seulement : rien n'est écrit sur disque à partir de ce chemin
-        out.append((f"{Path(name).stem}/{i.filename}", lambda zf=zf, i=i: zf.read(i)))
-    return out
+        with zipfile.ZipFile(archive_source) as zf:
+            infos, total, entries = _validated_archive_infos(name, zf, check_ratio=True)
+            out = []
+            for index, info in enumerate(infos):
+                shown = f"{Path(name).stem}/{info.filename}"
+                low = info.filename.lower()
+                if _skip(info.filename) or not (low.endswith(".zip") or low.endswith(TABLE_EXT)):
+                    out.append((shown, src))
+                    continue
+                suffix = Path(info.filename).suffix[:16]
+                destination = temp_dir / f"member-{uuid.uuid4().hex}-{index}{suffix}"
+                _stream_member(zf, info, destination, budget)
+                out.append((shown, destination))
+            return out, total, entries
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"« {name} » n'est pas une archive ZIP lisible.") from exc
 
 
 def read_tables(files: Iterable[Tuple[str, Source]]) -> Tuple[List[Table], List[str]]:
     notes: List[str] = []
-    flat = sorted(expand_files(files, notes), key=lambda x: x[0].lower())
     tables: List[Table] = []
-    for name, src in flat:
-        label = name.split("/", 1)[1] if "/" in name and name.split("/")[0] else name
-        try:
-            raw = _load(src)
-            if name.lower().endswith((".xlsx", ".xlsm")):
-                sheets = read_excel_bytes(raw)
-                if not sheets:
-                    notes.append(f"« {label} » : aucun tableau trouvé dans le classeur.")
-                for sheet, df, h in sheets:
-                    t = Table(f"t{len(tables)}", f"{label} › {sheet}" if len(sheets) > 1 else label, df)
-                    if h:
-                        t.notes.append(f"{h} ligne(s) de titre au-dessus des en-têtes ignorée(s).")
-                    tables.append(t)
+    budget = {"uncompressed": 0, "entries": 0, "temp_bytes": 0, "rows": 0, "cells": 0}
+    with tempfile.TemporaryDirectory(prefix="horizon-import-") as temporary:
+        temp_dir = Path(temporary)
+        staged = []
+        for index, (name, source) in enumerate(files):
+            if isinstance(source, Path):
+                staged.append((name, source))
             else:
-                df, enc = read_csv_bytes(raw)
-                t = Table(f"t{len(tables)}", label, df)
-                if enc != "utf-8-sig":
-                    t.notes.append(f"Encodage {enc} (accents Windows) détecté.")
-                tables.append(t)
-            del raw
-        except Exception as e:  # noqa: BLE001 — un fichier illisible n'empêche pas les autres
-            notes.append(f"« {label} » illisible : {e}")
-    for t in tables:
-        _unpivot_dates(t)
+                path = temp_dir / f"source-{index}-{uuid.uuid4().hex}{Path(name).suffix[:16]}"
+                path.write_bytes(_load(source))
+                staged.append((name, path))
+        flat = sorted(expand_files(staged, notes, _budget=budget, _temp_dir=temp_dir),
+                      key=lambda x: x[0].lower())
+        for name, src in flat:
+            label = name.split("/", 1)[1] if "/" in name and name.split("/")[0] else name
+            try:
+                path = src if isinstance(src, Path) else None
+                if path is None:
+                    path = temp_dir / f"source-{uuid.uuid4().hex}"
+                    path.write_bytes(_load(src))
+                if name.lower().endswith((".xlsx", ".xlsm")):
+                    sheets = read_excel_path(path, budget)
+                    if not sheets:
+                        notes.append(f"« {label} » : aucun tableau trouvé dans le classeur.")
+                    for sheet, df, h in sheets:
+                        t = Table(f"t{len(tables)}", f"{label} › {sheet}" if len(sheets) > 1 else label, df)
+                        if h:
+                            t.notes.append(f"{h} ligne(s) de titre au-dessus des en-têtes ignorée(s).")
+                        tables.append(t)
+                else:
+                    df, enc = read_csv_path(path, budget)
+                    t = Table(f"t{len(tables)}", label, df)
+                    if enc != "utf-8-sig":
+                        t.notes.append(f"Encodage {enc} (accents Windows) détecté.")
+                    tables.append(t)
+            except ImportLimitError:
+                raise
+            except Exception as e:  # noqa: BLE001 — un fichier illisible n'empêche pas les autres
+                notes.append(f"« {label} » illisible : {e}")
+        for table in tables:
+            _unpivot_dates(table)
     return tables, notes
 
 

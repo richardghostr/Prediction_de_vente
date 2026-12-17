@@ -1,8 +1,12 @@
 """Pipeline complet sur données synthétiques : validation → test → production → prévision."""
 
+import json
+import shutil
+
 import numpy as np
 import pandas as pd
 import pytest
+import yaml
 
 from src.inference.predict import forecast
 from src.models.registry import load_json
@@ -111,6 +115,72 @@ def test_forecast_warns_on_unknown_and_short_series(trained_run, cfg):
     assert any("Historique <" in w for w in res.warnings)
 
 
+def test_periodic_cycle_pipeline_generates_report_and_forecast(fresh_env):
+    """Régression du rapport quand la baseline saisonnière prédit parfaitement la série."""
+    from src.data.load import import_sources, load_sales
+    from src.inference.predict import forecast
+    from src.models.registry import get_run
+    from src.pipeline import run_pipeline
+
+    cfg = fresh_env
+    pattern = np.array([12.0, 16.0, 20.0, 24.0, 30.0, 27.0, 18.0])
+    for split in ("train", "validation", "test"):
+        original_path = cfg.data.original_dir / cfg.data.files[split]
+        existing = pd.read_csv(original_path, parse_dates=[cfg.data.date_col])
+        dates = existing[cfg.data.date_col].drop_duplicates().sort_values()
+        periodic = pd.DataFrame({
+            cfg.data.date_col: dates.to_numpy(),
+            "store_id": "PERIODIC",
+            "product_id": "SKU-1",
+            cfg.data.target: pattern[dates.dt.dayofweek.to_numpy()],
+            "price": 10.0,
+            "on_promo": 0.0,
+        })
+        periodic.to_csv(original_path, index=False, date_format="%Y-%m-%d")
+    import_sources(cfg, force=True)
+
+    run_id = run_pipeline(cfg)
+    run_dir = get_run(cfg, run_id)
+    report_dir = cfg.reports_dir / run_id
+    expected = [
+        run_dir / "model_production.pkl",
+        report_dir / "evaluation.md",
+        report_dir / "metrics_test.json",
+        report_dir / "test_predictions.csv",
+        report_dir / "figures" / "test_total.png",
+        report_dir / "figures" / "wape_val_vs_test.png",
+        report_dir / "figures" / "wape_by_horizon.png",
+        report_dir / "figures" / "test_by_series.png",
+        report_dir / "figures" / "residuals.png",
+    ]
+    assert all(path.is_file() for path in expected)
+
+    def reject_nonstandard_constant(value):
+        raise ValueError(f"non-standard JSON constant: {value}")
+
+    metrics = json.loads(
+        (report_dir / "metrics_test.json").read_text(encoding="utf-8"),
+        parse_constant=reject_nonstandard_constant,
+    )
+    assert run_dir.joinpath("run.json").is_file()
+    from src.models.registry import load_json
+    run = load_json(run_dir / "run.json")
+    assert run["stage"] == "production" and run["test_evaluated"]
+    assert metrics["selected"] == "seasonal_naive"
+    baseline = metrics["results"]["seasonal_naive"]["overall"]
+    assert baseline["WAPE"] == 0 and baseline["actual_volume"] > 0
+    markdown = (report_dir / "evaluation.md").read_text(encoding="utf-8")
+    assert "référence naïve saisonnière est parfaite" in markdown
+    assert "gain relatif n'est pas défini" in markdown
+
+    sales = load_sales(cfg)
+    history = sales.df[[cfg.data.date_col, *cfg.data.series_cols, cfg.data.target, "price", "on_promo"]]
+    prediction = forecast(history, 7, cfg=cfg, run_id=run_id)
+    assert not prediction.per_series.empty
+    assert prediction.per_series["quantity_pred"].notna().all()
+    assert prediction.per_series["quantity_pred"].to_numpy().min() >= 0
+
+
 def test_pipeline_resumes_after_validation(fresh_env, monkeypatch):
     """Un job interrompu après la validation reprend au test, sans refaire la sélection.
     Limite aussi la figure par série à 1 panneau (sur un vrai catalogue il y en aurait des milliers)."""
@@ -133,3 +203,69 @@ def test_pipeline_refuses_to_resume_unvalidated_run(fresh_env):
     (run_dir / "selection.json").unlink()
     with pytest.raises(RuntimeError, match="validation"):
         run_pipeline(fresh_env, resume=run_dir.name)
+
+
+def test_legacy_workspace_models_and_forecasts_survive_migration_and_move(
+    trained_run, cfg, panel, tmp_path, monkeypatch,
+):
+    from src.config import load_config
+    from src.data.load import load_sales
+    from src.inference.predict import load_forecaster
+    from src.workspace.migrate_paths import migrate_workspace
+    from src.workspace.store import Workspace
+
+    old_root = tmp_path / "old-install" / "workspaces"
+    workspace_path = old_root / "richard"
+    workspace_path.mkdir(parents=True)
+    (workspace_path / "workspace.json").write_text(
+        '{"slug":"richard","name":"Synthetic Richard"}', encoding="utf-8"
+    )
+    for directory in ("data/original", "data/sources", "runs", "reports", "jobs"):
+        (workspace_path / directory).mkdir(parents=True, exist_ok=True)
+    shutil.copytree(cfg.data.original_dir, workspace_path / "data/original", dirs_exist_ok=True)
+    shutil.copytree(cfg.data.sources_dir, workspace_path / "data/sources", dirs_exist_ok=True)
+
+    raw = yaml.safe_load(cfg.source_file.read_text(encoding="utf-8"))
+    old_path = r"C:\Users\legacy\Prediction_de_vente\workspaces\richard"
+    raw["data"]["original_dir"] = old_path + r"\data\original"
+    raw["data"]["sources_dir"] = old_path + r"\data\sources"
+    raw["paths"]["runs_dir"] = old_path + r"\runs"
+    raw["paths"]["reports_dir"] = old_path + r"\reports"
+    workspace = Workspace("richard", workspace_path)
+    workspace.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    monkeypatch.setenv("WORKSPACES_DIR", str(old_root))
+    assert migrate_workspace(workspace, apply=True)["status"] == "migrated"
+
+    run_dir = workspace_path / "runs" / trained_run.name
+    shutil.copytree(trained_run, run_dir)
+    historical_config = run_dir / "config.yaml"
+    original_run_config = yaml.safe_dump(raw, allow_unicode=True).encode("utf-8")
+    historical_config.write_bytes(original_run_config)
+    shutil.copytree(cfg.reports_dir / trained_run.name,
+                    workspace_path / "reports" / trained_run.name, dirs_exist_ok=True)
+    manifest_before = (workspace_path / "data/sources" / "checksums.json").read_bytes()
+
+    new_root = tmp_path / "new-install" / "workspaces"
+    new_root.parent.mkdir(parents=True)
+    shutil.move(str(old_root), new_root)
+    moved_workspace = new_root / "richard"
+    monkeypatch.setenv("WORKSPACES_DIR", str(new_root))
+
+    moved_cfg = load_config(moved_workspace / "pipeline.yaml")
+    moved_historical_config = moved_workspace / "runs" / trained_run.name / "config.yaml"
+    historical_cfg = load_config(moved_historical_config)
+    assert moved_cfg.data.sources_dir == moved_workspace / "data/sources"
+    assert historical_cfg.data.original_dir == moved_workspace / "data/original"
+    assert moved_historical_config.read_bytes() == original_run_config
+    assert (moved_workspace / "data/sources" / "checksums.json").read_bytes() == manifest_before
+
+    model, run, model_path = load_forecaster(moved_cfg, trained_run.name)
+    assert model_path == moved_workspace / "runs" / trained_run.name / "model_production.pkl"
+    assert load_sales(moved_cfg, splits=("train", "validation")).checksums == run["data_checksums"]
+    history = panel[["date", "store_id", "product_id", "quantity", "price", "on_promo"]]
+    result = forecast(history, 7, cfg=moved_cfg, model=model, run=run)
+    assert not result.per_series.empty and result.per_series["quantity_pred"].notna().all()
+    historical_predictions = pd.read_csv(
+        moved_workspace / "reports" / trained_run.name / "test_predictions.csv"
+    )
+    assert not historical_predictions.empty

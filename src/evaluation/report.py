@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
+import math
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -32,7 +34,7 @@ from src.data.load import load_sales  # noqa: E402
 from src.data.split import rolling_origins  # noqa: E402
 from src.evaluation.backtest import ProductionDefaults, backtest  # noqa: E402
 from src.evaluation import tracking  # noqa: E402
-from src.evaluation.metrics import by_group, noise_floor, summarize, wape  # noqa: E402
+from src.evaluation.metrics import by_group, noise_floor, relative_wape_gain, summarize, wape  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
 from src.models import uncertainty  # noqa: E402
 from src.models.ensemble import EnsembleForecaster, combine  # noqa: E402
@@ -42,6 +44,37 @@ from src.utils.logging import get_logger  # noqa: E402
 
 logger = get_logger(__name__)
 WEEKDAYS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"]
+
+
+def _json_compatible(value):
+    if isinstance(value, dict):
+        return {str(key): _json_compatible(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_compatible(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return _json_compatible(value.tolist())
+    if isinstance(value, np.generic):
+        return _json_compatible(value.item())
+    if value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
+def _save_metrics_json(path: Path, metrics: dict) -> None:
+    content = json.dumps(_json_compatible(metrics), indent=2, ensure_ascii=False, allow_nan=False, default=str)
+    path.write_text(content, encoding="utf-8")
+
+
+def _metric_number(value) -> Optional[float]:
+    if value is None or isinstance(value, (bool, np.bool_, str, bytes)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _weekly_wape_by_series(sel: pd.DataFrame) -> dict:
@@ -123,17 +156,28 @@ def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
                               sel.drop(columns=["model", "dayofweek"], errors="ignore"), cfg.horizon)
             if wp:
                 metrics["analysis"]["without_plan"] = wp
-        save_json(mpath, metrics)
+            _save_metrics_json(mpath, metrics)
+
     logger.info("run %s complété (profils, quantiles, analyses)", run_dir.name)
     return run_dir
 
 
 def _pct(x) -> str:
-    return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{100 * x:.1f} %"
+    value = _metric_number(x)
+    return "n/a" if value is None else f"{100 * value:.1f} %"
 
 
 def _num(x, nd=2) -> str:
-    return "n/a" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:,.{nd}f}".replace(",", " ")
+    value = _metric_number(x)
+    return "n/a" if value is None else f"{value:,.{nd}f}".replace(",", " ")
+
+
+def _percentage_point_delta(current, previous) -> str:
+    current_value, previous_value = _metric_number(current), _metric_number(previous)
+    if current_value is None or previous_value is None:
+        return "n/a"
+    delta = 100 * (current_value - previous_value)
+    return f"{delta:+.1f} pt" if math.isfinite(delta) else "n/a"
 
 
 def without_plan(model, panel: pd.DataFrame, origins, t_end, spec: FeatureSpec, sel: pd.DataFrame,
@@ -223,7 +267,9 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     fig_dir.mkdir(parents=True, exist_ok=True)
     _figures(pred, sel, val, results, selected, spec, fig_dir)
     pred.to_csv(out_dir / "test_predictions.csv", index=False)
-    save_json(out_dir / "metrics_test.json", {"selected": selected, "results": results, "analysis": analysis})
+    _save_metrics_json(out_dir / "metrics_test.json", {
+        "selected": selected, "results": results, "analysis": analysis,
+    })
     _write_markdown(out_dir / "evaluation.md", run, val, results, analysis, selected, data, cfg)
 
     run.update(test_evaluated=True, test_evaluated_at=datetime.datetime.now().isoformat(timespec="seconds"),
@@ -350,11 +396,26 @@ def _write_markdown(path: Path, run, val, results, analysis, selected, data, cfg
         L.append(f"| {label} | {_pct(m['WAPE'])} | {_pct(m['weekly_WAPE'])} | {_num(m['MAE'])} | {_num(m['RMSE'])} "
                  f"| {_pct(m['bias_pct'])} | {_num(m.get('MASE'), 3)} |")
     L.append("")
-    if sn_test:
-        gain = 1 - sel_test["WAPE"] / sn_test["WAPE"]
-        L.append(f"Par rapport à la prévision naïve saisonnière (même jour la semaine précédente), "
-                 f"l'erreur est réduite de **{100 * gain:.0f} %** sur le test "
-                 f"(WAPE {_pct(sn_test['WAPE'])} → {_pct(sel_test['WAPE'])}).")
+    if isinstance(sn_test, dict):
+        reference_wape = sn_test.get("WAPE")
+        model_wape = sel_test.get("WAPE")
+        gain = relative_wape_gain(model_wape, reference_wape)
+        if gain is not None:
+            L.append(f"Gain relatif par rapport à la prévision naïve saisonnière "
+                     f"(même jour la semaine précédente) : **{100 * gain:+.0f} %** "
+                     f"(WAPE {_pct(reference_wape)} → {_pct(model_wape)}).")
+        else:
+            reference_value = _metric_number(reference_wape)
+            actual_volume = _metric_number(sn_test.get("actual_volume"))
+            if reference_value == 0 and actual_volume is not None and actual_volume > 0:
+                explanation = ("La référence naïve saisonnière est parfaite (WAPE 0) ; le gain relatif "
+                               "n'est pas défini car le dénominateur de la formule est nul.")
+            elif reference_value is None and actual_volume == 0:
+                explanation = ("La WAPE de la référence est indéfinie car la somme des ventes réelles du test "
+                               "est nulle ; aucun gain relatif ne peut être calculé.")
+            else:
+                explanation = ("Le gain relatif est indisponible : une WAPE est absente, non finie ou invalide.")
+            L.append(explanation)
         L.append("")
     L += ["## 2. Tous les candidats (même protocole)", "",
           "La sélection a été figée sur la validation ; les scores de test ci-dessous sont informatifs.", "",
@@ -363,7 +424,8 @@ def _write_markdown(path: Path, run, val, results, analysis, selected, data, cfg
     for name, r in sorted(results.items(), key=lambda kv: val[kv[0]]["overall"]["WAPE"]):
         v, t = val[name]["overall"], r["overall"]
         mark = " ✔" if name == selected else ""
-        L.append(f"| {name}{mark} | {_pct(v['WAPE'])} | {_pct(t['WAPE'])} | {100 * (t['WAPE'] - v['WAPE']):+.1f} pt "
+        L.append(f"| {name}{mark} | {_pct(v['WAPE'])} | {_pct(t['WAPE'])} | "
+                 f"{_percentage_point_delta(t.get('WAPE'), v.get('WAPE'))} "
                  f"| {_num(t['MAE'])} | {_pct(t['bias_pct'])} | {_num(t.get('MASE'), 3)} |")
     L += ["", "![](figures/wape_val_vs_test.png)", "", "![](figures/test_total.png)", ""]
 
@@ -418,7 +480,10 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Évaluation finale sur le test + rapport.")
     p.add_argument("--run", help="Run ciblé (défaut : le plus récent)")
     args = p.parse_args(argv)
-    evaluate_test(load_config(), args.run)
+    cfg = load_config()
+    from src.workspace.jobs import workspace_operation_lock
+    with workspace_operation_lock(cfg.source_file, blocking=False):
+        evaluate_test(cfg, args.run)
     return 0
 
 

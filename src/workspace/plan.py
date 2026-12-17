@@ -363,6 +363,34 @@ def _save_meta(ws_path: Path, meta: Dict[str, Any]) -> None:
     p.write_text(json.dumps(meta, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
 
+def add_prepared_source(ws_path: Path, prepared_csv: Path, findings: List[Dict[str, str]],
+                         stats: Dict[str, Any], name: str, files: Optional[List[Path]] = None,
+                         origin: str = "dépôt") -> Dict[str, Any]:
+    """Publish a worker-generated plan only after the API has rechecked authorization."""
+    sid = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
+    directory = plan_dir(ws_path)
+    source_path = directory / "sources" / f"{sid}.csv"
+    originals_path = directory / "originaux" / sid
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        prepared_csv.replace(source_path)
+        if files:
+            originals_path.mkdir(parents=True, exist_ok=True)
+            for file_path in files:
+                shutil.copy2(file_path, originals_path / Path(file_path).name)
+        meta = load_meta(ws_path)
+        src = {"id": sid, "name": name, "origin": origin,
+               "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+               "stats": stats, "findings": findings}
+        meta["sources"].append(src)
+        _save_meta(ws_path, meta)
+        return src
+    except BaseException:
+        source_path.unlink(missing_ok=True)
+        shutil.rmtree(originals_path, ignore_errors=True)
+        raise
+
+
 def add_source(ws_path: Path, plan: pd.DataFrame, findings: List[Dict[str, str]], stats: Dict[str, Any],
                name: str, files: Optional[List[Path]] = None, origin: str = "dépôt") -> Dict[str, Any]:
     """Enregistre un plan résolu ; copie les fichiers d'origine (jamais modifiés)."""
