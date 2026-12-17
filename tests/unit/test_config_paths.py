@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -175,14 +176,40 @@ def test_ambiguous_and_external_paths_are_not_rewritten(tmp_path, monkeypatch):
     assert report["status"] == "ambiguous"
     assert workspace.config_path.read_bytes() == original
 
+    # External = absolute path *native to this host*, outside the workspace: preserved as is.
+    external_dir = (tmp_path / "shared" / "client-a" / "original-data").resolve()
     raw = _raw_config(workspace)
-    raw["data"]["original_dir"] = "/mnt/shared/client-a/original-data"
+    raw["data"]["original_dir"] = str(external_dir)
     _write_raw(workspace, raw)
     report = migrate_workspace(workspace, apply=True)
     assert report["status"] == "migrated"
     updated = yaml.safe_load(workspace.config_path.read_text(encoding="utf-8"))
-    assert updated["data"]["original_dir"] == "/mnt/shared/client-a/original-data"
+    assert updated["data"]["original_dir"] == str(external_dir)
     assert "data.original_dir" in report["external_paths"]
+
+
+@pytest.mark.parametrize("foreign", ["/mnt/shared/client-a/original-data", r"D:\shared\client-a\original-data"])
+def test_foreign_absolute_path_is_ambiguous_and_never_written(tmp_path, monkeypatch, foreign):
+    """WIN-SUITE-01: an absolute path of the *other* OS, without workspace marker, is unresolvable here.
+
+    Before the fix it was classified "external", the migration rewrote pipeline.yaml, load_config then
+    raised PathResolutionError and the file was rolled back: a crash instead of a report. On the host
+    where the path is native it stays an external path (previous test).
+    """
+    native = Path(foreign).is_absolute()
+    workspace = _workspace(tmp_path, monkeypatch, "client-a")
+    raw = _raw_config(workspace)
+    raw["data"]["original_dir"] = foreign
+    original = _write_raw(workspace, raw)
+    report = migrate_workspace(workspace, apply=True)
+    if native:
+        assert report["status"] == "migrated"
+        assert "data.original_dir" in report["external_paths"]
+        return
+    assert report["status"] == "ambiguous"
+    assert "data.original_dir" in report["fields"]
+    assert workspace.config_path.read_bytes() == original
+    assert not (workspace.path.parent / ".portability-backups").exists()
 
 
 def test_migration_refuses_queued_training_and_preserves_task_identity(tmp_path, monkeypatch):
@@ -211,7 +238,9 @@ def test_legacy_sqlite_queue_paths_rebase_after_workspace_move(tmp_path, monkeyp
     (workspace_path / "data/sources" / "checksums.json").write_text("{}", encoding="utf-8")
     queue = TrainingQueue(old_root / ".training-queue.sqlite")
     job_id = queue.enqueue(workspace_path, config_path)
-    with sqlite3.connect(queue.path) as database:
+    # ``with sqlite3.connect(...)`` only commits: it never closes the connection. On Windows an open
+    # handle forbids moving the database, so the test must close what it opens (the product does).
+    with closing(sqlite3.connect(queue.path)) as database:
         fingerprint = database.execute(
             "SELECT input_fingerprint FROM training_queue WHERE id=?", (job_id,)
         ).fetchone()[0]
@@ -219,7 +248,7 @@ def test_legacy_sqlite_queue_paths_rebase_after_workspace_move(tmp_path, monkeyp
 
     legacy_workspace = r"C:\Users\legacy\Prediction_de_vente\workspaces\richard"
     legacy_config = legacy_workspace + r"\pipeline.yaml"
-    with sqlite3.connect(queue.path) as db:
+    with closing(sqlite3.connect(queue.path)) as db, db:
         db.execute("UPDATE training_queue SET workspace=?,config=? WHERE id=?",
                    (legacy_workspace, legacy_config, job_id))
 
