@@ -23,7 +23,10 @@ function Get-HorizonRequirementsHash([switch]$RuntimeOnly) {
     $sha = [System.Security.Cryptography.SHA256]::Create()
     $text = ''
     foreach ($name in $files) {
-        $bytes = [System.IO.File]::ReadAllBytes((Join-Path $script:HorizonRoot $name))
+        # Fins de ligne normalisées : un checkout CRLF (core.autocrlf) et un checkout LF du même commit
+        # ont la même empreinte, sans réinstallation inutile.
+        $content = [System.IO.File]::ReadAllText((Join-Path $script:HorizonRoot $name)) -replace "`r`n", "`n"
+        $bytes = [Text.Encoding]::UTF8.GetBytes($content)
         $text += $name + ':' + ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '') + ';'
     }
     if ($RuntimeOnly) { $text += 'runtime-only' }
