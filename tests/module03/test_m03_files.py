@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
-from m03_defects import known_defect
 from m03_synth import csv_bytes, days, xlsx_bytes, zip_bytes
 
 from src.workspace import assemble as asm
@@ -44,7 +43,6 @@ def test_b_preview_matches_import_for_utf8(tmp_path, encoding):
     assert list(web._read_csv(p, 5).columns) == list(asm.read_csv_path(p, dict(BUDGET))[0].columns)
 
 
-@known_defect("ING-03", "aperçu utf-8+replace contre import cp1252")
 def test_c_preview_matches_import_for_cp1252(tmp_path):
     from src.serve import web
     p = tmp_path / "f.csv"
@@ -52,7 +50,6 @@ def test_c_preview_matches_import_for_cp1252(tmp_path):
     assert list(web._read_csv(p, 5).columns) == list(asm.read_csv_path(p, dict(BUDGET))[0].columns)
 
 
-@known_defect("ING-22", "BOM UTF-16 ignoré")
 @pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])
 def test_c_utf16(tmp_path, encoding):
     data = ("﻿" if encoding != "utf-16" else "") + "date\tproduit\tqte\n2024-01-01\tA\t1\n"
@@ -84,7 +81,6 @@ def test_a_header_only_file_gives_an_empty_table(tmp_path):
     assert _read(tmp_path, "h.csv", b"date,produit,qte\n").shape == (0, 3)
 
 
-@known_defect("ING-32", "fichier vide : EmptyDataError anglaise")
 def test_c_empty_file_gives_a_french_validation_error(tmp_path):
     from src.data.load import DataValidationError
     try:
@@ -96,7 +92,6 @@ def test_c_empty_file_gives_a_french_validation_error(tmp_path):
     raise AssertionError("fichier vide accepté")
 
 
-@known_defect("ING-31", "ligne trop longue : champs excédentaires pris comme index, colonnes décalées")
 def test_c_ragged_rows_are_not_silently_shifted(tmp_path):
     try:
         df = _read(tmp_path, "r.csv", b"date,produit,qte\n2024-01-01,A,1,9,9\n2024-01-02,A,2\n")

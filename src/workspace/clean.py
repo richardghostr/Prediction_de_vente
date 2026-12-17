@@ -45,7 +45,14 @@ def _plain(s: str) -> str:
 
 
 def to_number(s: pd.Series) -> pd.Series:
-    """« 12,5 », « 1 200 », « 15% » → nombres ; le reste → NaN."""
+    """« 12,5 », « 1 200 », « 15% » → nombres ; le reste → NaN (lecteur M03-L02 : même règle que l'import)."""
+    from src.ingestion import numbers, reader
+    if reader.enabled():
+        return numbers.to_float_series(s, strip_percent=True)
+    return _legacy_to_number(s)
+
+
+def _legacy_to_number(s: pd.Series) -> pd.Series:
     if s.dtype != object:
         return pd.to_numeric(s, errors="coerce").astype(float)
     t = s.astype(str).str.strip().str.replace(r"[\s  %]", "", regex=True).str.replace(",", ".", regex=False)
@@ -59,10 +66,12 @@ FORMAT_LABELS = {"iso": "AAAA-MM-JJ", "/4": "JJ/MM/AAAA", "/2": "JJ/MM/AA", "-4"
                  "-2": "JJ-MM-AA", ".4": "JJ.MM.AAAA", ".2": "JJ.MM.AA"}
 
 
-def parse_text_dates(txt: pd.Series) -> Tuple[pd.Series, Dict[str, int]]:
+def parse_text_dates(txt: pd.Series, order: Optional[str] = None) -> Tuple[pd.Series, Dict[str, int]]:
     """Dates écrites en texte, formats mêlés ligne à ligne (un ERP qui change de format en cours de
     route) : AAAA-MM-JJ[ hh:mm], JJ/MM/AAAA, JJ-MM-AA… L'ordre jour/mois est décidé par format : jour
     en premier (usage français) sauf si les valeurs prouvent le contraire (un « mois » > 12).
+    `order` (« day_first » / « month_first ») : ordre confirmé par l'utilisateur quand le profil de lecture
+    a trouvé la colonne ambiguë ; il s'impose alors aux formats JJ/MM.
     Renvoie (dates à minuit, format de chaque valeur : « iso », « /4 », « -2 »… ou « » si illisible)."""
     txt = txt.astype(str).str.strip()
     out = pd.Series(pd.NaT, index=txt.index, dtype="datetime64[ns]")
@@ -81,7 +90,10 @@ def parse_text_dates(txt: pd.Series) -> Tuple[pd.Series, Dict[str, int]]:
         sig = parts[1] + np.where(short, "2", "4")
         for key in sig.unique():
             m = sig == key
-            month_first = bool((b[m] > 12).any() and not (a[m] > 12).any())
+            if order in ("day_first", "month_first"):       # ordre confirmé par l'utilisateur (M03-L02)
+                month_first = order == "month_first"
+            else:
+                month_first = bool((b[m] > 12).any() and not (a[m] > 12).any())
             day, month = (b[m], a[m]) if month_first else (a[m], b[m])
             idx = m[m].index
             out[idx] = pd.to_datetime(pd.DataFrame({"year": y[m], "month": month, "day": day}), errors="coerce")

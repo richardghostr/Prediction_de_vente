@@ -81,20 +81,17 @@ def test_b_empty_or_unreadable_numbers_are_unknown_not_zero(parse, text):
 
 @pytest.mark.parametrize("parse", PARSERS, ids=lambda f: f.__name__)
 @pytest.mark.parametrize("text", ["1.234,56", "1,234.56"])
-@known_defect("ING-09", "nombre à deux séparateurs illisible")
 def test_c_numbers_with_both_separators(parse, text):
     assert parse(pd.Series([text, "1"], dtype=object)).iloc[0] == pytest.approx(1234.56)
 
 
 @pytest.mark.parametrize("parse", PARSERS, ids=lambda f: f.__name__)
 @pytest.mark.parametrize("text", ["inf", "-inf", "Infinity"])
-@known_defect("ING-30", "valeur non finie lue comme un nombre")
 def test_c_non_finite_numbers_are_rejected(parse, text):
     v = parse(pd.Series([text, "1"], dtype=object)).iloc[0]
     assert not np.isinf(v)
 
 
-@known_defect("ING-30", "« inf » traverse normalize jusqu'aux données d'entraînement")
 def test_c_non_finite_quantity_does_not_reach_normalized_history():
     raw = pd.DataFrame({"date": days(200), "p": "A", "q": ["2"] * 150 + ["inf"] + ["2"] * 49})
     df, rep = ing.normalize(raw, MAP)

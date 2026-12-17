@@ -386,7 +386,7 @@ function wireQuality(el, c, q) {
 // Assistant d'import
 // ======================================================================
 function wizard(el, c) {
-  const w = { step: 0, up: null, mapping: {}, missing: "zero", holidays: "FR", result: null, q: null, editing: false };
+  const w = { step: 0, up: null, mapping: {}, missing: "zero", holidays: "FR", result: null, q: null, editing: false, conventions: {} };
   const s = c.summary;
 
   const stepper = () => `<div class="stepper" aria-label="Étapes">${STEPS.map((x, i) =>
@@ -622,7 +622,7 @@ function wizard(el, c) {
         <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn primary" id="next">Continuer${icon("right")}</button></div></div>
       </div>`;
 
-    const box = frame(`${errBlock()}${u.assembly ? assemblyCard(u.assembly) : ""}${w.editing ? form : understood}
+    const box = frame(`${errBlock()}${u.assembly ? assemblyCard(u.assembly) : ""}${readingCard()}${w.editing ? form : understood}
       <details class="card" style="padding:14px 18px;margin-bottom:16px" ${c.expert ? "open" : ""}><summary class="small strong" style="cursor:pointer">Voir les premières lignes du fichier</summary>
         <div class="table-wrap" style="margin-top:12px" id="pv"></div></details>
       <div class="row"><button class="btn ghost" id="back">${icon("left")}${u.assembly ? "Choisir d'autres fichiers" : "Choisir un autre fichier"}</button></div>`);
@@ -640,7 +640,8 @@ function wizard(el, c) {
     pv();
     $$("[data-field]", box).forEach((sel) => sel.addEventListener("change", () => { w.mapping[sel.dataset.field] = sel.value || null; pv(); }));
     $("#back", box).addEventListener("click", () => { w.err = null; w.step = 0; step0(); });
-    $("#ok", box)?.addEventListener("click", () => { w.step = 2; step2(); });
+    bindReading(box);
+    $("#ok", box)?.addEventListener("click", () => { if (needAnswers()) return; w.step = 2; step2(); });
     $("#fix", box)?.addEventListener("click", () => { w.editing = true; step1(); });
     $("#fix-asm", box)?.addEventListener("click", () => {
       $("#asm", box).scrollIntoView({ behavior: "smooth" });
@@ -653,8 +654,44 @@ function wizard(el, c) {
       const dup = vals.filter((v, i) => vals.indexOf(v) !== i);
       if (miss.length) { $("#map-err", box).textContent = `Il manque : ${miss.join(", ")}.`; return; }
       if (dup.length) { $("#map-err", box).textContent = `La colonne « ${dup[0]} » est choisie pour deux informations différentes.`; return; }
+      if (needAnswers()) { w.editing = false; step1(); return; }
       w.editing = false; w.step = 2; step2();
     });
+  };
+
+  // Lecture du fichier (profil serveur) : constats et questions sur les colonnes utilisées
+  const NUMERIC = ["quantity", "price", "stock"];
+  const openQuestions = () => {
+    const r = w.up?.reading;
+    if (!r || w.up.assembly) return [];
+    const used = new Set(NUMERIC.map((k) => w.mapping[k]).filter(Boolean));
+    return (r.ambiguities || []).filter((q) => (q.kind === "number" ? used.has(q.column) : w.mapping.date === q.column));
+  };
+  const unanswered = () => openQuestions().filter((q) => !w.conventions[q.id]);
+  const readingCard = () => {
+    const r = w.up?.reading;
+    if (!r || w.up.assembly) return "";
+    const qs = openQuestions();
+    const warn = (r.anomalies || []).filter((a) => a.severity === "warning");
+    if (!qs.length && !warn.length && !c.expert) return "";
+    const facts = c.expert ? `<p class="small muted">Lecture : encodage ${esc(r.encoding || "?")}${r.bom ? " (BOM)" : ""}, séparateur ${esc(r.delimiter || "?")}, en-têtes ligne ${esc(String(r.header_line ?? "?"))}, ${plural(r.rows, "ligne", "lignes")} de données.</p>` : "";
+    return `<div class="card" style="margin-bottom:16px" id="reading"><div class="card-head"><div><h2>${qs.length ? "Une précision sur la lecture de votre fichier" : "Lecture de votre fichier"}</h2>
+        <div class="sub">${qs.length ? "Certaines valeurs peuvent se lire de deux façons : nous ne choisissons pas à votre place." : "Points relevés pendant la lecture."}</div></div></div>
+      <div class="card-body stack tight">${facts}
+        ${warn.length ? `<ul class="small" style="margin:0;padding-left:18px">${warn.map((a) => `<li>${esc(a.message)}</li>`).join("")}</ul>` : ""}
+        ${qs.map((q) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(q.question)}</p>
+          ${q.options.map((o) => choice(`rq-${esc(q.id)}`, esc(o.value), esc(o.label), esc(o.example || ""), { checked: w.conventions[q.id] === o.value })).join("")}</div>`).join("")}
+      </div></div>`;
+  };
+  const bindReading = (box) => {
+    openQuestions().forEach((q) => $$(`input[name="rq-${CSS.escape(q.id)}"]`, box).forEach((r) =>
+      r.addEventListener("change", () => { w.conventions[q.id] = r.value; })));
+  };
+  const needAnswers = () => {
+    if (!unanswered().length) return false;
+    toast("Une précision est nécessaire", "Répondez à la question sur la lecture du fichier avant de continuer.", 7000);
+    document.getElementById("reading")?.scrollIntoView({ behavior: "smooth" });
+    return true;
   };
 
   // -------------------------------------------------------------- 3. Deux questions
@@ -709,12 +746,18 @@ function wizard(el, c) {
         ${w.up.rows > 1e6 ? "Pour un fichier de cette taille, comptez une minute environ." : "Quelques secondes."}</p>
         <div class="progress indet" style="width:260px"><span></span></div></div></div>`;
       try {
+        const conventions = Object.fromEntries(openQuestions().filter((q) => w.conventions[q.id]).map((q) => [q.id, w.conventions[q.id]]));
         w.result = await api.importData(c.space, { upload_id: w.up.upload_id, mapping: w.mapping,
-          missing_days: w.missing === "unknown" ? "unknown" : "zero", holidays: w.holidays });
+          missing_days: w.missing === "unknown" ? "unknown" : "zero", holidays: w.holidays, conventions });
         await c.reloadSummary();
         w.q = await api.quality(c.space);
         w.step = 3; step3();
       } catch (e) {
+        if (e.code === "confirmation_required" && w.up?.reading) {   // question de lecture : retour à la vérification
+          w.up.reading.ambiguities = e.detail.questions || w.up.reading.ambiguities;
+          w.step = 1; step1(); needAnswers();
+          return;
+        }
         w.step = 2; step2();
         $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "importer vos ventes", { expert: c.expert }));
       }

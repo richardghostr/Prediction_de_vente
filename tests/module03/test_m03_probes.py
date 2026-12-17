@@ -70,7 +70,6 @@ def test_p02d_french_amount_is_not_a_quantity():
 
 
 # --- P03 / P04 -------------------------------------------------------------
-@known_defect("ING-03", "P03 : aperçu « Quantit� vendue », import refusé")
 def test_p03_cp1252_preview_matches_import(tmp_path):
     from src.serve import web
     p = tmp_path / "ventes_cp1252.csv"
@@ -84,7 +83,6 @@ def test_p03_cp1252_preview_matches_import(tmp_path):
     assert df["quantity"].sum() > 0
 
 
-@known_defect("ING-04", "P04 : octets cp1252 après 64 Kio remplacés par �")
 def test_p04_late_non_utf8_bytes_are_not_silently_replaced(tmp_path):
     p = tmp_path / "ventes_mixte.csv"
     head = "date,produit,qte\n" + "".join(f"{d},ART{i % 50},1\n" for i, d in enumerate(np.repeat(days(150), 30)))
@@ -99,7 +97,6 @@ def test_p04_late_non_utf8_bytes_are_not_silently_replaced(tmp_path):
 
 
 # --- P05 -------------------------------------------------------------------
-@known_defect("ING-09", "P05 : « 1.234 » lu 1,234")
 def test_p05_dot_thousands_separator_not_read_as_decimal():
     s = pd.Series(["1.234", "2.500", "12", "3"], dtype=object)
     for f in (ing._to_number, asm._num):
@@ -288,7 +285,6 @@ def test_c07_french_csv_with_decimal_comma_and_space_thousands(tmp_path):
     assert asm._num(df["Prix"]).iloc[0] == 3.5
 
 
-@known_defect("ING-22", "C08 : UTF-16 décodé cp1252, en-têtes « ÿþD »")
 def test_c08_utf16_text_export(tmp_path):
     p = tmp_path / "unicode.txt"
     p.write_bytes(("Date\tArticle\tQte\n" + "".join(f"{d}\tA1\t2\n" for d in days(180))).encode("utf-16"))

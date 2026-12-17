@@ -4,11 +4,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from m03_defects import KNOWN_DEFECTS
+from m03_defects import KNOWN_DEFECTS, RESOLVED_DEFECTS
 
 HERE = Path(__file__).parent
 MATRIX = HERE.parents[1] / "docs" / "module_03" / "MATRICE_TRACABILITE.md"
-SHORT = {"probes", "parsing", "files", "business", "integrity", "companies"}
+SHORT = {"probes", "parsing", "files", "business", "integrity", "companies", "reader"}
 
 
 def _sources():
@@ -35,6 +35,18 @@ def test_every_test_cited_in_the_matrix_exists():
             assert re.search(rf"def {name}\w*\(", sources[short]), f"{short}::{name}*"
         else:
             assert f"def {name}(" in sources[short], f"{short}::{name} introuvable"
+
+
+def test_resolved_defects_are_marked_in_the_matrix_and_no_longer_expected_to_fail():
+    """Un défaut corrigé (lot L02 et suivants) quitte le registre actif : la matrice le dit « RÉSOLU » et
+    plus aucun test ne l'attend en échec."""
+    text = MATRIX.read_text(encoding="utf-8")
+    code = "\n".join(_sources().values())
+    assert not set(RESOLVED_DEFECTS) & set(KNOWN_DEFECTS)
+    for ident in RESOLVED_DEFECTS:
+        row = next((line for line in text.splitlines() if line.startswith(f"| {ident} |")), "")
+        assert "RÉSOLU" in row, f"{ident} : ligne de matrice sans « RÉSOLU »"
+        assert f'known_defect("{ident}"' not in code, f"{ident} corrigé mais encore marqué xfail"
 
 
 def test_every_used_defect_id_is_registered():

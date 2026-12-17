@@ -77,22 +77,49 @@ def suggest_mapping(columns: List[str]) -> Dict[str, Optional[str]]:
 
 
 # ---------------------------------------------------------------------------
-def _to_number(s: pd.Series) -> pd.Series:
+def _to_number(s: pd.Series, convention: Optional[str] = None) -> pd.Series:
+    """Nombres d'une colonne (lecteur M03-L02 : convention profilée sur la colonne, non finis rejetés)."""
+    from src.ingestion import numbers, reader
+    if reader.enabled():
+        return numbers.to_float_series(s, convention)
+    return _legacy_to_number(s)
+
+
+def _legacy_to_number(s: pd.Series) -> pd.Series:
     if s.dtype == object:
         s = s.astype(str).str.strip().str.replace(" ", "", regex=False).str.replace(" ", "", regex=False)
         s = s.str.replace(",", ".", regex=False).replace({"": np.nan, "nan": np.nan, "None": np.nan})
     return pd.to_numeric(s, errors="coerce")
 
 
-def _parse_dates(s: pd.Series) -> Tuple[pd.Series, str]:
-    """Dates d'un fichier, formats mêlés acceptés ligne à ligne (voir clean.parse_text_dates)."""
+def _parse_dates(s: pd.Series, order: Optional[str] = None) -> Tuple[pd.Series, str]:
+    """Dates d'un fichier, formats mêlés acceptés ligne à ligne (voir clean.parse_text_dates).
+    `order` : ordre jour/mois confirmé par l'utilisateur (« day_first » / « month_first »)."""
     if pd.api.types.is_datetime64_any_dtype(s):
         return pd.to_datetime(s).dt.normalize(), "date"
     codes, uniq = pd.factorize(s.astype(str).str.strip())       # valeurs distinctes seulement
-    parsed, fmt = clean.parse_text_dates(pd.Series(uniq))
+    parsed, fmt = clean.parse_text_dates(pd.Series(uniq), order=order)
     out = pd.Series(parsed.to_numpy()[codes], index=s.index)
     rows = pd.Series(fmt.to_numpy()[codes])                     # format de chaque ligne
     return out, clean.describe_formats(rows[rows != ""].value_counts().to_dict()) or "inconnu"
+
+
+def _numbers(s: pd.Series, convention: Optional[str], what: str, notes: List[str]) -> pd.Series:
+    """Nombres d'une colonne + constats : non finis rejetés (ING-30), ambiguïtés non tranchées (ING-09)."""
+    from src.ingestion import numbers, reader
+    if not reader.enabled():
+        return _legacy_to_number(s)
+    parsed = numbers.parse_series(s, convention)
+    if parsed.profile.non_finite:
+        notes.append(f"{clean._int(parsed.profile.non_finite)} valeur(s) de {what} non finie(s) (inf, NaN…) "
+                     "rejetée(s) : laissée(s) inconnue(s).")
+    if parsed.unresolved:
+        notes.append(f"{clean._int(parsed.unresolved)} valeur(s) de {what} ambiguë(s) (« 1.234 » : 1,234 ou 1 234 ?) "
+                     "laissée(s) inconnue(s) faute de séparateur décimal confirmé.")
+    if parsed.incompatible:
+        notes.append(f"{clean._int(parsed.incompatible)} valeur(s) de {what} incompatible(s) avec le séparateur "
+                     "décimal confirmé : laissée(s) inconnue(s).")
+    return parsed.values
 
 
 def detect_period(dates: pd.Series) -> Optional[str]:
@@ -111,8 +138,14 @@ def detect_period(dates: pd.Series) -> Optional[str]:
 
 
 def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
-              missing_days: str = "zero") -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Historique quotidien canonique + rapport des transformations."""
+              missing_days: str = "zero", *, number_conventions: Optional[Dict[str, str]] = None,
+              date_orders: Optional[Dict[str, str]] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Historique quotidien canonique + rapport des transformations.
+
+    `number_conventions` / `date_orders` : réponses de l'utilisateur aux questions du profil de lecture
+    (M03-L02), par nom de colonne du fichier ; absentes, seule la convention prouvée par la colonne vaut."""
+    number_conventions = number_conventions or {}
+    date_orders = date_orders or {}
     if missing_days not in ("zero", "unknown"):
         raise ValueError("missing_days doit valoir 'zero' ou 'unknown'")
     missing = [FIELDS[f][0] for f, (_, req, _) in FIELDS.items() if req and not mapping.get(f)]
@@ -135,7 +168,7 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         df["store_id"] = SINGLE_STORE
         notes.append(f"Pas de colonne magasin : un magasin unique « {SINGLE_STORE} » est supposé.")
 
-    df["date"], fmt = _parse_dates(df["date"])
+    df["date"], fmt = _parse_dates(df["date"], date_orders.get(mapping["date"]))
     bad = int(df["date"].isna().sum())
     if bad > 0.01 * n_in:
         raise DataValidationError(f"{bad} dates illisibles sur {n_in} lignes (format détecté : {fmt}).")
@@ -152,12 +185,12 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         df[c] = df[c].astype(str).str.strip()
     df = df[(df["product_id"] != "") & (df["product_id"].str.lower() != "nan")]
 
-    df["quantity"] = _to_number(df["quantity"])
+    df["quantity"] = _numbers(df["quantity"], number_conventions.get(mapping["quantity"]), "quantité", notes)
     bad_q = int(df["quantity"].isna().sum())
     if bad_q:
         notes.append(f"{clean._int(bad_q)} quantité(s) vide(s) ou illisible(s) : laissées inconnues.")
     if "price" in df:
-        df["price"] = _to_number(df["price"])
+        df["price"] = _numbers(df["price"], number_conventions.get(mapping.get("price") or ""), "prix", notes)
         bad_p = int((df["price"] <= 0).sum())
         if bad_p:
             notes.append(f"{clean._int(bad_p)} prix nul(s) ou négatif(s) considérés comme inconnus.")
@@ -166,7 +199,7 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         df["on_promo"], promo_notes = clean.to_promo(df["on_promo"], mapping.get("on_promo") or "")
         notes += promo_notes
     if "stock" in df:
-        df["stock"] = _to_number(df["stock"])
+        df["stock"] = _numbers(df["stock"], number_conventions.get(mapping.get("stock") or ""), "stock", notes)
 
     # 2. valeurs : dates isolées, retours, quantités et prix démesurés
     keys = ["store_id", "product_id", "date"]
@@ -320,12 +353,17 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
 def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], *,
            missing_days: str = "zero", holidays: str = "FR",
            upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None,
-           upload_path: Optional[Path] = None) -> Dict[str, Any]:
-    """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer)."""
+           upload_path: Optional[Path] = None, number_conventions: Optional[Dict[str, str]] = None,
+           date_orders: Optional[Dict[str, str]] = None,
+           reading: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer).
+
+    `reading` : profil de lecture de la source (M03-L02), publié avec l'import dans workspace.json."""
     from src.features.calendar import supported_countries
     if holidays != "none" and holidays not in supported_countries():
         raise DataValidationError(f"Pays inconnu pour les jours fériés : {holidays}")
-    df, report = normalize(raw, mapping, missing_days)
+    df, report = normalize(raw, mapping, missing_days, number_conventions=number_conventions,
+                           date_orders=date_orders)
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
     upload_relative = Path("upload") / re.sub(r"[^\w.\-]", "_", upload_name)
 
@@ -368,7 +406,7 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         stage.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
                           plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
                           notes=report["notes"], proposed_exclusions=quality["corrupted"],
-                          proposed_unreliable=quality.get("collapsed_periods", []))
+                          proposed_unreliable=quality.get("collapsed_periods", []), reading=reading)
 
         # validation complète de l'état préparé avant de toucher à l'espace
         verify_checksums(load_config(stage.config_path))

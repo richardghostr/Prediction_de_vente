@@ -46,10 +46,16 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
             body = web.ImportBody(**payload["body"])
             return web._import_workspace(workspace, payload["workspace_slug"], body)
         if operation == "preview":
+            reading = None
             try:
                 path = Path(payload["path"])
-                rows = web._count_csv_data_rows(path)
-                preview = web._read_csv(path, 200)
+                if web.reader.enabled():
+                    # une seule passe : profil complet (aperçu = import), premières lignes, limites M02
+                    profile, preview = web._preview_csv(path, 200, path.name.split("__", 1)[-1])
+                    rows, reading = profile.rows, profile.summary()
+                else:
+                    rows = web._count_csv_data_rows(path)
+                    preview = web._read_csv(path, 200)
                 suggested = web._suggest(preview, payload.get("memory", {}))
                 visible = preview.head(8).copy()
                 for column in visible.columns:
@@ -60,7 +66,7 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
                 raise HTTPException(422, f"Lecture impossible : {exc}") from exc
             return {"rows": rows, "columns": list(preview.columns),
                     "preview": visible.fillna("").to_dict("records"),
-                    "mapping": suggested[0], "confidence": suggested[1]}
+                    "mapping": suggested[0], "confidence": suggested[1], "reading": reading}
         if operation == "plan":
             context = web.ctx_or_404(payload["workspace_slug"])
             workspace = web.workspace_or_403(context)

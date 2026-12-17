@@ -42,7 +42,6 @@ def _assemble(tmp_path, company):
     return asm.assemble(tables)
 
 
-@known_defect("ING-03", "entreprise A : fichier seul cp1252, aperçu ≠ import")
 def test_c_company_a_single_file_import(tmp_path):
     from src.serve import web
     c = COMPANIES["A"]()

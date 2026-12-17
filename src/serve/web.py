@@ -30,6 +30,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
+from src.ingestion import reader
 from src.serve import service as svc
 from src.workspace import assemble as asm
 from src.workspace import colmatch
@@ -209,6 +210,23 @@ def space_summary(space: str):
 # Import
 # ---------------------------------------------------------------------------
 def _read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
+    """Aperçu d'un CSV : MÊME lecteur et mêmes règles que l'import (M03-L02, ING-03)."""
+    if reader.enabled():
+        _profile, frame = reader.scan_csv(path, collect=nrows is None, preview_rows=nrows or 0)
+        return frame
+    return _legacy_read_csv(path, nrows)
+
+
+def _preview_csv(path: Path, nrows: int, name: Optional[str] = None) -> Tuple["reader.SourceProfile", pd.DataFrame]:
+    """Profil complet (une passe sur tout le fichier, limites M02 comprises) et premières lignes ; le profil
+    est enregistré côté serveur à côté du dépôt : l'import le relira tel quel."""
+    profile, frame = reader.scan_csv(path, name=name, collect=False, preview_rows=nrows,
+                                     budget={"rows": 0, "cells": 0})
+    profile.save(reader.profile_path(path))
+    return profile, frame
+
+
+def _legacy_read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
     head = path.open("rb").read(65536).decode("utf-8-sig", errors="replace")
     try:
         sep = csv.Sniffer().sniff(head.split("\n", 1)[0] + "\n", delimiters=",;\t|").delimiter
@@ -218,6 +236,8 @@ def _read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
 
 
 def _count_csv_data_rows(path: Path) -> int:
+    if reader.enabled():
+        return reader.scan_csv(path, collect=False).rows
     with path.open("rb") as handle:
         sample = handle.read(65536)
     text, encoding = asm._decode(sample)
@@ -314,8 +334,8 @@ def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, O
 
 def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
                      assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None,
-                     suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None
-                     ) -> Dict[str, Any]:
+                     suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None,
+                     reading: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
         mapping = {f: f if f in preview.columns else None for f in FIELDS}
         confidence = {f: 1.0 for f, c in mapping.items() if c}
@@ -328,7 +348,7 @@ def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.Dat
         "columns": list(preview.columns), "preview": preview.head(8).fillna("").to_dict("records"),
         "mapping": mapping, "confidence": confidence,
         "fields": [{"key": k, "label": lbl, "required": req} for k, (lbl, req, _) in FIELDS.items()],
-        "assembly": assembly,
+        "assembly": assembly, "reading": reading,
     }
 
 
@@ -465,16 +485,19 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
             preview = pd.DataFrame(result["preview"], columns=result["columns"])
             return _upload_response(
                 uid, name, path, result["rows"], preview,
-                suggested=(result["mapping"], result["confidence"]),
+                suggested=(result["mapping"], result["confidence"]), reading=result.get("reading"),
             )
         except HTTPException:
             path.unlink(missing_ok=True)
+            reader.profile_path(path).unlink(missing_ok=True)
             raise
         except Exception as exc:  # noqa: BLE001
             path.unlink(missing_ok=True)
+            reader.profile_path(path).unlink(missing_ok=True)
             raise HTTPException(422, f"Lecture impossible : {exc}") from exc
         except BaseException:
             path.unlink(missing_ok=True)
+            reader.profile_path(path).unlink(missing_ok=True)
             raise
 
     # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
@@ -548,6 +571,10 @@ def reassemble(space: str, body: AssembleBody):
     roles = body.overrides.get("roles", {})
     if any(r not in asm.ROLES for r in roles.values()):
         raise HTTPException(422, "Rôle de fichier inconnu.")
+    conventions = body.overrides.get("numbers") or {}
+    if not isinstance(conventions, dict) or len(conventions) > 200 or any(
+            not isinstance(k, str) or v not in ("point", "comma") for k, v in conventions.items()):
+        raise HTTPException(422, "Séparateur décimal inconnu.")
     cols = body.overrides.get("columns") or {}
     _learn(ws, [(col, k) for m in cols.values() if isinstance(m, dict) for k, col in m.items()
                 if k in asm.CONCEPTS and isinstance(col, str)])
@@ -563,17 +590,37 @@ class ImportBody(BaseModel):
     mapping: Dict[str, Optional[str]]
     missing_days: str = Field("zero", pattern="^(zero|unknown)$")
     holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
+    # réponses aux questions du profil de lecture (« number:<colonne> » → point|comma,
+    # « date:<colonne> » → day_first|month_first) ; contrôlées contre le profil SERVEUR
+    conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
 
 
 def _import_workspace(ws, space: str, body: ImportBody) -> Dict[str, Any]:
     path = _pending(ws, body.upload_id)
+    numbers: Dict[str, str] = {}
+    orders: Dict[str, str] = {}
+    reading: Optional[Dict[str, Any]] = None
     try:
-        raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
+        if not reader.enabled():
+            raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
+        else:
+            raw, profile = _read_for_import(path)
+            numbers, orders, pending = reader.resolve_confirmations(profile, body.mapping, body.conventions)
+            if pending:
+                raise HTTPException(422, {
+                    "code": "confirmation_required",
+                    "message": "La lecture de votre fichier demande une précision avant l'import : "
+                               + " ".join(q["question"] for q in pending),
+                    "questions": pending})
+            profile.confirmations = {k: v for k, v in body.conventions.items()}
+            reading = profile.to_dict()
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
-                     upload_name=path.name.split("__", 1)[1], upload_path=path)
+                     upload_name=path.name.split("__", 1)[1], upload_path=path,
+                     number_conventions=numbers, date_orders=orders, reading=reading)
     except (DataValidationError, ValueError) as e:
         raise HTTPException(422, str(e)) from e
     path.unlink(missing_ok=True)
+    reader.profile_path(path).unlink(missing_ok=True)
     if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
     bundle = path.parent / body.upload_id
@@ -610,6 +657,25 @@ def do_import(space: str, body: ImportBody):
     )
     svc.invalidate(space)
     return result
+
+
+def _read_for_import(path: Path) -> Tuple[pd.DataFrame, "reader.SourceProfile"]:
+    """Lecture de l'import : le profil SERVEUR de l'aperçu, rejoué tel quel (empreinte vérifiée).
+
+    La table assemblée (« __assemblage.csv ») est écrite par Horizon lui-même : elle est relue par le
+    lecteur et ses nombres sont au point décimal (écriture pandas), sans question à poser."""
+    stored = reader.profile_path(path)
+    if path.name.endswith("__assemblage.csv") or not stored.is_file():
+        profile, frame = reader.scan_csv(path, name=path.name.split("__", 1)[-1], collect=True,
+                                         budget={"rows": 0, "cells": 0})
+        if path.name.endswith("__assemblage.csv"):
+            profile.ambiguities = []
+        return frame, profile
+    try:
+        profile = reader.SourceProfile.load(stored)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(422, "Profil de lecture illisible : déposez le fichier à nouveau.") from exc
+    return reader.read_with_profile(path, profile, budget={"rows": 0, "cells": 0}), profile
 
 
 AUTO_ORIGIN = "repris de l'import des ventes"

@@ -54,6 +54,9 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+from src.ingestion import encoding as ingestion_encoding
+from src.ingestion import numbers as ingestion_numbers
+from src.ingestion import reader as ingestion_reader
 from src.workspace import colmatch
 from src.workspace import clean
 from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
@@ -149,9 +152,17 @@ class Table:
     name: str                    # « ventes_2024.csv » ou « stock.xlsx › Semaine »
     df: pd.DataFrame
     notes: List[str] = field(default_factory=list)
+    reading: Optional[Dict[str, Any]] = None     # résumé du profil de lecture (M03-L02)
 
 
 def _decode(raw: bytes) -> Tuple[str, str]:
+    """Texte d'un échantillon : règles strictes du lecteur (BOM, UTF-8 strict, repli cp1252 contrôlé)."""
+    if ingestion_reader.enabled():
+        return ingestion_encoding.decode_bytes(raw)
+    return _legacy_decode(raw)
+
+
+def _legacy_decode(raw: bytes) -> Tuple[str, str]:
     for enc in ("utf-8-sig", "cp1252"):
         try:
             return raw.decode(enc), enc
@@ -161,6 +172,9 @@ def _decode(raw: bytes) -> Tuple[str, str]:
 
 
 def _csv_separator(sample: str) -> str:
+    """Séparateur décidé sur plusieurs enregistrements (lecteur M03-L02), plus sur la seule 1re ligne."""
+    if ingestion_reader.enabled():
+        return ingestion_reader.sniff(sample, truncated=True).delimiter
     try:
         return csv.Sniffer().sniff(sample.split("\n", 1)[0] + "\n", delimiters=",;\t|").delimiter
     except csv.Error:
@@ -203,6 +217,20 @@ def _count_cells(values: Iterable[Any], budget: Dict[str, int], row_number: int)
 
 
 def read_csv_path(path: Path, budget: Dict[str, int]) -> Tuple[pd.DataFrame, str]:
+    """Tableau brut (texte exact) d'un CSV et nom d'encodage historique (« utf-8-sig », « cp1252 »…)."""
+    if ingestion_reader.enabled():
+        frame, profile = read_csv_profiled(path, budget)
+        return frame, ("utf-8-sig" if profile.encoding["name"] == "utf-8" else profile.encoding["name"])
+    return _legacy_read_csv_path(path, budget)
+
+
+def read_csv_profiled(path: Path, budget: Dict[str, int], name: Optional[str] = None
+                      ) -> Tuple[pd.DataFrame, "ingestion_reader.SourceProfile"]:
+    profile, frame = ingestion_reader.scan_csv(path, name=name, budget=budget, collect=True)
+    return frame, profile
+
+
+def _legacy_read_csv_path(path: Path, budget: Dict[str, int]) -> Tuple[pd.DataFrame, str]:
     with path.open("rb") as handle:
         sample = handle.read(65536)
     sample = sample.rsplit(b"\n", 1)[0] or sample
@@ -241,33 +269,63 @@ def _looks_number(v: Any) -> bool:
         return False
 
 
-def read_excel_path(path: Path, budget: Dict[str, int]) -> List[Tuple[str, pd.DataFrame, int]]:
+def read_excel_path(path: Path, budget: Dict[str, int], report: Optional[List[Dict[str, Any]]] = None
+                    ) -> List[Tuple[str, pd.DataFrame, int]]:
+    """Feuilles lisibles d'un classeur : valeurs en cache seulement (`data_only`), aucune formule ni macro
+    exécutée, aucun lien externe suivi. `report` reçoit une fiche par feuille, retenue OU écartée (jamais de
+    sélection silencieuse) : rang d'en-tête, dimensions, renommages d'en-têtes, zéros d'affichage."""
     from openpyxl import load_workbook
     workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
     out = []
     try:
         if len(workbook.worksheets) > MAX_EXCEL_SHEETS:
             raise ImportLimitError(f"Le classeur dépasse la limite de {MAX_EXCEL_SHEETS} feuilles.")
-        for sheet in workbook.worksheets:
+        for position, sheet in enumerate(workbook.worksheets):
             sheet.reset_dimensions()
+            info: Dict[str, Any] = {"name": str(sheet.title), "index": position, "kept": False}
+            if report is not None:
+                report.append(info)
+            display_zeros = _excel_display_zeros(sheet) if report is not None else {}
             values = []
             for row_number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
                 _count_cells(row, budget, row_number)
                 values.append(row)
             if not values:
+                info["reason"] = "feuille vide"
                 continue
             block = pd.DataFrame(values).dropna(how="all").dropna(axis=1, how="all")
             if block.shape[0] < 2 or block.shape[1] < 2:
+                info["reason"] = "moins de deux lignes ou deux colonnes remplies"
                 continue
             header = _header_row(block)
-            cols = [str(c).strip() if pd.notna(c) else f"colonne_{j + 1}"
-                    for j, c in enumerate(block.iloc[header])]
+            collector = ingestion_reader.Collector()
+            raw_names = [str(c).strip() if pd.notna(c) else "" for c in block.iloc[header]]
+            names, _original = ingestion_reader.header_names(raw_names, collector, int(block.index[header]) + 1)
             df = block.iloc[header + 1:].copy()
-            df.columns = _dedupe(cols)
+            df.columns = names
+            info.update(kept=True, header_row=int(block.index[header]) + 1, rows=len(df), columns=len(names),
+                        anomalies=[d.to_dict() for d in collector.items()])
+            zeros = {names[list(block.columns).index(j)]: n for j, n in display_zeros.items() if j in block.columns}
+            if zeros:
+                info["display_zeros"] = zeros
             out.append((str(sheet.title), df.reset_index(drop=True), header))
     finally:
         workbook.close()
     return out
+
+
+def _excel_display_zeros(sheet, rows: int = 1000) -> Dict[int, int]:
+    """Colonnes (rang 0) dont des cellules NUMÉRIQUES s'affichent avec des zéros initiaux (format « 00000 ») :
+    la valeur stockée (42) diffère de l'affichage (00042). Constat seulement (rapprochement : lot L05)."""
+    found: Dict[int, int] = {}
+    for row in sheet.iter_rows(max_row=rows):
+        for j, cell in enumerate(row):
+            value = getattr(cell, "value", None)
+            fmt = getattr(cell, "number_format", "") or ""
+            if (isinstance(value, (int, float)) and not isinstance(value, bool) and re.fullmatch(r"0{2,}", fmt)
+                    and float(value).is_integer() and len(str(int(value))) < len(fmt)):
+                found[j] = found.get(j, 0) + 1
+    return found
 
 
 def _dedupe(cols: List[str]) -> List[str]:
@@ -457,19 +515,36 @@ def read_tables(files: Iterable[Tuple[str, Source]]) -> Tuple[List[Table], List[
                     path = temp_dir / f"source-{uuid.uuid4().hex}"
                     path.write_bytes(_load(src))
                 if name.lower().endswith((".xlsx", ".xlsm")):
-                    sheets = read_excel_path(path, budget)
+                    sheet_report: List[Dict[str, Any]] = []
+                    sheets = read_excel_path(path, budget, sheet_report)
                     if not sheets:
                         notes.append(f"« {label} » : aucun tableau trouvé dans le classeur.")
-                    for sheet, df, h in sheets:
+                    skipped = [x for x in sheet_report if not x.get("kept")]
+                    if sheets and skipped:
+                        notes.append(f"« {label} » : feuille(s) non lue(s) — " + " ; ".join(
+                            f"« {x['name']} » ({x.get('reason', 'vide')})" for x in skipped) + ".")
+                    kept = [x for x in sheet_report if x.get("kept")]
+                    for (sheet, df, h), info in zip(sheets, kept):
                         t = Table(f"t{len(tables)}", f"{label} › {sheet}" if len(sheets) > 1 else label, df)
                         if h:
                             t.notes.append(f"{h} ligne(s) de titre au-dessus des en-têtes ignorée(s).")
+                        t.notes += [a["message"] for a in info.get("anomalies", [])]
+                        for column, n in (info.get("display_zeros") or {}).items():
+                            t.notes.append(f"Colonne « {column} » : {n} nombre(s) affiché(s) avec des zéros initiaux "
+                                           "dans Excel (ex. 00042) mais enregistré(s) sans (42).")
+                        t.reading = {"format": "excel", "sheet": info, "sheets": len(sheet_report)}
                         tables.append(t)
                 else:
-                    df, enc = read_csv_path(path, budget)
+                    df, profile = read_csv_profiled(path, budget, label) if ingestion_reader.enabled() else \
+                        (_legacy_read_csv_path(path, budget)[0], None)
                     t = Table(f"t{len(tables)}", label, df)
-                    if enc != "utf-8-sig":
-                        t.notes.append(f"Encodage {enc} (accents Windows) détecté.")
+                    if profile is not None:
+                        if profile.encoding["name"] != "utf-8":
+                            t.notes.append(f"Encodage {profile.encoding['label']} détecté et vérifié sur tout le fichier.")
+                        t.notes += [a["message"] for a in profile.anomalies
+                                    if a.get("severity") != "info" or a["code"].startswith("header.")]
+                        t.notes += [f"Lecture à confirmer : {a['question']}" for a in profile.ambiguities]
+                        t.reading = profile.summary()
                     tables.append(t)
             except ImportLimitError:
                 raise
@@ -632,7 +707,15 @@ def _key(s: pd.Series) -> pd.Series:
     return _by_unique(s, conv)
 
 
-def _num(s: pd.Series) -> pd.Series:
+def _num(s: pd.Series, convention: Optional[str] = None) -> pd.Series:
+    """Nombres d'une colonne : convention profilée sur la colonne entière (ING-09), valeurs non finies
+    rejetées (ING-30), même lecture que l'import d'un fichier seul (ING-24)."""
+    if not ingestion_reader.enabled():
+        return _legacy_num(s)
+    return ingestion_numbers.to_float_series(s, convention, strip_percent=True)
+
+
+def _legacy_num(s: pd.Series) -> pd.Series:
     fast = pd.to_numeric(s, errors="coerce")
     if fast.notna().sum() >= s.notna().sum():
         return fast.astype(float)
@@ -698,6 +781,7 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             missing.append("date")
         entry = {"id": t.id, "name": t.name, "rows": len(t.df), "columns": [str(c) for c in t.df.columns],
                  "role": role, "role_label": ROLES[role], "why": why, "used": used, "notes": list(t.notes),
+                 "reading": t.reading,
                  "confidence": {k: conf.get(k, 0.5) for k in used},
                  # fichiers de même nature (même rôle, mêmes colonnes) : affichés et corrigés ensemble
                  "group": role + "|" + "|".join(map(str, t.df.columns))}
@@ -726,7 +810,7 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             cleaning += notes
             for t in ts:
                 entries[t.id]["notes"] += notes if len(ts) == 1 else []
-        part = _standardize(df, dict(gitems), role, entries)
+        part = _standardize(df, dict(gitems), role, entries, ov.get("numbers") or {})
         cleaning += part.attrs.pop("cleaning", [])
         std[role].append(part)
     if not std["sales"]:
@@ -774,7 +858,7 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
 
 
 def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
-                 entries: Dict[str, Dict[str, Any]]) -> pd.DataFrame:
+                 entries: Dict[str, Dict[str, Any]], conventions: Optional[Dict[str, str]] = None) -> pd.DataFrame:
     """Colonnes canoniques d'un lot de fichiers de même famille (colonne `_tid` = fichier d'origine)."""
     out = pd.DataFrame({"_tid": df["_tid"]}, index=df.index)
     promo_notes: List[str] = []
@@ -786,7 +870,25 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
             out[c] = _key(df[g[c]])
     for c in ("quantity", "stock", "price"):
         if g.get(c) and c in USES[role]:
-            out[c] = _num(df[g[c]])
+            if not ingestion_reader.enabled():
+                out[c] = _num(df[g[c]])
+                continue
+            chosen = (conventions or {}).get(g[c])
+            parsed = ingestion_numbers.parse_series(df[g[c]], chosen if chosen in ingestion_numbers.CONVENTIONS
+                                                    else None, strip_percent=True)
+            out[c] = parsed.values
+            problems = []
+            if parsed.unresolved:
+                problems.append(f"{_int(parsed.unresolved)} valeur(s) de « {g[c]} » ambiguë(s) (« 1.234 » = 1,234 "
+                                "ou 1 234 ?) laissée(s) inconnue(s) : précisez le séparateur décimal")
+            if parsed.profile.non_finite:
+                problems.append(f"{_int(parsed.profile.non_finite)} valeur(s) non finie(s) (inf, NaN) dans "
+                                f"« {g[c]} » rejetée(s)")
+            if parsed.incompatible:
+                problems.append(f"{_int(parsed.incompatible)} valeur(s) de « {g[c]} » incompatibles avec le "
+                                "séparateur décimal choisi, laissée(s) inconnue(s)")
+            for tid in df["_tid"].unique():
+                entries[tid]["notes"] += [p_ + "." for p_ in problems]
     if g.get("promo") and "promo" in USES[role]:
         if role == "sales":     # même lecture que l'import d'un seul fichier (remise en %, valeurs impossibles)
             out["on_promo"], notes = clean.to_promo(df[g["promo"]], g["promo"])

@@ -40,14 +40,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "aucun concept de chiffre d'affaires ; « sales »/« ventes » orientent vers quantity "
                 "(colmatch.py l. 52, 81, 202-204 ; ingest.FIELDS)",
                 "un montant seul n'est jamais proposé comme quantité sans question", "L03"),
-    KnownDefect("ING-03", "P1", "Aperçu et import lisent un CSV cp1252 différemment",
-                "web._read_csv force utf-8-sig + replace ; assemble.read_csv_path détecte cp1252 "
-                "(web.py l. 211-217)",
-                "l'aperçu rend exactement les colonnes de l'import et l'import aboutit", "L02"),
-    KnownDefect("ING-04", "P1", "Encodage choisi sur 64 Kio puis remplacement silencieux",
-                "read_csv_path décide sur un échantillon et relit avec encoding_errors='replace' "
-                "(assemble.py l. 212-227)",
-                "décodage strict du fichier entier : valeur exacte ou refus explicite", "L02"),
     KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
                 "build_config repart des valeurs par défaut et réécrit tout pipeline.yaml "
                 "(ingest.py l. 306-326, 348-349) ; upgrade_config écrase models/selection (MODEL-CONFIG)",
@@ -60,10 +52,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-08", "P1", "Jours absents mis à zéro sans marqueur",
                 "missing_days='zero' par défaut ; colonne _orig supprimée (ingest.py l. 234-257)",
                 "chaque jour porte un statut d'observation (observé, imputé, inconnu…)", "L04"),
-    KnownDefect("ING-09", "P2", "Séparateurs de milliers mal lus",
-                "_to_number remplace « , » par « . » : « 1.234 » → 1,234 ; « 1.234,56 » et « 1,234.56 » "
-                "→ illisibles (ingest.py l. 79-83, clean.py l. 47-52, assemble.py l. 655-659)",
-                "convention numérique profilée sur la colonne entière ou ambiguïté signalée", "L02"),
     KnownDefect("ING-10", "P2", "Paquet de dates isolé supprimé d'office",
                 "clean.date_outliers : > 60 j et < 2 % des lignes (clean.py l. 272-283)",
                 "exclusion proposée, appliquée seulement après décision", "L04"),
@@ -82,12 +70,31 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-21", "P2", "Dates MM/JJ lues JJ/MM quand aucun jour ne dépasse 12",
                 "clean.parse_text_dates choisit jour-mois par défaut (clean.py l. 84-86)",
                 "ambiguïté détectée et question posée", "L03"),
-    KnownDefect("ING-22", "P2", "UTF-16 non reconnu",
-                "assemble._decode ne teste pas les BOM UTF-16/32 (assemble.py l. 154-160)",
-                "fichier UTF-16 lu avec ses vrais en-têtes", "L02"),
     KnownDefect("ING-25", "P3", "Magasin implicite « MAGASIN » indiscernable d'un vrai magasin",
                 "ingest.SINGLE_STORE = « MAGASIN » écrit comme un identifiant ordinaire (ingest.py l. 52, 155-157)",
                 "identifiant réservé (décision 01 : __single__) et caractère implicite tracé", "L04"),
+)}
+
+
+# Défauts corrigés : retirés du registre actif (plus aucun `known_defect`), gardés ici pour la traçabilité.
+# Leurs anciens tests C sont devenus des non-régressions ; `test_m03_traceability.py` vérifie que chacun est
+# marqué « RÉSOLU » dans la matrice et qu'aucun test ne l'emploie encore comme défaut connu.
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    KnownDefect("ING-03", "P1", "Aperçu et import lisent un CSV cp1252 différemment",
+                "web._read_csv force utf-8-sig + replace ; assemble.read_csv_path détecte cp1252 "
+                "(web.py l. 211-217)",
+                "l'aperçu rend exactement les colonnes de l'import et l'import aboutit", "L02"),
+    KnownDefect("ING-04", "P1", "Encodage choisi sur 64 Kio puis remplacement silencieux",
+                "read_csv_path décide sur un échantillon et relit avec encoding_errors='replace' "
+                "(assemble.py l. 212-227)",
+                "décodage strict du fichier entier : valeur exacte ou refus explicite", "L02"),
+    KnownDefect("ING-09", "P2", "Séparateurs de milliers mal lus",
+                "_to_number remplace « , » par « . » : « 1.234 » → 1,234 ; « 1.234,56 » et « 1,234.56 » "
+                "→ illisibles (ingest.py l. 79-83, clean.py l. 47-52, assemble.py l. 655-659)",
+                "convention numérique profilée sur la colonne entière ou ambiguïté signalée", "L02"),
+    KnownDefect("ING-22", "P2", "UTF-16 non reconnu",
+                "assemble._decode ne teste pas les BOM UTF-16/32 (assemble.py l. 154-160)",
+                "fichier UTF-16 lu avec ses vrais en-têtes", "L02"),
     KnownDefect("ING-30", "P2", "Valeurs non finies acceptées comme quantités",
                 "pd.to_numeric accepte « inf »/« Infinity » ; aucune règle ne les rejette "
                 "(ingest._to_number, clean.to_number, assemble._num)",
