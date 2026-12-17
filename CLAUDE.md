@@ -51,8 +51,21 @@ flake8 src tests --count --select=E9,F63,F7,F82 --show-source --statistics   # l
 
 Docker : `docker-compose.yml` (services `app`, `training-worker`, profil `training`). La recette isolée est
 `tests/validate-training-docker.ps1` (projet Compose unique, volumes temporaires). **Ne la lancer que si au
-moins 8 Go de RAM sont libres.** Ne jamais lancer de nettoyage Docker global : d'autres projets tournent sur la
-machine.
+moins 8 Go de RAM sont libres.**
+
+Règles Docker (propriétaire, 17/12/2026) :
+
+- Le propriétaire a fait un nettoyage Docker général : les anciens conteneurs, images et caches peuvent avoir
+  disparu. Avant toute reconstruction, vérifier l'état réel (`docker compose ps`, `docker images`).
+- **Préserver les volumes et les données persistantes.** Pas de `down -v`, de `volume rm` ni de `prune`.
+- Ne reconstruire que les services Horizon strictement nécessaires. Ne jamais intervenir sur un autre projet
+  Docker de la machine, et ne lancer aucun nettoyage Docker global.
+- Ne pas laisser Docker tourner après une intervention si aucune recette manuelle n'est prévue : arrêter ses
+  propres conteneurs Horizon avec `docker compose stop` ou `down`, sans `-v`.
+- Usage raisonnable de la mémoire, du stockage et du cache : pas de `--no-cache` sans raison, pas d'images
+  intermédiaires inutiles.
+- Garder l'application facile à lancer et à tester : la section Commandes et `docs/run.md` doivent rester à
+  jour.
 
 ## Environnement et contraintes Windows
 
@@ -78,11 +91,22 @@ machine.
 - **Déploiement.** Aucun. `vercel.json` garde `git.deploymentEnabled: false`. Aucune commande Vercel. Ne
   modifier aucune intégration, aucun webhook ni secret GitHub. Ne jamais désactiver GitGuardian.
 - **Git.**
-  - Commit ou push **uniquement sur demande explicite**.
-  - Jamais de merge vers `main`, de force-push, de `reset --hard`, de `clean` destructif, ni de suppression
-    de branche.
-  - Branche de travail : `refactor/horizon-security` (PR #16) ou branche dérivée.
+  - **Visibilité GitHub d'abord** (propriétaire, 17/12/2026). Branches, commits, diffs, PR, résultats de
+    tests et documentation doivent être consultables sur GitHub. Aucune phase de développement ne doit
+    rester uniquement dans un worktree local non publié.
+  - **Commits et push réguliers autorisés et attendus sur les branches dédiées**
+    (`feature/module-XX-…`, `docs/…`, `fix/…`) : au minimum un push à la fin de chaque lot, avec le rapport
+    du lot.
+  - Une PR **en brouillon** par branche de module, ciblant `refactor/horizon-security`, pour que la CI
+    (Linux 3.11 + Windows) publie les résultats. Mettre à jour sa description à chaque lot (état, tests,
+    rapports).
+  - Jamais de merge (vers `main` ni vers `refactor/horizon-security`) sans demande explicite. Jamais de
+    force-push, de `reset --hard`, de `clean` destructif, ni de suppression de branche.
+  - Ne jamais pousser directement sur `main`. Branche intégratrice : `refactor/horizon-security` (PR #16).
   - Ne pas versionner `src/features/build.py` si son diff ne porte que sur les fins de ligne.
+- **Recette graphique manuelle.** Elle est **facultative**. Elle n'est pas un prérequis pour poursuivre
+  quand les validations techniques (tests, CI, lint, contrôles du lot) sont satisfaites. La signaler comme
+  « non réalisée » dans les rapports, sans bloquer.
 - **Preuves.** Distinguer documenté / implémenté / testé / observé. Ne jamais annoncer un test passé sans
   l'avoir exécuté, et citer la commande, le SHA et le résultat exact.
 
@@ -129,6 +153,8 @@ machine.
 
 1. `git fetch origin` ; `git status -sb` ; `git log -5 --oneline` ; `git worktree list`. Comparer au dernier
    SHA cité ici et dans le dernier rapport de module.
+   Vérifier que la branche du module est poussée (`git status -sb` sans `ahead`) et lire l'état de sa PR
+   brouillon et de la CI (`gh pr view <n>`, `gh pr checks <n>`).
 2. Lire ce fichier, puis le dernier addendum daté de `README_REFONTE.md` et du rapport du module en cours.
 3. Vérifier la RAM libre, les processus Python et les ports (8000 = serveur du propriétaire, ne pas l'arrêter).
 4. Rejouer l'ensemble ciblé du module en cours dans un venv isolé et comparer avec la référence nominative.

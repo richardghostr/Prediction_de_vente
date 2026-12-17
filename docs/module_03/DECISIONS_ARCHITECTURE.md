@@ -133,7 +133,12 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
 ## D09 — Git
 
 - **Décision.** Branche `feature/module-03-data-engineering`, issue de `a7fd387`, worktree isolé.
-  Commits locaux par lot. Aucun push, aucune PR, aucun merge.
+  ~~Commits locaux par lot. Aucun push, aucune PR, aucun merge.~~
+- **Révision (17/12/2026, propriétaire).** La priorité est la visibilité sur GitHub.
+  - Push régulier de la branche, au minimum à la fin de chaque lot.
+  - PR en brouillon vers `refactor/horizon-security` : la CI y publie les résultats de tests.
+  - Toujours aucun merge sans demande explicite, aucun force-push.
+  - La recette graphique manuelle devient facultative.
 
 ## D10 — Historique sans produit
 
