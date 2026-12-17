@@ -1,4 +1,5 @@
 import base64
+import secrets
 
 import pytest
 from starlette.applications import Starlette
@@ -8,10 +9,13 @@ from starlette.testclient import TestClient
 
 from src.serve.access import OperatorAccess
 
+# Synthetic, generated per run: no credential literal in the repository (GitGuardian 43273818).
+_TEST_PASSWORD = secrets.token_urlsafe(24)
+
 
 def test_operator_gate(monkeypatch):
     monkeypatch.setenv("HORIZON_ACCESS_USER", "operator")
-    monkeypatch.setenv("HORIZON_ACCESS_PASSWORD", "test-only-password-123")
+    monkeypatch.setenv("HORIZON_ACCESS_PASSWORD", _TEST_PASSWORD)
 
     async def endpoint(request):
         return PlainTextResponse("ok")
@@ -21,14 +25,14 @@ def test_operator_gate(monkeypatch):
     assert client.get("/").status_code == 401
     assert client.get("/", headers={"Authorization": "Basic !!!"}).status_code == 401
     assert client.get("/", auth=("operator", "wrong")).status_code == 401
-    auth = ("operator", "test-only-password-123")
+    auth = ("operator", _TEST_PASSWORD)
     assert client.get("/", auth=auth).status_code == 200
     assert client.post("/", auth=auth, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
 
 
 def test_safe_health_probes_do_not_require_operator_auth(monkeypatch):
     monkeypatch.setenv("HORIZON_ACCESS_USER", "operator")
-    monkeypatch.setenv("HORIZON_ACCESS_PASSWORD", "test-only-password-123")
+    monkeypatch.setenv("HORIZON_ACCESS_PASSWORD", _TEST_PASSWORD)
 
     async def endpoint(request):
         return PlainTextResponse("ok")

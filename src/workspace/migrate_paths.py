@@ -134,8 +134,10 @@ def _path_kind(value: Any, workspace: Workspace, expected: Tuple[str, ...]) -> T
     # A native absolute path outside the workspace is an intentional external path.
     if path.is_absolute():
         return "external", None
-    # Foreign absolute paths with no ownership marker are preserved, not rewritten.
-    return "external", None
+    # A foreign absolute path (POSIX on Windows, drive path on Linux) without a workspace ownership
+    # marker cannot be resolved on this host: load_config would reject it after the rewrite. Report it
+    # as ambiguous so that nothing is written and an operator decides (WIN-SUITE-01).
+    return "ambiguous", None
 
 
 def _replace_scalar_line(text: str, section: str, key: str, value: str) -> str:

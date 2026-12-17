@@ -1,10 +1,13 @@
 import multiprocessing
 import os
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
+from src.config import ROOT
 from src.workspace import jobs
 
 
@@ -316,12 +319,83 @@ def test_submission_applies_backpressure_before_spawning(tmp_path, monkeypatch):
     popen = Mock()
     monkeypatch.setattr(jobs.subprocess, "Popen", popen)
 
-    with jobs._worker_slot(blocking=False):
+    # The slot must be held by *another owner*. A Windows mutex is re-entrant for the thread that owns
+    # it, so holding it in the test thread let the admission probe re-acquire it (WIN-SUITE-01). In
+    # production the holders are worker processes; a separate thread is a distinct owner everywhere.
+    with _slot_held_elsewhere():
         with pytest.raises(jobs.WorkerCapacityFull):
             jobs.start_job(config)
 
     popen.assert_not_called()
     assert not list(job_dir.glob("*.json"))
+
+
+@contextmanager
+def _slot_held_elsewhere():
+    acquired, release, errors = threading.Event(), threading.Event(), []
+
+    def hold():
+        try:
+            with jobs._worker_slot(blocking=False):
+                acquired.set()
+                release.wait(10)
+        except BaseException as exc:  # pragma: no cover - surfaced below
+            errors.append(exc)
+            acquired.set()
+
+    holder = threading.Thread(target=hold, daemon=True)
+    holder.start()
+    assert acquired.wait(10), "holder thread did not acquire the slot"
+    assert not errors, errors
+    try:
+        yield
+    finally:
+        release.set()
+        holder.join(10)
+
+
+def test_worker_slot_is_exclusive_across_threads_and_reusable_after_release(tmp_path, monkeypatch):
+    from src.workspace import store
+
+    monkeypatch.setattr(store, "workspaces_dir", lambda: tmp_path)
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    with _slot_held_elsewhere():
+        with pytest.raises(jobs.WorkerCapacityFull):
+            with jobs._worker_slot(blocking=False):
+                pass
+    with jobs._worker_slot(blocking=False):
+        pass
+
+
+def test_worker_slot_is_exclusive_across_processes(tmp_path, monkeypatch):
+    """Real production shape: a worker process owns the slot, the API process probes it."""
+    import subprocess
+    import sys
+
+    from src.workspace import store
+
+    monkeypatch.setattr(store, "workspaces_dir", lambda: tmp_path)
+    monkeypatch.setenv("HORIZON_MAX_WORKERS", "1")
+    code = (
+        "import sys\n"
+        "from src.workspace import jobs\n"
+        "with jobs._worker_slot(blocking=False):\n"
+        "    print('held', flush=True)\n"
+        "    sys.stdin.readline()\n"
+    )
+    env = dict(os.environ, WORKSPACES_DIR=str(tmp_path), HORIZON_MAX_WORKERS="1")
+    child = subprocess.Popen([sys.executable, "-c", code], cwd=str(ROOT), env=env, text=True,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        assert child.stdout.readline().strip() == "held"
+        with pytest.raises(jobs.WorkerCapacityFull):
+            with jobs._worker_slot(blocking=False):
+                pass
+    finally:
+        child.stdin.close()
+        assert child.wait(20) == 0
+    with jobs._worker_slot(blocking=False):
+        pass
 
 
 def test_public_job_status_redacts_paths_and_secrets():
@@ -516,7 +590,12 @@ def test_job_history_prunes_only_old_terminal_records(tmp_path, monkeypatch):
         status = tmp_path / f"{job_id}.json"
         status.write_text(json.dumps({"id": job_id, "state": state}))
         status.with_suffix(".log").write_text(f"{job_id} log")
-        os.utime(status, ns=(index, index))
+        # Whole seconds: NTFS stores mtimes in 100 ns units, so 1/2/3 ns all read back as 0 and the
+        # order silently fell back to file names (WIN-SUITE-01).
+        stamp = 1_700_000_000 + index
+        os.utime(status, (stamp, stamp))
+    mtimes = [(tmp_path / f"{job_id}.json").stat().st_mtime_ns for job_id in records]
+    assert mtimes == sorted(set(mtimes)), "test precondition: distinct, increasing mtimes"
     jobs._prune_job_history(tmp_path)
     assert (tmp_path / "old.json").exists() is False
     assert (tmp_path / "old.log").exists() is False
