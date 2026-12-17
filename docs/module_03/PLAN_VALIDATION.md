@@ -72,6 +72,20 @@ Même commande, avant et après chaque lot ([RAPPORT_L00.md](RAPPORT_L00.md) §4
 | Tests existants ciblés (102) | 99 réussis, 3 ignorés (Linux uniquement) | identique |
 | `tests/module03` | — | 124 réussis, 64 xfail stricts, 0 xpass |
 
+> **Correctif.** Après L00, `tests/module03` compte 129 réussis, car il intègre le correctif `82d857d` et ses
+> 3 tests de garde-fou ; ce total inclut `test_phase1_flow`, rétabli par ce même correctif.
+
+### Référence L01
+
+| Ensemble | Résultat |
+|---|---|
+| `tests/module03` + `test_phase1_flow` | 215 réussis (dont 86 pour le contrat), 64 xfail stricts, 0 xpass |
+| Suite complète | **573 réussis, 4 échoués (WIN-SUITE-01), 5 ignorés, 64 xfail, 0 xpass** ; 369 identifiants de référence tous présents ([RAPPORT_L01.md](RAPPORT_L01.md) §4) |
+
+**Règle ajoutée (L01).** Le point de contrôle de tout lot qui ajoute un fichier de configuration pytest
+(conftest, plugin, `pytest.ini`) **inclut la suite complète**. L'ensemble ciblé n'a pas vu la régression
+corrigée par `82d857d`.
+
 **Règle ajoutée.** Un XFAIL qui devient XPASS fait échouer la suite. Il faut retirer le marqueur et mettre à
 jour [MATRICE_TRACABILITE.md](MATRICE_TRACABILITE.md) dans le même commit.
 

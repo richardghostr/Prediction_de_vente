@@ -73,6 +73,17 @@ latines) et la collision ING-25 démontrée. Ils sont reportés dans
 | Jointures | stock, prix et promotions ne multiplient pas les ventes ; format large ; Excel multi-feuilles ; dates mêlées ; CSV français | `probes::test_c01_*`, `probes::test_c02_*`, `probes::test_c03_*`, `probes::test_c06_*`, `probes::test_c07_*` | OK |
 | Entreprises | générateurs déterministes (< 30 s) ; A (assemblage), B, C, E, F : oracles respectés | `companies::test_b_*` | OK |
 
+## 2 bis. Contrat canonique (L01)
+
+| Défaut / règle | État | Tests |
+|---|---|---|
+| ING-18 (pas de contrat versionné) | **contrat défini et testé** ; non raccordé à l'import (L02+) | `tests/module03/test_m03_contract.py` (72), `tests/module03/test_m03_contract_legacy.py` (14) |
+| ING-30 (non finis) | règle `non_finite` du contrat en place ; lecteur actuel toujours en défaut (xfail) | `test_non_finite_values_are_refused` |
+| ING-01 / D01 / ING-25 | identifiant textuel exact, `__single__` réservé et déclaré | `test_leading_zero_identifiers_are_valid_text`, `test_reserved_single_store_without_declaration_is_refused` |
+| ING-02 | montant sans quantité refusé | `test_amount_without_quantity_is_refused` |
+| ING-07 / D02 | mesures séparées, cohérence nette | `test_explicit_returns_are_a_separate_measure`, `test_inconsistent_net_quantity_is_refused` |
+| ING-08 / D03 | statuts d'observation | `test_absent_quantity_is_missing_not_zero`, `test_imputed_rows_require_a_declared_policy` |
+
 ## 3. Comportements caractérisés (catégorie A, changement prévu par décision)
 
 | Comportement actuel | Test | Décision | Lot qui le changera |

@@ -8,7 +8,7 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | Lot | État | Rapport |
 |---|---|---|
 | L00 | terminé | [RAPPORT_L00.md](RAPPORT_L00.md) |
-| L01 | en cours | [RAPPORT_L01.md](RAPPORT_L01.md) |
+| L01 | terminé | [RAPPORT_L01.md](RAPPORT_L01.md), [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md) |
 | L02-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
@@ -91,6 +91,13 @@ flowchart LR
   ouvert.
 
 ### L01 — Contrat canonique et identifiants
+
+> **Réalisé** (voir RAPPORT_L01). Écarts : modules `contract.py`, `validation.py`, `document.py`, `ids.py`,
+> `legacy.py` ; contrat documenté dans `CONTRAT_CANONIQUE.md` (au lieu de `CONTRAT_SALES_V1.md`) ; dataclasses
+> figées, pas de pydantic par ligne (D15-D17). **Non fait, reporté :** génération de `ingest.FIELDS` depuis
+> le contrat (changerait le code d'import : L03, avec le mapping) ; validation de la sortie de `normalize`
+> faite **via l'adaptateur** `legacy` (sans modifier `normalize`).
+
 
 - **Objectif.** Un seul contrat versionné (§3 de l'architecture) et les identifiants de lignée.
 - **Périmètre.**

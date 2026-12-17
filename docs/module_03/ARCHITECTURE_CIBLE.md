@@ -63,6 +63,11 @@ flowchart LR
 
 ## 3. Contrat canonique `horizon.sales.v1`
 
+> **Remplacé par la version implémentée (L01) :** [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md)
+> (`horizon.sales` 1.0.0). Les écarts avec la proposition ci-dessous sont listés à son §11. Exemples :
+> `observation_status` remplace `day_status` ; mesures brute, retournée et nette séparées ; magasin implicite
+> déclaré au niveau du jeu.
+
 Un contrat **unique**, versionné, exporté en JSON Schema, inspiré du *Table Schema* de Frictionless Data
 (champs, types, contraintes, clés). Il remplace `FIELDS`, `assemble.CONCEPTS` et le vocabulaire de
 `colmatch`, qui devient la *connaissance de reconnaissance* et non le contrat.

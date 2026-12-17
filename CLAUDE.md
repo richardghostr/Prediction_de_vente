@@ -24,6 +24,10 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 - `src/data`, `src/features`, `src/models`, `src/evaluation`, `src/inference` : pipeline ML
   (`src/pipeline.py`).
 - `src/web/` : SPA en JS natif, sans étape de build.
+- `src/ingestion/` (M03) : contrat canonique `horizon.sales` (`contract.py`), validation vectorisée
+  (`validation.py`), document JSON et JSON Schema (`document.py`, instantané `schemas/`), empreintes (`ids.py`),
+  adaptateur de l'existant en lecture seule (`legacy.py`). Sans dépendance FastAPI. Référence :
+  `docs/module_03/CONTRAT_CANONIQUE.md`, décisions `docs/module_03/DECISIONS_ARCHITECTURE.md`.
 - Schéma d'architecture observé : `docs/PASSATION_HORIZON_MODULE_03.md` §2.
   `docs/architecture.md` est **partiellement obsolète** (pas de sécurité ni de file).
 
@@ -91,7 +95,8 @@ machine.
 - Écritures de fichiers d'état : atomiques (temporaire + `os.replace`).
 - Tests : `pytest`, données synthétiques avec graine fixe. Défaut connu = `known_defect("ING-XX", précision)`
   (`tests/module03/m03_defects.py` : xfail strict ciblé, registre cause / condition de retrait / lot). Un xfail
-  générique est refusé à la collecte ; un XPASS fait échouer la suite → retirer le marqueur et mettre à jour
+  générique fait échouer `test_m03_traceability` ; pas de `conftest.py` dans `tests/module03` (il masquerait
+  `tests/conftest.py`) ; un XPASS fait échouer la suite → retirer le marqueur et mettre à jour
   `docs/module_03/MATRICE_TRACABILITE.md` dans le même commit.
 
 ## État des modules (17/12/2026)
@@ -100,7 +105,7 @@ machine.
 |---|---|
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows à prévoir (WIN-SUITE-01) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 terminé** (socle `tests/module03`, 64 xfail stricts) ; L01 (contrat canonique) en cours ; ING-05 reclassé **P0** → L06 à prioriser |
+| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 et L01 terminés** (socle `tests/module03`, 64 xfail stricts ; contrat `horizon.sales` 1.0.0 dans `src/ingestion/`, non raccordé) ; prochain : L02 + L06 en parallèle (ING-05 reclassé **P0**) ; L02 non autorisé à ce jour |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales
@@ -117,7 +122,8 @@ machine.
 
 `README_REFONTE.md`, `docs/REFONTE_MODULE_ENTRAINEMENT.md`, `docs/README_MODULE_02_SECURITE.md`,
 `docs/security/SECURITY_TEST_REPORT.md`, `docs/RAPPORT_VALIDATION_MODULE_02.md`,
-`docs/PASSATION_HORIZON_MODULE_03.md`, `docs/module_03/*.md`, `docs/run.md`, `docs/entreprise.md`.
+`docs/PASSATION_HORIZON_MODULE_03.md`, `docs/module_03/*.md` (dont `DECISIONS_ARCHITECTURE.md`,
+`CONTRAT_CANONIQUE.md`, `MATRICE_TRACABILITE.md`, `RAPPORT_L00.md`, `RAPPORT_L01.md`), `docs/run.md`, `docs/entreprise.md`.
 
 ## Reprise après changement de conversation
 

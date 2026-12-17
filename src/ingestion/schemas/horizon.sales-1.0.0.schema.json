@@ -1,0 +1,568 @@
+{
+  "$id": "https://horizon.local/schemas/horizon.sales/1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Contrat canonique des ventes Horizon (module 03). Les règles inter-champs (statut ↔ quantités, quantité nette, devise unique, clé primaire) sont vérifiées par src.ingestion.validation, pas par ce schéma.",
+  "properties": {
+    "contract": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "horizon.sales"
+        },
+        "version": {
+          "pattern": "^1\\.\\d+\\.\\d+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "dataset": {
+      "additionalProperties": false,
+      "properties": {
+        "calendar_convention": {
+          "const": "local_calendar_day"
+        },
+        "contract_name": {
+          "const": "horizon.sales"
+        },
+        "contract_version": {
+          "pattern": "^1\\.\\d+\\.\\d+$",
+          "type": "string"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dataset_version_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entity_level": {
+          "enum": [
+            "entity",
+            "single_implicit"
+          ]
+        },
+        "import_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "imputation_policy": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "organization_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "product_level": {
+          "enum": [
+            "item",
+            "aggregate"
+          ]
+        },
+        "quality_level": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_measure": {
+          "enum": [
+            null,
+            "quantity_sold",
+            "quantity_net"
+          ]
+        },
+        "time_granularity": {
+          "enum": [
+            "day"
+          ]
+        },
+        "transformations": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "rows_affected": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "rule_id": {
+                "type": "string"
+              },
+              "rule_version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "rule_version",
+              "description"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unit_of_measure": {
+          "enum": [
+            null,
+            "unit",
+            "kg",
+            "g",
+            "l",
+            "ml",
+            "m",
+            "pack"
+          ]
+        },
+        "workspace_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "organization_id",
+        "workspace_id",
+        "contract_name",
+        "contract_version"
+      ],
+      "type": "object"
+    },
+    "import": {
+      "additionalProperties": false,
+      "properties": {
+        "column_mapping": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "contract_name": {
+          "const": "horizon.sales"
+        },
+        "contract_version": {
+          "pattern": "^1\\.\\d+\\.\\d+$",
+          "type": "string"
+        },
+        "import_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "organization_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "received_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "rules_applied": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "rows_affected": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "rule_id": {
+                "type": "string"
+              },
+              "rule_version": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "rule_id",
+              "rule_version",
+              "description"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "encoding": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "separator": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "sheet": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size_bytes": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "file_id",
+              "name",
+              "sha256",
+              "size_bytes"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "workspace_id": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "import_id",
+        "organization_id",
+        "workspace_id",
+        "received_at",
+        "contract_name",
+        "contract_version"
+      ],
+      "type": "object"
+    },
+    "rows": {
+      "items": {
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x_": {}
+        },
+        "properties": {
+          "currency": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "pattern": "^[A-Z]{3}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Devise ISO 4217 de la ligne ; doit égaler celle du jeu (une seule devise par version).",
+            "x-origin": "company"
+          },
+          "date": {
+            "description": "Jour civil local de l'entité (AAAA-MM-JJ), sans heure ni fuseau.",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string",
+            "x-origin": "company"
+          },
+          "entity_id": {
+            "description": "Magasin, entrepôt ou canal ; chaîne exacte. `__single__` seulement si entity_level = single_implicit (D01).",
+            "minLength": 1,
+            "type": "string",
+            "x-origin": "company"
+          },
+          "observation_status": {
+            "description": "Statut de l'observation (D03).",
+            "enum": [
+              "observed",
+              "explicit_zero",
+              "missing",
+              "invalid",
+              "closed",
+              "stockout",
+              "censored",
+              "imputed"
+            ],
+            "x-origin": "system"
+          },
+          "on_promo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Produit en promotion ce jour-là.",
+            "x-origin": "company"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "observed",
+                  "carried_forward",
+                  "catalog",
+                  "derived",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provenance du prix unitaire.",
+            "x-origin": "system"
+          },
+          "product_id": {
+            "description": "Produit ; chaîne exacte (zéros initiaux, casse, espaces internes conservés). `__all__` seulement si product_level = aggregate (D10).",
+            "minLength": 1,
+            "type": "string",
+            "x-origin": "company"
+          },
+          "quantity_cancelled": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quantité annulée (commandes annulées), hors ventes.",
+            "x-origin": "company"
+          },
+          "quantity_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quantité nette (peut être négative) ; si dérivée : quantity_sold − quantity_returned.",
+            "x-derived-from": [
+              "quantity_sold",
+              "quantity_returned"
+            ],
+            "x-origin": "company"
+          },
+          "quantity_returned": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quantité retournée (valeur positive).",
+            "x-origin": "company"
+          },
+          "quantity_sold": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quantité vendue brute, avant retours.",
+            "x-origin": "company"
+          },
+          "revenue_gross": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chiffre d'affaires brut dans la devise du jeu. Jamais une quantité.",
+            "x-origin": "company"
+          },
+          "revenue_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chiffre d'affaires net (après retours et remises) ; peut être négatif.",
+            "x-origin": "company"
+          },
+          "source_file_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Identifiant du fichier source (cf. ImportMetadata.sources[].file_id).",
+            "x-origin": "system"
+          },
+          "source_line": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Numéro de ligne dans le fichier source (1 = première ligne de données).",
+            "x-origin": "system"
+          },
+          "source_row_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Identifiant de ligne fourni par l'entreprise (n° de ticket, de ligne), si disponible.",
+            "x-origin": "company"
+          },
+          "stock_on_hand": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stock relevé en fin de jour, même unité que les quantités. Négatif : avertissement.",
+            "x-origin": "company"
+          },
+          "unit_of_measure": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unit",
+                  "kg",
+                  "g",
+                  "l",
+                  "ml",
+                  "m",
+                  "pack"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unité de la ligne si elle diffère du défaut du jeu ; une seule unité par produit.",
+            "x-origin": "company"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Prix unitaire dans la devise du jeu.",
+            "x-origin": "company"
+          }
+        },
+        "required": [
+          "date",
+          "entity_id",
+          "product_id",
+          "observation_status"
+        ],
+        "type": "object",
+        "x-money-measures": [
+          "unit_price",
+          "revenue_gross",
+          "revenue_net"
+        ],
+        "x-observation-status": [
+          "observed",
+          "explicit_zero",
+          "missing",
+          "invalid",
+          "closed",
+          "stockout",
+          "censored",
+          "imputed"
+        ],
+        "x-primary-key": [
+          "entity_id",
+          "product_id",
+          "date"
+        ],
+        "x-quantity-measures": [
+          "quantity_sold",
+          "quantity_returned",
+          "quantity_net",
+          "quantity_cancelled"
+        ]
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "contract",
+    "dataset",
+    "rows"
+  ],
+  "title": "horizon.sales 1.0.0",
+  "type": "object"
+}
