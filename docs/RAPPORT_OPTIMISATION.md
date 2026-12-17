@@ -182,3 +182,62 @@ temporaire, jamais les espaces réels)
 6. **Pipe sur le lanceur** : sous PowerShell 5.1, rediriger la sortie de `horizon-start.bat` vers un pipe
    bloque l'appelant. Cette limite est documentée ; la lever imposerait de lancer les processus sans
    redirection de journaux.
+
+## 9. Validation finale avant fusion (revue de la PR #24)
+
+**Runtime natif** : 15 contrôles sur un espace synthétique, tous réussis. Les espaces réels et les modèles
+n'ont jamais servi.
+
+| Contrôle | Résultat |
+|---|---|
+| `horizon-setup.bat` : venv unique détecté, aucune réinstallation, `pip check` OK | OK |
+| État laissé par un ancien PID (heure de démarrage différente) : ignoré | OK |
+| PID vivant mais appartenant à un autre programme : refusé | OK |
+| `horizon-stop.bat` sur un état périmé : le processus Python étranger reste intact | OK |
+| Port occupé : démarrage refusé (code 1), aucun processus lancé | OK |
+| `horizon-start.bat -Light`, puis `horizon-status.bat` : 200/200, dispatcher prêt | OK |
+| Double lancement : refusé, sans second processus | OK |
+| Arrêt propre du worker (fichier de demande), en mode léger puis en mode normal | OK |
+| Réponses métier identiques en mode normal et en mode léger (empreinte SHA-256) | OK |
+| Aucun processus Horizon restant ; processus Python étranger préservé | OK |
+| `horizon-clean.bat` : inventaire par défaut, aucune suppression | OK |
+
+- **Mémoire de l'API stabilisée** (privée / RSS) : 88 / 123 Mo en mode léger, 149 / 196 Mo en mode
+  normal.
+- **Empreinte des dépendances** : les fins de ligne sont désormais normalisées. Un checkout CRLF et un
+  checkout LF du même commit ne déclenchent plus de réinstallation inutile.
+- **PowerShell 7** : il n'est pas installé sur le poste. La CI Windows analyse les scripts et exécute les
+  tests du nettoyage sous PowerShell 5.1 et 7.
+
+**Nettoyage** : `tests/unit/test_clean_horizon.py`, en bac à sable synthétique.
+- Résultats locaux : 4 réussis ; 4 ignorés (PowerShell 7 absent pour 3 d'entre eux, et lien symbolique
+  non autorisé sans le mode développeur pour le dernier). Les jonctions, qui sont aussi des points
+  d'analyse, sont testées localement.
+- Les cas ignorés s'exécutent sur les runners Windows de la CI.
+
+**Compatibilité avec le module 03** (`feature/module-03-data-engineering`)
+- Le code de `src/ingestion/`, de `tests/module03/` et du benchmark n'importe que pandas, numpy,
+  openpyxl, pyyaml, pytest et la bibliothèque standard (dont `zipfile`, `io`, `tracemalloc` et `ctypes`).
+  Ces dépendances sont toutes conservées.
+- Lecture CSV, XLSX et ZIP : pandas, openpyxl et `zipfile` restent disponibles. Les 4 fonctions retirées
+  n'étaient pas utilisées par le module 03.
+- `tests/module03` avec le venv réduit : 220 réussis, 57 xfail stricts, ce qui est identique à la
+  référence.
+- `tests/performance/benchmark_contract.py` (paliers de 100 000 et 300 000 lignes) : contrat valide.
+- Aucune dépendance ajoutée.
+
+## 10. Inventaire de `archive/` (conservé, non suivi, 17 Mo)
+
+`archive/legacy_20261211/` contient les sorties de l'ancien pipeline, antérieur à la refonte (période
+Streamlit/Prophet), mises de côté le 11/12/2026.
+
+| Sous-dossier | Taille | Contenu | Utilité |
+|---|---|---|---|
+| `data/raw` | 0,8 Mo | `train_ingest.csv`, `uploaded_stock_entreprise_20260204_ingest.csv` | données ingérées, dont un fichier **importé par une entreprise** |
+| `data/interim` | 2,7 Mo | fichiers `*_clean.csv`, et caches `.dashboard_cache` / `.streamlit_cache` (`.pkl`) | étape de nettoyage de l'ancien pipeline, caches de l'ancienne interface |
+| `data/processed` | 7,9 Mo | fichiers `*_features.csv` | variables calculées de l'ancien pipeline |
+| `models/artifacts` | 3,6 Mo | modèles LightGBM, XGBoost et Prophet (`.pkl`), avec leurs configurations JSON (mars et décembre 2026) | anciens modèles et leurs paramètres |
+| `models/metrics` | 1,4 Mo | métriques JSON, importances CSV, graphiques PNG | historique d'entraînement de l'ancien pipeline |
+
+Le dossier est conservé sur décision du propriétaire. Il contient des données d'entreprise et des
+historiques d'entraînement : aucune suppression n'est prévue.

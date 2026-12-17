@@ -108,6 +108,23 @@ rattaché à un Job Object Windows, qui s'arrête avec l'API.
 
 ## 5. Mode léger et mémoire
 
+**Ce que désactive `-Light`, et rien d'autre.** Le mode léger positionne `HORIZON_WARMUP=0`, ce qui
+empêche le démarrage du fil `horizon-warm` (`service.start_keeper`). Ce fil recalcule toutes les 20 s,
+pour chaque espace qui a des données, le tableau de bord, les prévisions, le plan, la performance, le
+suivi et les bandes, aux horizons 7, 14 et 28 jours. En mode léger, ces mêmes fonctions s'exécutent à la
+première consultation de la page : les résultats sont identiques, seul le moment du calcul change.
+Restent actifs dans les deux modes :
+- la validation de la configuration de sécurité ;
+- l'initialisation de la base de comptes ;
+- la file persistante ;
+- le nettoyage des imports interrompus ;
+- l'authentification, le CSRF et l'isolation entre organisations ;
+- les contrôles de santé ;
+- le worker.
+
+Vérification : les réponses du tableau de bord, des prévisions, de la performance, de la qualité et du
+suivi, aux trois horizons, ont la même empreinte SHA-256 en mode normal et en mode léger.
+
 Au démarrage normal, l'API prépare en arrière-plan tous les espaces existants. La première consultation
 est alors plus rapide, mais cette préparation occupe de la mémoire. `-Light` (`HORIZON_WARMUP=0`)
 supprime cette préparation : chaque espace est chargé à sa première consultation.
