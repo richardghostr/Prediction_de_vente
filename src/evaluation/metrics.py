@@ -18,7 +18,7 @@ Compléments :
 from __future__ import annotations
 
 import math
-from typing import Dict, Iterable, Optional
+from typing import Any, Dict, Iterable, Optional
 
 import numpy as np
 import pandas as pd
@@ -29,6 +29,28 @@ def wape(y: np.ndarray, p: np.ndarray) -> float:
     y, p = np.asarray(y, float), np.asarray(p, float)
     denom = np.abs(y).sum()
     return float(np.abs(y - p).sum() / denom) if denom > 0 else float("nan")
+
+
+def relative_wape_gain(model_wape, reference_wape) -> Optional[float]:
+    """Gain relatif `1 - modèle / référence`, indéfini pour une référence nulle.
+
+    Les métriques absentes, non finies, négatives ou non numériques ne sont pas
+    interprétables et donnent aussi `None` plutôt qu'un gain fabriqué.
+    """
+    def valid(value) -> Optional[float]:
+        if value is None or isinstance(value, (bool, np.bool_, str, bytes)):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) and number >= 0 else None
+
+    model, reference = valid(model_wape), valid(reference_wape)
+    if model is None or reference is None or reference == 0:
+        return None
+    gain = 1.0 - model / reference
+    return gain if math.isfinite(gain) else None
 
 
 def poisson_mad(lam) -> np.ndarray:
@@ -64,13 +86,18 @@ def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, se
     return {k: float(v) for k, v in diff.groupby(key).mean().items()}
 
 
-def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """`pred` : colonnes series_key, origin, y_true, y_pred (lignes sans vérité ignorées)."""
     p = pred.dropna(subset=["y_true"])
     y, f = p["y_true"].to_numpy(float), p["y_pred"].to_numpy(float)
     e = f - y
+    actual_volume = None
+    if len(y) and np.isfinite(y).all():
+        volume = float(np.abs(y).sum())
+        actual_volume = volume if math.isfinite(volume) else None
     out = {
         "n": int(len(p)),
+        "actual_volume": actual_volume,
         "WAPE": wape(y, f),
         "MAE": float(np.mean(np.abs(e))) if len(p) else float("nan"),
         "RMSE": float(np.sqrt(np.mean(e ** 2))) if len(p) else float("nan"),

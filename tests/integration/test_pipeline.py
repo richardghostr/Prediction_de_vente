@@ -1,5 +1,6 @@
 """Pipeline complet sur données synthétiques : validation → test → production → prévision."""
 
+import json
 import shutil
 
 import numpy as np
@@ -112,6 +113,72 @@ def test_forecast_warns_on_unknown_and_short_series(trained_run, cfg):
     res = forecast(h, 7, cfg=cfg)
     assert any("absentes de l'entraînement" in w for w in res.warnings)
     assert any("Historique <" in w for w in res.warnings)
+
+
+def test_periodic_cycle_pipeline_generates_report_and_forecast(fresh_env):
+    """Régression du rapport quand la baseline saisonnière prédit parfaitement la série."""
+    from src.data.load import import_sources, load_sales
+    from src.inference.predict import forecast
+    from src.models.registry import get_run
+    from src.pipeline import run_pipeline
+
+    cfg = fresh_env
+    pattern = np.array([12.0, 16.0, 20.0, 24.0, 30.0, 27.0, 18.0])
+    for split in ("train", "validation", "test"):
+        original_path = cfg.data.original_dir / cfg.data.files[split]
+        existing = pd.read_csv(original_path, parse_dates=[cfg.data.date_col])
+        dates = existing[cfg.data.date_col].drop_duplicates().sort_values()
+        periodic = pd.DataFrame({
+            cfg.data.date_col: dates.to_numpy(),
+            "store_id": "PERIODIC",
+            "product_id": "SKU-1",
+            cfg.data.target: pattern[dates.dt.dayofweek.to_numpy()],
+            "price": 10.0,
+            "on_promo": 0.0,
+        })
+        periodic.to_csv(original_path, index=False, date_format="%Y-%m-%d")
+    import_sources(cfg, force=True)
+
+    run_id = run_pipeline(cfg)
+    run_dir = get_run(cfg, run_id)
+    report_dir = cfg.reports_dir / run_id
+    expected = [
+        run_dir / "model_production.pkl",
+        report_dir / "evaluation.md",
+        report_dir / "metrics_test.json",
+        report_dir / "test_predictions.csv",
+        report_dir / "figures" / "test_total.png",
+        report_dir / "figures" / "wape_val_vs_test.png",
+        report_dir / "figures" / "wape_by_horizon.png",
+        report_dir / "figures" / "test_by_series.png",
+        report_dir / "figures" / "residuals.png",
+    ]
+    assert all(path.is_file() for path in expected)
+
+    def reject_nonstandard_constant(value):
+        raise ValueError(f"non-standard JSON constant: {value}")
+
+    metrics = json.loads(
+        (report_dir / "metrics_test.json").read_text(encoding="utf-8"),
+        parse_constant=reject_nonstandard_constant,
+    )
+    assert run_dir.joinpath("run.json").is_file()
+    from src.models.registry import load_json
+    run = load_json(run_dir / "run.json")
+    assert run["stage"] == "production" and run["test_evaluated"]
+    assert metrics["selected"] == "seasonal_naive"
+    baseline = metrics["results"]["seasonal_naive"]["overall"]
+    assert baseline["WAPE"] == 0 and baseline["actual_volume"] > 0
+    markdown = (report_dir / "evaluation.md").read_text(encoding="utf-8")
+    assert "référence naïve saisonnière est parfaite" in markdown
+    assert "gain relatif n'est pas défini" in markdown
+
+    sales = load_sales(cfg)
+    history = sales.df[[cfg.data.date_col, *cfg.data.series_cols, cfg.data.target, "price", "on_promo"]]
+    prediction = forecast(history, 7, cfg=cfg, run_id=run_id)
+    assert not prediction.per_series.empty
+    assert prediction.per_series["quantity_pred"].notna().all()
+    assert prediction.per_series["quantity_pred"].to_numpy().min() >= 0
 
 
 def test_pipeline_resumes_after_validation(fresh_env, monkeypatch):

@@ -37,7 +37,7 @@ from src.data.load import load_sales, series_key
 from src.data.quality import quality_report
 from src.data.split import rolling_origins
 from src.evaluation.backtest import backtest
-from src.evaluation.metrics import by_group, mase_scales, summarize
+from src.evaluation.metrics import by_group, mase_scales, relative_wape_gain, summarize
 from src.features.build import FeatureSpec
 from src.models import uncertainty
 from src.models.ensemble import EnsembleForecaster, combine
@@ -70,16 +70,24 @@ def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
     )
     ref, margin = cfg.selection_reference, cfg.selection_reference_margin
     if ref and ref in scores and chosen != ref:
-        if scores[chosen] > scores[ref] * (1 - margin):
-            reason = (f"{ref} est le modèle de référence ({metric} de validation {scores[ref]:.4f}) : il n'est "
-                      f"remplacé que si un autre fait au moins {100 * margin:.0f} % mieux. {chosen} "
-                      f"({scores[chosen]:.4f}) ne fait que {100 * (1 - scores[chosen] / scores[ref]):.0f} % mieux "
-                      "sur une seule période de validation, ce qui ne suffit pas à le préférer : "
-                      "référence retenue.")
+        reference_score = scores[ref]
+        gain = relative_wape_gain(scores[chosen], reference_score)
+        if gain is None:
+            if reference_score == 0:
+                reason = (f"{ref} est une référence parfaite ({metric} de validation = 0) : le gain relatif "
+                          "n'est pas défini, la référence est conservée.")
+                chosen = ref
+            else:
+                reason += (f" Comparaison relative avec la référence {ref} indisponible : métriques absentes, "
+                           "non finies ou invalides ; la sélection précédente est conservée.")
+        elif gain < margin:
+            reason = (f"{ref} est le modèle de référence ({metric} de validation {reference_score:.4f}) : il n'est "
+                      f"remplacé que si un autre fait au moins {100 * margin:.0f} % mieux. Le gain relatif de "
+                      f"{chosen} est {100 * gain:+.0f} %, insuffisant : référence retenue.")
             chosen = ref
         else:
-            reason += (f" Il fait {100 * (1 - scores[chosen] / scores[ref]):.0f} % mieux que la référence {ref} "
-                       f"({scores[ref]:.4f}), au-delà des {100 * margin:.0f} % exigés.")
+            reason += (f" Gain relatif de {chosen} : {100 * gain:+.0f} % par rapport à la référence {ref} "
+                       f"({reference_score:.4f}), au-delà des {100 * margin:.0f} % exigés.")
     if metric == "WAPE" and best >= 1:
         reason += (" Attention : aucun modèle ne fait mieux qu'une prévision nulle (WAPE 1,00) au niveau "
                    "jour × série ; les totaux hebdomadaires sont plus fiables.")
