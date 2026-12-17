@@ -242,3 +242,77 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
 - **Recommandation.** Démarrer L06 juste après L01, en parallèle de L02, comme le plan l'autorisait déjà.
   À défaut, décider explicitement d'un correctif de confinement séparé (voir [RAPPORT_L00.md](RAPPORT_L00.md)
   §3).
+
+## D19 — Un seul lecteur pour l'aperçu, l'import et les archives (L02)
+
+- **Contexte.** ING-03 : `web._read_csv` (UTF-8 + `replace`) et `assemble.read_csv_path` (cp1252 deviné sur
+  64 Kio) lisaient différemment le même fichier. ING-24 : trois lectures des nombres, deux détections du
+  séparateur.
+- **Décision.**
+  - Toute lecture CSV passe par `src/ingestion/reader.scan_csv` ; les anciens points d'entrée délèguent, avec
+    des signatures inchangées.
+  - L'aperçu calcule un `SourceProfile` complet (une passe sur tout le fichier) et l'enregistre **côté
+    serveur**. L'import le relit, vérifie l'empreinte SHA-256 et la taille du fichier, puis relit par lots avec
+    ce profil, sans aucune redétection.
+  - Le client ne transmet que ses réponses aux questions, contrôlées contre le profil serveur.
+- **Conséquences.**
+  - Un fichier modifié entre l'aperçu et l'import est refusé.
+  - L'aperçu coûte une passe complète : c'est voulu, pour montrer dès l'aperçu le nombre exact de lignes, les
+    refus et les questions. Le coût est mesuré dans RAPPORT_L02 §11.
+
+## D20 — Décodage strict du fichier entier, repli cp1252 contrôlé (L02)
+
+- **Décision.**
+  - BOM UTF-8/16/32 prioritaire ; sinon UTF-8 strict sur tout le fichier.
+  - Repli Windows-1252 seulement si le fichier ne contient aucune séquence UTF-8 multi-octets et si cp1252
+    décode strictement tout le fichier.
+  - Le repli `latin-1` est supprimé : il ne refusait jamais rien.
+  - UTF-16 sans BOM est accepté seulement sur une répartition nette des octets nuls (≥ 90 %).
+- **Pourquoi.** Un fichier qui mélange les deux encodages ne peut pas être lu sans deviner. Le refuser, avec la
+  ligne, l'octet et l'action proposée, vaut mieux qu'une valeur altérée (`CAF�`, ING-04).
+
+## D21 — Lignes irrégulières refusées, jamais complétées ni décalées (L02)
+
+- **Décision.**
+  - Une ligne plus longue (champs non vides en trop) ou plus courte que l'en-tête rend le fichier illisible :
+    le nombre de lignes et les premiers numéros sont donnés.
+  - Seuls des champs **vides** en fin de ligne sont tolérés et comptés.
+- **Pourquoi.** On ne peut pas savoir quel champ manque dans une ligne courte : la compléter décalerait des
+  valeurs vers la mauvaise colonne (ING-31).
+- **Alternative écartée.** Une mise en quarantaine des lignes irrégulières. Elle relève de la qualité
+  pré-publication (L04) et d'une décision de l'utilisateur.
+
+## D22 — Convention numérique par colonne, question si rien ne la prouve (L02)
+
+- **Décision.**
+  - Chaque valeur est lue sous les conventions `point` et `comma`.
+  - La colonne retient la seule convention prouvée par ses propres valeurs, sur toute sa longueur (jamais par
+    lot).
+  - Si rien ne la prouve et que des valeurs donnent deux lectures différentes (`1.234`) : la valeur brute est
+    conservée, la valeur numérique reste inconnue, et une question (`number:<colonne>`) est posée.
+  - L'import refuse tant qu'une colonne **utilisée** reste sans réponse.
+  - Aucune probabilité n'est affichée ni inventée. La convention d'une **autre** colonne n'est pas utilisée
+    pour trancher : une source peut mélanger des exports.
+- **Exactitude.** `Decimal` pour la lecture ; la perte du float64 au-delà de 2⁵³ est signalée.
+- **Non finis.** `inf`, `Infinity`, `NaN`… sont rejetés et comptés (ING-30).
+
+## D23 — Ordre jour/mois : question à l'import, parseur inchangé (L02)
+
+- **Décision.**
+  - Le profil décide l'ordre par format, sur toute la colonne.
+  - Si les deux ordres sont valides partout, la question `date:<colonne>` est posée et la réponse est passée à
+    `clean.parse_text_dates(order=…)`.
+  - Sans ordre donné, le parseur garde son comportement historique (jour d'abord) : ING-21 reste ouvert pour
+    les autres chemins (assemblage, plans, appels directs) jusqu'au lot L03.
+
+## D24 — Retour arrière et dépendances (L02)
+
+- **Décision.**
+  - `HORIZON_INGESTION_READER=legacy|v1` (défaut `v1`) rétablit toutes les anciennes lectures. L'indicateur
+    sera retiré en L10.
+  - Aucune nouvelle dépendance : bibliothèque standard (`codecs`, `csv`, `decimal`, `hashlib`), pandas,
+    numpy, openpyxl.
+- **Empreinte L01.** `ids.canonical_fingerprint` hache les mesures en float64. Le lecteur n'en dépend pas : il
+  lit du texte exact et son profil porte l'empreinte SHA-256 des **octets** de la source. La limite reste
+  consignée comme prérequis du lot qui publiera des mesures au-delà de 2⁵³ (L06) ; elle n'est pas corrigée en
+  L02.

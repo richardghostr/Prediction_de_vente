@@ -40,7 +40,7 @@ Chaque générateur produit aussi un fichier `expected.json` (totaux, comptes, s
 |---|---|---|---|---|---|
 | L00 | déterminisme des générateurs | sondes `xfail` strictes | — | — | — |
 | L01 | contrat, JSON Schema, validation | sortie actuelle de `normalize` conforme au contrat | — | — | suite complète |
-| L02 | matrice encodages × séparateurs × conventions numériques ; BOM | aperçu = import (A, B) | dépôt d'un fichier seul cp1252 | limites de lignes, cellules, colonnes, ZIP inchangées | suite complète |
+| L02 | matrice encodages × séparateurs × conventions numériques ; BOM — **fait** (`test_m03_reader.py`) | aperçu = import (A-J) — **fait** | dépôt d'un fichier seul cp1252 — **fait** (HTTP 24/24) | limites de lignes, cellules, colonnes, ZIP inchangées — **vérifié** | suite complète — **verte** |
 | L03 | cas FR/EN/ES, ambiguïtés, montant / quantité | mémoire par organisation | parcours de correction | **isolation de la mémoire A / B** | — |
 | L04 | chaque règle : proposition / application / refus | `legacy-v0` à l'identique | rapport de qualité avant publication | — | — |
 | L05 | cardinalités, conflits | C ; propriétés sur jointures aléatoires | — | — | — |
@@ -90,6 +90,19 @@ Même commande, avant et après chaque lot ([RAPPORT_L00.md](RAPPORT_L00.md) §4
 | `tests/module03` + `test_phase1_flow` | **222 réussis, 57 xfail stricts, 0 xpass**. Les 7 xfail ING-05 sont devenus XPASS, puis ont été retirés |
 
 Les 4 échecs WIN-SUITE-01 ne sont plus des « échecs connus » : **tout échec est désormais une régression**.
+
+### Référence L02 (17/12/2026, branche M03 après `main` = `0606f28`)
+
+| Ensemble | Base `1ee4de3` | Après L02 |
+|---|---|---|
+| `tests/module03` | 220 réussis, 57 xfail | **351 réussis, 30 xfail stricts, 0 xpass** |
+| Suite complète | 620 réussis, 9 ignorés, 57 xfail | **751 réussis, 9 ignorés, 30 xfail, 0 échec** |
+| Identifiants collectés | 686 | 790, aucun disparu (+103 `test_m03_reader`, +1 traçabilité) |
+| Recette HTTP (instance isolée, mode léger) | — | 24 contrôles sur 24 ([RAPPORT_L02.md](RAPPORT_L02.md) §8) |
+| Benchmark lecteur | — | 999 999 lignes : 11,8 s de profilage, 3,4 s de relecture, quantités exactes (§9) |
+
+Script de recette HTTP : à refaire depuis `RAPPORT_L02.md` §8 (scénarios listés) ; non versionné, car il crée
+des comptes synthétiques dans une base d'authentification.
 
 **Règle ajoutée (L01).** Le point de contrôle de tout lot qui ajoute un fichier de configuration pytest
 (conftest, plugin, `pytest.ini`) **inclut la suite complète**. L'ensemble ciblé n'a pas vu la régression

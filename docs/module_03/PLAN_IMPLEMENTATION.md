@@ -9,7 +9,8 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 |---|---|---|
 | L00 | terminé | [RAPPORT_L00.md](RAPPORT_L00.md) |
 | L01 | terminé | [RAPPORT_L01.md](RAPPORT_L01.md), [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md) |
-| L02-L10 | non commencés | — |
+| L02 | terminé (PR #19, non fusionnée) | [RAPPORT_L02.md](RAPPORT_L02.md), [LECTURE_ET_PROFILAGE.md](LECTURE_ET_PROFILAGE.md) |
+| L03-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
@@ -145,6 +146,16 @@ flowchart LR
   en L10.
 - **Définition de terminé.** Sondes concernées vertes, `test_import_limits.py` et
   `test_import_http_security.py` verts.
+- **Réalisé (17/12/2026).**
+  - Modules `diagnostics`, `encoding`, `reader`, `profiler`, `numbers` et `dates` dans `src/ingestion/`
+    (décisions D19 à D24).
+  - ING-03, 04, 09, 22, 30, 31 et 32 corrigés : XPASS stricts constatés, marqueurs retirés, non-régressions
+    dans `tests/module03/test_m03_reader.py`.
+  - ING-24 partiellement : une seule lecture des nombres, du décodage et du séparateur. Les deux `_norm` et
+    `TRUE_WORDS` relèvent du mapping (L03).
+  - Écarts au périmètre initial : l'interface `SourceProfile` est plus riche que prévu (dialecte, colonnes,
+    anomalies, questions, confirmations) ; l'ordre jour/mois ambigu donne aussi lieu à une question à
+    l'import d'un fichier seul (D23).
 
 ### L03 — Mapping adaptatif et confirmation humaine
 

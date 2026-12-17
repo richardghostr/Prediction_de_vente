@@ -26,8 +26,13 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 - `src/web/` : SPA en JS natif, sans étape de build.
 - `src/ingestion/` (M03) : contrat canonique `horizon.sales` (`contract.py`), validation vectorisée
   (`validation.py`), document JSON et JSON Schema (`document.py`, instantané `schemas/`), empreintes (`ids.py`),
-  adaptateur de l'existant en lecture seule (`legacy.py`). Sans dépendance FastAPI. Référence :
-  `docs/module_03/CONTRAT_CANONIQUE.md`, décisions `docs/module_03/DECISIONS_ARCHITECTURE.md`.
+  adaptateur de l'existant en lecture seule (`legacy.py`). Lecteur unifié L02 : `reader.py` (dialecte,
+  en-têtes, `SourceProfile`, `iter_batches`), `encoding.py` (décodage strict du fichier entier), `profiler.py`,
+  `numbers.py` (conventions décimales, `Decimal`, non finis), `dates.py`, `diagnostics.py`. **Toute lecture de
+  CSV et de nombres passe par lui** (`web._read_csv`, `assemble.read_csv_path/_num`, `ingest._to_number`,
+  `clean.to_number` délèguent) ; retour arrière `HORIZON_INGESTION_READER=legacy`. Sans dépendance FastAPI.
+  Références : `docs/module_03/CONTRAT_CANONIQUE.md`, `docs/module_03/LECTURE_ET_PROFILAGE.md`, décisions
+  `docs/module_03/DECISIONS_ARCHITECTURE.md` (D19-D24 pour la lecture).
 - Schéma d'architecture observé : `docs/PASSATION_HORIZON_MODULE_03.md` §2.
   `docs/architecture.md` est **partiellement obsolète** (pas de sécurité ni de file).
 
@@ -100,7 +105,13 @@ Règles Docker (propriétaire, 17/12/2026) :
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
-  400 réussis, 9 ignorés sur `main` après la PR #24). Tout échec est une régression ; comparer les listes nominatives.
+  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail).
+  Tout échec est une régression ; comparer les listes nominatives (`pytest --collect-only -q`).
+- Benchmarks M03 : `tests/performance/benchmark_contract.py`, `tests/performance/benchmark_reader.py [--narrow]
+  paliers…` (garde-fou RAM intégré, un palier par processus).
+- Ne pas lancer `horizon-start.bat` pour une recette si une instance de l'utilisateur tourne déjà : l'état
+  d'exécution (`%LOCALAPPDATA%\Horizon\run`) est unique. Lancer alors un `uvicorn` isolé (autre port,
+  `WORKSPACES_DIR` synthétique, mêmes variables que `HorizonCommon.ps1`) et l'arrêter par son PID.
 
 ## Règles de travail (non négociables)
 
@@ -141,6 +152,11 @@ Règles Docker (propriétaire, 17/12/2026) :
   404 explicites, jamais de repli silencieux.
 - Toute transformation de données est comptée et décrite (notes ou rapport). Module 03 : elle doit être
   *proposée* puis décidée.
+- Lecture de fichiers (L02) : jamais `errors="replace"`/`"ignore"`, jamais de colonne décalée ni de ligne
+  supprimée en silence, jamais de valeur brute dans un profil ou un diagnostic. Une valeur ambiguë devient une
+  question (`SourceProfile.ambiguities`), contrôlée côté serveur (`reader.resolve_confirmations`) ; le client
+  n'envoie jamais de profil. Un défaut corrigé passe dans `RESOLVED_DEFECTS` (`m03_defects.py`) et la matrice
+  le marque « RÉSOLU ».
 - Écritures de fichiers d'état : atomiques (temporaire + `os.replace`).
 - Tests : `pytest`, données synthétiques avec graine fixe. Défaut connu = `known_defect("ING-XX", précision)`
   (`tests/module03/m03_defects.py` : xfail strict ciblé, registre cause / condition de retrait / lot). Un xfail
