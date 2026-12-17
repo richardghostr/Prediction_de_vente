@@ -10,7 +10,8 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | L00 | terminé | [RAPPORT_L00.md](RAPPORT_L00.md) |
 | L01 | terminé | [RAPPORT_L01.md](RAPPORT_L01.md), [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md) |
 | L02 | terminé (PR #19, non fusionnée) | [RAPPORT_L02.md](RAPPORT_L02.md), [LECTURE_ET_PROFILAGE.md](LECTURE_ET_PROFILAGE.md) |
-| L03-L10 | non commencés | — |
+| L03 | terminé (PR #19, non fusionnée) | [RAPPORT_L03.md](RAPPORT_L03.md), [MAPPING_ADAPTATIF.md](MAPPING_ADAPTATIF.md) |
+| L04-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
@@ -171,9 +172,11 @@ flowchart LR
     fichier n'est ni supprimé ni modifié.
 - **Constats.** ING-02, ING-13, ING-21 (question sur les dates ambiguës).
 - **Décisions.**
-  - Stockage de la mémoire : table de la base d'identité (organisations) ou fichier d'organisation
-    (À VALIDER).
-  - Seuils « fort / moyen / faible ».
+  - Stockage de la mémoire : base SQLite dédiée par installation, clé organisation + espace (tranché : D28).
+  - Seuils « fort / moyen / faible » : 0,80 / 0,60 / 0,40, marge 0,15 (D26).
+  - Arbitrages métier du 17/12/2026 : D25.
+- **Réalisé (17/12/2026).** ING-02, ING-13, ING-21 résolus ; ING-33 découvert et résolu ; entreprises K à X ;
+  benchmark `tests/performance/benchmark_mapping.py`. Bilan : [RAPPORT_L03.md](RAPPORT_L03.md).
 - **Risques.** Plus de questions pour l'utilisateur. Parade : mesurer le nombre moyen de questions par jeu A-J
   (objectif ≤ 2 pour un fichier « propre »).
 - **Tests.**

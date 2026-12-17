@@ -316,3 +316,74 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
   lit du texte exact et son profil porte l'empreinte SHA-256 des **octets** de la source. La limite reste
   consignée comme prérequis du lot qui publiera des mesures au-delà de 2⁵³ (L06) ; elle n'est pas corrigée en
   L02.
+
+## D25 — Arbitrages métier validés pour L03 (17/12/2026)
+
+Validés par le propriétaire dans l'autorisation M03-L03 :
+
+1. **Lignes irrégulières** : refus strict pendant L03 (D21 inchangée) ; la quarantaine est prévue en L04 ;
+   aucune suppression silencieuse.
+2. **Ambiguïtés multi-fichiers** : les confirmations numériques et temporelles sont anticipées dès L03, liées
+   au fichier (organisation, espace, source, feuille, colonne, version du profil) et jamais appliquées en
+   silence à un autre fichier ; l'assemblage avancé reste en L05.
+3. **Limite métier** : 1 million d'enregistrements hors en-tête ; aucun plafond de sécurité relevé.
+4. **Valeurs manquantes** : données brutes conservées ; `NA`, `NULL` et autres marqueurs interprétés selon le
+   rôle de la colonne ; codes légitimes préservés (un produit nommé « NA » reste un produit).
+
+## D26 — Moteur de mapping à règles explicables, sans modèle externe (L03)
+
+- **Décision.** Vocabulaire multilingue (FR, EN, ES, DE, PT) + faits du profil L02 + relations entre
+  colonnes. Score = 0,6 × nom + 0,4 × contenu ; niveaux fort ≥ 0,80, moyen ≥ 0,60, faible ≥ 0,40 ; marge
+  d'ambiguïté 0,15 ; contenu seul plafonné à 0,45 et réservé aux noms muets.
+- **Pourquoi.** Aucune donnée client ne sort de la machine ; aucune dépendance lourde ; chaque suggestion
+  s'explique par ses raisons ; le comportement est déterministe et testable.
+- **Affichage.** Niveau en mots, jamais de pourcentage ni de probabilité.
+- **Calibrage.** Jeu `TUNING` distinct du jeu d'évaluation (`EVAL_HEADERS`, entreprises K à X).
+
+## D27 — Le serveur valide toute correspondance ; une confirmation ne lève jamais une règle d'intégrité (L03)
+
+- La proposition est calculée au dépôt et stockée côté serveur avec l'empreinte du fichier ; à l'import, le
+  moteur est reconstruit sur le profil serveur. Rien de ce que renvoie le navigateur (score, profil,
+  suggestion) n'est cru.
+- Refus (`422 invalid_mapping`) : règle d'intégrité (contenu incompatible, colonne inconnue ou utilisée deux
+  fois, champ obligatoire absent). Aucune confirmation ne le contourne.
+- Doute (`422 confirmation_required`, questions `role:<champ>:c<n>`) : levé par une réponse explicite `yes`.
+
+## D28 — Mémoire de mapping : base SQLite dédiée, par organisation, surcharge par espace (L03)
+
+- **Stockage** (À VALIDER du plan, tranché) : base dédiée `.horizon-mapping-memory.sqlite` sous
+  `WORKSPACES_DIR` (ou `HORIZON_MAPPING_MEMORY_DB`). La base d'identité n'est pas modifiée ; aucune migration
+  de données existantes.
+- **Apprentissage** uniquement après publication réussie ; un import refusé, annulé, interrompu ou non publié
+  ne modifie pas la mémoire. Un échec d'écriture de la mémoire n'annule pas la publication : il est signalé.
+- **Application** seulement si la signature du contenu est identique et qu'aucune règle d'intégrité ne s'y
+  oppose (ING-13) ; sinon le souvenir est ignoré et consigné.
+- **Isolation** stricte entre organisations ; le souvenir de l'espace prime sur celui de l'organisation ;
+  oubli par l'API (`mapping-memory/forget`), portée organisation réservée à org_admin.
+- **Ancienne mémoire** `mapping_memory.json` : lue en lecture seule (indice `legacy`), jamais modifiée ni
+  supprimée.
+
+## D29 — Ordre jour/mois par la succession des lignes (L03, ING-21)
+
+- **Décision.** Quand aucune valeur ne dépasse 12, l'ordre est décidé par la succession des lignes s'il y a au
+  moins 20 pas comparables, si l'ordre retenu recule sur au plus 1 % des pas et l'autre sur au moins 5 %.
+  Sinon la question `date:<colonne>` reste posée.
+- **Pourquoi.** Un export trié par date prouve son ordre ; un fichier mélangé ne prouve rien et l'utilisateur
+  tranche. Le seuil de 5 % a été mesuré : un fichier trié lu dans le mauvais ordre recule sur environ 7,7 % des
+  pas (un seuil de 10 % laissait passer l'erreur).
+- **Portée.** Profil L02 (version 1.1, preuve `sequence`), `clean.parse_text_dates`, assemblage par fichier.
+  Le comportement historique « jour d'abord » ne s'applique plus qu'en dernier recours, documenté.
+
+## D30 — `MappingSpec` immuable et versionné (L03)
+
+- Dataclass gelée, version `1.0`, liée au contrat `horizon.sales@1.0.0` et au moteur `1.0.0`. Empreinte
+  fonctionnelle SHA-256 du JSON canonique (affectations, conventions, ordres, confirmations, source), audit
+  séparé (date, utilisateur, espace, organisation, dépôt). JSON strict : aucune valeur non finie.
+- Enregistrée dans les métadonnées de l'espace à chaque import.
+
+## D31 — Chaque fichier d'un assemblage garde sa lecture (L03, ING-33)
+
+- **Constat L03** (entreprise W) : les fichiers d'une même famille étaient lus ensemble ; un fichier JJ/MM et
+  un fichier MM/JJ se contredisaient et **toutes** leurs lignes étaient écartées (« sans date lisible »).
+- **Décision.** Dates et nombres sont lus fichier par fichier, avec la réponse propre à chaque fichier, même
+  sans réponse. Corrigé dans le lot (preuve d'échec avant correction : journal 81).

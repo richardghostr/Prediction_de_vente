@@ -34,6 +34,28 @@ taille par défaut de moins de 50 000 lignes, en restant paramétrable.
 
 Chaque générateur produit aussi un fichier `expected.json` (totaux, comptes, statuts) qui sert d'oracle.
 
+### 2.1 Entreprises K à X (mapping, L03)
+
+Définies dans `tests/module03/m03_mapping_cases.py`, avec un mapping de référence écrit à la main ; vérifiées
+par `tests/module03/test_m03_mapping_companies.py`. A à J sont réutilisées pour leurs en-têtes réels.
+
+| | Situation | Attendu |
+|---|---|---|
+| **K** | abréviations FR (`Dt`, `Réf art`, `Lib art`, `Qté`, `PU HT`, `Mag`) | tout reconnu au niveau fort ; prix ← `Qté` demande confirmation |
+| **L** | EN : `Units`, `Unit Price`, `Sales Amount`, `Revenue` | quantité = `Units` ; montants jamais pris pour la quantité ; relation q × p expliquée |
+| **M** | ES : `Fecha`, `Código producto`, `Cantidad vendida`, `Importe` | mapping complet ; `Importe` gardé |
+| **N** | DE : trois dates (commande, vente, livraison) | date = `Verkaufsdatum` ; les autres demandent confirmation en citant la date de vente |
+| **O** | PT : vente au poids (`Peso (kg)`), `Código` + `Produto` | quantité au poids au niveau moyen ; le code identifie, le nom sert de libellé |
+| **P** | en-têtes FR, EN, ES, DE mélangés | mapping complet |
+| **Q** | chiffre d'affaires seul | aucune quantité déduite ; question bloquante ; import seulement après confirmation |
+| **R** | ventes, stock de fin de journée, commandes fournisseur | stock et ventes distingués ; commandes → confirmation |
+| **S** | prix HT et TTC, remise %, TVA, montant TTC | prix ambigu HT / TTC ; remise % = promotion ; TVA et % refusés comme quantité |
+| **T** | réimport, puis « Mesure » qui devient décimale | mémoire réutilisée, puis ignorée et signalée |
+| **U** | en-têtes japonais, identifiants Unicode (NFC / NFD) | rien au niveau fort ; valeurs et noms conservés tels quels ; abstention sur le produit |
+| **V** | deux organisations, « Volume » = ventes chez l'une, stock chez l'autre | chaque organisation retrouve son sens ; une troisième ne reçoit rien |
+| **W** | deux fichiers JJ/MM et MM/JJ, virgule et point décimal | chaque fichier lu avec sa convention (ING-33) |
+| **X** | `Valeur`, `Nombre`, `Total` sans indice | abstention et question ; la colonne choisie par l'utilisateur est confirmée |
+
 ## 3. Matrice de tests par lot
 
 | Lot | Unitaires | Intégration | Fonctionnels / API | Sécurité (M02) | Non-régression M01 |

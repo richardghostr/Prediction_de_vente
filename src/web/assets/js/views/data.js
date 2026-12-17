@@ -386,7 +386,7 @@ function wireQuality(el, c, q) {
 // Assistant d'import
 // ======================================================================
 function wizard(el, c) {
-  const w = { step: 0, up: null, mapping: {}, missing: "zero", holidays: "FR", result: null, q: null, editing: false, conventions: {} };
+  const w = { step: 0, up: null, mapping: {}, missing: "zero", holidays: "FR", result: null, q: null, editing: false, conventions: {}, roleQs: [] };
   const s = c.summary;
 
   const stepper = () => `<div class="stepper" aria-label="Étapes">${STEPS.map((x, i) =>
@@ -422,7 +422,7 @@ function wizard(el, c) {
   };
   const fail = (e, what) => {
     w.err = { e, what };
-    if (e.code === "no_sales") { w.up = { upload_id: e.detail.upload_id, assembly: e.detail.assembly }; w.ov = { roles: {}, columns: {}, split_by_file: null }; }
+    if (e.code === "no_sales") { w.up = { upload_id: e.detail.upload_id, assembly: e.detail.assembly }; w.ov = { roles: {}, columns: {}, split_by_file: null, confirm: {} }; }
     else if (w.step === 0) w.up = null;
   };
 
@@ -463,7 +463,9 @@ function wizard(el, c) {
           $("#up-pct", box).textContent = f < 1 ? `Envoi ${Math.round(f * 100)} %` : single ? "Lecture du fichier…" : "Lecture et assemblage des fichiers…";
         });
         w.mapping = { ...w.up.mapping };
-        w.ov = { roles: {}, columns: {}, split_by_file: null };
+        w.ov = { roles: {}, columns: {}, split_by_file: null, confirm: {} };
+        w.conventions = {};
+        w.roleQs = [];
         w.editing = !w.up.assembly && w.up.fields.some((f) => f.required && !w.mapping[f.key]);
         w.err = null;
         w.step = 1; step1();
@@ -519,8 +521,9 @@ function wizard(el, c) {
         <select class="select sm" data-col="${ids(g)}" data-concept="${k}"><option value="">—</option>
         ${t.columns.map((col) => `<option value="${esc(col)}" ${cur[k] === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select></label>`).join("");
     };
-    const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}</p><p class="small muted">${esc(qq.text)}</p>
-        ${qq.options.map((o) => choice(`aq-${qq.id}`, o.value ? "1" : "0", esc(o.label), esc(o.help), { checked: qq.value === o.value, recommended: o.recommended })).join("")}</div>`).join("");
+    const optValue = (qq, o) => (qq.id === "split_by_file" ? (o.value ? "1" : "0") : String(o.value ?? ""));
+    const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}${qq.blocking && qq.value == null ? ' <span class="badge warning">réponse nécessaire</span>' : ""}</p><p class="small muted">${esc(qq.text)}</p>
+        ${qq.options.map((o) => choice(`aq-${esc(qq.id)}`, esc(optValue(qq, o)), esc(o.label), esc(o.help || ""), { checked: qq.id === "split_by_file" ? qq.value === o.value : w.ov.confirm?.[qq.id] === optValue(qq, o), recommended: o.recommended })).join("")}</div>`).join("");
     return `<div class="card" id="asm" style="margin-bottom:16px">
       <div class="card-head"><div><h2>Ce que nous avons trouvé dans vos fichiers</h2>
         <div class="sub">${plural(files, "fichier lu", "fichiers lus")}${a.period ? ` · ventes du ${date(a.period[0])} au ${date(a.period[1])}` : ""} · ${!a.rows ? "aucune vente reconnue pour l'instant" : a.n_stores > 1 ? `${plural(a.n_products, "produit", "produits")} dans ${num(a.n_stores, 0)} magasins` : plural(a.n_products, "produit", "produits")}</div></div>${icon("data", "lg")}</div>
@@ -578,7 +581,12 @@ function wizard(el, c) {
     }));
     $$("[data-cols]", box).forEach((b) => b.addEventListener("click", () =>
       $$("[data-colsrow]", box).find((r) => r.dataset.colsrow === b.dataset.cols)?.classList.toggle("hidden")));
-    $$("input[name^=aq-]", box).forEach((r) => r.addEventListener("change", () => { w.ov.split_by_file = r.value === "1"; run(); }));
+    $$("input[name^=aq-]", box).forEach((r) => r.addEventListener("change", () => {
+      const id = r.name.slice(3);
+      if (id === "split_by_file") w.ov.split_by_file = r.value === "1";
+      else (w.ov.confirm ||= {})[id] = r.value;
+      run();
+    }));
     apply.addEventListener("click", run);
   };
 
@@ -594,7 +602,7 @@ function wizard(el, c) {
           <div class="sub">${esc(u.filename)} · ${plural(u.rows, "ligne", "lignes")}</div></div>${icon("file", "lg")}</div>
         <div class="card-body">
           <ul class="stack tight" style="margin:0;padding-left:18px">${sentences.map((t) => `<li>${t}</li>`).join("")}</ul>
-          ${!u.assembly ? (() => {
+          ${!u.assembly && u.mapping_proposal ? proposalTable() : !u.assembly ? (() => {
             const conf = u.confidence || {};
             const shown = u.fields.filter((f) => w.mapping[f.key] && (c.expert || confLevel(conf[f.key] ?? 1) === "check"));
             return shown.length ? `<p class="small" style="margin-top:12px">${c.expert ? "Correspondances" : "À vérifier (deviné d'après le contenu)"} : ${shown.map((f) =>
@@ -659,35 +667,90 @@ function wizard(el, c) {
     });
   };
 
+  // Propositions du moteur de mapping (M03-L03) : niveau en mots, raisons, autres possibilités. Le serveur
+  // recontrôle tout à l'import : rien de ce qui est affiché ici n'est renvoyé comme preuve.
+  const LEVEL_TXT = { fort: ["sûr", "good"], moyen: ["probable", "info"], faible: ["à vérifier", "warning"], ambigu: ["à choisir", "warning"] };
+  const proposalTable = () => {
+    const p = w.up.mapping_proposal;
+    const rows = w.up.fields.filter((f) => w.mapping[f.key]).map((f) => {
+      const col = w.mapping[f.key], s = p.fields?.[f.key];
+      const mine = s && s.column === col;
+      const [lab, tone] = mine ? (LEVEL_TXT[s.level] || ["probable", "info"]) : ["choisi par vous", "info"];
+      const why = mine ? [...(s.reasons || []).slice(0, 2), ...(s.against || []).slice(0, 1).map((x) => `mais ${x}`)] : [];
+      const alts = mine && (s.alternatives || []).length ? `Autres possibilités : ${s.alternatives.map((a) => `« ${a.column} »`).join(", ")}.` : "";
+      const ex = examples(col);
+      return `<tr><td class="nowrap">${esc(FIELD[f.key].label)}</td><td><span class="strong">« ${esc(col)} »</span>${ex.length ? `<div class="xs muted">ex. ${esc(ex.join(", "))}</div>` : ""}</td>
+        <td><span class="badge ${tone}">${lab}</span></td><td class="small">${esc(why.join(" ; "))}${alts ? `<div class="xs muted">${esc(alts)}</div>` : ""}</td></tr>`;
+    }).join("");
+    const extra = [...(p.relations || []), ...(p.notes || [])];
+    const recognized = (p.columns || []).filter((col) => !col.used_for && col.recognized_label);
+    return `<div class="table-wrap" style="margin-top:12px"><table class="t"><caption class="sr-only">Correspondance proposée entre vos colonnes et les informations attendues</caption>
+        <thead><tr><th scope="col">Information</th><th scope="col">Votre colonne</th><th scope="col">Niveau</th><th scope="col">Pourquoi</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${recognized.length ? `<p class="small muted" style="margin-top:8px">Colonnes reconnues mais non utilisées pour la prévision : ${recognized.slice(0, 6).map((col) => `« ${esc(col.name)} » (${esc(col.recognized_label.toLowerCase())})`).join(", ")}.</p>` : ""}
+      ${extra.length ? `<ul class="xs muted" style="margin:6px 0 0;padding-left:18px">${extra.slice(0, 4).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+      <p class="xs muted" style="margin-top:6px">Le niveau résume des indices (nom, contenu, vos corrections passées) ; ce n'est pas une probabilité.</p>`;
+  };
+  // questions du moteur encore pertinentes pour la correspondance choisie
+  const roleQuestions = () => {
+    const p = w.up?.mapping_proposal;
+    if (!p || w.up.assembly) return [];
+    const fromProposal = (p.questions || []).filter((q) => q.kind === "role" && (
+      q.abstained ? !w.mapping[q.field] : w.mapping[q.field] === q.column));
+    const seen = new Set(fromProposal.map((q) => q.id));
+    return [...fromProposal, ...w.roleQs.filter((q) => !seen.has(q.id) && w.mapping[q.field] === q.column)];
+  };
+  const columnOf = (cid) => (w.up.mapping_proposal?.columns || []).find((col) => col.id === cid)?.name;
+  const answerRole = (q, value) => {
+    if (q.abstained) {
+      // « aucune colonne » (valeur vide) ou choix d'une colonne : la colonne devient la correspondance choisie
+      w.conventions[q.id] = value || "none";
+      if (!value) w.editing = true;                         // aucune colonne : l'utilisateur choisit lui-même
+      if (value) {
+        w.mapping[q.field] = columnOf(value) || q.column;
+        w.conventions[`${q.id}:${value}`] = "yes";          // la réponse vaut confirmation de cette colonne
+      }
+    } else w.conventions[q.id] = value;
+  };
+
   // Lecture du fichier (profil serveur) : constats et questions sur les colonnes utilisées
   const NUMERIC = ["quantity", "price", "stock"];
   const openQuestions = () => {
     const r = w.up?.reading;
-    if (!r || w.up.assembly) return [];
+    if (!r || w.up.assembly) return roleQuestions();
     const used = new Set(NUMERIC.map((k) => w.mapping[k]).filter(Boolean));
-    return (r.ambiguities || []).filter((q) => (q.kind === "number" ? used.has(q.column) : w.mapping.date === q.column));
+    return [...(r.ambiguities || []).filter((q) => (q.kind === "number" ? used.has(q.column) : w.mapping.date === q.column)),
+      ...roleQuestions()];
   };
   const unanswered = () => openQuestions().filter((q) => !w.conventions[q.id]);
   const readingCard = () => {
-    const r = w.up?.reading;
-    if (!r || w.up.assembly) return "";
+    const r = w.up?.reading || {};
+    if (w.up?.assembly) return "";
     const qs = openQuestions();
     const warn = (r.anomalies || []).filter((a) => a.severity === "warning");
     if (!qs.length && !warn.length && !c.expert) return "";
     const facts = c.expert ? `<p class="small muted">Lecture : encodage ${esc(r.encoding || "?")}${r.bom ? " (BOM)" : ""}, séparateur ${esc(r.delimiter || "?")}, en-têtes ligne ${esc(String(r.header_line ?? "?"))}, ${plural(r.rows, "ligne", "lignes")} de données.</p>` : "";
+    if (!qs.length && !warn.length && !w.up?.reading) return "";
     return `<div class="card" style="margin-bottom:16px" id="reading"><div class="card-head"><div><h2>${qs.length ? "Une précision sur la lecture de votre fichier" : "Lecture de votre fichier"}</h2>
         <div class="sub">${qs.length ? "Certaines valeurs peuvent se lire de deux façons : nous ne choisissons pas à votre place." : "Points relevés pendant la lecture."}</div></div></div>
       <div class="card-body stack tight">${facts}
         ${warn.length ? `<ul class="small" style="margin:0;padding-left:18px">${warn.map((a) => `<li>${esc(a.message)}</li>`).join("")}</ul>` : ""}
         ${qs.map((q) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(q.question)}</p>
-          ${q.options.map((o) => choice(`rq-${esc(q.id)}`, esc(o.value), esc(o.label), esc(o.example || ""), { checked: w.conventions[q.id] === o.value })).join("")}</div>`).join("")}
+          ${q.options.map((o) => choice(`rq-${esc(q.id)}`, esc(o.value), esc(o.label), esc(o.example || ""), { checked: (w.conventions[q.id] === "none" ? "" : w.conventions[q.id]) === o.value && q.id in w.conventions })).join("")}</div>`).join("")}
       </div></div>`;
   };
   const bindReading = (box) => {
     openQuestions().forEach((q) => $$(`input[name="rq-${CSS.escape(q.id)}"]`, box).forEach((r) =>
-      r.addEventListener("change", () => { w.conventions[q.id] = r.value; })));
+      r.addEventListener("change", () => {
+        if (q.kind === "role") { answerRole(q, r.value); if (q.abstained) step1(); } else w.conventions[q.id] = r.value;
+      })));
   };
   const needAnswers = () => {
+    const asmOpen = (w.up?.assembly?.questions || []).filter((q) => q.blocking && q.value == null);
+    if (asmOpen.length) {
+      toast("Une précision est nécessaire", "Répondez aux questions sur vos fichiers, plus haut, avant de continuer.", 7000);
+      document.getElementById("asm")?.scrollIntoView({ behavior: "smooth" });
+      return true;
+    }
     if (!unanswered().length) return false;
     toast("Une précision est nécessaire", "Répondez à la question sur la lecture du fichier avant de continuer.", 7000);
     document.getElementById("reading")?.scrollIntoView({ behavior: "smooth" });
@@ -746,16 +809,36 @@ function wizard(el, c) {
         ${w.up.rows > 1e6 ? "Pour un fichier de cette taille, comptez une minute environ." : "Quelques secondes."}</p>
         <div class="progress indet" style="width:260px"><span></span></div></div></div>`;
       try {
-        const conventions = Object.fromEntries(openQuestions().filter((q) => w.conventions[q.id]).map((q) => [q.id, w.conventions[q.id]]));
+        const conventions = {};
+        openQuestions().forEach((q) => {
+          if (q.kind !== "role" && w.conventions[q.id]) conventions[q.id] = w.conventions[q.id];
+          if (q.kind === "role" && !q.abstained && w.conventions[q.id] === "yes") conventions[q.id] = "yes";
+        });
+        // une colonne choisie en réponse à « quelle colonne ? » vaut confirmation de cette colonne
+        Object.entries(w.conventions).forEach(([k, v]) => {
+          const m = /^role:([a-z_]+):(c\d+)$/.exec(k);
+          if (m && v === "yes" && w.mapping[m[1] === "promo" ? "on_promo" : m[1]] === columnOf(m[2])) conventions[k] = "yes";
+        });
         w.result = await api.importData(c.space, { upload_id: w.up.upload_id, mapping: w.mapping,
           missing_days: w.missing === "unknown" ? "unknown" : "zero", holidays: w.holidays, conventions });
         await c.reloadSummary();
         w.q = await api.quality(c.space);
         w.step = 3; step3();
       } catch (e) {
-        if (e.code === "confirmation_required" && w.up?.reading) {   // question de lecture : retour à la vérification
-          w.up.reading.ambiguities = e.detail.questions || w.up.reading.ambiguities;
+        if (e.code === "confirmation_required" && !w.up?.assembly) {   // précision demandée : retour à la vérification
+          const qs = e.detail.questions || [];
+          if (w.up.reading) w.up.reading.ambiguities = qs.filter((q) => q.kind !== "role").length ? qs.filter((q) => q.kind !== "role") : w.up.reading.ambiguities;
+          w.roleQs = qs.filter((q) => q.kind === "role");
           w.step = 1; step1(); needAnswers();
+          return;
+        }
+        if (e.code === "confirmation_required" && w.up?.assembly) {    // question d'assemblage restée ouverte
+          w.step = 1; step1(); needAnswers();
+          return;
+        }
+        if (e.code === "invalid_mapping" && !w.up?.assembly) {        // le serveur refuse une colonne : correction
+          w.err = { e, what: "lire votre fichier" };
+          w.editing = true; w.step = 1; step1();
           return;
         }
         w.step = 2; step2();
