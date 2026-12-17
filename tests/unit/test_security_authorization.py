@@ -19,7 +19,8 @@ def security_store(tmp_path, monkeypatch):
     return auth
 
 
-def _platform_admin(auth_module, password="correct horse battery staple"):
+def _platform_admin(auth_module, password=None):
+    password = password or secrets.token_urlsafe(24)   # synthetic, generated per run
     email = f"platform-{secrets.token_hex(6)}@example.invalid"
     user_id = auth_module.create_initial_platform_admin(email, "Platform Administrator", password)
     return auth_module.Principal(user_id, email, "Platform Administrator", True), password
