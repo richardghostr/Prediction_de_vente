@@ -54,7 +54,7 @@ jobs:
           if ($initialPersistentQueue -cne "1") { throw "Le scénario CI doit commencer en mode persistant." }
           & ./tests/validate-training-windows.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/run_pytest_redacted.py -q tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py tests/unit/test_security_authorization.py tests/unit/test_security_migration.py tests/integration/test_security_recovery.py tests/unit/test_clean_horizon.py tests/unit/test_queue_worker_stop_file.py
+          python tests/run_pytest_redacted.py -q tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py tests/unit/test_security_authorization.py tests/unit/test_security_migration.py tests/integration/test_security_recovery.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $restoredPersistentQueue = [System.Environment]::GetEnvironmentVariable(
             "HORIZON_PERSISTENT_QUEUE", [System.EnvironmentVariableTarget]::Process
@@ -62,6 +62,9 @@ jobs:
           if ($restoredPersistentQueue -cne $initialPersistentQueue) {
             throw "Le script Windows n'a pas restauré le mode persistant initial."
           }
+
+      - name: Native runtime and cleanup tests (PowerShell 5.1 and 7, sandboxed)
+        run: python -m pytest -o addopts= -q -rs -p no:cacheprovider tests/unit/test_clean_horizon.py tests/unit/test_queue_worker_stop_file.py
 
   windows-qa-script:
     runs-on: windows-latest
