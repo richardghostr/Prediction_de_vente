@@ -775,6 +775,10 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         heartbeat_thread.start()
         try:
             with workspace_operation_lock(config_path, blocking=True):
+                # ING-05 : sous le verrou, achever ou défaire un import interrompu avant de lire les données.
+                from src.workspace.publish import needs_recovery, recover
+                if needs_recovery(Path(config_path).resolve().parent):
+                    recover(Path(config_path).resolve().parent)
                 assert_training_authorized(security_context_id, config_path)
                 step[0] = "démarrage"
                 _write(path, state="running", step=step[0], heartbeat=_now())
