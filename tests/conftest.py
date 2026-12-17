@@ -19,7 +19,15 @@ import pandas as pd
 import pytest
 import yaml
 
-_TMP = Path(tempfile.mkdtemp(prefix="pdv_tests_"))
+# Un seul dossier temporaire par session. Les processus enfants (multiprocessing en mode spawn sous
+# Windows) réimportent ce fichier : ils réutilisent le dossier du parent, transmis par l'environnement,
+# au lieu d'en créer un qui ne serait jamais effacé. Seul le processus créateur le supprime.
+_INHERITED_TMP = os.environ.get("PDV_TESTS_TMP")
+if _INHERITED_TMP and Path(_INHERITED_TMP).is_dir():
+    _TMP, _TMP_OWNER = Path(_INHERITED_TMP), None
+else:
+    _TMP, _TMP_OWNER = Path(tempfile.mkdtemp(prefix="pdv_tests_")), os.getpid()
+    os.environ["PDV_TESTS_TMP"] = str(_TMP)
 CONFIG_PATH = _TMP / "pipeline.yaml"
 os.environ["PIPELINE_CONFIG"] = str(CONFIG_PATH)
 os.environ["WORKSPACES_DIR"] = str(_TMP / "workspaces")
@@ -180,4 +188,9 @@ def authenticated_client_factory(security_account):
 
 
 def pytest_sessionfinish(session, exitstatus):
+    if _TMP_OWNER != os.getpid():
+        return                                  # une session imbriquée n'efface pas le dossier du parent
+    import gc
+    gc.collect()                                # referme les connexions SQLite encore référencées
     shutil.rmtree(_TMP, ignore_errors=True)
+    os.environ.pop("PDV_TESTS_TMP", None)
