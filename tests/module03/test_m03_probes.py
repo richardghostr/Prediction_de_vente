@@ -175,7 +175,7 @@ def test_p11_reimport_keeps_user_exclusions(new_ws):
     assert before and after == before
 
 
-@known_defect("ING-05", "P12 : panne dans import_sources, train.csv réécrit, métadonnées anciennes")
+# P12 : ING-05 corrigé (PR #22) — désormais protégé, plus un défaut connu.
 def test_p12_failed_ingest_leaves_previous_state_intact(new_ws, monkeypatch):
     ws = new_ws("Sonde atomicite")
     ing.ingest(ws, _hist(), HIST_MAP, holidays="none")

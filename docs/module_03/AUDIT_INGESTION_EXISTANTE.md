@@ -186,6 +186,11 @@ Chaque constat a été vérifié sur le commit audité. Les identifiants `P01`�
 
 #### ING-05 · ~~P1~~ **P0 (reclassé en L00, D18)** · Import non atomique : un échec laisse un espace incohérent
 
+> **RÉSOLU le 17/12/2026.** Correctif PR #22 (`16d254a`), fusionné dans `main` (`2c80365`) : préparation isolée,
+> journal, bascule et reprise. Voir `docs/maintenance/RAPPORT_ING_05.md`. Restent dans L06 les étapes web
+> postérieures à `ingest` et le stockage versionné ; restent dans L07 la conservation des décisions sur un
+> import **réussi** (ING-06).
+
 - **Description.** `ingest.ingest` (l. 340-368) écrit successivement, en place : la copie du dépôt,
   `pipeline.yaml`, les trois découpages, la copie des sources et leurs empreintes, `quality.json`, puis
   `workspace.json`. Le processus enfant peut être tué à tout moment (300 s, plafond mémoire :

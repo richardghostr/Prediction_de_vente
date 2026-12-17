@@ -80,7 +80,16 @@ Même commande, avant et après chaque lot ([RAPPORT_L00.md](RAPPORT_L00.md) §4
 | Ensemble | Résultat |
 |---|---|
 | `tests/module03` + `test_phase1_flow` | 215 réussis (dont 86 pour le contrat), 64 xfail stricts, 0 xpass |
-| Suite complète | **573 réussis, 4 échoués (WIN-SUITE-01), 5 ignorés, 64 xfail, 0 xpass** ; 369 identifiants de référence tous présents ([RAPPORT_L01.md](RAPPORT_L01.md) §4) |
+| Suite complète | **573 réussis, 4 échoués (WIN-SUITE-01), 5 ignorés, 64 xfail, 0 xpass** (avant consolidation) ; 369 identifiants de référence tous présents ([RAPPORT_L01.md](RAPPORT_L01.md) §4) |
+
+### Référence après consolidation du 17/12/2026 (`main` = `2c80365`, fusionné dans la branche M03)
+
+| Ensemble | Résultat |
+|---|---|
+| Socle `main` (suite complète Windows) | **394 réussis, 0 échoué, 5 ignorés**. WIN-SUITE-01 est corrigé ; ING-05 apporte 26 tests. Log : `maintenance/logs/20-consolidated-full-suite.log` |
+| `tests/module03` + `test_phase1_flow` | **222 réussis, 57 xfail stricts, 0 xpass**. Les 7 xfail ING-05 sont devenus XPASS, puis ont été retirés |
+
+Les 4 échecs WIN-SUITE-01 ne sont plus des « échecs connus » : **tout échec est désormais une régression**.
 
 **Règle ajoutée (L01).** Le point de contrôle de tout lot qui ajoute un fichier de configuration pytest
 (conftest, plugin, `pytest.ini`) **inclut la suite complète**. L'ensemble ciblé n'a pas vu la régression

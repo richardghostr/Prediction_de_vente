@@ -75,8 +75,8 @@ Règles Docker (propriétaire, 17/12/2026) :
   d'épuisement mémoire. Vérifier la RAM libre avant.
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
-- Suite complète sous Windows : **4 échecs connus et antérieurs** (WIN-SUITE-01, voir
-  `docs/module_03/BILAN_TRANSITION_MODULE_02.md` §4). Comparer les listes nominatives, pas les totaux.
+- Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
+  394 réussis, 5 ignorés sur `main`). Tout échec est une régression ; comparer les listes nominatives.
 
 ## Règles de travail (non négociables)
 
@@ -97,12 +97,13 @@ Règles Docker (propriétaire, 17/12/2026) :
   - **Commits et push réguliers autorisés et attendus sur les branches dédiées**
     (`feature/module-XX-…`, `docs/…`, `fix/…`) : au minimum un push à la fin de chaque lot, avec le rapport
     du lot.
-  - Une PR **en brouillon** par branche de module, ciblant `refactor/horizon-security`, pour que la CI
+  - Une PR **en brouillon** par branche de module, ciblant `main` (depuis la fusion de la PR #16), pour que la CI
     (Linux 3.11 + Windows) publie les résultats. Mettre à jour sa description à chaque lot (état, tests,
     rapports).
   - Jamais de merge (vers `main` ni vers `refactor/horizon-security`) sans demande explicite. Jamais de
     force-push, de `reset --hard`, de `clean` destructif, ni de suppression de branche.
-  - Ne jamais pousser directement sur `main`. Branche intégratrice : `refactor/horizon-security` (PR #16).
+  - Ne jamais pousser directement sur `main`. Depuis le 17/12/2026, `main` = modules 01-02 stabilisés (PR #16
+    fusionnée, `2c80365`). Maintenances : branche `fix/…` issue de `main`, PR dédiée, fusion après CI verte.
   - Ne pas versionner `src/features/build.py` si son diff ne porte que sur les fins de ligne.
 - **Recette graphique manuelle.** Elle est **facultative**. Elle n'est pas un prérequis pour poursuivre
   quand les validations techniques (tests, CI, lint, contrôles du lot) sont satisfaites. La signaler comme
@@ -127,9 +128,9 @@ Règles Docker (propriétaire, 17/12/2026) :
 
 | Module | État |
 |---|---|
-| 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows à prévoir (WIN-SUITE-01) |
+| 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows faite (WIN-SUITE-01, PR #20) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 et L01 terminés** (socle `tests/module03`, 64 xfail stricts ; contrat `horizon.sales` 1.0.0 dans `src/ingestion/`, non raccordé) ; prochain : L02 + L06 en parallèle (ING-05 reclassé **P0**) ; L02 non autorisé à ce jour |
+| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 et L01 terminés** (socle `tests/module03`, 57 xfail stricts ; contrat `horizon.sales` 1.0.0 dans `src/ingestion/`, non raccordé) ; **ING-05 (P0) corrigé** dans `main` (PR #22 : publication journalisée, `src/workspace/publish.py`) ; WIN-SUITE-01 corrigé (PR #20) ; L02 non autorisé à ce jour |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

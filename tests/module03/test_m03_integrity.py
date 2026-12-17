@@ -113,7 +113,7 @@ def test_c_custom_model_settings_survive_upgrade(new_ws):
     assert yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))["selection"].get("tolerance") == 0.123
 
 
-# --- Pannes en cours d'import (ING-05, réévalué P0) ------------------------
+# --- Pannes en cours d'import (ING-05, P0 : corrigé par la PR #22, publication journalisée) --
 STEPS = ["build_config", "load_config", "import_sources", "validate_frame", "quality_report", "update_meta"]
 
 
@@ -141,8 +141,7 @@ def test_b_failure_before_any_write_keeps_previous_state(new_ws, monkeypatch, st
 
 
 @pytest.mark.parametrize("step", STEPS[1:])
-@known_defect("ING-05", "panne après l'écriture de pipeline.yaml : état mixte (voir réévaluation P0)")
-def test_c_failure_at_any_step_keeps_previous_training_view(new_ws, monkeypatch, step):
+def test_b_failure_at_any_step_keeps_previous_training_view(new_ws, monkeypatch, step):
     ws = new_ws(f"Panne {step}")
     ing.ingest(ws, _hist(), MAP, holidays="none")
     ing.set_exclusions(ws, ["S2 / P1"])
@@ -155,8 +154,7 @@ def test_c_failure_at_any_step_keeps_previous_training_view(new_ws, monkeypatch,
     assert _training_view(ws) == before
 
 
-@known_defect("ING-05", "P0 : l'utilisateur reçoit une erreur mais l'entraînement lirait les nouvelles données")
-def test_c_late_failure_does_not_publish_data_the_user_was_told_failed(new_ws, monkeypatch):
+def test_b_late_failure_does_not_publish_data_the_user_was_told_failed(new_ws, monkeypatch):
     ws = new_ws("Panne tardive")
     ing.ingest(ws, _hist(), MAP, holidays="none")
     shown_start = json.loads(ws.meta_path.read_text(encoding="utf-8"))["stats"]["start"]

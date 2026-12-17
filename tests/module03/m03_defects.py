@@ -48,11 +48,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "read_csv_path décide sur un échantillon et relit avec encoding_errors='replace' "
                 "(assemble.py l. 212-227)",
                 "décodage strict du fichier entier : valeur exacte ou refus explicite", "L02"),
-    KnownDefect("ING-05", "P0", "Import non atomique : un échec laisse un état mixte",
-                "ingest.ingest écrit en place copie du dépôt, pipeline.yaml, découpages, sources, "
-                "quality.json puis workspace.json (ingest.py l. 340-368)",
-                "après une panne à n'importe quelle étape, l'état visible et l'état lu par l'entraînement "
-                "sont entièrement les anciens", "L06"),
     KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
                 "build_config repart des valeurs par défaut et réécrit tout pipeline.yaml "
                 "(ingest.py l. 306-326, 348-349) ; upgrade_config écrase models/selection (MODEL-CONFIG)",

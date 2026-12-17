@@ -25,7 +25,7 @@ suite de non-régression du [PLAN_VALIDATION.md](PLAN_VALIDATION.md).
 | **L03** | Mapping adaptatif, ambiguïtés, confirmation, mémoire d'organisation | ING-02, 13, 21 | L02 |
 | **L04** | Règles de normalisation *proposées* et rapport de qualité pré-publication | ING-01, 07, 08, 10, 19, 25, 27 | L03 |
 | **L05** | Assemblage multi-fichiers : relations, cardinalités, conservation | ING-11, 12, 20 | L04 |
-| **L06** | Stockage versionné, lignée, publication atomique | ING-05, 14, 15 | L01 (peut démarrer après L01) |
+| **L06** | Stockage versionné, lignée, publication atomique | ~~ING-05~~ (cœur corrigé par la PR #22), 14, 15 | L01 (peut démarrer après L01) |
 | **L07** | Imports incrémentaux et idempotence | ING-06 | L06, L04 |
 | **L08** | Performance, mémoire, lecture par blocs, file d'imports | ING-16, 17 ; contribue à SEC-06 | L02, L06 |
 | **L09** | Intégration API et parcours utilisateur | ING-23, 26, 29 ; UX axe 10 | L03-L07 |
