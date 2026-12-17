@@ -167,13 +167,6 @@ def _csv_separator(sample: str) -> str:
         return ","
 
 
-def read_csv_bytes(raw: bytes) -> Tuple[pd.DataFrame, str]:
-    text, enc = _decode(raw)
-    df = pd.read_csv(io.StringIO(text), sep=_csv_separator(text[:65536]), dtype=str,
-                     keep_default_na=False, na_values=[""])
-    return df, enc
-
-
 def _format_count(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
@@ -277,13 +270,6 @@ def read_excel_path(path: Path, budget: Dict[str, int]) -> List[Tuple[str, pd.Da
     return out
 
 
-def read_excel_bytes(raw: bytes) -> List[Tuple[str, pd.DataFrame, int]]:
-    with tempfile.TemporaryDirectory(prefix="horizon-xlsx-") as temporary:
-        path = Path(temporary) / "workbook.xlsx"
-        path.write_bytes(raw)
-        return read_excel_path(path, {"rows": 0, "cells": 0})
-
-
 def _dedupe(cols: List[str]) -> List[str]:
     seen: Dict[str, int] = {}
     out = []
@@ -348,12 +334,6 @@ def _validated_archive_infos(name: str, zf: zipfile.ZipFile, *, check_ratio: boo
     ):
         raise ValueError(f"« {name} » contient un fichier anormalement compressé (archive suspecte).")
     return infos, total, len(all_infos)
-
-
-def _read_zip_member(source: Source, filename: str) -> bytes:
-    archive_source = source if isinstance(source, Path) else io.BytesIO(_load(source))
-    with zipfile.ZipFile(archive_source) as zf:
-        return zf.read(filename)
 
 
 def _validate_excel_archive(name: str, source: Source) -> Tuple[int, int]:
