@@ -63,7 +63,7 @@ par `tests/module03/test_m03_mapping_companies.py`. A à J sont réutilisées po
 | L00 | déterminisme des générateurs | sondes `xfail` strictes | — | — | — |
 | L01 | contrat, JSON Schema, validation | sortie actuelle de `normalize` conforme au contrat | — | — | suite complète |
 | L02 | matrice encodages × séparateurs × conventions numériques ; BOM — **fait** (`test_m03_reader.py`) | aperçu = import (A-J) — **fait** | dépôt d'un fichier seul cp1252 — **fait** (HTTP 24/24) | limites de lignes, cellules, colonnes, ZIP inchangées — **vérifié** | suite complète — **verte** |
-| L03 | cas FR/EN/ES, ambiguïtés, montant / quantité | mémoire par organisation | parcours de correction | **isolation de la mémoire A / B** | — |
+| L03 | cas FR/EN/ES/DE/PT, ambiguïtés, montant / quantité — **fait** (`test_m03_mapping*.py`, K-X) | mémoire par organisation — **fait** | parcours de correction — **fait** (HTTP 37 contrôles) | **isolation de la mémoire A / B** — **vérifié** | suite complète — **verte** |
 | L04 | chaque règle : proposition / application / refus | `legacy-v0` à l'identique | rapport de qualité avant publication | — | — |
 | L05 | cardinalités, conflits | C ; propriétés sur jointures aléatoires | — | — | — |
 | L06 | manifestes, empreintes | **pannes injectées** à chaque étape ; restauration | run → version | sauvegarde / restauration étendue | `test_training_queue*`, `test_job_concurrency`, empreinte d'entrée |
