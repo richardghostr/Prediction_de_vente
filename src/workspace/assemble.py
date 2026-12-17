@@ -977,12 +977,11 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
 
 
 def _per_table(df: pd.DataFrame, answers: Dict[str, Dict[str, str]], col: str):
-    """Groupes de lignes par réponse propre à chaque fichier (une réponse ne vaut que pour son fichier)."""
+    """Lignes de chaque fichier, avec la réponse propre à ce fichier. Chaque fichier est lu séparément, même
+    sans réponse : deux conventions (JJ/MM d'un côté, MM/JJ de l'autre) ne sont jamais tranchées ensemble."""
     tids = df["_tid"]
-    chosen = tids.map(lambda tid: (answers.get(tid) or {}).get(col))
-    for value in chosen.dropna().unique().tolist() + ([None] if chosen.isna().any() else []):
-        mask = chosen.isna() if value is None else chosen == value
-        yield value, mask
+    for tid in pd.unique(tids):
+        yield (answers.get(tid) or {}).get(col), (tids == tid)
 
 
 def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
@@ -1003,7 +1002,7 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
             else:
                 res = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
                 for value, mask in parts:
-                    res[mask] = parse_dates(df.loc[mask, g[c]], value)
+                    res[mask] = parse_dates(df.loc[mask, g[c]], value).to_numpy()
                 out[c] = res
     for c in ("store_id", "product_id"):
         if g.get(c) and c in USES[role]:

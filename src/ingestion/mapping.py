@@ -120,6 +120,8 @@ class ColumnFacts:
         numbers = int(num.get("numbers", 0)) if num else 0
         if not num and col.get("kind") == "number":
             numbers = n
+        pct_text = int(t.get("percent") or 0)          # « 10% » : colonne texte pour L02, nombres pour le mapping
+        numbers = min(numbers + pct_text, n) if pct_text else numbers
         readable = int(date.get("readable", 0)) if date else 0
         if not date and col.get("kind") == "date":
             readable = n
@@ -128,7 +130,7 @@ class ColumnFacts:
                    meaningful=n, numbers=share(numbers), dates=share(readable),
                    integral=share(t.get("integral")) if numbers else 0.0,
                    two_decimals=share(t.get("two_decimals")), negative=share(t.get("negative")),
-                   currency=share(num.get("currency")), percent=share(num.get("percent")),
+                   currency=share(num.get("currency")), percent=share(int(num.get("percent") or 0) + pct_text),
                    letters=share(t.get("letters")), with_space=share(t.get("with_space")),
                    code_like=share(t.get("code_like")), ean_like=share(t.get("ean_like")),
                    flags=share(t.get("flags")), leading_zeros=share(col.get("leading_zeros")),
@@ -480,7 +482,9 @@ class Engine:
                     # et à l'explication, jamais à l'affectation
                     out.append(Candidate(h.column_id, concept, fld, strength, fit, direct, confirm,
                                          reasons, against))
-            if not ev:
+            if not ev and not h.classes:
+                # contenu seul : seulement pour un nom muet (« A », « Col3 »). Un nom qui évoque autre chose
+                # (« Returns », « Commandes ») n'est jamais pris pour des ventes sur la foi de son contenu.
                 out += self._content_only(h, f)
         out += self._memory_candidates(out)
         self._relations(out)
@@ -656,6 +660,26 @@ class Engine:
                     continue
             fields[c.field] = self._describe(c, by_field.get(c.field, []))
             used[c.column_id] = c.field
+        # « Produit » (des noms) pris comme identifiant alors qu'une autre colonne contient des codes : le code
+        # identifie l'article, le nom devient son libellé
+        pid = fields.get("product_id")
+        if pid and "product_label" not in fields and pid["origin"] != "memory":
+            fx = self.facts[self.by_id[pid["column_id"]]]
+            if fx.code_like < 0.5 and fx.letters >= 0.8:
+                alt = next((c for c in by_field.get("product_id", []) if c.direct and c.column_id not in used
+                            and c.score >= MEDIUM and self.facts[self.by_id[c.column_id]].code_like >= 0.8), None)
+                lab = next((c for c in cands if c.field == "product_label" and c.column_id == pid["column_id"]
+                            and c.fit.compatible), None)
+                if alt is not None and lab is not None:
+                    code_name = self.heads[self.by_id[alt.column_id]].original
+                    del used[pid["column_id"]]
+                    fields["product_label"] = self._describe(lab, [])
+                    fields["product_id"] = self._describe(alt, [])
+                    fields["product_id"]["reasons"].append(
+                        f"« {code_name} » contient des codes et « {pid['column']} » des noms : le code identifie "
+                        "l'article, le nom sert de libellé")
+                    used[alt.column_id] = "product_id"
+                    used[lab.column_id] = "product_label"
         # nom du produit comme identifiant faute de code
         if "product_id" not in fields and "product_label" in fields:
             lab = fields["product_label"]
@@ -742,6 +766,15 @@ class Engine:
                     h = self.heads[self.by_id[c.column_id]]
                     pending[fld] = h.original
                     questions.append(self._role_question(fld, c, abstained=True))
+                elif fld == "quantity":
+                    # aucune quantité, mais un chiffre d'affaires ou un montant : Horizon ne déduit rien, il demande
+                    money = self._money_columns(used)
+                    if money:
+                        h, against = money[0]
+                        pending[fld] = h.original
+                        questions.append(self._role_question(
+                            fld, Candidate(h.column_id, "revenue", fld, 0.0, Fit(0.0), False, True,
+                                           against=against), abstained=True))
                 continue
             check = self.check_pair(fld, chosen["column_id"], fields, by_field)
             if check["status"] == "confirm":
@@ -750,6 +783,18 @@ class Engine:
                                   "question": check["question"],
                                   "options": [{"value": "yes", "label": "Oui, c'est bien cela"}],
                                   "alternatives": chosen["alternatives"]})
+
+    def _money_columns(self, used: Dict[str, str]) -> List[Tuple[K.HeaderName, List[str]]]:
+        """Colonnes reconnues comme montant (chiffre d'affaires…), numériques, libres, sans refus d'intégrité."""
+        out = []
+        for h, f in zip(self.heads, self.facts):
+            if h.column_id in used or field_integrity("quantity", f, h):
+                continue
+            ev = K.name_evidence(h)
+            money = [c for c, (s, _) in ev.items() if s >= 0.6 and K.CONCEPTS[c].family == K.MONEY]
+            if money:
+                out.append((h, [f"son nom désigne un {K.CONCEPTS[money[0]].label.lower()}"]))
+        return out
 
     def _role_question(self, fld: str, c: Candidate, abstained: bool) -> Dict[str, Any]:
         h = self.heads[self.by_id[c.column_id]]
@@ -808,6 +853,17 @@ class Engine:
             if fld == "quantity" and any(r["kind"] == "quantity_x_price" and r["columns"][2] == column_id
                                          for r in getattr(self, "relations", [])):
                 doubts.append("ses valeurs valent quantité × prix : c'est un montant")
+        named = {c: s for c, (s, _) in ev.items() if s >= 0.6}
+        if named and not any(t == fld for c in named for t, _d, _c in K.feeds(c)) and \
+                not any(d.startswith("son nom") for d in doubts):
+            top = max(sorted(named), key=named.get)
+            doubts.append(f"son nom évoque plutôt « {K.CONCEPTS[top].label.lower()} »")
+        if fld == "date":
+            own = [c for c in named if K.CONCEPTS[c].family == K.DATE_F]
+            sale = [h2.original for h2 in self.heads if h2.column_id != column_id
+                    and K.name_evidence(h2).get("sale_date", (0.0, ""))[0] >= 0.6]
+            if sale and "sale_date" not in own:
+                doubts.append(f"le fichier contient aussi une date de vente (« {sale[0]} »)")
         for concept, (s, _) in ev.items():
             for target, direct, confirm in K.feeds(concept):
                 if target == fld and confirm and s >= 0.6 and not any(

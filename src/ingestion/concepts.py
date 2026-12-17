@@ -607,6 +607,9 @@ def read_headers(names: List[str]) -> Tuple[List[HeaderName], List[Tuple[str, ..
 # ---------------------------------------------------------------------------
 # Concepts désignés par le nom : la combinaison des classes de mots décide
 # ---------------------------------------------------------------------------
+CODE_WORDS = frozenset({"code", "codigo", "cod", "kode", "codice"})
+
+
 def name_evidence(h: HeaderName) -> Dict[str, Tuple[float, str]]:
     """Concept → (force du nom 0-1, raison en français). 1,0 = en-tête connu tel quel ; 0,85 = combinaison
     de mots sans équivoque ; 0,6-0,7 = indice partiel ; les en-têtes ambigus proposent plusieurs concepts."""
@@ -679,6 +682,8 @@ def name_evidence(h: HeaderName) -> Dict[str, Tuple[float, str]]:
                 f"{quoted} désigne une quantité" + (" vendue" if has("SOLD") or has("SALES") else ""))
     elif has("WEIGHT") and not money and not has("PRICE"):
         put("quantity_sold", 0.6, f"{quoted} désigne un poids (vente au poids ?)")
+    elif has("RETURN") and not money and not has("PRICE") and not has("DATE"):
+        put("quantity_returned", 0.85, f"{quoted} désigne des retours")
     # stock
     if has("STOCK") and not qty_word and not has("PRICE") and not money:
         if has("ID") or "stockcode" in h.words:
@@ -792,9 +797,22 @@ def name_evidence(h: HeaderName) -> Dict[str, Tuple[float, str]]:
         put("transaction_id", 0.95, f"{quoted} désigne un ticket ou une transaction")
     if has("ORDER") and has("ID") and not (has("QTY") or has("DATE")):
         put("order_id", 0.95, f"{quoted} désigne une commande")
+    elif has("ORDER") and not (measure or has("DATE") or has("SOLD") or has("PRODUCT") or has("CUSTOMER")):
+        # « Commandes fournisseur » : des quantités commandées, pas des ventes (confirmation si choisi)
+        put("quantity_ordered", 0.75, f"{quoted} désigne des commandes, pas des ventes")
+        put("order_id", 0.4, f"{quoted} peut désigner un numéro de commande")
     if has("LINE"):
         put("row", 0.9, f"{quoted} désigne un numéro de ligne")
     if C and C <= {"ID"}:
-        put("row", 0.5, f"{quoted} est un identifiant sans précision")
-        put("product_id", 0.4, f"{quoted} est un identifiant sans précision")
+        if h.words and set(h.words) <= CODE_WORDS:
+            # « Code », « Código » seuls : dans un fichier de ventes, en général le code de l'article
+            put("product_id", 0.7, f"{quoted} est un code (de l'article ?)")
+            put("row", 0.3, f"{quoted} est un code sans précision")
+        else:
+            put("row", 0.5, f"{quoted} est un identifiant sans précision")
+            put("product_id", 0.4, f"{quoted} est un identifiant sans précision")
+    if h.unit == "%" and "discount" in out:
+        # « Remise % » : un taux, pas un montant
+        put("discount_rate", out["discount"][0], f"{quoted} désigne un pourcentage de remise")
+        out["discount"] = (0.5, out["discount"][1])
     return out

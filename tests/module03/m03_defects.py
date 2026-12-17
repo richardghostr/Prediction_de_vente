@@ -105,6 +105,10 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-21", "P2", "Dates MM/JJ lues JJ/MM quand aucun jour ne dépasse 12",
                 "clean.parse_text_dates choisit jour-mois par défaut (clean.py l. 84-86)",
                 "ambiguïté détectée et question posée", "L03"),
+    KnownDefect("ING-33", "P1", "Fichiers de même famille aux conventions de date opposées : toutes les dates perdues",
+                "assemble._per_table regroupait les fichiers sans réponse en un seul lot : JJ/MM et MM/JJ lus "
+                "ensemble se contredisent, toutes les lignes sont écartées (« sans date lisible »)",
+                "chaque fichier est lu avec sa propre convention, même sans réponse", "L03"),
 )}
 
 

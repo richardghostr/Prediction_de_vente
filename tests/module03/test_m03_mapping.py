@@ -518,7 +518,7 @@ def test_assembly_questions_are_scoped_per_file_and_block():
         t.reading = {"ambiguities": prof["ambiguities"]}
     _, rep = asm.assemble([ta, tb])
     ids = [q["id"] for q in rep["questions"] if q["kind"] == "number"]
-    assert ids == ["t0:number:prix"] and rep["blocking"] == ids        # « 2.500 » seul : virgule ? point ?
+    assert ids == ["t0:number:prix"] and rep["blocking"] == ids        # « 1.234 » seul : virgule ? point ?
     _, rep2 = asm.assemble([ta, tb], {"confirm": {"t0:number:prix": "comma"}})
     assert not rep2["blocking"]
 

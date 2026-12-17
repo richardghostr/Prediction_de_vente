@@ -55,13 +55,14 @@ class Traits:
     code_like: int = 0         # codes courts avec au moins un chiffre (« A-042 », « 00123 »)
     ean_like: int = 0          # 8, 12, 13 ou 14 chiffres
     flags: int = 0             # oui/non, vrai/faux, 0/1…
+    percent: int = 0           # pourcentages lisibles (« 10% », « 12,5 % ») ; la nature de colonne n'en dépend pas
     distinct: int = 0
     distinct_capped: bool = False
 
     def to_dict(self) -> Dict[str, Any]:
         return {k: getattr(self, k) for k in ("integral", "two_decimals", "negative", "zeros", "max_digits",
                                               "letters", "with_space", "code_like", "ean_like", "flags",
-                                              "distinct", "distinct_capped")}
+                                              "percent", "distinct", "distinct_capped")}
 
 
 @dataclass
@@ -86,6 +87,9 @@ class ColumnProfile:
             t.distinct = len(self._seen)
         else:
             t.distinct_capped = True
+        if reading.kind == numbers_mod.TEXT and isinstance(value, str) and value.rstrip().endswith("%"):
+            if numbers_mod.read(value, strip_percent=True).kind == numbers_mod.NUMBER:
+                t.percent += n
         if reading.kind == numbers_mod.NUMBER and reading.values:
             v = reading.values[0][1]
             if not reading.ambiguous and v == v.to_integral_value():

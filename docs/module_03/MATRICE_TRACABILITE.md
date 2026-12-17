@@ -43,6 +43,9 @@ existent.
 | ING-30 | P2 | Valeurs non finies rejetées | `inf`, `-inf`, `Infinity` | `parsing::test_c_non_finite_numbers_are_rejected` (9 cas), `parsing::test_c_non_finite_quantity_does_not_reach_normalized_history` | rejet signalé | **RÉSOLU** en L02 : `inf`, `Infinity`, `NaN`… jamais des nombres, comptés à part et signalés par `normalize`. 10 XPASS stricts constatés, marqueurs retirés ; non-régression : `reader::test_non_finite*` | L02 (règle portée par le contrat L01) |
 | ING-31 | P2 | Ligne CSV mal formée jamais décalée | ligne à 5 champs pour 3 en-têtes | `files::test_c_ragged_rows_are_not_silently_shifted` | refus ou signalement | **RÉSOLU** en L02 : ligne plus longue ou plus courte que l'en-tête refusée avec ses numéros de ligne (seuls des champs finaux vides sont tolérés et comptés). XPASS strict constaté, marqueur retiré ; non-régression : `reader::test_irregular_rows*` | L02 |
 | ING-32 | P3 | Erreur explicite en français | fichier vide | `files::test_c_empty_file_gives_a_french_validation_error` | `DataValidationError` | **RÉSOLU** en L02 : `ReadError` (sous-classe de `DataValidationError`) « Le fichier est vide ». XPASS strict constaté, marqueur retiré ; non-régression : `reader::test_empty_files*` | L02 |
+| ING-33 | P1 | Chaque fichier garde sa lecture des dates | deux fichiers de ventes, JJ/MM et MM/JJ, mêmes colonnes | `mapping_companies::test_w_each_file_keeps_its_own_number_and_date_conventions` | 112 lignes datées de mars | **RÉSOLU** en L03 (constat L03, entreprise W) : avant correction, 0 ligne sur 112 conservée (note « sans date lisible ») ; `_per_table` lit désormais chaque fichier séparément | L03 |
+
+**Constat découvert en L03 :** ING-33 (entreprise W), corrigé dans le lot.
 
 **Nouveaux constats découverts en L00 :** ING-30, ING-31, ING-32, l'aggravation d'ING-01 (écritures non
 latines) et la collision ING-25 démontrée. Ils sont reportés dans
