@@ -144,7 +144,6 @@ def test_a_offset_timestamps_keep_the_written_calendar_day():
     assert str(parsed.iloc[0].date()) == "2024-03-10"
 
 
-@known_defect("ING-21", "fichier MM/JJ entièrement ambigu lu JJ/MM sans question")
 def test_c_fully_ambiguous_dates_are_not_silently_day_first():
     us = [f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)]
     _, fmt = clean.parse_text_dates(pd.Series(us))

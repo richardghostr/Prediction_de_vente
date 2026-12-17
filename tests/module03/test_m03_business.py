@@ -25,7 +25,6 @@ def test_b_explicit_quantity_column_wins_over_amount_columns():
     assert g.get("quantity") == "Qté"
 
 
-@known_defect("ING-02", "chemin multi-fichiers : « Sales » retenu sans question (confiance 0,88)")
 def test_c_multi_file_revenue_only_asks_a_question():
     sales = pd.DataFrame({"Order Date": days(200), "Product ID": "FUR-1",
                           "Sales": [f"{x:.2f}" for x in np.random.default_rng(0).uniform(10, 900, 200)]})

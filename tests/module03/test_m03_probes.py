@@ -55,13 +55,11 @@ def test_p02b_quantity_preferred_over_sales_by_exact_names():
     assert ing.suggest_mapping(list(_ecommerce_frame().columns))["quantity"] == "Quantity"
 
 
-@known_defect("ING-02", "P02c : « Sales » (montants) retenu comme quantité")
 def test_p02c_revenue_only_is_not_a_quantity():
     g, _ = asm.guess_columns_scored(_ecommerce_frame().drop(columns=["Quantity"]), {})
     assert g.get("quantity") != "Sales"
 
 
-@known_defect("ING-02", "P02d : « Ventes (€) » retenu comme quantité")
 def test_p02d_french_amount_is_not_a_quantity():
     fr = pd.DataFrame({"Date": days(100), "Article": ["A1"] * 100, "Ventes (€)": ["12,50"] * 100,
                        "Montant ventes": ["99,90"] * 100})
@@ -189,7 +187,6 @@ def test_p12_failed_ingest_leaves_previous_state_intact(new_ws, monkeypatch):
 
 
 # --- P13 -------------------------------------------------------------------
-@known_defect("ING-13", "P13 : colonne de dates mémorisée comme quantité")
 def test_p13_memory_does_not_override_content():
     memo = {colmatch.norm("Valeur"): "quantity"}
     f = pd.DataFrame({"Date": days(100), "Article": ["A"] * 100, "Valeur": days(100)})
@@ -264,7 +261,6 @@ def test_c04_leading_zeros_between_excel_and_csv(tmp_path):
     assert "Thé vert" in set(out["product_id"])
 
 
-@known_defect("ING-21", "C05 : 01/02/2024 (MM/JJ) lu 2024-02-01")
 def test_c05_ambiguous_month_first_dates():
     us = [f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)]
     parsed, _ = clean.parse_text_dates(pd.Series(us))

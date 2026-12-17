@@ -36,10 +36,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "clean._code_key retire casse, ponctuation, espaces, accents, zéros initiaux et tout caractère "
                 "non ASCII ; clean.unify_codes réunit les codes de même clé (clean.py l. 108-133)",
                 "les codes distincts restent distincts tant qu'aucun regroupement n'est accepté", "L04"),
-    KnownDefect("ING-02", "P1", "Un montant en devise peut devenir la quantité vendue",
-                "aucun concept de chiffre d'affaires ; « sales »/« ventes » orientent vers quantity "
-                "(colmatch.py l. 52, 81, 202-204 ; ingest.FIELDS)",
-                "un montant seul n'est jamais proposé comme quantité sans question", "L03"),
     KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
                 "build_config repart des valeurs par défaut et réécrit tout pipeline.yaml "
                 "(ingest.py l. 306-326, 348-349) ; upgrade_config écrase models/selection (MODEL-CONFIG)",
@@ -61,15 +57,9 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-12", "P2", "Recouvrement faible entre fichiers dédoublonné sans question",
                 "assemble._combine_sales (assemble.py l. 846-893)",
                 "question posée ou total conservé", "L05"),
-    KnownDefect("ING-13", "P2", "Mémoire de colonnes prioritaire sans contrôle du contenu",
-                "colmatch utilise la mémoire avant le profil de contenu (colmatch.py l. 302-306)",
-                "une colonne de dates n'est jamais proposée comme quantité, même mémorisée", "L03"),
     KnownDefect("ING-20", "P2", "Zéros initiaux perdus entre Excel et CSV",
                 "cellule Excel numérique 42 contre code texte 00042 (assemble.py l. 648-652)",
                 "liaison proposée et confirmée", "L05"),
-    KnownDefect("ING-21", "P2", "Dates MM/JJ lues JJ/MM quand aucun jour ne dépasse 12",
-                "clean.parse_text_dates choisit jour-mois par défaut (clean.py l. 84-86)",
-                "ambiguïté détectée et question posée", "L03"),
     KnownDefect("ING-25", "P3", "Magasin implicite « MAGASIN » indiscernable d'un vrai magasin",
                 "ingest.SINGLE_STORE = « MAGASIN » écrit comme un identifiant ordinaire (ingest.py l. 52, 155-157)",
                 "identifiant réservé (décision 01 : __single__) et caractère implicite tracé", "L04"),
@@ -105,6 +95,16 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-32", "P3", "Fichier vide : message technique en anglais",
                 "pandas.errors.EmptyDataError « No columns to parse from file » remonte tel quel",
                 "message français explicite (DataValidationError)", "L02"),
+    KnownDefect("ING-02", "P1", "Un montant en devise peut devenir la quantité vendue",
+                "aucun concept de chiffre d'affaires ; « sales »/« ventes » orientent vers quantity "
+                "(colmatch.py l. 52, 81, 202-204 ; ingest.FIELDS)",
+                "un montant seul n'est jamais proposé comme quantité sans question", "L03"),
+    KnownDefect("ING-13", "P2", "Mémoire de colonnes prioritaire sans contrôle du contenu",
+                "colmatch utilise la mémoire avant le profil de contenu (colmatch.py l. 302-306)",
+                "une colonne de dates n'est jamais proposée comme quantité, même mémorisée", "L03"),
+    KnownDefect("ING-21", "P2", "Dates MM/JJ lues JJ/MM quand aucun jour ne dépasse 12",
+                "clean.parse_text_dates choisit jour-mois par défaut (clean.py l. 84-86)",
+                "ambiguïté détectée et question posée", "L03"),
 )}
 
 
