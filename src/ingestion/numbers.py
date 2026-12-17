@@ -96,6 +96,30 @@ def _mantissa(text: str, convention: str) -> Optional[Decimal]:
         return None
 
 
+_FAST = re.compile(r"(-?)([0-9]+|[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+)(?:([.,])([0-9]+))?")
+
+
+def _fast(text: str) -> Optional[Reading]:
+    """Formes courantes (entier, décimal simple, milliers à l'espace) lues sans le cas général : même résultat
+    que `read`, vérifié par `test_m03_reader.py::test_number_fast_path_matches_general_reading`."""
+    m = _FAST.fullmatch(text)
+    if not m:
+        return None
+    sign, whole, sep, frac = m.groups()
+    grouped = not whole.isdigit()
+    digits = whole if not grouped else re.sub(r"[ \u00a0\u202f]", "", whole)
+    if sep is None:
+        v = Decimal(sign + digits)
+        return Reading(NUMBER, ((POINT, v), (COMMA, v)))
+    decimal_value = Decimal(f"{sign}{digits}.{frac}")
+    own = POINT if sep == "." else COMMA
+    other = COMMA if own == POINT else POINT
+    if not grouped and len(frac) == 3 and len(whole) <= 3 and whole[0] != "0":
+        return Reading(NUMBER, tuple(sorted(((own, decimal_value), (other, Decimal(sign + whole + frac))),
+                                            key=lambda x: CONVENTIONS.index(x[0]))))
+    return Reading(NUMBER, ((own, decimal_value),))
+
+
 def read(token: Any, *, strip_percent: bool = False) -> Reading:
     """Lecture d'une valeur brute sous les deux conventions (sans rien décider pour la colonne)."""
     if token is None or (isinstance(token, float) and np.isnan(token)):
@@ -109,6 +133,10 @@ def read(token: Any, *, strip_percent: bool = False) -> Reading:
     text = str(token).strip()
     if not text:
         return Reading(ABSENT)
+    if text[0].isdigit() or text[0] == "-":
+        fast = _fast(text)
+        if fast is not None:
+            return fast
     if text.lower() in NON_FINITE:
         return Reading(NONFINITE)
     percent = False

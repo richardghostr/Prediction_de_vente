@@ -222,6 +222,20 @@ def test_number_formats_are_read_exactly(text, value):
     assert numbers.to_float_series(pd.Series([text], dtype=object)).iloc[0] == pytest.approx(float(value))
 
 
+def test_number_fast_path_matches_general_reading(monkeypatch):
+    """Le raccourci des formes courantes rend exactement la lecture du cas général."""
+    rng = np.random.default_rng(7)
+    tokens = ["0", "-0", "007", "12", "-12", "1.5", "1,5", "0.125", "0,125", "1.234", "1,234", "-1.234",
+              "1234.567", "12.345", "999,999", "1 234", "1 234,56", "1\u00a0234.5", "12 345 678", "1 23",
+              "01.234", "1.2345", "-1 234,500"]
+    tokens += [f"{rng.integers(0, 10**6)}{rng.choice(['.', ','])}{rng.integers(0, 1000):0{rng.integers(1, 4)}d}"
+               for _ in range(300)]
+    fast = [numbers.read(t) for t in tokens]
+    monkeypatch.setattr(numbers, "_fast", lambda text: None)
+    general = [numbers.read(t) for t in tokens]
+    assert fast == general
+
+
 @pytest.mark.parametrize("parse", [ing._to_number, asm._num], ids=["ingest", "assemble"])
 def test_number_formats_single_parser_for_all_paths(parse):
     """ING-24 (partiel) : import d'un fichier seul et assemblage lisent les nombres de la même façon."""
