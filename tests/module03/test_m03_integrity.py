@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
+from m03_fixtures import fixture_new_ws, fixture_ws_root  # noqa: F401 (fixtures)
 from m03_defects import known_defect
 from m03_synth import days
 

@@ -20,7 +20,7 @@
 | Fichier | Rôle |
 |---|---|
 | `tests/module03/m03_defects.py` | registre des 20 défauts suivis : sévérité, cause, condition de suppression, lot ; marqueur `known_defect` |
-| `tests/module03/conftest.py` | espaces de travail isolés par test (`WORKSPACES_DIR` = `tmp_path`) ; **refus de collecte** de tout xfail non conforme |
+| ~~`tests/module03/conftest.py`~~ → `tests/module03/m03_fixtures.py` (voir §7) | espaces de travail isolés par test (`WORKSPACES_DIR` = `tmp_path`) ; le refus des xfail non conformes est désormais assuré par `test_m03_traceability.py` |
 | `tests/module03/m03_synth.py` | générateurs déterministes des entreprises A-J (oracles calculés par le générateur) et utilitaires CSV, XLSX, ZIP |
 | `tests/module03/test_m03_probes.py` | les **24 sondes** de l'audit, réécrites pour un clone propre, et un contrôle d'inventaire |
 | `tests/module03/test_m03_parsing.py` | identifiants, nombres, dates |
@@ -50,7 +50,7 @@
   | Essai (fichier temporaire supprimé ensuite) | Résultat | Log |
   |---|---|---|
   | test `known_defect` qui réussit | `XPASS(strict)` → échec, rc 1 | `logs/10-guard-xpass.log` |
-  | `@pytest.mark.xfail(reason="générique")` | `UsageError` à la collecte, rc 4 | `logs/11-guard-generic.log` |
+  | `@pytest.mark.xfail(reason="générique")` | `UsageError` à la collecte, rc 4 (mécanisme remplacé, voir §7 : test en échec, rc 1, `logs/12-guard-generic-static.log`) | `logs/11-guard-generic.log` |
 
 - **Oracles indépendants.**
   - Totaux et comptes viennent des générateurs (`m03_synth.Company.expected`) ou de valeurs écrites à la main.
@@ -166,3 +166,27 @@ Les 24 sondes reproduisent exactement l'audit : 7 conformes et 17 défauts (14 s
 - Entreprise E : palier minuscule seulement. Les paliers de volume relèvent de L08.
 - Suite complète non rejouée à ce point de contrôle, faute de changement applicatif. Elle est rejouée après
   L01.
+
+## 7. Correctif après coup (découvert pendant le contrôle final de L01)
+
+- **Constat.** La suite complète lancée après L01 (`logs/50-l01-full-suite.log`) a révélé un **5e échec**
+  absent de la référence : `tests/integration/test_phase1_flow.py::test_ensemble_through_full_pipeline`,
+  avec `ImportError: cannot import name 'write_config' from 'conftest'
+  (…\tests\module03\conftest.py)`.
+- **Cause.** Le dossier `tests` n'a pas de `__init__.py`. `tests/module03/conftest.py` était donc importé sous
+  le nom de module `conftest` et remplaçait `tests/conftest.py` pour les tests qui font
+  `from conftest import …`. Le point de contrôle L00 ne contenait pas ce test : la régression n'y était pas
+  visible. **Le §5 ci-dessus (« aucune régression ») était donc faux pour la suite complète.**
+- **Correction** (commit dédié, avant L01) :
+  - suppression de `tests/module03/conftest.py` ;
+  - fixtures déplacées dans `m03_fixtures.py`, importées explicitement par les tests ;
+  - garde-fou des xfail déplacé dans `test_m03_traceability.py` (analyse statique : aucun `xfail`, `skip`
+    ou `skipif` direct) ;
+  - nouveau test `test_module03_has_no_conftest` pour empêcher le retour de ce piège.
+- **Vérification.**
+  - `tests/module03` et `test_phase1_flow` : 215 réussis, 64 xfail.
+  - Les garde-fous sont revérifiés : `logs/12-guard-generic-static.log` (xfail générique → échec) et
+    `logs/13-guard-xpass-l01.log` (XPASS → échec).
+  - Suite complète rejouée après L01 : voir [RAPPORT_L01.md](RAPPORT_L01.md) §4.
+- **Leçon retenue.** Le point de contrôle d'un lot qui ajoute des fichiers de configuration pytest doit
+  inclure la suite complète.

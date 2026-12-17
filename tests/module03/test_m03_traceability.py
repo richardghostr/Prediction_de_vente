@@ -40,3 +40,33 @@ def test_every_test_cited_in_the_matrix_exists():
 def test_every_used_defect_id_is_registered():
     used = set(re.findall(r'known_defect\("(ING-\d+)"', "\n".join(_sources().values())))
     assert used <= set(KNOWN_DEFECTS)
+
+
+def test_no_generic_xfail_or_skip_in_module03():
+    """Aucun xfail/skip direct : un défaut connu passe obligatoirement par `known_defect` (xfail strict,
+    ciblé sur AssertionError, identifiant du registre)."""
+    import ast
+    offenders = []
+    for path in HERE.glob("test_m03_*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in {"xfail", "skip", "skipif"}:
+                offenders.append(f"{path.name}:{node.lineno}:{node.attr}")
+    assert offenders == []
+
+
+def test_known_defect_marker_is_strict_and_targeted():
+    from m03_defects import known_defect
+    mark = known_defect("ING-01", "contrôle").mark
+    assert mark.name == "xfail" and mark.kwargs["strict"] is True and mark.kwargs["raises"] is AssertionError
+    assert mark.kwargs["reason"].startswith("ING-01 ")
+    import pytest
+    with pytest.raises(KeyError):
+        known_defect("ING-" + "99", "inconnu")
+
+
+def test_module03_has_no_conftest():
+    """Un conftest.py ici masquerait tests/conftest.py (`from conftest import …`).
+
+    Régression du lot L00 découverte pendant L01 (RAPPORT_L00 §7).
+    """
+    assert not (HERE / "conftest.py").exists()

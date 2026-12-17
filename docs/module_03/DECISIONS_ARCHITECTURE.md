@@ -172,7 +172,10 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
     `known_defect("ING-XX", précision)`. Ce marqueur est un `xfail(strict=True, raises=AssertionError)`.
   - Le registre `tests/module03/m03_defects.py` porte la sévérité, la cause, la condition de suppression et le
     lot responsable de chaque défaut.
-  - `tests/module03/conftest.py` **refuse la collecte** de tout xfail du dossier qui n'est pas conforme.
+  - ~~`tests/module03/conftest.py` refuse la collecte de tout xfail non conforme.~~ **Remplacé (correctif
+    L00, voir RAPPORT_L00 §7)** : ce conftest masquait `tests/conftest.py`. Désormais, `test_m03_traceability.py`
+    échoue sur tout `xfail`, `skip` ou `skipif` direct et sur tout identifiant hors registre ; les fixtures
+    sont importées depuis `m03_fixtures.py`.
   - Un XPASS fait échouer la suite.
   - Les comportements actuels destinés à changer par décision sont caractérisés (`test_a_*`), et leur
     docstring nomme la décision et le lot.
@@ -180,8 +183,9 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
   - Assertions sur le comportement fautif : elles approuveraient un défaut.
   - Tests ignorés (`skip`) : ils masqueraient une correction involontaire.
   - xfail non strict : un succès inattendu passerait inaperçu.
-- **Preuves.** `logs/10-guard-xpass.log` (XPASS → rc 1) et `logs/11-guard-generic.log` (xfail générique →
-  collecte refusée, rc 4).
+- **Preuves.** `logs/10-guard-xpass.log` et `logs/13-guard-xpass-l01.log` (XPASS → rc 1) ;
+  `logs/11-guard-generic.log` (ancien mécanisme, rc 4) et `logs/12-guard-generic-static.log` (mécanisme
+  actuel : test en échec, rc 1).
 
 ## D15 — Forme du contrat canonique (L01)
 

@@ -10,8 +10,8 @@ Chaque test qui exprime le comportement *attendu* d'un défaut encore présent e
 - si le code plante autrement (autre exception), le test échoue normalement : un xfail ne masque
   jamais une panne différente de celle documentée.
 
-Aucun xfail générique : `tests/module03/conftest.py` refuse la collecte d'un xfail du dossier dont la
-raison ne commence pas par un identifiant de ce registre.
+Aucun xfail générique : `test_m03_traceability.py` échoue si un fichier `test_m03_*.py` emploie directement
+`xfail`, `skip` ou `skipif`, ou cite un identifiant absent de ce registre.
 """
 from __future__ import annotations
 
