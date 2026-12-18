@@ -484,6 +484,10 @@ def run_flow(scenario: str, rows: int, client, sid: str) -> Dict[str, Any]:
         c = _timed("check", steps, lambda: client.post(f"{base}/{imp['id']}/check", json={
             "missing_days": "zero", "holidays": "none", "revision": m.json()["import"]["revision"]}))
         assert c.status_code == 200 and c.json()["check"]["status"] == "ready", c.text[:800]
+        from src.workspace import versions as versions_module
+        from src.workspace.store import get_workspace
+        out["published_after_check"] = versions_module.read_current(get_workspace(sid).path)   # doit rester None
+        assert out["published_after_check"] is None, "le contrôle a publié une version"
         p = _timed("publish", steps, lambda: client.post(f"{base}/{imp['id']}/publish", json={
             "plan": c.json()["check"]["plan"], "confirm": True, "revision": c.json()["import"]["revision"]}))
         assert p.status_code == 200, p.text[:800]

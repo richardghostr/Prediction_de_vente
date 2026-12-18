@@ -388,3 +388,58 @@ def test_guided_deposit_has_the_upload_size_limit_but_json_steps_keep_theirs(cli
     big = {"mapping": d["upload"]["mapping"], "conventions": {"x": "y" * (MAX_JSON_BODY + 10)}}
     r = step(client, sid, d["import"]["id"], "mapping", **big)
     assert r.status_code == 413
+
+
+def test_consent_cannot_be_bypassed_by_old_routes_and_never_rewrites_past_trainings(client, security_account,
+                                                                                    monkeypatch):
+    """Ancien espace avec un entraînement passé (sans version : « historique ») : un import guidé active la
+    politique ; l'ancienne route d'import ne la contourne pas (nouvelle version → nouvelle autorisation exigée) ;
+    l'entraînement passé n'est ni modifié ni rattaché à une version, et aucune autorisation n'est inventée."""
+    import hashlib
+    from src.serve import web
+    from src.workspace import dataset_ops, training_consent
+    from src.workspace.store import get_workspace
+    launched = []
+    monkeypatch.setattr(web, "_persistent_queue", lambda: None)
+    monkeypatch.setattr(web, "start_job", lambda *a, **k: launched.append(1) or "job-l09")
+    sid = _space(client, security_account["organization_id"], "L09 ancien entrainement")
+    up = client.post(f"/api/spaces/{sid}/upload", files={"file": ("v.csv", sales("2024-01-01", "2024-07-31"),
+                                                                  "text/csv")}).json()
+    old_body = {"upload_id": up["upload_id"], "mapping": up["mapping"], "missing_days": "zero", "holidays": "none"}
+    assert client.post(f"/api/spaces/{sid}/import", json=old_body).status_code == 200
+    ws = get_workspace(sid)
+    run = ws.path / "runs" / "20240101-ancien"                     # entraînement antérieur, sans version
+    run.mkdir(parents=True)
+    (run / "run.json").write_text(json.dumps({"stage": "done", "created_at": "2024-01-01T00:00:00"}), encoding="utf-8")
+    (run / "model_production.pkl").write_bytes(b"modele synthetique")
+
+    def snapshot():
+        return {p.relative_to(run).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in run.rglob("*")
+                if p.is_file()}
+    before = snapshot()
+    assert dataset_ops.model_status(ws.path)["state"] == "unknown"
+    # import guidé : la politique devient « required » pour la NOUVELLE version, rien n'est accordé d'office
+    imp, _ = through_check(client, sid, "s2.csv", sales("2024-08-01", "2024-08-31"))
+    assert publish(client, sid, imp).status_code == 200
+    v2 = client.get(f"/api/spaces/{sid}/training-consent").json()
+    assert v2["policy"] == "required" and v2["granted"] is False
+    assert training_consent._read(ws.path)["grants"] == []                  # aucune autorisation rétroactive
+    # l'ancienne route d'import publie une version de plus : toujours aucune autorisation, entraînement refusé
+    up3 = client.post(f"/api/spaces/{sid}/upload", files={"file": ("v3.csv", sales("2024-09-01", "2024-09-30"),
+                                                                   "text/csv")}).json()
+    r3 = client.post(f"/api/spaces/{sid}/import", json={**old_body, "upload_id": up3["upload_id"],
+                                                        "mapping": up3["mapping"]})
+    assert r3.status_code == 200, r3.text
+    v3 = client.get(f"/api/spaces/{sid}/training-consent").json()
+    assert v3["dataset_version_id"] != v2["dataset_version_id"] and v3["granted"] is False
+    refused = client.post(f"/api/spaces/{sid}/train")
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "training_consent_required"
+    assert launched == []
+    # une autorisation donnée pour l'ancienne version (v2) est refusée : seule la version active s'autorise
+    stale = client.post(f"/api/spaces/{sid}/training-consent",
+                        json={"dataset_version_id": v2["dataset_version_id"], "confirm": True})
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "dataset_version_changed"
+    # l'entraînement passé est intact et n'a pas reçu de version inventée
+    assert snapshot() == before
+    status = dataset_ops.model_status(ws.path)
+    assert status["state"] == "unknown" and status["model_dataset_version_id"] is None
