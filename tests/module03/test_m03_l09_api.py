@@ -189,25 +189,6 @@ def test_training_needs_explicit_consent_bound_to_the_active_version(client, sec
     assert len(launched) == 1
 
 
-def test_legacy_space_keeps_training_without_invented_consent(client, security_account, monkeypatch):
-    """Espace alimenté par l'ancienne route : aucune autorisation inventée, aucun réglage réinitialisé, entraînement
-    possible comme avant (politique « legacy », affichée comme telle)."""
-    from src.serve import web
-    monkeypatch.setattr(web, "_persistent_queue", lambda: None)
-    monkeypatch.setattr(web, "start_job", lambda *a, **k: "job-legacy")
-    sid = _space(client, security_account["organization_id"], "L09 ancien espace")
-    up = client.post(f"/api/spaces/{sid}/upload", files={"file": ("v.csv", sales("2024-01-01", "2024-07-31"),
-                                                                  "text/csv")}).json()
-    r = client.post(f"/api/spaces/{sid}/import", json={"upload_id": up["upload_id"], "mapping": up["mapping"],
-                                                      "missing_days": "zero", "holidays": "none"})
-    assert r.status_code == 200, r.text
-    status = client.get(f"/api/spaces/{sid}/training-consent").json()
-    assert status["policy"] == "legacy" and status["granted"] is None
-    assert client.post(f"/api/spaces/{sid}/train").status_code in (200, 202)
-    from src.workspace.store import get_workspace
-    assert not (get_workspace(sid).path / "training_consent.json").exists()
-
-
 def test_scenario_h_incremental_correction_identical_and_rollback(client, security_account):
     sid = _space(client, security_account["organization_id"], "L09 scenario H")
     imp1, v1 = through_check(client, sid, "janvier-juin.csv", sales("2024-01-01", "2024-06-30"))

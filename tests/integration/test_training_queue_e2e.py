@@ -13,6 +13,15 @@ from src.workspace.dispatcher import Dispatcher
 from src.workspace.queue import TrainingQueue
 
 
+def _grant_training_consent(client, sid):
+    """M03-L10 : tout nouvel entraînement exige l'autorisation explicite de la version active (ou, pour un espace
+    antérieur sans version, la création tracée d'une version historique)."""
+    st = client.get(f"/api/spaces/{sid}/training-consent").json()
+    body = ({"dataset_version_id": st["dataset_version_id"], "confirm": True} if st["dataset_version_id"]
+            else {"dataset_version_id": None, "confirm": True, "initialize_historical": True})
+    r = client.post(f"/api/spaces/{sid}/training-consent", json=body)
+    assert r.status_code == 200 and r.json()["granted"] is True, r.text
+
 def _create_training_workspace(client, fresh_env, name, organization_id):
     response = client.post("/api/spaces", json={"name": name, "organization_id": organization_id})
     assert response.status_code == 201, response.text
@@ -103,6 +112,9 @@ def test_api_to_registry_runs_real_ml_for_two_concurrent_companies(
         assert csrf
         analyst.headers.update({"X-CSRF-Token": csrf})
         analysts.append(analyst)
+
+    for analyst, space in zip(analysts, ids):
+        _grant_training_consent(analyst, space)
 
     # Submit from separate tenant identities at the same barrier.
     submit_barrier = threading.Barrier(2)

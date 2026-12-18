@@ -942,6 +942,15 @@ def register_training_context(job_id: str, principal: Principal, organization_id
         """, (job_id, principal.id, organization_id, workspace_slug, time.time()))
 
 
+def training_context_organization(job_id: Optional[str]) -> Optional[str]:
+    """Organisation enregistrée à la soumission de la tâche (lecture seule), ou None si inconnue."""
+    if not job_id or not re.fullmatch(r"[A-Za-z0-9-]{1,100}", job_id):
+        return None
+    with connection() as db:
+        row = db.execute("SELECT organization_id FROM training_contexts WHERE job_id=?", (job_id,)).fetchone()
+    return row["organization_id"] if row else None
+
+
 def training_context_required() -> bool:
     mode = os.environ.get("HORIZON_ENV", "production").strip().lower()
     value = os.environ.get("HORIZON_ENFORCE_TRAINING_CONTEXT", "1")

@@ -322,6 +322,16 @@ def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
     assert big.status_code == 413 and "1 Mio" in big.json()["detail"]
 
 
+def _grant_training_consent(client, sid):
+    """M03-L10 : tout nouvel entraînement exige l'autorisation explicite de la version active (ou, pour un espace
+    antérieur sans version, la création tracée d'une version historique)."""
+    st = client.get(f"/api/spaces/{sid}/training-consent").json()
+    body = ({"dataset_version_id": st["dataset_version_id"], "confirm": True} if st["dataset_version_id"]
+            else {"dataset_version_id": None, "confirm": True, "initialize_historical": True})
+    r = client.post(f"/api/spaces/{sid}/training-consent", json=body)
+    assert r.status_code == 200 and r.json()["granted"] is True, r.text
+
+
 def test_persistent_training_status_cancel_and_mutation_guard(client, company, monkeypatch, tmp_path):
     from src.serve import web
     from src.workspace import jobs
@@ -335,6 +345,7 @@ def test_persistent_training_status_cancel_and_mutation_guard(client, company, m
     monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)
     monkeypatch.setattr(web, "persistent_queue", lambda: queue)
 
+    _grant_training_consent(client, sid)
     submitted = client.post(f"/api/spaces/{sid}/train")
     assert submitted.status_code == 202, submitted.text
     job_id = submitted.json()["id"]

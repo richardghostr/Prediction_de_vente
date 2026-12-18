@@ -749,8 +749,10 @@ class RollbackStep(ImportStep):
 
 
 class ConsentBody(BaseModel):
-    dataset_version_id: str = Field(..., min_length=1, max_length=80)
+    # None uniquement avec `initialize_historical` : espace antérieur sans version de données (M03-L10)
+    dataset_version_id: Optional[str] = Field(None, min_length=1, max_length=80)
     confirm: bool = False
+    initialize_historical: bool = False
 
 
 def _claim(ws, iid: str, action: str, request: Request, revision: Optional[int]) -> Dict[str, Any]:
@@ -1146,13 +1148,22 @@ def import_rollback(space: str, iid: str, body: RollbackStep, request: Request):
     return {"import": _public_import(doc, request, space), "versions": out}
 
 
+def _needs_initialization(ws, current: Optional[str]) -> bool:
+    """Espace antérieur à L06 qui a des données mais aucune version : une version historique doit être créée
+    (tracée, sans modifier les données) avant de pouvoir être autorisée."""
+    return current is None and ws.config_path.exists()
+
+
 def _consent_status(ws, request: Request) -> Dict[str, Any]:
     current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
     try:
-        return training_consent.status(ws.path, current_version=current,
-                                       organization_id=getattr(request.state, "organization_id", None))
+        out = training_consent.status(ws.path, current_version=current, workspace=ws.slug,
+                                      organization_id=getattr(request.state, "organization_id", None))
     except training_consent.ConsentError as exc:
-        return {"policy": "unreadable", "dataset_version_id": current, "granted": False, "error": exc.detail}
+        out = {"policy": "required", "registry": "unreadable", "dataset_version_id": current, "granted": False,
+               "error": exc.detail}
+    out["needs_initialization"] = _needs_initialization(ws, current)
+    return out
 
 
 @router.get("/spaces/{space}/training-consent", dependencies=[Depends(_require_workspace_read)])
@@ -1168,12 +1179,34 @@ def training_consent_grant(space: str, body: ConsentBody, request: Request):
     if not body.confirm:
         raise HTTPException(422, {"code": "confirmation_required",
                                   "message": "Cochez l'autorisation pour l'enregistrer."})
+    actor = _actor(request)
     current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    target = body.dataset_version_id
+    if target is None:
+        if not (body.initialize_historical and _needs_initialization(ws, current)):
+            raise HTTPException(422, {"code": "dataset_version_required",
+                                      "message": "Indiquez la version de données à autoriser."})
+        # M03-L10 : espace antérieur sans version. Version historique créée à la demande explicite de
+        # l'utilisateur : données, réglages, modèles et rapports inchangés ; événement tracé dans l'audit.
+        try:
+            with workspace_operation_lock(ws.config_path, blocking=False):
+                current = dataset_ops.initialize_historical(ws, actor=actor or "system")
+        except WorkspaceOperationBusy as exc:
+            raise HTTPException(409, {"code": "workspace_busy",
+                                      "message": "Une opération utilise déjà cet espace : réessayez."}) from exc
+        except versions.VersionError as exc:
+            raise _version_error(exc) from exc
+        if current is None:
+            raise HTTPException(409, {"code": "no_dataset_version", "message": "Cet espace n'a pas de données."})
+        target = current
     try:
-        training_consent.grant(ws.path, dataset_version_id=body.dataset_version_id, current_version=current,
-                               organization_id=_organization(request), workspace=space, actor=_actor(request))
+        entry = training_consent.grant(ws.path, dataset_version_id=target, current_version=current,
+                                       organization_id=_organization(request), workspace=ws.slug, actor=actor)
     except training_consent.ConsentError as exc:
         raise _session_error(exc) from exc
+    versions.append_audit(ws.path, {"type": "training_consent_granted", "dataset_version_id": target,
+                                    "actor": actor or "", "at": entry["at"],
+                                    "replaced_unreadable": entry["replaced_unreadable"]})
     return _consent_status(ws, request)
 
 
@@ -1430,9 +1463,8 @@ def train(space: str, request: Request):
         queue = _persistent_queue()
         if queue is None:
             if c.ws is not None:
-                training_consent.check(c.ws.path, organization_id=organization_id, workspace=space,
-                                       dataset_version_id=(versions.read_current(c.ws.path) or {})
-                                       .get("dataset_version_id"))
+                training_consent.check(c.ws.path, organization_id=organization_id, workspace=c.ws.slug,
+                                       dataset_version_id=versions.require_consistent(c.ws.path))
             jid = uuid.uuid4().hex
             auth.register_training_context(jid, principal, organization_id, space)
 
@@ -1451,13 +1483,14 @@ def train(space: str, request: Request):
                 if existing and existing.get("state") in ("queued", "claimed", "running", "cancelling"):
                     raise HTTPException(409, "Un entraînement est déjà en cours.")
                 if c.ws is not None:
-                    upgraded = upgrade_config(c.ws)
-                    upgraded = user_settings.reconcile(c.ws) or upgraded
                     # M03-L06 : version de données épinglée à la demande (vues vérifiées)
                     pinned = versions.require_consistent(c.ws.path)
-                    # M03-L09 : autorisation d'entraînement liée à CETTE version, cette organisation, cet espace
+                    # M03-L09/L10 : autorisation liée à CETTE version, cette organisation, cet espace ; contrôlée
+                    # AVANT toute mise à jour de configuration (un refus ne modifie rien)
                     training_consent.check(c.ws.path, dataset_version_id=pinned, organization_id=organization_id,
-                                           workspace=space)
+                                           workspace=c.ws.slug)
+                    upgraded = upgrade_config(c.ws)
+                    upgraded = user_settings.reconcile(c.ws) or upgraded
                 else:
                     pinned = None
                 jid = queue.enqueue(c.config_path.parent, c.config_path, dataset_version_id=pinned)
@@ -1472,7 +1505,10 @@ def train(space: str, request: Request):
         from src.workspace.queue import QueueConflict, QueueFull
         import sqlite3
         if isinstance(exc, training_consent.ConsentError):
-            raise HTTPException(exc.status_code, exc.detail) from exc
+            detail = exc.detail
+            if c.ws is not None and exc.code == "training_consent_required":
+                detail["needs_initialization"] = _needs_initialization(c.ws, detail.get("dataset_version_id"))
+            raise HTTPException(exc.status_code, detail) from exc
         if isinstance(exc, auth.WorkspaceNotVisible):
             raise HTTPException(404, "Espace introuvable.") from exc
         if isinstance(exc, auth.PermissionDenied):

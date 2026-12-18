@@ -11,6 +11,16 @@ import pytest
 CSV = b"Date,Magasin,Article,Qte\n2024-01-01,A,P1,1\n"
 
 
+def _grant_training_consent(client, sid):
+    """M03-L10 : tout nouvel entraînement exige l'autorisation explicite de la version active (ou, pour un espace
+    antérieur sans version, la création tracée d'une version historique)."""
+    st = client.get(f"/api/spaces/{sid}/training-consent").json()
+    body = ({"dataset_version_id": st["dataset_version_id"], "confirm": True} if st["dataset_version_id"]
+            else {"dataset_version_id": None, "confirm": True, "initialize_historical": True})
+    r = client.post(f"/api/spaces/{sid}/training-consent", json=body)
+    assert r.status_code == 200 and r.json()["granted"] is True, r.text
+
+
 @pytest.fixture(scope="module")
 def client(authenticated_client_factory):
     from src.serve import service
@@ -325,6 +335,7 @@ def test_training_submission_is_not_blocked_by_a_running_import(client, security
     done = client.post(f"/api/spaces/{trained}/import", json={"upload_id": u["upload_id"], "mapping": u["mapping"],
                                                               "missing_days": "zero", "holidays": "none"})
     assert done.status_code == 200, done.text
+    _grant_training_consent(client, trained)
     queue = TrainingQueue(tmp_path / "training-queue.sqlite", max_pending=2)
     monkeypatch.setenv("HORIZON_PERSISTENT_QUEUE", "1")
     monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)

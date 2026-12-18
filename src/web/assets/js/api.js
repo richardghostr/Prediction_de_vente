@@ -184,7 +184,8 @@ export const api = {
   cancelQueued: (ticket) => request("DELETE", "/imports/queue/" + encodeURIComponent(ticket)),
   /** Autorisation d'entraînement, liée à UNE version de données (jamais reportée sur une autre). */
   trainingConsent: (id) => request("GET", sp(id) + "/training-consent", undefined, { quiet: true }),
-  grantTrainingConsent: (id, vid) => request("POST", sp(id) + "/training-consent", { dataset_version_id: vid, confirm: true }),
+  grantTrainingConsent: (id, vid) => request("POST", sp(id) + "/training-consent",
+    vid ? { dataset_version_id: vid, confirm: true } : { dataset_version_id: null, confirm: true, initialize_historical: true }),
 
   /** Dépôt d'un ou plusieurs fichiers (`[{file, path}]`) ; `onProgress(fraction)` pendant l'envoi. */
   uploadMany(id, items, onProgress) { return this.upload(id, items, onProgress); },
