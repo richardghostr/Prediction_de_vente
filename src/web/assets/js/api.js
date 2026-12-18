@@ -166,9 +166,7 @@ export const api = {
   train: (id) => request("POST", sp(id) + "/train"),
   cancelJob: (id) => request("POST", sp(id) + "/job/cancel"),
   job: (id) => request("GET", sp(id) + "/job", undefined, { quiet: true }),
-  importData: (id, body) => request("POST", sp(id) + "/import", body),
 
-  assemble: (id, body) => request("POST", sp(id) + "/assemble", body),
   holidayCountries: () => request("GET", "/holidays/countries"),
 
   // M03-L09 : import guidé, porté par une session serveur (états, révision, reprise après rechargement).
@@ -187,11 +185,8 @@ export const api = {
   grantTrainingConsent: (id, vid) => request("POST", sp(id) + "/training-consent",
     vid ? { dataset_version_id: vid, confirm: true } : { dataset_version_id: null, confirm: true, initialize_historical: true }),
 
-  /** Dépôt d'un ou plusieurs fichiers (`[{file, path}]`) ; `onProgress(fraction)` pendant l'envoi. */
-  uploadMany(id, items, onProgress) { return this.upload(id, items, onProgress); },
-
-  /** Dépôt (ancienne route, conservée) : un CSV seul (`file`) ou une liste `[{file, path}]`. */
-  upload(id, file, onProgress) { return sendFiles(sp(id) + "/upload", file, onProgress); },
+  // M03-L10 (D76) : l'interface n'utilise plus les anciennes routes /upload, /assemble, /import (façades
+  // dépréciées conservées côté serveur pour les clients API, scripts et tests).
   /** Dépôt qui ouvre un import guidé (M03-L09) : rend `{import, upload}`. */
   startImport(id, file, onProgress) { return sendFiles(sp(id) + "/imports", file, onProgress); },
 };

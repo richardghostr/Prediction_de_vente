@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import json
+import logging
 import re
 import shutil
 import threading
@@ -21,7 +22,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import src.workspace.resources  # noqa: F401 — plafonds de fils numériques posés avant pandas
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -575,9 +576,19 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int, uid: O
         raise
 
 
+def _deprecated(response: Response, space: str, route: str) -> None:
+    """M03-L10 (D76) : anciennes routes d'import conservées comme façades de compatibilité (mêmes services,
+    protections, transactions et droits que le parcours guidé). Signalées comme dépréciées ; l'usage est
+    journalisé (nom de la route seulement) pour permettre de décider de leur retrait sur des données réelles."""
+    response.headers["Deprecation"] = "true"
+    response.headers["Link"] = f'</api/spaces/{space}/imports>; rel="successor-version"'
+    logging.getLogger("horizon.deprecated").info("deprecated import route used: %s", route)
+
+
 @router.post("/spaces/{space}/upload", dependencies=[Depends(_require_workspace_write)])
-async def upload(space: str, request: Request):
+async def upload(space: str, request: Request, response: Response):
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    _deprecated(response, space, "upload")
     try:
         with _ticket_scope(await _admit_async(request, space, "upload")) as slot_fd:
             return await _receive_upload(space, request, ws, slot_fd)
@@ -593,9 +604,10 @@ class AssembleBody(BaseModel):
 
 
 @router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_workspace_write)])
-def reassemble(space: str, body: AssembleBody, request: Request):
+def reassemble(space: str, body: AssembleBody, request: Request, response: Response):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    _deprecated(response, space, "assemble")
     if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
         raise HTTPException(400, "Identifiant de dépôt invalide.")
     d = ws.path / "upload" / "_pending"
@@ -615,9 +627,10 @@ def reassemble(space: str, body: AssembleBody, request: Request):
 
 
 @router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
-def do_import(space: str, body: ImportBody, request: Request):
+def do_import(space: str, body: ImportBody, request: Request, response: Response):
     c = ctx_or_404(space, need_data=False)
     ws = workspace_or_403(c)
+    _deprecated(response, space, "import")
     principal = getattr(request.state, "principal", None)
     with _ticket_scope(_admit(request, space, "import")) as slot_fd:
         result = _bounded_import(
