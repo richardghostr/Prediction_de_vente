@@ -15,7 +15,6 @@ import pandas as pd
 import pytest
 import yaml
 from m03_fixtures import fixture_new_ws, fixture_ws_root  # noqa: F401 (fixtures)
-from m03_defects import known_defect
 from m03_synth import days
 
 from src.config import load_config
@@ -83,12 +82,16 @@ def test_b_reimport_of_identical_file_gives_identical_data(new_ws):
     assert (ws.path / "data" / "sources" / "checksums.json").read_text(encoding="utf-8") == first
 
 
-def test_a_reimport_replaces_the_whole_history(new_ws):
-    """[A] Un import remplace tout l'historique (annoncé dans l'interface : « il remplacera l'actuel »).
-    Décision 07/ING-06 : modes ajout / correction / remplacement au lot L07."""
+def test_a_reimport_appends_and_replacement_is_explicit(new_ws):
+    """[A] M03-L07 (ING-06, D07 révisée) : un dépôt d'une période suivante s'AJOUTE à l'historique ; le
+    remplacement complet n'est plus jamais implicite, il est demandé et confirmé."""
     ws = new_ws("Remplacement")
     ing.ingest(ws, _hist(), MAP, holidays="none")
-    ing.ingest(ws, _hist(shift_days=200), MAP, holidays="none")
+    out = ing.ingest(ws, _hist(shift_days=200), MAP, holidays="none")
+    assert out["mode"] == "append" and _training_view(ws)["start"] == days(1)[0]
+    with pytest.raises(ing.ImportDecisionRequired):          # chevauchement différent : jamais en silence
+        ing.ingest(ws, _hist(qty=(30, 40), shift_days=200), MAP, holidays="none")
+    ing.ingest(ws, _hist(shift_days=200), MAP, holidays="none", mode="replace", confirm=True)
     assert _training_view(ws)["start"] == str((pd.Timestamp(days(1)[0]) + pd.Timedelta(days=200)).date())
 
 
@@ -102,8 +105,8 @@ def test_c_reimport_keeps_unreliable_periods(new_ws):
     assert raw["data"].get("unreliable_periods")
 
 
-@known_defect("ING-06", "réglage de modèle personnalisé écrasé par upgrade_config (MODEL-CONFIG)")
 def test_c_custom_model_settings_survive_upgrade(new_ws):
+    """ING-06 corrigé (L07) : migration de configuration versionnée, réglages personnalisés capturés."""
     ws = new_ws("Modeles")
     ing.ingest(ws, _hist(), MAP, holidays="none")
     raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))

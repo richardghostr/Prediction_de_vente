@@ -9,7 +9,9 @@ from m03_defects import KNOWN_DEFECTS, RESOLVED_DEFECTS
 HERE = Path(__file__).parent
 MATRIX = HERE.parents[1] / "docs" / "module_03" / "MATRICE_TRACABILITE.md"
 SHORT = {"probes", "parsing", "files", "business", "integrity", "companies", "reader", "mapping", "mapping_companies",
-         "assembly_companies", "assembly_properties", "assembly_api", "l06_versioning", "l06_api"}
+         "assembly_companies", "assembly_properties", "assembly_api", "l06_versioning", "l06_api", "l07_audit",
+         "l07_incremental", "l07_api",
+         "l07_companies"}
 
 
 def _sources():
@@ -67,11 +69,14 @@ def test_no_generic_xfail_or_skip_in_module03():
     assert offenders == []
 
 
-def test_known_defect_marker_is_strict_and_targeted():
-    from m03_defects import known_defect
-    mark = known_defect("ING-06", "contrôle").mark
+def test_known_defect_marker_is_strict_and_targeted(monkeypatch):
+    # M03-L07 : le registre actif est vide ; le mécanisme est vérifié sur un défaut temporaire.
+    from m03_defects import KnownDefect, known_defect
+    ident = "ING-" + "98"
+    monkeypatch.setitem(KNOWN_DEFECTS, ident, KnownDefect(ident, "P2", "contrôle", "cause", "retrait", "L07"))
+    mark = known_defect(ident, "contrôle").mark
     assert mark.name == "xfail" and mark.kwargs["strict"] is True and mark.kwargs["raises"] is AssertionError
-    assert mark.kwargs["reason"].startswith("ING-06 ")
+    assert mark.kwargs["reason"].startswith(ident + " ")
     import pytest
     with pytest.raises(KeyError):
         known_defect("ING-" + "99", "inconnu")

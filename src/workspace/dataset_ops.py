@@ -136,22 +136,32 @@ def activate(ws, vid: str, *, actor: str = "", expected_current: Optional[str] =
     signalé par `model_status`."""
     from src.config import load_config
     from src.data.load import verify_checksums
-    current = versions.read_current(ws.path)
-    if current is None:
+    from src.workspace import config_migrations
+    if versions.read_current(ws.path) is None:
         raise versions.VersionError("unversioned", "Cet espace n'a pas encore de version de données.")
-    if expected_current and current["dataset_version_id"] != expected_current:
-        raise versions.VersionError("stale_current", "La version active a changé depuis votre consultation : "
-                                    "rechargez la liste des versions.")
-    if vid == current["dataset_version_id"]:
-        raise versions.VersionError("already_active", "Cette version est déjà active.")
-    problems = versions.verify_version(ws.path, vid, deep=True)
-    if problems:
-        raise versions.VersionError("version_corrupted", "Version altérée ou incomplète : retour arrière refusé.",
-                                    problems)
-    manifest = versions.load_manifest(ws.path, vid)
-    files = manifest.get("files") or {}
-    values = user_settings.read(ws.path)
     with ImportTransaction(ws.path) as tx:
+        # M03-L07 : version active, version visée et réglages relus SOUS le verrou de publication
+        current = versions.read_current(ws.path)
+        if current is None:
+            raise versions.VersionError("unversioned", "Cet espace n'a pas encore de version de données.")
+        if expected_current and current["dataset_version_id"] != expected_current:
+            raise versions.VersionError("stale_current", "La version active a changé depuis votre consultation : "
+                                        "rechargez la liste des versions.")
+        if vid == current["dataset_version_id"]:
+            raise versions.VersionError("already_active", "Cette version est déjà active.")
+        problems = versions.verify_version(ws.path, vid, deep=True)
+        if problems:
+            raise versions.VersionError("version_corrupted", "Version altérée ou incomplète : retour arrière "
+                                        "refusé.", problems)
+        manifest = versions.load_manifest(ws.path, vid)
+        files = manifest.get("files") or {}
+        values = user_settings.read(ws.path)
+        try:        # choix de modèles faits directement dans la configuration : capturés, jamais perdus
+            captured = config_migrations.capture_overrides(config_migrations.read_strict(ws.config_path))
+            values[user_settings.MODEL] = config_migrations.merge_overrides(values.get(user_settings.MODEL) or {},
+                                                                            captured)
+        except config_migrations.ConfigUnreadable:
+            pass    # configuration illisible : le retour arrière la reconstruit depuis la version et settings.yaml
         stage_meta = tx.root / "workspace.json"
         meta = ws.meta
         snapshot = json.loads(versions.read_version_file(ws.path, vid, "metadata/workspace_meta.json", manifest))
@@ -163,7 +173,10 @@ def activate(ws, vid: str, *, actor: str = "", expected_current: Optional[str] =
         # configuration : section « data » de la version + réglages de l'utilisateur ; paramètres de modèles et
         # de sélection actuels conservés (leur gestion relève du module 04)
         generated = yaml.safe_load(versions.read_version_file(ws.path, vid, "metadata/pipeline.yaml", manifest))
-        current_cfg = yaml.safe_load(ws.config_path.read_text(encoding="utf-8")) if ws.config_path.exists() else {}
+        try:
+            current_cfg = config_migrations.read_strict(ws.config_path)
+        except config_migrations.ConfigUnreadable:
+            current_cfg = {}
         effective = {**(current_cfg or {}), "data": generated.get("data", {})}
         for key, value in generated.items():
             effective.setdefault(key, value)

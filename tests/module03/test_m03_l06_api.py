@@ -39,8 +39,13 @@ def _import(client, sid, files):
     up = client.post(f"/api/spaces/{sid}/upload", files=files)
     assert up.status_code == 200, up.text
     u = up.json()
-    imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": u["upload_id"], "mapping": u["mapping"],
-                                                         "missing_days": "zero", "holidays": "none"})
+    body = {"upload_id": u["upload_id"], "mapping": u["mapping"], "missing_days": "zero", "holidays": "none"}
+    imp = client.post(f"/api/spaces/{sid}/import", json=body)
+    if imp.status_code == 409 and imp.json()["detail"].get("code") == "import_mode_required":
+        # M03-L07 : un dépôt qui diffère des ventes déjà importées n'est jamais appliqué en silence ; ces tests
+        # L06 publient chaque fois l'historique complet → remplacement demandé et confirmé sur le plan reçu.
+        imp = client.post(f"/api/spaces/{sid}/import", json={**body, "mode": "replace", "confirm": True,
+                                                             "plan": imp.json()["detail"]["plan"]})
     return u, imp
 
 
@@ -180,12 +185,15 @@ def test_BR_upload_during_training_is_isolated_and_publication_refused(client, s
         u = up.json()
         imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": u["upload_id"], "mapping": u["mapping"],
                                                              "missing_days": "zero", "holidays": "none"})
-        assert imp.status_code == 409
+        assert imp.status_code == 409 and isinstance(imp.json()["detail"], str)   # refus dû au verrou
         listing = client.get(f"/api/spaces/{sid}/versions").json()
         old = listing["versions"][0]["dataset_version_id"]
         act = client.post(f"/api/spaces/{sid}/versions/{old}/activate", json={"confirm": True})
         assert act.status_code == 409
     assert client.get(f"/api/spaces/{sid}/versions").json()["current"] == before
-    imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": u["upload_id"], "mapping": u["mapping"],
-                                                         "missing_days": "zero", "holidays": "none"})
+    body = {"upload_id": u["upload_id"], "mapping": u["mapping"], "missing_days": "zero", "holidays": "none"}
+    imp = client.post(f"/api/spaces/{sid}/import", json=body)
+    assert imp.status_code == 409 and imp.json()["detail"]["code"] == "import_mode_required"   # L07 : décision
+    imp = client.post(f"/api/spaces/{sid}/import", json={**body, "mode": "replace", "confirm": True,
+                                                         "plan": imp.json()["detail"]["plan"]})
     assert imp.status_code == 200, imp.text                                    # après : publication possible

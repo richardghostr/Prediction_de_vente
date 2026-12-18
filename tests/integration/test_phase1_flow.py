@@ -86,7 +86,10 @@ def test_import_any_country_non_products_and_config_upgrade(client):
 
     # espace d'une version antérieure : candidats et prix reporté mis à niveau avant l'entraînement
     raw["data"].pop("carried_forward")
-    raw["selection"]["complexity_order"] = ["naive", "lightgbm", "xgboost"]
+    raw.pop("config_revision", None)              # M03-L07 : un espace antérieur n'a pas de révision
+    # valeur par défaut d'une version antérieure (3c7ce55) : mise à niveau. M03-L07 (ING-06) : une valeur qui
+    # n'a jamais été un défaut est un choix de l'utilisateur, conservé (test_m03_l07_*).
+    raw["selection"]["complexity_order"] = ["naive", "seasonal_naive", "weekday_mean", "ets", "lightgbm", "xgboost"]
     ws.config_path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
     assert upgrade_config(ws) is True and upgrade_config(ws) is False
     new = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))

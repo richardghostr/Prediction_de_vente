@@ -42,7 +42,7 @@ from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.ingestion.quality.report import QualityError
-from src.workspace.ingest import FIELDS, QualityDecisionRequired, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
+from src.workspace.ingest import FIELDS, ImportDecisionRequired, QualityDecisionRequired, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
 from src.workspace.import_limits import (
     ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
     run_import_worker,
@@ -51,7 +51,8 @@ from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, late
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
 from src.workspace.settings_guard import ReimportRiskError
-from src.workspace import dataset_ops
+from src.workspace import config_migrations, dataset_ops
+from src.ingestion import delta as delta_engine
 from src.workspace import settings as user_settings
 from src.workspace import versions
 from src.security import auth
@@ -711,12 +712,35 @@ def reassemble(space: str, body: AssembleBody, request: Request):
     )
 
 
+class CorrectionScope(BaseModel):
+    """Portée d'une correction (M03-L07) : période (jours inclus), magasins, séries visées."""
+    start: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    end: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    stores: Optional[List[str]] = Field(None, max_length=10000)
+    series_scope: str = Field("series", pattern="^(series|stores)$")
+
+
+class IdentityLinks(BaseModel):
+    """Correspondances d'identifiants CONFIRMÉES par l'utilisateur (ancien → nouveau), M03-L07."""
+    stores: Dict[str, str] = Field(default_factory=dict, max_length=1000)
+    products: Dict[str, str] = Field(default_factory=dict, max_length=10000)
+
+
 class ImportBody(BaseModel):
     upload_id: str
     mapping: Dict[str, Optional[str]]
     # None = politique déjà retenue pour l'espace, sinon « unknown » (M03-L04 : un jour absent n'est pas un zéro)
     missing_days: Optional[str] = Field(None, pattern="^(zero|unknown)$")
-    holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
+    # None = pays déjà retenu pour l'espace (M03-L07 : un réimport ne le remet jamais à « FR »), sinon « FR »
+    holidays: Optional[str] = Field(None, pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
+    # M03-L07 : mode d'import. « auto » : ajout ou aucun changement, sinon décision demandée (409) ;
+    # « correction » et « replace » exigent `confirm` et le jeton `plan` reçu avec l'aperçu.
+    mode: str = Field("auto", pattern="^(auto|append|correction|replace)$")
+    correction: Optional[CorrectionScope] = None
+    confirm: bool = False
+    plan: Optional[str] = Field(None, pattern="^[0-9a-f]{40}$")
+    identity_links: Optional[IdentityLinks] = None
+    keep_absent_settings: bool = False
     # réponses aux questions du profil de lecture (« number:<colonne> » → point|comma,
     # « date:<colonne> » → day_first|month_first) ; contrôlées contre le profil SERVEUR
     conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
@@ -834,7 +858,14 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
                        .isoformat(), "validated_by": user_id or "", "workspace": ws.slug,
                        "organization_id": organization_id or "", "upload_id": body.upload_id})
         raw_sources, logical_sources, sources_meta, cleaning = _import_sources(path, bundle, assembled)
+        if body.mode in ("correction", "replace") and (not body.confirm or body.plan is None):
+            raise HTTPException(422, {"code": "plan_required", "message": "Ce mode remplace des ventes déjà "
+                                      "importées : relisez l'aperçu et confirmez-le."})
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
+                     mode=body.mode, confirm=body.confirm, plan=body.plan,
+                     correction=body.correction.model_dump() if body.correction is not None else None,
+                     identity_links=body.identity_links.model_dump() if body.identity_links is not None else None,
+                     keep_absent_settings=body.keep_absent_settings,
                      upload_name=path.name.split("__", 1)[1], upload_path=path,
                      number_conventions=numbers, date_orders=orders, reading=reading,
                      mapping_spec=spec.to_dict() if spec is not None else None,
@@ -847,6 +878,13 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
                      if organization_id else None)
     except ReimportRiskError as e:
         raise HTTPException(409, {"code": "reimport_risk", "message": str(e), "problems": e.problems}) from e
+    except ImportDecisionRequired as e:
+        # M03-L07 : rien n'est publié ; l'aperçu (avant/après) et le jeton du plan permettent de décider
+        raise HTTPException(409, {"code": e.code, "message": str(e), **e.payload}) from e
+    except (user_settings.SettingsUnreadable, config_migrations.ConfigUnreadable) as e:
+        raise HTTPException(409, {"code": getattr(e, "code", "settings_unreadable"), "message": str(e)}) from e
+    except delta_engine.DeltaError as e:
+        raise HTTPException(422, {"code": e.code, "message": str(e)}) from e
     except versions.VersionError as e:
         raise HTTPException(507 if e.code == "storage_full" else 409,
                             {"code": e.code, "message": str(e)}) from e
@@ -864,6 +902,14 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
     path.unlink(missing_ok=True)
     reader.profile_path(path).unlink(missing_ok=True)
     _mapping_path(path).unlink(missing_ok=True)
+    if res.get("outcome") in ("unchanged", "already_imported"):
+        # M03-L07 : rien n'est publié (aucune nouvelle version) ; le dépôt en attente est retiré
+        bundle = path.parent / body.upload_id
+        if bundle.is_dir():
+            shutil.rmtree(bundle, ignore_errors=True)
+        return {"outcome": res["outcome"], "message": res["message"], "delta": res["delta"],
+                "dataset_version_id": res["dataset_version_id"], "notes": res["notes"],
+                "model_status": dataset_ops.model_status(ws.path)}
     # Import PUBLIÉ : la correspondance validée peut être retenue (M03-L03). Un échec ici ne défait pas
     # l'import : la mémoire n'est qu'une aide, et le résultat le dit.
     memory_note: Optional[str] = None
@@ -889,7 +935,17 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
             + ([memory_note] if memory_note else []),
             "mapping_fingerprint": spec.fingerprint if spec is not None else None,
             "corrupted": q["corrupted"], "inactive": q["inactive"],
-            "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
+            "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan,
+            # M03-L07 : ce que l'import a fait (mode, avant/après, empreintes série × mois)
+            "outcome": res["outcome"], "mode": res["mode"], "delta": res["delta"], "applied": res["applied"],
+            "fingerprints": _public_fingerprints(res.get("fingerprints")),
+            "dataset_version_id": res["dataset_version_id"], "model_status": dataset_ops.model_status(ws.path)}
+
+
+def _public_fingerprints(fp: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    if not fp:
+        return None
+    return {k: fp[k] for k in ("identical", "changed", "new", "removed")}
 
 
 @router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
@@ -1333,6 +1389,8 @@ def train(space: str, request: Request):
             raise HTTPException(503, "La file d'entraînement est temporairement indisponible.") from exc
         if isinstance(exc, HTTPException):
             raise
+        if isinstance(exc, (user_settings.SettingsUnreadable, config_migrations.ConfigUnreadable)):
+            raise HTTPException(409, {"code": exc.code, "message": str(exc)}) from exc
         if isinstance(exc, RuntimeError):
             raise HTTPException(409, str(exc)) from exc
         raise

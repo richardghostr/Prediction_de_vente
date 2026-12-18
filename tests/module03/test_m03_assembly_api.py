@@ -260,7 +260,21 @@ def test_bf_old_workspace_exclusions_follow_a_demonstrated_key_change(new_ws):
              "articles.csv": csv_bytes(["produit", "libelle"], [["L1", "Lait entier"], ["P2", "Beurre"]])}
     uid, res = _assemble(ws, files)
     assert not res["assembly"]["blocking"]
-    out = _import(ws, uid)
+    before = ws.config_path.read_bytes()
+    # L07 : aucune série commune sur la même période (codes renommés ?) → décision explicite
+    with pytest.raises(HTTPException) as exc:
+        _import(ws, uid)
+    assert exc.value.status_code == 409 and _code(exc) == "series_unrelated"
+    assert exc.value.detail["allowed_modes"] == ["append", "replace"]
+    plan = exc.value.detail["plan"]
+    # magasin unique → magasin unique : seulement PROPOSÉ (L07, constat 4), confirmé par l'utilisateur
+    with pytest.raises(HTTPException) as exc:
+        _import(ws, uid, mode="replace", confirm=True, plan=plan)
+    assert exc.value.status_code == 409 and _code(exc) == "reimport_risk"
+    assert exc.value.detail["problems"][0]["proposal"] == {"store_id": "__single__", "product_id": "L1"}
+    assert ws.config_path.read_bytes() == before
+    out = _import(ws, uid, mode="replace", confirm=True, plan=plan,
+                  identity_links={"stores": {"Boutique": "__single__"}})
     cfg = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))["data"]
     assert [(e["store_id"], e["product_id"]) for e in cfg["excluded_series"]] == [("__single__", "L1")]
     assert cfg["unreliable_periods"][0]["store_id"] == "__single__"
@@ -276,6 +290,10 @@ def test_bf_settings_without_demonstrated_correspondence_refuse_publication(new_
     uid, _ = _assemble(ws, files)
     with pytest.raises(HTTPException) as exc:
         _import(ws, uid)
+    assert exc.value.status_code == 409 and _code(exc) == "series_unrelated"        # L07 : décision d'abord
+    plan = exc.value.detail["plan"]
+    with pytest.raises(HTTPException) as exc:
+        _import(ws, uid, mode="replace", confirm=True, plan=plan)
     assert exc.value.status_code == 409 and _code(exc) == "reimport_risk"
     assert exc.value.detail["problems"][0]["series"] == "Boutique / Lait entier"
     assert ws.config_path.read_bytes() == before                       # rien réinitialisé
@@ -287,8 +305,9 @@ def test_single_file_import_resets_assembly_documents(new_ws):
     uid, _ = _assemble(ws, TWO)
     _import(ws, uid)
     raw = pd.read_csv(pd.io.common.BytesIO(_simple()), dtype=str)
+    # L07 : un fichier SOUS-ENSEMBLE (M1 seul) ne retire jamais M2 implicitement ; le remplacement est explicite
     ing.ingest(ws, raw, {"date": "date", "store_id": "magasin", "product_id": "produit", "quantity": "qte"},
-               holidays="none")
+               holidays="none", mode="replace", confirm=True)
     doc = json.loads((ws.path / "assembly.json").read_text(encoding="utf-8"))
     assert doc["kind"] == "single_file"
     assert json.loads((ws.path / "labels.json").read_text(encoding="utf-8")) == {"products": {}, "stores": {}}

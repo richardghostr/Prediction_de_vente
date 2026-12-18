@@ -1,65 +1,107 @@
-"""Réglages de l'utilisateur, séparés de la configuration générée (M03-L06).
+"""Réglages de l'utilisateur, séparés de la configuration générée (M03-L06, complété en M03-L07).
 
-`settings.yaml` est la SOURCE des décisions de l'utilisateur sur ses données :
+`settings.yaml` est la SOURCE des décisions de l'utilisateur :
 
-- séries exclues (`excluded_series`) et périodes déclarées non fiables (`unreliable_periods`).
+- séries exclues (`excluded_series`) et périodes déclarées non fiables (`unreliable_periods`) ;
+- réglages des modèles et de la sélection (`model_settings` : seulement les valeurs qui diffèrent des
+  valeurs par défaut, M03-L07 ; voir `config_migrations`).
 
 `pipeline.yaml` reste la configuration EFFECTIVE lue par l'entraînement : elle est générée à chaque import
 (ou retour arrière) à partir de la version de données, puis les réglages y sont appliqués. Elle n'est donc
 qu'une vue : en cas d'écart (arrêt entre les deux écritures), `reconcile` réapplique les réglages, sous le
 verrou d'opération, avant tout entraînement.
 
-Ce qui n'est PAS déplacé ici (et pourquoi) :
+Les choix d'import (jours absents, pays des jours fériés) font partie de la version de données (ils changent
+les données) ; un réimport les reprend par défaut depuis l'espace (M03-L07).
 
-- les choix d'import (jours absents, pays des jours fériés) font partie de la version de données : ils
-  changent les données elles-mêmes ;
-- les paramètres de modèles et la règle de sélection restent dans `pipeline.yaml` : leur réécriture par
-  `upgrade_config()` relève du module 04 ; un retour arrière les conserve tels quels.
+Lecture STRICTE (M03-L07, constat 3) : un `settings.yaml` illisible, d'un schéma inconnu ou mal formé, ou une
+ancienne configuration illisible, lève `SettingsUnreadable` — jamais « aucun réglage ».
 
 Espaces antérieurs : sans `settings.yaml`, les réglages sont lus dans `pipeline.yaml` (origine
 « pipeline ») ; le fichier est créé à la première écriture ou au premier import, sans rien modifier d'autre.
 """
 from __future__ import annotations
 
+import copy
 import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
 import yaml
 
+from src.data.load import DataValidationError
+
 SETTINGS = "settings.yaml"
-SCHEMA = "horizon.settings/1.0"
+SCHEMA = "horizon.settings/1.1"
+READABLE_SCHEMAS = ("horizon.settings/1.0", "horizon.settings/1.1")
 FIELDS = ("excluded_series", "unreliable_periods")
+MODEL = "model_settings"
 
 
-def _from_pipeline(config_path: Path) -> Dict[str, List[Dict[str, Any]]]:
+class SettingsUnreadable(DataValidationError):
+    """Réglages de l'utilisateur illisibles : l'opération est refusée (rien n'est publié ni réécrit)."""
+
+    code = "settings_unreadable"
+
+    def __init__(self, message: str = "Vos réglages enregistrés (séries exclues, périodes peu fiables, réglages "
+                                      "des modèles) sont illisibles : rien n'a été modifié. Restaurez une version "
+                                      "de vos données ou contactez l'assistance."):
+        super().__init__(message)
+
+
+def _load_yaml(path: Path) -> Any:
     try:
-        raw = yaml.safe_load(Path(config_path).read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise SettingsUnreadable() from exc
+
+
+def _list_of_dicts(value: Any) -> List[Dict[str, Any]]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
+        raise SettingsUnreadable()
+    return [dict(x) for x in value]
+
+
+def _from_pipeline(config_path: Path) -> Dict[str, Any]:
+    if not Path(config_path).exists():
         return {k: [] for k in FIELDS}
+    raw = _load_yaml(Path(config_path)) or {}
+    if not isinstance(raw, dict):
+        raise SettingsUnreadable()
     d = raw.get("data") or {}
-    return {k: [dict(x) for x in (d.get(k) or [])] for k in FIELDS}
+    if not isinstance(d, dict):
+        raise SettingsUnreadable()
+    return {k: _list_of_dicts(d.get(k)) for k in FIELDS}
 
 
 def read(ws_path: Path) -> Dict[str, Any]:
-    """Réglages de l'espace : `settings.yaml` s'il existe, sinon ceux de l'ancienne configuration."""
+    """Réglages de l'espace : `settings.yaml` s'il existe, sinon ceux de l'ancienne configuration.
+    Lève `SettingsUnreadable` si la source existe mais ne peut pas être lue avec certitude."""
     path = Path(ws_path) / SETTINGS
     if path.is_file():
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if doc.get("schema") != SCHEMA:
-            raise ValueError("settings.yaml : schéma inconnu")
-        return {"origin": "settings", **{k: [dict(x) for x in (doc.get(k) or [])] for k in FIELDS}}
-    return {"origin": "pipeline", **_from_pipeline(Path(ws_path) / "pipeline.yaml")}
+        doc = _load_yaml(path) or {}
+        if not isinstance(doc, dict) or doc.get("schema") not in READABLE_SCHEMAS:
+            raise SettingsUnreadable()
+        model = doc.get(MODEL) or {}
+        if not isinstance(model, dict) or any(not isinstance(v, dict) for v in model.values()):
+            raise SettingsUnreadable()
+        return {"origin": "settings", **{k: _list_of_dicts(doc.get(k)) for k in FIELDS},
+                MODEL: copy.deepcopy(model)}
+    return {"origin": "pipeline", **_from_pipeline(Path(ws_path) / "pipeline.yaml"), MODEL: {}}
 
 
 def document(values: Dict[str, Any], actor: str = "") -> str:
     doc = {"schema": SCHEMA, **{k: [dict(x) for x in (values.get(k) or [])] for k in FIELDS},
+           MODEL: copy.deepcopy(values.get(MODEL) or {}),
            "updated_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
            "updated_by": actor or ""}
     return yaml.safe_dump(doc, allow_unicode=True, sort_keys=False)
 
 
 def apply(raw_cfg: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
+    from src.workspace import config_migrations
     d = raw_cfg.setdefault("data", {})
     d["excluded_series"] = [dict(x) for x in (values.get("excluded_series") or [])]
     periods = [dict(x) for x in (values.get("unreliable_periods") or [])]
@@ -67,6 +109,7 @@ def apply(raw_cfg: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
         d["unreliable_periods"] = periods
     else:
         d.pop("unreliable_periods", None)
+    config_migrations.apply_overrides(raw_cfg, values.get(MODEL) or {})
     return raw_cfg
 
 
@@ -75,10 +118,10 @@ def write(ws, values: Dict[str, Any], actor: str = "") -> None:
     d'opération de l'espace. Un arrêt entre les deux écritures est réparé par `reconcile`."""
     from src.workspace.store import atomic_write_text
     current = read(ws.path)
-    merged = {k: values.get(k, current.get(k)) for k in FIELDS}
+    merged = {k: values.get(k, current.get(k)) for k in (*FIELDS, MODEL)}
     atomic_write_text(ws.path / SETTINGS, document(merged, actor))
     if ws.config_path.exists():
-        raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
+        raw = _load_yaml(ws.config_path)
         atomic_write_text(ws.config_path, yaml.safe_dump(apply(raw, merged), allow_unicode=True, sort_keys=False))
 
 
@@ -89,10 +132,11 @@ def reconcile(ws) -> bool:
     if not path.is_file() or not ws.config_path.exists():
         return False
     values = read(ws.path)
-    effective = _from_pipeline(ws.config_path)
-    wanted = {k: values.get(k) or [] for k in FIELDS}
-    if effective == wanted:
+    raw = _load_yaml(ws.config_path)
+    if not isinstance(raw, dict):
+        raise SettingsUnreadable()
+    wanted = apply(copy.deepcopy(raw), {**{k: values.get(k) or [] for k in FIELDS}, MODEL: values.get(MODEL)})
+    if wanted == raw:
         return False
-    raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
-    atomic_write_text(ws.config_path, yaml.safe_dump(apply(raw, wanted), allow_unicode=True, sort_keys=False))
+    atomic_write_text(ws.config_path, yaml.safe_dump(wanted, allow_unicode=True, sort_keys=False))
     return True

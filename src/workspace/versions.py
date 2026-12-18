@@ -55,7 +55,7 @@ STORAGE_LAYOUT = "horizon.workspace-storage/1.0"
 MANIFEST_SCHEMA = "horizon.dataset-version/1.0"
 IMPORT_SCHEMA = "horizon.import/1.0"
 POINTER_SCHEMA = "horizon.dataset-pointer/1.0"
-TRANSFORM_VERSION = "m03-l06.1"
+TRANSFORM_VERSION = "m03-l07.1"
 IDENTITY_ALGORITHM = "sha256/json-canonical-v1"
 
 RAW_DIR = "raw"
@@ -248,7 +248,7 @@ def compute_identity(inputs: Dict[str, Any]) -> Tuple[str, Dict[str, Any], str]:
 
 def write_version(stage_root: Path, *, identity_inputs: Dict[str, Any], sales_csv: bytes,
                   splits: Dict[str, Dict[str, Any]], metadata: Dict[str, bytes], summary: Dict[str, Any],
-                  audit: Dict[str, Any]) -> Tuple[str, Dict[str, Any]]:
+                  audit: Dict[str, Any], compressed: Optional[Dict[str, bytes]] = None) -> Tuple[str, Dict[str, Any]]:
     """Écrit une version complète sous `stage_root/datasets/<id>/` (préparation, avant publication).
 
     `splits` : {découpage: {"bytes": CSV, "period": [début, fin], "rows": n}}.
@@ -273,6 +273,8 @@ def write_version(stage_root: Path, *, identity_inputs: Dict[str, Any], sales_cs
                            "rows": part.get("rows"), "period": part.get("period")}
     for name, data in sorted(metadata.items()):
         put(f"metadata/{name}", data)
+    for name, data in sorted((compressed or {}).items()):     # M03-L07 : empreintes série × mois (gzip)
+        put(f"metadata/{name}", data, compressed=True)
     manifest = {"schema": MANIFEST_SCHEMA, "storage_layout": STORAGE_LAYOUT, "dataset_version_id": vid,
                 "identity": {"algorithm": IDENTITY_ALGORITHM, "sha256": digest, "inputs": identity},
                 "summary": summary, "splits": split_doc, "files": files,
@@ -331,11 +333,20 @@ def verify_version(ws_path: Path, vid: str, *, deep: bool = True) -> List[Dict[s
         if path.is_file() and path.relative_to(root).as_posix() not in listed:
             problems.append({"code": "unexpected_file", "item": path.relative_to(root).as_posix()})
     if deep:
-        for sha in (manifest.get("identity", {}).get("inputs", {}).get("raw_sources") or []):
+        for sha in sorted(version_blobs(manifest)):
             code = verify_blob(ws_path, sha)
             if code:
                 problems.append({"code": code, "item": sha[:12]})
     return problems
+
+
+def version_blobs(manifest: Dict[str, Any]) -> set:
+    """Empreintes des sources brutes d'une version : citées par l'identité (versions L06) ou par le résumé
+    (versions L07, dont l'identité est le CONTENU métier et ne cite plus les octets déposés)."""
+    shas = set((manifest.get("identity") or {}).get("inputs", {}).get("raw_sources") or [])
+    shas |= {str(s.get("sha256")) for s in ((manifest.get("summary") or {}).get("sources") or [])
+             if SHA_RE.fullmatch(str(s.get("sha256")))}
+    return shas
 
 
 def read_version_file(ws_path: Path, vid: str, rel: str, manifest: Optional[Dict[str, Any]] = None) -> bytes:
@@ -356,10 +367,16 @@ def read_version_file(ws_path: Path, vid: str, rel: str, manifest: Optional[Dict
 
 # --------------------------------------------------------------------------- pointeur et audit
 def pointer_document(vid: str, manifest_sha256: str, *, actor: str, reason: str,
-                     previous: Optional[str]) -> Dict[str, Any]:
-    return {"schema": POINTER_SCHEMA, "dataset_version_id": vid, "manifest_sha256": manifest_sha256,
-            "event_id": uuid.uuid4().hex, "activated_at": _now(), "actor": actor or "", "reason": reason,
-            "previous": previous}
+                     previous: Optional[str], mode: Optional[str] = None,
+                     import_id: Optional[str] = None) -> Dict[str, Any]:
+    doc = {"schema": POINTER_SCHEMA, "dataset_version_id": vid, "manifest_sha256": manifest_sha256,
+           "event_id": uuid.uuid4().hex, "activated_at": _now(), "actor": actor or "", "reason": reason,
+           "previous": previous}
+    if mode is not None:                   # M03-L07 : lignée de l'événement (ajout, correction, remplacement)
+        doc["mode"] = mode
+    if import_id is not None:
+        doc["import_id"] = import_id
+    return doc
 
 
 def read_current(ws_path: Path) -> Optional[Dict[str, Any]]:
@@ -670,7 +687,7 @@ def retention_report(ws_path: Path, *, keep: Optional[int] = None, active_versio
         try:
             m = load_manifest(ws_path, vid)
             created[vid] = (m.get("audit") or {}).get("created_at") or ""
-            blobs_of[vid] = set((m.get("identity") or {}).get("inputs", {}).get("raw_sources") or [])
+            blobs_of[vid] = version_blobs(m)
         except VersionError:
             created[vid], blobs_of[vid] = "", set()
     recent = sorted(ids, key=lambda v: (created[v], v), reverse=True)[:keep]

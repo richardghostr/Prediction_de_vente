@@ -6,7 +6,6 @@ import time
 import pandas as pd
 import pytest
 from m03_fixtures import fixture_new_ws, fixture_ws_root  # noqa: F401 (fixtures)
-from m03_defects import known_defect
 from m03_synth import COMPANIES
 
 from src.data.load import DataValidationError
@@ -129,8 +128,8 @@ def test_a_company_g_current_target_is_gross_without_cancellations():
     assert df["quantity"].sum() == c.expected["gross"]
 
 
-@known_defect("ING-06", "entreprise H : le dépôt 2 remplace le dépôt 1 au lieu de s'y ajouter")
 def test_c_company_h_second_deposit_appends(new_ws):
+    """ING-06 corrigé (L07) : le dépôt d'une période suivante s'ajoute (mode automatique « ajout »)."""
     c = COMPANIES["H"]()
     ws = new_ws("H")
     m = {"date": "date", "product_id": "produit", "quantity": "qte"}

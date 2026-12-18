@@ -64,7 +64,10 @@ def _residues(ws: Workspace) -> list:
 
 def _do_import(ws: Workspace, start: str, qty: int = 3):
     frame = _raw(start, qty=qty)
-    return ingest(ws, frame, MAPPING, upload_name="ventes.csv", upload_bytes=_csv_bytes(frame))
+    # M03-L07 : chaque dépôt de ces tests remplace tout l'historique ; ce remplacement est désormais
+    # explicite et confirmé (jamais silencieux).
+    return ingest(ws, frame, MAPPING, upload_name="ventes.csv", upload_bytes=_csv_bytes(frame),
+                  mode="replace", confirm=True)
 
 
 def _assert_coherent(ws: Workspace, start: str) -> None:
@@ -252,7 +255,7 @@ frame = pd.read_csv(csv_path, dtype=str)
 ingest(Workspace(slug, __import__("pathlib").Path(path)), frame,
        {"date": "Date", "store_id": "Magasin", "product_id": "Article", "quantity": "Qte",
         "price": None, "on_promo": None, "stock": None},
-       upload_name="ventes.csv", upload_path=__import__("pathlib").Path(csv_path))
+       upload_name="ventes.csv", upload_path=__import__("pathlib").Path(csv_path), mode="replace", confirm=True)
 """
 
 

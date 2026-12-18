@@ -55,6 +55,11 @@ def sha(data: bytes) -> str:
 def do_import(ws, df=None, name="ventes.csv", data=None, **kw):
     df = frame() if df is None else df
     data = csv(df) if data is None else data
+    # M03-L07 : ces tests L06 publient à chaque dépôt l'historique COMPLET (sémantique « le fichier devient
+    # l'historique »). Depuis L07 ce remplacement n'est plus jamais silencieux : il est demandé explicitement
+    # et confirmé (mode « replace »). Les ajouts/corrections sont couverts par tests/module03/test_m03_l07_*.
+    kw.setdefault("mode", "replace")
+    kw.setdefault("confirm", True)
     return ingest(ws, df, MAPPING, upload_name=name, upload_bytes=data, missing_days="zero", holidays="none",
                   **kw)
 
@@ -190,15 +195,19 @@ def test_finding_4_all_artifacts_of_an_import_belong_to_the_same_version(new_ws)
 def test_BG_identical_files_with_different_names_share_one_blob_and_one_version(new_ws):
     ws = new_ws("BG")
     df = frame()
-    r1 = do_import(ws, df, name="janvier.csv")
-    r2 = do_import(ws, df, name="copie de janvier.csv")
+    r1 = do_import(ws, df, name="janvier.csv", mode="auto")
+    r2 = do_import(ws, df, name="copie de janvier.csv", mode="auto")
     assert r2["dataset_version_id"] == r1["dataset_version_id"] and r2["version_reused"] is True
     assert len(versions.version_ids(ws.path)) == 1
     blobs = [p for p in (ws.path / "raw").rglob("*") if p.is_file()]
     assert len(blobs) == 1 and blobs[0].read_bytes() == csv(df)
-    names = [json.loads((ws.path / "imports" / r["import_id"] / "manifest.json").read_text(encoding="utf-8"))
-             ["raw_sources"][0]["name"] for r in (r1, r2)]
-    assert names == ["janvier.csv", "copie de janvier.csv"]          # chaque dépôt garde son nom affiché
+    first = json.loads((ws.path / "imports" / r1["import_id"] / "manifest.json").read_text(encoding="utf-8"))
+    assert first["raw_sources"][0]["name"] == "janvier.csv"
+    # M03-L07 : le second dépôt n'a aucun effet métier (outcome « unchanged ») : ni version, ni import publié,
+    # ni copie du fichier ; il reste tracé, avec son nom affiché, par un événement d'audit borné.
+    assert r2["outcome"] == "unchanged" and not (ws.path / "imports" / r2["import_id"]).exists()
+    event = versions.audit_events(ws.path)[-1]
+    assert event["type"] == "reimport_unchanged" and event["file"] == "copie de janvier.csv"
 
 
 def test_BH_same_name_different_contents_are_both_preserved(new_ws):
@@ -509,7 +518,7 @@ def test_BU_corrupted_version_or_missing_blob_is_detected_and_never_activated(ne
     item = next(v for v in versions.list_versions(ws.path, deep=True)["versions"] if v["dataset_version_id"] == v1)
     assert item["integrity"] == "corrupted" and not item["can_restore"]
     # blob brut manquant
-    blob = next((ws.path / "raw").rglob(versions.load_manifest(ws.path, v2)["identity"]["inputs"]["raw_sources"][0]))
+    blob = next((ws.path / "raw").rglob(sorted(versions.version_blobs(versions.load_manifest(ws.path, v2)))[0]))
     make_writable(blob)
     blob.unlink()
     assert any("raw" in p["code"] or "blob" in p["code"] for p in versions.verify_version(ws.path, v2))
@@ -683,7 +692,8 @@ publish._replace = crash
 ingest(Workspace(slug, Path(path)), pd.read_csv(csv_path, dtype=str),
        {"date": "Date", "store_id": "Magasin", "product_id": "Article", "quantity": "Qte",
         "price": None, "on_promo": None, "stock": None},
-       upload_name="ventes.csv", upload_path=Path(csv_path), missing_days="zero", holidays="none")
+       upload_name="ventes.csv", upload_path=Path(csv_path), missing_days="zero", holidays="none",
+       mode="replace", confirm=True)
 """
 
 

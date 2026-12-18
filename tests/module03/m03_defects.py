@@ -31,14 +31,8 @@ class KnownDefect:
     lot: str               # lot responsable de la correction
 
 
-KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
-                "depuis L05, exclusions et périodes non fiables sont reportées quand la correspondance est "
-                "démontrée, sinon la publication est refusée (settings_guard) ; restent : upgrade_config écrase "
-                "models/selection (MODEL-CONFIG) et un second dépôt remplace le premier (entreprise H)",
-                "exclusions, périodes non fiables et réglages personnalisés conservés ou abandon confirmé",
-                "L07"),
-)}
+# M03-L07 : registre actif vide. Le dernier défaut (ING-06) est corrigé ; un futur défaut connu s'y ajoute.
+KNOWN_DEFECTS: Dict[str, KnownDefect] = {}
 
 
 # Défauts corrigés : retirés du registre actif (plus aucun `known_defect`), gardés ici pour la traçabilité.
@@ -110,6 +104,11 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-20", "P2", "Zéros initiaux perdus entre Excel et CSV",
                 "cellule Excel numérique 42 contre code texte 00042 (assemble.py l. 648-652)",
                 "liaison proposée et confirmée", "L05"),
+    KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
+                "upgrade_config réécrivait models/selection depuis les défauts ; un second dépôt remplaçait le "
+                "premier (entreprise H) ; une lecture illisible des réglages valait « aucun réglage »",
+                "exclusions, périodes non fiables et réglages personnalisés conservés ou abandon confirmé",
+                "L07"),
 )}
 
 

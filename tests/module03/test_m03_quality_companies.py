@@ -188,7 +188,8 @@ def test_aj_interrupted_import_keeps_previous_state(new_ws, tmp_path, monkeypatc
         raise OSError("disque plein (simulé)")
     monkeypatch.setattr(Quarantine, "to_csv", boom)
     with pytest.raises(OSError):
-        ing.ingest(ws, _raw(tmp_path, "AJ", "depot2.csv"), M, holidays="none")
+        # L07 : dépôt différent du premier → remplacement demandé et confirmé (jamais implicite)
+        ing.ingest(ws, _raw(tmp_path, "AJ", "depot2.csv"), M, holidays="none", mode="replace", confirm=True)
     assert (ws.path / "data" / "original" / "train.csv").read_bytes() == train_before
     for p, b in before.items():
         assert (ws.path / p).read_bytes() == b, p
