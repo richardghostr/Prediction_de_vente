@@ -46,7 +46,7 @@ const catalog = (st, nSeries) => (st?.n_stores > 1 && st?.n_products
   : plural(nSeries ?? st?.n_series, "produit suivi", "produits suivis"));
 const affected = (n, multi) => multi ? plural(n, "couple produit-magasin concerné", "couples produit-magasin concernés")
   : plural(n, "produit concerné", "produits concernés");
-const seriesName = (r) => `« ${r.product} »${r.store && r.store !== "unique" ? ` au magasin ${r.store}` : ""}`;
+const seriesName = (r) => `« ${r.product} »${r.store && r.store !== "unique" && r.store !== "__single__" ? ` au magasin ${r.store}` : ""}`;
 const years = (m) => (m >= 24 ? `${String(Math.round(m / 6) / 2).replace(".", ",")} ans` : `${m} mois`);
 
 /** Confiance de la reconnaissance d'une colonne (0-1). Simple : un mot seulement quand il faut
@@ -80,6 +80,33 @@ function choice(name, value, title, text, { checked, recommended, disabled } = {
   return `<label class="choice"><input type="radio" name="${name}" value="${value}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>
     <div><div class="strong">${title}${recommended ? ` <span class="badge accent" style="margin-left:4px">Recommandé</span>` : ""}</div>
     <div class="small muted">${text}</div></div></label>`;
+}
+
+// Diagnostic qualité de l'import (M03-L04) : le serveur décrit, l'utilisateur décide ; rien n'est publié avant.
+const QA_OPTION = {
+  keep: "Conserver tel quel", exclude: "Écarter ces lignes", keep_distinct: "Garder les codes séparés",
+  merge: "Regrouper ces codes", unknown: "Laisser inconnu", closed: "Magasin fermé ce jour-là",
+  net: "Utiliser les ventes nettes", returns: "Ce sont des retours", corrections: "Ce sont des corrections",
+};
+const QA_SEVERITY = { BLOCKER: "Bloquant", ERROR: "À décider", WARNING: "À vérifier", INFO: "Pour information" };
+function qualityCard(rep, chosen) {
+  if (!rep) return "";
+  const all = rep.anomalies || [], pending = new Set(rep.pending || []);
+  const ask = all.filter((a) => a.needs_confirmation && (a.options || []).length && a.severity !== "BLOCKER");
+  const info = all.filter((a) => !ask.includes(a));
+  const n = rep.counts || {};
+  const opt = (a) => (a.options || []).map((o) => choice(`qa-${a.id}`, o, esc(QA_OPTION[o] || o),
+    o === a.default ? "Choix appliqué si vous ne changez rien." : "", { checked: (chosen[a.id] || a.default) === o, recommended: o === a.default })
+    .replace('type="radio"', `type="radio" data-qa="${esc(a.id)}"`)).join("");
+  return `<div class="card" id="qdiag"><div class="card-head"><div><h2>Question 3 · Ce que nous avons trouvé dans votre fichier</h2>
+      <div class="sub">${n.received ?? "?"} lignes lues : ${n.accepted ?? "?"} acceptées, ${n.quarantined ?? 0} en quarantaine, ${n.excluded ?? 0} écartées. Rien n'est importé avant vos réponses.</div></div></div>
+    <div class="card-body stack tight">
+      ${ask.map((a) => `<div class="stack tight" style="margin-bottom:10px"><p class="strong">${pending.has(a.id) && !chosen[a.id] ? `${icon("warning")} ` : ""}${esc(a.description)}</p>
+        <div class="small muted">${esc(a.consequence || "")} ${esc(a.action || "")}${(a.examples || []).length ? ` Exemples : ${a.examples.map(esc).join(", ")}.` : ""}</div>
+        ${opt(a)}</div>`).join("")}
+      ${info.length ? `<details><summary class="small strong" style="cursor:pointer">Autres constats · ${info.length}</summary><ul class="small">${info.map((a) =>
+        `<li><b>${esc(QA_SEVERITY[a.severity] || a.severity)}</b> · ${esc(a.description)} ${esc(a.action || "")}</li>`).join("")}</ul></details>` : ""}
+    </div></div>`;
 }
 
 /** Questions générées depuis l'audit qualité. `cur` : réponses actuelles (null = recommandations). */
@@ -391,7 +418,7 @@ function wireQuality(el, c, q) {
 // Assistant d'import
 // ======================================================================
 function wizard(el, c) {
-  const w = { step: 0, up: null, mapping: {}, missing: "zero", holidays: "FR", result: null, q: null, editing: false, conventions: {}, roleQs: [] };
+  const w = { step: 0, up: null, mapping: {}, missing: "unknown", holidays: "FR", qrep: null, qd: {}, result: null, q: null, editing: false, conventions: {}, roleQs: [] };
   const s = c.summary;
 
   const stepper = () => `<div class="stepper" aria-label="Étapes">${STEPS.map((x, i) =>
@@ -772,9 +799,9 @@ function wizard(el, c) {
         <div class="sub">Certains jours, un produit${hasStore ? " d'un magasin" : ""} n'a aucune ligne dans votre fichier.</div></div></div>
         <div class="card-body stack tight">
           <p class="strong">Qu'est-ce que cela veut dire, en général ?</p>
-          ${choice("md", "zero", "Qu'il ne s'est rien vendu ce jour-là", "C'est le cas des exports de caisse : on n'y trouve que les ventes réalisées.", { checked: w.missing === "zero", recommended: true })}
-          ${choice("md", "unknown", "Que l'information manque", "Le fichier est incomplet, le magasin était fermé, ou on ne sait pas.", { checked: w.missing === "unknown" })}
-          ${choice("md", "idk", "Je ne sais pas", "Nous retenons le cas le plus courant : rien n'a été vendu.", { checked: w.missing === "idk" })}
+          ${choice("md", "zero", "Qu'il ne s'est rien vendu ce jour-là", "C'est le cas des exports de caisse qui n'écrivent que les ventes réalisées. Ces jours seront marqués « zéro ajouté », jamais confondus avec un zéro écrit.", { checked: w.missing === "zero" })}
+          ${choice("md", "unknown", "Que l'information manque", "Le fichier est incomplet, le magasin était fermé, ou on ne sait pas.", { checked: w.missing === "unknown", recommended: true })}
+          ${choice("md", "idk", "Je ne sais pas", "Nous laissons ces jours inconnus : aucune vente n'est inventée.", { checked: w.missing === "idk" })}
         </div></div>
       <div class="card"><div class="card-head"><div><h2>Question 2 · Vos magasins</h2>
         <div class="sub">Les jours fériés et les grandes dates commerciales changent la fréquentation.</div></div></div>
@@ -787,9 +814,11 @@ function wizard(el, c) {
             <select class="select" id="hol-country" aria-label="Pays de vos magasins"><option value="">Chargement des pays…</option></select></div>
           ${choice("hol", "none", "Aucun calendrier", "Les prévisions s'appuient sur vos ventes passées seulement.", { checked: w.holidays === "none" })}
         </div></div>
+      ${qualityCard(w.qrep, w.qd)}
       <div class="row between"><button class="btn ghost" id="back">${icon("left")}Retour</button>
         <button class="btn primary" id="next">${icon("upload")}Importer mon fichier</button></div></div>`);
     $$("input[name=md]", box).forEach((r) => r.addEventListener("change", () => { w.missing = r.value; }));
+    $$("input[data-qa]", box).forEach((r) => r.addEventListener("change", () => { w.qd[r.dataset.qa] = r.value; }));
     const sel = $("#hol-country", box);
     api.holidayCountries().then(({ countries }) => {
       let names = null;
@@ -827,7 +856,8 @@ function wizard(el, c) {
           if (m && v === "yes" && w.mapping[m[1] === "promo" ? "on_promo" : m[1]] === columnOf(m[2])) conventions[k] = "yes";
         });
         w.result = await api.importData(c.space, { upload_id: w.up.upload_id, mapping: w.mapping,
-          missing_days: w.missing === "unknown" ? "unknown" : "zero", holidays: w.holidays, conventions });
+          missing_days: w.missing === "zero" ? "zero" : "unknown", holidays: w.holidays, conventions,
+          quality_decisions: w.qd });
         await c.reloadSummary();
         w.q = await api.quality(c.space);
         w.step = 3; step3();
@@ -843,6 +873,15 @@ function wizard(el, c) {
           w.step = 1; step1(); needAnswers();
           return;
         }
+        if (e.code === "quality_decisions_required") {               // diagnostic : décisions attendues
+          w.qrep = e.detail.report || null;
+          const ids = new Set((w.qrep?.anomalies || []).map((a) => a.id));
+          w.qd = Object.fromEntries(Object.entries(w.qd).filter(([k]) => ids.has(k)));   // rapport recalculé
+          w.step = 2; step2();
+          document.getElementById("qdiag")?.scrollIntoView({ behavior: "smooth" });
+          return;
+        }
+        if (e.code === "invalid_quality_decision") { w.qd = {}; w.qrep = null; }
         if (e.code === "invalid_mapping" && !w.up?.assembly) {        // le serveur refuse une colonne : correction
           w.err = { e, what: "lire votre fichier" };
           w.editing = true; w.step = 1; step1();

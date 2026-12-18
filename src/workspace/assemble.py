@@ -1170,10 +1170,14 @@ def _combine_sales(sales: pd.DataFrame, names: Dict[str, str], split_by_file: Op
             f"{_int(len(tids))} fichiers de ventes réunis ({', '.join('« ' + n + ' »' for n in shown[:4])}"
             f"{'…' if len(shown) > 4 else ''}) : du {_fr_date(a)} au {_fr_date(b)}.")})
     if sales["store_id"].notna().any() and sales["store_id"].isna().any():
+        # M03-L04 : aucun magasin inventé (l'ancien « MAGASIN » pouvait se confondre avec un vrai magasin et
+        # additionner des ventes de magasins différents). Les lignes restent sans magasin : l'import les met
+        # en quarantaine et demande une décision ; rien n'est publié sans elle.
         n = int(sales["store_id"].isna().sum())
-        sales["store_id"] = sales["store_id"].fillna("MAGASIN")
         findings.append({"level": "warning", "text": (
-            f"{_int(n)} ligne(s) de ventes sans magasin, regroupées dans un magasin « MAGASIN ».")})
+            f"{_int(n)} ligne(s) de ventes sans magasin, alors que les autres en ont un. Elles seront mises "
+            "à part à l'import : indiquez leur magasin dans le fichier, ou écartez-les quand l'import vous le "
+            "demandera.")})
     return sales.drop(columns=["_tid", "_rank"]), questions
 
 
@@ -1206,8 +1210,12 @@ def _attach_catalog(sales: pd.DataFrame, cat: pd.DataFrame, name: str, findings)
         sales["_label"] = sales["product_id"].map(cat["product_label"])
         added.append("libellés")
     if "price" in cat and ("price" not in sales or sales["price"].isna().all()):
-        sales["price"] = sales["product_id"].map(cat["price"])
-        added.append("prix catalogue (constant dans le temps)")
+        # ING-19 (M03-L04) : le prix d'un catalogue est le prix ACTUEL. Le recopier sur tout l'historique
+        # donnerait au passé un prix qu'il n'avait pas (covariable anachronique, fuite pour la prévision).
+        # Il n'est donc pas appliqué : le prix de l'historique reste inconnu, et c'est dit.
+        findings.append({"level": "info", "text": (
+            f"Catalogue « {name} » : ses prix sont des prix actuels ; ils ne sont pas recopiés sur l'historique "
+            "des ventes, dont le prix reste inconnu. Ajoutez le prix à vos lignes de ventes pour l'utiliser.")})
     findings.append({"level": "good" if found > 0.9 else "warning", "text": (
         f"Catalogue « {name} » relié : {_pct(found)} des produits vendus y sont trouvés"
         + (f" ; apporte : {', '.join(added)}." if added else "."))})

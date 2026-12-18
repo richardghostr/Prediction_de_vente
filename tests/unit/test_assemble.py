@@ -291,3 +291,34 @@ def test_thousands_of_daily_files_in_a_zip():
     assert len(tables) == len(days) * 2 and len(out) == len(days) * 2 * 3
     assert len({t["group"] for t in report["tables"]}) == 1                # une seule ligne à l'écran
     assert time.time() - t0 < 120
+
+
+def test_sales_without_store_are_not_assigned_an_invented_store():
+    """M03-L04 : un fichier sans magasin mêlé à des fichiers avec magasin n'est plus versé dans un magasin
+    « MAGASIN » inventé ; ses lignes restent sans magasin et l'import les met en quarantaine (décision)."""
+    from src.workspace import ingest as ing
+    with_store = _sales("2024-01-01", "2024-06-30", seed=1)
+    without = _sales("2024-07-01", "2024-07-31", seed=2).query("Magasin == 'LYON'").drop(columns="Magasin")
+    tables, _ = read_tables([("ventes_s1.csv", _csv(with_store)), ("ventes_juillet.csv", _csv(without))])
+    out, report = assemble(tables)
+    assert "MAGASIN" not in set(out["store_id"].dropna())
+    assert out["store_id"].isna().sum() == len(without)
+    assert any("sans magasin" in f["text"] for f in report["findings"])
+    mapping = {k: k for k in ("date", "store_id", "product_id", "quantity", "price") if k in out.columns}
+    with pytest.raises(ing.QualityDecisionRequired) as err:
+        ing.normalize(out, mapping)
+    rep = err.value.report
+    assert rep["counts"]["quarantined"] == len(without)
+    assert any(a["rule_id"] == "identifiers.missing_store_id" for a in rep["anomalies"])
+
+
+def test_catalog_price_is_not_copied_onto_history():
+    """ING-19 (M03-L04) : le prix d'un catalogue est un prix actuel ; il n'est pas recopié sur le passé."""
+    sales = _sales("2024-01-01", "2024-03-31", seed=3).drop(columns="Prix unitaire")
+    cat = pd.DataFrame({"Code article": list(PRODUCTS), "Désignation": list(PRODUCTS.values()),
+                        "Prix de vente": [1.1, 1.3, 4.9]})
+    tables, _ = read_tables([("ventes.csv", _csv(sales.assign(**{"Prix unitaire": 0.0})).replace(b";0,00", b";")),
+                             ("catalogue.csv", cat.to_csv(sep=";", index=False).encode("cp1252"))])
+    out, report = assemble(tables, _answer_dates(tables))
+    assert "price" not in out.columns or out["price"].isna().all()
+    assert any("prix actuels" in f["text"] for f in report["findings"])

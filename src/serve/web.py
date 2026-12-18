@@ -39,7 +39,8 @@ from src.workspace import assemble as asm
 from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
-from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
+from src.ingestion.quality.report import QualityError
+from src.workspace.ingest import FIELDS, QualityDecisionRequired, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
 from src.workspace.import_limits import (
     ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
     run_import_worker,
@@ -673,11 +674,26 @@ def reassemble(space: str, body: AssembleBody, request: Request):
 class ImportBody(BaseModel):
     upload_id: str
     mapping: Dict[str, Optional[str]]
-    missing_days: str = Field("zero", pattern="^(zero|unknown)$")
+    # None = politique déjà retenue pour l'espace, sinon « unknown » (M03-L04 : un jour absent n'est pas un zéro)
+    missing_days: Optional[str] = Field(None, pattern="^(zero|unknown)$")
     holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
     # réponses aux questions du profil de lecture (« number:<colonne> » → point|comma,
     # « date:<colonne> » → day_first|month_first) ; contrôlées contre le profil SERVEUR
     conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
+    # décisions de qualité (M03-L04) : identifiant d'anomalie du QualityReport SERVEUR → option. Le serveur
+    # recalcule le rapport et refuse toute clé ou option qu'il n'a pas proposée (policy.check_decisions).
+    quality_decisions: Dict[str, str] = Field(default_factory=dict, max_length=500)
+
+
+QUALITY_DECISION_KEY = re.compile(r"^[a-z_]{2,20}\.[a-z_]{2,40}:[0-9a-f]{10}$")
+QUALITY_DECISION_VALUE = re.compile(r"^[a-z_]{2,30}$")
+
+
+def _quality_decisions(body: "ImportBody") -> Dict[str, str]:
+    for k, v in body.quality_decisions.items():
+        if not QUALITY_DECISION_KEY.fullmatch(k) or not QUALITY_DECISION_VALUE.fullmatch(v):
+            raise HTTPException(422, "Décision de qualité illisible : relisez le diagnostic et recommencez.")
+    return dict(body.quality_decisions)
 
 
 ROLE_ANSWER = re.compile(r"^role:[a-z_]{2,20}:c\d{1,4}$")
@@ -769,7 +785,14 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
                      upload_name=path.name.split("__", 1)[1], upload_path=path,
                      number_conventions=numbers, date_orders=orders, reading=reading,
-                     mapping_spec=spec.to_dict() if spec is not None else None)
+                     mapping_spec=spec.to_dict() if spec is not None else None,
+                     decisions=_quality_decisions(body))
+    except QualityDecisionRequired as e:
+        # rien n'est publié : le rapport (strictement JSON) liste les décisions attendues et leurs options
+        raise HTTPException(422, {"code": "quality_decisions_required", "message": str(e),
+                                  "report": e.report}) from e
+    except QualityError as e:
+        raise HTTPException(422, {"code": "invalid_quality_decision", "message": str(e)}) from e
     except (DataValidationError, ValueError) as e:
         raise HTTPException(422, str(e)) from e
     path.unlink(missing_ok=True)
@@ -958,6 +981,33 @@ def _json_response(obj: Any) -> Response:
             while len(_encoded) > 32:
                 _encoded.popitem(last=False)
     return Response(hit[1], media_type="application/json")
+
+
+@router.get("/spaces/{space}/data-quality", dependencies=[Depends(_require_workspace_read)])
+def data_quality_report(space: str):
+    """QualityReport du dernier import publié (M03-L04) : comptes, anomalies, décisions, politique."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    try:
+        doc = json.loads((ws.path / "data_quality.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        doc = None
+    if not isinstance(doc, dict) or "schema_version" not in doc:
+        raise HTTPException(404, "Aucun rapport de qualité : l'historique a été importé avant M03-L04.")
+    return doc
+
+
+@router.get("/spaces/{space}/quarantine.csv", dependencies=[Depends(_require_workspace_export)])
+def quarantine_csv(space: str):
+    """Lignes mises en quarantaine au dernier import, avec leur motif. Export protégé contre les formules
+    (cellules =, +, -, @ préfixées d'une apostrophe) ; réservé au rôle autorisé à exporter."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    path = ws.path / "quarantine.csv"
+    if not path.is_file():
+        raise HTTPException(404, "Aucune quarantaine pour cet espace.")
+    return Response(path.read_bytes(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="quarantaine_{space}.csv"'})
 
 
 @router.get("/spaces/{space}/quality", dependencies=[Depends(_require_workspace_read)])

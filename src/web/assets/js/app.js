@@ -4,7 +4,7 @@ import { api, clearCache } from "./api.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
   $, $$, clock, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
-  reliaBadge, skeleton, store, toast, toastError,
+  reliaBadge, skeleton, store, toast, toastError, seriesLabel
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -403,7 +403,7 @@ async function palette() {
     const words = q.split(/\s+/).filter(Boolean);
     const match = (s) => words.every((w) => s.toLowerCase().includes(w));
     const ser = series.filter((r) => !q || match(r.key)).slice(0, q ? 30 : 6)
-      .map((r) => ({ kind: "Série", label: r.key, ic: "box", sub: `${Math.round(r.forecast).toLocaleString("fr-FR")} u. prévues`, run: () => setSerie(r.store, r.product) }));
+      .map((r) => ({ kind: "Série", label: seriesLabel(r.key), ic: "box", sub: `${Math.round(r.forecast).toLocaleString("fr-FR")} u. prévues`, run: () => setSerie(r.store, r.product) }));
     items = [...base.filter((b) => !q || match(b.label)), ...ser];
     sel = Math.min(sel, Math.max(0, items.length - 1));
     list.innerHTML = items.length ? items.map((it, i) => `<div class="palette-item ${i === sel ? "on" : ""}" role="option" data-i="${i}" aria-selected="${i === sel}">

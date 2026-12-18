@@ -4,6 +4,12 @@
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+/** Nom affiché d'un magasin : le magasin implicite d'une entreprise sans colonne magasin (identifiant
+ *  réservé `__single__`, décision D01) n'est jamais montré sous sa forme technique. */
+export const storeName = (s) => (s === "__single__" ? "Votre magasin" : String(s ?? ""));
+/** Clé de série « magasin / produit » affichée : le magasin implicite disparaît. */
+export const seriesLabel = (k) => String(k ?? "").replace(/^__single__ \/ /, "");
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
