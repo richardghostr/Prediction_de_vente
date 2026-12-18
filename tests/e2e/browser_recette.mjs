@@ -244,19 +244,20 @@ async function main() {
   check("L05 : aucune option cochée d'office", await evaluate(`${overlapInputs}.length > 0 && ${overlapInputs}.every((i) => !i.checked)`),
     await evaluate(`${overlapInputs}.map((i) => i.value + (i.checked ? '*' : '')).join(',')`));
   check("L05 : réponse marquée nécessaire", /réponse nécessaire/.test(t), "");
-  // tenter l'import sans réponse : le serveur refuse
-  await click("#ok"); await sleep(600);
-  if (await evaluate("!!document.querySelector('#next')")) { await click("input[name=hol][value=none]"); await click("#next"); }
-  await waitFor("/confirmation|réponse|Votre historique est importé|Impossible|refus/i.test(document.body.innerText)", 60000, "refus sans réponse");
+  // continuer sans réponse : l'assistant n'avance pas (le refus du serveur est vérifié par la recette HTTP)
+  await click("#ok"); await sleep(800);
   t = await body();
-  check("L05 : import refusé tant que la question n'a pas de réponse", !/Votre historique est importé/.test(t), t.slice(0, 300));
+  check("L05 : impossible de continuer tant que la question n'a pas de réponse",
+    /Une précision est nécessaire/.test(t) && await evaluate("!!document.querySelector('#asm') && !document.querySelector('input[name=hol]')"),
+    t.match(/[^\n]*précision est nécessaire[^\n]*/)?.[0]);
   await goto(`${BASE}/#/${space5}/data?import=1`);
   await waitFor("!!document.querySelector('#file')", 20000, "zone de dépôt L05 (2)");
   await setFiles("#file", ["export_t1.csv", "export_t2.csv", "articles.csv"].map((f) => resolve(FILES, f)));
   await waitFor("!!document.querySelector('#asm')", 90000, "assemblage (2)");
   const keep = await evaluate(`(() => { const r = document.querySelector('#asm input[name^="aq-sales_overlap"][value=keep_all]'); if (!r) return false; r.click(); return true; })()`);
   check("L05 : choix « Tout garder » dans l'interface", keep, "");
-  await waitFor(`!!document.querySelector('#asm input[name^="aq-sales_overlap"][value=keep_all]:checked')`, 60000, "réassemblage");
+  // le bouton radio est coché au clic : attendre la réponse du serveur (constat « votre décision »)
+  await waitFor("/votre décision/.test(document.querySelector('#asm')?.innerText || '') && !/réponse nécessaire/.test(document.querySelector('#asm')?.innerText || '')", 60000, "réassemblage");
   await evaluate("document.querySelectorAll('#asm details').forEach((d) => { d.open = true; }), true");
   t = await body();
   await shot("assemblage-bilan");

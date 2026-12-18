@@ -1527,7 +1527,7 @@ def _attach_reference(sales: pd.DataFrame, ref: pd.DataFrame, kind: str, name: s
         findings.append({"level": "warning", "text": (
             f"{what} « {name} » : seuls {_pct(rate)} des {plural} vendus y figurent ; non utilisé. "
             "Vérifiez la colonne du code.")})
-        relations.append({**rel, "status": "not_used"})
+        relations.append({**rel, "status": "not_used", "reason": f"seuls {_pct(rate)} des codes vendus y figurent"})
         return
     if dups["strict_rows"]:
         findings.append({"level": "info", "text": f"{what} « {name} » : {_int(dups['strict_rows'])} ligne(s) en "
@@ -1607,7 +1607,7 @@ def _attach_stock(sales, other, has_store, reg, findings, relations, names):
     keys = _join_keys(sales, other, has_store, "Le stock", names, findings)
     rel = {"source": ", ".join(names), "role": "stock", "expected": "n-1"}
     if keys is None:
-        relations.append({**rel, "status": "not_used"})
+        relations.append({**rel, "status": "not_used", "reason": "sans colonne magasin alors que les ventes en ont plusieurs"})
         return sales
     other, link = _link_ids(sales, other, "product_id", ", ".join(names), reg, findings)
     other = _prepare(sales, other, keys)
@@ -1680,7 +1680,7 @@ def _attach_prices(sales, pr, has_store, reg, findings, relations, names):
         return sales
     keys = _join_keys(sales, pr, has_store, "La grille de prix", names, findings)
     if keys is None:
-        relations.append({**rel, "status": "not_used"})
+        relations.append({**rel, "status": "not_used", "reason": "sans colonne magasin alors que les ventes en ont plusieurs"})
         return sales
     by = [k for k in keys if k != "date"]
     pr, link = _link_ids(sales, pr, "product_id", ", ".join(names), reg, findings)
@@ -1789,7 +1789,7 @@ def _attach_promos(sales, pm, has_store, reg, findings, relations, names):
         pm["date"] = pm["start"]
     keys = _join_keys(sales, pm, has_store, "Le calendrier des promotions", names, findings)
     if keys is None:
-        relations.append({**rel, "status": "not_used"})
+        relations.append({**rel, "status": "not_used", "reason": "sans colonne magasin alors que les ventes en ont plusieurs"})
         return sales
     pm, link = _link_ids(sales, pm, "product_id", ", ".join(names), reg, findings)
     pm = _prepare(sales, pm, keys)

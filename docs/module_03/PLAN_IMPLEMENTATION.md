@@ -12,7 +12,8 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | L02 | terminé (PR #19, non fusionnée) | [RAPPORT_L02.md](RAPPORT_L02.md), [LECTURE_ET_PROFILAGE.md](LECTURE_ET_PROFILAGE.md) |
 | L03 | terminé (PR #19, non fusionnée) | [RAPPORT_L03.md](RAPPORT_L03.md), [MAPPING_ADAPTATIF.md](MAPPING_ADAPTATIF.md) |
 | L04 | terminé (PR #19, non fusionnée) | [RAPPORT_L04.md](RAPPORT_L04.md), [QUALITE_DONNEES.md](QUALITE_DONNEES.md), [POLITIQUES_TRANSFORMATION.md](POLITIQUES_TRANSFORMATION.md), [QUARANTAINE.md](QUARANTAINE.md) |
-| L05-L10 | non commencés | — |
+| L05 | terminé (PR #19, non fusionnée) | [RAPPORT_L05.md](RAPPORT_L05.md), [ASSEMBLAGE_MULTI_FICHIERS.md](ASSEMBLAGE_MULTI_FICHIERS.md) |
+| L06-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
@@ -247,6 +248,9 @@ flowchart LR
   rapportée.
 - **Définition de terminé.** Jeu C vert ; aucune multiplication possible (test par propriété sur jointures
   aléatoires).
+- **Réalisation (18/12/2026).** Livré dans `src/ingestion/assembly/` (et non `relations.py`) : registre de
+  conflits, cardinalités, rapprochements proposés, bilan de conservation, `AssemblyPlan` vérifié à l'import.
+  Entreprises AO à BF, propriétés à graines fixes, benchmark 1k → 500k. Voir [RAPPORT_L05.md](RAPPORT_L05.md).
 
 ### L06 — Stockage versionné, lignée et publication atomique
 

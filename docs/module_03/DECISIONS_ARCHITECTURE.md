@@ -464,3 +464,80 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
   l'identifiant réel.
 - **Conséquence.** La clé de série d'un espace mono-magasin importé après L04 est `__single__ / <produit>`
   (exclusions, exports) ; les espaces antérieurs gardent « MAGASIN » (lecture `legacy`, aucune réécriture).
+
+## D39 — Arbitrages validés après L04 (18/12/2026)
+
+- **Jours absents.** Défaut `unknown` confirmé (D34) ; aucun ancien espace n'est réécrit.
+- **`__single__`.** Accepté pour un espace déclaré mono-magasin ; distinct de tout identifiant réel ; les
+  anciennes séries (« MAGASIN ») gardent leur correspondance (D38).
+- **Réimport.** Traitement complet en L07 (ING-06). D'ici là : risque détecté ; réglages conservés quand la
+  correspondance est démontrée ; sinon refus avec diagnostic (409 `reimport_risk`) ; rien n'est réinitialisé
+  en silence (D45).
+- **Un million de lignes** : objectif L08, non bloquant pour L05. **Recette graphique** : Edge headless piloté
+  depuis Node. **Ressources** : ni Docker, ni nouvel environnement virtuel, ni dépendance lourde.
+
+## D40 — Assemblage = plan vérifié par le serveur (L05, constat 8)
+
+- **Décision.** Chaque assemblage produit un `AssemblyPlan` (`src/ingestion/assembly/plan.py`) : sources
+  (nom, empreinte SHA-256), tables et rôles, réponses, décisions, conflits, empreinte, nombre de lignes et
+  colonnes de la sortie, `conservation_complete`, version des règles (`m03-l05.1`). L'import ne fait jamais
+  confiance au navigateur : `plan.verify` relit le rapport écrit par le serveur et refuse
+  `assembly_report_missing`, `assembly_report_invalid`, `assembly_stale` (sources ou sortie modifiées) ou
+  `confirmation_required` (conflit bloquant sans réponse), **y compris en lecture legacy**. La correspondance
+  des colonnes d'un assemblage est fixée par le serveur (`invalid_mapping` sinon).
+- **Pourquoi.** Avant L05, un rapport absent ou corrompu rendait la liste des blocages vide (constat 8).
+
+## D41 — Conflits explicites, défauts neutres, aucune ligne choisie d'office (L05, constats 1 à 5, 7)
+
+- **Décision.** Tout désaccord entre fichiers devient un `Conflict` (`assembly/conflicts.py`) avec un
+  identifiant stable (`type:sha256[:10]`), des options fermées et, s'il n'est pas bloquant, un défaut
+  **neutre** affiché (« rien n'est choisi à votre place »). Une option non proposée est refusée (422).
+  - `sales_overlap` (bloquant) : recouvrement jour × magasin × produit entre fichiers. Options : tout garder,
+    mêmes ventes exportées plusieurs fois (si identiques), préférer un fichier, un fichier par magasin, refuser.
+    Le fichier le plus récent n'est jamais l'autorité par défaut ; deux ventes identiques ne sont pas des
+    doublons par défaut.
+  - `store_attribution` : fichiers sans colonne magasin ; défaut « magasin inconnu » ; jamais de magasin créé
+    d'après le nom du fichier sans réponse.
+  - `reference_duplicate`, `stock_duplicate`, `price_conflict`, `promo_conflict` (bloquant si 0 et 1 se
+    contredisent), `id_link` (défaut « garder séparés »).
+- **Pourquoi.** Constat 1 : 930 → 785 unités perdues en silence (le plus récent gagnait).
+
+## D42 — Cardinalités contrôlées avant toute jointure (L05)
+
+- **Décision.** `assembly/cardinality.py` mesure les clés de chaque côté, estime les lignes produites et
+  n'exécute que des rattachements `m:1` (`validate="m:1"`). Un référentiel à clés en double n'est jamais
+  joint tel quel : il reste un référentiel (constats 2 et 3) et ouvre un conflit. Plafond 5 M de lignes.
+  Un many-to-many accidentel est impossible (tests par propriétés, graines 0 à 11).
+
+## D43 — Identifiants exacts ; libellés à part (L05, constats 5 et 9, ING-01, ING-20)
+
+- **Décision.** Les codes sont gardés tels qu'écrits : « 00123 » ≠ « 123 », « ABC-001 » ≠ « ABC001 »,
+  grands entiers (≥ 2^53) jamais arrondis. Seul un flottant Excel entier perd sa décimale. Les libellés
+  d'un catalogue sont publiés à part (`labels.json`) et ne remplacent jamais l'identifiant. Les
+  rapprochements par forme (zéros, tirets, casse, accents) sont **proposés** (`id_link`), jamais appliqués.
+
+## D44 — Jointures temporelles prudentes (L05, ING-19)
+
+- **Décision.** Un prix n'est rattaché qu'à une vente postérieure ou égale à sa date d'effet (jamais un prix
+  futur) ; un catalogue sans date n'est pas appliqué à l'historique ; des périodes de prix superposées
+  ouvrent `price_conflict` (défaut : inconnu). Un inventaire ponctuel n'est pas propagé en stock quotidien ;
+  stocks contradictoires le même jour : inconnu par défaut.
+
+## D45 — Conservation prouvée et mise de côté traçable (L05, constat 6)
+
+- **Décision.** `ConservationReport` (`assembly/conservation.py`) : lignes et quantités à chaque étape
+  (lecture, combinaison, rattachements, sortie), quantités **par unité**, montants **par devise**, sommes
+  exactes (entiers mis à l'échelle) ou marquées approximatives ; jamais de somme d'unités hétérogènes. Toute
+  ligne retirée l'est avec sa raison (registre `assembly_set_aside.csv`, provenance `_source`/`_record`).
+  Bilan incomplet → `ConservationError`, rien n'est publié. Les lignes illisibles ne sont plus retirées par
+  l'assemblage : elles vont au contrôle qualité L04 (quarantaine) avec leur provenance.
+- **Réimport provisoire** (`settings_guard.carry_over`) : réglages repris si la clé est identique ou si la
+  correspondance est démontrée (magasin unique → magasin unique, « libellé (code) » → code) ; sinon
+  `ReimportRiskError` (409) avec la liste des réglages concernés.
+
+## D46 — Publication de l'assemblage dans la transaction ING-05 (L05)
+
+- **Décision.** `assembly.json` (schéma 1.0 : plan, sources, conflits et décisions, rattachements, bilan),
+  `assembly_set_aside.csv` et `labels.json` sont publiés dans la même transaction que les données ; un import
+  mono-fichier remplace ces documents (aucun rapport périmé ne survit). Lecture : `GET
+  /spaces/{space}/assembly` (rôle lecteur, organisation vérifiée).

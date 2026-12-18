@@ -98,6 +98,26 @@ latines) et la collision ING-25 démontrée. Ils sont reportés dans
 | Quarantaine | décision obligatoire, export protégé, rôles | `test_quarantine_needs_a_decision_and_nothing_is_published_before`, `test_report_and_quarantine_endpoints` (`test_m03_quality_api.py`) |
 | Entreprises Y à AN | une entreprise par règle de qualité | `tests/module03/test_m03_quality_companies.py` |
 
+## 2 quater. Assemblage multi-fichiers (L05)
+
+| Constat / règle | Comportement protégé | Test(s) |
+|---|---|---|
+| Constat 1 / ING-11 | recouvrement contradictoire = question bloquante ; jamais « le plus récent gagne » | `assembly_companies::test_au_partial_contradictory_overlap_requires_a_decision`, `assembly_companies::test_av_identical_legit_transactions_are_never_removed_by_default` |
+| Constats 2-3 | référentiel à clé dupliquée : conflit, jamais première ni dernière ligne | `assembly_companies::test_ap_duplicated_catalog_key_is_a_conflict_never_first_or_last` |
+| Cardinalités | aucune multiplication, n-n refusé avant la jointure | `assembly_companies::test_aq_accidental_n_to_n_never_multiplies_sales`, `assembly_properties::test_dimensions_never_multiply_sales_and_sums_are_conserved`, `assembly_properties::test_forbidden_cardinality_is_refused_before_the_join` |
+| Constat 4 | stocks contradictoires : inconnu par défaut, somme sur décision | `assembly_companies::test_az_stock_by_location_is_summed_only_on_decision` |
+| Constat 5 / ING-01 (multi-fichiers) / ING-20 | identifiant conservé, libellé à part, rapprochement proposé | `assembly_companies::test_ao_valid_n_to_1_joins_keep_ids_and_rows`, `assembly_companies::test_ar_two_products_same_label_stay_distinct`, `assembly_companies::test_as_leading_zeros_csv_excel_are_proposed_not_applied` |
+| Constat 6 | lignes invalides transmises au contrôle qualité avec leur provenance | `assembly_companies::test_bb_invalid_rows_stay_with_their_provenance`, `assembly_api::test_bb_invalid_rows_reach_the_quality_report_with_provenance` |
+| Constat 7 / ING-12 | magasin jamais tiré du nom de fichier sans réponse ; chemins homonymes distincts | `assembly_companies::test_aw_two_stores_without_store_column_need_confirmation`, `assembly_companies::test_store_attribution_for_a_file_without_store_column` |
+| Constat 8 | plan vérifié par le serveur, legacy compris | `assembly_api::test_bc_missing_corrupt_or_stale_report_blocks_publication`, `assembly_api::test_legacy_reader_also_refuses_a_corrupt_report`, `assembly_api::test_bd_plan_of_another_workspace_or_organization_is_refused` |
+| Constat 9 | grands entiers non arrondis, sommes exactes | `assembly_properties::test_exact_sums_do_not_drift` |
+| ING-19 (assemblage) | prix sans date non appliqués, aucun prix futur, superpositions décidées | `assembly_companies::test_ax_catalog_price_and_contradictory_price_history` |
+| ING-24 (assemblage) | chaque fichier lu comme un import seul (séparateur, oui/non, nombres) | `assembly_companies::test_ing24_files_of_an_assembly_read_promo_numbers_and_separator_like_a_single_file` |
+| ING-33 (multi-fichiers) | chaque fichier garde ses conventions | `mapping_companies::test_w_each_file_keeps_its_own_number_and_date_conventions` |
+| Ordre des fichiers | même résultat, mêmes questions | `assembly_properties::test_file_order_never_changes_the_result`, `assembly_companies::test_file_order_does_not_change_questions_or_decisions` |
+| Réimport provisoire (ING-06 partiel) | réglages repris si correspondance démontrée, sinon 409 | `assembly_api::test_bf_old_workspace_exclusions_follow_a_demonstrated_key_change`, `assembly_api::test_bf_settings_without_demonstrated_correspondence_refuse_publication` |
+| Publication ING-05 | interruption sans état mixte ; documents remplacés | `assembly_api::test_be_interruption_during_publication_keeps_previous_state`, `assembly_api::test_single_file_import_resets_assembly_documents` |
+
 ## 3. Comportements caractérisés (catégorie A, changement prévu par décision)
 
 | Comportement actuel | Test | Décision | Lot qui le changera |
