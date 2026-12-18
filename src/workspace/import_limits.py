@@ -1,6 +1,7 @@
 """OS-bounded, single-slot subprocess execution for untrusted tabular imports."""
 from __future__ import annotations
 
+import collections
 import contextlib
 import errno
 import json
@@ -58,11 +59,15 @@ class ImportWorkerFailure(RuntimeError):
 
 
 @contextlib.contextmanager
-def import_slot() -> Iterator[int]:
-    """Acquire a non-blocking OS lock shared by API processes on the same workspace volume."""
+def import_slot(index: int = 0) -> Iterator[int]:
+    """Acquire a non-blocking OS lock shared by API processes on the same workspace volume.
+
+    `index` : créneau de la file d'imports (M03-L08) ; le créneau 0 garde le nom historique du verrou."""
+    if not 0 <= int(index) < 16:
+        raise ValueError("Invalid import slot")
     root = workspaces_dir()
     root.mkdir(parents=True, exist_ok=True)
-    lock_path = root / ".horizon-import.lock"
+    lock_path = root / (".horizon-import.lock" if index == 0 else f".horizon-import-{int(index)}.lock")
     handle = lock_path.open("a+b")
     try:
         if os.name == "nt":
@@ -86,10 +91,32 @@ def import_slot() -> Iterator[int]:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
                 raise ImportSlotBusy("An import is already running") from exc
-        yield handle.fileno()
+        held = handle.fileno()
+        _SLOT_INDEX[held] = int(index)
+        try:
+            yield held
+        finally:
+            _SLOT_INDEX.pop(held, None)
     finally:
         handle.close()
 
+
+# Descripteur de verrou tenu -> numéro de créneau (M03-L08-F) : chaque créneau nettoie SES répertoires
+# temporaires orphelins, jamais ceux d'un import concurrent tenu par un autre créneau.
+_SLOT_INDEX: dict[int, int] = {}
+
+
+def memory_limit_detail(limit_bytes: int) -> dict[str, str]:
+    """Refus explicable d'un dépôt qui dépasse la mémoire autorisée (M03-L08-G) : rien n'est publié."""
+    return {"code": "import_memory_limit",
+            "message": f"Ce dépôt demande plus de mémoire que la limite d'un import "
+                       f"({limit_bytes / GIB:.1f} Gio) : rien n'a été publié. Déposez-le en plusieurs fichiers "
+                       "(par exemple un par année) ou retirez les colonnes inutiles."}
+
+
+# M03-L08-G : mesures des derniers traitements (pic RSS déclaré par le worker, durée), bornées en nombre ;
+# journalisées et lues par le benchmark, jamais renvoyées au client.
+WORKER_METRICS: "collections.deque[dict[str, Any]]" = collections.deque(maxlen=50)
 
 IMPORT_REQUEST_MAX_BYTES = 16 * MIB
 IMPORT_RESULT_MAX_BYTES = 16 * MIB
@@ -137,14 +164,49 @@ if len(raw_request) > request_limit or not raw_request.endswith(b"\n"):
     sys.stdout.buffer.flush()
     raise SystemExit(0)
 request = json.loads(raw_request)
+import time as _time
+_started = _time.monotonic()
+
+
+def _peak_rss():
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class _PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("a", ctypes.c_size_t), ("b", ctypes.c_size_t), ("c", ctypes.c_size_t),
+                            ("d", ctypes.c_size_t), ("PagefileUsage", ctypes.c_size_t),
+                            ("PeakPagefileUsage", ctypes.c_size_t)]
+            counters = _PMC()
+            counters.cb = ctypes.sizeof(_PMC)
+            kernel = ctypes.WinDLL("kernel32")
+            kernel.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi = ctypes.WinDLL("psapi")
+            psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PMC), wintypes.DWORD]
+            if psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+                return int(counters.PeakWorkingSetSize)
+            return None
+        import resource
+        peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        return peak if sys.platform == "darwin" else peak * 1024
+    except Exception:
+        return None
+
+
 from src.workspace.import_worker import dispatch
-from src.workspace.import_limits import ImportWorkerFailure
+from src.workspace.import_limits import ImportWorkerFailure, memory_limit_detail
 try:
     result = {"ok": True, "value": dispatch(request["operation"], request["payload"])}
 except ImportWorkerFailure as exc:
     result = {"ok": False, "status_code": exc.status_code, "detail": exc.detail}
+except MemoryError:
+    result = {"ok": False, "status_code": 413, "detail": memory_limit_detail(memory)}
 except Exception:
     result = {"ok": False, "status_code": 500, "detail": "Import processing failed"}
+result["metrics"] = {"peak_rss": _peak_rss(), "seconds": round(_time.monotonic() - _started, 3)}
 
 encoded_result = bytearray()
 for part in json.JSONEncoder(ensure_ascii=False, default=str, separators=(",", ":")).iterencode(result):
@@ -681,16 +743,17 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
             name="horizon-import-stderr",
         )
         return_code = _windows_wait(worker, timeout_seconds, exceeded, stderr_exceeded)
+        memory_observed = False
         if return_code != 0:
             usage = worker.get("peak_memory") or {}
             peak_process = usage.get("peak_process_commit_bytes")
             peak_job = usage.get("peak_job_commit_bytes")
+            memory_observed = bool(peak_process and peak_process >= worker.get("memory_limit_bytes", 0)
+                                   or peak_job and peak_job >= worker.get("memory_limit_bytes", 0))
             logger.error(
                 "Windows import worker exited unexpectedly: exit_code=%s peak_process_commit_bytes=%s "
                 "peak_job_commit_bytes=%s limit_bytes=%s resource_limit_observed=%s",
-                return_code, peak_process, peak_job, worker.get("memory_limit_bytes"),
-                bool(peak_process and peak_process >= worker.get("memory_limit_bytes", 0)
-                     or peak_job and peak_job >= worker.get("memory_limit_bytes", 0)),
+                return_code, peak_process, peak_job, worker.get("memory_limit_bytes"), memory_observed,
             )
         _join_bounded_reader(reader, worker["stdout"])
         _join_bounded_reader(stderr_reader, worker["stderr"])
@@ -706,6 +769,9 @@ def _run_windows_worker(request_path: Path, cwd: Path, worker_env: dict[str, str
             raise ImportWorkerFailure(500, "Import result exceeds its size limit")
         if stderr_exceeded.is_set():
             logger.error("Windows import worker diagnostic output exceeded its bounded capture")
+        if return_code != 0 and memory_observed:
+            # arrêt par la limite mémoire du Job Object, CONSTATÉ (pic ≥ limite) : refus classifié
+            raise ImportWorkerFailure(413, memory_limit_detail(memory_bytes))
         return output.get("stdout", b""), return_code
     finally:
         kernel = worker["kernel"]
@@ -795,12 +861,14 @@ def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: 
         worker_env = os.environ.copy()
         temporary_parent = workspaces_dir() / ".horizon-import-temp"
         temporary_parent.mkdir(parents=True, exist_ok=True)
-        for stale in temporary_parent.glob("worker-*"):
+        index = _SLOT_INDEX.get(held_lock_fd, 0) if held_lock_fd is not None else 0
+        stale_patterns = [f"worker-{index}-*"] + (["worker-" + "?" * 8] if index == 0 else [])
+        for stale in (s for pattern in stale_patterns for s in temporary_parent.glob(pattern)):
             if stale.is_symlink():
                 stale.unlink(missing_ok=True)
             elif stale.is_dir():
                 shutil.rmtree(stale, ignore_errors=True)
-        with tempfile.TemporaryDirectory(prefix="worker-", dir=temporary_parent) as temporary:
+        with tempfile.TemporaryDirectory(prefix=f"worker-{index}-", dir=temporary_parent) as temporary:
             worker_env.update({
                 "TMPDIR": temporary,
                 "TEMP": temporary,
@@ -838,6 +906,14 @@ def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: 
         raise ImportWorkerFailure(500, "Import worker returned an invalid result") from exc
     if not isinstance(result, dict):
         raise ImportWorkerFailure(500, "Import worker returned an invalid result")
+    metrics = result.pop("metrics", None)
+    if isinstance(metrics, dict):
+        record = {"operation": operation, "ok": bool(result.get("ok")),
+                  "peak_rss": metrics.get("peak_rss") if isinstance(metrics.get("peak_rss"), int) else None,
+                  "seconds": metrics.get("seconds") if isinstance(metrics.get("seconds"), (int, float)) else None}
+        WORKER_METRICS.append(record)
+        logger.info("Import worker %s: ok=%s peak_rss_bytes=%s seconds=%s", operation, record["ok"],
+                    record["peak_rss"], record["seconds"])
     if not result.get("ok"):
         raise ImportWorkerFailure(int(result.get("status_code", 500)), result.get("detail", "Import failed"))
     return result.get("value")

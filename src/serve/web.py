@@ -6,6 +6,7 @@ une ressource absente renvoie 404 ; jamais de résultat de repli silencieux.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime
 import json
@@ -43,6 +44,7 @@ from src.workspace import fill as fills
 from src.workspace import plan as plans
 from src.ingestion.quality.report import QualityError
 from src.workspace.ingest import FIELDS, ImportDecisionRequired, QualityDecisionRequired, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
+from src.workspace import import_queue
 from src.workspace.import_limits import (
     ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
     run_import_worker,
@@ -447,9 +449,12 @@ CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de 
 
 
 def _atomic_text(path: Path, text: str, encoding: str = "utf-8") -> None:
+    # Octets écrits tels quels (M03-L08) : en mode texte, Windows traduisait le « \r\n » déjà produit
+    # par `DataFrame.to_csv()` en « \r\r\n » — un enregistrement vide après chaque ligne, compté dans le
+    # budget de lignes et de cellules à la relecture (dépôt assemblé de 500 000 lignes refusé à tort).
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp.write_text(text, encoding=encoding)
+        tmp.write_bytes(text.encode(encoding))
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -522,6 +527,132 @@ MAX_UPLOAD = _bounded_limit("HORIZON_MAX_UPLOAD_BYTES", 256 * 1024 ** 2, 4 * 102
 PENDING_TTL = 24 * 3600
 MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
 MAX_FORM_FIELDS = _bounded_limit("HORIZON_MAX_FORM_FIELDS", 100, 10_000)
+
+
+# ---------------------------------------------------------------------------
+# File d'imports équitable (M03-L08-F, ING-17) : un ticket attend son tour au lieu d'un refus 409
+# ---------------------------------------------------------------------------
+def _queue_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, import_queue.ImportQueueFull):
+        return HTTPException(429, {"code": exc.code, "message": str(exc)})
+    if isinstance(exc, import_queue.ImportCancelled):
+        return HTTPException(409, {"code": exc.code, "message": str(exc)})
+    if isinstance(exc, import_queue.ImportQueueExpired):
+        return HTTPException(503, {"code": exc.code, "message": str(exc)})
+    if isinstance(exc, ImportWorkerUnavailable):
+        return HTTPException(503, "Les limites système requises pour l’import ne sont pas disponibles.")
+    return HTTPException(503, {"code": "import_queue", "message": "La file d'imports est indisponible."})
+
+
+def _check_declared_length(request: Request) -> None:
+    """Refus d'un dépôt trop gros AVANT de le recevoir (et avant de prendre une place dans la file)."""
+    length = request.headers.get("content-length")
+    if length is None:
+        return
+    try:
+        declared = int(length)
+    except ValueError:
+        raise HTTPException(400, "Content-Length invalide.")
+    if declared < 0:
+        raise HTTPException(400, "Content-Length invalide.")
+    if declared > MAX_UPLOAD + 16 * 1024 ** 2:
+        raise HTTPException(413, "Dépôt trop volumineux.")
+
+
+def _enqueue(request: Request, space: str, operation: str) -> "import_queue.Ticket":
+    principal = getattr(request.state, "principal", None)
+    try:
+        return import_queue.get_queue().enqueue(getattr(request.state, "organization_id", None) or "", space,
+                                                operation, getattr(principal, "id", None))
+    except import_queue.ImportQueueError as exc:
+        raise _queue_http_error(exc) from exc
+
+
+def _wait_turn(request: Request, space: str, ticket: "import_queue.Ticket") -> "import_queue.Ticket":
+    """Attend le tour du ticket ; au démarrage effectif, les droits d'écriture sont revérifiés."""
+    try:
+        return import_queue.get_queue().wait(
+            ticket, recheck=lambda: _authorize_workspace_request(request, space, "write"))
+    except (import_queue.ImportQueueError, ImportWorkerUnavailable) as exc:
+        raise _queue_http_error(exc) from exc
+
+
+def _admit(request: Request, space: str, operation: str) -> "import_queue.Ticket":
+    return _wait_turn(request, space, _enqueue(request, space, operation))
+
+
+async def _admit_async(request: Request, space: str, operation: str, *, receive_form: bool = True
+                       ) -> "import_queue.Ticket":
+    """Place dans la file AVANT la réception (refus immédiat si la file est pleine), réception du dépôt
+    pendant l'attente (hors créneau : un envoi lent ne bloque plus les autres imports), puis attente du tour
+    hors de la boucle d'événements."""
+    _check_declared_length(request)
+    ticket = await run_in_threadpool(_enqueue, request, space, operation)
+    try:
+        if receive_form:
+            await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
+    except BaseException:
+        ticket.abandon("réception du dépôt interrompue")
+        raise
+    admitted: Dict[str, Any] = {}
+
+    def wait() -> "import_queue.Ticket":
+        admitted["ticket"] = _wait_turn(request, space, ticket)
+        return admitted["ticket"]
+    try:
+        return await run_in_threadpool(wait)
+    except BaseException:
+        if "ticket" in admitted:                 # requête annulée après l'obtention du créneau
+            admitted["ticket"].finish("cancelled", "requête interrompue")
+        raise
+
+
+@contextlib.contextmanager
+def _ticket_scope(ticket: "import_queue.Ticket"):
+    """Créneau tenu pendant le traitement ; état final : `succeeded` si une réponse a été produite (y compris un
+    refus métier 4xx), `failed` pour une erreur serveur ou une interruption."""
+    try:
+        yield ticket.slot_fd
+    except HTTPException as exc:
+        ticket.finish("succeeded" if exc.status_code < 500 else "failed", f"HTTP {exc.status_code}")
+        raise
+    except BaseException as exc:
+        ticket.finish("failed", import_queue._public(exc))
+        raise
+    else:
+        ticket.finish("succeeded")
+
+
+@router.get("/imports/queue")
+def import_queue_status(request: Request):
+    """Tickets d'import visibles par l'appelant (espaces de ses organisations) et compteurs anonymes de l'hôte."""
+    # espaces d'organisation seulement (l'espace « demo » des administrateurs n'a ni organisation ni import)
+    visible = [s for s in auth.accessible_spaces(request.state.principal) if s.get("organization_id")]
+    organizations = sorted({s["organization_id"] for s in visible})
+    return import_queue.get_queue().snapshot(organizations, [s["id"] for s in visible])
+
+
+@router.delete("/imports/queue/{ticket_id}")
+def import_queue_cancel(ticket_id: str, request: Request):
+    """Annule un import EN ATTENTE (droit d'écriture sur son espace) ; un traitement en cours n'est pas
+    interrompu : sa publication reste atomique."""
+    if not re.fullmatch(r"[0-9a-f]{32}", ticket_id):
+        raise HTTPException(404, "Import introuvable.")
+    queue = import_queue.get_queue()
+    found = queue.get(ticket_id)
+    if found is None:
+        raise HTTPException(404, "Import introuvable.")
+    _authorize_workspace_request(request, found["workspace"], "write")
+    if request.state.organization_id != found["organization_id"]:
+        raise HTTPException(404, "Import introuvable.")
+    try:
+        state = queue.cancel(ticket_id, found["organization_id"])
+    except KeyError as exc:
+        raise HTTPException(404, "Import introuvable.") from exc
+    if state != "cancelled":
+        raise HTTPException(409, {"code": "import_not_cancellable",
+                                  "message": "Cet import n'est plus en attente : il ne peut pas être annulé."})
+    return {"id": ticket_id, "state": state}
 
 
 def _format_upload_size(size_bytes: int) -> str:
@@ -665,7 +796,7 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
 async def upload(space: str, request: Request):
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
     try:
-        with import_slot() as slot_fd:
+        with _ticket_scope(await _admit_async(request, space, "upload")) as slot_fd:
             return await _receive_upload(space, request, ws, slot_fd)
     except ImportSlotBusy as exc:
         raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
@@ -704,12 +835,14 @@ def reassemble(space: str, body: AssembleBody, request: Request):
         raise HTTPException(422, "Les séparateurs décimaux se précisent fichier par fichier (questions de "
                                  "l'assemblage).")
     # aucune correspondance n'est apprise ici : la mémoire n'apprend qu'après publication (M03-L03)
-    return _bounded_import(
-        "reassemble",
-        {"pending_dir": str(d), "upload_id": body.upload_id,
-         "overrides": body.overrides, **_memory_payload(request, ws),
-         "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
-    )
+    with _ticket_scope(_admit(request, space, "reassemble")) as slot_fd:
+        return _bounded_import(
+            "reassemble",
+            {"pending_dir": str(d), "upload_id": body.upload_id,
+             "overrides": body.overrides, **_memory_payload(request, ws),
+             "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
+            slot_held=True, slot_fd=slot_fd,
+        )
 
 
 class CorrectionScope(BaseModel):
@@ -953,12 +1086,14 @@ def do_import(space: str, body: ImportBody, request: Request):
     c = ctx_or_404(space, need_data=False)
     ws = workspace_or_403(c)
     principal = getattr(request.state, "principal", None)
-    result = _bounded_import(
-        "import",
-        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump(),
-         "organization_id": getattr(request.state, "organization_id", None),
-         "user_id": getattr(principal, "id", None)},
-    )
+    with _ticket_scope(_admit(request, space, "import")) as slot_fd:
+        result = _bounded_import(
+            "import",
+            {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump(),
+             "organization_id": getattr(request.state, "organization_id", None),
+             "user_id": getattr(principal, "id", None)},
+            slot_held=True, slot_fd=slot_fd,
+        )
     svc.invalidate(space)
     return result
 
@@ -1514,7 +1649,7 @@ async def plan_upload(space: str, request: Request):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
     try:
-        with import_slot() as slot_fd:
+        with _ticket_scope(await _admit_async(request, space, "plan")) as slot_fd:
             form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
             items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
             if not items:
@@ -1608,7 +1743,7 @@ async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1
     c = ctx_or_404(space, need_run=True)
     ws = workspace_or_403(c)
     try:
-        with import_slot() as slot_fd:
+        with _ticket_scope(await _admit_async(request, space, "fill")) as slot_fd:
             form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
             items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
             if not items:
