@@ -595,7 +595,7 @@ function wizard(el, c) {
         <p class="xs muted" style="margin-top:6px">CSV ou Excel. Ventes, stock, catalogue articles, prix, promotions : nous les relions pour vous.</p>
       </label>
       <div class="row" style="justify-content:center;margin-top:10px"><button class="btn ghost sm" id="pick-dir" type="button">${icon("data")}Choisir un dossier entier</button>
-        <input type="file" id="dir" webkitdirectory multiple class="sr-only"></div>
+        <input type="file" id="dir" webkitdirectory multiple class="sr-only" aria-label="Choisir un dossier de fichiers"></div>
       <div id="up-prog" class="hidden" style="margin-top:16px"><div class="row between small"><span id="up-name"></span><span id="up-pct" class="num"></span></div>
         <div class="progress" style="margin-top:6px"><span id="up-bar" style="width:0"></span></div></div>
       <div class="grid g-3" style="margin-top:22px">

@@ -276,6 +276,16 @@ function openLayer(cls, html, onClose) {
   document.body.append(ov, panel);
   ov.addEventListener("click", () => closeLayer());
   panel.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeLayer(); });
+  // M03-L10 (accessibilité) : le focus clavier reste dans la fenêtre tant qu'elle est ouverte
+  panel.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const items = [...panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter((x) => x.offsetParent !== null);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  });
   layer = { ov, panel, onClose, prevFocus: document.activeElement };
   requestAnimationFrame(() => { ov.classList.add("open"); panel.classList.add("open"); });
   return panel;
