@@ -326,8 +326,124 @@ def run(port):
     check("L05 : viewer lit le rapport d'assemblage", r.status_code == 200, r.status_code)
     r = b.get(f"/api/spaces/{s5}/assembly")
     check("L05 : autre organisation sans accès au rapport d'assemblage", r.status_code in (403, 404), r.status_code)
+    _recette_l06(a, v, b, ca, s5, au, check)
     print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
                       "total": len(results), "results": results}, ensure_ascii=False, indent=1))
+
+
+def _recette_l06(a, v, b, ca, s5, au, check):
+    """M03-L06 : versions, sources brutes, retour arrière, contrôles d'accès, entraînement lié à une version."""
+    import hashlib
+    import pandas as pd
+    from src.workspace import versions
+    from src.workspace.jobs import workspace_operation_lock
+    from src.workspace.store import get_workspace
+
+    def no_paths(doc):
+        text = json.dumps(doc, ensure_ascii=False)
+        return ":\\\\" not in text and "workspaces" not in text and "raw/" not in text
+
+    # sources brutes d'un dépôt multiple : publiées avec la version, octet pour octet
+    r = a.get(f"/api/spaces/{s5}/versions")
+    doc = r.json() if r.status_code == 200 else {}
+    ws5 = get_workspace(s5)
+    names = sorted(s["name"] for s in (doc.get("versions") or [{}])[0].get("sources", []))
+    check("L06 : assemblage → 1 version active, sources nommées", r.status_code == 200 and doc.get("status") ==
+          "versioned" and len(doc.get("versions", [])) == 1 and set(au.files) <= set(names), names)
+    stored = {}
+    manifest = json.loads((ws5.path / "imports" / ws5.meta.get("import_id", "x") / "manifest.json")
+                          .read_text(encoding="utf-8")) if ws5.meta.get("import_id") else {}
+    for src in manifest.get("raw_sources", []):
+        stored[src["name"]] = (ws5.path / versions.blob_relative(src["sha256"])).read_bytes()
+    check("L06 : originaux conservés octet pour octet",
+          all(stored.get(n) == data for n, data in au.files.items()), sorted(stored))
+    check("L06 : aucun déplacement hors transaction (upload/sources absent)",
+          not (ws5.path / "upload" / "sources").exists())
+    check("L06 : aucune donnée interne exposée", no_paths(doc), "")
+
+    # deux versions, retour arrière, contrôles
+    r = a.post("/api/spaces", json={"name": "Recette L06", "organization_id": ca["org"]})
+    s6 = r.json()["id"]
+    dates = pd.date_range("2024-01-01", periods=240).strftime("%Y-%m-%d")
+
+    def sales(q):
+        df = pd.concat([pd.DataFrame({"Date": dates, "Magasin": m, "Article": p, "Quantité": q})
+                        for m in ("M1", "M2") for p in ("A1", "A2")], ignore_index=True)
+        return df.to_csv(index=False).encode("utf-8")
+
+    def imp(data):
+        u = a.post(f"/api/spaces/{s6}/upload", files={"file": ("ventes.csv", data, "text/csv")}).json()
+        return a.post(f"/api/spaces/{s6}/import", json={"upload_id": u["upload_id"], "mapping": u["mapping"],
+                                                        "missing_days": "zero", "holidays": "none"})
+    first, second = sales(3), sales(5)
+    check("L06 : import 1", imp(first).status_code == 200)
+    v1 = a.get(f"/api/spaces/{s6}/versions").json()["current"]
+    # entraînement lié à la version 1
+    r = a.post(f"/api/spaces/{s6}/train")
+    check("L06 : entraînement demandé", r.status_code == 202, r.text[:200])
+    deadline = time.time() + 900
+    state = None
+    while time.time() < deadline:
+        state = a.get(f"/api/spaces/{s6}/job").json().get("state")
+        if state in ("done", "failed", "cancelled", "interrupted"):
+            break
+        time.sleep(3)
+    runs = sorted((get_workspace(s6).path / "runs").glob("*/run.json"))
+    run = json.loads(runs[-1].read_text(encoding="utf-8")) if runs else {}
+    check("L06 : entraînement terminé et lié à la version 1", state == "done" and run.get("dataset_version_id") == v1,
+          f"{state} {run.get('dataset_version_id')} {v1}")
+    st = a.get(f"/api/spaces/{s6}/versions").json().get("model_status", {})
+    check("L06 : modèle aligné sur la version active", st.get("state") == "aligned", st)
+    check("L06 : import 2", imp(second).status_code == 200)
+    doc = a.get(f"/api/spaces/{s6}/versions").json()
+    v2 = doc["current"]
+    run = json.loads(runs[-1].read_text(encoding="utf-8")) if runs else {}
+    check("L06 : deux versions, le premier modèle reste lié à v1",
+          len(doc["versions"]) == 2 and v2 != v1 and run.get("dataset_version_id") == v1
+          and doc["model_status"]["state"] == "different", doc.get("model_status"))
+    old = next(x for x in doc["versions"] if not x["current"])
+    check("L06 : version 1 liée au modèle et restaurable", old["models"] and old["can_restore"], old.get("models"))
+    check("L06 : empreinte des octets déposés", hashlib.sha256(first).hexdigest() in
+          {s["sha256"] for s in old["sources"]}, old["sources"])
+    url = f"/api/spaces/{s6}/versions/{v1}/activate"
+    r = v.post(url, json={"expected_current": v2, "confirm": True})
+    check("L06 : viewer lit les versions, ne restaure pas",
+          v.get(f"/api/spaces/{s6}/versions").status_code == 200 and r.status_code == 403, r.status_code)
+    r = b.get(f"/api/spaces/{s6}/versions")
+    check("L06 : autre organisation sans accès aux versions", r.status_code in (403, 404), r.status_code)
+    r = b.post(url, json={"expected_current": v2, "confirm": True})
+    check("L06 : autre organisation ne restaure pas", r.status_code in (403, 404), r.status_code)
+    r = a.post(url, json={"expected_current": v2})
+    check("L06 : confirmation exigée", r.status_code == 422, r.text[:160])
+    r = a.post(url, json={"expected_current": v1, "confirm": True})
+    check("L06 : version active périmée refusée", r.status_code == 409 and
+          (r.json().get("detail") or {}).get("code") == "stale_current", r.text[:160])
+    ws6 = get_workspace(s6)
+    with workspace_operation_lock(ws6.config_path, blocking=False):          # opération active simulée
+        r = a.post(url, json={"expected_current": v2, "confirm": True})
+        busy_act = r.status_code
+        u = a.post(f"/api/spaces/{s6}/upload", files={"file": ("ventes.csv", sales(7), "text/csv")})
+        r2 = a.post(f"/api/spaces/{s6}/import", json={"upload_id": u.json().get("upload_id"),
+                                                      "mapping": u.json().get("mapping"), "holidays": "none"})
+    check("L06 : pendant une opération : préparation possible, publication et retour arrière refusés",
+          busy_act == 409 and u.status_code == 200 and r2.status_code == 409, f"{busy_act} {u.status_code} {r2.status_code}")
+    production = (runs[-1].parent / "model_production.pkl").read_bytes() if runs else b""
+    r = a.post(url, json={"expected_current": v2, "confirm": True})
+    res = r.json() if r.status_code == 200 else {}
+    check("L06 : retour arrière confirmé", r.status_code == 200 and res.get("activated") == v1
+          and res.get("previous") == v2, r.text[:200])
+    check("L06 : modèle de production inchangé, de nouveau aligné",
+          runs and (runs[-1].parent / "model_production.pkl").read_bytes() == production
+          and res.get("model_status", {}).get("state") == "aligned", res.get("model_status"))
+    doc = a.get(f"/api/spaces/{s6}/versions").json()
+    check("L06 : audit du retour arrière, vues concordantes", doc["events"][0]["type"] == "rollback"
+          and doc["view_consistent"] and doc["current"] == v1, doc["events"][:2])
+    r = a.get(f"/api/spaces/{s6}/dashboard")
+    check("L06 : tableau de bord lisible après retour arrière", r.status_code == 200, r.status_code)
+    r = a.get(f"/api/spaces/{s6}/versions/retention")
+    ret = r.json() if r.status_code == 200 else {}
+    check("L06 : rétention en simulation, rien supprimé", ret.get("dry_run") and ret.get("deleted") == []
+          and len(versions.version_ids(ws6.path)) == 2, ret.get("deleted"))
 
 
 if __name__ == "__main__":

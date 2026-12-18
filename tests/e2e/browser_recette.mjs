@@ -12,7 +12,7 @@ const DBG = 9333;
 const creds = JSON.parse(readFileSync(CREDS, "utf8"));
 mkdirSync(OUT, { recursive: true });
 const profile = join(tmpdir(), `horizon-recette-edge-${Date.now()}`);   // dossier temporaire, hors du dépôt et des preuves
-const checks = [], jsErrors = [], consoleErrors = [], network = [];
+const checks = [], jsErrors = [], consoleErrors = [], network = [], dialogs = [];
 const check = (name, ok, detail = "") => { checks.push({ check: name, ok: !!ok, detail: String(detail).slice(0, 400) }); console.log(ok ? "OK  " : "KO  ", name, ok ? "" : detail); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -106,6 +106,9 @@ async function main() {
     if (d.id && pending.has(d.id)) {
       const p = pending.get(d.id); pending.delete(d.id);
       d.error ? p.rej(new Error(`${p.method} : ${d.error.message}`)) : p.res(d.result);
+    } else if (d.method === "Page.javascriptDialogOpening") {
+      dialogs.push(d.params.message);                       // confirmation (retour arrière) acceptée
+      send("Page.handleJavaScriptDialog", { accept: true });
     } else if (d.method === "Runtime.exceptionThrown") {
       jsErrors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
     } else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") {
@@ -278,9 +281,40 @@ async function main() {
   const qOut = Object.values(sum.quantity_out || {}).reduce((s2, x) => s2 + (+x.sum || 0), 0);
   check("L05 : rapport publié, quantités conservées (Tout garder)", asm.status === 200 && qOut === expected.keep_all, `${asm.status} ${qOut} / ${expected.keep_all}`);
 
+  // 3 bis. M03-L06 : versions des données — consultation et retour arrière confirmé
+  await goto(`${BASE}/#/${space}/data`);
+  await waitFor("/Versions de vos données/.test(document.body.innerText) && !!document.querySelector('#versions table')", 30000, "carte des versions");
+  let vers = await api("GET", `/api/spaces/${space}/versions`);
+  t = await body();
+  await shot("versions");
+  const rowsShown = await evaluate("document.querySelectorAll('#versions tbody tr').length");
+  check("L06 : carte des versions affichée (toutes les versions)", rowsShown === vers.body.versions.length && rowsShown >= 2, `${rowsShown} / ${vers.body?.versions?.length}`);
+  check("L06 : version active signalée, intégrité affichée", /active/.test(t) && /intacte/.test(t), "");
+  check("L06 : aucun chemin interne affiché", !/[A-Z]:\\|workspaces|raw\//.test(t), "");
+  const target = await evaluate("document.querySelector('#versions button[data-vid]')?.dataset.vid || ''");
+  const before = vers.body.current;
+  await click("#versions button[data-vid]");
+  await waitFor(`fetch('/api/spaces/${space}/versions', {credentials: 'same-origin'}).then(r => r.json()).then(d => d.current === ${JSON.stringify(target)})`, 30000, "retour arrière");
+  await waitFor("/Version restaurée/.test(document.body.innerText)", 15000, "confirmation affichée");
+  await sleep(1500);
+  t = await body();
+  await shot("version-restauree");
+  vers = await api("GET", `/api/spaces/${space}/versions`);
+  check("L06 : confirmation demandée avant le retour arrière", dialogs.some((m) => /Revenir à cette version/.test(m)), dialogs.join(" | "));
+  check("L06 : retour arrière effectué depuis l'interface", !!target && vers.body.current === target && vers.body.current !== before
+    && vers.body.events[0]?.type === "rollback", `${before} -> ${vers.body.current}`);
+  check("L06 : page des données relue après le retour arrière", /Versions de vos données/.test(t) && /Vos données/.test(t), "");
+
   // 4. Rôles : lecteur (viewer) et autre organisation
   await logout();
   await login("v");
+  await goto(`${BASE}/#/${space}/data`);
+  await waitFor("/Versions de vos données/.test(document.body.innerText)", 30000, "carte des versions (lecteur)");
+  await shot("versions-lecteur");
+  check("L06 : lecteur consulte les versions sans bouton de retour arrière",
+    await evaluate("!!document.querySelector('#versions table') && !document.querySelector('#versions button[data-vid]')"), "");
+  const forcedRestore = await api("POST", `/api/spaces/${space}/versions/${before}/activate`, { confirm: true });
+  check("L06 : retour arrière refusé au lecteur par le serveur (403)", forcedRestore.status === 403, forcedRestore.status);
   await goto(`${BASE}/#/${space}/data?import=1`);
   await sleep(2500);
   t = await body();
