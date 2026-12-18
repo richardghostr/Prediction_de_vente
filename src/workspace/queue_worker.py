@@ -21,6 +21,7 @@ def execute_training(job, queue_path: Path):
     assert_training_authorized(job["id"], config)
     queue_context = {"database": str(queue_path), "token": job["token"],
                      "input_fingerprint": job.get("input_fingerprint"),
+                     "dataset_version_id": job.get("dataset_version_id") or "",
                      "security_context_id": job["id"]}
     job_id, process = jobs.start_job_with_process(
         config, resume=job["resume"], job_id=job["id"], queue_context=queue_context

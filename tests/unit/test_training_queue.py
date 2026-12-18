@@ -10,7 +10,7 @@ from threading import Event
 import pytest
 
 from src.workspace.dispatcher import Dispatcher
-from src.workspace.queue import QueueConflict, QueueFull, TrainingQueue
+from src.workspace.queue import SCHEMA_VERSION, QueueConflict, QueueFull, TrainingQueue
 
 
 def test_fifo_persistence_and_capacity(tmp_path):
@@ -343,7 +343,9 @@ def test_schema_v2_migration_preserves_publication_state(tmp_path):
     assert status["publication_started"] is True
     assert not queue.cancel("publishing-job", workspace=Path(workspace))
     with sqlite3.connect(path) as migrated:
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 6
+        # M03-L06 : colonne de version de données ajoutée, vide pour les tâches existantes (jamais devinée)
+        assert "dataset_version_id" in {row[1] for row in migrated.execute("PRAGMA table_info(training_queue)")}
 
 
 def test_schema_v4_migration_adds_dispatcher_runtime_metadata(tmp_path):
@@ -365,7 +367,9 @@ def test_schema_v4_migration_adds_dispatcher_runtime_metadata(tmp_path):
     with sqlite3.connect(path) as migrated:
         columns = {row[1] for row in migrated.execute("PRAGMA table_info(training_dispatchers)")}
         assert {"protocol", "build_id", "persistent_mode"}.issubset(columns)
-        assert migrated.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert migrated.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 6
+        # M03-L06 : colonne de version de données ajoutée, vide pour les tâches existantes (jamais devinée)
+        assert "dataset_version_id" in {row[1] for row in migrated.execute("PRAGMA table_info(training_queue)")}
 
 
 def test_queue_fingerprint_tracks_config_and_data_manifest(fresh_env, tmp_path):

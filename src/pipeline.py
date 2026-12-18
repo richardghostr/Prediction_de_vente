@@ -44,6 +44,9 @@ def run_pipeline(cfg=None, progress=None, resume: str | None = None, *, _managed
         run_dir = get_run(cfg, resume)
         if not (run_dir / "selection.json").exists():
             raise RuntimeError(f"Le run {resume} n'a pas terminé sa validation : reprise impossible.")
+        import json
+        from src.workspace.versions import require_run_version
+        require_run_version(cfg.source_file, json.loads((run_dir / "run.json").read_text(encoding="utf-8")))
     else:
         run_dir = run_training(cfg, progress=progress)
     evaluate_test(cfg, run_dir.name, progress=progress)
