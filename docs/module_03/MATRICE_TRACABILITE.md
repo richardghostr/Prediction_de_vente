@@ -52,8 +52,10 @@ existent.
 
 **Constats découverts en L08 :** ING-34 (caractères invisibles dans les identifiants, découvert en auditant les
 fonctions de hachage de pandas) et ING-35 (fins de ligne doublées, découvert par le benchmark), corrigés dans le
-lot. ING-16 (lecture intégralement matérialisée) et ING-17 (un seul import pour tout l'hôte, refus 409) sont
-traités en L08 : voir §2 septies.
+lot. ING-17 (un seul import pour tout l'hôte, refus 409) est résolu en L08. ING-16 (lecture intégralement
+matérialisée) est **traité pour le CSV** (lecture par lots, limites vérifiées pendant la lecture) ; une feuille
+XLSX reste lue ligne à ligne dans une liste (bornée par la limite de cellules) et la table normalisée reste
+entière dans le worker : ING-16 reste **partiel**. Voir §2 septies.
 
 **Nouveaux constats découverts en L00 :** ING-30, ING-31, ING-32, l'aggravation d'ING-01 (écritures non
 latines) et la collision ING-25 démontrée. Ils sont reportés dans

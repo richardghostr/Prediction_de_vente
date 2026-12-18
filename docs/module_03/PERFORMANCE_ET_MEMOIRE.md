@@ -107,7 +107,7 @@ l'empreinte canonique de l'incrémental de 23,3 s à 12,05 s.
 
 Sans concurrence (benchmark), l'attente dans la file est de 0,004 à 0,006 s par étape : la file ne coûte rien
 quand elle est vide. Exemple, 1 million de lignes : dépôt 4,37 s (worker 4,02 s, attente 0,005 s), import 37,76 s
-(worker 37,47 s, attente 0,005 s). Avec concurrence, voir la recette HTTP (§7 du rapport L08) : deux
+(worker 37,47 s, attente 0,005 s). Avec concurrence, voir la recette HTTP ([RAPPORT_L08.md](RAPPORT_L08.md) §11) : deux
 organisations, traitements jamais simultanés, attente mesurée à part.
 
 ## 6. Réimport identique

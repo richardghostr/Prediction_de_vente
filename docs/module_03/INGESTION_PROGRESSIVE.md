@@ -19,7 +19,10 @@ dans [PERFORMANCE_ET_MEMOIRE.md](PERFORMANCE_ET_MEMOIRE.md), la file d'imports d
 
 - la table normalisée d'un dépôt reste **entièrement en mémoire** dans le worker d'import. Elle est bornée par
   `MAX_IMPORT_CELLS`, et le worker par son Job Object (2 Gio, 300 s) ;
-- la version active est relue entière pour la comparaison (table de la version précédente).
+- la version active est relue entière pour la comparaison (table de la version précédente) ;
+- une feuille **XLSX** est encore lue ligne à ligne dans une liste avant de devenir un tableau
+  (`assemble.read_excel_path`, inchangé en L08 hors refus du NUL), bornée par la limite de cellules : 228 Mio
+  de pic du worker à 100 000 lignes. ING-16 reste donc partiel pour l'XLSX.
 
 Un traitement hors mémoire (fichiers intermédiaires par partition) n'a pas été retenu : aux volumes autorisés,
 la mesure montre un pic de 846 Mio pour 1 million de lignes, très en dessous du plafond de 2 Gio. Le coût d'une

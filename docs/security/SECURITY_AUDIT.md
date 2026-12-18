@@ -32,6 +32,7 @@ Lecture des routes FastAPI et de leurs dépendances, du middleware HTTP, du regi
 - Pas de chiffrement applicatif au repos : s’appuyer sur les permissions du système et le chiffrement de volume fourni par l’exploitation.
 - Validation locale Linux/Python 3.13 : suite pytest complète réussie avec un test ignoré; lint bloquant Flake8 et `compileall` réussis. La QA navigateur enregistrée vérifie l’accès à l’espace, la déconnexion et le rejet d’identifiants invalides. Les deux exécutions GitHub Actions (push et PR) sur `94b0ec1` ont aussi réussi les jobs Linux/Python 3.11 et Windows.
 - Le runtime Docker Compose et la restauration complète après sauvegarde ne sont pas validés; le plugin Compose n’est pas installé dans le workspace. Aucun résultat de test de charge mémoire du conteneur ou de son processus API n’est revendiqué.
+- **SEC-06, mise à jour M03-L08 (18/12/2026)** : mesures jusqu'à 1 million de lignes (worker 847 Mio, 1 461 avant ; 43,9 s), file d'imports équitable et bornée, refus des caractères invisibles ; **toujours P1 ouvert** (aucune mesure cgroup/Docker, pas de charge soutenue). Détail : `SECURITY_TEST_REPORT.md`, section L08.
 - Aucun P0 n’est déclaré sur la base des tests exécutés ici; **SEC-06 et SEC-07 restent P1 ouverts**. L’exposition publique reste déconseillée tant qu’ils ne sont pas traités et que l’exploitation/proxy ne sont pas validés.
 
 ## Mise à jour de validation — 16 décembre 2026
