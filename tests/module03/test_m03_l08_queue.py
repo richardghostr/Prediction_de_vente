@@ -194,3 +194,132 @@ def test_limits_are_bounded(monkeypatch):
         iq.Limits.from_env()                                     # jamais plus que la capacité globale
     monkeypatch.delenv("HORIZON_IMPORT_RUNNING_PER_ORG")
     assert iq.Limits.from_env().concurrency == 1                 # défaut : un traitement lourd à la fois
+
+
+# ------------------------------------------------------------------ renforcements (M03-L08, contrôles finaux)
+def test_queue_size_is_bounded_to_protect_api_threads(monkeypatch):
+    monkeypatch.setenv("HORIZON_IMPORT_QUEUE_MAX", "25")
+    with pytest.raises(RuntimeError):
+        iq.Limits.from_env()                                     # au plus 24 attentes synchrones (40 fils)
+    monkeypatch.setenv("HORIZON_IMPORT_QUEUE_MAX", "24")
+    assert iq.Limits.from_env().queue_max == 24
+
+
+def test_pending_deposits_count_against_quota_and_host_budget(root):
+    queue = iq.ImportQueue(root, _limits(reserved_max=100))
+    seen = []
+
+    def quota(pending):                                          # quota d'organisation : 70 octets en attente
+        seen.append(pending)
+        if pending > 70:
+            raise PermissionError("quota")
+    a = queue.enqueue("org-a", "ws", "upload", reserved_bytes=40, quota_check=quota)
+    with pytest.raises(PermissionError):
+        queue.enqueue("org-a", "ws", "upload", reserved_bytes=40, quota_check=quota)   # 40 + 40 > 70
+    assert seen == [40, 80]
+    b = queue.enqueue("org-b", "ws-b", "upload", reserved_bytes=50)
+    with pytest.raises(iq.ImportQueueFull):
+        queue.enqueue("org-c", "ws-c", "upload", reserved_bytes=20)     # hôte : 40 + 50 + 20 > 100
+    a.abandon("test")
+    assert queue.enqueue("org-c", "ws-c", "upload", reserved_bytes=20).id   # réservation libérée
+    b.abandon("test")
+
+
+def test_a_ticket_cannot_be_waited_twice(root):
+    queue = iq.ImportQueue(root, _limits())
+    ticket = queue.admit("org-a", "ws", "import")
+    with pytest.raises(iq.ImportQueueError):
+        queue.wait(ticket)                                       # déjà en cours : refus, rien relâché
+    assert _state(queue, ticket.id) == "running" and queue._owner_alive(ticket.id)
+    ticket.finish("succeeded")
+
+
+def test_two_api_processes_never_run_two_imports_at_once(root):
+    """Deux instances de la file (deux processus API sur le même volume) : chaque ticket s'exécute une fois,
+    jamais deux à la fois (réclamation conditionnelle + verrou du système)."""
+    queues = [iq.ImportQueue(root, _limits()), iq.ImportQueue(root, _limits())]
+    running, peak, done = [0], [0], []
+    guard = threading.Lock()
+
+    def work(k):
+        queue = queues[k % 2]
+        ticket = queue.admit(f"org-{k % 3}", f"ws-{k}", "import")
+        with guard:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        time.sleep(0.03)
+        with guard:
+            running[0] -= 1
+            done.append(ticket.id)
+        ticket.finish("succeeded")
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert peak[0] == 1 and len(done) == len(set(done)) == 8
+    states = {t["state"] for t in queues[0].snapshot([f"org-{i}" for i in range(3)])["tickets"]}
+    assert states == {"succeeded"}
+
+
+def test_async_wait_does_not_hold_api_threads(root, monkeypatch):
+    import anyio
+    monkeypatch.setattr(iq, "POLL_SECONDS", 0.2)                   # intervalle de production
+    queue = iq.ImportQueue(root, _limits())
+    holder = queue.admit("org-x", "ws", "import")
+    borrowed = []
+
+    async def main():
+        limiter = anyio.to_thread.current_default_thread_limiter()
+        tickets = [queue.enqueue(f"org-{i}", f"ws-{i}", "upload") for i in range(8)]
+
+        async def waiter(t):
+            with pytest.raises(iq.ImportCancelled):
+                await queue.wait_async(t)
+        async with anyio.create_task_group() as tg:
+            for t in tickets:
+                tg.start_soon(waiter, t)
+            for _ in range(40):
+                await anyio.sleep(0.025)
+                borrowed.append(limiter.borrowed_tokens)
+            for t in tickets:
+                queue.cancel(t.id, t.organization_id)
+    anyio.run(main)
+    holder.finish("succeeded")
+    assert max(borrowed) < 8                                     # 8 attentes, pas 8 fils occupés en continu
+    assert sorted(borrowed)[len(borrowed) // 2] <= 2
+
+
+def test_schema_1_database_is_upgraded_in_place(root):
+    import sqlite3
+    db = sqlite3.connect(root / ".horizon-import-queue.sqlite")
+    db.execute("""CREATE TABLE import_tickets (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+                  organization_id TEXT NOT NULL, workspace TEXT NOT NULL, user_id TEXT, operation TEXT NOT NULL,
+                  state TEXT NOT NULL, created REAL NOT NULL, started REAL, finished REAL, heartbeat REAL,
+                  slot INTEGER, wait_seconds REAL, run_seconds REAL, error TEXT, ready INTEGER NOT NULL DEFAULT 0)""")
+    db.execute("PRAGMA user_version=1")
+    db.commit()
+    db.close()
+    queue = iq.ImportQueue(root, _limits())
+    ticket = queue.enqueue("org-a", "ws", "upload", reserved_bytes=10)
+    assert queue.get(ticket.id)["reserved_bytes"] == 10
+    ticket.abandon("test")
+
+
+def test_concurrent_orphan_cleanup_never_removes_a_live_ticket_lock(root):
+    queue = iq.ImportQueue(root, _limits())
+    live = queue.admit("org-a", "ws", "import")
+    waiting = queue.enqueue("org-b", "ws-b", "import")
+    stale = root / ".horizon-import-tickets" / ("f" * 32 + ".lock")
+    stale.write_bytes(b"\0")
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(queue.cleanup_orphan_locks())) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    queue.cleanup_orphan_locks()          # sous Windows, un fichier ouvert par un autre fil ne s'efface pas
+    assert sum(results) <= 1 and not stale.exists()
+    assert queue._owner_alive(live.id) and queue._owner_alive(waiting.id)
+    waiting.abandon("test")
+    live.finish("succeeded")

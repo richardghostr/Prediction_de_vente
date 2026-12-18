@@ -544,11 +544,12 @@ def _queue_http_error(exc: Exception) -> HTTPException:
     return HTTPException(503, {"code": "import_queue", "message": "La file d'imports est indisponible."})
 
 
-def _check_declared_length(request: Request) -> None:
-    """Refus d'un dépôt trop gros AVANT de le recevoir (et avant de prendre une place dans la file)."""
+def _check_declared_length(request: Request) -> int:
+    """Refus d'un dépôt trop gros AVANT de le recevoir (et avant de prendre une place dans la file). Rend les
+    octets à réserver pendant l'attente : la taille annoncée, ou le maximum autorisé si elle est inconnue."""
     length = request.headers.get("content-length")
     if length is None:
-        return
+        return MAX_UPLOAD + 16 * 1024 ** 2
     try:
         declared = int(length)
     except ValueError:
@@ -557,15 +558,23 @@ def _check_declared_length(request: Request) -> None:
         raise HTTPException(400, "Content-Length invalide.")
     if declared > MAX_UPLOAD + 16 * 1024 ** 2:
         raise HTTPException(413, "Dépôt trop volumineux.")
+    return declared
 
 
-def _enqueue(request: Request, space: str, operation: str) -> "import_queue.Ticket":
+def _enqueue(request: Request, space: str, operation: str, reserved_bytes: int = 0) -> "import_queue.Ticket":
+    """Ticket de file. `reserved_bytes` : dépôt reçu pendant l'attente, compté dans le quota de l'organisation
+    dès l'admission (les octets déjà stockés + ceux des dépôts en attente + celui-ci)."""
     principal = getattr(request.state, "principal", None)
+    organization_id = getattr(request.state, "organization_id", None) or ""
+    quota = (lambda pending: auth.enforce_storage_quota(organization_id, pending)) \
+        if reserved_bytes and organization_id else None
     try:
-        return import_queue.get_queue().enqueue(getattr(request.state, "organization_id", None) or "", space,
-                                                operation, getattr(principal, "id", None))
+        return import_queue.get_queue().enqueue(organization_id, space, operation, getattr(principal, "id", None),
+                                                reserved_bytes=reserved_bytes, quota_check=quota)
     except import_queue.ImportQueueError as exc:
         raise _queue_http_error(exc) from exc
+    except auth.StorageQuotaExceeded as exc:     # même réponse qu'avant L08 (contrat public inchangé)
+        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
 
 
 def _wait_turn(request: Request, space: str, ticket: "import_queue.Ticket") -> "import_queue.Ticket":
@@ -586,25 +595,26 @@ async def _admit_async(request: Request, space: str, operation: str, *, receive_
     """Place dans la file AVANT la réception (refus immédiat si la file est pleine), réception du dépôt
     pendant l'attente (hors créneau : un envoi lent ne bloque plus les autres imports), puis attente du tour
     hors de la boucle d'événements."""
-    _check_declared_length(request)
-    ticket = await run_in_threadpool(_enqueue, request, space, operation)
+    reserved = _check_declared_length(request) if receive_form else 0
+    ticket = await run_in_threadpool(_enqueue, request, space, operation, reserved)
     try:
         if receive_form:
             await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
     except BaseException:
         ticket.abandon("réception du dépôt interrompue")
         raise
-    admitted: Dict[str, Any] = {}
-
-    def wait() -> "import_queue.Ticket":
-        admitted["ticket"] = _wait_turn(request, space, ticket)
-        return admitted["ticket"]
+    # M03-L08 : attente asynchrone, aucun fil occupé pendant les pauses ; droits revérifiés au démarrage
+    started = False
     try:
-        return await run_in_threadpool(wait)
-    except BaseException:
-        if "ticket" in admitted:                 # requête annulée après l'obtention du créneau
-            admitted["ticket"].finish("cancelled", "requête interrompue")
-        raise
+        await import_queue.get_queue().wait_async(
+            ticket, recheck=lambda: _authorize_workspace_request(request, space, "write"))
+        started = True
+        return ticket
+    except (import_queue.ImportQueueError, ImportWorkerUnavailable) as exc:
+        raise _queue_http_error(exc) from exc
+    finally:
+        if not started and ticket._slot_cm is not None:            # requête annulée juste après le créneau
+            ticket.finish("cancelled", "requête interrompue")
 
 
 @contextlib.contextmanager

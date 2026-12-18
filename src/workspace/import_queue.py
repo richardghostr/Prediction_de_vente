@@ -54,7 +54,7 @@ OPERATIONS = ("upload", "reassemble", "import", "preview", "plan", "fill")
 HISTORY_LIMIT = 2000
 POLL_SECONDS = 0.2
 HEARTBEAT_SECONDS = 2.0
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _bounded(name: str, default: int, minimum: int, maximum: int) -> int:
@@ -74,15 +74,19 @@ class Limits:
     per_org: int
     running_per_org: int
     wait_seconds: float
+    reserved_max: int = 1024 ** 3
 
     @classmethod
     def from_env(cls) -> "Limits":
         concurrency = _bounded("HORIZON_IMPORT_CONCURRENCY", 1, 1, 4)
         return cls(concurrency=concurrency,
-                   queue_max=_bounded("HORIZON_IMPORT_QUEUE_MAX", 20, 1, 1000),
+                   # borné : une attente synchrone (import, réassemblage) occupe un fil de l'API ; au plus 24
+                   # des 40 fils du réservoir par défaut, les autres requêtes restent servies
+                   queue_max=_bounded("HORIZON_IMPORT_QUEUE_MAX", 20, 1, 24),
                    per_org=_bounded("HORIZON_IMPORT_QUEUE_PER_ORG", 3, 1, 100),
                    running_per_org=_bounded("HORIZON_IMPORT_RUNNING_PER_ORG", 1, 1, concurrency),
-                   wait_seconds=float(_bounded("HORIZON_IMPORT_QUEUE_WAIT_SECONDS", 120, 1, 3600)))
+                   wait_seconds=float(_bounded("HORIZON_IMPORT_QUEUE_WAIT_SECONDS", 120, 1, 3600)),
+                   reserved_max=_bounded("HORIZON_IMPORT_QUEUE_MAX_BYTES", 1024 ** 3, 1024 ** 2, 64 * 1024 ** 3))
 
 
 class ImportQueueError(RuntimeError):
@@ -167,6 +171,10 @@ class Ticket:
     _slot_cm: Any = field(default=None, repr=False)
     _started: float = 0.0
     _beat: Optional[threading.Event] = field(default=None, repr=False)
+    _waiting: bool = field(default=False, repr=False)
+    _created: float = field(default=0.0, repr=False)
+    _last_beat: float = field(default=0.0, repr=False)
+    _last_recover: float = field(default=0.0, repr=False)
 
     def abandon(self, reason: str) -> None:
         """Clôt un ticket encore EN ATTENTE (réception interrompue) : `cancelled`, rien n'a été traité."""
@@ -244,8 +252,12 @@ class ImportQueue:
                     wait_seconds REAL,
                     run_seconds REAL,
                     error TEXT,
-                    ready INTEGER NOT NULL DEFAULT 0
+                    ready INTEGER NOT NULL DEFAULT 0,
+                    reserved_bytes INTEGER NOT NULL DEFAULT 0
                 )""")
+            columns = {r[1] for r in db.execute("PRAGMA table_info(import_tickets)")}
+            if "reserved_bytes" not in columns:          # base créée par une version antérieure (schéma 1)
+                db.execute("ALTER TABLE import_tickets ADD COLUMN reserved_bytes INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS import_tickets_state ON import_tickets(state, seq)")
             db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         finally:
@@ -309,25 +321,40 @@ class ImportQueue:
 
     # ------------------------------------------------------------------ admission
     def enqueue(self, organization_id: str, workspace: str, operation: str,
-                user_id: Optional[str] = None) -> Ticket:
+                user_id: Optional[str] = None, *, reserved_bytes: int = 0,
+                quota_check: Optional[Callable[[int], None]] = None) -> Ticket:
+        """`reserved_bytes` : taille annoncée du dépôt qui sera reçu pendant l'attente (M03-L08). Les dépôts en
+        attente comptent dans le quota de l'organisation (`quota_check(octets réservés)`, qui lève si le quota
+        serait dépassé) et dans un budget de l'hôte (`HORIZON_IMPORT_QUEUE_MAX_BYTES`) : l'attente ne permet
+        pas de contourner les quotas de stockage temporaire."""
         if operation not in OPERATIONS:
             raise ValueError("Unsupported import operation")
+        if reserved_bytes < 0:
+            raise ValueError("reserved_bytes must be >= 0")
         ticket_id = uuid.uuid4().hex
         holder = _Holder(self._lock_path(ticket_id))
         try:
             with self._tx() as db:
                 self._recover(db)
-                active = db.execute("SELECT organization_id FROM import_tickets "
+                active = db.execute("SELECT organization_id, reserved_bytes FROM import_tickets "
                                     "WHERE state IN ('queued','running')").fetchall()
                 if len(active) >= self.limits.queue_max:
                     raise ImportQueueFull("La file d'imports est pleine : réessayez dans quelques minutes.")
                 if sum(1 for r in active if r["organization_id"] == organization_id) >= self.limits.per_org:
                     raise ImportQueueFull("Votre organisation a déjà plusieurs imports en attente ou en cours : "
                                           "attendez la fin de l'un d'eux.")
+                if reserved_bytes and sum(r["reserved_bytes"] for r in active) + reserved_bytes \
+                        > self.limits.reserved_max:
+                    raise ImportQueueFull("Trop de fichiers sont déjà en attente de traitement sur le serveur : "
+                                          "réessayez dans quelques minutes.")
+                if quota_check is not None:
+                    quota_check(sum(r["reserved_bytes"] for r in active if r["organization_id"] == organization_id)
+                                + reserved_bytes)
                 now = time.time()
                 db.execute("INSERT INTO import_tickets(id, organization_id, workspace, user_id, operation, "
-                           "state, created, heartbeat) VALUES (?,?,?,?,?,'queued',?,?)",
-                           (ticket_id, organization_id, workspace, user_id, operation, now, now))
+                           "state, created, heartbeat, reserved_bytes) VALUES (?,?,?,?,?,'queued',?,?,?)",
+                           (ticket_id, organization_id, workspace, user_id, operation, now, now,
+                            int(reserved_bytes)))
                 self._prune(db)
         except BaseException:
             holder.release()
@@ -353,57 +380,65 @@ class ImportQueue:
                 return candidate["id"]
         return None
 
-    def wait(self, ticket: Ticket, recheck: Optional[Callable[[], None]] = None,
-             should_stop: Optional[Callable[[], bool]] = None) -> Ticket:
-        """Attend le tour du ticket, prend un créneau du système, puis le marque `running`."""
-        created = time.monotonic()
-        last_beat = last_recover = 0.0
-        try:
-            with self._tx() as db:  # prêt à être servi (un dépôt encore en réception ne bloque personne)
-                db.execute("UPDATE import_tickets SET ready=1 WHERE id=? AND state='queued'", (ticket.id,))
-            while True:
-                waited = time.monotonic() - created
-                expired = False
-                with self._tx() as db:
-                    if time.monotonic() - last_recover >= HEARTBEAT_SECONDS:
-                        self._recover(db)            # borné : pas à chaque tour d'attente
-                        last_recover = time.monotonic()
-                    state = db.execute("SELECT state FROM import_tickets WHERE id=?", (ticket.id,)).fetchone()
-                    if state is None or state["state"] == "cancelled":
-                        raise ImportCancelled("Import annulé pendant son attente : rien n'a été traité.")
-                    if state["state"] != "queued":
-                        raise ImportQueueError("Ticket d'import dans un état inattendu.")
-                    if waited >= self.limits.wait_seconds or (should_stop is not None and should_stop()):
-                        db.execute("UPDATE import_tickets SET state='expired', finished=?, wait_seconds=?, "
-                                   "error=? WHERE id=?", (time.time(), waited, "attente dépassée", ticket.id))
-                        expired = True               # validé à la sortie du bloc (une exception l'annulerait)
-                    elif self._next(db) == ticket.id:
-                        slot = self._take_slot()
-                        if slot is not None:
-                            index, cm, fd = slot
-                            db.execute("UPDATE import_tickets SET state='running', started=?, heartbeat=?, "
-                                       "slot=?, wait_seconds=? WHERE id=?",
-                                       (time.time(), time.time(), index, waited, ticket.id))
-                            ticket._slot_cm, ticket.slot_fd = cm, fd
-                            ticket.wait_seconds = waited
-                            break
-                    if time.monotonic() - last_beat >= HEARTBEAT_SECONDS:
-                        db.execute("UPDATE import_tickets SET heartbeat=? WHERE id=?", (time.time(), ticket.id))
-                        last_beat = time.monotonic()
-                if expired:
-                    raise ImportQueueExpired("Le serveur est occupé par d'autres imports : votre dépôt n'a pas "
-                                             "été traité. Réessayez dans quelques minutes.")
-                time.sleep(POLL_SECONDS)
-        except BaseException as exc:
-            if ticket._slot_cm is not None:         # créneau pris mais état `running` non validé : rendu
-                with contextlib.suppress(Exception):
-                    ticket._slot_cm.__exit__(None, None, None)
-                ticket._slot_cm = ticket.slot_fd = None
-            if not isinstance(exc, (ImportCancelled, ImportQueueExpired)):
-                with contextlib.suppress(Exception):
-                    self._close(ticket.id, "expired", "attente interrompue", None, only_queued=True)
-            ticket.holder.release()
-            raise
+    def _prepare(self, ticket: Ticket) -> None:
+        if ticket._waiting or ticket._slot_cm is not None:
+            raise ImportQueueError("Ce ticket d'import est déjà en attente ou en cours.")
+        ticket._waiting = True
+        ticket._created = time.monotonic()
+        with self._tx() as db:      # prêt à être servi (un dépôt encore en réception ne bloque personne)
+            db.execute("UPDATE import_tickets SET ready=1 WHERE id=? AND state='queued'", (ticket.id,))
+
+    def _attempt(self, ticket: Ticket, should_stop: Optional[Callable[[], bool]] = None) -> bool:
+        """Un tour d'attente (une transaction courte) : True si le ticket vient de prendre un créneau."""
+        waited = time.monotonic() - ticket._created
+        expired = False
+        with self._tx() as db:
+            if time.monotonic() - ticket._last_recover >= HEARTBEAT_SECONDS:
+                self._recover(db)            # borné : pas à chaque tour d'attente
+                ticket._last_recover = time.monotonic()
+            state = db.execute("SELECT state FROM import_tickets WHERE id=?", (ticket.id,)).fetchone()
+            if state is None or state["state"] == "cancelled":
+                raise ImportCancelled("Import annulé pendant son attente : rien n'a été traité.")
+            if state["state"] != "queued":
+                raise ImportQueueError("Ticket d'import dans un état inattendu.")
+            if waited >= self.limits.wait_seconds or (should_stop is not None and should_stop()):
+                db.execute("UPDATE import_tickets SET state='expired', finished=?, wait_seconds=?, "
+                           "error=? WHERE id=? AND state='queued'",
+                           (time.time(), waited, "attente dépassée", ticket.id))
+                expired = True               # validé à la sortie du bloc (une exception l'annulerait)
+            elif self._next(db) == ticket.id:
+                slot = self._take_slot()
+                if slot is not None:
+                    index, cm, fd = slot
+                    ticket._slot_cm, ticket.slot_fd = cm, fd     # rendu par `_abort` si la validation échoue
+                    claimed = db.execute(
+                        "UPDATE import_tickets SET state='running', started=?, heartbeat=?, slot=?, wait_seconds=? "
+                        "WHERE id=? AND state='queued'", (time.time(), time.time(), index, waited, ticket.id))
+                    if claimed.rowcount != 1:            # réclamation atomique : jamais deux exécutions
+                        raise ImportQueueError("Ticket d'import déjà pris en charge.")
+                    ticket.wait_seconds = waited
+                    return True
+            if time.monotonic() - ticket._last_beat >= HEARTBEAT_SECONDS:
+                db.execute("UPDATE import_tickets SET heartbeat=? WHERE id=?", (time.time(), ticket.id))
+                ticket._last_beat = time.monotonic()
+        if expired:
+            raise ImportQueueExpired("Le serveur est occupé par d'autres imports : votre dépôt n'a pas "
+                                     "été traité. Réessayez dans quelques minutes.")
+        return False
+
+    def _abort(self, ticket: Ticket, exc: BaseException) -> None:
+        if ticket._slot_cm is not None:         # créneau pris mais état `running` non validé : rendu
+            with contextlib.suppress(Exception):
+                ticket._slot_cm.__exit__(None, None, None)
+            ticket._slot_cm = ticket.slot_fd = None
+        if not isinstance(exc, (ImportCancelled, ImportQueueExpired)):
+            with contextlib.suppress(Exception):
+                self._close(ticket.id, "expired", "attente interrompue", None, only_queued=True)
+        ticket._waiting = False
+        ticket.holder.release()
+
+    def _begin(self, ticket: Ticket, recheck: Optional[Callable[[], None]]) -> Ticket:
+        ticket._waiting = False
         ticket._started = time.monotonic()
         if recheck is not None:
             try:
@@ -414,6 +449,33 @@ class ImportQueue:
         ticket._beat = threading.Event()
         threading.Thread(target=self._heartbeat, args=(ticket.id, ticket._beat), daemon=True).start()
         return ticket
+
+    def wait(self, ticket: Ticket, recheck: Optional[Callable[[], None]] = None,
+             should_stop: Optional[Callable[[], bool]] = None) -> Ticket:
+        """Attend le tour du ticket (fil bloqué), prend un créneau du système, puis le marque `running`."""
+        self._prepare(ticket)
+        try:
+            while not self._attempt(ticket, should_stop):
+                time.sleep(POLL_SECONDS)
+        except BaseException as exc:
+            self._abort(ticket, exc)
+            raise
+        return self._begin(ticket, recheck)
+
+    async def wait_async(self, ticket: Ticket, recheck: Optional[Callable[[], None]] = None) -> Ticket:
+        """Même attente sans occuper de fil pendant les pauses (M03-L08) : chaque tour est une transaction
+        courte exécutée dans le réservoir de fils, la pause est asynchrone. Des imports en attente ne peuvent
+        donc pas épuiser les fils de l'API."""
+        import anyio
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(self._prepare, ticket)
+        try:
+            while not await run_in_threadpool(self._attempt, ticket):
+                await anyio.sleep(POLL_SECONDS)
+        except BaseException as exc:
+            self._abort(ticket, exc)             # court (une transaction, un verrou) : aussi si la requête est annulée
+            raise
+        return await run_in_threadpool(self._begin, ticket, recheck)
 
     def admit(self, organization_id: str, workspace: str, operation: str, *, user_id: Optional[str] = None,
               recheck: Optional[Callable[[], None]] = None) -> Ticket:
@@ -499,7 +561,7 @@ class ImportQueue:
             "limits": {"concurrency": self.limits.concurrency, "queue_max": self.limits.queue_max,
                        "per_organization": self.limits.per_org,
                        "running_per_organization": self.limits.running_per_org,
-                       "wait_seconds": self.limits.wait_seconds},
+                       "wait_seconds": self.limits.wait_seconds, "reserved_max_bytes": self.limits.reserved_max},
             "host": {"queued": len(queued), "running": sum(1 for r in rows if r["state"] == "running")},
             "tickets": [{"id": r["id"], "workspace": r["workspace"], "operation": r["operation"],
                          "state": r["state"], "position": position.get(r["id"]),
