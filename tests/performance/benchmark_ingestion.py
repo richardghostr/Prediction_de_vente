@@ -52,7 +52,8 @@ sys.path.insert(0, str(ROOT))
 RESULTS = ROOT / "tests" / "performance" / "results"
 MIB = 1 << 20
 SCENARIOS = ("csv", "yearly", "zip", "xlsx", "many_short", "few_long", "incremental", "late_anomaly",
-             "over_limit", "guided")
+             "over_limit", "guided", "guided_xlsx", "guided_zip", "guided_incremental")
+GUIDED = {"guided": "csv", "guided_xlsx": "xlsx", "guided_zip": "zip", "guided_incremental": "csv"}
 # `guided` (M03-L09) : même CSV que `csv`, par le parcours guidé /imports (dépôt, correspondance, contrôle sans
 # publication, publication confirmée) : mesure le coût du contrôle préalable (double normalisation, D70).
 
@@ -436,9 +437,45 @@ def _timed(label: str, steps: List[Dict[str, Any]], call: Callable[[], Any]) -> 
     return response
 
 
+def _guided(client, sid: str, files, label: str, steps: List[Dict[str, Any]], out: Dict[str, Any],
+            mode: Optional[str] = None) -> Dict[str, Any]:
+    """Parcours guidé (M03-L09/L10) : dépôt, correspondance, contrôle SANS publication, publication du plan."""
+    from src.workspace import versions as versions_module
+    from src.workspace.store import get_workspace
+    base = f"/api/spaces/{sid}/imports"
+    multipart = [("files", (n, d, m)) for n, d, m in files] if len(files) > 1 else {"file": files[0]}
+    before = versions_module.read_current(get_workspace(sid).path)
+    d = _timed(f"{label}deposit", steps, lambda: client.post(base, files=multipart))
+    assert d.status_code == 201, d.text[:800]
+    imp, view = d.json()["import"], d.json()["upload"]
+    m = _timed(f"{label}mapping", steps, lambda: client.post(f"{base}/{imp['id']}/mapping", json={
+        "mapping": view["mapping"], "revision": imp["revision"]}))
+    assert m.status_code == 200, m.text[:800]
+    body = {"missing_days": "zero", "holidays": "none", "revision": m.json()["import"]["revision"]}
+    c = _timed(f"{label}check", steps, lambda: client.post(f"{base}/{imp['id']}/check", json=body))
+    assert c.status_code == 200, c.text[:800]
+    if mode and c.json()["check"].get("status") == "decisions_required":
+        body.update(mode=mode, revision=c.json()["import"]["revision"])
+        c = _timed(f"{label}check_decided", steps, lambda: client.post(f"{base}/{imp['id']}/check", json=body))
+        assert c.status_code == 200, c.text[:800]
+    chk = c.json()["check"]
+    after_check = versions_module.read_current(get_workspace(sid).path)
+    assert after_check == before, "le contrôle a modifié la version publiée"
+    out.setdefault("published_by_check", []).append(after_check != before)
+    if chk.get("would") == "unchanged":
+        p = _timed(f"{label}publish", steps, lambda: client.post(f"{base}/{imp['id']}/publish", json={
+            "plan": chk.get("plan"), "confirm": True, "revision": c.json()["import"]["revision"]}))
+    else:
+        assert chk["status"] == "ready", c.text[:800]
+        p = _timed(f"{label}publish", steps, lambda: client.post(f"{base}/{imp['id']}/publish", json={
+            "plan": chk["plan"], "confirm": True, "revision": c.json()["import"]["revision"]}))
+    assert p.status_code == 200, p.text[:800]
+    return p.json()
+
+
 def run_flow(scenario: str, rows: int, client, sid: str) -> Dict[str, Any]:
     steps: List[Dict[str, Any]] = []
-    built = deposit("csv" if scenario in ("incremental", "guided") else scenario, rows)
+    built = deposit("csv" if scenario == "incremental" else GUIDED.get(scenario, scenario), rows)
     out: Dict[str, Any] = {"expected": built["expected"], "steps": steps,
                            "input_bytes": sum(len(d) for _, d, _ in built["files"])}
     if scenario == "incremental":
@@ -471,6 +508,28 @@ def run_flow(scenario: str, rows: int, client, sid: str) -> Dict[str, Any]:
                             else r.json().get("mode"))
         out["outcomes"] = outcomes
         out["expected"]["qty_total_final"] = int(pd.to_numeric(corrected["qty"]).sum())
+        return out
+    if scenario == "guided_incremental":
+        import pandas as pd
+        df = built["df"]
+        cut = sorted(df["date"].unique())[300]
+        store = df["store"].iloc[0]
+        month = df["date"].str[:7] == "2021-08"
+        fix = df[month & (df["store"] == store)].assign(qty=lambda d: d["qty"] + 1)
+        corrected = df.copy()
+        corrected.loc[fix.index, "qty"] = fix["qty"]
+        plan = [("initial", df[df["date"] < cut], None), ("append", df[df["date"] >= cut], None),
+                ("correction", fix, "correction"), ("identical_reimport", corrected.sample(frac=1, random_state=3), None)]
+        outcomes = []
+        for label, part, mode in plan:
+            res = _guided(client, sid, [(f"{label}.csv", csv_bytes(part), "text/csv")], f"{label}.", steps, out, mode)
+            outcomes.append(res["result"]["mode"] if label in ("append", "correction") else res["result"]["outcome"])
+        out["outcomes"] = outcomes
+        out["expected"]["qty_total_final"] = int(pd.to_numeric(corrected["qty"]).sum())
+        return out
+    if scenario in ("guided_xlsx", "guided_zip"):
+        res = _guided(client, sid, built["files"], "", steps, out)
+        out["outcomes"] = [res["result"]["outcome"]]
         return out
     if scenario == "guided":
         base = f"/api/spaces/{sid}/imports"
