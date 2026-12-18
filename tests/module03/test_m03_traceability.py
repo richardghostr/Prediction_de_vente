@@ -11,7 +11,8 @@ MATRIX = HERE.parents[1] / "docs" / "module_03" / "MATRICE_TRACABILITE.md"
 SHORT = {"probes", "parsing", "files", "business", "integrity", "companies", "reader", "mapping", "mapping_companies",
          "assembly_companies", "assembly_properties", "assembly_api", "l06_versioning", "l06_api", "l07_audit",
          "l07_incremental", "l07_api",
-         "l07_companies"}
+         "l07_companies", "l08_invalid_chars", "l08_exact", "l08_resources", "l08_reimport", "l08_queue",
+         "l08_api", "l08_streaming", "l08_delta"}
 
 
 def _sources():

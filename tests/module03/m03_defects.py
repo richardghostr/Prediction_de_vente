@@ -109,6 +109,16 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "premier (entreprise H) ; une lecture illisible des réglages valait « aucun réglage »",
                 "exclusions, périodes non fiables et réglages personnalisés conservés ou abandon confirmé",
                 "L07"),
+    KnownDefect("ING-34", "P1", "Identifiants avec caractère nul ou de contrôle invisible confondus en silence",
+                "pandas.factorize/groupby coupent un texte au premier NUL (« M1\\x00 » == « M1 ») ; str.strip() "
+                "retire \\x1c-\\x1f en bord (« M1\\x1f » devient « M1 ») ; \\x1f est aussi le séparateur des clés "
+                "série × mois",
+                "refus explicite (CSV, XLSX, identifiants) ou mise de côté notée (ZIP, multi-fichiers) ; "
+                "factorisation exacte", "L08"),
+    KnownDefect("ING-35", "P1", "Dépôt assemblé (ZIP, multi-fichiers, annuel) compté deux fois en lignes",
+                "web._atomic_text écrivait la table assemblée en mode texte : « \\r\\n » devenait « \\r\\r\\n » "
+                "sous Windows, chaque ligne était relue comme deux (refus « trop de lignes » dès 500 000 lignes)",
+                "table assemblée écrite en octets, sans traduction des fins de ligne", "L08"),
 )}
 
 

@@ -246,14 +246,19 @@ def _duplicate_keys() -> DeltaError:
                                         "normalisée devait n'en avoir qu'une.")
 
 
-def compare(parent: Optional[pd.DataFrame], new: pd.DataFrame) -> Delta:
+def compare(parent: Optional[pd.DataFrame], new: pd.DataFrame, *, identical: bool = False) -> Delta:
     """Compare clé par clé, en ne joignant que les partitions (série × mois) qui l'exigent (M03-L08-D).
 
     1. partitions du dépôt et de la version active ; 2. une partition présente d'un seul côté est entièrement
     « ajoutée » ou « absente du dépôt » ; 3. une partition commune est comparée par son empreinte exacte
     (`series_month_fingerprints`, recalculée ici depuis les tables, jamais lue d'un manifeste) : empreintes
     égales = mêmes jours, mêmes valeurs, donc « identique » ; 4. seules les partitions qui diffèrent passent
-    par la jointure détaillée (`compare_full`). Classes, effectifs et résumé identiques à `compare_full`."""
+    par la jointure détaillée (`compare_full`). Classes, effectifs et résumé identiques à `compare_full`.
+
+    `identical=True` : réservé à l'appelant qui a établi que les deux tables ont la même empreinte canonique
+    (celle du dépôt recalculée, celle de la version active enregistrée par Horizon dans son manifeste vérifié,
+    jamais une empreinte fournie par le client) ; toutes les partitions communes sont alors « identiques » sans
+    calcul d'empreinte série × mois. Les clés, partitions, séries et périodes restent lues des tables."""
     kn = keys_frame(new)
     if kn.duplicated(KEYS).any():
         raise _duplicate_keys()
@@ -276,10 +281,13 @@ def compare(parent: Optional[pd.DataFrame], new: pd.DataFrame) -> Delta:
     common = gn.index.intersection(go.index)
     in_n = pd.MultiIndex.from_frame(kn[part_cols]).isin(common)
     in_o = pd.MultiIndex.from_frame(kp[part_cols]).isin(common)
-    fpn = series_month_fingerprints(new[in_n]) if in_n.any() else {}
-    fpo = series_month_fingerprints(parent[in_o]) if in_o.any() else {}
-    same = [key for key in common
-            if fpn.get(f"{key[0]}\x1f{key[1]}", {}).get(key[2]) == fpo.get(f"{key[0]}\x1f{key[1]}", {}).get(key[2])]
+    if identical:
+        same = list(common)
+    else:
+        fpn = series_month_fingerprints(new[in_n]) if in_n.any() else {}
+        fpo = series_month_fingerprints(parent[in_o]) if in_o.any() else {}
+        same = [key for key in common
+                if fpn.get(f"{key[0]}\x1f{key[1]}", {}).get(key[2]) == fpo.get(f"{key[0]}\x1f{key[1]}", {}).get(key[2])]
     differ = common.difference(pd.MultiIndex.from_tuples(same, names=part_cols)) if same else common
     detail_n = pd.MultiIndex.from_frame(kn[part_cols]).isin(differ)
     detail_o = pd.MultiIndex.from_frame(kp[part_cols]).isin(differ)

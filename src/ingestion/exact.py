@@ -16,7 +16,10 @@ import pandas as pd
 
 
 def _has_nul(arr: np.ndarray) -> bool:
-    return any(isinstance(v, str) and "\x00" in v for v in arr)
+    try:                                              # tableau de textes seulement : jointure en C
+        return "\x00" in "".join(arr)
+    except TypeError:
+        return any(isinstance(v, str) and "\x00" in v for v in arr)
 
 
 def _safe(v: Any) -> Any:

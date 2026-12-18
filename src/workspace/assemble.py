@@ -297,6 +297,12 @@ def read_excel_path(path: Path, budget: Dict[str, int], report: Optional[List[Di
             values = []
             for row_number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
                 _count_cells(row, budget, row_number)
+                if any(isinstance(v, str) and "\x00" in v for v in row):
+                    # M03-L08 (ING-34) : défense en profondeur. XML 1.0 interdit « &#0; » et openpyxl ne décode pas
+                    # « _x0000_ » dans les cellules (vérifié, 3.1.5) ; si une version future le faisait, refus.
+                    raise ImportLimitError(f"La feuille « {sheet.title} » contient un caractère nul (octet 0) "
+                                           f"ligne {row_number} : ce n'est pas un texte valide. Corrigez la "
+                                           "cellule puis déposez le fichier à nouveau.")
                 values.append(row)
             if not values:
                 info["reason"] = "feuille vide"

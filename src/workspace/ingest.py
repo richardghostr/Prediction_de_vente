@@ -31,6 +31,7 @@ import yaml
 from src.config import DEFAULT_CONFIG, load_config
 from src.data.load import DataValidationError, import_sources, validate_frame, verify_checksums
 from src.data.quality import quality_report
+from src.ingestion.exact import factorize as exact_factorize
 from src.workspace import clean
 from src.workspace import settings as user_settings
 from src.workspace import settings_guard
@@ -104,7 +105,7 @@ def _parse_dates(s: pd.Series, order: Optional[str] = None) -> Tuple[pd.Series, 
     `order` : ordre jour/mois confirmé par l'utilisateur (« day_first » / « month_first »)."""
     if pd.api.types.is_datetime64_any_dtype(s):
         return pd.to_datetime(s).dt.normalize(), "date"
-    codes, uniq = pd.factorize(s.astype(str).str.strip())       # valeurs distinctes seulement
+    codes, uniq = exact_factorize(s.astype(str).str.strip())    # valeurs distinctes seulement
     parsed, fmt = clean.parse_text_dates(pd.Series(uniq), order=order)
     out = pd.Series(parsed.to_numpy()[codes], index=s.index)
     rows = pd.Series(fmt.to_numpy()[codes])                     # format de chaque ligne
@@ -181,13 +182,26 @@ TEST_COLUMN_WORDS = ("statut", "status", "etat", "state", "ref", "commande", "or
 UNREADABLE_DATES_BLOCKER = 0.20        # au-delà : colonne mal choisie ou mal lue (structurel, BLOCKER)
 
 
-def _has_nul(s: pd.Series) -> bool:
+# M03-L08 (ING-34) : caractères de contrôle invisibles, jamais légitimes dans un code magasin ou produit. Le NUL
+# fait confondre deux codes par pandas (« M1\x00 » == « M1 ») ; \x1c-\x1f servent de séparateurs internes
+# (empreintes série × mois). Refus explicite plutôt qu'une fusion silencieuse ou une collision de clés.
+# Tabulation et fins de ligne restent admises (aucune collision ; débuts et fins de cellule déjà retirés).
+# Caractères de contrôle (C0 sauf tabulation et fins de ligne, DEL, C1) : refusés dans un identifiant, même en
+# bord de cellule. `str.strip()` retire aussi \x0b, \x0c, \x1c-\x1f et \x85 : « M1\x1f » serait devenu « M1 »
+# et aurait fusionné en silence avec le vrai « M1 ». Seuls espace, tabulation, CR et LF restent tolérés en bord.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+_EDGE_BLANKS = " \t\r\n"
+
+
+def _control_values(s: pd.Series) -> List[str]:
     if s.dtype != object:
-        return False
+        return []
     try:
-        return bool(s.str.contains("\x00", regex=False, na=False).any())
+        stripped = s.str.strip(_EDGE_BLANKS)
+        hit = stripped.str.contains(_CONTROL, na=False)
     except AttributeError:                              # aucune chaîne dans la colonne
-        return False
+        return []
+    return [repr(v)[1:-1] for v in pd.unique(stripped[hit].to_numpy(dtype=object))[:3]] if hit.any() else []
 
 
 def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
@@ -222,11 +236,15 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     if missing:
         raise DataValidationError(f"Champs obligatoires non associés : {missing}")
     cols = [c for c in mapping.values() if c]
-    for field_name in ("store_id", "product_id"):      # M03-L08 : pandas confond « M1\x00 » et « M1 »
+    for field_name in ("store_id", "product_id"):      # M03-L08 (ING-34)
         column = mapping.get(field_name)
-        if column and column in raw.columns and _has_nul(raw[column]):
-            raise DataValidationError(f"La colonne « {column} » contient un caractère nul (octet 0) : ce n'est pas "
-                                      "un identifiant valide. Corrigez le fichier puis déposez-le à nouveau.")
+        bad = _control_values(raw[column]) if column and column in raw.columns else []
+        if bad:
+            nul = any("\\x00" in b for b in bad)
+            raise DataValidationError(
+                f"La colonne « {column} » contient un caractère {'nul (octet 0)' if nul else 'de contrôle invisible'} "
+                f"dans un identifiant (par exemple « {bad[0]} ») : deux codes différents pourraient être confondus. "
+                "Corrigez ces cellules puis déposez le fichier à nouveau.")
     if len(set(cols)) != len(cols):
         raise DataValidationError("Une même colonne du fichier est associée à plusieurs champs.")
     for f, c in mapping.items():
@@ -929,6 +947,29 @@ def _active_table(ws: Workspace) -> Tuple[Optional[Dict[str, Any]], Optional[pd.
     return current, parent, {"missing_days": choices.get("missing_days"), "holidays": choices.get("holidays")}
 
 
+def _recorded_fingerprint(ws: Workspace, current: Optional[Dict[str, Any]]) -> Optional[str]:
+    """Empreinte `canonical_fingerprint` de la table active, telle que Horizon l'a enregistrée à la
+    publication — uniquement si le manifeste est bien celui du pointeur (empreinte du manifeste) et si son
+    identité recalculée redonne l'identifiant de la version (adressage par contenu). Sinon None : rien n'est
+    supposé, la comparaison complète a lieu (M03-L08, réimport identique)."""
+    if current is None:
+        return None
+    vid = current["dataset_version_id"]
+    try:
+        if versions.manifest_sha(ws.path, vid) != current.get("manifest_sha256"):
+            return None
+        manifest = versions.load_manifest(ws.path, vid)
+    except (versions.VersionError, OSError):
+        return None
+    ident = manifest.get("identity") or {}
+    inputs = ident.get("inputs") or {}
+    if versions.sha256_bytes(versions.canonical_json(inputs)) != ident.get("sha256") \
+            or "dsv-" + str(ident.get("sha256"))[:24] != vid:
+        return None
+    fp = (inputs.get("data") or {}).get("fingerprint")
+    return fp if isinstance(fp, str) and fp else None
+
+
 def _first_sales(parent: Optional[pd.DataFrame]) -> Dict[Tuple[str, str], str]:
     """Première vente (quantité > 0) de chaque série de la version active."""
     if parent is None or not len(parent):
@@ -1103,7 +1144,10 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         if plan is not None and plan != token:
             raise versions.VersionError("plan_stale", "Les données ou les réglages de l'espace ont changé depuis "
                                         "l'aperçu de cet import : relisez l'aperçu et confirmez à nouveau.")
-        dl = dmod.compare(parent, deposit)
+        # M03-L08 : dépôt identique à la version active (empreinte RECALCULÉE du dépôt = empreinte enregistrée
+        # par Horizon dans le manifeste vérifié de cette version) : les empreintes série × mois sont inutiles.
+        dl = dmod.compare(parent, deposit,
+                          identical=parent is not None and _recorded_fingerprint(ws, current) == deposit_sha)
         fp_cache: Dict[str, Any] = {}            # empreintes série × mois calculées une seule fois (M03-L08)
         summary = dmod.summary(dl, labels=labels)
         scope = dmod.parse_scope(correction, deposit) if parent is not None else None
