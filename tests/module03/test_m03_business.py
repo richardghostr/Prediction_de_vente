@@ -4,7 +4,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from m03_defects import known_defect
 from m03_synth import days
 
 from src.data.load import DataValidationError
@@ -42,11 +41,15 @@ def test_b_cancelled_orders_are_removed_and_reported():
     assert any("annulées" in n for n in rep["notes"])
 
 
-@known_defect("ING-07", "quantités brutes et retours non conservés séparément")
-def test_c_returns_are_kept_as_a_separate_measure():
+def test_b_returns_are_kept_as_a_separate_measure():
+    """ING-07 corrigé (L04) : ventes brutes (cible « quantity », contrat : quantity_sold) et lignes
+    négatives à part (« quantity_returned ») ; rien n'est soustrait ni écarté."""
     raw = pd.DataFrame({"date": days(200) + [days(200)[5]], "p": "A", "q": [10] * 200 + [-4]})
-    df, _ = ing.normalize(raw, MAP)
-    assert {"quantity_sold", "quantity_returned"} <= set(df.columns)
+    df, rep = ing.normalize(raw, MAP)
+    assert {"quantity", "quantity_returned"} <= set(df.columns)
+    d5 = df.set_index("date").loc[pd.Timestamp(days(200)[5])]
+    assert d5["quantity"] == 10 and d5["quantity_returned"] == 4
+    assert rep["stats"]["target"] == "quantity_sold"
 
 
 # --- Jours absents, zéros explicites, ruptures -----------------------------
@@ -60,19 +63,21 @@ def test_b_explicit_zero_is_kept_and_absent_day_unknown_when_asked():
     assert np.isnan(s.loc[pd.Timestamp(d[1])])           # jour absent
 
 
-def test_a_default_missing_days_policy_is_zero():
-    """[A] Défaut actuel : jours absents = zéro vente (décision 03 : deviendra « inconnu », lot L04)."""
+def test_b_zero_policy_remains_available_when_chosen():
+    """[B] « Zéro vente » reste possible si l'utilisateur le choisit (ou si l'espace l'avait choisi avant
+    L04) : le jour est alors marqué « imputed », jamais confondu avec un zéro écrit."""
     d = days(200)
-    df, rep = ing.normalize(pd.DataFrame({"date": d[::2], "p": "A", "q": 5}), MAP)
-    assert _day(df, 1) == 0
+    df, rep = ing.normalize(pd.DataFrame({"date": d[::2], "p": "A", "q": 5}), MAP, missing_days="zero")
+    assert _day(df, 1) == 0 and df["day_status"].iloc[1] == "imputed"
     assert any("comptés comme zéro vente" in n for n in rep["notes"])
 
 
-@known_defect("ING-08", "défaut « zéro » au lieu de « inconnu » (décision 03)")
-def test_c_absent_day_is_unknown_by_default():
+def test_b_absent_day_is_unknown_by_default():
+    """ING-08 corrigé (L04, décision 03) : un jour absent est inconnu par défaut, avec son statut."""
     d = days(200)
     df, _ = ing.normalize(pd.DataFrame({"date": d[::2], "p": "A", "q": 5}), MAP)
-    assert np.isnan(_day(df, 1))
+    assert np.isnan(_day(df, 1)) and df["day_status"].iloc[1] == "unknown"
+    assert df["day_status"].iloc[0] == "observed"
 
 
 def test_b_stockout_days_are_counted():
@@ -104,23 +109,41 @@ def test_a_history_without_product_is_refused_with_explanation():
         ing.normalize(raw, {"date": "date", "product_id": None, "quantity": "total"})
 
 
-def test_a_single_store_without_column_uses_implicit_label():
-    """[A] Sans colonne magasin : libellé « MAGASIN », annoncé dans les notes. Décision 01 : identifiant
-    réservé `__single__` + caractère implicite tracé (lots L01 pour le contrat, L04/L09 pour l'import)."""
+def test_b_single_store_without_column_uses_reserved_implicit_id():
+    """[B] Sans colonne magasin : identifiant réservé `__single__` (décision 01, L04), annoncé et tracé."""
     df, rep = ing.normalize(pd.DataFrame({"date": days(150), "p": "A", "q": 1}), MAP)
-    assert df["store_id"].unique().tolist() == [ing.SINGLE_STORE] == ["MAGASIN"]
+    assert df["store_id"].unique().tolist() == [ing.SINGLE_STORE] == ["__single__"]
     assert any("magasin unique" in n for n in rep["notes"])
+    assert any(a["rule_id"] == "identifiers.implicit_store" for a in rep["data_quality"]["anomalies"])
 
 
-@known_defect("ING-25", "un vrai magasin nommé « MAGASIN » est indiscernable du magasin implicite")
-def test_c_implicit_store_cannot_collide_with_a_real_store():
+def test_b_implicit_store_cannot_collide_with_a_real_store():
+    """ING-25 corrigé (L04) : un vrai magasin « MAGASIN » reste « MAGASIN » ; le code réservé
+    `__single__` écrit dans un fichier part en quarantaine."""
     a, _ = ing.normalize(pd.DataFrame({"date": days(150), "p": "A", "q": 1}), MAP)
     b, _ = ing.normalize(pd.DataFrame({"date": days(150), "m": "MAGASIN", "p": "A", "q": 1}),
                          {**MAP, "store_id": "m"})
     assert a["store_id"].iloc[0] != b["store_id"].iloc[0]
+    raw = pd.DataFrame({"date": days(150) + [days(150)[3]], "m": ["S1"] * 150 + ["__single__"], "p": "A", "q": 1})
+    with pytest.raises(ing.QualityDecisionRequired, match="quarantaine"):
+        ing.normalize(raw, {**MAP, "store_id": "m"})
 
 
 def test_b_weekly_data_is_refused():
     w = pd.date_range("2023-01-02", periods=60, freq="7D").strftime("%Y-%m-%d")
     with pytest.raises(DataValidationError, match="hebdomadaires"):
         ing.normalize(pd.DataFrame({"date": w, "p": "A", "q": 5}), MAP)
+
+
+def test_b_test_marker_only_drops_lines_where_it_describes_the_order():
+    """ING-27 (M03-L04) : « TEST » dans une colonne de statut = commande de test (écartée par défaut, tracé) ;
+    ailleurs (ex. un nom de client), c'est une vraie valeur, conservée par défaut."""
+    d = days(150)
+    raw = pd.DataFrame({"date": d, "p": "A", "q": 2, "statut": ["TEST" if i == 5 else "OK" for i in range(150)],
+                        "client": ["Test" if i == 9 else "Dupont" for i in range(150)]})
+    out, rep = ing.normalize(raw, {"date": "date", "product_id": "p", "quantity": "q"}, "zero")
+    rules = {a["rule_id"]: a for a in rep["data_quality"]["anomalies"]}
+    assert rules["lines.test_orders"]["default"] == "exclude"
+    assert rules["lines.test_value_elsewhere"]["default"] == "keep"
+    assert out["quantity"].sum() == 2 * 149                      # seule la ligne « statut = TEST » est écartée
+    assert rep["stats"]["rows_excluded"] == 1

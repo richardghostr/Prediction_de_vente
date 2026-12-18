@@ -36,7 +36,7 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
 ## D01 — Entreprise sans colonne magasin
 
 - **Contexte.** L'existant écrit `store_id = "MAGASIN"`, une valeur ordinaire qui peut entrer en collision avec
-  un vrai magasin de ce nom (ING-25, test `test_c_implicit_store_cannot_collide_with_a_real_store`).
+  un vrai magasin de ce nom (ING-25, test `test_b_implicit_store_cannot_collide_with_a_real_store`).
 - **Décision.**
   - Une entreprise mono-magasin peut importer sans colonne magasin, **après confirmation explicite**.
   - L'identifiant technique est `__single__`. Il est réservé : le contrat refuse toute valeur fournie par
@@ -87,7 +87,7 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
   - Aucune imputation silencieuse.
 - **Conséquences.**
   - L'actuel `missing_days="zero"` par défaut devient non conforme. Il est caractérisé en L00
-    (`test_a_default_missing_days_policy_is_zero`) et attendu en L04 (`test_c_absent_day_is_unknown_by_default`).
+    (ancien `test_a_default_missing_days_policy_is_zero`, devenu `test_b_zero_policy_remains_available_when_chosen`) et appliqué en L04 (`test_b_absent_day_is_unknown_by_default`).
 
 ## D04 — Stockage
 
@@ -413,7 +413,7 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
   sélection arbitraire. »
 - **Tests.** `test_date_order_is_always_asked_whatever_the_row_order` (8 tris : produit, magasin, client,
   facture, décroissant, groupes, aléatoire, chronologique), `test_ambiguous_plan_dates_are_read_only_when_the_calendar_decides`,
-  sondes c05 et c06, `test_c_company_j_identifiers`, `test_joins` et `test_thousands_of_daily_files_in_a_zip`
+  sondes c05 et c06, `test_b_company_j_identifiers`, `test_joins` et `test_thousands_of_daily_files_in_a_zip`
   (une seule question pour 300 fichiers journaliers).
 - **Conséquence.** Les entrées de tests qui reposaient sur la lecture « jour d'abord » d'office répondent
   désormais à la question ou utilisent l'ISO ; aucune assertion métier retirée.

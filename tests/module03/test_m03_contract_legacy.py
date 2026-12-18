@@ -7,12 +7,20 @@ import pytest
 from m03_synth import COMPANIES, days
 
 from src.ingestion.contract import SINGLE_ENTITY
-from src.ingestion.legacy import LegacyContext, LegacyConversionError, from_legacy_frame, infer_context_from_meta
+from src.ingestion.legacy import (L04_COLUMNS, LegacyContext, LegacyConversionError, from_legacy_frame,
+                                  infer_context_from_meta)
 from src.ingestion.validation import validate_frame
 from src.workspace import ingest as ing
 
 MAP = {"date": "date", "store_id": "magasin", "product_id": "produit", "quantity": "qte"}
 CTX = LegacyContext("org-1", "ws-1", quantity_semantics="gross", missing_days="zero", implicit_store=False)
+
+
+def _historical(df):
+    """Format historique (avant L04, fichiers `data/original` des espaces existants) : sans statut des jours,
+    sans provenance des prix, magasin implicite écrit « MAGASIN »."""
+    out = df.drop(columns=[c for c in L04_COLUMNS if c in df.columns])
+    return out.assign(store_id=out["store_id"].replace({ing.SINGLE_STORE: "MAGASIN"}))
 
 
 def _legacy(missing_days="zero", with_price=False):
@@ -24,7 +32,24 @@ def _legacy(missing_days="zero", with_price=False):
         raw["prix"] = "2,50"
         m["price"] = "prix"
     df, rep = ing.normalize(raw, m, missing_days=missing_days)
-    return df
+    return _historical(df)
+
+
+def test_l04_output_converts_with_statuses_and_price_provenance():
+    """Sortie L04 : statut de chaque jour et provenance des prix repris tels quels, sans perte annoncée."""
+    d = days(200)
+    raw = pd.DataFrame({"date": np.repeat(d[::2], 2), "magasin": ["S1", "S2"] * 100, "produit": "00123",
+                        "qte": [3, 0, 0, 3] * 50, "prix": "2,50"})      # ventes et zéros écrits, jours sur deux
+    df, _ = ing.normalize(raw, {**MAP, "price": "prix"})
+    conv = from_legacy_frame(df, LegacyContext("o", "w", "gross", "unknown", False, currency="EUR"))
+    assert validate_frame(conv.frame, conv.metadata).ok
+    assert {"observed", "explicit_zero", "missing"} == set(conv.frame["observation_status"])
+    assert set(conv.frame["price_source"].dropna()) <= {"observed", "carried_forward"}
+    assert not any("provenance des prix" in x for x in conv.losses)
+    single, _ = ing.normalize(raw.drop(columns="magasin").drop_duplicates("date"),
+                              {"date": "date", "product_id": "produit", "quantity": "qte"})
+    conv = from_legacy_frame(single, LegacyContext("o", "w", "gross", "unknown", None))   # réservé : implicite
+    assert conv.frame["entity_id"].unique().tolist() == [SINGLE_ENTITY] and conv.metadata.entity_implicit
 
 
 def test_current_normalize_output_converts_to_a_valid_contract_frame():
@@ -80,6 +105,7 @@ def test_net_semantics_never_rebuild_gross():
 def test_implicit_store_is_declared_not_guessed():
     raw = pd.DataFrame({"date": days(150), "produit": "A", "qte": 2})
     legacy, _ = ing.normalize(raw, {"date": "date", "product_id": "produit", "quantity": "qte"})
+    legacy = _historical(legacy)                          # espace importé avant L04
     with pytest.raises(LegacyConversionError, match="MAGASIN"):
         from_legacy_frame(legacy, LegacyContext("o", "w", "gross", "zero", None))
     conv = from_legacy_frame(legacy, LegacyContext("o", "w", "gross", "zero", True))
@@ -117,8 +143,8 @@ def test_synthetic_companies_current_output_is_contract_compatible(key, mapping)
     c = COMPANIES[key]()
     name = next(iter(c.files))
     raw = pd.read_csv(pd.io.common.BytesIO(c.files[name]), dtype=str)
-    legacy, _ = ing.normalize(raw, mapping)
-    conv = from_legacy_frame(legacy, LegacyContext("o", "w", "gross", "zero", "store_id" not in mapping))
+    legacy, _ = ing.normalize_with(raw, mapping, {"quarantine.rows": "exclude"} if key == "F" else {})
+    conv = from_legacy_frame(legacy, LegacyContext("o", "w", "gross", "unknown", "store_id" not in mapping))
     r = validate_frame(conv.frame, conv.metadata)
     assert r.ok, r.to_document()
     assert conv.frame["quantity_sold"].sum() == pytest.approx(legacy["quantity"].sum())

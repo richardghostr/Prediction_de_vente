@@ -68,9 +68,9 @@ def test_no_generic_xfail_or_skip_in_module03():
 
 def test_known_defect_marker_is_strict_and_targeted():
     from m03_defects import known_defect
-    mark = known_defect("ING-01", "contrôle").mark
+    mark = known_defect("ING-06", "contrôle").mark
     assert mark.name == "xfail" and mark.kwargs["strict"] is True and mark.kwargs["raises"] is AssertionError
-    assert mark.kwargs["reason"].startswith("ING-01 ")
+    assert mark.kwargs["reason"].startswith("ING-06 ")
     import pytest
     with pytest.raises(KeyError):
         known_defect("ING-" + "99", "inconnu")

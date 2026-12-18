@@ -81,7 +81,8 @@ def test_import_any_country_non_products_and_config_upgrade(client):
     raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
     assert raw["features"]["holiday_country"] == "GB" and raw["data"]["carried_forward"] == ["price"]
     q = client.get(f"/api/spaces/{sid}/quality").json()
-    assert q["non_products"] == ["MAGASIN / POST"]
+    # clé de série (donnée, réutilisée pour les exclusions) : magasin implicite réservé `__single__` (D01, M03-L04)
+    assert q["non_products"] == ["__single__ / POST"]
 
     # espace d'une version antérieure : candidats et prix reporté mis à niveau avant l'entraînement
     raw["data"].pop("carried_forward")

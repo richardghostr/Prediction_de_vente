@@ -50,7 +50,7 @@ FIELDS: Dict[str, Tuple[str, bool, List[str]]] = {
     "stock": ("Stock fin de journée (facultatif)", False,
               ["stock", "stocklevel", "inventory", "onhand", "stockfin", "stockfinjournee"]),
 }
-SINGLE_STORE = "MAGASIN"
+SINGLE_STORE = "__single__"          # D01 / ING-25 : magasin implicite, jamais un vrai code
 MIN_DAYS = 140
 TRUE_WORDS = {"true", "vrai", "yes", "oui", "y", "o", "x"}
 FALSE_WORDS = {"false", "faux", "no", "non", "n", ""}
@@ -143,15 +143,60 @@ def detect_period(dates: pd.Series) -> Optional[str]:
     return None
 
 
-def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
-              missing_days: str = "zero", *, number_conventions: Optional[Dict[str, str]] = None,
-              date_orders: Optional[Dict[str, str]] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
-    """Historique quotidien canonique + rapport des transformations.
+class QualityDecisionRequired(DataValidationError):
+    """L'import attend des décisions (anomalies sans option par défaut) : rien n'est publié."""
 
-    `number_conventions` / `date_orders` : réponses de l'utilisateur aux questions du profil de lecture
-    (M03-L02), par nom de colonne du fichier ; absentes, seule la convention prouvée par la colonne vaut."""
+    def __init__(self, message: str, report: Dict[str, Any]):
+        super().__init__(message)
+        self.report = report
+
+
+def decision_ids(report: Dict[str, Any], choices: Dict[str, str]) -> Dict[str, str]:
+    """{règle : option} → {identifiant d'anomalie : option} pour les anomalies de CE rapport (une règle peut
+    viser plusieurs colonnes : chacune reçoit l'option). Aucune option n'est validée ici : `normalize` le fait."""
+    out = {a["id"]: choices[a["rule_id"]] for a in report.get("anomalies", []) if a["rule_id"] in choices}
+    missing = set(choices) - {a["rule_id"] for a in report.get("anomalies", [])}
+    if missing:
+        raise KeyError(f"règle(s) absente(s) du rapport : {sorted(missing)}")
+    return out
+
+
+def normalize_with(raw: pd.DataFrame, mapping: Dict[str, Optional[str]], choices: Dict[str, str],
+                   **kw) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """`normalize` avec des décisions données par règle (scripts, tests, recette) : calcule le rapport, puis
+    applique ces décisions — et seulement elles."""
+    _, first = normalize(raw, mapping, require_decisions=False, **kw)
+    return normalize(raw, mapping, decisions=decision_ids(first["data_quality"], choices), **kw)
+
+
+TEST_COLUMN_WORDS = ("statut", "status", "etat", "state", "ref", "commande", "order", "ticket", "note",
+                     "comment", "type", "source", "canal", "channel", "libelle commande")
+UNREADABLE_DATES_BLOCKER = 0.20        # au-delà : colonne mal choisie ou mal lue (structurel, BLOCKER)
+
+
+def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
+              missing_days: Optional[str] = None, *, number_conventions: Optional[Dict[str, str]] = None,
+              date_orders: Optional[Dict[str, str]] = None, decisions: Optional[Dict[str, str]] = None,
+              context: Optional[Dict[str, Any]] = None, require_decisions: bool = True
+              ) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Historique quotidien canonique + rapport des transformations et rapport de qualité (M03-L04).
+
+    `missing_days` : « unknown » par défaut (rien n'est inventé) ; « zero » reste possible, choisi
+    explicitement ou conservé d'une configuration antérieure. `decisions` : {identifiant d'anomalie :
+    option}, validées contre le rapport calculé ici ; une anomalie sans option par défaut attend une
+    décision (`QualityDecisionRequired`, rien n'est publié). `number_conventions` / `date_orders` :
+    réponses aux questions du profil de lecture (M03-L02). Chaque ligne reçue finit acceptée, en
+    quarantaine ou exclue par une règle tracée (invariant vérifié)."""
+    from src.ingestion.quality import policy as qpolicy, report as qrep
+    from src.ingestion.quality.quarantine import Quarantine
+    from src.ingestion.quality.rules import (RULE_VERSION, duplicates as r_dup, identifiers as r_id,
+                                             missing as r_miss, outliers as r_out, prices as r_price,
+                                             returns as r_ret, temporal as r_time)
     number_conventions = number_conventions or {}
     date_orders = date_orders or {}
+    decisions = dict(decisions or {})
+    context = context or {}
+    missing_days = missing_days or "unknown"
     if missing_days not in ("zero", "unknown"):
         raise ValueError("missing_days doit valoir 'zero' ou 'unknown'")
     missing = [FIELDS[f][0] for f, (_, req, _) in FIELDS.items() if req and not mapping.get(f)]
@@ -164,130 +209,528 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         if c and c not in raw.columns:
             raise DataValidationError(f"Colonne {c!r} absente du fichier")
 
-    notes: List[str] = []
-    n_in = len(raw)
-    # 1. lignes brutes : doublons d'export, annulations, tests, codes écrits de plusieurs façons
-    raw, line_notes = clean.clean_lines(raw, mapping)
-    notes += line_notes
-    df = pd.DataFrame({f: raw[c] for f, c in mapping.items() if c})
-    if "store_id" not in df:
-        df["store_id"] = SINGLE_STORE
-        notes.append(f"Pas de colonne magasin : un magasin unique « {SINGLE_STORE} » est supposé.")
+    rep = qrep.QualityReport(
+        import_id=str(context.get("import_id") or ""), organization_id=context.get("organization_id"),
+        workspace_id=context.get("workspace_id"), source_fingerprint=context.get("source_fingerprint"),
+        mapping_fingerprint=context.get("mapping_fingerprint"), profile_version=context.get("profile_version"),
+        policy_version=qpolicy.POLICY_VERSION, granularity="day")
+    src_file = context.get("file")
+    used: set = set()
 
+    def ask(a: "qrep.Anomaly") -> Optional[str]:
+        """Enregistre l'anomalie ; renvoie l'option retenue (décision validée, sinon option par défaut)."""
+        rep.anomalies.append(a)
+        if a.id in decisions:
+            used.add(a.id)
+            value = decisions[a.id]
+            if a.blocking:
+                raise qrep.QualityError(f"« {a.description} » est bloquant : aucune décision ne le lève")
+            if value not in a.options:
+                raise qrep.QualityError(f"décision « {value} » non admise pour {a.id} "
+                                        f"(options : {', '.join(a.options)})")
+            rep.decisions[a.id] = value
+            return value
+        return a.default
+
+    def anomaly(rule_id: str, severity: str, nature: str, category: str, description: str, consequence: str,
+                action: str, **kw) -> "qrep.Anomaly":
+        return qrep.Anomaly(rule_id, severity, nature, category, description, consequence, action,
+                            file=kw.pop("file", src_file), **kw)
+
+    def trace(rule_id: str, justification: str, before: int, after: int, origin: str = "rule",
+              decision_id: Optional[str] = None, **impact) -> None:
+        rep.transformations.append(qrep.Transformation(rule_id, RULE_VERSION, justification, before, after,
+                                                       impact, origin, decision_id))
+
+    notes: List[str] = []
+    raw = raw.reset_index(drop=True)
+    n_in = len(raw)
+    rows = pd.Series(np.arange(1, n_in + 1), index=raw.index)          # n° de ligne de données (1 = première)
+    excluded: Dict[int, str] = {}
+    quarantine = Quarantine()
+
+    def exclude(mask: pd.Series, rule_id: str) -> int:
+        new = [int(r) for r in rows[mask] if int(r) not in excluded and int(r) not in quarantine]
+        for r in new:
+            excluded[r] = rule_id
+        return len(new)
+
+    def alive() -> pd.Series:
+        return ~rows.isin(list(excluded)) & ~rows.isin(quarantine.rows)
+
+    used_cols = {c for c in mapping.values() if c}
+    other = [c for c in raw.columns if c not in used_cols]
+
+    # 1. Lignes brutes --------------------------------------------------------------------------------
+    dup, line_col = r_dup.technical(raw, other)
+    if dup.any():
+        a = anomaly("duplicates.technical", qrep.WARNING, qrep.TECHNICAL, "duplicates",
+                    f"{clean._int(dup.sum())} ligne(s) en double à l'identique, même identifiant de ligne "
+                    f"(« {line_col} ») : export répété.",
+                    "Comptées deux fois, ces ventes doubleraient les quantités de leurs jours.",
+                    "Les compter une seule fois.", rows=int(dup.sum()), column=line_col,
+                    examples=tuple(raw.loc[dup, line_col].astype(str).head(5)), options=("exclude", "keep"),
+                    default="exclude")
+        if ask(a) == "exclude":
+            n = exclude(dup, a.rule_id)
+            notes.append(f"{clean._int(n)} ligne(s) en double à l'identique (même numéro de ligne, "
+                         "export répété) comptée(s) une seule fois.")
+            trace(a.rule_id, "même identifiant de ligne exporté deux fois", n_in, n_in - n,
+                  decision_id=a.id, rows_excluded=n)
+    elif r_dup.identical(raw):
+        rep.anomalies.append(anomaly(
+            "duplicates.identical_kept", qrep.INFO, qrep.BUSINESS, "duplicates",
+            f"{clean._int(r_dup.identical(raw))} ligne(s) identique(s) à une autre, sans identifiant de ligne.",
+            "Aucune : deux ventes identiques le même jour sont des ventes distinctes.",
+            "Conservées.", rows=r_dup.identical(raw)))
+
+    for c in other:
+        if not any(w in clean._plain(c) for w in clean.STATUS_NAMES):
+            continue
+        st = raw[c].astype(str).map(clean._plain).str.strip()
+        cancel = st.str.startswith(clean.CANCEL_WORDS) & alive()
+        if cancel.any():
+            shown = raw.loc[cancel, c].astype(str).str.strip().value_counts().index[:3]
+            a = anomaly("returns.cancelled_lines", qrep.WARNING, qrep.BUSINESS, "returns",
+                        f"{clean._int(cancel.sum())} ligne(s) de commandes annulées (colonne « {c} » : "
+                        f"{', '.join('« ' + v + ' »' for v in shown)}).",
+                        "Une commande annulée n'est pas une vente.", "Les écarter (annulations).",
+                        rows=int(cancel.sum()), column=c, examples=tuple(shown), options=("exclude", "keep"),
+                        default="exclude")
+            if ask(a) == "exclude":
+                n = exclude(cancel, a.rule_id)
+                notes.append(f"{clean._int(n)} ligne(s) de commandes annulées écartée(s) "
+                             f"(colonne « {c} » : {', '.join('« ' + v + ' »' for v in shown)}) : "
+                             "ce ne sont pas des ventes.")
+                trace(a.rule_id, "annulations", n_in, n_in - n, decision_id=a.id, rows_excluded=n)
+
+    for c in other:                                      # ING-27 : « TEST » seulement là où il a un sens
+        if raw[c].dtype != object:
+            continue
+        m = raw[c].astype(str).str.strip().str.match(clean.TEST_VALUE) & alive()
+        if not m.any():
+            continue
+        meaningful = any(w in clean._plain(c) for w in TEST_COLUMN_WORDS)
+        a = anomaly("lines.test_orders" if meaningful else "lines.test_value_elsewhere", qrep.WARNING,
+                    qrep.BUSINESS, "structure",
+                    f"{clean._int(m.sum())} ligne(s) marquée(s) « TEST » dans la colonne « {c} ».",
+                    "Des commandes de test compteraient comme des ventes." if meaningful else
+                    "Cette colonne ne décrit pas la commande : « TEST » peut y être une vraie valeur.",
+                    "Les écarter." if meaningful else "Les garder, sauf décision contraire.",
+                    rows=int(m.sum()), column=c, examples=tuple(raw.loc[m, c].astype(str).head(5)),
+                    options=("exclude", "keep"), default="exclude" if meaningful else "keep")
+        if ask(a) == "exclude":
+            n = exclude(m, a.rule_id)
+            notes.append(f"{clean._int(n)} ligne(s) de commandes de test écartée(s) (valeur « TEST » dans "
+                         f"« {c} »).")
+            trace(a.rule_id, "commandes de test", n_in, n_in - n, decision_id=a.id, rows_excluded=n)
+
+    # 2. Identifiants (ING-01, ING-25) ----------------------------------------------------------------
+    df = pd.DataFrame({f: raw[c] for f, c in mapping.items() if c}, index=raw.index)
+    if "store_id" not in df:
+        df["store_id"] = r_id.IMPLICIT_STORE
+        rep.anomalies.append(anomaly(
+            "identifiers.implicit_store", qrep.INFO, qrep.BUSINESS, "identifiers",
+            "Pas de colonne magasin : un magasin unique implicite est supposé.",
+            f"Toutes les ventes sont rattachées au magasin implicite « {r_id.IMPLICIT_STORE} », qui ne peut "
+            "pas se confondre avec un vrai magasin.", "Aucune."))
+        notes.append("Pas de colonne magasin : un magasin unique est supposé.")
+    else:
+        work = raw.copy()
+        work[mapping["store_id"]] = r_id.raw_id(work[mapping["store_id"]])
+        if work[mapping["store_id"]].isna().any():
+            found, src = clean._recover_store(work, mapping["store_id"], other)
+            if found:
+                notes.append(f"{clean._int(found)} ligne(s) sans magasin : magasin retrouvé dans la colonne "
+                             f"« {src} ».")
+                rep.anomalies.append(anomaly(
+                    "identifiers.store_recovered", qrep.INFO, qrep.BUSINESS, "identifiers",
+                    f"{clean._int(found)} ligne(s) sans magasin, dont le code figure dans « {src} ».",
+                    "Sans cela, ces lignes iraient en quarantaine.", "Magasin lu dans cette colonne.",
+                    rows=found, column=mapping["store_id"]))
+        df["store_id"] = work[mapping["store_id"]]
+    for k, what in (("product_id", "produit"), ("store_id", "magasin")):
+        df[k] = r_id.raw_id(df[k])
+        col = mapping.get(k)
+        if not col:
+            continue
+        reserved = (df[k] == r_id.IMPLICIT_STORE) & alive()
+        if reserved.any():                               # ING-25 : identifiant réservé au magasin implicite
+            quarantine.add(rows[reserved], "identifiers.reserved_value")
+            rep.anomalies.append(anomaly(
+                "identifiers.reserved_value", qrep.ERROR, qrep.TECHNICAL, "identifiers",
+                f"{clean._int(reserved.sum())} ligne(s) dont le code {what} est « {r_id.IMPLICIT_STORE} », "
+                "réservé au magasin implicite.", "Ce code ne peut pas désigner un vrai magasin ou produit.",
+                "Quarantaine ; renommer ce code dans le fichier.", rows=int(reserved.sum()), column=col))
+        blank = df[k].isna() & alive()
+        if blank.any():
+            quarantine.add(rows[blank], f"identifiers.missing_{k}")
+            rep.anomalies.append(anomaly(
+                f"identifiers.missing_{k}", qrep.ERROR, qrep.TECHNICAL, "identifiers",
+                f"{clean._int(blank.sum())} ligne(s) sans {what}.",
+                "Impossible de rattacher ces ventes à une série.", "Quarantaine.", rows=int(blank.sum()),
+                column=col))
+            if k == "store_id":
+                notes.append(f"{int(blank.sum())} ligne(s) sans magasin (introuvable ailleurs dans le fichier) "
+                             "mise(s) en quarantaine.")
+        markers = r_id.na_markers(df.loc[alive(), k])
+        if markers:
+            rep.anomalies.append(anomaly(
+                "identifiers.na_marker_kept", qrep.INFO, qrep.BUSINESS, "identifiers",
+                f"Codes {what} qui ressemblent à une valeur manquante : "
+                f"{', '.join('« ' + m + ' »' for m in markers[:5])}.",
+                "Dans une colonne d'identifiants, ce sont des codes : ils sont gardés tels quels.",
+                "Conservés comme identifiants.", column=col, examples=tuple(markers)))
+        groups = r_id.candidate_groups(df.loc[alive(), k])
+        if groups:
+            shown = tuple(" = ".join(f"« {v} »" for v in g[:4]) for g in groups[:5])
+            a = anomaly(f"identifiers.similar_{k}", qrep.WARNING, qrep.BUSINESS, "identifiers",
+                        f"{clean._int(len(groups))} groupe(s) de codes {what} qui ne diffèrent que par la casse, "
+                        "les accents, la ponctuation ou des zéros initiaux.",
+                        "Gardés distincts : ce sont peut-être des articles différents (« 00123 » ≠ « 123 »).",
+                        "Les réunir seulement si vous confirmez que ce sont les mêmes.", column=col,
+                        rows=int(df.loc[alive(), k].isin([v for g in groups for v in g]).sum()),
+                        examples=shown, needs_confirmation=True, options=("keep_distinct", "merge"),
+                        default="keep_distinct")
+            if ask(a) == "merge":
+                canon = {v: g[0] for g in groups for v in g}
+                changed = df[k].isin([v for v in canon if canon[v] != v])
+                df.loc[changed, k] = df.loc[changed, k].map(canon)
+                notes.append(f"{clean._int(changed.sum())} code(s) {what} écrit(s) autrement réunis, à votre "
+                             f"demande : {', '.join(shown[:3])}.")
+                trace(a.rule_id, "regroupement confirmé par l'utilisateur", int(changed.sum()),
+                      int(changed.sum()), origin="user_decision", decision_id=a.id, groups=len(groups))
+
+    # 3. Dates ----------------------------------------------------------------------------------------
     df["date"], fmt = _parse_dates(df["date"], date_orders.get(mapping["date"]))
-    bad = int(df["date"].isna().sum())
-    if bad > 0.01 * n_in:
-        raise DataValidationError(f"{bad} dates illisibles sur {n_in} lignes (format détecté : {fmt}).")
-    if bad:
-        notes.append(f"{clean._int(bad)} ligne(s) à date illisible ignorée(s).")
-        df = df[df["date"].notna()]
+    bad = df["date"].isna() & alive()
+    if bad.any():
+        if bad.sum() > UNREADABLE_DATES_BLOCKER * max(int(alive().sum()), 1):
+            rep.anomalies.append(anomaly(
+                "temporal.unreadable_dates", qrep.BLOCKER, qrep.TECHNICAL, "structure",
+                f"{int(bad.sum())} dates illisibles sur {n_in} lignes.", "Colonne de dates mal choisie ou mal lue.",
+                "Choisir la bonne colonne ou corriger le fichier.", rows=int(bad.sum()), column=mapping["date"]))
+            raise DataValidationError(f"{int(bad.sum())} dates illisibles sur {n_in} lignes (format détecté : {fmt}).")
+        quarantine.add(rows[bad], "temporal.unreadable_date")
+        rep.anomalies.append(anomaly(
+            "temporal.unreadable_date", qrep.ERROR, qrep.TECHNICAL, "temporal",
+            f"{clean._int(bad.sum())} ligne(s) à date illisible.", "Impossible de placer ces ventes dans le temps.",
+            "Quarantaine.", rows=int(bad.sum()), column=mapping["date"],
+            examples=tuple(raw.loc[bad, mapping["date"]].astype(str).head(5))))
+        notes.append(f"{clean._int(bad.sum())} ligne(s) à date illisible mise(s) en quarantaine.")
     notes.append(f"Format de date : {fmt}." if "," not in fmt else
                  f"Dates écrites en plusieurs formats, toutes lues : {fmt}.")
-    no_store = df["store_id"].isna() | (df["store_id"].astype(str).str.strip() == "")
-    if no_store.any():
-        df = df[~no_store]
-        notes.append(f"{int(no_store.sum())} ligne(s) sans magasin (introuvable ailleurs dans le fichier) écartée(s).")
-    for c in ("store_id", "product_id"):
-        df[c] = df[c].astype(str).str.strip()
-    df = df[(df["product_id"] != "") & (df["product_id"].str.lower() != "nan")]
 
+    # 4. Mesures --------------------------------------------------------------------------------------
     df["quantity"] = _numbers(df["quantity"], number_conventions.get(mapping["quantity"]), "quantité", notes)
-    bad_q = int(df["quantity"].isna().sum())
-    if bad_q:
-        notes.append(f"{clean._int(bad_q)} quantité(s) vide(s) ou illisible(s) : laissées inconnues.")
+    badq = df["quantity"].isna() & alive()
+    if badq.any():
+        quarantine.add(rows[badq], "missing.quantity_unreadable")
+        rep.anomalies.append(anomaly(
+            "missing.quantity_unreadable", qrep.ERROR, qrep.TECHNICAL, "missing",
+            f"{clean._int(badq.sum())} quantité(s) vide(s) ou illisible(s).",
+            "La quantité totale de ces jours est inconnue (jamais calculée sans ces lignes).",
+            "Quarantaine ; jours concernés marqués « invalid ».", rows=int(badq.sum()), column=mapping["quantity"],
+            examples=tuple(raw.loc[badq, mapping["quantity"]].astype(str).head(5))))
+        notes.append(f"{clean._int(badq.sum())} quantité(s) vide(s) ou illisible(s) : lignes en quarantaine, "
+                     "quantité de leur jour laissée inconnue.")
+    invalid_day_rows = badq.copy()                       # lignes qui rendent leur jour invalide
     if "price" in df:
         df["price"] = _numbers(df["price"], number_conventions.get(mapping.get("price") or ""), "prix", notes)
-        bad_p = int((df["price"] <= 0).sum())
-        if bad_p:
-            notes.append(f"{clean._int(bad_p)} prix nul(s) ou négatif(s) considérés comme inconnus.")
-            df.loc[df["price"] <= 0, "price"] = np.nan
+        nonpos = (df["price"] <= 0) & alive()
+        if nonpos.any():
+            rep.anomalies.append(anomaly(
+                "prices.non_positive", qrep.WARNING, qrep.BUSINESS, "prices",
+                f"{clean._int(nonpos.sum())} prix nul(s) ou négatif(s).", "Pas un prix unitaire exploitable.",
+                "Prix de ces lignes laissé inconnu (la vente est gardée).", rows=int(nonpos.sum()),
+                column=mapping.get("price"), options=("unknown",), default="unknown"))
+            df.loc[nonpos, "price"] = np.nan
+            notes.append(f"{clean._int(nonpos.sum())} prix nul(s) ou négatif(s) considérés comme inconnus.")
+            trace("prices.non_positive", "prix ≤ 0 non exploitable", int(nonpos.sum()), int(nonpos.sum()))
+        wild = r_price.extreme(df["price"], df["product_id"]) & alive()
+        if wild.any():
+            a = anomaly("prices.extreme", qrep.WARNING, qrep.BUSINESS, "prices",
+                        f"{clean._int(wild.sum())} prix démesuré(s) ou dérisoire(s) (plus de 20 fois la médiane "
+                        "du produit, ou moins d'un vingtième).",
+                        "Saisie en centimes ou erreur probable ; gardé tel quel sauf décision.",
+                        "Le laisser inconnu si c'est une erreur.", rows=int(wild.sum()), column=mapping.get("price"),
+                        examples=tuple(raw.loc[wild, mapping["price"]].astype(str).head(5)),
+                        options=("keep", "unknown"), default="keep")
+            if ask(a) == "unknown":
+                df.loc[wild, "price"] = np.nan
+                notes.append(f"{clean._int(wild.sum())} prix démesuré(s) laissé(s) inconnu(s), à votre demande.")
+                trace(a.rule_id, "prix extrême déclaré erroné", int(wild.sum()), int(wild.sum()),
+                      origin="user_decision", decision_id=a.id)
     if "on_promo" in df:
         df["on_promo"], promo_notes = clean.to_promo(df["on_promo"], mapping.get("on_promo") or "")
         notes += promo_notes
     if "stock" in df:
         df["stock"] = _numbers(df["stock"], number_conventions.get(mapping.get("stock") or ""), "stock", notes)
 
-    # 2. valeurs : dates isolées, retours, quantités et prix démesurés
+    # 5. Temporalité et valeurs (ING-10, ING-07) ------------------------------------------------------
+    iso = r_time.isolated_dates(df["date"].where(alive())) & alive()
+    if iso.any():
+        years = sorted({str(y) for y in df.loc[iso, "date"].dt.year.unique()})
+        a = anomaly("temporal.isolated_dates", qrep.WARNING, qrep.BUSINESS, "temporal",
+                    f"{clean._int(iso.sum())} ligne(s) datée(s) loin du reste de l'historique "
+                    f"({', '.join(years[:4])}).",
+                    "Vraies ventes (ouverture, essai) ou dates mal saisies : gardées tant que vous ne décidez pas.",
+                    "Les écarter si ce sont des erreurs de saisie.", rows=int(iso.sum()), column=mapping["date"],
+                    examples=tuple(raw.loc[iso, mapping["date"]].astype(str).head(5)), needs_confirmation=True,
+                    options=("keep", "exclude"), default="keep")
+        if ask(a) == "exclude":
+            n = exclude(iso, a.rule_id)
+            notes.append(f"{clean._int(n)} ligne(s) à date isolée écartée(s), à votre demande.")
+            trace(a.rule_id, "dates isolées déclarées erronées", n_in, n_in - n, origin="user_decision",
+                  decision_id=a.id, rows_excluded=n)
+
     keys = ["store_id", "product_id", "date"]
-    line_level = bool(df.duplicated(keys).mean() > 0.05)     # tickets / lignes de commande
-    df, value_notes = clean.clean_values(df, line_level)
-    notes += value_notes
+    live = df[alive()]
+    target = r_ret.GROSS
+    ret = r_ret.describe(live, keys)
+    if ret["negative_lines"]:
+        if r_ret.net_only(live, keys):
+            a = anomaly("returns.net_only", qrep.WARNING, qrep.BUSINESS, "returns",
+                        f"Une seule valeur par produit et par jour, dont {clean._int(ret['negative_lines'])} "
+                        "négative(s) : le fichier donne des ventes NETTES (ventes moins retours).",
+                        "Les ventes brutes ne peuvent pas être reconstruites ; un jour net négatif ne peut pas "
+                        "servir de cible.", "Confirmer l'entraînement sur les ventes nettes (jours négatifs "
+                        "laissés inconnus, jamais ramenés à zéro).", rows=ret["negative_lines"],
+                        column=mapping["quantity"], needs_confirmation=True, options=("net",), default=None)
+            if ask(a) == "net":
+                target = r_ret.NET
+        else:
+            a = anomaly("returns.negative_lines", qrep.WARNING, qrep.BUSINESS, "returns",
+                        f"{clean._int(ret['negative_lines'])} ligne(s) de quantité négative "
+                        f"({clean._int(ret['units'])} unités) : retours, avoirs ou corrections.",
+                        "Comptées à part : la demande prévue est celle des ventes brutes ; les lignes négatives "
+                        "sont conservées dans « quantity_returned ».",
+                        "Si ce sont des corrections de saisie du même jour, choisissez le net.",
+                        rows=ret["negative_lines"], column=mapping["quantity"], options=("returns", "corrections"),
+                        default="returns")
+            if ask(a) == "corrections":
+                target = r_ret.NET
+            notes.append(f"{clean._int(ret['negative_lines'])} ligne(s) de quantité négative "
+                         + ("comptées comme retours, à part des ventes (ventes brutes conservées)."
+                            if target == r_ret.GROSS else "soustraites des ventes du jour (ventes nettes)."))
 
-    # Agrégation au jour (tickets, retours, doublons)
-    dup = int(df.duplicated(keys).sum())
-    if dup:
-        agg: Dict[str, Any] = {"quantity": lambda s: s.sum(min_count=1), "_unknown": "max"}
-        if "price" in df:
-            df["_rev"] = df["price"] * df["quantity"].clip(lower=0)
-            df["_qp"] = df["quantity"].clip(lower=0).where(df["price"].notna())
-            agg.update(_rev="sum", _qp="sum", price="mean")
-        if "on_promo" in df:
-            agg["on_promo"] = "max"
-        if "stock" in df:
-            agg["stock"] = "last"
-        df = df.groupby(keys, sort=False).agg(agg).reset_index()
-        if "price" in df:
-            w = df["_rev"] / df["_qp"].replace(0, np.nan)
-            df["price"] = w.fillna(df["price"])
-            df = df.drop(columns=["_rev", "_qp"])
-        notes.append(f"{clean._int(dup)} ligne(s) d'un même jour et produit agrégée(s) (quantités sommées).")
-    df.loc[df["_unknown"].astype(bool), "quantity"] = np.nan
-    df = df.drop(columns="_unknown")
-    neg = int((df["quantity"] < 0).sum())
-    if neg:
-        df.loc[df["quantity"] < 0, "quantity"] = np.nan
-        notes.append(f"{clean._int(neg)} jour(s) au total négatif (retours > ventes) : quantité considérée inconnue.")
+    typo = r_out.round_typos(df["quantity"].where(alive()), df["product_id"]) & alive()
+    if typo.any():
+        a = anomaly("outliers.round_quantity", qrep.WARNING, qrep.BUSINESS, "outliers",
+                    f"{clean._int(typo.sum())} quantité(s) ronde(s) démesurée(s) (100, 200… pour un article vendu "
+                    "d'habitude par quelques unités).", "Faute de frappe probable ; gardée sauf décision.",
+                    "La laisser inconnue si c'est une erreur.", rows=int(typo.sum()), column=mapping["quantity"],
+                    examples=tuple(raw.loc[typo, mapping["quantity"]].astype(str).head(5)),
+                    options=("keep", "unknown"), default="keep")
+        if ask(a) == "unknown":
+            invalid_day_rows |= typo
+            notes.append(f"{clean._int(typo.sum())} quantité(s) démesurée(s) : quantité de ces jours laissée "
+                         "inconnue, à votre demande.")
+            trace(a.rule_id, "quantité déclarée erronée", int(typo.sum()), int(typo.sum()),
+                  origin="user_decision", decision_id=a.id)
 
-    # Une série commence à sa première vente : les zéros antérieurs (article pas encore
-    # référencé, magasin pas encore ouvert) ne sont pas des « ventes nulles ».
-    first_sale = df[df["quantity"] > 0].groupby(["store_id", "product_id"])["date"].min().rename("_first")
-    df = df.join(first_sale, on=["store_id", "product_id"])
-    never = df["_first"].isna()
-    n_never = int(df[never].groupby(["store_id", "product_id"]).ngroups)
-    lead = int((~never & (df["date"] < df["_first"])).sum())
-    df = df[~never & (df["date"] >= df["_first"])].drop(columns="_first")
-    if n_never:
+    # 6. Première vente : rien n'est créé avant la première commercialisation connue ------------------
+    ok = alive()
+    pos = df["quantity"].where(ok & ~invalid_day_rows) > 0
+    first = df[pos].groupby(["store_id", "product_id"])["date"].min().rename("_first")
+    lines = df.join(first, on=["store_id", "product_id"])
+    never = ok & lines["_first"].isna()
+    lead = ok & lines["_first"].notna() & (lines["date"] < lines["_first"])
+    n_never = int(df[never].groupby(["store_id", "product_id"]).ngroups) if never.any() else 0
+    if never.any():
+        exclude(never, "series.no_sales")
+        rep.anomalies.append(anomaly(
+            "series.no_sales", qrep.INFO, qrep.BUSINESS, "temporal",
+            f"{clean._int(n_never)} série(s) sans aucune vente.", "Rien à prévoir pour elles.",
+            "Écartées (tracées).", rows=int(never.sum())))
         notes.append(f"{clean._int(n_never)} série(s) sans aucune vente écartée(s) (rien à prévoir).")
-    if lead:
-        notes.append(f"{clean._int(lead)} ligne(s) antérieure(s) à la première vente de leur série ignorée(s) "
+    if lead.any():
+        exclude(lead, "series.before_first_sale")
+        rep.anomalies.append(anomaly(
+            "series.before_first_sale", qrep.INFO, qrep.BUSINESS, "temporal",
+            f"{clean._int(lead.sum())} ligne(s) antérieure(s) à la première vente de leur série.",
+            "Article pas encore référencé ou magasin pas encore ouvert : ce ne sont pas des ventes nulles.",
+            "Ignorées (tracées).", rows=int(lead.sum())))
+        notes.append(f"{clean._int(lead.sum())} ligne(s) antérieure(s) à la première vente de leur série ignorée(s) "
                      "(article pas encore référencé ou magasin pas encore ouvert).")
-    if df.empty:
+    ok = alive()
+    if not ok.any() and not invalid_day_rows.any():
         raise DataValidationError("Aucune vente positive dans le fichier.")
 
-    # Fréquence : quotidienne obligatoire
-    freq = detect_period(df["date"])
+    # 7. Agrégation au jour ---------------------------------------------------------------------------
+    marks = (invalid_day_rows & df["date"].notna() & df["product_id"].notna() & df["store_id"].notna()
+             & ~rows.isin(list(excluded)) & lines["_first"].notna() & (lines["date"] >= lines["_first"]))
+    use = df[ok | marks].copy()                         # lignes publiées + lignes qui invalident leur jour
+    use["_invalid"] = invalid_day_rows.reindex(use.index).fillna(False).astype(bool)
+    q = use["quantity"]
+    use["_sold"] = q.clip(lower=0) if target == r_ret.GROSS else q
+    use["_ret"] = (-q.clip(upper=0)).where(q.notna())
+    agg: Dict[str, Any] = {"_sold": lambda s: s.sum(min_count=1), "_ret": lambda s: s.sum(min_count=1),
+                           "_invalid": "max", "_lines": "size"}
+    use["_lines"] = 1
+    if "price" in use:
+        use["_rev"] = use["price"] * q.clip(lower=0)
+        use["_qp"] = q.clip(lower=0).where(use["price"].notna())
+        agg.update(_rev="sum", _qp="sum", price="mean")
+    if "on_promo" in use:
+        agg["on_promo"] = "max"
+    if "stock" in use:
+        agg["stock"] = "last"
+    multi = int(use.duplicated(keys).sum())
+    day = use.groupby(keys, sort=False).agg(agg).reset_index()
+    if "price" in day:
+        w = day["_rev"] / day["_qp"].replace(0, np.nan)
+        day["price"] = w.fillna(day["price"])
+        day = day.drop(columns=["_rev", "_qp"])
+    if multi:
+        notes.append(f"{clean._int(multi)} ligne(s) d'un même jour et produit agrégée(s) (quantités sommées).")
+    day["quantity"] = day["_sold"]
+    day.loc[day["_invalid"].astype(bool), "quantity"] = np.nan
+    negative_net = day["quantity"] < 0
+    if negative_net.any():                              # net négatif : cible invalide, jamais tronquée
+        day.loc[negative_net, "_invalid"] = True
+        day.loc[negative_net, "quantity"] = np.nan
+        notes.append(f"{clean._int(negative_net.sum())} jour(s) au total net négatif : quantité laissée inconnue "
+                     "(jamais ramenée à zéro).")
+    has_returns = bool((day["_ret"].fillna(0) > 0).any()) and target == r_ret.GROSS
+    if has_returns:
+        day["quantity_returned"] = day["_ret"].fillna(0.0)
+    day["_obs"] = True
+
+    # 8. Fréquence ------------------------------------------------------------------------------------
+    freq = detect_period(day["date"])
     if freq:
         raise DataValidationError(f"Les données semblent {freq} (toutes les dates tombent sur le même "
                                   "jour de la semaine ou du mois) : seul le quotidien est pris en charge pour "
                                   "l'instant. Si vous avez les ventes jour par jour, importez-les.")
 
-    # Jours absents
-    end = df["date"].max()
-    df["_orig"] = True
+    # 9. Calendrier : jours absents, fermetures (ING-08) ----------------------------------------------
+    closed = []
+    weekdays = r_time.closed_weekdays(day["date"])
+    if weekdays:
+        names = ", ".join(r_time.WEEKDAYS_FR[w] for w in weekdays)
+        a = anomaly("temporal.closed_weekday", qrep.INFO, qrep.BUSINESS, "temporal",
+                    f"Aucune vente n'est jamais enregistrée le {names}.",
+                    "Fermeture hebdomadaire probable : ces jours ne sont pas des jours sans demande.",
+                    f"Confirmer que le magasin est fermé le {names}.", needs_confirmation=True,
+                    options=("unknown", "closed"), default="unknown", examples=(names,))
+        if ask(a) == "closed":
+            closed = weekdays
+    end = day["date"].max()
     parts, added = [], 0
-    for (store, prod), g in df.groupby(["store_id", "product_id"], sort=True):
+    for (store, prod), g in day.groupby(["store_id", "product_id"], sort=True):
         full = pd.date_range(g["date"].min(), end, freq="D")
         if len(full) != len(g):
             added += len(full) - len(g)
             g = g.set_index("date").reindex(full).rename_axis("date").reset_index()
             g["store_id"], g["product_id"] = store, prod
+            g["_obs"] = g["_obs"].eq(True)
             if missing_days == "zero":
-                g.loc[g["_orig"].isna(), "quantity"] = 0.0
-            if "price" in g:
-                g["price"] = g["price"].ffill().bfill()
+                g.loc[~g["_obs"], "quantity"] = 0.0
+            if "quantity_returned" in g:
+                g.loc[~g["_obs"], "quantity_returned"] = np.nan
             if "on_promo" in g:
                 g["on_promo"] = g["on_promo"].fillna(0.0)
             if "stock" in g:
                 g["stock"] = g["stock"].ffill()
         parts.append(g)
-    df = pd.concat(parts, ignore_index=True).drop(columns="_orig")
+    df = pd.concat(parts, ignore_index=True)
+    df["_invalid"] = df["_invalid"].eq(True)
     if added:
         what = "comptés comme zéro vente" if missing_days == "zero" else "laissés inconnus"
         notes.append(f"{clean._int(added)} jour(s) absent(s) du fichier (entre la 1re vente de chaque série "
                      f"et la fin) {what}.")
+        rep.anomalies.append(anomaly(
+            "missing.absent_days", qrep.INFO if missing_days == "unknown" else qrep.WARNING, qrep.BUSINESS,
+            "missing", f"{clean._int(added)} jour(s) absent(s) du fichier entre la première vente de chaque série "
+            "et la fin.", "Laissés inconnus : rien n'est inventé." if missing_days == "unknown" else
+            "Comptés comme zéro vente (configuration choisie) : statut « imputed ».",
+            "Indiquer « zéro vente » seulement si l'export n'écrit que les jours vendus.", rows=0))
 
-    order = ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock"]
+    # statut de chaque jour
+    status = pd.Series(r_miss.UNKNOWN if missing_days == "unknown" else r_miss.IMPUTED, index=df.index,
+                       dtype=object)
+    status[df["_obs"] & (df["quantity"] > 0)] = r_miss.OBSERVED
+    status[df["_obs"] & (df["quantity"] == 0)] = r_miss.EXPLICIT_ZERO
+    if closed:
+        c_mask = ~df["_obs"] & df["date"].dt.weekday.isin(closed)
+        status[c_mask] = r_miss.CLOSED
+        df.loc[c_mask, "quantity"] = np.nan
+        trace("temporal.closed_weekday", "jours de fermeture confirmés", int(c_mask.sum()), int(c_mask.sum()),
+              origin="user_decision")
+    if "stock" in df:
+        status[df["_obs"] & (df["stock"] <= 0)] = r_miss.STOCKOUT
+    status[df["_invalid"]] = r_miss.INVALID
+    df["day_status"] = status
+
+    # prix : observé, reporté depuis le passé, jamais depuis le futur (ING-19)
+    if "price" in df:
+        observed = df["price"].notna() & df["_obs"]
+        df = df.sort_values(["store_id", "product_id", "date"])
+        df["price"] = df.groupby(["store_id", "product_id"])["price"].ffill()
+        df["price_source"] = np.where(observed.reindex(df.index), r_price.OBSERVED,
+                                      np.where(df["price"].notna(), r_price.CARRIED, r_price.UNKNOWN))
+        before_first = int((df["price_source"] == r_price.UNKNOWN).sum())
+        if before_first:
+            rep.anomalies.append(anomaly(
+                "prices.unknown_before_first", qrep.INFO, qrep.BUSINESS, "prices",
+                f"{clean._int(before_first)} jour(s) sans prix connu (avant le premier prix observé de la série).",
+                "Laissés sans prix : un prix futur ne remplit jamais le passé (fuite temporelle).", "Aucune.",
+                rows=0))
+
+    out_q = df.loc[df["_obs"] & ~df["_invalid"], "quantity"]
+    robust = r_out.robust(df[df["_obs"] & ~df["_invalid"]], ["store_id", "product_id"])
+    if robust.any():
+        rep.anomalies.append(anomaly(
+            "outliers.robust", qrep.INFO, qrep.BUSINESS, "outliers",
+            f"{clean._int(robust.sum())} jour(s) aux ventes très au-dessus de l'habitude de leur série "
+            "(médiane + 10 MAD et Q3 + 3 IQR).", "Gardés tels quels : pic réel (promotion, événement) ou erreur.",
+            "Vérifier ; aucune suppression ni écrêtage automatique.", rows=int(robust.sum())))
+    spans = r_time.series_spans(df[df["_obs"] & ~df["_invalid"]], ["store_id", "product_id"])
+    if spans["launched"] or spans["stopped"]:
+        rep.anomalies.append(anomaly(
+            "temporal.launch_stop", qrep.INFO, qrep.BUSINESS, "temporal",
+            f"{clean._int(spans['launched'])} série(s) lancée(s) en cours d'historique, "
+            f"{clean._int(spans['stopped'])} sans vente sur les 28 derniers jours.",
+            "Aucun jour n'est créé avant la première vente ; un arrêt n'est pas une baisse de demande.",
+            "Aucune.", rows=0))
+
+    # 10. Quarantaine : jamais d'import partiel implicite ---------------------------------------------
+    if len(quarantine):
+        ask(anomaly("quarantine.rows", qrep.ERROR, qrep.TECHNICAL, "structure",
+                    f"{clean._int(len(quarantine))} ligne(s) sur {clean._int(n_in)} en quarantaine "
+                    f"({100 * len(quarantine) / max(n_in, 1):.1f} %).",
+                    "Ces lignes ne seront pas importées ; leurs jours sont marqués « invalid » quand on peut les "
+                    "situer.", "Consulter la quarantaine, corriger le fichier, ou confirmer leur exclusion.",
+                    rows=len(quarantine), needs_confirmation=True, options=("exclude",)))
+
+    # 11. Vérifications : comptes et conservation -----------------------------------------------------
+    accepted = int(ok.sum())
+    rep.counts = qrep.Counts(received=n_in, accepted=accepted, quarantined=len(quarantine),
+                             excluded=len(excluded))
+    rep.counts.check()
+    # conservation : la somme des lignes acceptées des jours valides = la somme publiée de ces jours
+    valid_keys = day.loc[~day["_invalid"].astype(bool)].set_index(keys).index
+    src_sold = use.loc[use.set_index(keys).index.isin(valid_keys), "_sold"]
+    valid_days = df["_obs"] & ~df["_invalid"]
+    expected, published = float(src_sold.sum()), float(df.loc[valid_days, "quantity"].sum())
+    if abs(expected - published) > 1e-6 * max(1.0, abs(expected)):
+        raise qrep.QualityError(f"conservation des quantités violée : {expected} lues ≠ {published} publiées")
+    unknown_keys = set(decisions) - used
+    if unknown_keys:
+        raise qrep.QualityError(f"décision inconnue : {sorted(unknown_keys)[0]} (le rapport a changé : relisez-le)")
+
+    df = df.drop(columns=["_sold", "_ret", "_invalid", "_lines", "_obs"], errors="ignore")
+    order = ["date", "store_id", "product_id", "quantity", "quantity_returned", "price", "price_source",
+             "on_promo", "stock", "day_status"]
     df = df[[c for c in order if c in df.columns]].sort_values(["store_id", "product_id", "date"])
+    rep.products, rep.stores = int(df["product_id"].nunique()), int(df["store_id"].nunique())
+    rep.period = (str(df["date"].min().date()), str(end.date()))
+    rep.day_status = {k: int(v) for k, v in df["day_status"].value_counts().sort_index().items()}
+    rep.before_after = {
+        "rows": {"before": n_in, "after": accepted},
+        "quantity": {"before": float(src_sold.sum()), "after": float(out_q.sum())},
+    }
     stats = {
         "rows_in": n_in, "rows_out": len(df),
         "n_series": int(df.groupby(["store_id", "product_id"]).ngroups),
@@ -296,8 +739,18 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         "days": int((end - df["date"].min()).days) + 1,
         "zero_share": round(float((df["quantity"] == 0).mean()), 4),
         "stockout_days": int((df["stock"] <= 0).sum()) if "stock" in df else None,
+        "target": "quantity_sold" if target == r_ret.GROSS else "quantity_net",
+        "rows_quarantined": len(quarantine), "rows_excluded": len(excluded),
     }
-    return df.reset_index(drop=True), {"notes": notes, "stats": stats}
+    doc = rep.to_document()
+    result = {"notes": notes, "stats": stats, "data_quality": doc,
+              "_quarantine": (quarantine, raw.assign(_row=rows.to_numpy()))}
+    if require_decisions and not rep.publishable:
+        pend = [a for a in rep.anomalies if a.id in doc["pending"]]
+        raise QualityDecisionRequired(
+            "Votre fichier demande une décision avant l'import : "
+            + " ".join(f"{a.description} {a.action}" for a in pend), {**doc, "notes": notes})
+    return df.reset_index(drop=True), result
 
 
 # ---------------------------------------------------------------------------
@@ -357,21 +810,38 @@ def build_config(ws: Workspace, columns: List[str], plan: Dict[str, Any], holida
 
 
 def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], *,
-           missing_days: str = "zero", holidays: str = "FR",
+           missing_days: Optional[str] = None, holidays: str = "FR",
            upload_name: str = "ventes.csv", upload_bytes: Optional[bytes] = None,
            upload_path: Optional[Path] = None, number_conventions: Optional[Dict[str, str]] = None,
            date_orders: Optional[Dict[str, str]] = None,
            reading: Optional[Dict[str, Any]] = None,
-           mapping_spec: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+           mapping_spec: Optional[Dict[str, Any]] = None,
+           decisions: Optional[Dict[str, str]] = None,
+           context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer).
 
     `reading` : profil de lecture de la source (M03-L02), publié avec l'import dans workspace.json.
-    `mapping_spec` : correspondance validée (`MappingSpec`, M03-L03), publiée dans la même transaction."""
+    `mapping_spec` : correspondance validée (`MappingSpec`, M03-L03), publiée dans la même transaction.
+    `missing_days` : None = politique de l'espace si elle existe (configuration historique conservée), sinon
+    « unknown ». `decisions` : décisions de qualité (M03-L04) ; rapport, quarantaine et politique sont
+    publiés dans la même transaction que les données."""
+    from src.ingestion.quality import policy as qpolicy
     from src.features.calendar import supported_countries
     if holidays != "none" and holidays not in supported_countries():
         raise DataValidationError(f"Pays inconnu pour les jours fériés : {holidays}")
+    if missing_days is None:
+        missing_days = ws.meta.get("missing_days") or "unknown"
+    ctx = {"workspace_id": ws.slug, "file": upload_name,
+           "mapping_fingerprint": (mapping_spec or {}).get("fingerprint"),
+           "source_fingerprint": ((reading or {}).get("source") or {}).get("sha256"),
+           "profile_version": (reading or {}).get("profile_version"), **(context or {})}
     df, report = normalize(raw, mapping, missing_days, number_conventions=number_conventions,
-                           date_orders=date_orders)
+                           date_orders=date_orders, decisions=decisions, context=ctx)
+    quarantine, raw_rows = report.pop("_quarantine")
+    policy = qpolicy.QualityPolicy(
+        decisions=dict(report["data_quality"]["decisions"]), missing_days=missing_days,
+        source_fingerprint=ctx.get("source_fingerprint"), mapping_fingerprint=ctx.get("mapping_fingerprint"),
+        conventions_fingerprint=qpolicy.conventions_fingerprint(number_conventions, date_orders))
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
     upload_relative = Path("upload") / re.sub(r"[^\w.\-]", "_", upload_name)
 
@@ -410,17 +880,23 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         quality = quality_report(train, cfg)
         (tx.root / "quality.json").write_text(
             json.dumps(quality, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        # M03-L04 : rapport de qualité de l'import et quarantaine (export protégé contre les formules)
+        (tx.root / "data_quality.json").write_text(
+            json.dumps({**report["data_quality"], "policy": policy.to_document(),
+                        "quarantine": quarantine.summary(len(raw_rows))}, ensure_ascii=False,
+                       allow_nan=False, indent=1), encoding="utf-8")
+        (tx.root / "quarantine.csv").write_text(quarantine.to_csv(raw_rows), encoding="utf-8-sig")
 
         stage.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
                           plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
                           notes=report["notes"], proposed_exclusions=quality["corrupted"],
                           proposed_unreliable=quality.get("collapsed_periods", []), reading=reading,
-                          mapping_spec=mapping_spec)
+                          mapping_spec=mapping_spec, quality_policy=policy.to_document())
 
         # validation complète de l'état préparé avant de toucher à l'espace
         verify_checksums(load_config(stage.config_path))
         tx.publish(["data/original", "data/sources", upload_relative.as_posix(), "pipeline.yaml",
-                    "quality.json", "workspace.json"])
+                    "quality.json", "data_quality.json", "quarantine.csv", "workspace.json"])
     return {"plan": plan, **report, "quality": quality}
 
 

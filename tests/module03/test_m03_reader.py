@@ -294,7 +294,7 @@ def test_non_finite_values_are_counted_apart_from_absent_text_and_zero(tmp_path)
 
 def test_non_finite_quantities_are_reported_by_normalize():
     raw = pd.DataFrame({"date": days(200), "p": "A", "q": ["2"] * 150 + ["Infinity"] + ["2"] * 49})
-    df, rep = ing.normalize(raw, MAP)
+    df, rep = ing.normalize_with(raw, MAP, {"quarantine.rows": "exclude"})     # ligne non finie : quarantaine
     assert np.isfinite(df["quantity"].dropna()).all()
     assert any("non finie" in n for n in rep["notes"])
 

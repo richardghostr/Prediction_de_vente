@@ -30,8 +30,8 @@ def _norm(raw, mapping=MAP, **kw):
 
 
 # --- P01 -------------------------------------------------------------------
-@known_defect("ING-01", "P01 : 00123/123, 1-2/12, AB-1/AB1 fusionnés")
 def test_p01_distinct_codes_stay_distinct():
+    """ING-01 corrigé (L04)."""
     codes = ["00123", "123", "1-2", "12", "AB-1", "AB1"]
     raw = pd.DataFrame({"date": np.repeat(days(150), len(codes)), "p": codes * 150, "q": [1, 2, 3, 4, 5, 6] * 150})
     df, _ = _norm(raw)
@@ -102,8 +102,8 @@ def test_p05_dot_thousands_separator_not_read_as_decimal():
 
 
 # --- P06 / P07 / P08 -------------------------------------------------------
-@known_defect("ING-07", "P06 : cible 6 ou 10 selon le nombre de lignes de retour")
 def test_p06_returns_semantics_independent_of_line_share():
+    """ING-07 corrigé (L04) : même cible quelle que soit la part de lignes de retour."""
     base = pd.DataFrame({"date": days(200), "p": "A", "q": 10})
     few = pd.concat([base, pd.DataFrame({"date": [days(200)[50]], "p": ["A"], "q": [-4]})], ignore_index=True)
     many = pd.concat([base] + [pd.DataFrame({"date": days(200)[i:i + 1], "p": ["A"], "q": [-4]})
@@ -114,19 +114,22 @@ def test_p06_returns_semantics_independent_of_line_share():
     assert q_few == q_many
 
 
-@known_defect("ING-08", "P07 : jours absents à 0 sans statut")
 def test_p07_missing_days_keep_an_observation_status():
+    """ING-08 corrigé (L04)."""
     sparse = pd.DataFrame({"date": days(200)[::3], "p": "A", "q": 5})
     df, _ = _norm(sparse)
     assert any("status" in c or "observ" in c or "imput" in c for c in df.columns)
 
 
-@known_defect("ING-10", "P08 : 5 jours de 2023-01 supprimés d'office")
 def test_p08_isolated_real_sales_not_dropped_without_decision():
+    """ING-10 corrigé (L04) : gardées par défaut ; écartées seulement sur décision."""
     early = pd.DataFrame({"date": pd.date_range("2023-01-01", periods=5).strftime("%Y-%m-%d"), "p": "A", "q": 3})
     main = pd.DataFrame({"date": pd.date_range("2023-04-01", periods=400).strftime("%Y-%m-%d"), "p": "A", "q": 3})
     df, _ = _norm(pd.concat([early, main]))
     assert str(df["date"].min().date()) == "2023-01-01"
+    out, rep = ing.normalize_with(pd.concat([early, main]), {"date": "date", "product_id": "p", "quantity": "q"},
+                                  {"temporal.isolated_dates": "exclude"})
+    assert str(out["date"].min().date()) == "2023-04-01" and rep["data_quality"]["counts"]["excluded"] == 5
 
 
 # --- P09 / P10 -------------------------------------------------------------

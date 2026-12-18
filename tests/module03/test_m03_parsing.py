@@ -8,7 +8,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from m03_defects import known_defect
 from m03_synth import days
 
 from src.workspace import assemble as asm
@@ -52,13 +51,13 @@ def test_a_surrounding_spaces_are_trimmed():
 
 @pytest.mark.parametrize("pair", [("00123", "123"), ("ab1", "AB1"), ("LAIT 1L", "LAIT1L"), ("CAFÉ", "CAFE"),
                                   ("Müsli", "Musli"), ("A-1", "A1")])
-@known_defect("ING-01", "codes distincts réunis par la clé normalisée")
-def test_c_distinct_identifiers_are_not_merged(pair):
+def test_b_distinct_identifiers_are_not_merged(pair):
+    """ING-01 corrigé (L04) : deux écritures distinctes restent deux identifiants, rapprochement proposé."""
     assert sorted(_products(list(pair))["product_id"].unique()) == sorted(pair)
 
 
-@known_defect("ING-01", "aggravation L00 : tout code sans caractère ASCII a la clé vide → tous fusionnés")
-def test_c_non_latin_identifiers_are_not_collapsed():
+def test_b_non_latin_identifiers_are_not_collapsed():
+    """ING-01 corrigé (L04) : codes sans caractère ASCII conservés, jamais réduits à une clé vide."""
     codes = ["日本茶", "緑茶", "Молоко", "Хлеб", "Γάλα"]
     assert _products(codes)["product_id"].nunique() == len(codes)
 
@@ -93,15 +92,20 @@ def test_c_non_finite_numbers_are_rejected(parse, text):
 
 
 def test_c_non_finite_quantity_does_not_reach_normalized_history():
+    """Quantité non finie : ligne en quarantaine (confirmation exigée), jour « invalid », rien d'infini."""
     raw = pd.DataFrame({"date": days(200), "p": "A", "q": ["2"] * 150 + ["inf"] + ["2"] * 49})
-    df, rep = ing.normalize(raw, MAP)
+    with pytest.raises(ing.QualityDecisionRequired, match="quarantaine"):
+        ing.normalize(raw, MAP)
+    df, rep = ing.normalize_with(raw, MAP, {"quarantine.rows": "exclude"})
     assert np.isfinite(df["quantity"].dropna()).all()
+    assert df.set_index("date").loc[pd.Timestamp(days(200)[150]), "day_status"] == "invalid"
 
 
 def test_b_negative_daily_total_becomes_unknown_not_zero():
-    """[B] Un jour au total négatif n'est ni gardé négatif ni mis à zéro : inconnu, et signalé."""
+    """[B] Un jour au total négatif n'est ni gardé négatif ni mis à zéro : inconnu, et signalé.
+    Lignes de corrections (L04) : l'utilisateur dit que ses lignes négatives corrigent les ventes du jour."""
     raw = pd.DataFrame({"date": days(150) + [days(150)[10]], "p": "A", "q": [5] * 150 + [-9]})
-    df, rep = ing.normalize(raw, MAP)
+    df, rep = ing.normalize_with(raw, MAP, {"returns.negative_lines": "corrections"})
     q = df.set_index("date").loc[pd.Timestamp(days(150)[10]), "quantity"]
     assert np.isnan(q)
     assert any("négatif" in n for n in rep["notes"])
@@ -134,10 +138,21 @@ def test_b_impossible_dates_are_unreadable(text):
     assert pd.isna(parsed.iloc[0]) and fmt.iloc[0] == ""
 
 
-def test_b_too_many_unreadable_dates_refuse_the_import():
-    """[B] Plus de 1 % de dates illisibles : refus explicite plutôt que perte silencieuse."""
-    from src.data.load import DataValidationError
+def test_b_unreadable_dates_go_to_quarantine_and_wait_for_confirmation():
+    """[B] Quelques dates illisibles (erreur localisable, L04) : quarantaine, jamais de perte silencieuse ni
+    d'import partiel implicite ; l'exclusion confirmée, les comptes le disent."""
     raw = pd.DataFrame({"date": days(150) + ["32/13/2024"] * 5, "p": "A", "q": 1})
+    with pytest.raises(ing.QualityDecisionRequired, match="quarantaine"):
+        ing.normalize(raw, MAP)
+    df, rep = ing.normalize_with(raw, MAP, {"quarantine.rows": "exclude"})
+    c = rep["data_quality"]["counts"]
+    assert (c["received"], c["quarantined"], c["accepted"] + c["excluded"]) == (155, 5, 150)
+
+
+def test_b_too_many_unreadable_dates_refuse_the_import():
+    """[B] Trop de dates illisibles (plus de 20 %) : erreur structurelle (BLOCKER), refus explicite."""
+    from src.data.load import DataValidationError
+    raw = pd.DataFrame({"date": days(150) + ["32/13/2024"] * 50, "p": "A", "q": 1})
     with pytest.raises(DataValidationError, match="dates illisibles"):
         ing.normalize(raw, MAP)
 

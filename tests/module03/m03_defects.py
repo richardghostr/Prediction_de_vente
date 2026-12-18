@@ -32,25 +32,11 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    KnownDefect("ING-01", "P1", "Codes produit ou magasin distincts fusionnés sans décision",
-                "clean._code_key retire casse, ponctuation, espaces, accents, zéros initiaux et tout caractère "
-                "non ASCII ; clean.unify_codes réunit les codes de même clé (clean.py l. 108-133)",
-                "les codes distincts restent distincts tant qu'aucun regroupement n'est accepté", "L04"),
     KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
                 "build_config repart des valeurs par défaut et réécrit tout pipeline.yaml "
                 "(ingest.py l. 306-326, 348-349) ; upgrade_config écrase models/selection (MODEL-CONFIG)",
                 "exclusions, périodes non fiables et réglages personnalisés conservés ou abandon confirmé",
                 "L07"),
-    KnownDefect("ING-07", "P1", "Ventes brutes ou nettes selon un seuil de 5 %",
-                "line_level = part de lignes multiples > 5 % (ingest.py l. 182) ; retours supprimés "
-                "ou additionnés (clean.py l. 300-304)",
-                "même cible quelle que soit la part de lignes de retour", "L04"),
-    KnownDefect("ING-08", "P1", "Jours absents mis à zéro sans marqueur",
-                "missing_days='zero' par défaut ; colonne _orig supprimée (ingest.py l. 234-257)",
-                "chaque jour porte un statut d'observation (observé, imputé, inconnu…)", "L04"),
-    KnownDefect("ING-10", "P2", "Paquet de dates isolé supprimé d'office",
-                "clean.date_outliers : > 60 j et < 2 % des lignes (clean.py l. 272-283)",
-                "exclusion proposée, appliquée seulement après décision", "L04"),
     KnownDefect("ING-11", "P2", "Clé dupliquée dans un catalogue tranchée sans avertissement",
                 "assemble._attach_catalog garde une ligne par clé (assemble.py l. 930)",
                 "conflit de cardinalité rapporté", "L05"),
@@ -60,9 +46,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-20", "P2", "Zéros initiaux perdus entre Excel et CSV",
                 "cellule Excel numérique 42 contre code texte 00042 (assemble.py l. 648-652)",
                 "liaison proposée et confirmée", "L05"),
-    KnownDefect("ING-25", "P3", "Magasin implicite « MAGASIN » indiscernable d'un vrai magasin",
-                "ingest.SINGLE_STORE = « MAGASIN » écrit comme un identifiant ordinaire (ingest.py l. 52, 155-157)",
-                "identifiant réservé (décision 01 : __single__) et caractère implicite tracé", "L04"),
 )}
 
 
@@ -109,6 +92,23 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "assemble._per_table regroupait les fichiers sans réponse en un seul lot : JJ/MM et MM/JJ lus "
                 "ensemble se contredisent, toutes les lignes sont écartées (« sans date lisible »)",
                 "chaque fichier est lu avec sa propre convention, même sans réponse", "L03"),
+    KnownDefect("ING-01", "P1", "Codes produit ou magasin distincts fusionnés sans décision",
+                "clean._code_key retire casse, ponctuation, espaces, accents, zéros initiaux et tout caractère "
+                "non ASCII ; clean.unify_codes réunit les codes de même clé (clean.py l. 108-133)",
+                "les codes distincts restent distincts tant qu'aucun regroupement n'est accepté", "L04"),
+    KnownDefect("ING-07", "P1", "Ventes brutes ou nettes selon un seuil de 5 %",
+                "line_level = part de lignes multiples > 5 % (ingest.py l. 182) ; retours supprimés "
+                "ou additionnés (clean.py l. 300-304)",
+                "même cible quelle que soit la part de lignes de retour", "L04"),
+    KnownDefect("ING-08", "P1", "Jours absents mis à zéro sans marqueur",
+                "missing_days='zero' par défaut ; colonne _orig supprimée (ingest.py l. 234-257)",
+                "chaque jour porte un statut d'observation (observé, imputé, inconnu…)", "L04"),
+    KnownDefect("ING-10", "P2", "Paquet de dates isolé supprimé d'office",
+                "clean.date_outliers : > 60 j et < 2 % des lignes (clean.py l. 272-283)",
+                "exclusion proposée, appliquée seulement après décision", "L04"),
+    KnownDefect("ING-25", "P3", "Magasin implicite « MAGASIN » indiscernable d'un vrai magasin",
+                "ingest.SINGLE_STORE = « MAGASIN » écrit comme un identifiant ordinaire (ingest.py l. 52, 155-157)",
+                "identifiant réservé (décision 01 : __single__) et caractère implicite tracé", "L04"),
 )}
 
 

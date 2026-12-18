@@ -98,15 +98,22 @@ def test_b_company_e_conserves_quantities():
 def test_b_company_f_anomalies_are_counted():
     c = COMPANIES["F"]()
     raw = pd.read_csv(pd.io.common.BytesIO(c.files["qualite_f.csv"]), dtype=str)
-    df, rep = ing.normalize(raw, {"date": "date", "product_id": "produit", "quantity": "qte"})
+    mapping = {"date": "date", "product_id": "produit", "quantity": "qte"}
+    with pytest.raises(ing.QualityDecisionRequired):            # lignes en quarantaine : jamais d'import implicite
+        ing.normalize(raw, mapping)
+    kept, rep0 = ing.normalize_with(raw, mapping, {"quarantine.rows": "exclude"})
+    assert str(kept["date"].min().date()) == "1970-01-01"          # date isolée gardée sans décision (ING-10)
+    df, rep = ing.normalize_with(raw, mapping, {"quarantine.rows": "exclude", "temporal.isolated_dates": "exclude"})
+    c_ = rep["data_quality"]["counts"]
+    assert c_["quarantined"] == c.expected["unreadable_dates"] and c_["received"] == c.expected["rows"]
     notes = " ".join(rep["notes"])
     assert f"{c.expected['exact_duplicates']} ligne(s) en double" in notes
     assert f"{c.expected['unreadable_dates']} ligne(s) à date illisible" in notes
     assert df["quantity"].sum() == c.expected["valid_qty_total"]
 
 
-@known_defect("ING-07", "entreprise G : ventes brutes et retours non distingués")
-def test_c_company_g_gross_and_returns_kept():
+def test_b_company_g_gross_and_returns_kept():
+    """ING-07 corrigé (L04) : tickets G — brut et retours conservés séparément."""
     c = COMPANIES["G"]()
     raw = pd.read_csv(pd.io.common.BytesIO(c.files["tickets_g.csv"]), dtype=str)
     df, _ = ing.normalize(raw, {"date": "date", "product_id": "produit", "quantity": "qte"})
@@ -134,16 +141,18 @@ def test_c_company_h_second_deposit_appends(new_ws):
     assert allrows["quantity"].sum() == c.expected["qty_h1"] + c.expected["qty_h2"]
 
 
-@known_defect("ING-08", "entreprise I : fermetures et absences confondues avec des ventes nulles")
-def test_c_company_i_day_status_counts():
+def test_b_company_i_day_status_counts():
+    """ING-08 corrigé (L04) : chaque jour publié porte un statut (observé, zéro écrit, inconnu, rupture…)."""
     c = COMPANIES["I"]()
     raw = pd.read_csv(pd.io.common.BytesIO(c.files["ventes_i.csv"]), dtype=str)
     df, _ = ing.normalize(raw, {"date": "date", "product_id": "produit", "quantity": "qte", "stock": "stock"})
     assert "day_status" in df.columns
+    assert set(df["day_status"]) <= {"observed", "explicit_zero", "unknown", "stockout", "invalid", "closed"}
+    assert (df.loc[df["day_status"] == "unknown", "quantity"].isna()).all()
 
 
-@known_defect("ING-01", "entreprise J : 6 codes distincts réduits")
-def test_c_company_j_identifiers(tmp_path):
+def test_b_company_j_identifiers(tmp_path):
+    """ING-01 corrigé (L04) : les 6 codes distincts restent distincts (rapprochement seulement proposé)."""
     c = COMPANIES["J"]()
     raw = pd.read_csv(pd.io.common.BytesIO(c.files["ventes_j.csv"]), dtype=str)
     mapping = {"date": "date", "product_id": "code", "quantity": "qte"}
