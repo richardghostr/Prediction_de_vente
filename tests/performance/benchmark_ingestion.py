@@ -52,7 +52,9 @@ sys.path.insert(0, str(ROOT))
 RESULTS = ROOT / "tests" / "performance" / "results"
 MIB = 1 << 20
 SCENARIOS = ("csv", "yearly", "zip", "xlsx", "many_short", "few_long", "incremental", "late_anomaly",
-             "over_limit")
+             "over_limit", "guided")
+# `guided` (M03-L09) : même CSV que `csv`, par le parcours guidé /imports (dépôt, correspondance, contrôle sans
+# publication, publication confirmée) : mesure le coût du contrôle préalable (double normalisation, D70).
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -436,7 +438,7 @@ def _timed(label: str, steps: List[Dict[str, Any]], call: Callable[[], Any]) -> 
 
 def run_flow(scenario: str, rows: int, client, sid: str) -> Dict[str, Any]:
     steps: List[Dict[str, Any]] = []
-    built = deposit("csv" if scenario == "incremental" else scenario, rows)
+    built = deposit("csv" if scenario in ("incremental", "guided") else scenario, rows)
     out: Dict[str, Any] = {"expected": built["expected"], "steps": steps,
                            "input_bytes": sum(len(d) for _, d, _ in built["files"])}
     if scenario == "incremental":
@@ -469,6 +471,23 @@ def run_flow(scenario: str, rows: int, client, sid: str) -> Dict[str, Any]:
                             else r.json().get("mode"))
         out["outcomes"] = outcomes
         out["expected"]["qty_total_final"] = int(pd.to_numeric(corrected["qty"]).sum())
+        return out
+    if scenario == "guided":
+        base = f"/api/spaces/{sid}/imports"
+        name, data, mime = built["files"][0]
+        d = _timed("deposit", steps, lambda: client.post(base, files={"file": (name, data, mime)}))
+        assert d.status_code == 201, d.text[:800]
+        imp, view = d.json()["import"], d.json()["upload"]
+        m = _timed("mapping", steps, lambda: client.post(f"{base}/{imp['id']}/mapping", json={
+            "mapping": view["mapping"], "revision": imp["revision"]}))
+        assert m.status_code == 200, m.text[:800]
+        c = _timed("check", steps, lambda: client.post(f"{base}/{imp['id']}/check", json={
+            "missing_days": "zero", "holidays": "none", "revision": m.json()["import"]["revision"]}))
+        assert c.status_code == 200 and c.json()["check"]["status"] == "ready", c.text[:800]
+        p = _timed("publish", steps, lambda: client.post(f"{base}/{imp['id']}/publish", json={
+            "plan": c.json()["check"]["plan"], "confirm": True, "revision": c.json()["import"]["revision"]}))
+        assert p.status_code == 200, p.text[:800]
+        out["outcomes"] = [p.json()["result"]["outcome"]]
         return out
     up = _timed("upload", steps, lambda: upload(client, sid, built["files"]))
     if scenario == "over_limit":
