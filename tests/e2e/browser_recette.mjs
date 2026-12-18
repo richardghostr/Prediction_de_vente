@@ -2,6 +2,7 @@
 // Usage : node browser_recette.mjs <port app> <creds.json> <dossier preuves> <dossier fichiers>
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const [PORT, CREDS, OUT, FILES] = process.argv.slice(2);
@@ -10,7 +11,7 @@ const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const DBG = 9333;
 const creds = JSON.parse(readFileSync(CREDS, "utf8"));
 mkdirSync(OUT, { recursive: true });
-const profile = resolve(process.cwd(), `edge-profile-${Date.now()}`);   // hors du dossier de preuves
+const profile = join(tmpdir(), `horizon-recette-edge-${Date.now()}`);   // dossier temporaire, hors du dépôt et des preuves
 const checks = [], jsErrors = [], consoleErrors = [], network = [];
 const check = (name, ok, detail = "") => { checks.push({ check: name, ok: !!ok, detail: String(detail).slice(0, 400) }); console.log(ok ? "OK  " : "KO  ", name, ok ? "" : detail); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -202,6 +203,30 @@ async function main() {
   } else {
     check("Bouton « Non, je corrige » présent", false, "absent");
   }
+
+  // 3 bis. M03-L04 : diagnostic qualité et décision avant publication
+  await goto(`${BASE}/#/${space}/data?import=1`);
+  await uploadAndWait("ventes_quarantaine.csv");
+  await click("#ok"); await sleep(800);
+  t = await body();
+  check("Jours absents : « l'information manque » recommandé par défaut",
+    await evaluate("document.querySelector('input[name=md][value=unknown]')?.checked === true"), t.match(/[^\n]*(rien vendu|information manque)[^\n]*/gi)?.slice(0, 2).join(" / "));
+  await click("input[name=hol][value=none]"); await click("#next");
+  await waitFor("!!document.querySelector('#qdiag') || /Votre historique est importé|Impossible/i.test(document.body.innerText)", 120000, "diagnostic");
+  t = await body();
+  await shot("diagnostic-qualite");
+  check("Diagnostic qualité affiché avant publication (quarantaine)", /Ce que nous avons trouvé/.test(t) && /quarantaine/i.test(t) && !/Votre historique est importé/.test(t), t.slice(0, 400));
+  check("Diagnostic : comptes affichés, aucun pourcentage de confiance", /lignes lues/.test(t) && !/confiance\s*\d/i.test(t), t.match(/[^\n]*lignes lues[^\n]*/)?.[0]);
+  const picked = await evaluate(`(() => { const r = document.querySelector('#qdiag input[data-qa^="quarantine.rows"][value=exclude]'); if (!r) return null; r.click(); return r.dataset.qa; })()`);
+  check("Décision « écarter ces lignes » choisie dans l'interface", !!picked, picked);
+  await click("#next");
+  await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText)", 120000, "import après décision");
+  t = await body();
+  await shot("import-apres-decision");
+  check("Import publié après la décision qualité", /Votre historique est importé/.test(t), t.slice(0, 400));
+  const dq = await api("GET", `/api/spaces/${space}/data-quality`);
+  check("Rapport publié : 1 ligne en quarantaine, décision enregistrée", dq.status === 200 && dq.body?.counts?.quarantined === 1
+    && Object.values(dq.body?.policy?.decisions || {}).includes("exclude"), JSON.stringify(dq.body?.counts));
 
   // 4. Rôles : lecteur (viewer) et autre organisation
   await logout();

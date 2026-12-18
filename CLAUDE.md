@@ -33,6 +33,13 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
   `clean.to_number` délèguent) ; retour arrière `HORIZON_INGESTION_READER=legacy`. Sans dépendance FastAPI.
   Références : `docs/module_03/CONTRAT_CANONIQUE.md`, `docs/module_03/LECTURE_ET_PROFILAGE.md`, décisions
   `docs/module_03/DECISIONS_ARCHITECTURE.md` (D19-D24 pour la lecture).
+  Qualité L04 : `src/ingestion/quality/` (`report.py` QualityReport JSON strict sans score global, `policy.py`
+  politique liée au fichier/mapping/conventions, `quarantine.py` export protégé contre les formules, `rules/`).
+  `ingest.normalize` ne prend **aucune décision destructrice d'office** : sans option par défaut, il lève
+  `QualityDecisionRequired` (API : 422 `quality_decisions_required`, décisions `quality_decisions` validées
+  contre le rapport recalculé par le serveur). Jour absent = `unknown` par défaut ; magasin implicite
+  `__single__` ; `day_status` et `price_source` publiés. Références : `docs/module_03/QUALITE_DONNEES.md`,
+  `POLITIQUES_TRANSFORMATION.md`, `QUARANTAINE.md`, décisions D33-D38.
   Mapping L03 : `concepts.py` (concepts, vocabulaire FR/EN/ES/DE/PT), `mapping.py` (moteur explicable,
   `validate` côté serveur, `MappingSpec`), `memory.py` (mémoire SQLite par organisation, apprise après
   publication). **Toute correspondance de colonnes passe par lui** (`assemble.propose_columns`,
@@ -111,11 +118,14 @@ Règles Docker (propriétaire, 17/12/2026) :
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
-  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail ; après L03 : 978 réussis, 9 ignorés, 24 xfail).
+  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail ; après L03 : 978 réussis, 9 ignorés, 24 xfail ; après L04 : voir `docs/module_03/RAPPORT_L04.md`, 7 xfail).
   Tout échec est une régression ; comparer les listes nominatives (`pytest --collect-only -q`).
 - Benchmarks M03 : `tests/performance/benchmark_contract.py`, `tests/performance/benchmark_reader.py [--narrow]
   paliers…` (garde-fou RAM intégré, un palier par processus), `tests/performance/benchmark_mapping.py
-  [--out f.json]` (qualité sur le jeu d'évaluation séparé + temps par nombre de colonnes).
+  [--out f.json]` (qualité sur le jeu d'évaluation séparé + temps par nombre de colonnes),
+  `tests/performance/benchmark_quality.py [paliers…] [--out f.json]` (moteur qualité L04, garde-fou RAM).
+  Jeu de mapping figé : `tests/performance/mapping_holdout/` — **ne jamais réexécuter le jeu final** (un v2
+  serait nécessaire). Recettes de bout en bout : `tests/e2e/` (HTTP et navigateur, serveur isolé).
 - Ne pas lancer `horizon-start.bat` pour une recette si une instance de l'utilisateur tourne déjà : l'état
   d'exécution (`%LOCALAPPDATA%\Horizon\run`) est unique. Lancer alors un `uvicorn` isolé (autre port,
   `WORKSPACES_DIR` synthétique, mêmes variables que `HorizonCommon.ps1`) et l'arrêter par son PID.
@@ -177,7 +187,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 |---|---|
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows faite (WIN-SUITE-01, PR #20) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 à L03 terminés** sur la PR #19 (brouillon, non fusionnée) : contrat `horizon.sales` 1.0.0, lecteur unifié (L02), mapping adaptatif et mémoire par organisation (L03 : ING-02, 13, 21, 33 résolus ; 24 xfail stricts restants) ; **ING-05 (P0) corrigé** dans `main` (PR #22) ; WIN-SUITE-01 corrigé (PR #20) ; L04 non autorisé à ce jour |
+| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 à L03 terminés** sur la PR #19 (brouillon, non fusionnée) : contrat `horizon.sales` 1.0.0, lecteur unifié (L02), mapping adaptatif et mémoire par organisation (L03 : ING-02, 13, 21, 33 résolus) ; **L04 terminé** (qualité des données avant publication : ING-01, 07, 08, 10, 25 résolus, ING-19, 27 et partie qualité d'ING-24 traités ; 7 xfail stricts restants : ING-06, 11, 12, 20) ; **ING-05 (P0) corrigé** dans `main` (PR #22) ; WIN-SUITE-01 corrigé (PR #20) ; L05 non autorisé à ce jour |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

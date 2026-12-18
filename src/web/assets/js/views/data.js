@@ -8,7 +8,7 @@ import { api } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
 import { planSlot, wirePlan } from "./plan.js";
 
-const STEPS = ["Vos fichiers", "Vérification", "Deux questions", "Validation"];
+const STEPS = ["Vos fichiers", "Vérification", "Vos réponses", "Validation"];
 const ACCEPT = ".csv,.txt,.tsv,.zip,.xlsx,.xlsm";
 const FIELD = {
   date: { label: "Date de la vente", help: "Le jour où la vente a eu lieu." },
@@ -791,7 +791,7 @@ function wizard(el, c) {
     return true;
   };
 
-  // -------------------------------------------------------------- 3. Deux questions
+  // -------------------------------------------------------------- 3. Questions (jours absents, pays, qualité)
   const step2 = () => {
     const hasStore = !!w.mapping.store_id;
     const box = frame(`<div class="stack">

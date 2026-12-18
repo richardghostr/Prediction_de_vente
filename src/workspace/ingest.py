@@ -431,7 +431,7 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
             "missing.quantity_unreadable", qrep.ERROR, qrep.TECHNICAL, "missing",
             f"{clean._int(badq.sum())} quantité(s) vide(s) ou illisible(s).",
             "La quantité totale de ces jours est inconnue (jamais calculée sans ces lignes).",
-            "Quarantaine ; jours concernés marqués « invalid ».", rows=int(badq.sum()), column=mapping["quantity"],
+            "Quarantaine ; la quantité de ces jours reste inconnue.", rows=int(badq.sum()), column=mapping["quantity"],
             examples=tuple(raw.loc[badq, mapping["quantity"]].astype(str).head(5))))
         notes.append(f"{clean._int(badq.sum())} quantité(s) vide(s) ou illisible(s) : lignes en quarantaine, "
                      "quantité de leur jour laissée inconnue.")
@@ -612,7 +612,11 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     q = use["quantity"]
     use["_sold"] = q.clip(lower=0) if target == r_ret.GROSS else q
     use["_ret"] = (-q.clip(upper=0)).where(q.notna())
-    agg: Dict[str, Any] = {"_sold": lambda s: s.sum(min_count=1), "_ret": lambda s: s.sum(min_count=1),
+    # sommes vectorisées ; un jour dont toutes les quantités sont illisibles reste NaN (équivalent de
+    # sum(min_count=1), sans boucle Python par groupe)
+    use["_sold_n"] = use["_sold"].notna()
+    use["_ret_n"] = use["_ret"].notna()
+    agg: Dict[str, Any] = {"_sold": "sum", "_ret": "sum", "_sold_n": "sum", "_ret_n": "sum",
                            "_invalid": "max", "_lines": "size"}
     use["_lines"] = 1
     if "price" in use:
@@ -625,6 +629,8 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         agg["stock"] = "last"
     multi = int(use.duplicated(keys).sum())
     day = use.groupby(keys, sort=False).agg(agg).reset_index()
+    day["_sold"] = day["_sold"].where(day.pop("_sold_n") > 0)
+    day["_ret"] = day["_ret"].where(day.pop("_ret_n") > 0)
     if "price" in day:
         w = day["_rev"] / day["_qp"].replace(0, np.nan)
         day["price"] = w.fillna(day["price"])
@@ -744,11 +750,11 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
 
     # 10. Quarantaine : jamais d'import partiel implicite ---------------------------------------------
     if len(quarantine):
+        share = f"{100 * len(quarantine) / max(n_in, 1):.1f}".replace(".", ",")      # « 0,2 % »
         ask(anomaly("quarantine.rows", qrep.ERROR, qrep.TECHNICAL, "structure",
-                    f"{clean._int(len(quarantine))} ligne(s) sur {clean._int(n_in)} en quarantaine "
-                    f"({100 * len(quarantine) / max(n_in, 1):.1f} %).",
-                    "Ces lignes ne seront pas importées ; leurs jours sont marqués « invalid » quand on peut les "
-                    "situer.", "Consulter la quarantaine, corriger le fichier, ou confirmer leur exclusion.",
+                    f"{clean._int(len(quarantine))} ligne(s) sur {clean._int(n_in)} en quarantaine ({share} %).",
+                    "Ces lignes ne seront pas importées ; quand on peut les situer, la quantité de leur jour reste "
+                    "inconnue.", "Consulter la quarantaine, corriger le fichier, ou confirmer leur exclusion.",
                     rows=len(quarantine), needs_confirmation=True, options=("exclude",)))
 
     # 11. Vérifications : comptes et conservation -----------------------------------------------------

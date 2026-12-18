@@ -9,12 +9,13 @@ installés pour la recette navigateur, pilotée par le protocole DevTools sans P
 # 1. comptes synthétiques (WORKSPACES_DIR pointant vers un dossier QA neuf)
 python -X utf8 tests/e2e/http_recette.py prepare
 # 2. serveur isolé : uvicorn src.serve.api:app --port 8017 (HORIZON_ENV=development, HORIZON_COOKIE_SECURE=0)
-# 3. recette HTTP (37 contrôles, JSON sur la sortie standard)
-python -X utf8 tests/e2e/http_recette.py run 8017
-# 4. recette navigateur (20 contrôles, captures et textes dans <preuves>)
+# 3. recette HTTP (48 contrôles dont 11 L04, JSON sur la sortie standard)
+python -X utf8 tests/e2e/http_recette.py run 8017      # WORKSPACES_DIR identique au serveur
+# 4. recette navigateur (26 contrôles dont 6 L04, captures et textes dans <preuves>)
 node tests/e2e/browser_recette.mjs 8017 <identifiants.json> <preuves> <dossier des fichiers CSV>
 ```
 
 Le fichier d'identifiants est écrit dans le dossier temporaire (`HORIZON_RECETTE_CREDS` pour le déplacer), jamais
-dans le dépôt. Les fichiers CSV de la recette navigateur (`ventes_jjmm_ambigu.csv`, `ventes_iso.csv`) sont
-synthétiques ; voir `RAPPORT_L04.md`.
+dans le dépôt. Les fichiers CSV de la recette navigateur (`ventes_jjmm_ambigu.csv`, `ventes_iso.csv`, `ventes_quarantaine.csv`,
+produits par `make_files.py`) sont synthétiques. Chaque recette suppose des comptes **neufs** (`prepare` dans un
+`WORKSPACES_DIR` vide) : la mémoire d'organisation d'une exécution précédente fausserait les contrôles « rien appris » ; voir `RAPPORT_L04.md`.

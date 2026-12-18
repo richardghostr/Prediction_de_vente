@@ -1,4 +1,5 @@
-"""Recette HTTP M03-L03, rejouée en L04-A (mapping adaptatif, mémoire par organisation) sur un uvicorn isolé.
+"""Recette HTTP M03-L03 et L04 (mapping adaptatif, mémoire par organisation, décisions de qualité,
+quarantaine) sur un uvicorn isolé.
 
   python http_recette.py prepare        -> comptes synthétiques : A (org_admin org A), V (viewer org A),
                                            B (org_admin org B) dans WORKSPACES_DIR
@@ -230,6 +231,45 @@ def run(port):
     check("après oubli : mémoire vide", entries() == [], entries())
     legacy = ws.path / "mapping_memory.json"
     check("ancienne mémoire JSON non créée ni modifiée", not legacy.exists(), legacy.exists())
+    # 11. M03-L04 : diagnostic qualité, décisions validées par le serveur, rapport et quarantaine
+    rows = [[x, "P1", 3] for x in days(160)]
+    rows[40] = ["pas une date", '=HYPERLINK("http://exemple.invalid")', 2]
+    upq = upload("qualite.csv", csv_bytes(["date", "produit", "qte"], rows)).json()
+    mq = {"date": "date", "product_id": "produit", "quantity": "qte"}
+    r = do_import(upq, mq)
+    det = r.json().get("detail") if r.status_code == 422 else {}
+    det = det if isinstance(det, dict) else {}
+    check("L04 : ligne en quarantaine → 422 quality_decisions_required, rien publié",
+          r.status_code == 422 and det.get("code") == "quality_decisions_required", r.text[:200])
+    rep = det.get("report") or {}
+    cnt = rep.get("counts") or {}
+    check("L04 : rapport cohérent (reçues = acceptées + quarantaine + exclues)",
+          cnt.get("received") == 160 and cnt.get("quarantined") == 1
+          and cnt.get("accepted", 0) + cnt.get("quarantined", 0) + cnt.get("excluded", 0) == 160, cnt)
+    check("L04 : aucun score global ni probabilité", '"score"' not in json.dumps(rep) and "%" not in
+          json.dumps([a.get("options") for a in rep.get("anomalies", [])]), sorted(rep)[:12])
+    pending = rep.get("pending") or ["?"]
+    r = do_import(upq, mq, quality_decisions={"quarantine.rows:0123456789": "exclude"})
+    code = (r.json().get("detail") or {}).get("code") if r.status_code == 422 else None
+    check("L04 : décision forgée par le client refusée", r.status_code == 422 and code == "invalid_quality_decision",
+          r.text[:200])
+    r = do_import(upq, mq, quality_decisions={pending[0]: "keep"})
+    check("L04 : option non proposée refusée", r.status_code == 422, r.text[:200])
+    r = do_import(upq, mq, quality_decisions={pending[0]: "exclude"})
+    check("L04 : import publié après décision explicite", r.status_code == 200, r.text[:200])
+    r = a.get(f"/api/spaces/{space}/data-quality")
+    dq = r.json() if r.status_code == 200 else {}
+    check("L04 : rapport publié (lecture)", r.status_code == 200 and dq.get("counts", {}).get("quarantined") == 1
+          and dq.get("policy", {}).get("missing_days") == "unknown", r.status_code)
+    r = a.get(f"/api/spaces/{space}/quarantine.csv")
+    check("L04 : export de quarantaine protégé contre les formules", r.status_code == 200
+          and "'=HYPERLINK" in r.text and ";=HYPERLINK" not in r.text, r.text[:160])
+    r = v.get(f"/api/spaces/{space}/data-quality")
+    check("L04 : viewer lit le rapport", r.status_code == 200, r.status_code)
+    r = v.get(f"/api/spaces/{space}/quarantine.csv")
+    check("L04 : viewer ne peut pas exporter la quarantaine", r.status_code == 403, r.status_code)
+    r = b.get(f"/api/spaces/{space}/quarantine.csv")
+    check("L04 : autre organisation sans accès à la quarantaine", r.status_code in (403, 404), r.status_code)
     print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
                       "total": len(results), "results": results}, ensure_ascii=False, indent=1))
 

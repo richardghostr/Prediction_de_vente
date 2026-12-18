@@ -3,7 +3,7 @@
 Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats ING-xx) et
 [ARCHITECTURE_CIBLE.md](ARCHITECTURE_CIBLE.md). Décisions : [DECISIONS_ARCHITECTURE.md](DECISIONS_ARCHITECTURE.md).
 
-**Avancement (17/12/2026)** — branche `feature/module-03-data-engineering` (D09) :
+**Avancement (18/12/2026)** — branche `feature/module-03-data-engineering` (D09) :
 
 | Lot | État | Rapport |
 |---|---|---|
@@ -11,7 +11,8 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | L01 | terminé | [RAPPORT_L01.md](RAPPORT_L01.md), [CONTRAT_CANONIQUE.md](CONTRAT_CANONIQUE.md) |
 | L02 | terminé (PR #19, non fusionnée) | [RAPPORT_L02.md](RAPPORT_L02.md), [LECTURE_ET_PROFILAGE.md](LECTURE_ET_PROFILAGE.md) |
 | L03 | terminé (PR #19, non fusionnée) | [RAPPORT_L03.md](RAPPORT_L03.md), [MAPPING_ADAPTATIF.md](MAPPING_ADAPTATIF.md) |
-| L04-L10 | non commencés | — |
+| L04 | terminé (PR #19, non fusionnée) | [RAPPORT_L04.md](RAPPORT_L04.md), [QUALITE_DONNEES.md](QUALITE_DONNEES.md), [POLITIQUES_TRANSFORMATION.md](POLITIQUES_TRANSFORMATION.md), [QUARANTAINE.md](QUARANTAINE.md) |
+| L05-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
@@ -193,6 +194,12 @@ flowchart LR
   les jeux A-J, **0 % de confusion quantité / montant**.
 
 ### L04 — Règles proposées et qualité pré-publication
+
+> **Réalisé (18/12/2026).** Paquet `src/ingestion/quality/` (et non `src/ingestion/rules/` + `quality.py`) ;
+> les deux décisions « À VALIDER » sont tranchées par D34 (jours absents inconnus par défaut) et D35 (cible
+> brute par défaut, nette seulement sur décision, jamais bornée ni tronquée). Pas de politique `legacy-v0`
+> distincte : un ancien espace garde sa configuration (`missing_days = zero`) et l'adaptateur `legacy` lit
+> ses données sans les réécrire. Voir [RAPPORT_L04.md](RAPPORT_L04.md).
 
 - **Objectif.** Toute transformation qui touche une clé, une valeur ou la cible est *proposée* avec ses
   conséquences, puis décidée.

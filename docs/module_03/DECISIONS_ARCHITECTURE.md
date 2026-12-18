@@ -417,3 +417,50 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
   (une seule question pour 300 fichiers journaliers).
 - **Conséquence.** Les entrées de tests qui reposaient sur la lecture « jour d'abord » d'office répondent
   désormais à la question ou utilisent l'ISO ; aucune assertion métier retirée.
+
+## D33 — Moteur qualité : le serveur décrit, l'utilisateur décide, rien n'est publié avant (L04-B)
+
+- **Décision.** Chaque import produit un `QualityReport` versionné (JSON strict, sans score global). Une anomalie
+  n'a une option par défaut que si cette option ne détruit ni n'invente rien ; sinon `normalize` lève
+  `QualityDecisionRequired` et l'API répond 422 `quality_decisions_required`. Les décisions sont des paires
+  `identifiant d'anomalie → option`, validées contre le rapport **recalculé par le serveur** ; un BLOCKER n'a
+  jamais d'option. Rapport, quarantaine et politique sont publiés dans la transaction ING-05.
+- **Pourquoi.** Consignes L04 : « Ne fais pas confiance aux décisions arbitraires renvoyées par le frontend »,
+  « Une erreur bloquante ne doit jamais pouvoir être contournée par une simple confirmation ».
+- **Tests.** `test_m03_quality_api.py`, `test_m03_quality_companies.py`. Détail : [QUALITE_DONNEES.md](QUALITE_DONNEES.md).
+
+## D34 — Jour absent = inconnu par défaut (L04-B, applique D03, ING-08)
+
+- **Décision.** `missing_days` vaut `unknown` par défaut dans `normalize`, `ingest`, l'API (`None` = politique
+  de l'espace, sinon `unknown`) et l'assistant (« Je ne sais pas » = inconnu). Chaque jour porte un
+  `day_status`. Le zéro imputé reste disponible sur choix explicite (`imputed`). Un ancien espace configuré
+  `zero` le reste (pas de modification rétroactive).
+
+## D35 — Ventes brutes et retours séparés ; net seulement sur décision (L04-B, applique D02, ING-07)
+
+- **Décision.** Plus de seuil de 5 %. Les lignes négatives parmi des ventes sont des retours
+  (`quantity_returned`), la cible est la vente brute (`stats.target = quantity_sold`). Un fichier qui ne donne
+  qu'une valeur nette par jour exige la décision `returns.net_only = net` (cible `quantity_net`) ; un jour net
+  négatif est `invalid`, jamais ramené à zéro ; les ventes brutes ne sont jamais reconstruites.
+
+## D36 — Quarantaine sans import partiel implicite (L04-B)
+
+- **Décision.** Lignes localisées invalides mises de côté avec leurs valeurs d'origine et leurs motifs ;
+  publication seulement après la décision `quarantine.rows = exclude`. Export protégé contre les formules,
+  réservé au rôle export, quota de 50 000 lignes. Détail : [QUARANTAINE.md](QUARANTAINE.md).
+
+## D37 — Prix : provenance, aucun prix venu du futur, aucune conversion (L04-B/C/D, ING-19)
+
+- **Décision.** `price_source` ∈ {`observed`, `carried_forward`, `unknown`} ; report vers l'avant seulement.
+  Le prix d'un catalogue (prix actuel) n'est plus recopié sur l'historique. Devises mêlées dans une série :
+  prix inconnus ; unités mêlées dans une série : refus (BLOCKER) ; rien n'est converti sans taux daté et sourcé.
+
+## D38 — Magasin implicite `__single__` de bout en bout (L04-B/C, applique D01, ING-25)
+
+- **Décision.** `normalize` écrit `__single__` (et non « MAGASIN ») ; « MAGASIN » écrit dans un fichier est un
+  vrai magasin ; `__single__` écrit dans un fichier part en quarantaine. L'assemblage ne verse plus les lignes
+  sans magasin dans un « MAGASIN » inventé : elles vont en quarantaine à l'import. L'interface n'affiche
+  jamais l'identifiant technique (`storeName`, `seriesLabel`) ; les clés de série et les exports gardent
+  l'identifiant réel.
+- **Conséquence.** La clé de série d'un espace mono-magasin importé après L04 est `__single__ / <produit>`
+  (exclusions, exports) ; les espaces antérieurs gardent « MAGASIN » (lecture `legacy`, aucune réécriture).

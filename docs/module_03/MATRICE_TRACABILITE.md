@@ -87,6 +87,17 @@ latines) et la collision ING-25 démontrée. Ils sont reportés dans
 | ING-07 / D02 | mesures séparées, cohérence nette | `test_explicit_returns_are_a_separate_measure`, `test_inconsistent_net_quantity_is_refused` |
 | ING-08 / D03 | statuts d'observation | `test_absent_quantity_is_missing_not_zero`, `test_imputed_rows_require_a_declared_policy` |
 
+## 2 ter. Qualité des données (L04) — constats hors registre et règles
+
+| Constat / règle | Comportement protégé | Test(s) |
+|---|---|---|
+| ING-19 | prix catalogue jamais recopié sur l'historique ; aucun prix venu du futur | `test_catalog_price_is_not_copied_onto_history` (unit), `companies::test_b_company_g_gross_and_returns_kept` |
+| ING-27 | « TEST » écarté seulement dans une colonne de statut ou de référence | `business::test_b_test_marker_only_drops_lines_where_it_describes_the_order` |
+| ING-24 (qualité) | un seul vocabulaire oui/non, une seule normalisation des noms de colonnes | `parsing::test_b_single_yes_no_vocabulary_and_column_name_normalization` |
+| Unités et devises | jamais converties ni additionnées | `test_ah_currencies_and_units_are_never_converted_or_mixed` (entreprises Y à AN) |
+| Quarantaine | décision obligatoire, export protégé, rôles | `test_quarantine_needs_a_decision_and_nothing_is_published_before`, `test_report_and_quarantine_endpoints` (`test_m03_quality_api.py`) |
+| Entreprises Y à AN | une entreprise par règle de qualité | `tests/module03/test_m03_quality_companies.py` |
+
 ## 3. Comportements caractérisés (catégorie A, changement prévu par décision)
 
 | Comportement actuel | Test | Décision | Lot qui le changera |

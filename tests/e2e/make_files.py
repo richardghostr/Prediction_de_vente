@@ -19,6 +19,10 @@ def main(out: Path) -> None:
             for p, pr in prods for d in pd.date_range("2025-01-01", "2025-06-30")]
     pd.DataFrame(rows, columns=["Date", "Produit", "Magasin", "Quantité", "Prix"]).to_csv(
         out / "ventes_iso.csv", sep=";", index=False)
+    # L04 : une ligne à date illisible (quarantaine) dont le produit est une formule de tableur
+    rows[10] = ["pas une date", '=HYPERLINK("http://exemple.invalid")', "M01", 3, "2,50"]
+    pd.DataFrame(rows, columns=["Date", "Produit", "Magasin", "Quantité", "Prix"]).to_csv(
+        out / "ventes_quarantaine.csv", sep=";", index=False)
 
 
 if __name__ == "__main__":
