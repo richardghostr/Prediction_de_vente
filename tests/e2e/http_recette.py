@@ -80,6 +80,12 @@ def run(port):
     ws = get_workspace(space)
     r = b.post("/api/spaces", json={"name": "Recette L03 B", "organization_id": cb["org"]})
     space_b = r.json()["id"]
+    # M03-L10 : mémoire de correspondances CONTRÔLÉE (recette indépendante de l'ordre d'exécution : une autre
+    # recette a pu apprendre des correspondances dans ces organisations synthétiques)
+    for who, sp in ((a, space), (b, space_b)):
+        r = who.post(f"/api/spaces/{sp}/mapping-memory/forget", json={"scope": "organization"})
+        check("Mémoire d'organisation remise à zéro (recette indépendante de l'ordre)", r.status_code == 200,
+              r.text[:120])
 
     def upload(name, data, who=a, sp=None):
         return who.post(f"/api/spaces/{sp or space}/upload", files={"file": (name, data, "text/csv")})
@@ -334,6 +340,7 @@ def run(port):
     _recette_l06(a, v, b, ca, s5, au, check)
     _recette_l07(a, v, b, ca, check)
     _recette_l08(a, b, ca, cb, check)
+    _recette_l10(a, v, b, ca, cb, check)
     print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
                       "total": len(results), "results": results}, ensure_ascii=False, indent=1))
 
@@ -390,7 +397,10 @@ def _recette_l06(a, v, b, ca, s5, au, check):
     first, second = sales(3), sales(5)
     check("L06 : import 1", imp(first).status_code == 200)
     v1 = a.get(f"/api/spaces/{s6}/versions").json()["current"]
-    # entraînement lié à la version 1
+    # entraînement lié à la version 1 (M03-L10 : autorisation explicite exigée d'abord)
+    r = a.post(f"/api/spaces/{s6}/train")
+    check("L10 : entraînement refusé sans autorisation de la version", r.status_code == 409, r.text[:160])
+    a.post(f"/api/spaces/{s6}/training-consent", json={"dataset_version_id": v1, "confirm": True})
     r = a.post(f"/api/spaces/{s6}/train")
     check("L06 : entraînement demandé", r.status_code == 202, r.text[:200])
     deadline = time.time() + 900
@@ -507,6 +517,7 @@ def _recette_l07(a, v, b, ca, check):
           total())
     # entraînement sur la version 2 (validation ML, sans refonte)
     v2 = j2.get("dataset_version_id")
+    a.post(f"/api/spaces/{sh}/training-consent", json={"dataset_version_id": v2, "confirm": True})
     r = a.post(f"/api/spaces/{sh}/train")
     deadline, state = time.time() + 900, None
     while r.status_code == 202 and time.time() < deadline:
@@ -644,6 +655,206 @@ def _recette_l08(a, b, ca, cb, check):
     pub = published(sc) if r.status_code == 200 else pd.DataFrame(columns=["store_id", "product_id"])
     check("L08 : zéros initiaux publiés exactement (007, 00042)", r.status_code == 200
           and set(pub["store_id"]) == {"M1", "007"} and set(pub["product_id"]) == {"A1", "00042"}, r.text[:200])
+
+
+def _recette_l10(a, v, b, ca, cb, check):
+    """M03-L10 : routes guidées /imports appelées directement (CSV, XLSX, ZIP, plusieurs fichiers, ajout,
+    réimport identique, retour arrière, abandon, refus contrôlés) puis parcours Data -> ML complet avec un
+    entraînement réel, autorisation par version et conservation des réglages."""
+    import io
+    import zipfile
+    import pandas as pd
+    from src.workspace import versions
+    from src.workspace.store import get_workspace
+
+    def qty(d, s, p):
+        return (d.dayofyear * 5 + sum(map(ord, s)) + 2 * sum(map(ord, p))) % 7 + 1
+
+    def frame(start, end):
+        return pd.DataFrame([{"Date": d.strftime("%Y-%m-%d"), "Magasin": s, "Article": p, "Quantité": qty(d, s, p)}
+                             for d in pd.date_range(start, end) for s in ("M1", "M2") for p in ("A1", "A2")])
+
+    def csv(df):
+        return df.to_csv(index=False).encode("utf-8")
+
+    def xlsx(df):
+        buf = io.BytesIO()
+        df.to_excel(buf, index=False, sheet_name="Ventes")
+        return buf.getvalue()
+
+    def zipped(files):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for n, d in files.items():
+                z.writestr(n, d)
+        return buf.getvalue()
+
+    def space(name):
+        r = a.post("/api/spaces", json={"name": name, "organization_id": ca["org"]})
+        return r.json()["id"]
+
+    def current(sid):
+        return a.get(f"/api/spaces/{sid}/versions").json().get("current")
+
+    def qsum(sid):
+        ws = get_workspace(sid)
+        return float(sum(pd.read_csv(ws.path / "data" / "original" / f"{s}.csv")["quantity"].sum()
+                         for s in ("train", "validation", "test")))
+
+    def guided(sid, files, who=a):
+        """Dépôt -> correspondance -> contrôle ; rend (import, contrôle) ou (réponse en échec, None)."""
+        multipart = ([("files", f) for f in files] if len(files) > 1 else {"file": files[0]})
+        d = who.post(f"/api/spaces/{sid}/imports", files=multipart)
+        if d.status_code != 201:
+            return d, None
+        imp, up = d.json()["import"], d.json()["upload"]
+        if imp["state"] == "mapping_pending" and up.get("assembly"):
+            r = who.post(f"/api/spaces/{sid}/imports/{imp['id']}/assembly",
+                         json={"overrides": {}, "revision": imp["revision"]})
+            if r.status_code != 200:
+                return r, None
+            imp, up = r.json()["import"], r.json().get("upload", up)
+        m = who.post(f"/api/spaces/{sid}/imports/{imp['id']}/mapping",
+                     json={"mapping": up["mapping"], "revision": imp["revision"]})
+        if m.status_code != 200:
+            return m, None
+        c = who.post(f"/api/spaces/{sid}/imports/{imp['id']}/check",
+                     json={"missing_days": "zero", "holidays": "none", "revision": m.json()["import"]["revision"]})
+        if c.status_code != 200:
+            return c, None
+        return c.json()["import"], c.json()["check"]
+
+    def publish(sid, imp, chk, who=a):
+        return who.post(f"/api/spaces/{sid}/imports/{imp['id']}/publish",
+                        json={"plan": chk["plan"], "confirm": True, "revision": imp["revision"]})
+
+    # --- (i) routes guidées, formats -------------------------------------------------------------------
+    sg = space("Recette L10 guide")
+    base = frame("2024-01-01", "2024-07-31")
+    imp, chk = guided(sg, [("ventes.csv", csv(base), "text/csv")])
+    ok = chk is not None and chk.get("status") == "ready"
+    check("L10 guidé CSV : dépôt, correspondance, contrôle prêt", ok, getattr(imp, "text", imp)[:200]
+          if not ok else chk.get("would"))
+    check("L10 guidé : le contrôle ne publie rien", current(sg) is None, current(sg))
+    if ok:
+        r = a.post(f"/api/spaces/{sg}/imports/{imp['id']}/publish",
+                   json={"plan": "0" * 40, "confirm": True, "revision": imp["revision"]})
+        check("L10 guidé : jeton de récapitulatif forgé refusé (plan_mismatch)", r.status_code == 409
+              and r.json()["detail"]["code"] == "plan_mismatch", r.text[:160])
+        r = publish(sg, imp, chk)
+        check("L10 guidé CSV : publication, quantités exactes", r.status_code == 200
+              and qsum(sg) == float(base["Quantité"].sum()), r.text[:160])
+        r2 = publish(sg, imp, chk)
+        check("L10 guidé : second clic sur Publier refusé (invalid_state)", r2.status_code == 409
+              and r2.json()["detail"]["code"] == "invalid_state", r2.text[:160])
+    hist = a.get(f"/api/spaces/{sg}/imports")
+    check("L10 guidé : historique des imports", hist.status_code == 200 and hist.json()["imports"]
+          and hist.json()["imports"][0]["state"] == "published", hist.text[:160])
+    # ajout d'une période, réimport identique, retour arrière
+    v1 = current(sg)
+    aug = frame("2024-08-01", "2024-08-31")
+    imp2, chk2 = guided(sg, [("aout.csv", csv(aug), "text/csv")])
+    check("L10 guidé : ajout d'août annoncé (append)", chk2 is not None and chk2.get("mode") == "append",
+          chk2 and chk2.get("mode"))
+    if chk2:
+        r = publish(sg, imp2, chk2)
+        check("L10 guidé : ajout publié, total = juillet + août", r.status_code == 200
+              and qsum(sg) == float(base["Quantité"].sum() + aug["Quantité"].sum()), r.text[:160])
+    imp3, chk3 = guided(sg, [("aout-bis.csv", csv(aug.sample(frac=1, random_state=4)), "text/csv")])
+    check("L10 guidé : réimport identique annoncé, aucune version créée", chk3 is not None
+          and chk3.get("would") == "unchanged", chk3 and chk3.get("would"))
+    n_before = len(a.get(f"/api/spaces/{sg}/versions").json()["versions"])
+    if chk3:
+        publish(sg, imp3, chk3)
+    check("L10 guidé : nombre de versions inchangé", len(a.get(f"/api/spaces/{sg}/versions").json()["versions"])
+          == n_before, n_before)
+    if chk2:
+        detail = a.get(f"/api/spaces/{sg}/imports/{imp2['id']}").json()["import"]
+        r = a.post(f"/api/spaces/{sg}/imports/{imp2['id']}/rollback", json={"confirm": True,
+                                                                              "revision": detail["revision"]})
+        check("L10 guidé : retour arrière de l'ajout, version 1 active", r.status_code == 200 and current(sg) == v1,
+              r.text[:160])
+    # abandon et refus contrôlés
+    d = a.post(f"/api/spaces/{sg}/imports", files={"file": ("x.csv", csv(aug), "text/csv")}).json()["import"]
+    r = a.post(f"/api/spaces/{sg}/imports/{d['id']}/publish", json={"plan": "0" * 40, "confirm": True,
+                                                                     "revision": d["revision"]})
+    check("L10 guidé : étape sautée (publication sans contrôle) refusée", r.status_code == 409, r.text[:160])
+    r = a.post(f"/api/spaces/{sg}/imports/{d['id']}/mapping", content=b'{"mapping": "' + b"x" * (3 << 20) + b'"}',
+               headers={"content-type": "application/json"})
+    check("L10 guidé : requête JSON > 2 Mio refusée (413)", r.status_code == 413, r.status_code)
+    check("L10 guidé : lecteur ne peut pas déposer (403)", v.post(f"/api/spaces/{sg}/imports", files={
+        "file": ("x.csv", csv(aug), "text/csv")}).status_code == 403)
+    check("L10 guidé : autre organisation ne voit pas l'import (404)",
+          b.get(f"/api/spaces/{sg}/imports/{d['id']}").status_code == 404)
+    r = a.delete(f"/api/spaces/{sg}/imports/{d['id']}", params={"revision": d["revision"]})
+    check("L10 guidé : abandon, version active intacte", r.status_code == 200
+          and r.json()["import"]["state"] == "abandoned" and current(sg) == v1, r.text[:160])
+    # XLSX, ZIP, plusieurs fichiers
+    for label, files in (("XLSX", [("ventes.xlsx", xlsx(base),
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]),
+                         ("ZIP", [("ventes.zip", zipped({"ventes.csv": csv(base)}), "application/zip")]),
+                         ("plusieurs fichiers", [("s1.csv", csv(frame("2024-01-01", "2024-04-30")), "text/csv"),
+                                                 ("s2.csv", csv(frame("2024-05-01", "2024-07-31")), "text/csv")])):
+        sid = space(f"Recette L10 {label}")
+        imp, chk = guided(sid, files)
+        ok = chk is not None and chk.get("status") == "ready"
+        r = publish(sid, imp, chk) if ok else None
+        check(f"L10 guidé {label} : publié, quantités exactes", ok and r.status_code == 200
+              and qsum(sid) == float(base["Quantité"].sum()), getattr(imp, "text", "")[:200] if not ok else
+              (r.text[:160] if r is not None else ""))
+
+    # --- (ii) Data -> ML : entraînement réel, autorisation par version ------------------------------
+    sm = space("Recette L10 ML")
+    imp, chk = guided(sm, [("ventes.csv", csv(frame("2023-01-01", "2024-06-30")), "text/csv")])
+    r = publish(sm, imp, chk) if chk else None
+    check("L10 ML 1-3 : espace, import guidé, contrôle et publication", r is not None and r.status_code == 200
+          and r.json()["training_consent"]["granted"] is False, r.text[:200] if r is not None else imp)
+    v1 = current(sm)
+    r = a.post(f"/api/spaces/{sm}/train")
+    check("L10 ML 4-5 : entraînement sans autorisation refusé", r.status_code == 409
+          and r.json()["detail"]["code"] == "training_consent_required", r.text[:160])
+    r = a.put(f"/api/spaces/{sm}/exclusions", json={"keys": ["M2 / A2"]})
+    check("L10 ML : sélection personnalisée enregistrée (série exclue)", r.status_code == 200, r.text[:160])
+    r = a.post(f"/api/spaces/{sm}/training-consent", json={"dataset_version_id": v1, "confirm": True})
+    check("L10 ML 6 : autorisation explicite pour la version publiée", r.status_code == 200
+          and r.json()["granted"] is True, r.text[:160])
+    r = a.post(f"/api/spaces/{sm}/train")
+    check("L10 ML 7 : entraînement mis en file", r.status_code == 202, r.text[:160])
+    deadline, state = time.time() + 1200, None
+    while r.status_code == 202 and time.time() < deadline:
+        state = a.get(f"/api/spaces/{sm}/job").json().get("state")
+        if state in ("done", "failed", "cancelled", "interrupted"):
+            break
+        time.sleep(3)
+    runs = sorted((get_workspace(sm).path / "runs").glob("*/run.json"))
+    run = json.loads(runs[-1].read_text(encoding="utf-8")) if runs else {}
+    check("L10 ML 8-9 : entraînement réel terminé, modèle publié et lié à la version autorisée",
+          state == "done" and run.get("dataset_version_id") == v1, f"{state} {run.get('dataset_version_id')}")
+    dash = a.get(f"/api/spaces/{sm}/dashboard")
+    fc = a.get(f"/api/spaces/{sm}/forecasts")
+    check("L10 ML 10 : prévisions générées", dash.status_code == 200 and fc.status_code == 200
+          and len(fc.text) > 200, f"{dash.status_code} {fc.status_code}")
+    perf = a.get(f"/api/spaces/{sm}/performance")
+    check("L10 ML 11 : rapports disponibles (performance, qualité)", perf.status_code == 200
+          and a.get(f"/api/spaces/{sm}/quality").status_code == 200, perf.status_code)
+    imp, chk = guided(sm, [("juillet.csv", csv(frame("2024-07-01", "2024-07-31")), "text/csv")])
+    r = publish(sm, imp, chk) if chk else None
+    v2 = current(sm)
+    check("L10 ML 12 : nouvelle période importée (nouvelle version)", r is not None and r.status_code == 200
+          and v2 != v1 and chk.get("mode") == "append", r.text[:160] if r is not None else imp)
+    st = a.get(f"/api/spaces/{sm}/versions").json()
+    check("L10 ML 13 : modèle précédent toujours consultable, lié à v1",
+          a.get(f"/api/spaces/{sm}/dashboard").status_code == 200 and st["model_status"]["state"] == "different"
+          and any(x.get("models") for x in st["versions"] if not x.get("current")), st.get("model_status"))
+    cs = a.get(f"/api/spaces/{sm}/training-consent").json()
+    r = a.post(f"/api/spaces/{sm}/train")
+    check("L10 ML 14 : la nouvelle version exige une autorisation distincte", cs["dataset_version_id"] == v2
+          and cs["granted"] is False and r.status_code == 409, r.text[:160])
+    q = a.get(f"/api/spaces/{sm}/quality").json()
+    check("L10 ML : sélection personnalisée conservée après le nouvel import", "M2 / A2" in (q.get("excluded") or []),
+          q.get("excluded"))
+    check("L10 ML : un refus d'entraînement n'a rien écrit dans l'audit des versions",
+          [e["type"] for e in versions.audit_events(get_workspace(sm).path)].count("training_consent_granted") == 1)
 
 
 if __name__ == "__main__":

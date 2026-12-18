@@ -308,7 +308,9 @@ async function main() {
   await evaluate("document.querySelectorAll('#asm details').forEach((d) => { d.open = true; }), true");
   t = await body();
   await shot("assemblage-bilan");
-  check("L05 : bilan de conservation visible", /Bilan : ce qui est gardé/.test(t) && /équilibré/.test(t) && !/écart/.test(t), t.match(/[^\n]*Bilan[^\n]*/)?.[0]);
+  // M03-L10 : la cellule « écart » du bilan (et non le mot « écartée » d'une note de mémoire, présente quand une
+  // autre recette a déjà appris des correspondances dans cette organisation)
+  check("L05 : bilan de conservation visible", /Bilan : ce qui est gardé/.test(t) && /\téquilibré$/m.test(t) && !/\técart$/m.test(t), t.match(/[^\n]*Bilan[^\n]*/)?.[0]);
   check("L05 : identifiant « 00123 » conservé tel quel", /00123/.test(await evaluate("document.querySelector('#pv')?.innerText || document.body.innerText")), "");
   await click("#ok"); await sleep(600);
   for (let i = 0; i < 3; i++) {
