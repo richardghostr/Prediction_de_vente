@@ -127,7 +127,9 @@ async function loadSummary() {
 export const ctx = () => ({
   // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
   space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
-  readOnly: state.summary?.kind === "demo", expert: isExpert(), go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
+  readOnly: state.summary?.kind === "demo", expert: isExpert(),
+  // rôle « lecteur » : consultation seule (le serveur refuse de toute façon l'écriture, 403)
+  canWrite: state.summary?.kind !== "demo" && state.spaces.find((s) => s.id === state.space)?.role !== "viewer", go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
   seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
 });
 

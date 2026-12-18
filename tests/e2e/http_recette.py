@@ -1,0 +1,241 @@
+"""Recette HTTP M03-L03, rejouée en L04-A (mapping adaptatif, mémoire par organisation) sur un uvicorn isolé.
+
+  python http_recette.py prepare        -> comptes synthétiques : A (org_admin org A), V (viewer org A),
+                                           B (org_admin org B) dans WORKSPACES_DIR
+  python http_recette.py run PORT       -> scénarios HTTP, résultat JSON sur la sortie standard
+
+À lancer depuis la racine du dépôt, WORKSPACES_DIR pointant vers l'espace QA synthétique.
+"""
+import json
+import os
+import secrets
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+import httpx
+
+sys.path.insert(0, os.getcwd())
+sys.path.insert(0, os.path.join(os.getcwd(), "tests", "module03"))
+HERE = Path(__file__).resolve().parent
+# identifiants synthétiques générés à la volée, jamais dans le dépôt
+CREDS = Path(os.environ.get("HORIZON_RECETTE_CREDS") or (Path(tempfile.gettempdir()) / "horizon_recette_creds.json"))
+
+
+def _user(auth, email, name, password):
+    user = str(uuid.uuid4())
+    now = time.time()
+    with auth.connection(write=True) as db:
+        db.execute("INSERT INTO users(id,email,display_name,password_hash,status,created_at,updated_at) "
+                   "VALUES(?,?,?,?,?,?,?)", (user, auth.normalize_email(email), name, auth.hash_password(password),
+                                             "active", now, now))
+    return user
+
+
+def prepare():
+    from src.security import auth
+    auth.initialize_database()
+    out = {}
+    pw = {k: secrets.token_urlsafe(32) for k in ("a", "v", "b")}
+    ua = auth.create_initial_platform_admin("l03-a@example.invalid", "Synthetic L03 A", pw["a"])
+    org_a = auth.create_organization("Synthetic L03 Org A")
+    auth.add_membership(ua, org_a, "org_admin")
+    uv = _user(auth, "l03-v@example.invalid", "Synthetic L03 Viewer", pw["v"])
+    auth.add_membership(uv, org_a, "viewer")
+    ub = _user(auth, "l03-b@example.invalid", "Synthetic L03 B", pw["b"])
+    org_b = auth.create_organization("Synthetic L03 Org B")
+    auth.add_membership(ub, org_b, "org_admin")
+    for tag, org in (("a", org_a), ("v", org_a), ("b", org_b)):
+        out[tag] = {"email": f"l03-{tag}@example.invalid", "password": pw[tag], "org": org}
+    CREDS.write_text(json.dumps(out), encoding="utf-8")
+    print("prepared")
+
+
+def client(port, tag):
+    creds = json.loads(CREDS.read_text(encoding="utf-8"))[tag]
+    c = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=300)
+    r = c.post("/api/auth/login", json={"email": creds["email"], "password": creds["password"]})
+    r.raise_for_status()
+    c.headers["X-CSRF-Token"] = c.cookies.get("horizon_csrf")
+    return c, creds
+
+
+def run(port):
+    from m03_synth import csv_bytes, days
+    from src.workspace.store import get_workspace
+    results = []
+
+    def check(name, ok, detail=""):
+        results.append({"check": name, "ok": bool(ok), "detail": str(detail)[:300]})
+
+    a, ca = client(port, "a")
+    v, _cv = client(port, "v")
+    b, cb = client(port, "b")
+    r = a.post("/api/spaces", json={"name": "Recette L03 A", "organization_id": ca["org"]})
+    check("A : création de l'espace", r.status_code == 201, r.status_code)
+    space = r.json()["id"]
+    ws = get_workspace(space)
+    r = b.post("/api/spaces", json={"name": "Recette L03 B", "organization_id": cb["org"]})
+    space_b = r.json()["id"]
+
+    def upload(name, data, who=a, sp=None):
+        return who.post(f"/api/spaces/{sp or space}/upload", files={"file": (name, data, "text/csv")})
+
+    def do_import(up, mapping=None, who=a, sp=None, **extra):
+        body = {"upload_id": up["upload_id"], "mapping": mapping if mapping is not None else up["mapping"],
+                "holidays": "none", **extra}
+        return who.post(f"/api/spaces/{sp or space}/import", json=body)
+
+    def memory(who=a, sp=None):
+        r = who.get(f"/api/spaces/{sp or space}/mapping-memory")
+        return r.status_code, (r.json() if r.status_code == 200 else None)
+
+    def entries(who=a, sp=None):
+        st, body = memory(who, sp)
+        if st != 200:
+            return []
+        return body.get("entries") or []
+
+    n = 200
+    d = days(n)
+    # 1. proposition explicable dans l'aperçu (anglais), sans score chiffré ni valeur
+    rows = [[x, f"SKU-{i % 3}", "Store 7", (i % 7) + 1, "4.50", f"{((i % 7) + 1) * 4.5:.2f}"] for i, x in enumerate(d)]
+    r = upload("sales_en.csv", csv_bytes(["Date", "SKU", "Store", "Units", "Unit Price", "Sales Amount"], rows))
+    up = r.json()
+    p = up.get("mapping_proposal") or {}
+    check("aperçu : mapping_proposal présent", r.status_code == 200 and bool(p.get("fields")), r.status_code)
+    check("aperçu : quantité = Units, jamais Sales Amount", up.get("mapping", {}).get("quantity") == "Units",
+          up.get("mapping"))
+    blob = json.dumps(p)
+    check("aperçu : aucun score chiffré exposé", '"score"' not in blob, [k for k in p.get("fields", {})])
+    check("aperçu : niveaux et raisons", all(f.get("level") and f.get("reasons") for f in p["fields"].values()))
+    check("aperçu : relation quantité × prix expliquée", any("×" in t or "x" in t for t in p.get("relations", [])),
+          p.get("relations"))
+    check("dépôt : rien appris avant publication", entries() == [], entries())
+
+    # 2. refus d'intégrité : quantité ← colonne de dates
+    bad = dict(up["mapping"], quantity="Date")
+    r = do_import(up, {k: v for k, v in bad.items() if k in ("date", "product_id", "quantity", "store_id")} |
+                  {"date": "Date"})
+    check("refus : quantité ← dates (422 invalid_mapping)", r.status_code == 422 and
+          r.json()["detail"].get("code") == "invalid_mapping", r.text[:200])
+    check("refus : mémoire inchangée", entries() == [], entries())
+
+    # 3. confirmation : chiffre d'affaires seul, question puis import avec réponse
+    rows = [[x, f"P{i % 2}", f"{(i % 50) * 3.25 + 10:.2f}"] for i, x in enumerate(d)]
+    r = upload("ca.csv", csv_bytes(["Date", "Produit", "Chiffre d'affaires"], rows))
+    upq = r.json()
+    qs = [q["id"] for q in upq["mapping_proposal"]["questions"]]
+    check("CA seul : quantité non proposée, question posée", upq["mapping"].get("quantity") in (None, "")
+          and "role:quantity" in qs, (upq["mapping"], qs))
+    m = {"date": "Date", "product_id": "Produit", "quantity": "Chiffre d'affaires"}
+    r = do_import(upq, m)
+    det = r.json().get("detail", {}) if r.status_code == 422 else {}
+    check("CA seul : import refusé sans confirmation (confirmation_required)",
+          r.status_code == 422 and det.get("code") == "confirmation_required" and
+          any(q["id"].startswith("role:quantity:") for q in det.get("questions", [])), r.text[:200])
+    check("CA seul : mémoire inchangée après refus", entries() == [], entries())
+    r = do_import(upq, m, conventions={"role:quantity:c2": "maybe"})
+    check("réponse de rôle inattendue refusée", r.status_code == 422, r.text[:150])
+
+    # 4. correction manuelle sur un nom muet, puis apprentissage après succès seulement
+    rows = [[x, f"A{i % 4:03d}", (i % 9) + 1] for i, x in enumerate(d)]
+    data1 = csv_bytes(["Jour", "Article", "Mesure"], rows)
+    r = upload("muet.csv", data1)
+    up1 = r.json()
+    lvl = up1["mapping_proposal"]["fields"].get("quantity", {}).get("level")
+    check("nom muet : quantité au mieux « faible »", lvl in (None, "faible"), lvl)
+    r = do_import(up1, {"date": "Jour", "product_id": "Article", "quantity": "Mesure"})
+    check("correction manuelle : import abouti", r.status_code == 200, r.text[:200])
+    check("correction manuelle : empreinte de MappingSpec renvoyée", r.status_code == 200 and
+          len(r.json().get("mapping_fingerprint") or "") == 64, r.json().get("mapping_fingerprint")
+          if r.status_code == 200 else None)
+    meta = json.loads((ws.path / "workspace.json").read_text(encoding="utf-8"))
+    check("MappingSpec enregistrée dans l'espace", (meta.get("mapping_spec") or {}).get("spec_version") == "1.0",
+          list((meta.get("mapping_spec") or {}).keys())[:6])
+    learned = {(e["header"], e["field"]) for e in entries()}
+    check("après publication : « Mesure » → quantité mémorisée", ("Mesure", "quantity") in learned, learned)
+
+    # 5. réimport : suggestion issue de la mémoire
+    r = upload("muet2.csv", data1)
+    up2 = r.json()
+    f = up2["mapping_proposal"]["fields"].get("quantity", {})
+    check("réimport : quantité ← Mesure depuis la mémoire", f.get("column") == "Mesure" and f.get("origin") == "memory", f)
+
+    # 6. fichier au contenu modifié : mémoire ignorée et signalée
+    rows = [[x, f"A{i % 4:03d}", f"{(i % 9) + 1.25:.2f}", (i % 5) + 1] for i, x in enumerate(d)]
+    r = upload("modifie.csv", csv_bytes(["Jour", "Article", "Mesure", "Qté"], rows))
+    up3 = r.json()
+    f = up3["mapping_proposal"]["fields"].get("quantity", {})
+    ignored = [x.get("column") for x in up3["mapping_proposal"]["memory"].get("ignored", [])]
+    check("contenu modifié : souvenir non appliqué, signalé", f.get("column") == "Qté" and "Mesure" in ignored,
+          (f.get("column"), ignored))
+
+    # 7. proposition obsolète (fichier remplacé après l'aperçu) et profil expiré
+    pend = ws.path / "upload" / "_pending"
+    target = next(pend.glob(f"{up2['upload_id']}__*"))
+    target.write_bytes(data1.replace(b",A000,", b",A999,", 1))
+    r = do_import(up2, {"date": "Jour", "product_id": "Article", "quantity": "Mesure"})
+    check("fichier modifié après l'aperçu : refus", r.status_code == 422, r.text[:200])
+    r = upload("expire.csv", data1)
+    up4 = r.json()
+    for x in pend.glob(f"{up4['upload_id']}*.json"):
+        x.unlink()
+    r = do_import(up4, {"date": "Jour", "product_id": "Article", "quantity": "Mesure"})
+    # profil et proposition absents : le serveur relit le fichier lui-même (rien n'est repris du client)
+    check("profil / proposition expirés : recalculés côté serveur, import contrôlé",
+          r.status_code == 200 or (r.status_code == 422 and "detail" in r.json()), (r.status_code, r.text[:160]))
+    r = upload("obsolete.csv", data1)
+    up5 = r.json()
+    mp = pend / f"{up5['upload_id']}.mapping.json"
+    rec = json.loads(mp.read_text(encoding="utf-8"))
+    rec["file_sha256"] = "0" * 64
+    mp.write_text(json.dumps(rec), encoding="utf-8")
+    r = do_import(up5, {"date": "Jour", "product_id": "Article", "quantity": "Mesure"})
+    check("proposition d'un autre fichier : refus", r.status_code == 422, r.text[:160])
+
+    # 8. viewer : lecture seule
+    st, _ = memory(v)
+    check("viewer : lecture de la mémoire autorisée", st == 200, st)
+    r = upload("viewer.csv", data1, who=v)
+    check("viewer : dépôt refusé", r.status_code == 403, r.status_code)
+    r = v.post(f"/api/spaces/{space}/import", json={"upload_id": up1["upload_id"], "mapping": {}, "holidays": "none"})
+    check("viewer : import refusé", r.status_code == 403, r.status_code)
+    r = v.post(f"/api/spaces/{space}/mapping-memory/forget", json={"scope": "workspace"})
+    check("viewer : oubli refusé", r.status_code == 403, r.status_code)
+
+    # 9. isolation : B, mêmes en-têtes, autre sens ; aucun accès à la mémoire de A
+    r = upload("muet.csv", data1, who=b, sp=space_b)
+    upb = r.json()
+    f = upb["mapping_proposal"]["fields"].get("quantity", {})
+    check("isolation : B ne reçoit pas le souvenir de A", f.get("origin") != "memory", f)
+    st, _ = memory(b, space)
+    check("isolation : B ne lit pas la mémoire de l'espace de A", st in (403, 404), st)
+    r = b.post(f"/api/spaces/{space}/mapping-memory/forget", json={"scope": "organization"})
+    check("isolation : B ne peut rien oublier chez A", r.status_code in (403, 404), r.status_code)
+    r = do_import(upb, {"date": "Jour", "product_id": "Article", "stock": "Mesure", "quantity": None},
+                  who=b, sp=space_b)
+    check("B : import refusé sans quantité (champ obligatoire)", r.status_code == 422, r.text[:160])
+    st, body = memory(b, space_b)
+    check("B : mémoire vide après refus", st == 200 and not body.get("entries"), body)
+    check("A : mémoire intacte", ("Mesure", "quantity") in {(e["header"], e["field"]) for e in entries()})
+
+    # 10. oubli par org_admin
+    r = a.post(f"/api/spaces/{space}/mapping-memory/forget", json={"scope": "organization"})
+    check("org_admin : oubli de la portée organisation", r.status_code == 200, r.text[:160])
+    r = a.post(f"/api/spaces/{space}/mapping-memory/forget", json={"scope": "workspace"})
+    check("org_admin : oubli de la portée espace", r.status_code == 200, r.text[:160])
+    check("après oubli : mémoire vide", entries() == [], entries())
+    legacy = ws.path / "mapping_memory.json"
+    check("ancienne mémoire JSON non créée ni modifiée", not legacy.exists(), legacy.exists())
+    print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
+                      "total": len(results), "results": results}, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "prepare":
+        prepare()
+    else:
+        run(int(sys.argv[2]))

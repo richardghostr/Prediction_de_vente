@@ -1,0 +1,239 @@
+// Recette navigateur L04-A : Edge headless piloté par le protocole DevTools (CDP), Node natif, aucune dépendance.
+// Usage : node browser_recette.mjs <port app> <creds.json> <dossier preuves> <dossier fichiers>
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const [PORT, CREDS, OUT, FILES] = process.argv.slice(2);
+const BASE = `http://127.0.0.1:${PORT}`;
+const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const DBG = 9333;
+const creds = JSON.parse(readFileSync(CREDS, "utf8"));
+mkdirSync(OUT, { recursive: true });
+const profile = resolve(process.cwd(), `edge-profile-${Date.now()}`);   // hors du dossier de preuves
+const checks = [], jsErrors = [], consoleErrors = [], network = [];
+const check = (name, ok, detail = "") => { checks.push({ check: name, ok: !!ok, detail: String(detail).slice(0, 400) }); console.log(ok ? "OK  " : "KO  ", name, ok ? "" : detail); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${DBG}`, `--user-data-dir=${profile}`,
+  "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--window-size=1366,900",
+  "about:blank"], { stdio: "ignore" });
+writeFileSync(join(OUT, "..", "edge.pid"), String(edge.pid));
+
+let ws, seq = 0;
+const pending = new Map();
+async function connect() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${DBG}/json/new?about:blank`, { method: "PUT" });
+      if (r.ok) return (await r.json()).webSocketDebuggerUrl;
+    } catch { /* pas encore prêt */ }
+    await sleep(200);
+  }
+  throw new Error("Edge ne répond pas");
+}
+function send(method, params = {}) {
+  const id = ++seq;
+  ws.send(JSON.stringify({ id, method, params }));
+  return new Promise((res, rej) => pending.set(id, { res, rej, method }));
+}
+async function evaluate(expression) {
+  const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(`${expression.slice(0, 80)} : ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
+  return r.result.value;
+}
+async function waitFor(expr, timeout = 30000, what = expr) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    try { const v = await evaluate(expr); if (v) return v; } catch { /* page en cours de chargement */ }
+    await sleep(250);
+  }
+  throw new Error(`attente dépassée : ${what}`);
+}
+let shotN = 0;
+async function shot(name) {
+  const r = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
+  const f = join(OUT, `${String(++shotN).padStart(2, "0")}-${name}.png`);
+  writeFileSync(f, Buffer.from(r.data, "base64"));
+  writeFileSync(f.replace(/\.png$/, ".txt"), await evaluate("document.body.innerText"));
+}
+const body = () => evaluate("document.body.innerText");
+const click = (sel) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
+async function setFiles(sel, paths) {
+  const { root } = await send("DOM.getDocument", { depth: -1, pierce: true });
+  const { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: sel });
+  if (!nodeId) throw new Error(`pas de ${sel}`);
+  await send("DOM.setFileInputFiles", { nodeId, files: paths });
+}
+let navN = 0;
+async function goto(url) {           // chargement complet (la liste des espaces est lue au démarrage)
+  const u = new URL(url); u.search = `r=${++navN}`;
+  await send("Page.navigate", { url: u.toString() }); await sleep(800);
+  await waitFor("document.readyState === 'complete' && !document.querySelector('#boot')", 20000, "chargement");
+}
+async function login(tag) {
+  await goto(`${BASE}/`);
+  await waitFor("!!document.querySelector('#auth-form')", 20000, "formulaire de connexion");
+  await evaluate(`(() => { const f = document.querySelector('#auth-form');
+    const set = (n, v) => { const i = f.querySelector('[name=' + n + ']'); i.value = v; i.dispatchEvent(new Event('input', {bubbles: true})); };
+    set('email', ${JSON.stringify(creds[tag].email)}); set('password', ${JSON.stringify(creds[tag].password)});
+    f.requestSubmit(); return true; })()`);
+  await waitFor("!document.querySelector('#auth-form') && !document.querySelector('#boot')", 20000, `connexion ${tag}`);
+}
+async function logout() {
+  await evaluate(`fetch('/api/auth/logout', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-Token': (document.cookie.match(/horizon_csrf=([^;]+)/) || [])[1] || ''}}).then(r => r.status)`);
+  await send("Network.clearBrowserCookies");
+}
+const api = (method, path, payload) => evaluate(`fetch(${JSON.stringify(path)}, {method: ${JSON.stringify(method)}, credentials: 'same-origin',
+  headers: {'Content-Type': 'application/json', 'X-CSRF-Token': (document.cookie.match(/horizon_csrf=([^;]+)/) || [])[1] || ''},
+  ${payload ? `body: JSON.stringify(${JSON.stringify(payload)})` : ""}}).then(async r => ({status: r.status, body: await r.json().catch(() => null)}))`);
+// textes de confiance : jamais de pourcentage ni de « probabilité » présentée comme telle
+const confidenceText = () => evaluate(`[...document.querySelectorAll('.tag, .badge, .pill, [class*=conf]')].map(e => e.innerText).join(' | ')`);
+const WORDS = ["Forte correspondance", "Correspondance probable", "Vérification nécessaire", "Plusieurs possibilités", "Incompatible"];
+
+async function uploadAndWait(file) {
+  await waitFor("!!document.querySelector('#file')", 20000, "zone de dépôt");
+  await setFiles("#file", [resolve(FILES, file)]);
+  await waitFor("!!(document.querySelector('#ok') || document.querySelector('#next') || document.querySelector('#asm-apply') || document.querySelector('.alert.critical, .error-card'))", 60000, `lecture de ${file}`);
+}
+
+async function main() {
+  ws = new WebSocket(await connect());
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pending.has(d.id)) {
+      const p = pending.get(d.id); pending.delete(d.id);
+      d.error ? p.rej(new Error(`${p.method} : ${d.error.message}`)) : p.res(d.result);
+    } else if (d.method === "Runtime.exceptionThrown") {
+      jsErrors.push(d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text);
+    } else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") {
+      consoleErrors.push(d.params.args.map((a) => a.value ?? a.description).join(" "));
+    } else if (d.method === "Log.entryAdded" && d.params.entry.level === "error") {
+      (d.params.entry.source === "network" ? network : consoleErrors).push(`${d.params.entry.text} ${d.params.entry.url || ""}`);
+    }
+  };
+  for (const m of ["Page.enable", "Runtime.enable", "Log.enable", "DOM.enable", "Network.enable"]) await send(m);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  // 1. Connexion
+  await login("a");
+  await shot("connexion-a");
+  check("A : connexion par le formulaire", !(await evaluate("!!document.querySelector('#auth-form')")));
+  const sp = await api("POST", "/api/spaces", { name: "Recette navigateur L04", organization_id: creds.a.org });
+  check("A : espace créé", sp.status === 201, sp.status);
+  const space = sp.body.id;
+  // mode expert : niveaux visibles pour chaque correspondance
+  await evaluate("localStorage.setItem('horizon.mode', JSON.stringify('expert')); true");
+  await goto(`${BASE}/#/${space}/data?import=1`);
+
+  // 2. Téléversement, colonnes, suggestions, explications, question jour/mois
+  await uploadAndWait("ventes_jjmm_ambigu.csv");
+  await shot("lecture-question-date");
+  let t = await body();
+  check("Colonnes et suggestions affichées", /Voici comment nous lisons|Aidez-nous à lire|Corrigez la lecture/.test(t), t.slice(0, 300));
+  const conf = await confidenceText();
+  check("Aucun pourcentage dans les niveaux de confiance", !/\d\s*%/.test(conf), conf);
+  check("Vocabulaire de confiance (libellés L04)", WORDS.some((w) => t.includes(w)) || !/correspondance/i.test(t), t.match(/[^\n]*correspondance[^\n]*/gi)?.slice(0, 5).join(" / "));
+  check("Aucune « probabilité » affichée", !/probabilit/i.test(t.replace(/n'est pas une probabilit[ée]/gi, "")), "");
+  const dateQ = /jour\/mois|mois\/jour|jour d'abord|mois d'abord|ordre des dates/i.test(t);
+  check("Ordre jour/mois demandé (dates ambiguës, fichier trié par produit)", dateQ, t.match(/[^\n]*(jour|date)[^\n]*/gi)?.slice(0, 6).join(" / "));
+  writeFileSync(join(OUT, "question-date.html"), await evaluate("document.querySelector('#wz')?.innerHTML || document.body.innerHTML"));
+
+  // tenter de continuer SANS répondre : le serveur doit refuser (aucune lecture choisie d'office)
+  if (await click("#ok")) {
+    await sleep(800);
+    if (await click("input[name=hol][value=none]")) { await click("#next"); }
+    await sleep(2500);
+    t = await body();
+    await shot("sans-reponse-refus");
+    check("Sans réponse à la question de date : import refusé, question rappelée", !/Votre historique est importé/.test(t), t.slice(0, 300));
+  }
+  // répondre « jour d'abord » à toutes les questions de date
+  const answered = await evaluate(`(() => { let n = 0;
+    document.querySelectorAll('input[type=radio]').forEach(r => { if (/day_first/.test(r.value) && !r.checked) { r.click(); n++; } });
+    document.querySelectorAll('select').forEach(s => { const o = [...s.options].find(o => /day_first/.test(o.value)); if (o && s.value !== o.value) { s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); n++; } });
+    return n; })()`);
+  check("Réponse « jour/mois » donnée par l'interface", answered > 0, answered);
+  await shot("reponse-date");
+  await click("#qt-save"); await click("#dec-save"); await sleep(300);
+  await click("#ok"); await sleep(800);
+  await click("input[name=hol][value=none]");
+  await shot("etape-questions");
+  await click("#next");
+  await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText)", 120000, "import");
+  t = await body();
+  await shot("import-termine");
+  check("Import publié après confirmation", /Votre historique est importé/.test(t), t.slice(0, 400));
+
+  // 3. Sélection manuelle et 422 : quantité ← colonne de prix
+  await goto(`${BASE}/#/${space}/data?import=1`);
+  await uploadAndWait("ventes_iso.csv");
+  t = await body();
+  check("Réimport : mémoire réutilisée (mapping repris)", /précédent|mémoire|déjà|repris/i.test(t), t.match(/[^\n]*(précédent|mémoire|repris)[^\n]*/gi)?.slice(0, 3).join(" / "));
+  await shot("reimport-memoire");
+  if (await click("#fix")) {
+    await sleep(500);
+    // le prix n'est plus associé : la colonne « Prix » est proposée comme quantité (contrôle serveur, pas client)
+    const changed = await evaluate(`(() => { const p = document.querySelector('select[data-field=price]'); if (p) { p.value = ''; p.dispatchEvent(new Event('change', {bubbles: true})); }
+      const s = document.querySelector('select[data-field=quantity]'); if (!s) return null;
+      const o = [...s.options].find(o => /prix/i.test(o.value)); if (!o) return null; s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); return o.value; })()`);
+    check("Sélection manuelle : quantité ← colonne de prix", !!changed, changed);
+    await click("#next"); await sleep(800);
+    await click("input[name=hol][value=none]"); await click("#next");
+    await sleep(3000);
+    t = await body();
+    await shot("selection-manuelle-refus");
+    const msg = (t.match(/[^\n]*(prix|montant|quantit)[^\n]*(refus|confirm|incompatible|ne ressemble|vérifi|décimal|entier)[^\n]*/gi) || []).slice(0, 3).join(" / ");
+    check("Choix incohérent (quantité ← prix) : refus ou confirmation du serveur, pas d'import silencieux",
+      !/Votre historique est importé/.test(t) && !/choisie pour deux informations/.test(t), msg || t.slice(0, 400));
+    writeFileSync(join(OUT, "selection-manuelle-reponse-serveur.txt"), JSON.stringify(network.slice(-5), null, 1));
+    // correction : remettre la bonne colonne
+    await click("#fix");
+    await sleep(500);
+    await evaluate(`(() => { const s = document.querySelector('select[data-field=quantity]'); const o = [...s.options].find(o => /quantit|qt/i.test(o.value)); s.value = o.value; s.dispatchEvent(new Event('change', {bubbles: true})); return o.value; })()`);
+    await click("#next"); await sleep(800);
+    await click("#ok"); await sleep(500);
+    await click("input[name=hol][value=none]"); await click("#next");
+    await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText)", 120000, "import corrigé");
+    t = await body();
+    await shot("correction-import");
+    check("Après correction : import publié", /Votre historique est importé/.test(t), t.slice(0, 400));
+  } else {
+    check("Bouton « Non, je corrige » présent", false, "absent");
+  }
+
+  // 4. Rôles : lecteur (viewer) et autre organisation
+  await logout();
+  await login("v");
+  await goto(`${BASE}/#/${space}/data?import=1`);
+  await sleep(2500);
+  t = await body();
+  await shot("viewer");
+  const viewerUpload = await evaluate("!!document.querySelector('#file')");
+  const forced = await api("POST", `/api/spaces/${space}/import`, { upload_id: "x", mapping: {} });
+  check("Lecteur : pas de dépôt dans l'interface", !viewerUpload, t.slice(0, 200));
+  check("Lecteur : import refusé par le serveur (403)", forced.status === 403, forced.status);
+  await logout();
+  await login("b");
+  await goto(`${BASE}/#/${space}/dashboard`);
+  await sleep(2500);
+  t = await body();
+  await shot("autre-organisation");
+  const other = await api("GET", `/api/spaces/${space}/summary`);
+  check("Autre organisation : espace invisible (403/404)", [403, 404].includes(other.status), other.status);
+  check("Autre organisation : aucune donnée de l'espace affichée", !/Recette navigateur L04/.test(t), "");
+
+  check("Aucune exception JavaScript", jsErrors.length === 0, jsErrors.join(" | "));
+  check("Aucune erreur console hors réseau", consoleErrors.length === 0, consoleErrors.join(" | "));
+  writeFileSync(join(OUT, "resultat.json"), JSON.stringify({ base: BASE, browser: "Microsoft Edge headless (CDP)", checks,
+    js_errors: jsErrors, console_errors: consoleErrors, network_errors: network }, null, 1));
+}
+
+main().catch((e) => { check("Déroulé complet", false, e.stack || e.message); return shot("echec").catch(() => {}); })
+  .finally(async () => {
+    writeFileSync(join(OUT, "resultat.json"), JSON.stringify({ base: BASE, checks, js_errors: jsErrors,
+      console_errors: consoleErrors, network_errors: network }, null, 1));
+    try { await send("Browser.close"); } catch { /* déjà fermé */ }
+    setTimeout(() => { try { edge.kill(); } catch { /* fermé */ } process.exit(checks.every((c) => c.ok) ? 0 : 1); }, 800);
+  });

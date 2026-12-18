@@ -23,11 +23,13 @@ const FIELD = {
 export async function render(el, c, alive) {
   const s = c.summary;
   if (s.error) throw new Error(s.error);
+  const viewer = !c.readOnly && c.canWrite === false;
   if (!s.has_data) {
-    if (c.readOnly) { el.innerHTML = `<div class="card">${empty({ ic: "data", title: "Aucune donnée" })}</div>`; return; }
+    if (c.readOnly || viewer) { el.innerHTML = `<div class="card">${empty({ ic: "data", title: "Aucune donnée",
+      ...(viewer ? { text: "Votre rôle dans cet espace permet de consulter, pas d'importer des ventes." } : {}) })}</div>`; return; }
     return wizard(el, c);
   }
-  if (c.params.import === "1" && !c.readOnly) return wizard(el, c);
+  if (c.params.import === "1" && !c.readOnly && !viewer) return wizard(el, c);
   el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:120px"></div></div>`;
   const q = await api.quality(c.space).catch((e) => ({ error: e.message }));
   if (!alive()) return;
@@ -196,6 +198,7 @@ async function prepare(c, btn) {
 // ======================================================================
 function health(el, c, q) {
   const s = c.summary;
+  const viewer = !c.readOnly && c.canWrite === false;          // lecteur : consultation seule
   const st = s.stats || {};
   const running = s.job && ["running", "queued", "claimed", "cancelling"].includes(s.job.state);
   const stores = st.n_stores || 1;
@@ -203,7 +206,7 @@ function health(el, c, q) {
     <div class="page-head">
       <div><h1>Vos données</h1><p>${c.readOnly ? "Espace de démonstration, en lecture seule. Créez un espace pour importer vos propres ventes."
         : `${catalog(st, s.n_series)}, du ${date(s.data_start)} au ${date(s.data_end)}${s.upload ? ` · fichier « ${esc(s.upload)} »` : ""}`}</p></div>
-      ${c.readOnly ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { import: "1" })}">${icon("upload")}Importer des ventes plus récentes</a>
+      ${c.readOnly || viewer ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { import: "1" })}">${icon("upload")}Importer des ventes plus récentes</a>
         <button class="btn primary" id="prep" ${running ? "disabled" : ""}>${icon(running ? "clock" : "refresh")}${running ? "Préparation en cours" : "Mettre à jour les prévisions"}</button></div>`}
     </div>`;
 
@@ -215,13 +218,13 @@ function health(el, c, q) {
       <div class="grid g-main" style="align-items:start;margin-bottom:16px">
         <div class="stack" id="dec">
           <div><h2>Vos choix sur ces données</h2><p class="small muted" style="margin-top:2px">Nous avons analysé vos ventes. ${c.readOnly ? "" : "Vous pouvez changer d'avis à tout moment."}</p></div>
-          ${decisionCards(q, currentDecisions(q), { disabled: c.readOnly, numbered: false, multi: stores > 1 })}
-          ${c.readOnly ? "" : `<div class="row hidden" id="dec-bar"><span class="small muted grow">Vos réponses ont changé.</span>
+          ${decisionCards(q, currentDecisions(q), { disabled: c.readOnly || viewer, numbered: false, multi: stores > 1 })}
+          ${c.readOnly || viewer ? "" : `<div class="row hidden" id="dec-bar"><span class="small muted grow">Vos réponses ont changé.</span>
             <button class="btn" id="dec-cancel">Annuler</button><button class="btn primary" id="dec-save">${icon("check")}Enregistrer mes choix</button></div>`}
         </div>
         ${summaryCard(s, st)}
       </div>
-      ${c.readOnly ? "" : planSlot()}
+      ${c.readOnly || viewer ? "" : planSlot()}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
         : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
           <div style="margin-top:16px">${tech}</div></details>`}`;

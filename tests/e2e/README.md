@@ -1,0 +1,20 @@
+# Recettes de bout en bout (hors runtime de production)
+
+Outils de recette du module 03, exécutés contre un serveur **isolé** (port dédié, `WORKSPACES_DIR` synthétique,
+comptes synthétiques créés à la volée). Ils ne sont pas collectés par pytest et n'ajoutent aucune dépendance au
+runtime : Python + httpx (déjà requis) pour la recette HTTP, Node ≥ 22 et Microsoft Edge (ou Chrome) déjà
+installés pour la recette navigateur, pilotée par le protocole DevTools sans Playwright ni Selenium.
+
+```
+# 1. comptes synthétiques (WORKSPACES_DIR pointant vers un dossier QA neuf)
+python -X utf8 tests/e2e/http_recette.py prepare
+# 2. serveur isolé : uvicorn src.serve.api:app --port 8017 (HORIZON_ENV=development, HORIZON_COOKIE_SECURE=0)
+# 3. recette HTTP (37 contrôles, JSON sur la sortie standard)
+python -X utf8 tests/e2e/http_recette.py run 8017
+# 4. recette navigateur (20 contrôles, captures et textes dans <preuves>)
+node tests/e2e/browser_recette.mjs 8017 <identifiants.json> <preuves> <dossier des fichiers CSV>
+```
+
+Le fichier d'identifiants est écrit dans le dossier temporaire (`HORIZON_RECETTE_CREDS` pour le déplacer), jamais
+dans le dépôt. Les fichiers CSV de la recette navigateur (`ventes_jjmm_ambigu.csv`, `ventes_iso.csv`) sont
+synthétiques ; voir `RAPPORT_L04.md`.
