@@ -1,0 +1,173 @@
+{
+ "sha": "8ddd3d81ba537991c963f1e433e92258513d511b",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T14:41:13",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "many_short",
+   "rows": 100000,
+   "expected": {
+    "rows": 99990,
+    "series": 3333,
+    "qty_total": 69893
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.65,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 33.038,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2559620,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 34.85,
+   "rows_per_s": 2870,
+   "parent_peak_rss_mib": 256.9,
+   "worker_peak_rss_mib": 562.8,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 728.4,
+   "free_before_gib": 2.86,
+   "free_min_gib": 2.16,
+   "free_after_gib": 2.67,
+   "temp_peak_mib": 36.0,
+   "stored_mib": 33.41,
+   "datasets_mib": 3.29,
+   "cells": 400000,
+   "canonical_fingerprint": "aa18a632164eb381846c5aa32e696264f6882edf22a7ece6caf6cd59f67b88b8",
+   "repeats": 1,
+   "wall_s_worst": 34.85,
+   "worker_peak_rss_mib_worst": 562.8,
+   "parent_peak_rss_mib_worst": 256.9,
+   "combined_peak_mib_worst": 728.4,
+   "temp_peak_mib_worst": 36.0,
+   "fingerprint_stable": true
+  },
+  {
+   "scenario": "many_short",
+   "rows": 500000,
+   "status": "échec",
+   "error": [
+    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "    flow = run_flow(scenario, rows, client, sid)",
+    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
+    "    assert r.status_code == 200, r.text[:800]",
+    "           ^^^^^^^^^^^^^^^^^^^^",
+    "AssertionError: {\"detail\":\"Import processing failed\"}"
+   ]
+  },
+  {
+   "status": "mesuré",
+   "scenario": "few_long",
+   "rows": 100000,
+   "expected": {
+    "rows": 98550,
+    "series": 27,
+    "qty_total": 68892
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.89,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 6.195,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2518520,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 8.21,
+   "rows_per_s": 12173,
+   "parent_peak_rss_mib": 171.7,
+   "worker_peak_rss_mib": 270.1,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 434.1,
+   "free_before_gib": 2.98,
+   "free_min_gib": 2.63,
+   "free_after_gib": 2.85,
+   "temp_peak_mib": 14.7,
+   "stored_mib": 12.93,
+   "datasets_mib": 0.73,
+   "cells": 400000,
+   "canonical_fingerprint": "b6311c242405304cd86437da401174d2c6211cd262e0e3e8582d8da22e861c27",
+   "repeats": 1,
+   "wall_s_worst": 8.21,
+   "worker_peak_rss_mib_worst": 270.1,
+   "parent_peak_rss_mib_worst": 171.7,
+   "combined_peak_mib_worst": 434.1,
+   "temp_peak_mib_worst": 14.7,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "few_long",
+   "rows": 500000,
+   "expected": {
+    "rows": 500050,
+    "series": 137,
+    "qty_total": 350025
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.708,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 23.157,
+     "status": 200
+    }
+   ],
+   "input_bytes": 12782320,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 27.54,
+   "rows_per_s": 18155,
+   "parent_peak_rss_mib": 379.2,
+   "worker_peak_rss_mib": 916.3,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 1149.6,
+   "free_before_gib": 2.98,
+   "free_min_gib": 2.02,
+   "free_after_gib": 2.94,
+   "temp_peak_mib": 77.7,
+   "stored_mib": 65.37,
+   "datasets_mib": 3.65,
+   "cells": 2000000,
+   "canonical_fingerprint": "14da9a5abf4bf05bb6d92c0c7a9200281337121686e5430c6c2724aa80bf9fd9",
+   "repeats": 1,
+   "wall_s_worst": 27.54,
+   "worker_peak_rss_mib_worst": 916.3,
+   "parent_peak_rss_mib_worst": 379.2,
+   "combined_peak_mib_worst": 1149.6,
+   "temp_peak_mib_worst": 77.7,
+   "fingerprint_stable": true
+  }
+ ]
+}

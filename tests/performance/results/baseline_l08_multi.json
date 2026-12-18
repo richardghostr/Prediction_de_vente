@@ -1,0 +1,138 @@
+{
+ "sha": "8ddd3d81ba537991c963f1e433e92258513d511b",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T14:36:52",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "yearly",
+   "rows": 100000,
+   "expected": {
+    "rows": 99645,
+    "series": 91,
+    "qty_total": 69636
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.052,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 8.245,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2547030,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 11.46,
+   "rows_per_s": 8726,
+   "parent_peak_rss_mib": 172.6,
+   "worker_peak_rss_mib": 290.2,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 456.2,
+   "free_before_gib": 2.87,
+   "free_min_gib": 2.57,
+   "free_after_gib": 2.84,
+   "temp_peak_mib": 22.0,
+   "stored_mib": 15.52,
+   "datasets_mib": 0.8,
+   "cells": 400000,
+   "canonical_fingerprint": "6f22d8474b101f497bbb43a29a4afa3a9f6973acba0d2f90d5f05f432408d4cd",
+   "repeats": 1,
+   "wall_s_worst": 11.46,
+   "worker_peak_rss_mib_worst": 290.2,
+   "parent_peak_rss_mib_worst": 172.6,
+   "combined_peak_mib_worst": 456.2,
+   "temp_peak_mib_worst": 22.0,
+   "fingerprint_stable": true
+  },
+  {
+   "scenario": "yearly",
+   "rows": 500000,
+   "status": "échec",
+   "error": [
+    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "    flow = run_flow(scenario, rows, client, sid)",
+    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
+    "    assert r.status_code == 200, r.text[:800]",
+    "           ^^^^^^^^^^^^^^^^^^^^",
+    "AssertionError: {\"detail\":\"Votre fichier dépasse la limite autorisée de 1 000 000 lignes (au moins 1 000 001 détectées). Réduisez le volume des données avant de réessayer; les données précédentes ne sont pas modifiées.\"}"
+   ]
+  },
+  {
+   "status": "mesuré",
+   "scenario": "zip",
+   "rows": 100000,
+   "expected": {
+    "rows": 99645,
+    "series": 91,
+    "qty_total": 69636
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.027,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 7.728,
+     "status": 200
+    }
+   ],
+   "input_bytes": 296068,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 10.97,
+   "rows_per_s": 9114,
+   "parent_peak_rss_mib": 167.4,
+   "worker_peak_rss_mib": 290.2,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 451.1,
+   "free_before_gib": 2.89,
+   "free_min_gib": 2.59,
+   "free_after_gib": 2.84,
+   "temp_peak_mib": 18.6,
+   "stored_mib": 13.37,
+   "datasets_mib": 0.8,
+   "cells": 400000,
+   "canonical_fingerprint": "6f22d8474b101f497bbb43a29a4afa3a9f6973acba0d2f90d5f05f432408d4cd",
+   "repeats": 1,
+   "wall_s_worst": 10.97,
+   "worker_peak_rss_mib_worst": 290.2,
+   "parent_peak_rss_mib_worst": 167.4,
+   "combined_peak_mib_worst": 451.1,
+   "temp_peak_mib_worst": 18.6,
+   "fingerprint_stable": true
+  },
+  {
+   "scenario": "zip",
+   "rows": 500000,
+   "status": "échec",
+   "error": [
+    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "    flow = run_flow(scenario, rows, client, sid)",
+    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
+    "    assert r.status_code == 200, r.text[:800]",
+    "           ^^^^^^^^^^^^^^^^^^^^",
+    "AssertionError: {\"detail\":\"Votre fichier dépasse la limite autorisée de 1 000 000 lignes (au moins 1 000 001 détectées). Réduisez le volume des données avant de réessayer; les données précédentes ne sont pas modifiées.\"}"
+   ]
+  }
+ ]
+}

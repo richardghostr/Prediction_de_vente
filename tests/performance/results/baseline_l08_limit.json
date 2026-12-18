@@ -1,0 +1,60 @@
+{
+ "sha": "8ddd3d81ba537991c963f1e433e92258513d511b",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T14:41:47",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "over_limit",
+   "rows": 1100000,
+   "expected": {
+    "rows": 1100110,
+    "series": 3014,
+    "qty_total": 770921
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 5.272,
+     "status": 422
+    }
+   ],
+   "input_bytes": 28161230,
+   "refusal": {
+    "status": 422,
+    "detail": "Lecture impossible : Votre fichier dépasse la limite autorisée de 1 000 000 lignes (au moins 1 000 001 détectées). Réduisez le volume des données avant de réessayer; les données précédentes ne sont pas modifiées."
+   },
+   "wall_s": 6.54,
+   "rows_per_s": 168268,
+   "parent_peak_rss_mib": 363.3,
+   "worker_peak_rss_mib": 141.7,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 3,
+   "combined_peak_mib": 476.3,
+   "free_before_gib": 3.19,
+   "free_min_gib": 2.83,
+   "free_after_gib": 3.02,
+   "temp_peak_mib": 27.0,
+   "stored_mib": 0.0,
+   "datasets_mib": 0.0,
+   "cells": 4400000,
+   "canonical_fingerprint": null,
+   "repeats": 1,
+   "wall_s_worst": 6.54,
+   "worker_peak_rss_mib_worst": 141.7,
+   "parent_peak_rss_mib_worst": 363.3,
+   "combined_peak_mib_worst": 476.3,
+   "temp_peak_mib_worst": 27.0,
+   "fingerprint_stable": true
+  }
+ ]
+}

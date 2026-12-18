@@ -1,0 +1,277 @@
+{
+ "sha": "8ddd3d81ba537991c963f1e433e92258513d511b",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T14:35:42",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "incremental",
+   "rows": 10000,
+   "expected": {
+    "rows": 9855,
+    "series": 27,
+    "qty_total": 6922,
+    "qty_total_final": 6984
+   },
+   "steps": [
+    {
+     "step": "initial.upload",
+     "seconds": 1.283,
+     "status": 200
+    },
+    {
+     "step": "initial.import",
+     "seconds": 1.994,
+     "status": 200
+    },
+    {
+     "step": "append.upload",
+     "seconds": 1.328,
+     "status": 200
+    },
+    {
+     "step": "append.import",
+     "seconds": 2.257,
+     "status": 200
+    },
+    {
+     "step": "correction.upload",
+     "seconds": 1.311,
+     "status": 200
+    },
+    {
+     "step": "correction.import",
+     "seconds": 1.502,
+     "status": 409
+    },
+    {
+     "step": "correction.import_confirmed",
+     "seconds": 2.203,
+     "status": 200
+    },
+    {
+     "step": "identical_reimport.upload",
+     "seconds": 1.386,
+     "status": 200
+    },
+    {
+     "step": "identical_reimport.import",
+     "seconds": 1.739,
+     "status": 200
+    }
+   ],
+   "input_bytes": 251870,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "wall_s": 15.03,
+   "rows_per_s": 665,
+   "parent_peak_rss_mib": 141.2,
+   "worker_peak_rss_mib": 130.9,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 27,
+   "combined_peak_mib": 280.8,
+   "free_before_gib": 2.87,
+   "free_min_gib": 2.73,
+   "free_after_gib": 2.85,
+   "temp_peak_mib": 2.5,
+   "stored_mib": 1.55,
+   "datasets_mib": 0.28,
+   "cells": 40000,
+   "canonical_fingerprint": "119432b7f23639459d193807743afc0b7edae3197dd79539432c064c8fcae2da",
+   "repeats": 1,
+   "wall_s_worst": 15.03,
+   "worker_peak_rss_mib_worst": 130.9,
+   "parent_peak_rss_mib_worst": 141.2,
+   "combined_peak_mib_worst": 280.8,
+   "temp_peak_mib_worst": 2.5,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "incremental",
+   "rows": 100000,
+   "expected": {
+    "rows": 100010,
+    "series": 274,
+    "qty_total": 69906,
+    "qty_total_final": 70247
+   },
+   "steps": [
+    {
+     "step": "initial.upload",
+     "seconds": 1.652,
+     "status": 200
+    },
+    {
+     "step": "initial.import",
+     "seconds": 5.929,
+     "status": 200
+    },
+    {
+     "step": "append.upload",
+     "seconds": 1.494,
+     "status": 200
+    },
+    {
+     "step": "append.import",
+     "seconds": 7.96,
+     "status": 200
+    },
+    {
+     "step": "correction.upload",
+     "seconds": 1.351,
+     "status": 200
+    },
+    {
+     "step": "correction.import",
+     "seconds": 2.232,
+     "status": 409
+    },
+    {
+     "step": "correction.import_confirmed",
+     "seconds": 7.497,
+     "status": 200
+    },
+    {
+     "step": "identical_reimport.upload",
+     "seconds": 1.772,
+     "status": 200
+    },
+    {
+     "step": "identical_reimport.import",
+     "seconds": 4.565,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2560130,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "wall_s": 34.65,
+   "rows_per_s": 2886,
+   "parent_peak_rss_mib": 186.7,
+   "worker_peak_rss_mib": 283.8,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 27,
+   "combined_peak_mib": 463.1,
+   "free_before_gib": 2.8,
+   "free_min_gib": 2.49,
+   "free_after_gib": 2.76,
+   "temp_peak_mib": 22.6,
+   "stored_mib": 14.92,
+   "datasets_mib": 2.42,
+   "cells": 400000,
+   "canonical_fingerprint": "44d31ce97deadfba6617f8aa9542fe8cb560d72a5e41667cc3fee800bc498e11",
+   "repeats": 1,
+   "wall_s_worst": 34.65,
+   "worker_peak_rss_mib_worst": 283.8,
+   "parent_peak_rss_mib_worst": 186.7,
+   "combined_peak_mib_worst": 463.1,
+   "temp_peak_mib_worst": 22.6,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "incremental",
+   "rows": 500000,
+   "expected": {
+    "rows": 500050,
+    "series": 1370,
+    "qty_total": 350025,
+    "qty_total_final": 351730
+   },
+   "steps": [
+    {
+     "step": "initial.upload",
+     "seconds": 3.413,
+     "status": 200
+    },
+    {
+     "step": "initial.import",
+     "seconds": 23.853,
+     "status": 200
+    },
+    {
+     "step": "append.upload",
+     "seconds": 1.671,
+     "status": 200
+    },
+    {
+     "step": "append.import",
+     "seconds": 33.99,
+     "status": 200
+    },
+    {
+     "step": "correction.upload",
+     "seconds": 1.302,
+     "status": 200
+    },
+    {
+     "step": "correction.import",
+     "seconds": 5.077,
+     "status": 409
+    },
+    {
+     "step": "correction.import_confirmed",
+     "seconds": 31.342,
+     "status": 200
+    },
+    {
+     "step": "identical_reimport.upload",
+     "seconds": 3.905,
+     "status": 200
+    },
+    {
+     "step": "identical_reimport.import",
+     "seconds": 18.264,
+     "status": 200
+    }
+   ],
+   "input_bytes": 12800570,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "wall_s": 123.88,
+   "rows_per_s": 4036,
+   "parent_peak_rss_mib": 448.4,
+   "worker_peak_rss_mib": 964.2,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 27,
+   "combined_peak_mib": 1244.4,
+   "free_before_gib": 2.79,
+   "free_min_gib": 1.8,
+   "free_after_gib": 2.64,
+   "temp_peak_mib": 112.1,
+   "stored_mib": 74.14,
+   "datasets_mib": 11.86,
+   "cells": 2000000,
+   "canonical_fingerprint": "abcfbced97207101432bbba8571883d5051e9bebce7353a4e4d55c7001ff525d",
+   "repeats": 1,
+   "wall_s_worst": 123.88,
+   "worker_peak_rss_mib_worst": 964.2,
+   "parent_peak_rss_mib_worst": 448.4,
+   "combined_peak_mib_worst": 1244.4,
+   "temp_peak_mib_worst": 112.1,
+   "fingerprint_stable": true
+  }
+ ]
+}
