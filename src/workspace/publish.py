@@ -37,8 +37,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
+import sys
 import time
 import uuid
+from contextlib import ExitStack, contextmanager
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Iterable, List, Optional
 
@@ -75,11 +78,33 @@ def _replace(source: Path, target: Path) -> None:
     _retry(os.replace, source, target)
 
 
+def _force_writable(func, target, _exc):
+    """Fichiers rendus immuables (sources brutes, versions préparées) : effaçables seulement par la remise
+    en état d'une publication qui ne les a jamais rendus visibles."""
+    os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
+    func(target)
+
+
+def _unlink(path: Path) -> None:
+    try:
+        path.unlink()
+    except PermissionError:
+        os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+        path.unlink()
+
+
+def _rmtree(path: Path) -> None:
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force_writable)
+    else:
+        shutil.rmtree(path, onerror=_force_writable)
+
+
 def _remove(path: Path) -> None:
     if path.is_dir() and not path.is_symlink():
-        _retry(shutil.rmtree, path)
+        _retry(_rmtree, path)
     elif path.exists() or path.is_symlink():
-        _retry(path.unlink)
+        _retry(_unlink, path)
 
 
 def _write_journal(workspace: Path, payload: dict) -> None:
@@ -189,15 +214,44 @@ def needs_recovery(workspace: Path) -> bool:
         or (workspace / BACKUP_DIR).exists()
 
 
+def _publication_lock_path(workspace: Path) -> Path:
+    workspace = Path(workspace).resolve()
+    try:
+        from src.workspace.store import workspaces_dir
+        root = workspaces_dir().resolve()
+        if workspace.parent == root:
+            return root / ".operation-locks" / f"{workspace.name}.publish.lock"
+    except OSError:
+        pass
+    return workspace / "jobs" / ".publish.lock"
+
+
+@contextmanager
+def publication_lock(workspace: Path, blocking: bool = True):
+    """Verrou de publication PAR ESPACE (M03-L06) : une seule transaction (préparation, bascule, remise en
+    état) à la fois dans un espace, même si l'appelant ne tient pas le verrou d'opération (programme, CLI,
+    tests). Distinct du verrou d'opération, qu'une route tient déjà : pas de réentrance. Rend True/False."""
+    from src.workspace.jobs import _process_lock
+    with _process_lock(_publication_lock_path(workspace), blocking=blocking) as acquired:
+        yield acquired
+
+
+def recover_locked(workspace: Path) -> Optional[str]:
+    """Remise en état sous le verrou de publication (attend la fin d'une publication en cours)."""
+    with publication_lock(workspace, blocking=True):
+        return recover(workspace)
+
+
 def recover_if_idle(workspace: Path) -> Optional[str]:
-    """Pour les lecteurs : récupère seulement si personne n'opère sur l'espace (verrou non bloquant)."""
+    """Pour les lecteurs : récupère seulement si personne n'opère sur l'espace (verrous non bloquants)."""
     workspace = Path(workspace)
     if not needs_recovery(workspace):
         return None
     from src.workspace.jobs import WorkspaceOperationBusy, workspace_operation_lock
     try:
         with workspace_operation_lock(workspace / "pipeline.yaml", blocking=False):
-            return recover(workspace)
+            with publication_lock(workspace, blocking=False) as acquired:
+                return recover(workspace) if acquired else None
     except WorkspaceOperationBusy:
         return None
 
@@ -219,32 +273,48 @@ class ImportTransaction:
         self.id = uuid.uuid4().hex
         self.root = self.workspace / STAGING_DIR / self.id
         self.published = False
+        self._locks = ExitStack()
 
     def __enter__(self) -> "ImportTransaction":
-        recover(self.workspace)
-        self.root.mkdir(parents=True)
+        # M03-L06 : la remise en état d'une publication interrompue ne doit jamais défaire celle d'une autre
+        # transaction en cours dans le même espace : verrou de publication tenu jusqu'à la sortie.
+        self._locks.enter_context(publication_lock(self.workspace, blocking=True))
+        try:
+            recover(self.workspace)
+            self.root.mkdir(parents=True)
+        except BaseException:
+            self._locks.close()
+            raise
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:
-        if not self.published:
-            try:
-                _cleanup(self.workspace, self.id)
-            except OSError:
-                pass                      # recover() le fera au prochain accès
+        try:
+            if not self.published:
+                try:
+                    _cleanup(self.workspace, self.id)
+                except OSError:
+                    pass                      # recover() le fera au prochain accès
+        finally:
+            self._locks.close()
         return False
 
-    def publish(self, components: Iterable[str]) -> None:
+    def publish(self, components: Iterable[str], remove: Iterable[str] = ()) -> None:
+        """Publie `components` (préparés sous `root`) et retire `remove` (vues qui n'existent pas dans le
+        nouvel état), en une seule transaction."""
         names: List[str] = []
         for name in components:
             relative = _safe_component(name)
             if not (self.root / relative).exists():
                 raise PublishError(f"Composant préparé manquant : {name}")
             names.append(relative.as_posix())
+        removed = [_safe_component(name).as_posix() for name in remove]
+        removed = [name for name in removed if name not in names and (self.workspace / name).exists()]
         journal = {
             "version": JOURNAL_VERSION,
             "id": self.id,
             "state": "publishing",
-            "components": [{"path": name, "existed": (self.workspace / name).exists()} for name in names],
+            "components": [{"path": name, "existed": (self.workspace / name).exists()} for name in names]
+            + [{"path": name, "existed": True, "remove": True} for name in removed],
         }
         _write_journal(self.workspace, journal)
         backup_root = self.workspace / BACKUP_DIR / self.id
@@ -256,6 +326,10 @@ class ImportTransaction:
                     _replace(target, backup)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 _replace(staged, target)
+            for name in removed:
+                backup = backup_root / name
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                _replace(self.workspace / name, backup)
             journal["state"] = "committed"
             _write_journal(self.workspace, journal)
         except BaseException as exc:

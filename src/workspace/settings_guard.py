@@ -36,13 +36,14 @@ class ReimportRiskError(DataValidationError):
 
 
 def _previous(ws) -> Dict[str, Any]:
+    """Réglages actuels : `settings.yaml` (M03-L06), sinon ceux de l'ancienne configuration."""
+    from src.workspace import settings as user_settings
     try:
-        raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError):
+        values = user_settings.read(ws.path)
+    except (OSError, ValueError, yaml.YAMLError):
         return {}
-    d = raw.get("data") or {}
-    return {"excluded_series": list(d.get("excluded_series") or []),
-            "unreliable_periods": list(d.get("unreliable_periods") or [])}
+    return {"excluded_series": list(values.get("excluded_series") or []),
+            "unreliable_periods": list(values.get("unreliable_periods") or [])}
 
 
 def _old_stores(ws) -> set:

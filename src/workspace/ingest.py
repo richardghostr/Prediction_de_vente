@@ -31,7 +31,10 @@ from src.config import DEFAULT_CONFIG, load_config
 from src.data.load import DataValidationError, import_sources, validate_frame, verify_checksums
 from src.data.quality import quality_report
 from src.workspace import clean
+from src.workspace import settings as user_settings
 from src.workspace import settings_guard
+from src.workspace import versions
+from src.workspace.dataset_ops import initialize_historical
 from src.workspace.publish import ImportTransaction
 from src.workspace.store import Workspace, atomic_write_text
 
@@ -878,7 +881,12 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
            decisions: Optional[Dict[str, str]] = None,
            context: Optional[Dict[str, Any]] = None,
            assembly: Optional[Dict[str, Any]] = None,
-           assembly_set_aside: Optional[Path] = None) -> Dict[str, Any]:
+           assembly_set_aside: Optional[Path] = None,
+           raw_sources: Optional[List[Dict[str, Any]]] = None,
+           logical_sources: Optional[List[Dict[str, Any]]] = None,
+           sources_meta: Optional[Dict[str, Any]] = None,
+           storage_check=None,
+           audit: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer).
 
     `assembly` : rapport d'un assemblage multi-fichiers VÉRIFIÉ (plan, conflits, rattachements, bilan de
@@ -891,14 +899,24 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
     `mapping_spec` : correspondance validée (`MappingSpec`, M03-L03), publiée dans la même transaction.
     `missing_days` : None = politique de l'espace si elle existe (configuration historique conservée), sinon
     « unknown ». `decisions` : décisions de qualité (M03-L04) ; rapport, quarantaine et politique sont
-    publiés dans la même transaction que les données."""
+    publiés dans la même transaction que les données.
+
+    M03-L06 : la même transaction publie aussi les octets exacts des sources (`raw_sources` : [{"path" ou
+    "bytes", "name", "format", "kind", "provenance"}] ; par défaut le fichier déposé), le manifeste de
+    l'import (`imports/<id>/`), la version de données immuable (`datasets/<id>/`), les réglages de
+    l'utilisateur (`settings.yaml`) et le pointeur de version active (`datasets/current.json`). Les fichiers
+    historiques deviennent des vues de cette version. `audit` : {"actor", "organization_id", "upload_id"}
+    (hors identité de la version)."""
     from src.ingestion.quality import policy as qpolicy
     from src.features.calendar import supported_countries
     if holidays != "none" and holidays not in supported_countries():
         raise DataValidationError(f"Pays inconnu pour les jours fériés : {holidays}")
     if missing_days is None:
         missing_days = ws.meta.get("missing_days") or "unknown"
-    ctx = {"workspace_id": ws.slug, "file": upload_name,
+    from src.ingestion.ids import new_import_id
+    import_id = str((context or {}).get("import_id") or new_import_id())
+    audit = dict(audit or {})
+    ctx = {"workspace_id": ws.slug, "file": upload_name, "import_id": import_id,
            "mapping_fingerprint": (mapping_spec or {}).get("fingerprint"),
            "source_fingerprint": ((reading or {}).get("source") or {}).get("sha256"),
            "profile_version": (reading or {}).get("profile_version"), **(context or {})}
@@ -912,6 +930,10 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
     upload_relative = Path("upload") / re.sub(r"[^\w.\-]", "_", upload_name)
     labels = (assembly or {}).get("labels") or {"products": {}, "stores": {}}
+    if versions.read_current(ws.path) is None and (ws.path / "data" / "sources" / "checksums.json").is_file():
+        # M03-L06 : espace antérieur au versionnement. Ses données actuelles deviennent d'abord une version
+        # « historique » (dérivée des CSV normalisés), pour rester restaurables après ce nouvel import.
+        initialize_historical(ws, actor=audit.get("actor") or "system")
     carried, carried_notes = settings_guard.carry_over(ws, df, labels)
     report["notes"] = list(report["notes"]) + carried_notes
     assembly_doc = _assembly_document(assembly)
@@ -968,18 +990,143 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         (tx.root / "labels.json").write_text(json.dumps(labels, ensure_ascii=False, allow_nan=False),
                                              encoding="utf-8")
 
+        upload_kind = "assembled" if assembly else ("file" if (upload_path is not None or upload_bytes is not None)
+                                                     else "dataframe")
         stage.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
+                          upload_kind=upload_kind, import_id=import_id, sources=sources_meta,
                           plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
                           notes=report["notes"], proposed_exclusions=quality["corrupted"],
                           proposed_unreliable=quality.get("collapsed_periods", []), reading=reading,
                           mapping_spec=mapping_spec, quality_policy=policy.to_document())
 
+        (tx.root / user_settings.SETTINGS).write_text(user_settings.document(carried, audit.get("actor", "")),
+                                                      encoding="utf-8")
+        if raw_sources is None:
+            raw_sources = ([] if assembly else
+                           [{"path": upload_path, "bytes": upload_bytes, "name": upload_name,
+                             "kind": "upload" if upload_kind == "file" else "dataframe",
+                             "provenance": "fichier déposé" if upload_kind == "file" else
+                             "table fournie par programme (pas un fichier d'entreprise)"}])
+            if upload_kind == "dataframe":
+                raw_sources[0]["bytes"] = up.read_bytes()
+        published = _stage_version(ws, tx, stage, df=out, plan=plan, report=report, policy=policy,
+                                   mapping_spec=mapping_spec, assembly=assembly, reading=reading,
+                                   missing_days=missing_days, holidays=holidays, numbers=number_conventions,
+                                   orders=date_orders, raw_sources=raw_sources, logical_sources=logical_sources,
+                                   upload_kind=upload_kind, upload_relative=up, import_id=import_id, audit=audit)
+
         # validation complète de l'état préparé avant de toucher à l'espace
         verify_checksums(load_config(stage.config_path))
+        staged_bytes = sum(p.stat().st_size for p in tx.root.rglob("*") if p.is_file())
+        versions.ensure_space(ws.path, staged_bytes)
+        if storage_check is not None:       # quota de l'organisation (estimation prudente : tout le préparé)
+            storage_check(staged_bytes)
         tx.publish(["data/original", "data/sources", upload_relative.as_posix(), "pipeline.yaml",
                     "quality.json", "data_quality.json", "quarantine.csv", "assembly.json",
-                    "assembly_set_aside.csv", "labels.json", "workspace.json"])
-    return {"plan": plan, **report, "quality": quality}
+                    "assembly_set_aside.csv", "labels.json", user_settings.SETTINGS, *published["components"],
+                    "workspace.json"])
+    try:
+        versions.append_audit(ws.path, {**published["pointer"], "type": "import", "import_id": import_id})
+    except OSError:
+        pass                                # le pointeur est publié ; recover_audit complétera le journal
+    return {"plan": plan, **report, "quality": quality, "dataset_version_id": published["dataset_version_id"],
+            "import_id": import_id, "version_reused": published["reused"]}
+
+
+def _stage_version(ws: Workspace, tx: ImportTransaction, stage: Workspace, *, df: pd.DataFrame, plan, report,
+                   policy, mapping_spec, assembly, reading, missing_days, holidays, numbers, orders,
+                   raw_sources, logical_sources, upload_kind, upload_relative: Path, import_id: str,
+                   audit: Dict[str, Any]) -> Dict[str, Any]:
+    """Prépare sous la transaction : sources brutes, version de données, manifeste d'import, pointeur.
+    Renvoie les composants à publier (dans l'ordre : sources, import, version, pointeur)."""
+    from src.ingestion.contract import CONTRACT_VERSION
+    from src.ingestion.ids import canonical_fingerprint
+    components: List[str] = []
+    stored: List[Dict[str, Any]] = []
+    for src in raw_sources or []:
+        payload = src.get("bytes") if src.get("bytes") is not None else src.get("path")
+        if payload is None:
+            continue
+        blob = versions.stage_blob(ws.path, tx.root, payload)
+        if blob["new"] and blob["relative"] not in components:
+            components.append(blob["relative"])
+        name = str(src.get("name") or "")
+        stored.append({"sha256": blob["sha256"], "size": blob["size"], "name": name,
+                       "format": (Path(name).suffix.lstrip(".").lower() or "inconnu"),
+                       "kind": src.get("kind") or "upload", "provenance": src.get("provenance") or ""})
+    assembled_sha = versions.sha256_file(upload_relative) if upload_kind == "assembled" else None
+    plan_doc = (assembly or {}).get("plan") or {}
+    identity_inputs = {
+        "contract_version": CONTRACT_VERSION,
+        "raw_sources": sorted({s["sha256"] for s in stored}),
+        "upload_kind": upload_kind,
+        "mapping_fingerprint": (mapping_spec or {}).get("fingerprint"),
+        "assembly_plan_fingerprint": plan_doc.get("fingerprint"),
+        "quality_policy_fingerprint": policy.fingerprint,
+        "import_choices": {"missing_days": missing_days, "holidays": holidays,
+                           "number_conventions": dict(numbers or {}), "date_orders": dict(orders or {})},
+        "data": {"fingerprint": canonical_fingerprint(df), "rows": int(len(df)), "columns": list(df.columns)},
+        "splits": {k: list(v) for k, v in plan.items() if k in versions.SPLITS},
+        "granularity": "day",
+    }
+    splits = {}
+    for name in versions.SPLITS:
+        data = (stage.path / "data" / "original" / f"{name}.csv").read_bytes()
+        a, b = plan[name]
+        splits[name] = {"bytes": data, "period": [str(a)[:10], str(b)[:10]],
+                        "rows": max(0, data.count(b"\n") - 1)}
+    meta = json.loads(stage.meta_path.read_text(encoding="utf-8"))
+    import_meta = {k: meta.get(k) for k in versions.IMPORT_META_FIELDS if k in meta}
+    metadata = {name: (stage.path / name).read_bytes() for name in versions.REPORT_FILES}
+    metadata["pipeline.yaml"] = stage.config_path.read_bytes()
+    metadata["workspace_meta.json"] = json.dumps(import_meta, ensure_ascii=False, sort_keys=True, default=str,
+                                                 allow_nan=False).encode("utf-8")
+    series = int(df[["store_id", "product_id"]].drop_duplicates().shape[0]) \
+        if {"store_id", "product_id"} <= set(df.columns) else None
+    summary = {"kind": "assembly" if assembly else "import", "rows": int(len(df)), "series": series,
+               "period": [str(df["date"].min())[:10], str(df["date"].max())[:10]] if len(df) else None,
+               "sources": [{k: s[k] for k in ("name", "sha256", "size", "format", "kind")} for s in stored],
+               "assembled_input_sha256": assembled_sha,
+               "quality": (report.get("data_quality") or {}).get("counts")}
+    vid, _ = versions.compute_identity(identity_inputs)[:2]
+    reused = (ws.path / versions.DATASETS_DIR / vid).is_dir()
+    if reused:
+        problems = versions.verify_version(ws.path, vid, deep=True)
+        if problems:
+            raise versions.VersionError("version_corrupted", "La version identique déjà conservée est altérée : "
+                                        "import refusé.", problems)
+        manifest = versions.load_manifest(ws.path, vid)
+        for name in versions.REPORT_FILES:          # vues = contenu exact de la version réactivée
+            (stage.path / name).write_bytes(versions.read_version_file(ws.path, vid, f"metadata/{name}", manifest))
+    else:
+        vid, manifest = versions.write_version(
+            tx.root, identity_inputs=identity_inputs, sales_csv=df.to_csv(index=False).encode("utf-8"),
+            splits=splits, metadata=metadata, summary=summary,
+            audit={"created_at": versions._now(), "import_id": import_id, "actor": audit.get("actor", ""),
+                   "organization_id": audit.get("organization_id")})
+        components.append(f"{versions.DATASETS_DIR}/{vid}")
+    import_doc = {"schema": versions.IMPORT_SCHEMA, "import_id": import_id, "dataset_version_id": vid,
+                  "version_reused": reused, "workspace": ws.slug, "organization_id": audit.get("organization_id"),
+                  "actor": audit.get("actor", ""), "upload_id": audit.get("upload_id"), "created_at": versions._now(),
+                  "raw_sources": stored, "logical_sources": logical_sources or [],
+                  "assembled_input": ({"sha256": assembled_sha, "note": "table assemblée par Horizon : ce n'est pas un "
+                                       "fichier de l'entreprise"} if assembled_sha else None),
+                  "reading": reading, "mapping_spec": mapping_spec, "assembly_plan": plan_doc or None,
+                  "decisions": (report.get("data_quality") or {}).get("decisions"),
+                  "quality_policy": policy.to_document()}
+    import_dir = tx.root / versions.IMPORTS_DIR / import_id
+    import_dir.mkdir(parents=True)
+    (import_dir / "manifest.json").write_text(json.dumps(import_doc, ensure_ascii=False, indent=1, default=str,
+                                                         allow_nan=False), encoding="utf-8")
+    components.append(f"{versions.IMPORTS_DIR}/{import_id}")
+    stage.update_meta(dataset_version_id=vid)
+    previous = versions.read_current(ws.path)
+    pointer = versions.pointer_document(
+        vid, versions.sha256_file((tx.root if not reused else ws.path) / versions.DATASETS_DIR / vid / "manifest.json"),
+        actor=audit.get("actor", ""), reason="import", previous=previous and previous["dataset_version_id"])
+    versions.write_pointer(tx.root, pointer)
+    components.append(versions.CURRENT)
+    return {"components": components, "pointer": pointer, "dataset_version_id": vid, "reused": reused}
 
 
 ASSEMBLY_SCHEMA = "1.0"
@@ -1035,19 +1182,16 @@ def upgrade_config(ws: Workspace) -> bool:
     return True
 
 
-def set_unreliable(ws: Workspace, periods: List[Dict[str, str]]) -> None:
-    """Écrit les périodes non fiables validées par l'utilisateur (cible inconnue sur ces jours)."""
-    raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
-    raw["data"]["unreliable_periods"] = [dict(p) for p in periods]
-    atomic_write_text(ws.config_path, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False))
+def set_unreliable(ws: Workspace, periods: List[Dict[str, str]], actor: str = "") -> None:
+    """Écrit les périodes non fiables validées par l'utilisateur (cible inconnue sur ces jours) : réglage
+    conservé dans `settings.yaml`, appliqué à la configuration effective (M03-L06)."""
+    user_settings.write(ws, {"unreliable_periods": [dict(p) for p in periods]}, actor)
 
 
 def set_exclusions(ws: Workspace, keys: List[str], reason: str = "exclue par l'utilisateur après l'audit qualité"):
     """Écrit la quarantaine décidée par l'utilisateur dans la configuration de l'espace."""
-    raw = yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
     excl = []
     for k in keys:
         store, prod = k.split(" / ", 1)
         excl.append({"store_id": store, "product_id": prod, "reason": reason})
-    raw["data"]["excluded_series"] = excl
-    atomic_write_text(ws.config_path, yaml.safe_dump(raw, allow_unicode=True, sort_keys=False))
+    user_settings.write(ws, {"excluded_series": excl})
