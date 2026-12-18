@@ -31,7 +31,8 @@ d'entraînement), en consolidant sans reconstruire. Architecture détaillée :
 |---|---|
 | Initial (fin L08, CI 6/6) | `dc70afd574a45261aa5a3a5d1c27f9037e837591` |
 | `main` (inchangé) | `0606f28` |
-| Final L09 | voir §20 (SHA exact de la CI) |
+| Code testé (suite, recettes) | `e20729e` |
+| Final L09 | commit de ce rapport (documentation seule) ; CI : §20 |
 
 ## 3. Commits poussés (branche `feature/module-03-data-engineering`, PR #19)
 
@@ -42,7 +43,9 @@ d'entraînement), en consolidant sans reconstruire. Architecture détaillée :
 | `f51ca52` | scénario de benchmark `guided` |
 | `e56baaa` | limite de taille du dépôt guidé (constat du benchmark) |
 | `626f4c9` | tests des limites, contournement de l'autorisation, contrôle sans publication à l'échelle |
-| suivants | nettoyage des temporaires du benchmark, résultats, documentation (§20) |
+| `6e67767` | documentation, rapport, nettoyage des temporaires du benchmark, résultats |
+| `e20729e` | la matrice vérifie aussi les tests L09 cités |
+| dernier | chiffres finaux de ce rapport |
 
 ## 4. Audit de départ (L09-A)
 
@@ -178,7 +181,7 @@ plafond relevé. `test_m03_l09_limits.py` (plafond **abaissé** à 3 Mio pour te
 |---|---|---|---|---|
 | Fin L08 (`dc70afd`) | 1 347 | 0 | 9 | 0 |
 | Avant interface (journal 166) | 1 368 | 0 | 9 | 0 |
-| Final L09 | voir §20 | | | |
+| Final L09 (journal 177, puis correction de la matrice) | 1 378 | 0 | 9 | 0 |
 
 Tests L09 : `test_m03_l09_service.py` (13), `test_m03_l09_api.py` (10), `test_m03_l09_limits.py` (8). Aucun
 skip ni xfail ajouté ; aucune assertion métier retirée.
@@ -213,7 +216,8 @@ quarantaine, caractères invisibles) inchangées.
 | Navigateur L08 (avec contrôle « récapitulatif confirmé ») | 60/60 |
 | Navigateur L09 (A, C, F, H, reprise, abandon, rôles) | 45/45 |
 
-Résultats au SHA final : §20. Captures « après » : `Horizon-QA/recette-l09/run2/edge-l09/preuves/` (15
+Au code final `e20729e` (dossier neuf `recette-l09/run3`, journaux 178 à 180) : **HTTP 109/109, navigateur L08
+60/60, navigateur L09 45/45**, aucune erreur JavaScript ni console, aucun profil Edge laissé. Captures « après » : `Horizon-QA/recette-l09/run2/edge-l09/preuves/` (15
 captures, texte de chaque écran à côté). Une première exécution dans un dossier déjà utilisé par la recette L09
 a donné 106/109 en HTTP : les 3 contrôles supposent une organisation sans mémoire de correspondances, alors que
 la recette L09 venait de lui en apprendre (comportement attendu) ; en dossier neuf, 109/109. Les recettes
@@ -232,7 +236,11 @@ partagent l'organisation A : l'ordre HTTP puis navigateur est documenté.
 
 ## 20. GitHub et CI
 
-Rempli à la clôture : SHA final, suite complète, CI.
+- Suite complète au code `6e67767` (journal 177) : 1 377 réussis, **1 échec**, 9 ignorés : le test de traçabilité
+  ne connaissait pas encore les fichiers de tests L09 cités par la matrice. Corrigé en `e20729e` (liste des
+  fichiers complétée, aucune vérification retirée) ; le test passe (7/7) ; suite complète relancée au SHA final.
+- CI : 6 tâches vertes sur chaque commit L09 poussé ; SHA final et résultat dans le rapport de clôture.
+- PR #19 mise à jour (titre et description L00 à L09), **non fusionnée** ; `main` inchangé.
 
 ## 21. Risques résiduels et validations partielles
 
