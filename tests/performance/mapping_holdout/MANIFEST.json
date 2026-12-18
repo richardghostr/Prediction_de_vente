@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "built_with_seed": {
+    "dev": 41001,
+    "calibration": 41002,
+    "final": 41003
+  },
+  "files": {
+    "data/dev.json": "0bf1e9e9094e8a7bc5852066fa83ebe8a430d8b87073af6a923393cab0743eed",
+    "data/calibration.json": "628b0f6a057e36c4285a0949b88892509707b709f7166c80b37390f929ff3161",
+    "data/final.json": "91b104d197846b0c188ed1c5c5ffd981f7ff1c12ed40a6f9617d49ee4231ab8a",
+    "CRITERES.md": "16cc6ec71867bba89e18087942d7c8f639d245cfc99523df037e8ea554cefe9a"
+  }
+}
