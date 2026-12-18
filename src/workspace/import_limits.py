@@ -849,7 +849,7 @@ def _run_posix_worker(request_path: Path, cwd: Path, worker_env: dict[str, str],
 def run_import_worker(operation: str, payload: dict[str, Any], *, acquire_slot: bool = True,
                       lock_fd: int | None = None, _diagnostic_stderr: list[bytes] | None = None) -> Any:
     """Run work in a resource-capped child while retaining the host slot through child exit."""
-    if operation not in {"assemble", "reassemble", "import", "preview", "plan", "fill", "probe"}:
+    if operation not in {"assemble", "reassemble", "import", "check", "preview", "plan", "fill", "probe"}:
         raise ValueError("Unsupported import operation")
     if _diagnostic_stderr is not None and (operation != "probe" or os.name != "nt"):
         raise ValueError("Worker stderr capture is restricted to the native Windows probe")

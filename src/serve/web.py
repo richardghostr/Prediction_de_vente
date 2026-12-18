@@ -7,11 +7,8 @@ une ressource absente renvoie 404 ; jamais de résultat de repli silencieux.
 from __future__ import annotations
 
 import contextlib
-import csv
-import datetime
+import functools
 import json
-import os
-import sqlite3
 import re
 import shutil
 import threading
@@ -21,7 +18,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import src.workspace.resources
+import src.workspace.resources  # noqa: F401 — plafonds de fils numériques posés avant pandas
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -33,29 +30,25 @@ from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
 from src.ingestion import reader
-from src.ingestion.assembly import plan as asm_plan
-from src.ingestion.quality.quarantine import safe_cell
-from src.ingestion import mapping as ingestion_mapping
 from src.ingestion import memory as mapping_memory
+from src.ingestion import imports as import_sessions
+from src.ingestion import service as ingestion
+from src.ingestion.service import (CONFIRM_VALUES, FIELD_CONCEPT, MAX_PARTS, MEMORY_FILE,  # noqa: F401 (compat.)
+                                   CorrectionScope, IdentityLinks, ImportBody, IngestionError)
 from src.serve import service as svc
-from src.workspace import assemble as asm
-from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
-from src.ingestion.quality.report import QualityError
-from src.workspace.ingest import FIELDS, ImportDecisionRequired, QualityDecisionRequired, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
+from src.workspace.ingest import FIELDS, set_exclusions, set_unreliable, upgrade_config  # noqa: F401 (compat.)
 from src.workspace import import_queue
 from src.workspace.import_limits import (
-    ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
-    run_import_worker,
+    ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, run_import_worker,
 )
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
-from src.workspace.settings_guard import ReimportRiskError
 from src.workspace import config_migrations, dataset_ops
-from src.ingestion import delta as delta_engine
 from src.workspace import settings as user_settings
+from src.workspace import training_consent
 from src.workspace import versions
 from src.security import auth
 
@@ -222,291 +215,69 @@ def space_summary(space: str):
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
-def _read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
-    """Aperçu d'un CSV : MÊME lecteur et mêmes règles que l'import (M03-L02, ING-03)."""
-    if reader.enabled():
-        _profile, frame = reader.scan_csv(path, collect=nrows is None, preview_rows=nrows or 0)
-        return frame
-    return _legacy_read_csv(path, nrows)
-
-
-def _preview_csv(path: Path, nrows: int, name: Optional[str] = None) -> Tuple["reader.SourceProfile", pd.DataFrame]:
-    """Profil complet (une passe sur tout le fichier, limites M02 comprises) et premières lignes ; le profil
-    est enregistré côté serveur à côté du dépôt : l'import le relira tel quel."""
-    profile, frame = reader.scan_csv(path, name=name, collect=False, preview_rows=nrows,
-                                     budget={"rows": 0, "cells": 0})
-    profile.save(reader.profile_path(path))
-    return profile, frame
-
-
-def _legacy_read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
-    head = path.open("rb").read(65536).decode("utf-8-sig", errors="replace")
-    try:
-        sep = csv.Sniffer().sniff(head.split("\n", 1)[0] + "\n", delimiters=",;\t|").delimiter
-    except csv.Error:
-        sep = ","
-    return pd.read_csv(path, sep=sep, dtype=str, nrows=nrows, encoding="utf-8-sig", encoding_errors="replace")
-
-
-def _count_csv_data_rows(path: Path) -> int:
-    if reader.enabled():
-        return reader.scan_csv(path, collect=False).rows
-    with path.open("rb") as handle:
-        sample = handle.read(65536)
-    text, encoding = asm._decode(sample)
-    delimiter = asm._csv_separator(text)
-    csv.field_size_limit(asm.MAX_CELL_TEXT_CHARS)
-    budget = {"rows": 0, "cells": 0}
-    try:
-        with path.open("r", encoding=encoding, errors="replace", newline="") as handle:
-            for row_number, row in enumerate(csv.reader(handle, delimiter=delimiter), start=1):
-                asm._count_cells(row, budget, row_number)
-    except csv.Error as exc:
-        raise asm.ImportLimitError("Le fichier CSV est mal formé ou contient une cellule trop longue.") from exc
-    return max(0, budget["rows"] - 1)
-
-
-def _pending(ws, upload_id: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
-        raise HTTPException(400, "Identifiant de dépôt invalide.")
-    hits = list((ws.path / "upload" / "_pending").glob(f"{upload_id}__*"))
-    if not hits:
-        raise HTTPException(404, "Fichier déposé introuvable : déposez-le à nouveau.")
-    return hits[0]
-
-
-def _bundle_tables(bundle: Path):
-    """Re-read user uploads from disk; never deserialize executable workspace artifacts."""
-    received = _bundle_entries(bundle)
-    try:
-        tables, notes = asm.read_tables(received)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return tables, notes
-
-
-def _bundle_entries(bundle: Path) -> List[Tuple[str, Path]]:
-    """Originaux validés d'un dépôt multiple : (nom affiché, fichier), sans lien ni sortie du dossier."""
-    manifest = bundle / "sources.json"
-    source_dir = bundle / "originaux"
-    if (bundle.is_symlink() or manifest.is_symlink() or source_dir.is_symlink()
-            or not manifest.is_file() or not source_dir.is_dir()):
-        raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
-    try:
-        entries = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise HTTPException(422, "Manifeste de dépôt illisible.") from exc
-    if not isinstance(entries, list) or len(entries) > MAX_PARTS:
-        raise HTTPException(422, "Manifeste de dépôt invalide.")
-    root = source_dir.resolve()
-    received = []
-    for item in entries:
-        if not isinstance(item, dict):
-            raise HTTPException(422, "Manifeste de dépôt invalide.")
-        name, stored = item.get("name"), item.get("stored")
-        if (not isinstance(name, str) or len(name) > 200 or not isinstance(stored, str)
-                or Path(stored).name != stored or stored in (".", "..")):
-            raise HTTPException(422, "Manifeste de dépôt invalide.")
-        source = source_dir / stored
-        try:
-            if source.is_symlink() or not source.is_file() or source.resolve().parent != root:
-                raise HTTPException(422, "Fichier de dépôt invalide.")
-        except OSError as exc:
-            raise HTTPException(422, "Fichier de dépôt indisponible.") from exc
-        received.append((name, source))
-    return received
 
 
 # ---------------------------------------------------------------------------
 # Mémoire des colonnes : les corrections d'une entreprise servent à ses dépôts suivants
 # ---------------------------------------------------------------------------
-MEMORY_FILE = "mapping_memory.json"
-FIELD_CONCEPT = {"on_promo": "promo"}          # champ d'import → information reconnue (colmatch)
-
-
-def _memory(ws) -> Dict[str, str]:
-    try:
-        return json.loads((ws.path / MEMORY_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def _learn(ws, pairs) -> None:
-    """Ancien apprentissage (`HORIZON_INGESTION_READER=legacy` seulement) : « nom de colonne → information »
-    écrit dans `mapping_memory.json`. Le chemin M03-L03 n'écrit plus ce fichier (lecture seule) : la mémoire
-    est apprise après publication dans `src/ingestion/memory.py`."""
-    mem = _memory(ws)
-    new = {colmatch.norm(col): concept for col, concept in pairs if col and concept and colmatch.norm(col)}
-    if any(mem.get(k) != v for k, v in new.items()):
-        mem.update(new)
-        (ws.path / MEMORY_FILE).write_text(json.dumps(mem, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def _memory_payload(request: Request, ws) -> Dict[str, Any]:
-    """Mémoire transmise au worker : ancienne mémoire de l'espace (lecture seule) et souvenirs de
-    l'organisation et de l'espace (M03-L03). Lue par le processus autorisé, figée pour tout le dépôt."""
-    hints: List[Dict[str, Any]] = []
-    organization_id = getattr(request.state, "organization_id", None)
-    if reader.enabled() and organization_id:
+    """Mémoire transmise au worker, lue pour l'organisation de la requête autorisée (service d'ingestion)."""
+    return ingestion.memory_payload(getattr(request.state, "organization_id", None), ws)
+
+
+# ---------------------------------------------------------------------------
+# Façades de compatibilité (M03-L09, ING-23) : l'orchestration vit dans `src/ingestion/service.py` ; ces noms
+# restent pour les appelants existants, avec les MÊMES réponses HTTP qu'avant (IngestionError → HTTPException).
+# ---------------------------------------------------------------------------
+@contextlib.contextmanager
+def _http_errors():
+    try:
+        yield
+    except IngestionError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
+
+
+def _http(fn):
+    @functools.wraps(fn)
+    def call(*args, **kwargs):
+        with _http_errors():
+            return fn(*args, **kwargs)
+    return call
+
+
+_read_csv = _http(ingestion._read_csv)
+_preview_csv = _http(ingestion._preview_csv)
+_count_csv_data_rows = _http(ingestion._count_csv_data_rows)
+_pending = _http(ingestion._pending)
+_bundle_tables = _http(ingestion._bundle_tables)
+_bundle_entries = _http(ingestion._bundle_entries)
+_memory = ingestion._memory
+_learn = ingestion._learn
+_worker_memory = ingestion._worker_memory
+_mapping_path = ingestion._mapping_path
+_proposal_view = ingestion._proposal_view
+_propose_for_upload = _http(ingestion._propose_for_upload)
+_suggest = ingestion._suggest
+_upload_response = ingestion._upload_response
+_atomic_text = ingestion._atomic_text
+_run_assembly = _http(ingestion._run_assembly)
+_bounded_limit = ingestion._bounded_limit
+_assembly_checked = _http(ingestion._assembly_checked)
+_import_sources = _http(ingestion._import_sources)
+_read_for_import = _http(ingestion._read_for_import)
+_public_fingerprints = ingestion._public_fingerprints
+
+
+def _import_workspace(ws, space: str, body: ImportBody, **kwargs) -> Dict[str, Any]:
+    """Import dans le processus appelant (tests, outils) : même réponse qu'avant ; le cache des pages est
+    invalidé ici, côté API (le worker n'y a pas accès)."""
+    with _http_errors():
         try:
-            hints = mapping_memory.hints_to_payload(mapping_memory.hints(organization_id, ws.slug))
-        except (OSError, ValueError, RuntimeError, sqlite3.Error):
-            hints = []                 # la mémoire n'est qu'une aide : jamais bloquante
-    return {"memory": _memory(ws), "memory_hints": hints}
-
-
-def _worker_memory(payload: Dict[str, Any]) -> Any:
-    """Mémoire reçue par le worker : indices du moteur M03-L03, ou ancienne forme pour le moteur legacy."""
-    if not reader.enabled():
-        return payload.get("memory")
-    return ingestion_mapping.legacy_hints(payload.get("memory")) + \
-        mapping_memory.hints_from_payload(payload.get("memory_hints"))
-
-
-def _mapping_path(upload: Path) -> Path:
-    """Propositions serveur d'un dépôt : « <id>.mapping.json », à côté de « <id>.profile.json »."""
-    upload = Path(upload)
-    return upload.with_name(upload.name.split("__", 1)[0] + ".mapping.json")
-
-
-def _proposal_view(proposal: "ingestion_mapping.Proposal") -> Dict[str, Any]:
-    """Ce que l'interface affiche : niveaux, raisons, alternatives, questions. Jamais de score chiffré."""
-    fields = {}
-    for fld, d in proposal.fields.items():
-        key = "on_promo" if fld == "promo" else fld
-        fields[key] = {k: d[k] for k in ("column", "column_id", "concept_label", "level", "origin", "reasons",
-                                         "against", "alternatives")}
-    checks = {("on_promo" if f == "promo" else f): v for f, v in proposal.checks.items() if v}
-    questions = [{**q, "field": "on_promo" if q.get("field") == "promo" else q.get("field")}
-                 for q in proposal.questions]
-    return {"engine": proposal.engine, "fields": fields, "questions": questions, "checks": checks,
-            "columns": [{k: c[k] for k in ("id", "name", "kind", "recognized_label", "used_for", "candidates",
-                                           "languages", "currency", "unit")} for c in proposal.columns],
-            "relations": [r["text"] for r in proposal.relations], "notes": proposal.notes,
-            "memory": proposal.memory, "languages": proposal.languages, "implicit": proposal.implicit,
-            "collisions": proposal.collisions}
-
-
-def _import_mapping(proposal: "ingestion_mapping.Proposal") -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
-    """Propositions du moteur → champs d'import (`on_promo` pour la promotion)."""
-    g, conf = proposal.mapping(), proposal.confidence()
-    out = {f: g.get(FIELD_CONCEPT.get(f, f)) for f in FIELDS}
-    confidence = {f: conf.get(FIELD_CONCEPT.get(f, f), 0.5) for f, c in out.items() if c}
-    return out, confidence
-
-
-def _propose_for_upload(path: Path, profile: "reader.SourceProfile", preview: pd.DataFrame,
-                        payload: Dict[str, Any]):
-    """Aperçu d'un fichier seul : propositions du moteur, enregistrées côté serveur avec la mémoire utilisée
-    (l'import rejoue exactement le même contexte ; le navigateur ne renvoie que des choix)."""
-    hints = _worker_memory(payload)
-    proposal, _engine = ingestion_mapping.propose_profile(profile.columns, sample=preview, memory=hints)
-    record = {"engine": ingestion_mapping.ENGINE_VERSION, "file_sha256": profile.source.get("sha256"),
-              "proposal": proposal.to_dict(), "memory_hints": mapping_memory.hints_to_payload(hints)}
-    target = _mapping_path(path)
-    tmp = target.with_name(target.name + ".tmp")
-    tmp.write_text(json.dumps(record, ensure_ascii=False, allow_nan=False), encoding="utf-8")
-    os.replace(tmp, target)
-    return _import_mapping(proposal), _proposal_view(proposal)
-
-
-def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
-    """Champ d'import → colonne, avec confiance (0-1) : nom mot par mot, contenu, mémoire."""
-    g, conf = asm.guess_columns_scored(preview, memory)
-    out = {f: g.get(FIELD_CONCEPT.get(f, f)) for f in FIELDS}
-    confidence = {f: conf.get(FIELD_CONCEPT.get(f, f), 0.5) for f, c in out.items() if c}
-    for f, c in suggest_mapping(list(preview.columns)).items():      # noms exacts historiques, en secours
-        if c and not out[f] and c not in out.values():
-            out[f], confidence[f] = c, 0.8
-    return out, confidence
-
-
-def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
-                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None,
-                     suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None,
-                     reading: Optional[Dict[str, Any]] = None,
-                     proposal: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
-        mapping = {f: f if f in preview.columns else None for f in FIELDS}
-        confidence = {f: 1.0 for f, c in mapping.items() if c}
-    elif suggested is not None:
-        mapping, confidence = suggested
-    else:
-        mapping, confidence = _suggest(preview, memory or {})
-    return {
-        "upload_id": uid, "filename": name, "rows": rows, "size": path.stat().st_size,
-        "columns": list(preview.columns), "preview": preview.head(8).fillna("").to_dict("records"),
-        "mapping": mapping, "confidence": confidence,
-        "fields": [{"key": k, "label": lbl, "required": req} for k, (lbl, req, _) in FIELDS.items()],
-        "assembly": assembly, "reading": reading, "mapping_proposal": proposal,
-    }
-
-
-CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de période", "quantity": "Quantité vendue",
-                  "stock": "Stock", "price": "Prix", "promo": "Promotion", "store_id": "Magasin",
-                  "product_id": "Produit (code ou nom)", "product_label": "Nom du produit",
-                  "store_label": "Nom du magasin"}
-
-
-def _atomic_text(path: Path, text: str, encoding: str = "utf-8") -> None:
-    # Octets écrits tels quels (M03-L08) : en mode texte, Windows traduisait le « \r\n » déjà produit
-    # par `DataFrame.to_csv()` en « \r\r\n » — un enregistrement vide après chaque ligne, compté dans le
-    # budget de lignes et de cellules à la relecture (dépôt assemblé de 500 000 lignes refusé à tort).
-    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        tmp.write_bytes(text.encode(encoding))
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
-                  memory: Optional[Dict[str, str]] = None, *, workspace: Optional[str] = None,
-                  organization_id: Optional[str] = None) -> Dict[str, Any]:
-    """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`, ses lignes
-    mises de côté (`set_aside.csv`) et le rapport avec son PLAN (M03-L05) : empreintes des sources et de la
-    table, décisions, conflits, bilan de conservation. Écritures atomiques, rapport en dernier : un
-    assemblage interrompu ou concurrent laisse un plan qui ne correspond pas à la table, et l'import le refuse."""
-    bundle = d / uid
-    tables, notes = _bundle_tables(bundle)
-    extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels_ui=CONCEPT_LABELS)
-    try:
-        table, report = asm.assemble(tables, overrides, memory)
-    except asm.NoSalesError as e:
-        # le dépôt est gardé : l'utilisateur peut désigner son fichier de ventes (POST /assemble)
-        raise HTTPException(422, {"code": "no_sales", "message": str(e), "upload_id": uid,
-                                  "assembly": {**e.report, **extra, "labels": CONCEPT_LABELS}})
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    ledger = table.attrs.pop("set_aside", None)
-    report.update(extra)
-    path = d / f"{uid}__assemblage.csv"
-    (bundle / "report.json").unlink(missing_ok=True)       # plus de plan valide pendant l'écriture
-    _atomic_text(path, table.to_csv(index=False))
-    if ledger is not None and len(ledger):
-        _atomic_text(bundle / "set_aside.csv", ledger.map(safe_cell).to_csv(index=False, sep=";"), "utf-8-sig")
-    else:
-        (bundle / "set_aside.csv").unlink(missing_ok=True)
-    report["plan"] = asm_plan.build(bundle=bundle, report=report, output=path, overrides=overrides or {},
-                                    workspace=workspace, organization_id=organization_id)
-    _atomic_text(bundle / "report.json", json.dumps(asm_plan.strict(report), ensure_ascii=False, allow_nan=False))
-    n = len({t["name"].split(" › ")[0] for t in report["tables"]})
-    shown = {k: v for k, v in report.items() if k != "labels"}
-    shown["labels"] = CONCEPT_LABELS                     # libellés des concepts (interface)
-    shown["display_labels"] = {k: len(v) for k, v in report.get("labels", {}).items()}
-    preview = table.drop(columns=[c for c in asm.PROVENANCE if c in table.columns]).head(8)
-    return _upload_response(uid, f"{n} fichier{'s' if n > 1 else ''} assemblé{'s' if n > 1 else ''}", path,
-                            len(table), preview.astype(str).replace({"nan": ""}), asm_plan.strict(shown))
-
-
-def _bounded_limit(name: str, default: int, maximum: int) -> int:
-    try:
-        value = int(os.environ.get(name, str(default)))
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not 1 <= value <= maximum:
-        raise RuntimeError(f"{name} must be between 1 and {maximum}")
-    return value
+            return ingestion._import_workspace(ws, space, body, **kwargs)
+        finally:
+            svc.invalidate(space)
 
 
 def _bounded_import(operation: str, payload: Dict[str, Any], *, slot_held: bool = False,
@@ -525,7 +296,6 @@ def _bounded_import(operation: str, payload: Dict[str, Any], *, slot_held: bool 
 
 MAX_UPLOAD = _bounded_limit("HORIZON_MAX_UPLOAD_BYTES", 256 * 1024 ** 2, 4 * 1024 ** 3)
 PENDING_TTL = 24 * 3600
-MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
 MAX_FORM_FIELDS = _bounded_limit("HORIZON_MAX_FORM_FIELDS", 100, 10_000)
 
 
@@ -590,13 +360,15 @@ def _admit(request: Request, space: str, operation: str) -> "import_queue.Ticket
     return _wait_turn(request, space, _enqueue(request, space, operation))
 
 
-async def _admit_async(request: Request, space: str, operation: str, *, receive_form: bool = True
-                       ) -> "import_queue.Ticket":
+async def _admit_async(request: Request, space: str, operation: str, *, receive_form: bool = True,
+                       on_ticket=None) -> "import_queue.Ticket":
     """Place dans la file AVANT la réception (refus immédiat si la file est pleine), réception du dépôt
     pendant l'attente (hors créneau : un envoi lent ne bloque plus les autres imports), puis attente du tour
     hors de la boucle d'événements."""
     reserved = _check_declared_length(request) if receive_form else 0
     ticket = await run_in_threadpool(_enqueue, request, space, operation, reserved)
+    if on_ticket is not None:
+        await run_in_threadpool(on_ticket, ticket)
     try:
         if receive_form:
             await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
@@ -698,8 +470,9 @@ def _purge_pending(d: Path) -> None:
             pass
 
 
-async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
-    """Receive and stage one deposit while the host import slot is held."""
+async def _receive_upload(space: str, request: Request, ws, slot_fd: int, uid: Optional[str] = None):
+    """Receive and stage one deposit while the host import slot is held (`uid` : identifiant imposé par le
+    parcours guidé, M03-L09 ; sinon nouveau)."""
     length = request.headers.get("content-length")
     if length is not None:
         try:
@@ -724,7 +497,7 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
     d = ws.path / "upload" / "_pending"
     d.mkdir(parents=True, exist_ok=True)
     _purge_pending(d)
-    uid = uuid.uuid4().hex
+    uid = uid or uuid.uuid4().hex
     single = items[0].filename or "ventes.csv"
     if len(items) == 1 and single.lower().endswith((".csv", ".txt")):
         name = re.sub(r"[^\w.\-]", "_", single)[:80]
@@ -819,9 +592,6 @@ class AssembleBody(BaseModel):
     overrides: Dict[str, Any] = {}
 
 
-CONFIRM_VALUES = {"yes", "", "point", "comma", "day_first", "month_first"}
-
-
 @router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_workspace_write)])
 def reassemble(space: str, body: AssembleBody, request: Request):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
@@ -831,19 +601,8 @@ def reassemble(space: str, body: AssembleBody, request: Request):
     d = ws.path / "upload" / "_pending"
     if not (d / body.upload_id / "sources.json").is_file():
         raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
-    roles = body.overrides.get("roles", {})
-    if any(r not in asm.ROLES for r in roles.values()):
-        raise HTTPException(422, "Rôle de fichier inconnu.")
-    # réponses aux questions de l'assemblage, chacune propre à un fichier ou à une famille de fichiers
-    # (M03-L03, décision 2) : « <fichier>:number:<colonne> » → point|comma, « <famille>:role:… » → yes|c<n>|""
-    confirm = body.overrides.get("confirm") or {}
-    if not isinstance(confirm, dict) or len(confirm) > 500 or any(
-            not isinstance(k, str) or len(k) > 300 or not isinstance(v, str)
-            or not (v in CONFIRM_VALUES or re.fullmatch(r"c\d{1,4}", v)) for k, v in confirm.items()):
-        raise HTTPException(422, "Réponse inattendue à une question de l'assemblage.")
-    if "numbers" in body.overrides:
-        raise HTTPException(422, "Les séparateurs décimaux se précisent fichier par fichier (questions de "
-                                 "l'assemblage).")
+    with _http_errors():
+        ingestion.check_overrides(body.overrides)
     # aucune correspondance n'est apprise ici : la mémoire n'apprend qu'après publication (M03-L03)
     with _ticket_scope(_admit(request, space, "reassemble")) as slot_fd:
         return _bounded_import(
@@ -853,242 +612,6 @@ def reassemble(space: str, body: AssembleBody, request: Request):
              "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
             slot_held=True, slot_fd=slot_fd,
         )
-
-
-class CorrectionScope(BaseModel):
-    """Portée d'une correction (M03-L07) : période (jours inclus), magasins, séries visées."""
-    start: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    end: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    stores: Optional[List[str]] = Field(None, max_length=10000)
-    series_scope: str = Field("series", pattern="^(series|stores)$")
-
-
-class IdentityLinks(BaseModel):
-    """Correspondances d'identifiants CONFIRMÉES par l'utilisateur (ancien → nouveau), M03-L07."""
-    stores: Dict[str, str] = Field(default_factory=dict, max_length=1000)
-    products: Dict[str, str] = Field(default_factory=dict, max_length=10000)
-
-
-class ImportBody(BaseModel):
-    upload_id: str
-    mapping: Dict[str, Optional[str]]
-    # None = politique déjà retenue pour l'espace, sinon « unknown » (M03-L04 : un jour absent n'est pas un zéro)
-    missing_days: Optional[str] = Field(None, pattern="^(zero|unknown)$")
-    # None = pays déjà retenu pour l'espace (M03-L07 : un réimport ne le remet jamais à « FR »), sinon « FR »
-    holidays: Optional[str] = Field(None, pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
-    # M03-L07 : mode d'import. « auto » : ajout ou aucun changement, sinon décision demandée (409) ;
-    # « correction » et « replace » exigent `confirm` et le jeton `plan` reçu avec l'aperçu.
-    mode: str = Field("auto", pattern="^(auto|append|correction|replace)$")
-    correction: Optional[CorrectionScope] = None
-    confirm: bool = False
-    plan: Optional[str] = Field(None, pattern="^[0-9a-f]{40}$")
-    identity_links: Optional[IdentityLinks] = None
-    keep_absent_settings: bool = False
-    # réponses aux questions du profil de lecture (« number:<colonne> » → point|comma,
-    # « date:<colonne> » → day_first|month_first) ; contrôlées contre le profil SERVEUR
-    conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
-    # décisions de qualité (M03-L04) : identifiant d'anomalie du QualityReport SERVEUR → option. Le serveur
-    # recalcule le rapport et refuse toute clé ou option qu'il n'a pas proposée (policy.check_decisions).
-    quality_decisions: Dict[str, str] = Field(default_factory=dict, max_length=500)
-
-
-QUALITY_DECISION_KEY = re.compile(r"^[a-z_]{2,20}\.[a-z_]{2,40}:[0-9a-f]{10}$")
-QUALITY_DECISION_VALUE = re.compile(r"^[a-z_]{2,30}$")
-
-
-def _quality_decisions(body: "ImportBody") -> Dict[str, str]:
-    for k, v in body.quality_decisions.items():
-        if not QUALITY_DECISION_KEY.fullmatch(k) or not QUALITY_DECISION_VALUE.fullmatch(v):
-            raise HTTPException(422, "Décision de qualité illisible : relisez le diagnostic et recommencez.")
-    return dict(body.quality_decisions)
-
-
-ROLE_ANSWER = re.compile(r"^role:[a-z_]{2,20}:c\d{1,4}$")
-
-
-def _split_answers(conventions: Dict[str, str]) -> Tuple[Dict[str, str], Dict[str, str]]:
-    """(réponses de lecture L02, confirmations de mapping « role:<champ>:c<n> » → yes)."""
-    reading_answers, role_answers = {}, {}
-    for k, v in (conventions or {}).items():
-        if k.startswith("role:"):
-            if not ROLE_ANSWER.fullmatch(k) or v != "yes":
-                raise HTTPException(422, "Réponse inattendue à une question sur les colonnes.")
-            role_answers[k] = v
-        else:
-            reading_answers[k] = v
-    return reading_answers, role_answers
-
-
-def _assembly_checked(ws, path: Path, bundle: Path, mapping: Dict[str, Optional[str]],
-                      organization_id: Optional[str]) -> Dict[str, Any]:
-    """Contrôle d'un assemblage AVANT publication (M03-L05), quel que soit le lecteur (legacy compris) :
-    plan présent, lisible, intact, lié à cet espace et à ces sources, table identique à celle du plan, bilan
-    de conservation complet, aucune question bloquante ouverte. La correspondance des colonnes d'une table
-    assemblée est fixée par le serveur : le navigateur ne peut que l'omettre, jamais la changer."""
-    try:
-        report = asm_plan.verify(bundle=bundle, output=path, workspace=ws.slug, organization_id=organization_id)
-    except asm_plan.AssemblyPlanError as e:
-        raise HTTPException(422, {"code": e.code, "message": str(e), "questions": e.questions}) from e
-    columns = (report.get("plan") or {}).get("output", {}).get("columns") or []
-    for field, col in mapping.items():
-        if col is not None and (field not in FIELDS or col != field or col not in columns):
-            raise HTTPException(422, {"code": "invalid_mapping", "message": "La correspondance des colonnes d'un "
-                                      "assemblage est fixée par le serveur : relancez l'import depuis l'assistant."})
-    return report
-
-
-def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Optional[str] = None,
-                      user_id: Optional[str] = None) -> Dict[str, Any]:
-    path = _pending(ws, body.upload_id)
-    numbers: Dict[str, str] = {}
-    orders: Dict[str, str] = {}
-    reading: Optional[Dict[str, Any]] = None
-    spec: Optional["ingestion_mapping.MappingSpec"] = None
-    engine: Optional["ingestion_mapping.Engine"] = None
-    assembled = path.name.endswith("__assemblage.csv")
-    bundle = path.parent / body.upload_id
-    assembly_report: Optional[Dict[str, Any]] = None
-    if assembled:
-        assembly_report = _assembly_checked(ws, path, bundle, body.mapping, organization_id)
-    try:
-        if not reader.enabled():
-            raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
-        else:
-            reading_answers, role_answers = _split_answers(body.conventions)
-            raw, profile = _read_for_import(path)
-            numbers, orders, pending = reader.resolve_confirmations(profile, body.mapping, reading_answers)
-            hints: List[Any] = []
-            if assembled:
-                validation = ingestion_mapping.Validation([], [], {})
-            else:
-                stored = _mapping_path(path)
-                try:
-                    record = json.loads(stored.read_text(encoding="utf-8"))
-                    if record.get("file_sha256") != profile.source.get("sha256"):
-                        raise ValueError("propositions d'un autre fichier")
-                    hints = mapping_memory.hints_from_payload(record.get("memory_hints"))
-                except FileNotFoundError:
-                    hints = []                     # dépôt antérieur à L03 : moteur sans mémoire
-                except (OSError, ValueError) as exc:
-                    raise HTTPException(422, "Propositions de colonnes illisibles : déposez le fichier à "
-                                             "nouveau.") from exc
-            engine = ingestion_mapping.Engine(profile.columns, sample=raw.head(200), memory=hints)
-            if not assembled:
-                # le serveur reste l'autorité : chaque colonne choisie est contrôlée sur le profil serveur
-                validation = ingestion_mapping.validate(engine, body.mapping, role_answers)
-                if validation.refused:
-                    raise HTTPException(422, {
-                        "code": "invalid_mapping",
-                        "message": "Correspondance refusée : " + " ".join(
-                            p["reason"][0].upper() + p["reason"][1:] + "." for p in validation.refused),
-                        "problems": validation.refused})
-                pending += validation.pending
-            if pending:
-                raise HTTPException(422, {
-                    "code": "confirmation_required",
-                    "message": "Votre fichier demande une précision avant l'import : "
-                               + " ".join(q.get("question") or q.get("text", "") for q in pending),
-                    "questions": pending})
-            profile.confirmations = {k: v for k, v in body.conventions.items()}
-            reading = profile.to_dict()
-            proposal = engine.propose()
-            spec = ingestion_mapping.build_spec(
-                engine, proposal, body.mapping, validation, numbers=numbers, orders=orders,
-                source={"file_sha256": str(profile.source.get("sha256") or ""),
-                        "profile_version": profile.profile_version, "reader_version": profile.reader_version,
-                        "kind": "assemblage" if assembled else "fichier"},
-                audit={"validated_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-                       .isoformat(), "validated_by": user_id or "", "workspace": ws.slug,
-                       "organization_id": organization_id or "", "upload_id": body.upload_id})
-        raw_sources, logical_sources, sources_meta, cleaning = _import_sources(path, bundle, assembled)
-        if body.mode in ("correction", "replace") and (not body.confirm or body.plan is None):
-            raise HTTPException(422, {"code": "plan_required", "message": "Ce mode remplace des ventes déjà "
-                                      "importées : relisez l'aperçu et confirmez-le."})
-        res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
-                     mode=body.mode, confirm=body.confirm, plan=body.plan,
-                     correction=body.correction.model_dump() if body.correction is not None else None,
-                     identity_links=body.identity_links.model_dump() if body.identity_links is not None else None,
-                     keep_absent_settings=body.keep_absent_settings,
-                     upload_name=path.name.split("__", 1)[1], upload_path=path,
-                     number_conventions=numbers, date_orders=orders, reading=reading,
-                     mapping_spec=spec.to_dict() if spec is not None else None,
-                     decisions=_quality_decisions(body), assembly=assembly_report,
-                     assembly_set_aside=(bundle / "set_aside.csv") if assembled else None,
-                     raw_sources=raw_sources, logical_sources=logical_sources, sources_meta=sources_meta,
-                     audit={"actor": user_id or "", "organization_id": organization_id,
-                            "upload_id": body.upload_id},
-                     storage_check=(lambda needed: auth.enforce_storage_quota(organization_id, needed))
-                     if organization_id else None)
-    except ReimportRiskError as e:
-        raise HTTPException(409, {"code": "reimport_risk", "message": str(e), "problems": e.problems}) from e
-    except ImportDecisionRequired as e:
-        # M03-L07 : rien n'est publié ; l'aperçu (avant/après) et le jeton du plan permettent de décider
-        raise HTTPException(409, {"code": e.code, "message": str(e), **e.payload}) from e
-    except (user_settings.SettingsUnreadable, config_migrations.ConfigUnreadable) as e:
-        raise HTTPException(409, {"code": getattr(e, "code", "settings_unreadable"), "message": str(e)}) from e
-    except delta_engine.DeltaError as e:
-        raise HTTPException(422, {"code": e.code, "message": str(e)}) from e
-    except versions.VersionError as e:
-        raise HTTPException(507 if e.code == "storage_full" else 409,
-                            {"code": e.code, "message": str(e)}) from e
-    except auth.StorageQuotaExceeded as e:
-        raise HTTPException(413, {"code": "storage_quota", "message": "Quota de stockage de l'organisation "
-                                  "dépassé : la nouvelle version n'a pas été publiée."}) from e
-    except QualityDecisionRequired as e:
-        # rien n'est publié : le rapport (strictement JSON) liste les décisions attendues et leurs options
-        raise HTTPException(422, {"code": "quality_decisions_required", "message": str(e),
-                                  "report": e.report}) from e
-    except QualityError as e:
-        raise HTTPException(422, {"code": "invalid_quality_decision", "message": str(e)}) from e
-    except (DataValidationError, ValueError) as e:
-        raise HTTPException(422, str(e)) from e
-    path.unlink(missing_ok=True)
-    reader.profile_path(path).unlink(missing_ok=True)
-    _mapping_path(path).unlink(missing_ok=True)
-    if res.get("outcome") in ("unchanged", "already_imported"):
-        # M03-L07 : rien n'est publié (aucune nouvelle version) ; le dépôt en attente est retiré
-        bundle = path.parent / body.upload_id
-        if bundle.is_dir():
-            shutil.rmtree(bundle, ignore_errors=True)
-        return {"outcome": res["outcome"], "message": res["message"], "delta": res["delta"],
-                "dataset_version_id": res["dataset_version_id"], "notes": res["notes"],
-                "model_status": dataset_ops.model_status(ws.path)}
-    # Import PUBLIÉ : la correspondance validée peut être retenue (M03-L03). Un échec ici ne défait pas
-    # l'import : la mémoire n'est qu'une aide, et le résultat le dit.
-    memory_note: Optional[str] = None
-    if spec is not None and organization_id:
-        try:
-            items = ingestion_mapping.learnable(spec, engine) if not assembled else _assembly_learnable(bundle)
-            mapping_memory.remember(organization_id, ws.slug, items, spec.fingerprint)
-        except Exception:  # noqa: BLE001 — publication faite ; mémoire non mise à jour, signalé
-            memory_note = "Import publié, mais la correspondance des colonnes n'a pas pu être mémorisée."
-    elif not reader.enabled() and not assembled:     # ancien chemin (legacy) : ancien apprentissage
-        _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
-    bundle = path.parent / body.upload_id
-    future_plan = _plan_from_bundle(ws, space, bundle)
-    if bundle.is_dir():
-        # M03-L06 : les originaux sont déjà conservés, octet pour octet, dans le stockage brut de l'espace
-        # (publiés avec la version) ; la copie de dépôt peut partir.
-        shutil.rmtree(bundle, ignore_errors=True)
-    svc.invalidate(space)
-    q = res["quality"]
-    return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
-            # la table assemblée est réécrite en AAAA-MM-JJ : son « format de date » ne dit rien du fichier
-            "notes": cleaning + [n for n in res["notes"] if not (cleaning and n.startswith("Format de date"))]
-            + ([memory_note] if memory_note else []),
-            "mapping_fingerprint": spec.fingerprint if spec is not None else None,
-            "corrupted": q["corrupted"], "inactive": q["inactive"],
-            "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan,
-            # M03-L07 : ce que l'import a fait (mode, avant/après, empreintes série × mois)
-            "outcome": res["outcome"], "mode": res["mode"], "delta": res["delta"], "applied": res["applied"],
-            "fingerprints": _public_fingerprints(res.get("fingerprints")),
-            "dataset_version_id": res["dataset_version_id"], "model_status": dataset_ops.model_status(ws.path)}
-
-
-def _public_fingerprints(fp: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    if not fp:
-        return None
-    return {k: fp[k] for k in ("identical", "changed", "new", "removed")}
 
 
 @router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
@@ -1106,47 +629,6 @@ def do_import(space: str, body: ImportBody, request: Request):
         )
     svc.invalidate(space)
     return result
-
-
-def _import_sources(path: Path, bundle: Path, assembled: bool):
-    """Sources d'un import (M03-L06) : octets exacts reçus (fichier seul, ou originaux d'un dépôt multiple :
-    archives et classeurs compris), sources logiques lues (fichiers extraits, feuilles) et métadonnées
-    affichées. Une table assemblée par Horizon n'est jamais présentée comme un fichier de l'entreprise."""
-    if not assembled:
-        name = path.name.split("__", 1)[1]
-        return ([{"path": path, "name": name, "kind": "upload", "provenance": "fichier déposé"}], [], None, [])
-    raw_sources = []
-    for name, stored in _bundle_entries(bundle):
-        ext = Path(name).suffix.lower()
-        raw_sources.append({"path": stored, "name": name,
-                            "kind": "archive" if ext in (".zip",) else ("workbook" if ext in (".xlsx", ".xls")
-                                                                       else "upload"),
-                            "provenance": "dépôt de plusieurs fichiers"})
-    rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-    logical = [{k: t.get(k) for k in ("name", "role", "rows", "used")} for t in rep.get("tables", [])]
-    meta = {"raw": [s["name"] for s in raw_sources], "findings": rep.get("findings", []),
-            "tables": [{k: t.get(k) for k in ("name", "role", "role_label", "rows", "used", "period")}
-                       for t in rep.get("tables", [])]}
-    return raw_sources, logical, meta, rep.get("cleaning", [])
-
-
-def _assembly_learnable(bundle: Path) -> List[Tuple[str, str, Dict[str, Any], str]]:
-    """Correspondances d'un assemblage publié : colonnes utilisées par les fichiers retenus, avec la signature
-    de contenu relevée à l'assemblage."""
-    from src.ingestion import concepts
-    try:
-        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    out = []
-    for t in rep.get("tables", []):
-        if t.get("role") in (None, "other") or t.get("problem"):
-            continue
-        sigs = t.get("signatures") or {}
-        for fld, col in (t.get("used") or {}).items():
-            if isinstance(col, str) and col in sigs and fld in concepts.FIELDS:
-                out.append((concepts.memory_key(col), fld, sigs[col], col))
-    return out
 
 
 @router.get("/spaces/{space}/mapping-memory", dependencies=[Depends(_require_workspace_read)])
@@ -1186,51 +668,513 @@ def mapping_memory_forget(space: str, body: ForgetBody, request: Request):
     return {"forgotten": n}
 
 
-def _read_for_import(path: Path) -> Tuple[pd.DataFrame, "reader.SourceProfile"]:
-    """Lecture de l'import : le profil SERVEUR de l'aperçu, rejoué tel quel (empreinte vérifiée).
+# ---------------------------------------------------------------------------
+# Parcours d'import guidé (M03-L09) : /api/spaces/{space}/imports…
+#
+# Chaque étape est une transition de la machine à états (`src/ingestion/imports.py`), contrôlée côté serveur :
+# - droit sur l'espace (dépendances FastAPI, revérifié au démarrage effectif d'une étape mise en file) ;
+# - organisation ;
+# - état de départ ;
+# - révision vue par l'utilisateur (double soumission).
+# Les anciennes routes `upload`, `assemble` et `import` restent des façades compatibles (décision finale en L10).
+# ---------------------------------------------------------------------------
+DECISION_CODES = {"import_mode_required", "import_confirmation_required", "policy_changed", "append_conflict",
+                  "deposit_outside_scope", "series_unrelated"}
 
-    La table assemblée (« __assemblage.csv ») est écrite par Horizon lui-même : elle est relue par le
-    lecteur et ses nombres sont au point décimal (écriture pandas), sans question à poser."""
-    stored = reader.profile_path(path)
-    if path.name.endswith("__assemblage.csv") or not stored.is_file():
-        profile, frame = reader.scan_csv(path, name=path.name.split("__", 1)[-1], collect=True,
-                                         budget={"rows": 0, "cells": 0})
-        if path.name.endswith("__assemblage.csv"):
-            profile.ambiguities = []
-        return frame, profile
+
+def _session_error(exc: Exception) -> HTTPException:
+    return HTTPException(exc.status_code, exc.detail)
+
+
+def _actor(request: Request) -> str:
+    return str(getattr(getattr(request.state, "principal", None), "id", "") or "")
+
+
+def _organization(request: Request) -> str:
+    organization_id = getattr(request.state, "organization_id", None)
+    if not organization_id:                      # espace de démonstration : aucune organisation, aucun import
+        raise HTTPException(404, "Espace introuvable.")
+    return organization_id
+
+
+def _allowed(request: Request, space: str, action: str) -> bool:
     try:
-        profile = reader.SourceProfile.load(stored)
-    except (OSError, ValueError) as exc:
-        raise HTTPException(422, "Profil de lecture illisible : déposez le fichier à nouveau.") from exc
-    return reader.read_with_profile(path, profile, budget={"rows": 0, "cells": 0}), profile
+        _authorize_workspace_request(request, space, action)
+        return True
+    except HTTPException:
+        return False
 
 
-AUTO_ORIGIN = "repris de l'import des ventes"
+def _public_import(doc: Dict[str, Any], request: Request, space: str) -> Dict[str, Any]:
+    return import_sessions.public(doc, can_write=_allowed(request, space, "write"))
 
 
-def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
-    """Promotions / prix datés APRÈS les ventes, présents dans les fichiers importés : enregistrés
-    comme plan (ils remplacent ceux d'un import précédent). Jamais bloquant pour l'import."""
-    if not (bundle / "sources.json").is_file():
-        return None
+def _error_view(exc: HTTPException) -> Dict[str, Any]:
+    detail = exc.detail
+    if isinstance(detail, dict):
+        return {"status": exc.status_code, "code": detail.get("code"), "message": detail.get("message", "")}
+    return {"status": exc.status_code, "code": None, "message": str(detail)}
+
+
+class ImportStep(BaseModel):
+    revision: Optional[int] = Field(None, ge=0)
+
+
+class AssemblyStep(ImportStep):
+    overrides: Dict[str, Any] = Field(default_factory=dict)
+
+
+class MappingStep(ImportStep):
+    mapping: Dict[str, Optional[str]] = Field(..., max_length=20)
+    conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
+
+
+class CheckStep(ImportStep):
+    missing_days: Optional[str] = Field(None, pattern="^(zero|unknown)$")
+    holidays: Optional[str] = Field(None, pattern="^([A-Z]{2}|none)$")
+    mode: str = Field("auto", pattern="^(auto|append|correction|replace)$")
+    correction: Optional[CorrectionScope] = None
+    identity_links: Optional[IdentityLinks] = None
+    keep_absent_settings: bool = False
+    quality_decisions: Dict[str, str] = Field(default_factory=dict, max_length=500)
+
+
+class PublishStep(ImportStep):
+    plan: str = Field(..., pattern="^[0-9a-f]{40}$")
+    confirm: bool = False
+
+
+class RollbackStep(ImportStep):
+    confirm: bool = False
+
+
+class ConsentBody(BaseModel):
+    dataset_version_id: str = Field(..., min_length=1, max_length=80)
+    confirm: bool = False
+
+
+def _claim(ws, iid: str, action: str, request: Request, revision: Optional[int]) -> Dict[str, Any]:
     try:
-        svc.invalidate(space)
-        c = svc.get_ctx(space)
-        h = svc.history(c)
-        end = h["date"].max()
-        tables, notes = _bundle_tables(bundle)
-        rows, _, _ = plans.from_tables(tables, _memory(ws), notes, data_end=end)
-        last = pd.concat([rows[k] for k in ("date", "start", "end") if k in rows], axis=1).max(axis=1)
-        rows = rows[last > end]
-        if rows.empty:
-            return None
-        plan, findings, stats = plans.resolve(rows, h, end, svc.plannable(c))
-    except Exception:  # noqa: BLE001 — aucun plan exploitable : l'import reste valable
-        return None
-    for s in plans.load_meta(ws.path)["sources"]:
-        if s.get("origin") == AUTO_ORIGIN:
-            plans.remove_source(ws.path, s["id"])
-    return plans.add_source(ws.path, plan, findings, stats, "Promotions à venir de vos fichiers", origin=AUTO_ORIGIN)
+        return import_sessions.claim(ws.path, iid, action, organization_id=_organization(request),
+                                     expected_revision=revision, actor=_actor(request))
+    except import_sessions.ImportStateError as exc:
+        raise _session_error(exc) from exc
+
+
+def _finish(ws, iid: str, request: Request, action: str, to=None, code=None, update=None) -> Dict[str, Any]:
+    return import_sessions.finish(ws.path, iid, organization_id=_organization(request), actor=_actor(request),
+                                  action=action, to=to, code=code, update=update)
+
+
+def _run_step(request: Request, space: str, ws, iid: str, operation: str, payload: Dict[str, Any]) -> Any:
+    """Étape longue : ticket de file (visible par l'utilisateur, annulable tant qu'il attend), droits revérifiés au
+    démarrage effectif, exécution dans le worker borné."""
+    ticket = _enqueue(request, space, operation)
+    import_sessions.attach_ticket(ws.path, iid, ticket.id)
+    with _ticket_scope(_wait_turn(request, space, ticket)) as slot_fd:
+        return _bounded_import(operation, payload, slot_held=True, slot_fd=slot_fd)
+
+
+def _guarded(ws, iid: str, request: Request, action: str, run, on_error):
+    """Exécute `run()` ; une HTTPException passe par `on_error` (transition ou simple levée de la réservation),
+    toute autre interruption libère la session sans changer son état (reprise possible)."""
+    try:
+        return run()
+    except HTTPException as exc:
+        on_error(exc)
+        raise
+    except BaseException:
+        import_sessions.release(ws.path, iid)
+        raise
+
+
+def _keep_error(exc: HTTPException):
+    def update(doc):
+        doc["error"] = _error_view(exc)
+    return update
+
+
+def _imports_ws(space: str):
+    return workspace_or_403(ctx_or_404(space, need_data=False))
+
+
+def _deposit_state(view: Dict[str, Any]) -> str:
+    """Après lecture : `mapping_pending` si une information obligatoire manque ou si une question bloquante de
+    l'assemblage attend sa réponse ; sinon `profiled` (colonnes à vérifier et confirmer par l'utilisateur)."""
+    asm_report = view.get("assembly")
+    if asm_report:
+        if any(q.get("blocking") and q.get("value") in (None, "refuse") for q in asm_report.get("questions") or []):
+            return "mapping_pending"
+        return "profiled"
+    required = [f["key"] for f in view.get("fields", []) if f.get("required")]
+    return "mapping_pending" if any(not (view.get("mapping") or {}).get(k) for k in required) else "profiled"
+
+
+@router.post("/spaces/{space}/imports", status_code=201, dependencies=[Depends(_require_workspace_write)])
+async def import_deposit(space: str, request: Request):
+    """Étape 1 : dépôt (un fichier, plusieurs, un dossier, un ZIP, un classeur) et aperçu. Crée l'import."""
+    ws = _imports_ws(space)
+    organization_id, actor = _organization(request), _actor(request)
+    iid = uuid.uuid4().hex
+    try:
+        await run_in_threadpool(lambda: import_sessions.create(ws.path, iid, organization_id=organization_id,
+                                                               workspace=space, actor=actor, kind="deposit",
+                                                               filename="", busy="deposit"))
+    except import_sessions.ImportStateError as exc:
+        raise _session_error(exc) from exc
+
+    def attach(ticket):
+        import_sessions.attach_ticket(ws.path, iid, ticket.id)
+
+    def failed(to, code, update=None):
+        return import_sessions.finish(ws.path, iid, organization_id=organization_id, actor=actor, action="deposit",
+                                      to=to, code=code, update=update)
+    try:
+        with _ticket_scope(await _admit_async(request, space, "upload", on_ticket=attach)) as slot_fd:
+            view = await _receive_upload(space, request, ws, slot_fd, uid=iid)
+    except HTTPException as exc:
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        if detail.get("code") == "no_sales" and (detail.get("assembly") or {}).get("tables"):
+            # fichiers gardés : l'utilisateur désigne son fichier de ventes (étape « assemblage »)
+            view = {"upload_id": iid, "assembly": detail["assembly"], "no_sales": True}
+            import_sessions.save_view(ws.path, iid, "upload", view)
+            doc = await run_in_threadpool(failed, ["mapping_pending"], "no_sales", _keep_error(exc))
+            raise HTTPException(422, {**detail, "import": _public_import(doc, request, space)}) from exc
+        rejected = exc.status_code in (400, 413, 422)
+        await run_in_threadpool(failed, ["rejected" if rejected else "abandoned"],
+                                detail.get("code") or f"http_{exc.status_code}", _keep_error(exc))
+        raise
+    except (ImportSlotBusy, ImportWorkerUnavailable) as exc:
+        await run_in_threadpool(failed, ["abandoned"], "host_unavailable")
+        raise HTTPException(409 if isinstance(exc, ImportSlotBusy) else 503,
+                            "Un autre import utilise déjà le budget de ressources de l’hôte."
+                            if isinstance(exc, ImportSlotBusy)
+                            else "Les limites système requises pour l’import ne sont pas disponibles.") from exc
+    except BaseException:
+        await run_in_threadpool(failed, ["abandoned"], "interrupted")
+        raise
+    import_sessions.save_view(ws.path, iid, "upload", view)
+
+    def done(doc):
+        doc["kind"] = "bundle" if view.get("assembly") else "file"
+        doc["filename"], doc["rows"], doc["error"] = view.get("filename") or "", view.get("rows"), None
+    doc = await run_in_threadpool(lambda: import_sessions.finish(
+        ws.path, iid, organization_id=organization_id, actor=actor, action="deposit",
+        to=[_deposit_state(view)], update=done))
+    return {"import": _public_import(doc, request, space), "upload": view}
+
+
+@router.get("/spaces/{space}/imports", dependencies=[Depends(_require_workspace_read)])
+def import_history(space: str, request: Request):
+    """Historique des imports de l'espace (états, résultats, sans donnée brute) et import en cours éventuel."""
+    ws = _imports_ws(space)
+    docs = import_sessions.list_imports(ws.path, organization_id=_organization(request))
+    items = [_public_import(d, request, space) for d in docs]
+    return {"imports": items, "open": next((i for i in items if i["state"] in import_sessions.OPEN), None)}
+
+
+@router.get("/spaces/{space}/imports/{iid}", dependencies=[Depends(_require_workspace_read)])
+def import_detail(space: str, iid: str, request: Request):
+    """État d'un import et vues de reprise (aperçu du dépôt, résultat des contrôles) : une page rechargée reprend
+    exactement là où l'utilisateur en était."""
+    ws = _imports_ws(space)
+    try:
+        doc = import_sessions.load(ws.path, iid, organization_id=_organization(request))
+        upload_view = import_sessions.read_view(ws.path, iid, "upload")
+        check_view = import_sessions.read_view(ws.path, iid, "check")
+    except import_sessions.ImportStateError as exc:
+        raise _session_error(exc) from exc
+    return {"import": _public_import(doc, request, space), "upload": upload_view, "check": check_view}
+
+
+@router.post("/spaces/{space}/imports/{iid}/assembly", dependencies=[Depends(_require_workspace_write)])
+def import_assembly(space: str, iid: str, body: AssemblyStep, request: Request):
+    """Étapes 2-4 d'un dépôt de plusieurs fichiers : rôle d'un fichier, colonnes, réponses aux questions."""
+    ws = _imports_ws(space)
+    with _http_errors():
+        ingestion.check_overrides(body.overrides)
+    doc = _claim(ws, iid, "assembly", request, body.revision)
+    if doc["kind"] not in ("bundle", "deposit") or import_sessions.read_view(ws.path, iid, "upload") is None \
+            or not (ws.path / "upload" / "_pending" / iid / "sources.json").is_file():
+        import_sessions.release(ws.path, iid)
+        raise HTTPException(409, {"code": "not_an_assembly", "message": "Cet import ne contient pas plusieurs "
+                                  "fichiers à assembler."})
+    d = ws.path / "upload" / "_pending"
+
+    def on_error(exc: HTTPException):
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        if detail.get("code") == "no_sales":
+            import_sessions.save_view(ws.path, iid, "upload", {"upload_id": iid, "assembly": detail.get("assembly"),
+                                                               "no_sales": True})
+            _finish(ws, iid, request, "assembly", ["mapping_pending"], "no_sales", _keep_error(exc))
+        else:
+            _finish(ws, iid, request, "assembly", None, None, _keep_error(exc))
+    view = _guarded(ws, iid, request, "assembly", lambda: _run_step(
+        request, space, ws, iid, "reassemble",
+        {"pending_dir": str(d), "upload_id": iid, "overrides": body.overrides, **_memory_payload(request, ws),
+         "workspace_slug": ws.slug, "organization_id": _organization(request)}), on_error)
+    import_sessions.save_view(ws.path, iid, "upload", view)
+    import_sessions.save_view(ws.path, iid, "check", None)
+
+    def reset(doc):
+        doc.update(kind="bundle", filename=view.get("filename") or "", rows=view.get("rows"), mapping=None,
+                   plan=None, error=None)
+    doc = _finish(ws, iid, request, "assembly", [_deposit_state(view)], update=reset)
+    return {"import": _public_import(doc, request, space), "upload": view}
+
+
+@router.post("/spaces/{space}/imports/{iid}/mapping", dependencies=[Depends(_require_workspace_write)])
+def import_mapping(space: str, iid: str, body: MappingStep, request: Request):
+    """Étapes 2-4 : correspondance des colonnes choisie (ou confirmée) et réponses aux questions de lecture.
+    Contrôles immédiats ici ; le moteur de mapping la revalide entièrement sur le profil serveur à l'étape
+    suivante (`check`), qui ramène à `mapping_pending` si une précision manque."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "mapping", request, body.revision)
+    view = import_sessions.read_view(ws.path, iid, "upload") or {}
+    problems = []
+    unknown = [k for k in body.mapping if k not in FIELDS]
+    columns = set(view.get("columns") or [])
+    chosen = {k: v for k, v in body.mapping.items() if v}
+    if unknown:
+        problems.append("Information inconnue : " + ", ".join(sorted(unknown)[:5]) + ".")
+    missing = [lbl for k, (lbl, req, _) in FIELDS.items() if req and not chosen.get(k)]
+    if missing:
+        problems.append("Il manque : " + ", ".join(m.lower() for m in missing) + ".")
+    if any(not isinstance(v, str) or len(v) > 200 or v not in columns for v in chosen.values()):
+        problems.append("Une colonne choisie n'existe pas dans ce dépôt.")
+    if len(set(chosen.values())) != len(chosen):
+        problems.append("Une même colonne est choisie pour deux informations différentes.")
+    if view.get("assembly") and any(v != k for k, v in chosen.items()):
+        problems.append("La correspondance des colonnes d'un assemblage est fixée par le serveur.")
+    if any(len(k) > 300 or len(v) > 40 for k, v in body.conventions.items()):
+        problems.append("Réponse inattendue à une question sur la lecture.")
+    try:
+        with _http_errors():
+            ingestion._split_answers(body.conventions)
+    except HTTPException as exc:
+        problems.append(str(exc.detail))
+    if problems:
+        exc = HTTPException(422, {"code": "invalid_mapping", "message": " ".join(problems)})
+        _finish(ws, iid, request, "mapping", ["mapping_pending"], "invalid_mapping", _keep_error(exc))
+        raise exc
+    import_sessions.save_view(ws.path, iid, "check", None)
+
+    def keep(doc):
+        doc.update(mapping={k: body.mapping.get(k) for k in FIELDS}, conventions=dict(body.conventions), plan=None,
+                   error=None)
+    doc = _finish(ws, iid, request, "mapping", ["mapped"], update=keep)
+    return {"import": _public_import(doc, request, space)}
+
+
+def _import_body(doc: Dict[str, Any], options: Dict[str, Any], **extra) -> ImportBody:
+    return ImportBody(upload_id=doc["id"], mapping=doc["mapping"] or {}, conventions=doc.get("conventions") or {},
+                      **{k: v for k, v in options.items() if v is not None}, **extra)
+
+
+def _decision_view(exc: HTTPException) -> Optional[Dict[str, Any]]:
+    """Refus qui demandent une DÉCISION de l'utilisateur (étapes 5 à 7) : rien n'est publié, l'import attend."""
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    code = detail.get("code")
+    if exc.status_code == 422 and code == "quality_decisions_required":
+        return {"kind": "quality", "code": code, "message": detail.get("message"), "report": detail.get("report")}
+    if exc.status_code == 409 and code in DECISION_CODES:
+        return {"kind": "mode", **detail}
+    if exc.status_code == 409 and code == "reimport_risk":
+        return {"kind": "settings", **detail}
+    return None
+
+
+def _after_failure(ws, iid: str, request: Request, action: str, exc: HTTPException) -> None:
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    code = detail.get("code")
+    decision = _decision_view(exc)
+    if decision is not None:
+        import_sessions.save_view(ws.path, iid, "check", {"status": "decisions_required", "decision": decision})
+        _finish(ws, iid, request, action, ["proposals_ready", "decisions_pending"] if action == "check"
+                else ["decisions_pending"], code, lambda d: d.update(plan=None, error=None))
+    elif exc.status_code == 422 and code in ("confirmation_required", "invalid_mapping"):
+        _finish(ws, iid, request, action, ["mapping_pending"], code, _keep_error(exc))
+    elif code == "plan_stale":
+        _finish(ws, iid, request, action, ["mapped"], code, lambda d: d.update(plan=None, error=_error_view(exc)))
+    elif exc.status_code == 422 and not isinstance(exc.detail, dict):
+        # données refusées telles quelles (historique trop court, dates illisibles…) : message explicite
+        _finish(ws, iid, request, action, ["rejected"], "data_rejected", _keep_error(exc))
+    else:
+        _finish(ws, iid, request, action, None, None, _keep_error(exc))     # erreur temporaire : réessayable
+
+
+def _check_view(res: Dict[str, Any]) -> Dict[str, Any]:
+    # `plan` : jeton de l'aperçu, à présenter tel quel à la publication (refusé si l'espace a changé depuis)
+    keys = ("would", "mode", "mode_requested", "applied", "rows", "period", "delta", "proposed_scope", "notes",
+            "stats", "model_status", "active_version", "seen", "data_quality", "quarantine", "plan")
+    return {"status": "ready", **{k: res.get(k) for k in keys}}
+
+
+@router.post("/spaces/{space}/imports/{iid}/check", dependencies=[Depends(_require_training_idle)])
+def import_check(space: str, iid: str, body: CheckStep, request: Request):
+    """Étapes 5 à 7 : contrôles complets SANS publication. Rendus :
+    - qualité : erreurs, avertissements, lignes acceptées et mises en quarantaine ;
+    - comparaison avec la version active (delta) ;
+    - mode retenu et conséquences ;
+    - jeton `plan` à présenter à la publication.
+    Une décision encore nécessaire laisse l'import en `decisions_pending`, avec ses options."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "check", request, body.revision)
+    options = body.model_dump(exclude={"revision"})
+    if options.get("correction") is not None:
+        options["correction"] = body.correction.model_dump()
+    if options.get("identity_links") is not None:
+        options["identity_links"] = body.identity_links.model_dump()
+    try:
+        with _http_errors():
+            import_body = _import_body(doc, options)
+            ingestion._quality_decisions(import_body)
+    except BaseException:
+        import_sessions.release(ws.path, iid)
+        raise
+    principal = getattr(request.state, "principal", None)
+    try:
+        res = _guarded(ws, iid, request, "check", lambda: _run_step(
+            request, space, ws, iid, "check",
+            {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": import_body.model_dump(),
+             "organization_id": _organization(request), "user_id": getattr(principal, "id", None)}),
+            lambda exc: _after_failure(ws, iid, request, "check", exc))
+    except HTTPException as exc:
+        if _decision_view(exc) is None:
+            raise
+        # Une décision à prendre n'est pas une erreur : l'import attend la réponse (`decisions_pending`).
+        doc = import_sessions.load(ws.path, iid, organization_id=_organization(request))
+        return {"import": _public_import(doc, request, space),
+                "check": import_sessions.read_view(ws.path, iid, "check")}
+    view = _check_view(res)
+    import_sessions.save_view(ws.path, iid, "check", view)
+
+    def keep(d):
+        d.update(plan=res["plan"], options=options, error=None)
+    doc = _finish(ws, iid, request, "check", ["proposals_ready", "ready"], update=keep)
+    return {"import": _public_import(doc, request, space), "check": view}
+
+
+@router.post("/spaces/{space}/imports/{iid}/publish", dependencies=[Depends(_require_training_idle)])
+def import_publish(space: str, iid: str, body: PublishStep, request: Request):
+    """Étapes 8-9 : publication de EXACTEMENT ce qui a été contrôlé et confirmé (jeton `plan` du récapitulatif ;
+    tout changement depuis est refusé : `plan_stale`). Publication atomique ; en cas d'échec, la version publiée
+    précédente reste intacte."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "publish", request, body.revision)
+    if not body.confirm:
+        import_sessions.release(ws.path, iid)
+        raise HTTPException(422, {"code": "confirmation_required",
+                                  "message": "Relisez le récapitulatif et confirmez la publication."})
+    if body.plan != doc.get("plan"):
+        import_sessions.release(ws.path, iid)
+        raise HTTPException(409, {"code": "plan_mismatch", "message": "Ce récapitulatif n'est plus celui de cet "
+                                  "import : relisez-le avant de confirmer."})
+    options = dict(doc.get("options") or {})
+    import_body = _import_body(doc, options, plan=doc["plan"],
+                               confirm=options.get("mode") in ("correction", "replace"))
+    principal = getattr(request.state, "principal", None)
+    res = _guarded(ws, iid, request, "publish", lambda: _run_step(
+        request, space, ws, iid, "import",
+        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": import_body.model_dump(),
+         "organization_id": _organization(request), "user_id": getattr(principal, "id", None)}),
+        lambda exc: _after_failure(ws, iid, request, "publish", exc))
+    svc.invalidate(space)
+    unchanged = res.get("outcome") in ("unchanged", "already_imported")
+    result = {"outcome": res.get("outcome"), "mode": res.get("mode"), "message": res.get("message"),
+              "dataset_version_id": res.get("dataset_version_id"), "base_version": res.get("base_version"),
+              "applied": res.get("applied"), "stats": res.get("stats"), "notes": res.get("notes"),
+              "model_status": res.get("model_status"), "future_plan_issue": res.get("future_plan_issue"),
+              "published_at": import_sessions.now()}
+    doc = _finish(ws, iid, request, "publish", ["unchanged" if unchanged else "published"],
+                  update=lambda d: d.update(result=result, error=None))
+    if not unchanged:
+        import_sessions.supersede_others(ws.path, iid, organization_id=_organization(request), actor=_actor(request))
+        try:
+            training_consent.require(ws.path, _actor(request))
+        except training_consent.ConsentError:
+            pass                 # registre illisible : l'entraînement le refusera (jamais d'autorisation déduite)
+    return {"import": _public_import(doc, request, space), "result": result,
+            "training_consent": _consent_status(ws, request)}
+
+
+@router.delete("/spaces/{space}/imports/{iid}", dependencies=[Depends(_require_workspace_write)])
+def import_abandon(space: str, iid: str, request: Request, revision: Optional[int] = Query(None, ge=0)):
+    """Abandon d'un import non publié : les copies de dépôt sont effacées (les originaux restent chez
+    l'utilisateur), la version publiée n'est jamais touchée."""
+    ws = _imports_ws(space)
+    _claim(ws, iid, "abandon", request, revision)
+    pending = ws.path / "upload" / "_pending"
+    for p in pending.glob(f"{iid}*") if pending.is_dir() else []:
+        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+    doc = _finish(ws, iid, request, "abandon", ["abandoned"], "user")
+    return {"import": _public_import(doc, request, space)}
+
+
+@router.post("/spaces/{space}/imports/{iid}/rollback", dependencies=[Depends(_require_training_idle)])
+def import_rollback(space: str, iid: str, body: RollbackStep, request: Request):
+    """Retour arrière d'un import publié : la version active redevient celle d'avant cet import (conservée,
+    intacte). Exige une confirmation et que cet import soit toujours la version active."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "rollback", request, body.revision)
+    result = doc.get("result") or {}
+    current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    problem = None
+    if not body.confirm:
+        problem = HTTPException(422, {"code": "confirmation_required",
+                                      "message": "Confirmez le retour à la version précédente."})
+    elif current != result.get("dataset_version_id"):
+        problem = HTTPException(409, {"code": "rollback_not_current", "message": "Cet import n'est plus la version "
+                                      "active : utilisez « Versions de vos données »."})
+    elif not result.get("base_version"):
+        problem = HTTPException(409, {"code": "no_previous_version", "message": "Cet import est le premier : il "
+                                      "n'y a pas de version précédente."})
+    if problem is not None:
+        import_sessions.release(ws.path, iid)
+        raise problem
+    try:
+        out = dataset_ops.activate(ws, result["base_version"], actor=_actor(request), expected_current=current)
+    except versions.VersionError as exc:
+        import_sessions.release(ws.path, iid)
+        raise _version_error(exc) from exc
+    except BaseException:
+        import_sessions.release(ws.path, iid)
+        raise
+    svc.invalidate(space)
+    doc = _finish(ws, iid, request, "rollback", ["superseded"], "rolled_back",
+                  update=lambda d: d["result"].update(rolled_back_to=result["base_version"]))
+    return {"import": _public_import(doc, request, space), "versions": out}
+
+
+def _consent_status(ws, request: Request) -> Dict[str, Any]:
+    current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    try:
+        return training_consent.status(ws.path, current_version=current,
+                                       organization_id=getattr(request.state, "organization_id", None))
+    except training_consent.ConsentError as exc:
+        return {"policy": "unreadable", "dataset_version_id": current, "granted": False, "error": exc.detail}
+
+
+@router.get("/spaces/{space}/training-consent", dependencies=[Depends(_require_workspace_read)])
+def training_consent_status(space: str, request: Request):
+    return _consent_status(_imports_ws(space), request)
+
+
+@router.post("/spaces/{space}/training-consent", dependencies=[Depends(_require_workspace_train)])
+def training_consent_grant(space: str, body: ConsentBody, request: Request):
+    """Étape 10 : autorisation explicite d'utiliser la version ACTIVE pour l'entraînement (jamais transférée à une
+    autre version)."""
+    ws = _imports_ws(space)
+    if not body.confirm:
+        raise HTTPException(422, {"code": "confirmation_required",
+                                  "message": "Cochez l'autorisation pour l'enregistrer."})
+    current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    try:
+        training_consent.grant(ws.path, dataset_version_id=body.dataset_version_id, current_version=current,
+                               organization_id=_organization(request), workspace=space, actor=_actor(request))
+    except training_consent.ConsentError as exc:
+        raise _session_error(exc) from exc
+    return _consent_status(ws, request)
 
 
 # ---------------------------------------------------------------------------
@@ -1485,6 +1429,10 @@ def train(space: str, request: Request):
     try:
         queue = _persistent_queue()
         if queue is None:
+            if c.ws is not None:
+                training_consent.check(c.ws.path, organization_id=organization_id, workspace=space,
+                                       dataset_version_id=(versions.read_current(c.ws.path) or {})
+                                       .get("dataset_version_id"))
             jid = uuid.uuid4().hex
             auth.register_training_context(jid, principal, organization_id, space)
 
@@ -1507,6 +1455,9 @@ def train(space: str, request: Request):
                     upgraded = user_settings.reconcile(c.ws) or upgraded
                     # M03-L06 : version de données épinglée à la demande (vues vérifiées)
                     pinned = versions.require_consistent(c.ws.path)
+                    # M03-L09 : autorisation d'entraînement liée à CETTE version, cette organisation, cet espace
+                    training_consent.check(c.ws.path, dataset_version_id=pinned, organization_id=organization_id,
+                                           workspace=space)
                 else:
                     pinned = None
                 jid = queue.enqueue(c.config_path.parent, c.config_path, dataset_version_id=pinned)
@@ -1520,6 +1471,8 @@ def train(space: str, request: Request):
     except Exception as exc:
         from src.workspace.queue import QueueConflict, QueueFull
         import sqlite3
+        if isinstance(exc, training_consent.ConsentError):
+            raise HTTPException(exc.status_code, exc.detail) from exc
         if isinstance(exc, auth.WorkspaceNotVisible):
             raise HTTPException(404, "Espace introuvable.") from exc
         if isinstance(exc, auth.PermissionDenied):

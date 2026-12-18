@@ -50,7 +50,7 @@ from src.workspace.store import workspaces_dir
 STATES = ("queued", "running", "succeeded", "failed", "cancelled", "expired")
 ACTIVE = ("queued", "running")
 TERMINAL = ("succeeded", "failed", "cancelled", "expired")
-OPERATIONS = ("upload", "reassemble", "import", "preview", "plan", "fill")
+OPERATIONS = ("upload", "reassemble", "import", "check", "preview", "plan", "fill")
 HISTORY_LIMIT = 2000
 POLL_SECONDS = 0.2
 HEARTBEAT_SECONDS = 2.0

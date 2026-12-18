@@ -181,14 +181,7 @@ def history(ctx: Ctx) -> pd.DataFrame:
     cfg = ctx.cfg
     D = cfg.data
 
-    def load():
-        df = load_sales(cfg).df
-        cols = [D.date_col, *D.series_cols, D.target, *D.known_future] + ([D.stock_col] if D.stock_col else [])
-        df = df[[c for c in cols if c in df.columns]].copy()
-        for c in D.series_cols:
-            df[c] = df[c].astype(str)
-        return df.reset_index(drop=True)
-    return _cached(("hist", ctx.id, _stamp(ctx)), load)
+    return _cached(("hist", ctx.id, _stamp(ctx)), lambda: plans.history_frame(cfg))
 
 
 def runs(ctx: Ctx) -> List[Path]:
@@ -286,16 +279,7 @@ def plannable(ctx: Ctx) -> List[str]:
 def _plannable(ctx: Ctx) -> List[str]:
     """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
     connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
-    D = ctx.cfg.data
-    h = history(ctx)
-    out = []
-    for c in D.known_future:
-        if c in D.carried_forward or c not in h:
-            continue
-        if c == "on_promo" and not (h[c].fillna(0) > 0).any():
-            continue
-        out.append(c)
-    return out
+    return plans.plannable_columns(ctx.cfg, history(ctx))
 
 
 def plan_uses(ctx: Ctx) -> bool:

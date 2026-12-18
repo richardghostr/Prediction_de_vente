@@ -60,6 +60,35 @@ def _int(n) -> str:
 # ---------------------------------------------------------------------------
 # Lecture : fichiers → lignes canoniques (avant rattachement aux séries)
 # ---------------------------------------------------------------------------
+def history_frame(cfg) -> pd.DataFrame:
+    """Ventes publiées utiles aux plans (date, séries, cible, variables connues à l'avance, stock), sans cache.
+
+    Partagé par l'API (`src/serve/service.py`, avec son cache) et le worker d'import (M03-L09, ING-23) : le
+    worker n'importe plus le service des pages."""
+    from src.data.load import load_sales
+    D = cfg.data
+    df = load_sales(cfg).df
+    cols = [D.date_col, *D.series_cols, D.target, *D.known_future] + ([D.stock_col] if D.stock_col else [])
+    df = df[[c for c in cols if c in df.columns]].copy()
+    for c in D.series_cols:
+        df[c] = df[c].astype(str)
+    return df.reset_index(drop=True)
+
+
+def plannable_columns(cfg, history: pd.DataFrame) -> List[str]:
+    """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
+    connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
+    D = cfg.data
+    out = []
+    for c in D.known_future:
+        if c in D.carried_forward or c not in history:
+            continue
+        if c == "on_promo" and not (history[c].fillna(0) > 0).any():
+            continue
+        out.append(c)
+    return out
+
+
 def window(data_end) -> Tuple[pd.Timestamp, pd.Timestamp]:
     """Jours qu'un plan peut couvrir : du lendemain des dernières ventes à + MAX_DAYS."""
     end = pd.Timestamp(data_end)

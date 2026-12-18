@@ -1055,7 +1055,8 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
            confirm: bool = False,
            plan: Optional[str] = None,
            identity_links: Optional[Dict[str, Any]] = None,
-           keep_absent_settings: bool = False) -> Dict[str, Any]:
+           keep_absent_settings: bool = False,
+           dry_run: bool = False) -> Dict[str, Any]:
     """Importe un dépôt de ventes dans l'espace et prépare l'entraînement (sans le lancer).
 
     `assembly` : rapport d'un assemblage multi-fichiers VÉRIFIÉ (plan, conflits, rattachements, bilan de
@@ -1082,7 +1083,16 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
     `plan` : jeton reçu avec la demande de décision ; s'il ne correspond plus (version active, réglages, dépôt,
     correspondance, décisions ou choix changés depuis), la publication est refusée (`plan_stale`).
     `identity_links` : correspondances d'identifiants CONFIRMÉES ({"stores": {ancien: nouveau}, "products": …}) ;
-    `keep_absent_settings` : garder en attente les réglages des séries absentes."""
+    `keep_absent_settings` : garder en attente les réglages des séries absentes.
+
+    M03-L09 — `dry_run=True` : MÊME calcul, sous le même verrou, jusqu'au choix du mode et au delta appliqué, puis
+    arrêt AVANT toute préparation ou publication.
+    - Rendu : `outcome="preview"`, avec ce que la publication ferait (`would`, `mode`, `applied`), le delta, le
+      rapport de qualité du dépôt et le jeton `plan`. La publication doit présenter ce jeton : tout changement
+      depuis l'aperçu la refuse (`plan_stale`).
+    - Écritures : aucune, sauf l'initialisation « historique » d'un espace antérieur à L06, que la publication
+      ferait à l'identique.
+    - Les décisions encore nécessaires sont levées comme pour un import réel."""
     from src.ingestion import delta as dmod
     from src.ingestion.ids import canonical_fingerprint
     from src.ingestion.quality import policy as qpolicy
@@ -1205,6 +1215,20 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
             if parent is not None and parent_choices == choices \
                     and canonical_fingerprint(df) == canonical_fingerprint(parent):
                 chosen, outcome = None, "unchanged"            # ex. correction qui redonne les mêmes ventes
+        if dry_run:
+            if chosen is not None and len(df):
+                # Même refus que la publication (historique trop court…) : l'aperçu ne promet rien d'impubliable.
+                plan_splits(pd.Timestamp(df["date"].min()), pd.Timestamp(df["date"].max()))
+            applied = stats if chosen is not None else None
+            return {"outcome": "preview", "would": outcome, "mode": chosen, "mode_requested": mode,
+                    "delta": summary, "plan": token, "proposed_scope": payload["proposed_scope"],
+                    "active_version": payload["active_version"], "seen": payload.get("seen"),
+                    "applied": applied, "rows": int(len(df)) if chosen is not None else None,
+                    "period": ([str(pd.Timestamp(df["date"].min()).date()), str(pd.Timestamp(df["date"].max()).date())]
+                               if chosen is not None and len(df) else None),
+                    "data_quality": report["data_quality"], "quarantine": quarantine.summary(len(raw_rows)),
+                    "stats": report["stats"], "notes": list(report["notes"]), "import_id": import_id,
+                    "choices": choices}
         if chosen is None:
             event = {"type": "reimport_" + outcome, "import_id": import_id, "event_id": uuid.uuid4().hex,
                      "dataset_version_id": current["dataset_version_id"], "deposit_facts_sha256": deposit_sha,
