@@ -81,9 +81,17 @@ def test_overlap_counted_once(bundle):
     assert report["period"] == ["2024-01-01", "2025-06-30"]
 
 
+def _answer_dates(tables, order="day_first"):
+    """Dates ambiguës (jour et mois ≤ 12) : la question est posée et bloque ; on y répond comme l'utilisateur."""
+    _, report = assemble(tables)
+    asked = {q["id"]: order for q in report["questions"] if q.get("kind") == "date"}
+    assert set(asked) <= set(report["blocking"])
+    return {"confirm": asked}
+
+
 def test_joins(bundle):
     _, tables, _ = bundle
-    out, report = assemble(tables)
+    out, report = assemble(tables, _answer_dates(tables))
     assert set(out["product_id"]) == set(PRODUCTS.values())            # libellés du catalogue
     assert out["price"].eq(1.5).all()                                  # prix des ventes gardé, pas le catalogue
     d = pd.to_datetime(out["date"])
@@ -275,6 +283,11 @@ def test_thousands_of_daily_files_in_a_zip():
     t0 = time.time()
     tables, notes = read_tables([("caisse.zip", buf.getvalue())])
     out, report = assemble(tables)
+    # fichiers d'un seul jour ≤ 12 : ambigus chacun ; UNE question pour la famille (pas une par fichier)
+    dq = [q for q in report["questions"] if q.get("kind") == "date"]
+    assert len(dq) == 1 and len(dq[0]["sources"]) > 100
+    out, report = assemble(tables, {"confirm": {dq[0]["id"]: "day_first"}})
+    assert not report["blocking"]
     assert len(tables) == len(days) * 2 and len(out) == len(days) * 2 * 3
     assert len({t["group"] for t in report["tables"]}) == 1                # une seule ligne à l'écran
     assert time.time() - t0 < 120

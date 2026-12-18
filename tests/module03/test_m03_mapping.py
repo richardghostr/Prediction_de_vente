@@ -240,7 +240,7 @@ def test_date_order_shuffled_stays_a_question():
     mixed = [us[(i * 37) % len(us)] for i in range(len(us))]
     assert dates_mod.sequence_order(*dates_mod.split_dmy(pd.Series(mixed))) is None
     parsed, fmt = clean.parse_text_dates(pd.Series(mixed))
-    assert set(fmt) == {"/4"}                       # ancien défaut conservé, mais l'import pose la question
+    assert parsed.isna().all() and set(fmt) == {"?"}     # jamais lu d'office (D29 révisée, L04-A)
     assert dates_mod.profile_series(pd.Series(mixed)).needs_confirmation
 
 
@@ -259,7 +259,53 @@ def test_date_order_sequence_is_streamed_across_batches():
         acc.observe_sequence(s)
         for v in chunk:
             acc.add(v)
-    assert acc.order("/4") == dates_mod.MONTH_FIRST and acc.order_evidence("/4") == "sequence"
+    # L04-A (D29 révisée) : la succession, suivie lot après lot, n'est qu'un indice ; la question reste posée
+    assert acc.order("/4") is None and acc.order_evidence("/4") is None
+    assert acc.order_hint("/4") == dates_mod.MONTH_FIRST and acc.needs_confirmation
+
+
+def _sorted_dates(kind):
+    """Dates MM/JJ toutes ≤ 12, rangées selon différents tris d'export."""
+    import random
+    days = [(m, d) for m in range(1, 13) for d in range(1, 13)]
+    rows = []
+    if kind == "produit":
+        rows = [(p, m, d) for p in range(15) for m, d in days[::7]]
+    elif kind == "magasin":
+        rows = [(s, m, d) for s in range(6) for m, d in days[::3]]
+    elif kind == "client":
+        rnd = random.Random(1)
+        rows = sorted(((rnd.randrange(40), m, d) for m, d in days), key=lambda r: r[0])
+    elif kind == "facture":
+        rnd = random.Random(2)
+        rows = [(i, *days[rnd.randrange(len(days))]) for i in range(200)]
+    elif kind == "decroissant":
+        rows = [(0, m, d) for m, d in reversed(days)]
+    elif kind == "groupes":
+        rows = [(0, m, d) for m, d in days for _ in range(5)]
+    elif kind == "aleatoire":
+        rnd = random.Random(3)
+        rows = [(0, *days[rnd.randrange(len(days))]) for _ in range(300)]
+    elif kind == "chronologique":
+        rows = [(0, m, d) for m, d in days]
+    return pd.Series([f"{m:02d}/{d:02d}/2024" for _k, m, d in rows])
+
+
+@pytest.mark.parametrize("kind", ["produit", "magasin", "client", "facture", "decroissant", "groupes",
+                                  "aleatoire", "chronologique"])
+def test_date_order_is_always_asked_whatever_the_row_order(kind):
+    """L04-A : quel que soit le tri du fichier (produit, magasin, client, facture, décroissant, groupes,
+    aléatoire, et même chronologique), des dates lisibles dans les deux ordres donnent une question ; aucune
+    lecture n'est choisie d'office. L'ordre des lignes peut seulement recommander une réponse."""
+    s = _sorted_dates(kind)
+    prof = dates_mod.profile_series(s)
+    assert prof.needs_confirmation and prof.order("/4") is None
+    parsed, fmt = clean.parse_text_dates(s)
+    assert parsed.isna().all()
+    hint = prof.order_hint("/4")
+    assert hint in (None, dates_mod.MONTH_FIRST)          # un indice, s'il existe, n'est jamais faux ici
+    for order in (dates_mod.DAY_FIRST, dates_mod.MONTH_FIRST):
+        assert clean.parse_text_dates(s, order=order)[0].notna().all()
 
 
 # ---------------------------------------------------------------------------

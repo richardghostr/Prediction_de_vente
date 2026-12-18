@@ -17,8 +17,11 @@ def test_mixed_date_formats_are_all_read():
     # 2023-12-04 : jamais lu « 12 avril » (le jour en premier ne s'applique pas à AAAA-MM-JJ)
     assert got[0].month == 12
     # colonne reconnue comme date même si aucun format n'atteint 90 % à lui seul
+    # (L04-A, D29) « 01/02/2025 » et « 02-09-24 » sont ambigus : inconnus sans l'ordre confirmé, lus avec
     col = pd.Series(["2024-01-%02d 10:00:00" % d for d in range(1, 9)] + ["01/02/2025 09:06", "02-09-24"])
-    assert parse_dates(col).notna().all()
+    got = parse_dates(col)
+    assert got[:8].notna().all() and got[8:].isna().all()
+    assert parse_dates(col, "day_first").notna().all()
 
 
 def test_month_first_is_detected_from_the_values():

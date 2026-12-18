@@ -101,7 +101,13 @@ def _parse_dates(s: pd.Series, order: Optional[str] = None) -> Tuple[pd.Series, 
     parsed, fmt = clean.parse_text_dates(pd.Series(uniq), order=order)
     out = pd.Series(parsed.to_numpy()[codes], index=s.index)
     rows = pd.Series(fmt.to_numpy()[codes])                     # format de chaque ligne
-    return out, clean.describe_formats(rows[rows != ""].value_counts().to_dict()) or "inconnu"
+    ambiguous = int((rows == "?").sum())
+    if ambiguous:
+        # lisibles dans les deux ordres, sans ordre confirmé : jamais choisies, jamais écartées (ING-21, D29)
+        raise DataValidationError(
+            f"{ambiguous} date(s) peuvent se lire jour/mois ou mois/jour (aucun jour ne dépasse 12) : "
+            "précisez l'ordre des dates avant l'import.")
+    return out, clean.describe_formats(rows[(rows != "") & (rows != "?")].value_counts().to_dict()) or "inconnu"
 
 
 def _numbers(s: pd.Series, convention: Optional[str], what: str, notes: List[str]) -> pd.Series:

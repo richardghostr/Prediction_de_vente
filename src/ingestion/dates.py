@@ -10,12 +10,12 @@ d'office. La conversion reste faite par `clean.parse_text_dates`, avec l'ordre c
 Décalages horaires (« 2024-03-10T23:30:00-05:00 ») : le jour civil écrit est retenu, sans conversion de
 fuseau (contrat `horizon.sales`, jour local de l'entité) ; le profil compte ces valeurs pour le dire.
 
-Succession des lignes (M03-L03, ING-21) : quand les valeurs ne prouvent rien (aucun nombre > 12), l'ordre
-des lignes du fichier peut le faire. Un export trié par date avance pas à pas selon la bonne lecture et
-recule souvent selon l'autre : « 01/12, 01/13 » n'existe pas, mais « 01/02, 01/03, … 01/12, 02/01 »
-avance d'un jour à la fois en MM/JJ et saute d'un mois à l'autre en JJ/MM. La règle est stricte (au moins
-`SEQ_MIN_STEPS` changements, au plus 1 % de retours en arrière pour la lecture retenue, au moins 5 % pour
-l'autre) ; sinon la question reste posée. Le profil dit d'où vient l'ordre (`order_evidence`).
+Succession des lignes (M03-L03, révisé en L04-A, D29) : quand les valeurs ne prouvent rien (aucun nombre
+> 12), l'ordre des lignes du fichier n'est qu'un **indice**. Un export trié par date avance pas à pas selon
+la bonne lecture et recule souvent selon l'autre, mais un fichier trié par produit, magasin, client, facture
+ou par groupes de dates peut produire la même allure. L'indice ne décide donc jamais : la question est
+toujours posée, et l'indice sert seulement à recommander une réponse (`order_hint`). Sans réponse, les dates
+ambiguës restent inconnues (aucune lecture par défaut).
 """
 from __future__ import annotations
 
@@ -215,20 +215,23 @@ class ColumnDates:
             self.sequence.observe(a, b, y)
 
     def order_evidence(self, key: str) -> Optional[str]:
-        """« values » (un nombre > 12 tranche), « sequence » (succession des lignes), None (question)."""
+        """« values » (un nombre > 12 tranche, ou jour = mois partout), None (question)."""
         sig = self.signatures[key]
-        if sig.day_first_invalid == 0 and sig.month_first_invalid == 0:
-            if sig.distinct_pairs == 0:
-                return "values"
-            return "sequence" if self.sequence.decide() else None
+        if sig.day_first_invalid == 0 and sig.month_first_invalid == 0 and sig.distinct_pairs:
+            return None
         return "values"
+
+    def order_hint(self, key: str) -> Optional[str]:
+        """Lecture suggérée par la succession des lignes, pour une colonne ambiguë : un indice, jamais une
+        décision (D29 révisée)."""
+        return self.sequence.decide() if self.order_evidence(key) is None else None
 
     def order(self, key: str) -> Optional[str]:
         sig = self.signatures[key]
         if sig.day_first_invalid == 0 and sig.month_first_invalid == 0:
             if sig.distinct_pairs == 0:
                 return DAY_FIRST                                       # jj == mm partout : sans importance
-            return self.sequence.decide()                              # None : question
+            return None                                                # question (indice : order_hint)
         if sig.day_first_invalid == 0:
             return DAY_FIRST
         if sig.month_first_invalid == 0:
@@ -292,7 +295,8 @@ class ColumnDates:
             formats[label] = formats.get(label, 0) + sig.values
         orders = {k: self.order(k) for k in self.signatures}
         evidence = {k: self.order_evidence(k) for k in self.signatures}
-        return {"formats": formats, "orders": orders, "order_evidence": evidence,
+        hints = {k: self.order_hint(k) for k in self.signatures if self.order_hint(k)}
+        return {"formats": formats, "orders": orders, "order_evidence": evidence, "order_hints": hints,
                 "sequence": self.sequence.to_dict() if self.signatures else None,
                 "needs_confirmation": self.needs_confirmation,
                 "readable": self.readable, "unreadable": self.unreadable, "absent": self.absent,
@@ -314,6 +318,11 @@ def profile_series(s: pd.Series) -> ColumnDates:
     return acc
 
 
-def describe_options() -> List[Dict[str, Any]]:
-    return [{"value": DAY_FIRST, "label": ORDER_LABELS[DAY_FIRST], "example": "« 01/02/2024 » = 1er février 2024"},
-            {"value": MONTH_FIRST, "label": ORDER_LABELS[MONTH_FIRST], "example": "« 01/02/2024 » = 2 janvier 2024"}]
+def describe_options(hint: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Options de la question jour/mois ; `hint` (succession des lignes) marque l'option suggérée."""
+    out = [{"value": DAY_FIRST, "label": ORDER_LABELS[DAY_FIRST], "example": "« 01/02/2024 » = 1er février 2024"},
+           {"value": MONTH_FIRST, "label": ORDER_LABELS[MONTH_FIRST], "example": "« 01/02/2024 » = 2 janvier 2024"}]
+    for o in out:
+        if o["value"] == hint:
+            o["recommended"] = True
+    return out

@@ -262,13 +262,22 @@ def test_c04_leading_zeros_between_excel_and_csv(tmp_path):
 
 
 def test_c05_ambiguous_month_first_dates():
+    """ING-21 (résolu L03, règle durcie en L04-A, D29) : des MM/JJ tous ≤ 12 ne sont jamais lus d'office.
+    Sans réponse : inconnus et marqués « ? » (la question est posée en amont) ; avec la réponse : exacts."""
     us = [f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)]
-    parsed, _ = clean.parse_text_dates(pd.Series(us))
+    parsed, fmt = clean.parse_text_dates(pd.Series(us))
+    assert parsed.iloc[1] is pd.NaT or pd.isna(parsed.iloc[1])           # jamais « 1er février » d'office
+    assert (fmt[[u[:2] != u[3:5] for u in us]] == "?").all()
+    parsed, _ = clean.parse_text_dates(pd.Series(us), order="month_first")
     assert str(parsed.iloc[1].date()) == "2024-01-02"
 
 
 def test_c06_mixed_iso_and_french_dates_in_one_column():
-    parsed, _ = clean.parse_text_dates(pd.Series(["2024-03-05", "06/03/2024", "2024-03-07", "08/03/2024"]))
+    """Formats mêlés lus ligne à ligne. « 06/03/2024 » seul est ambigu (D29) : inconnu sans réponse, exact avec."""
+    col = pd.Series(["2024-03-05", "06/03/2024", "2024-03-07", "08/03/2024"])
+    parsed, fmt = clean.parse_text_dates(col)
+    assert [str(x.date()) for x in parsed[[0, 2]]] == ["2024-03-05", "2024-03-07"] and list(fmt[[1, 3]]) == ["?", "?"]
+    parsed, _ = clean.parse_text_dates(col, order="day_first")
     assert [str(x.date()) for x in parsed] == ["2024-03-05", "2024-03-06", "2024-03-07", "2024-03-08"]
 
 

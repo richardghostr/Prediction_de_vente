@@ -146,5 +146,8 @@ def test_c_company_i_day_status_counts():
 def test_c_company_j_identifiers(tmp_path):
     c = COMPANIES["J"]()
     raw = pd.read_csv(pd.io.common.BytesIO(c.files["ventes_j.csv"]), dtype=str)
-    df, _ = ing.normalize(raw, {"date": "date", "product_id": "code", "quantity": "qte"})
+    mapping = {"date": "date", "product_id": "code", "quantity": "qte"}
+    with pytest.raises(DataValidationError, match="jour/mois ou mois/jour"):     # MM/JJ tous ≤ 12 : question (D29)
+        ing.normalize(raw, mapping)
+    df, _ = ing.normalize(raw, mapping, date_orders={"date": "month_first"})
     assert df["product_id"].nunique() == c.expected["n_products"]

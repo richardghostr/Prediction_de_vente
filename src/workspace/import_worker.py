@@ -77,8 +77,9 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
             workspace = web.workspace_or_403(context)
             files = [(item["name"], Path(item["path"])) for item in payload["files"]]
             try:
-                rows, descriptions, notes = web.plans.read(files, web._memory(workspace))
                 history = web.svc.history(context)
+                rows, descriptions, notes = web.plans.read(files, web._memory(workspace),
+                                                           data_end=history["date"].max())
                 resolved, findings, stats = web.plans.resolve(
                     rows, history, history["date"].max(), web.svc.plannable(context),
                 )

@@ -916,7 +916,7 @@ def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
         h = svc.history(c)
         end = h["date"].max()
         tables, notes = _bundle_tables(bundle)
-        rows, _, _ = plans.from_tables(tables, _memory(ws), notes)
+        rows, _, _ = plans.from_tables(tables, _memory(ws), notes, data_end=end)
         last = pd.concat([rows[k] for k in ("date", "start", "end") if k in rows], axis=1).max(axis=1)
         rows = rows[last > end]
         if rows.empty:

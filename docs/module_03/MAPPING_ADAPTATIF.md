@@ -72,11 +72,11 @@ retirés des classes ou traités comme ambigus.
 
 | Niveau | Condition | Affiché |
 |---|---|---|
-| fort | score ≥ 0,80 | « sûr » |
-| moyen | 0,60 ≤ score < 0,80 | « probable » |
-| faible | 0,40 ≤ score < 0,60, ou contenu seul (plafond 0,45) | « à vérifier » |
-| ambigu | un rival direct à moins de 0,15 et ≥ 0,60 (champs requis et prix) | « à choisir » |
-| incompatible | règle de contenu violée | jamais proposé |
+| fort | score ≥ 0,80 | « Forte correspondance » |
+| moyen | 0,60 ≤ score < 0,80 | « Correspondance probable » |
+| faible | 0,40 ≤ score < 0,60, ou contenu seul (plafond 0,45) | « Vérification nécessaire » |
+| ambigu | un rival direct à moins de 0,15 et ≥ 0,60 (champs requis et prix) | « Plusieurs possibilités » |
+| incompatible | règle de contenu violée | « Incompatible » (jamais proposé) |
 
 Seuils réglés sur `m03_mapping_cases.TUNING`, jeu **distinct** du jeu d'évaluation (`EVAL_HEADERS`,
 entreprises K à X).

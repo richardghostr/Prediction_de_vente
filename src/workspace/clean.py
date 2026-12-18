@@ -26,7 +26,6 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from src.ingestion import dates as ingestion_dates
 
 CANCEL_WORDS = ("annul", "cancel", "void", "supprim", "abandon")
 STATUS_NAMES = ("statut", "status", "etat", "state")
@@ -70,14 +69,17 @@ FORMAT_LABELS = {"iso": "AAAA-MM-JJ", "/4": "JJ/MM/AAAA", "/2": "JJ/MM/AA", "-4"
 
 def parse_text_dates(txt: pd.Series, order: Optional[str] = None) -> Tuple[pd.Series, Dict[str, int]]:
     """Dates écrites en texte, formats mêlés ligne à ligne (un ERP qui change de format en cours de
-    route) : AAAA-MM-JJ[ hh:mm], JJ/MM/AAAA, JJ-MM-AA… L'ordre jour/mois est décidé par format : jour
-    en premier (usage français) sauf si les valeurs prouvent le contraire (un « mois » > 12).
+    route) : AAAA-MM-JJ[ hh:mm], JJ/MM/AAAA, JJ-MM-AA… L'ordre jour/mois est décidé par format :
+    par les valeurs (un « mois » > 12) ou par l'ordre confirmé ; sinon ces dates restent inconnues (NaT) et la
+    question est posée en amont (profil, assemblage), jamais tranchée d'office (ING-21, D29).
     `order` (« day_first » / « month_first ») : ordre confirmé par l'utilisateur quand le profil de lecture
     a trouvé la colonne ambiguë ; il s'impose alors aux formats JJ/MM.
-    Renvoie (dates à minuit, format de chaque valeur : « iso », « /4 », « -2 »… ou « » si illisible)."""
+    Renvoie (dates à minuit, format de chaque valeur : « iso », « /4 », « -2 »…, « ? » si ambiguë sans
+    ordre confirmé (date inconnue) ou « » si illisible)."""
     txt = txt.astype(str).str.strip()
     out = pd.Series(pd.NaT, index=txt.index, dtype="datetime64[ns]")
     fmt = pd.Series("", index=txt.index, dtype=object)
+    ambiguous = pd.Series(False, index=txt.index)
     iso = txt.str.match(ISO)
     if iso.any():
         out[iso] = pd.to_datetime(txt[iso].str.extract(r"^(\d{4}-\d{1,2}-\d{1,2})")[0],
@@ -96,14 +98,18 @@ def parse_text_dates(txt: pd.Series, order: Optional[str] = None) -> Tuple[pd.Se
                 month_first = order == "month_first"
             elif (b[m] > 12).any() or (a[m] > 12).any():                # les valeurs tranchent
                 month_first = bool((b[m] > 12).any() and not (a[m] > 12).any())
-            else:       # aucun nombre > 12 : la succession des lignes peut trancher (ING-21, M03-L03)
-                month_first = ingestion_dates.sequence_order(a[m].to_numpy(), b[m].to_numpy(),
-                                                             y[m].to_numpy()) == ingestion_dates.MONTH_FIRST
+            elif (a[m] == b[m]).all():                                  # jour = mois partout : sans ambiguïté
+                month_first = False
+            else:       # aucun nombre > 12 et aucun ordre confirmé : dates inconnues, jamais choisies (ING-21, D29)
+                both = m & a.between(1, 12) & b.between(1, 12)
+                ambiguous[both[both].index] = True
+                continue
             day, month = (b[m], a[m]) if month_first else (a[m], b[m])
             idx = m[m].index
             out[idx] = pd.to_datetime(pd.DataFrame({"year": y[m], "month": month, "day": day}), errors="coerce")
             fmt[idx] = key + ("m" if month_first else "")
     fmt[out.isna()] = ""
+    fmt[ambiguous] = "?"          # lisible dans les deux ordres : en attente d'une réponse, pas illisible
     return out, fmt
 
 

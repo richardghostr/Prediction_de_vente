@@ -573,8 +573,48 @@ def _by_unique(s: pd.Series, fn) -> pd.Series:
 
 def parse_dates(s: pd.Series, order: Optional[str] = None) -> pd.Series:
     """Dates en Timestamp : objets date, numéros de série Excel, AAAA-MM-JJ, JJ/MM/AAAA. `order` : ordre
-    jour/mois confirmé pour ce fichier (M03-L03, décision 2), sinon décidé par les valeurs ou la succession."""
+    jour/mois confirmé pour ce fichier (M03-L03, décision 2), sinon décidé par les valeurs ; les dates
+    ambiguës sans réponse restent inconnues (NaT) et la question bloque l'import (D29 révisée)."""
     return _by_unique(s, lambda x: _parse_dates(x, order))
+
+
+def window_order(cols: List[pd.Series], first, last, what: str = "ce fichier") -> Optional[str]:
+    """Ordre jour/mois de dates qui DOIVENT tomber dans [first, last] (plan à venir, feuille à compléter :
+    l'écran ne pose pas de question). Une lecture n'est retenue que si elle est la seule à placer toutes les
+    dates ambiguës dans la fenêtre (hors de la période dans les deux lectures : None, rien à trancher,
+    les lignes restent sans date) : l'autre est alors impossible, ce n'est pas un choix par défaut (L04-A,
+    D32). Avant la fenêtre, une preuve par les valeurs du même fichier (« 31/03 » ne se lit que jour/mois),
+    si elle va dans un seul sens. Les deux possibles, ou aucune : ValueError, l'utilisateur écrit ses dates en
+    AAAA-MM-JJ. None : rien d'ambigu."""
+    first, last = pd.Timestamp(first), pd.Timestamp(last)
+    amb, only = [], set()
+    for s in cols:
+        p0, pd_, pm = parse_dates(s), parse_dates(s, "day_first"), parse_dates(s, "month_first")
+        m = p0.isna() & pd_.notna() & pm.notna() & (pd_ != pm)
+        if m.any():
+            amb.append((pd_[m], pm[m], s[m]))
+        txt = s.astype(str).str.strip()
+        slash = txt.str.match(r"^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}")     # JJ/MM ou MM/JJ, pas AAAA-MM-JJ
+        if (slash & pd_.notna() & pm.isna()).any():
+            only.add("day_first")
+        if (slash & pm.notna() & pd_.isna()).any():
+            only.add("month_first")
+    if not amb:
+        return None
+    if len(only) == 1:
+        return only.pop()
+    ok = [o for o, i in (("day_first", 0), ("month_first", 1))
+          if all(((a[i] >= first) & (a[i] <= last)).all() for a in amb)]
+    if len(ok) == 1:
+        return ok[0]
+    if not ok and not any((((a[i] >= first) & (a[i] <= last)).any()) for a in amb for i in (0, 1)):
+        return None             # hors de la période dans les deux lectures : inutilisables de toute façon
+    ex = ", ".join(f"« {v} »" for v in pd.unique(pd.concat([a[2] for a in amb]).astype(str))[:3])
+    why = ("les deux lectures tombent dans la période attendue" if ok else
+           "aucune des deux lectures ne tombe dans la période attendue")
+    raise ValueError(f"Dates ambiguës dans {what} ({ex}) : elles peuvent se lire jour/mois ou mois/jour, et "
+                     f"{why} (du {first:%d/%m/%Y} au {last:%d/%m/%Y}). Écrivez les dates au format AAAA-MM-JJ "
+                     f"(par exemple {first:%Y-%m-%d}).")
 
 
 def _parse_dates(s: pd.Series, order: Optional[str] = None) -> pd.Series:
@@ -591,9 +631,10 @@ def _parse_dates(s: pd.Series, order: Optional[str] = None) -> pd.Series:
         return pd.Series(pd.NaT, index=s.index)
     # formats mêlés acceptés ligne à ligne (ERP qui change de format) ; colonne de dates si 90 %
     # des valeurs renseignées sont lues
-    parsed, _ = clean.parse_text_dates(txt, order)
+    parsed, fmt = clean.parse_text_dates(txt, order)
     filled = s.notna() & (txt != "")
-    if filled.any() and parsed[filled].notna().mean() > 0.9:
+    # colonne de dates : 90 % des valeurs lues, ou lisibles dans les deux ordres en attendant la réponse
+    if filled.any() and (parsed[filled].notna() | (fmt[filled] == "?")).mean() > 0.9:
         return parsed
     return pd.Series(pd.NaT, index=s.index)
 
@@ -874,7 +915,10 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
                                                        else ("date", "start", "end")) if k in USES[role]}
                 if not used_here:
                     continue
-                qid = f"{t.id}:{a['id']}"
+                # nombres : question par fichier. Dates ambiguës : une question pour les fichiers de la même
+                # famille qui ne prouvent pas leur ordre (dossier de fichiers journaliers) ; la réponse ne vaut
+                # que pour les fichiers cités, jamais pour un fichier qui prouve le contraire (ING-33, D29)
+                qid = f"{t.id}:{a['id']}" if is_num else f"{family}:{a['id']}"
                 answer = confirm.get(qid)
                 allowed = {o["value"] for o in a.get("options", [])}
                 if answer in allowed:
@@ -882,8 +926,9 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
                 else:
                     provisional[f"reading:{a['id']}"] = qid
                     ask(qid, {"kind": a.get("kind"), "column": col, "title": "Lecture à préciser",
-                              "text": f"Fichier « {t.name} » : {a['question']}",
-                              "options": [{"value": o["value"], "label": o["label"]} for o in a.get("options", [])]},
+                              "text": (f"Fichier « {t.name} » : " if is_num else "") + a["question"],
+                              "options": [{k: o[k] for k in ("value", "label", "recommended") if k in o}
+                                          for o in a.get("options", [])]},
                         t.name)
         used = {k: g.get(k) for k in USES[role] if g.get(k)}
         missing = [k for k in NEEDS[role] if not g.get(k)]
@@ -1269,7 +1314,7 @@ def _attach_promos(sales: pd.DataFrame, pm: pd.DataFrame, has_store: bool, findi
         pm = pm[(pm["end"] >= pm["start"]) & ((pm["end"] - pm["start"]).dt.days <= 366)]
         days = [pd.date_range(a, b) for a, b in zip(pm["start"], pm["end"])]
         pm = pm.loc[pm.index.repeat([len(d) for d in days])].assign(
-            date=np.concatenate([d.to_numpy() for d in days]) if days else [])
+            date=np.concatenate([d.to_numpy() for d in days]) if days else np.array([], dtype="datetime64[ns]"))
     elif "date" not in pm and "start" in pm:
         pm["date"] = pm["start"]
     keys = _join_keys(sales, pm, has_store, "Le calendrier des promotions", names, findings)

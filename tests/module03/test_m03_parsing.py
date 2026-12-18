@@ -110,12 +110,17 @@ def test_b_negative_daily_total_becomes_unknown_not_zero():
 # ---------------------------------------------------------------------------
 # Dates
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("text,iso", [("2024-03-05", "2024-03-05"), ("05/03/2024", "2024-03-05"),
-                                      ("05-03-24", "2024-03-05"), ("05.03.2024", "2024-03-05"),
-                                      ("29/02/2024", "2024-02-29"), ("2024-03-05 14:30", "2024-03-05")])
-def test_b_dates_read(text, iso):
-    parsed, _ = clean.parse_text_dates(pd.Series([text]))
+@pytest.mark.parametrize("text,iso,order", [("2024-03-05", "2024-03-05", None), ("05/03/2024", "2024-03-05", "day_first"),
+                                            ("05-03-24", "2024-03-05", "day_first"),
+                                            ("05.03.2024", "2024-03-05", "day_first"),
+                                            ("29/02/2024", "2024-02-29", None), ("2024-03-05 14:30", "2024-03-05", None)])
+def test_b_dates_read(text, iso, order):
+    """Formats lus. Une date ambiguë (jour et mois ≤ 12) n'est lue qu'avec l'ordre confirmé (D29, L04-A)."""
+    parsed, fmt = clean.parse_text_dates(pd.Series([text]), order=order)
     assert str(parsed.iloc[0].date()) == iso
+    if order:
+        unanswered, fmt = clean.parse_text_dates(pd.Series([text]))
+        assert pd.isna(unanswered.iloc[0]) and fmt.iloc[0] == "?"
 
 
 def test_b_month_first_detected_when_a_day_exceeds_12():

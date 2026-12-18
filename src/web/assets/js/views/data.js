@@ -52,8 +52,10 @@ const years = (m) => (m >= 24 ? `${String(Math.round(m / 6) / 2).replace(".", ",
 const confLevel = (x) => (x >= 0.75 ? "sure" : x >= 0.5 ? "probable" : "check");
 const confTag = (x, expert) => {
   if (x == null) return "";
-  if (expert) return ` <span class="badge ${confLevel(x) === "sure" ? "good" : confLevel(x) === "probable" ? "info" : "warning"}" title="Confiance de la reconnaissance (nom de la colonne, contenu, corrections retenues)">${Math.round(x * 100)} %</span>`;
-  return confLevel(x) === "check" ? ' <span class="badge warning">à vérifier</span>' : confLevel(x) === "probable" ? ' <span class="badge info">probable</span>' : "";
+  // indice heuristique (nom, contenu, corrections retenues) : jamais affiché comme un pourcentage ni une probabilité
+  const lv = confLevel(x);
+  if (expert) return ` <span class="badge ${lv === "sure" ? "good" : lv === "probable" ? "info" : "warning"}" title="Indice de reconnaissance (nom de la colonne, contenu, corrections retenues) : ce n'est pas une probabilité">${lv === "sure" ? "Forte correspondance" : lv === "probable" ? "Correspondance probable" : "Vérification nécessaire"}</span>`;
+  return lv === "check" ? ' <span class="badge warning">Vérification nécessaire</span>' : lv === "probable" ? ' <span class="badge info">Correspondance probable</span>' : "";
 };
 
 /** Fichiers d'un glisser-déposer, dossiers parcourus récursivement. */
@@ -523,6 +525,7 @@ function wizard(el, c) {
     };
     const optValue = (qq, o) => (qq.id === "split_by_file" ? (o.value ? "1" : "0") : String(o.value ?? ""));
     const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}${qq.blocking && qq.value == null ? ' <span class="badge warning">réponse nécessaire</span>' : ""}</p><p class="small muted">${esc(qq.text)}</p>
+        ${(qq.sources || []).length ? `<p class="xs muted">${(qq.sources.length > 1 ? `Fichiers concernés (${num(qq.sources.length, 0)}) : ` : "Fichier concerné : ")}${qq.sources.slice(0, 5).map((n) => `« ${esc(n)} »`).join(", ")}${qq.sources.length > 5 ? " …" : ""}. La réponse ne vaut que pour ces fichiers.</p>` : ""}
         ${qq.options.map((o) => choice(`aq-${esc(qq.id)}`, esc(optValue(qq, o)), esc(o.label), esc(o.help || ""), { checked: qq.id === "split_by_file" ? qq.value === o.value : w.ov.confirm?.[qq.id] === optValue(qq, o), recommended: o.recommended })).join("")}</div>`).join("");
     return `<div class="card" id="asm" style="margin-bottom:16px">
       <div class="card-head"><div><h2>Ce que nous avons trouvé dans vos fichiers</h2>
@@ -669,13 +672,14 @@ function wizard(el, c) {
 
   // Propositions du moteur de mapping (M03-L03) : niveau en mots, raisons, autres possibilités. Le serveur
   // recontrôle tout à l'import : rien de ce qui est affiché ici n'est renvoyé comme preuve.
-  const LEVEL_TXT = { fort: ["sûr", "good"], moyen: ["probable", "info"], faible: ["à vérifier", "warning"], ambigu: ["à choisir", "warning"] };
+  const LEVEL_TXT = { fort: ["Forte correspondance", "good"], moyen: ["Correspondance probable", "info"], faible: ["Vérification nécessaire", "warning"],
+    ambigu: ["Plusieurs possibilités", "warning"], incompatible: ["Incompatible", "critical"] };
   const proposalTable = () => {
     const p = w.up.mapping_proposal;
     const rows = w.up.fields.filter((f) => w.mapping[f.key]).map((f) => {
       const col = w.mapping[f.key], s = p.fields?.[f.key];
       const mine = s && s.column === col;
-      const [lab, tone] = mine ? (LEVEL_TXT[s.level] || ["probable", "info"]) : ["choisi par vous", "info"];
+      const [lab, tone] = mine ? (LEVEL_TXT[s.level] || ["Correspondance probable", "info"]) : ["choisi par vous", "info"];
       const why = mine ? [...(s.reasons || []).slice(0, 2), ...(s.against || []).slice(0, 1).map((x) => `mais ${x}`)] : [];
       const alts = mine && (s.alternatives || []).length ? `Autres possibilités : ${s.alternatives.map((a) => `« ${a.column} »`).join(", ")}.` : "";
       const ex = examples(col);

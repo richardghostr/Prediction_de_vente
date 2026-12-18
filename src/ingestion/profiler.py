@@ -179,7 +179,7 @@ class TableProfiler:
                 prof.dates.add(value, n)
                 prof.observe_traits(value, reading, n)
             if prof.dates.signatures and s.dtype == object and any(
-                    prof.dates.order_evidence(k) != "values" for k in prof.dates.signatures):
+                    prof.dates.order_evidence(k) is None for k in prof.dates.signatures):
                 prof.dates.observe_sequence(s)          # ordre des lignes : JJ/MM ou MM/JJ (ING-21)
             prof.numbers.absent = prof.empty
 
@@ -210,19 +210,20 @@ class TableProfiler:
                                         f"« {c.name} » contient des entiers au-delà de 2^53 : ils ne sont exacts "
                                         "qu'en texte (identifiants).", column=c.name, count=c.numbers.precision_loss))
             if kind == "date" and c.dates.needs_confirmation:
+                hint = next((c.dates.order_hint(k) for k in c.dates.signatures if c.dates.order_hint(k)), None)
                 ambiguities.append({
                     "id": f"date:{c.name}", "kind": "date", "column": c.name,
                     "question": f"Dans la colonne « {c.name} », aucun jour ne dépasse 12 : les dates peuvent se lire "
-                                "jour/mois ou mois/jour. Dans quel ordre sont-elles écrites ?",
+                                "jour/mois ou mois/jour. Dans quel ordre sont-elles écrites ?"
+                                + (f" Les lignes se suivent dans l'ordre chronologique en lecture "
+                                   f"{dates_mod.ORDER_LABELS[hint]} : c'est un indice, pas une preuve." if hint else ""),
                     "count": sum(s.values for k, s in c.dates.signatures.items() if c.dates.order(k) is None),
-                    "options": dates_mod.describe_options()})
-            if kind == "date" and any(c.dates.order_evidence(k) == "sequence" for k in c.dates.signatures):
-                order = next(c.dates.order(k) for k in c.dates.signatures if c.dates.order_evidence(k) == "sequence")
-                diags.append(Diagnostic("date.order_from_sequence", INFO,
-                                        f"Dans « {c.name} », aucun jour ne dépasse 12, mais les lignes se suivent "
-                                        f"dans l'ordre chronologique en lecture {dates_mod.ORDER_LABELS[order]} : "
-                                        "c'est la lecture retenue.", column=c.name,
-                                        details={"order": order, **c.dates.sequence.to_dict()}))
+                    "options": dates_mod.describe_options(hint)})
+                if hint:
+                    diags.append(Diagnostic("date.order_hint_from_sequence", INFO,
+                                            f"Dans « {c.name} », l'ordre des lignes suggère la lecture "
+                                            f"{dates_mod.ORDER_LABELS[hint]} ; la question reste posée.",
+                                            column=c.name, details={"hint": hint, **c.dates.sequence.to_dict()}))
             if kind == "date" and c.dates.offsets:
                 diags.append(Diagnostic("date.offsets", INFO,
                                         f"{c.dates.offsets} date(s) de « {c.name} » portent un décalage horaire : "

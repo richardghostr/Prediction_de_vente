@@ -363,7 +363,7 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
 - **Ancienne mémoire** `mapping_memory.json` : lue en lecture seule (indice `legacy`), jamais modifiée ni
   supprimée.
 
-## D29 — Ordre jour/mois par la succession des lignes (L03, ING-21)
+## D29 — Ordre jour/mois par la succession des lignes (L03, ING-21) — **révisée par D32 (L04-A)**
 
 - **Décision.** Quand aucune valeur ne dépasse 12, l'ordre est décidé par la succession des lignes s'il y a au
   moins 20 pas comparables, si l'ordre retenu recule sur au plus 1 % des pas et l'autre sur au moins 5 %.
@@ -387,3 +387,33 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
   un fichier MM/JJ se contredisaient et **toutes** leurs lignes étaient écartées (« sans date lisible »).
 - **Décision.** Dates et nombres sont lus fichier par fichier, avec la réponse propre à chaque fichier, même
   sans réponse. Corrigé dans le lot (preuve d'échec avant correction : journal 81).
+
+## D32 — La succession des lignes n'est qu'un indice ; aucune lecture jour/mois d'office (L04-A, révise D29)
+
+- **Constat.** D29 tranchait seule quand le fichier semblait trié. Or un fichier trié par produit, magasin, client
+  ou facture, en ordre décroissant ou par groupes de dates, peut ressembler à un fichier trié dans l'autre ordre ;
+  et le repli historique « jour d'abord » restait une lecture choisie d'office.
+- **Décision.** Quand toutes les valeurs d'une colonne se lisent dans les deux ordres :
+  1. la succession des lignes devient un **indice** (`order_hints` du profil, option `recommended` de la
+     question) : elle ne fixe jamais l'ordre (`orders` reste `null`, `order_evidence` n'a plus de valeur
+     `sequence`) ;
+  2. `clean.parse_text_dates` laisse ces dates **inconnues** (NaT, format `?`) tant que l'ordre n'est pas
+     confirmé ; l'import refuse un fichier qui en contient (`DataValidationError`) et l'assemblage pose une
+     question bloquante **par famille de fichiers** (et non par fichier) ; la question liste les fichiers
+     concernés et la réponse ne vaut que pour eux : un fichier dont les valeurs prouvent l'ordre garde
+     sa lecture (D31 inchangée) ;
+  3. une date sans ambiguïté (jour > 12, ou jour = mois) reste lue directement ;
+  4. **plan à venir et feuille à compléter**, écrans sans question : une lecture n'est retenue que si elle est
+     la seule à placer toutes les dates ambiguës dans les jours à venir (lendemain des ventes → + 90 jours),
+     ou si une autre date du même fichier la prouve (« 31/03 »). Les deux lectures possibles : refus (422)
+     avec la demande d'écrire les dates en AAAA-MM-JJ. Aucune des deux à venir : les lignes restent sans
+     date (le message « Aucun jour à venir » s'applique, quelle que soit la lecture).
+- **Pourquoi.** L'ordre du fichier n'est pas une convention explicite ; seule une valeur impossible dans une
+  lecture (jour > 12, date hors de la période imposée) en est une. Consigne L04 : « Ne réintroduis aucune
+  sélection arbitraire. »
+- **Tests.** `test_date_order_is_always_asked_whatever_the_row_order` (8 tris : produit, magasin, client,
+  facture, décroissant, groupes, aléatoire, chronologique), `test_ambiguous_plan_dates_are_read_only_when_the_calendar_decides`,
+  sondes c05 et c06, `test_c_company_j_identifiers`, `test_joins` et `test_thousands_of_daily_files_in_a_zip`
+  (une seule question pour 300 fichiers journaliers).
+- **Conséquence.** Les entrées de tests qui reposaient sur la lecture « jour d'abord » d'office répondent
+  désormais à la question ou utilisent l'ISO ; aucune assertion métier retirée.

@@ -261,11 +261,11 @@ class _Lookup:
         return self.exact.get(_norm(s)) or self.code.get(_code_key(s))
 
 
-def _dates(s: Optional[pd.Series]) -> Optional[pd.Series]:
+def _dates(s: Optional[pd.Series], order: Optional[str] = None) -> Optional[pd.Series]:
     if s is None:
         return None
     vals = s.where(~s.map(_blank))
-    return asm.parse_dates(vals) if vals.notna().any() else pd.Series(pd.NaT, index=s.index)
+    return asm.parse_dates(vals, order) if vals.notna().any() else pd.Series(pd.NaT, index=s.index)
 
 
 # ---------------------------------------------------------------------------
@@ -290,9 +290,13 @@ def compute(sheet: Sheet, plan: Plan, forecast: Callable[[int], pd.DataFrame], d
     pids = praw.map(prod_of)
     sraw = df[plan.store] if plan.store else pd.Series([None] * n)
     sids = sraw.map(store_of) if store_of else pd.Series([None] * n)
-    d = _dates(df[plan.date]) if plan.date else None
-    a = _dates(df[plan.start]) if plan.start else None
-    b = _dates(df[plan.end]) if plan.end else None
+    # jour/mois ambigu : lu seulement si une seule lecture tombe dans les jours à venir (asm.window_order)
+    dcols = [df[c].where(~df[c].map(_blank)) for c in (plan.date, plan.start, plan.end) if c]
+    order = asm.window_order([c for c in dcols if c.notna().any()], first,
+                             pd.Timestamp(data_end) + pd.Timedelta(days=MAX_DAYS), what=f"« {sheet.name} »")
+    d = _dates(df[plan.date], order) if plan.date else None
+    a = _dates(df[plan.start], order) if plan.start else None
+    b = _dates(df[plan.end], order) if plan.end else None
 
     # période de chaque ligne, en jours depuis les dernières ventes (1 = lendemain)
     lo = np.full(n, 1, dtype=np.int64)
