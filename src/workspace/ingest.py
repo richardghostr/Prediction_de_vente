@@ -52,8 +52,9 @@ FIELDS: Dict[str, Tuple[str, bool, List[str]]] = {
 }
 SINGLE_STORE = "__single__"          # D01 / ING-25 : magasin implicite, jamais un vrai code
 MIN_DAYS = 140
-TRUE_WORDS = {"true", "vrai", "yes", "oui", "y", "o", "x"}
-FALSE_WORDS = {"false", "faux", "no", "non", "n", ""}
+# ING-24 (M03-L04) : un seul vocabulaire oui/non, celui du nettoyage (aucune copie divergente possible)
+TRUE_WORDS = clean.TRUE_WORDS
+FALSE_WORDS = clean.FALSE_WORDS
 
 
 def _norm(name: str) -> str:
@@ -191,7 +192,7 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     from src.ingestion.quality.quarantine import Quarantine
     from src.ingestion.quality.rules import (RULE_VERSION, duplicates as r_dup, identifiers as r_id,
                                              missing as r_miss, outliers as r_out, prices as r_price,
-                                             returns as r_ret, temporal as r_time)
+                                             returns as r_ret, temporal as r_time, units as r_unit)
     number_conventions = number_conventions or {}
     date_orders = date_orders or {}
     decisions = dict(decisions or {})
@@ -461,6 +462,52 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
                 notes.append(f"{clean._int(wild.sum())} prix démesuré(s) laissé(s) inconnu(s), à votre demande.")
                 trace(a.rule_id, "prix extrême déclaré erroné", int(wild.sum()), int(wild.sum()),
                       origin="user_decision", decision_id=a.id)
+    # unités et devises : jamais converties, jamais additionnées entre elles ------------------------------
+    unit_col = r_unit.find(raw, other, r_unit.UNIT_NAMES)
+    if unit_col is not None:
+        mixed = r_unit.mixed_series(df, raw[unit_col], ["store_id", "product_id"]) & alive()
+        if mixed.any():
+            shown = tuple(r_unit.distinct(raw.loc[mixed, unit_col])[:5])
+            rep.anomalies.append(anomaly(
+                "units.mixed", qrep.BLOCKER, qrep.BUSINESS, "units",
+                f"Un même produit est vendu dans plusieurs unités (colonne « {unit_col} » : "
+                f"{', '.join(shown)}).", "Additionner des unités différentes (kg et pièces…) n'a pas de sens.",
+                "Exporter chaque produit dans une seule unité, ou en faire des produits distincts.",
+                rows=int(mixed.sum()), column=unit_col, examples=shown))
+            raise DataValidationError(
+                f"Un même produit est vendu dans plusieurs unités (colonne « {unit_col} » : {', '.join(shown)}) : "
+                "ces quantités ne peuvent pas être additionnées. Exportez chaque produit dans une seule unité.")
+        several = r_unit.distinct(raw.loc[alive(), unit_col])
+        if len(several) > 1:
+            rep.anomalies.append(anomaly(
+                "units.several", qrep.INFO, qrep.BUSINESS, "units",
+                f"Plusieurs unités selon les produits (colonne « {unit_col} » : {', '.join(several[:5])}).",
+                "Chaque série garde son unité ; rien n'est additionné entre séries.", "Aucune.",
+                column=unit_col, examples=tuple(several[:5])))
+    cur_col = r_unit.find(raw, other, r_unit.CURRENCY_NAMES)
+    if cur_col is not None and "price" in df:
+        mixed = r_unit.mixed_series(df, raw[cur_col], ["store_id", "product_id"]) & alive()
+        if mixed.any():
+            shown = tuple(r_unit.distinct(raw.loc[mixed, cur_col])[:5])
+            a = anomaly("prices.mixed_currency", qrep.WARNING, qrep.BUSINESS, "prices",
+                        f"Prix d'un même produit dans plusieurs devises (colonne « {cur_col} » : "
+                        f"{', '.join(shown)}).", "Aucune conversion sans taux de change daté et sourcé : un prix "
+                        "moyen mêlant deux devises serait faux.", "Prix de ces séries laissés inconnus (les "
+                        "quantités sont gardées).", rows=int(mixed.sum()), column=cur_col, examples=shown,
+                        options=("unknown",), default="unknown")
+            ask(a)
+            df.loc[mixed, "price"] = np.nan
+            notes.append(f"{clean._int(mixed.sum())} ligne(s) au prix exprimé dans plusieurs devises pour un même "
+                         "produit : prix laissés inconnus (aucune conversion).")
+            trace(a.rule_id, "devises mêlées dans une série : aucune conversion", int(mixed.sum()),
+                  int(mixed.sum()), decision_id=a.id)
+        several = r_unit.distinct(raw.loc[alive(), cur_col])
+        if len(several) > 1:
+            rep.anomalies.append(anomaly(
+                "prices.several_currencies", qrep.INFO, qrep.BUSINESS, "prices",
+                f"Prix dans plusieurs devises selon les séries ({', '.join(several[:5])}).",
+                "Jamais convertis ni comparés entre séries.", "Aucune.", column=cur_col,
+                examples=tuple(several[:5])))
     if "on_promo" in df:
         df["on_promo"], promo_notes = clean.to_promo(df["on_promo"], mapping.get("on_promo") or "")
         notes += promo_notes

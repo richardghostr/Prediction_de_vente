@@ -61,6 +61,7 @@ from src.ingestion import reader as ingestion_reader
 from src.workspace import colmatch
 from src.workspace import clean
 from src.workspace.ingest import TRUE_WORDS, FALSE_WORDS, _to_number
+from src.workspace.ingest import _norm as ingest_norm
 
 ROLES = {"sales": "Ventes", "stock": "Stock", "prices": "Prix", "promotions": "Promotions",
          "catalog": "Catalogue produits", "stores": "Magasins", "other": "Non utilisé"}
@@ -122,9 +123,7 @@ FILE_HINTS = {
 }
 
 
-def _norm(s: Any) -> str:
-    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]", "", s)
+_norm = ingest_norm      # ING-24 (M03-L04) : une seule normalisation des noms de colonnes
 
 
 def _tokens(name: str) -> List[str]:

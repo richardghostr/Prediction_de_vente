@@ -168,3 +168,12 @@ def test_c_fully_ambiguous_dates_are_not_silently_day_first():
     us = [f"{m:02d}/{d:02d}/2024" for m in range(1, 13) for d in range(1, 13)]
     _, fmt = clean.parse_text_dates(pd.Series(us))
     assert set(fmt) != {"/4"}        # « /4 » = JJ/MM/AAAA choisi d'office
+
+
+def test_b_single_yes_no_vocabulary_and_column_name_normalization():
+    """ING-24 (partie qualité, M03-L04) : un seul vocabulaire oui/non et une seule normalisation des noms
+    de colonnes entre lecture, nettoyage et assemblage (plus de copies qui divergent)."""
+    from src.workspace import assemble as asm_mod
+    from src.workspace import clean as clean_mod
+    assert ing.TRUE_WORDS is clean_mod.TRUE_WORDS and ing.FALSE_WORDS is clean_mod.FALSE_WORDS
+    assert asm_mod.TRUE_WORDS is clean_mod.TRUE_WORDS and asm_mod._norm is ing._norm
