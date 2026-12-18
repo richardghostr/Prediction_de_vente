@@ -376,6 +376,18 @@ def import_body(response_json: Dict[str, Any], **extra) -> Dict[str, Any]:
             "missing_days": "zero", "holidays": "none", **extra}
 
 
+def active_totals(sid: str) -> Optional[Dict[str, Any]]:
+    """Totaux métier de la table active (lignes, séries, quantité), relus depuis le stockage."""
+    import pandas as pd
+    from src.workspace.store import get_workspace
+    from src.workspace import ingest as ingest_module
+    _current, table, _choices = ingest_module._active_table(get_workspace(sid))
+    if table is None:
+        return None
+    return {"rows": int(len(table)), "series": int(table[["store_id", "product_id"]].drop_duplicates().shape[0]),
+            "qty_total": int(round(float(pd.to_numeric(table["quantity"], errors="coerce").fillna(0).sum())))}
+
+
 def active_fingerprint(sid: str) -> Optional[str]:
     """Empreinte canonique de la table active, recalculée depuis le stockage (indépendante de l'import)."""
     from src.workspace.store import get_workspace
@@ -388,11 +400,37 @@ def active_fingerprint(sid: str) -> Optional[str]:
 # --------------------------------------------------------------------------------------------------------------
 # Parcours mesurés
 # --------------------------------------------------------------------------------------------------------------
+_CLIENT: Dict[str, Any] = {}
+
+
+def _worker_metrics() -> Any:
+    return getattr(sys.modules.get("src.workspace.import_limits"), "WORKER_METRICS", None)
+
+
 def _timed(label: str, steps: List[Dict[str, Any]], call: Callable[[], Any]) -> Any:
+    """Étape mesurée : durée vue par le client ; durée et pic propres au worker (rapportés par lui) ; attente
+    dans la file et durée de traitement (tickets de la file, si l'API les expose)."""
+    metrics = _worker_metrics()
+    if metrics is not None:
+        metrics.clear()
     t0 = time.perf_counter()
     response = call()
-    steps.append({"step": label, "seconds": round(time.perf_counter() - t0, 3),
-                  "status": getattr(response, "status_code", None)})
+    step: Dict[str, Any] = {"step": label, "seconds": round(time.perf_counter() - t0, 3),
+                            "status": getattr(response, "status_code", None)}
+    if metrics:
+        step["worker_seconds"] = round(sum((m.get("seconds") or 0) for m in metrics), 3)
+        step["worker_peak_rss_mib"] = round(max((m.get("peak_rss") or 0) for m in metrics) / MIB, 1)
+        step["workers"] = len(metrics)
+    client = _CLIENT.get("client")
+    if client is not None:
+        try:
+            tickets = client.get("/api/imports/queue").json().get("tickets") or []
+            latest = next((t for t in tickets if t.get("workspace") == _CLIENT.get("sid")), None)
+            if latest:
+                step["queue_wait_s"], step["queue_run_s"] = latest.get("wait_seconds"), latest.get("run_seconds")
+        except Exception:                                   # API antérieure à la file (référence L07)
+            pass
+    steps.append(step)
     return response
 
 
@@ -456,6 +494,7 @@ def e2e_once(scenario: str, rows: int) -> Dict[str, Any]:
         import logging
         logging.disable(logging.WARNING)
         client, sid, _org = client_and_space(f"Bench {scenario} {rows}")
+        _CLIENT.update(client=client, sid=sid)
         before = free_memory()
         t0 = time.perf_counter()
         with Sampler(0.025, [tmp / "ws"]) as sampler:
@@ -464,6 +503,12 @@ def e2e_once(scenario: str, rows: int) -> Dict[str, Any]:
         from src.workspace.store import get_workspace
         ws = get_workspace(sid)
         fingerprint = active_fingerprint(sid) if scenario not in ("over_limit", "late_anomaly") else None
+        totals = active_totals(sid) if fingerprint else None
+        expected = flow.get("expected") or {}
+        totals_ok = None
+        if totals is not None:                  # quantité et séries exactes ; lignes : jours complétés par zéro
+            totals_ok = (totals["qty_total"] == expected.get("qty_total_final", expected.get("qty_total"))
+                         and totals["series"] == expected.get("series"))
         worker_peak = max(sampler.child_peak.values(), default=0)
         reported = getattr(sys.modules.get("src.workspace.import_limits"), "WORKER_METRICS", None)
         exact = max(((m.get("peak_rss") or 0) for m in (reported or [])), default=0)
@@ -481,6 +526,7 @@ def e2e_once(scenario: str, rows: int) -> Dict[str, Any]:
             "stored_mib": round(tree_bytes(ws.path) / MIB, 2),
             "datasets_mib": round(tree_bytes(ws.path / "datasets") / MIB, 2),
             "cells": rows * 4, "canonical_fingerprint": fingerprint,
+            "active_totals": totals, "totals_ok": totals_ok,
         }
     finally:
         import shutil

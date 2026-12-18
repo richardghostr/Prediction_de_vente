@@ -1,0 +1,112 @@
+{
+ "sha": "f2b55c611d1011b5e418996246d32c3217d000b4",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T15:19:12",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "xlsx",
+   "rows": 10000,
+   "expected": {
+    "rows": 9855,
+    "series": 27,
+    "qty_total": 6922
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.868,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 2.314,
+     "status": 200
+    }
+   ],
+   "input_bytes": 173753,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 4.75,
+   "rows_per_s": 2105,
+   "parent_peak_rss_mib": 144.3,
+   "worker_peak_rss_mib": 126.9,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 280.1,
+   "free_before_gib": 3.38,
+   "free_min_gib": 3.24,
+   "free_after_gib": 3.36,
+   "temp_peak_mib": 2.2,
+   "stored_mib": 1.49,
+   "datasets_mib": 0.12,
+   "cells": 40000,
+   "canonical_fingerprint": "eaef3c56895d1581aa0b8c5eb025978020126b3ad5bc72955616182888dac942",
+   "repeats": 1,
+   "wall_s_worst": 4.75,
+   "worker_peak_rss_mib_worst": 126.9,
+   "parent_peak_rss_mib_worst": 144.3,
+   "combined_peak_mib_worst": 280.1,
+   "temp_peak_mib_worst": 2.2,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "xlsx",
+   "rows": 100000,
+   "expected": {
+    "rows": 100010,
+    "series": 274,
+    "qty_total": 69906
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 6.701,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 10.552,
+     "status": 200
+    }
+   ],
+   "input_bytes": 1703747,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 21.72,
+   "rows_per_s": 4605,
+   "parent_peak_rss_mib": 176.4,
+   "worker_peak_rss_mib": 225.3,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 389.3,
+   "free_before_gib": 3.36,
+   "free_min_gib": 3.16,
+   "free_after_gib": 3.36,
+   "temp_peak_mib": 19.7,
+   "stored_mib": 14.43,
+   "datasets_mib": 0.87,
+   "cells": 400000,
+   "canonical_fingerprint": "57ec06ad2e7768d50547ee9a02b65e4861ac003050022d1651f143e3d3cf09c2",
+   "repeats": 1,
+   "wall_s_worst": 21.72,
+   "worker_peak_rss_mib_worst": 225.3,
+   "parent_peak_rss_mib_worst": 176.4,
+   "combined_peak_mib_worst": 389.3,
+   "temp_peak_mib_worst": 19.7,
+   "fingerprint_stable": true
+  }
+ ]
+}
