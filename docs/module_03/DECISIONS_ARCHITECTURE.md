@@ -825,3 +825,63 @@ sous un verrou de fichier par espace, en écriture atomique (temporaire + `os.re
 n'est jamais remplacé ; un verrou indisponible n'apprend rien (journalisé). La mémoire M03-L03 (SQLite,
 transaction `BEGIN IMMEDIATE`) n'apprend qu'après publication ; un aperçu, un abandon ou un refus n'apprennent
 rien. ING-26 : un plan de promotions illisible n'est plus ignoré en silence (journal, audit, note visible).
+
+## D75 — Autorisation d'entraînement : politique unique « required », transition des espaces antérieurs (L10-C)
+
+**Contexte.** En L09, l'absence du registre `training_consent.json` signifiait « espace antérieur » et laissait
+entraîner sans autorisation ; supprimer le fichier (ou restaurer une sauvegarde sans lui) réactivait donc ce
+comportement permissif. L'affichage et le contrôle n'utilisaient pas exactement la même règle (l'espace était
+vérifié par l'un et pas par l'autre) et l'autorisation n'était pas revérifiée au démarrage d'une tâche en file.
+
+**Décision.**
+- La politique est fixée par le code : toute nouvelle demande d'entraînement exige l'autorisation explicite de la
+  version active (organisation, espace, version). L'absence du registre = aucune autorisation.
+- Registre illisible, schéma inconnu ou structure invalide : refus (`consent_unreadable`). Une nouvelle
+  autorisation explicite le remplace ; la copie illisible est conservée (`training_consent.unreadable-*.json`) et
+  l'événement est tracé dans l'audit des versions.
+- Une seule fonction de correspondance pour l'affichage et le contrôle ; une entrée mal formée ne vaut rien.
+- Contrôle à la demande, avant toute mise à jour de configuration (un refus ne modifie rien), et au démarrage
+  effectif par le worker (`queue_worker._assert_training_consent`), avec l'organisation enregistrée à la demande.
+- Espace sans version (antérieur à L06) : la demande d'autorisation, et elle seule, crée une version historique
+  (`dataset_ops.initialize_historical`, L06) qui décrit les données actuelles sans les modifier ; l'audit garde
+  `historical_initialization` puis `training_consent_granted`.
+- Restaurer une version déjà autorisée retrouve son autorisation (mêmes données, même identifiant).
+- Tâches mises en file avant cette version sans autorisation : refusées au démarrage (relancer après autorisation).
+
+**Conséquences.** Les espaces anciens gardent modèles, rapports, prévisions et réglages ; aucun entraînement passé
+n'est réécrit ; une autorisation est demandée avant le prochain entraînement. Trois tests d'intégration des
+modules 01-02 donnent désormais l'autorisation avant d'entraîner (changement de règle voulu, pas de
+contournement). Preuves : `tests/module03/test_m03_l10_consent.py` (24 cas).
+
+## D76 — Anciennes routes d'import : façades dépréciées sans contournement (L10-B)
+
+**Décision.** `/upload`, `/assemble` et `/import` restent disponibles pour les clients API, scripts, benchmarks et
+tests ; l'interface ne les appelle plus. Elles passent par le même service (`src/ingestion/service.py`), le même
+worker, la même file, les mêmes droits (écriture ; espace inactif pour `/import`), le même CSRF, les mêmes limites
+et la même publication atomique ; les décisions (chevauchement, correction confirmée sur aperçu, qualité) y sont
+exigées comme dans le parcours guidé. Elles répondent `Deprecation: true` et
+`Link: </api/spaces/{space}/imports>; rel="successor-version"` ; leur usage est journalisé
+(`horizon.deprecated`, nom de la route seulement).
+
+**Retrait futur, à ces conditions :** plus aucun appelant interne (tests, recette HTTP, benchmarks migrés vers
+`/imports`), au moins une version publiée avec les en-têtes de dépréciation, et un relevé d'usage réel tiré de ce
+journal. Aucune mesure d'usage réel n'existe aujourd'hui (pas de télémétrie) : aucune n'est revendiquée.
+
+**Indicateurs « legacy » maintenus :** mémoire de correspondances `mapping_memory.json` (lecture seule, D74) ;
+version « historique » des espaces antérieurs à L06 ; tâches d'entraînement sans empreinte (refusées, L06).
+La politique d'autorisation « legacy » est supprimée (D75).
+
+## D77 — Double normalisation du parcours guidé conservée (L10-H)
+
+**Constat.** À 500 000 lignes : ancien parcours 23,5 s, parcours guidé 36,1 s dont 11,4 s de contrôle préalable.
+
+**Analyse.** Réutiliser la table normalisée du contrôle à la publication exigerait de lier un artefact
+intermédiaire (dizaines à centaines de Mio) à l'organisation, l'espace, la version de départ, les fichiers et
+leurs empreintes, les conventions, la correspondance, les décisions de qualité, les réglages, la révision du
+plan, une durée de validité et un quota de stockage temporaire, puis de tout revérifier à la publication, avec
+les cas d'artefact altéré, incomplet ou réutilisé entre organisations. Le jeton `plan` actuel garantit déjà que
+la publication porte exactement sur ce qui a été contrôlé, en recalculant tout depuis les blobs immuables.
+
+**Décision.** Conserver la double normalisation en L10 ; l'optimisation est reportée (module ultérieur) et
+devra apporter les preuves listées ci-dessus. Les pics mémoire sont identiques à l'ancien parcours (le contrôle
+et la publication ne s'exécutent jamais ensemble) et les durées restent acceptables aux volumes autorisés.

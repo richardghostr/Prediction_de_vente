@@ -199,6 +199,26 @@ Architecture et matrice des permissions : [PARCOURS_IMPORT_GUIDE.md](PARCOURS_IM
 | Permissions et isolation | lecteur 403 ; autre organisation et identifiant forgé 404 ; anonyme 401 ; CSRF ; admin plateforme non membre 404 | `l09_api::test_role_matrix_isolation_and_csrf_for_every_import_route`, `::test_platform_admin_without_membership_sees_no_import` | OK |
 | ING-16, SEC-06, SEC-07 | — | non modifiés en L09 | **restent ouverts / partiels** (preuves de résolution incomplètes) |
 
+## 2 nonies. M03-L10 — consolidation, autorisation, anciennes routes, file, accessibilité
+
+| Exigence / défaut | Preuve | Statut |
+|---|---|---|
+| D75 — registre absent = aucune autorisation | `l10_consent::test_deleted_registry_never_reactivates_a_permissive_policy`, `l10_consent::test_backup_copy_without_registry_is_refused` | RÉSOLU |
+| D75 — espace ancien : autorisation avant le prochain entraînement | `l10_consent::test_space_fed_only_by_the_old_routes_needs_consent_before_its_next_training` | RÉSOLU |
+| D75 — espace sans version : version historique tracée, sur demande explicite | `l10_consent::test_pre_versioning_space_gets_a_traced_historical_version_only_on_explicit_consent` | RÉSOLU |
+| D75 — registre corrompu, schéma inconnu, structure invalide | `l10_consent::test_unreadable_registry_blocks_training_and_a_new_consent_repairs_it_keeping_a_copy` | RÉSOLU |
+| D75 — organisation, espace, version, entrée mal formée ; affichage = contrôle | `l10_consent::test_status_and_training_check_use_the_same_matching_rule` | RÉSOLU |
+| D75 — version changée, publication interrompue, restauration | `l10_consent::test_consent_for_a_version_that_changed_meanwhile_is_refused`, `l10_consent::test_interrupted_publication_keeps_the_previous_version_and_its_consent`, `l10_consent::test_restoring_an_older_version_uses_the_consent_given_for_that_exact_version` | RÉSOLU |
+| D75 — tâche en file, autorisation disparue : refus au démarrage | `l10_consent::test_queued_training_is_refused_at_start_when_consent_no_longer_holds`, `l10_consent::test_queued_training_with_valid_consent_starts` | RÉSOLU |
+| D75 — un refus ne modifie rien | `l10_consent::test_refused_training_changes_nothing_in_the_space` | RÉSOLU |
+| D76 — anciennes routes dépréciées, mêmes refus que le parcours guidé | `l10_routes::test_old_routes_are_flagged_deprecated_and_point_to_the_guided_route`, `l10_routes::test_old_import_refuses_an_overlap_without_an_explicit_decision_like_the_guided_check`, `l10_routes::test_old_import_refuses_unanswered_quality_problems_like_the_guided_check`, `l10_routes::test_old_routes_keep_the_same_role_rules`, `l10_routes::test_old_import_is_refused_during_a_training_like_the_guided_publication` | RÉSOLU |
+| L10-F — droits retirés pendant l'étape `check`, double soumission, annulation | `l10_queue::test_rights_revoked_while_the_check_step_waits_do_no_business_work`, `l10_queue::test_double_submission_and_cancellation_of_a_waiting_check` | RÉSOLU |
+| ING-28 — `FutureWarning` pandas | sonde L10 sans filtre (journal 192) | RÉSOLU (constat) |
+| L10-E/I — routes guidées par HTTP, Data → ML réel | `tests/e2e/http_recette.py` (`_recette_l10`) | recette |
+| L10-G — accessibilité 375/768/1366 px | `tests/e2e/browser_a11y_l10.mjs` (arbre d'accessibilité, pas de lecteur d'écran réel) | recette |
+| ING-16 | inchangé depuis L08 | **PARTIEL** |
+| SEC-06, SEC-07 | voir `docs/security/SECURITY_TEST_REPORT.md` | **OUVERTS** |
+
 ## 3. Comportements caractérisés (catégorie A, changement prévu par décision)
 
 | Comportement actuel | Test | Décision | Lot qui le changera |
