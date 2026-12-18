@@ -72,12 +72,26 @@ def test_roles_are_recognised(bundle):
     assert any("titre" in n for n in stock["notes"])                    # ligne de titre Excel ignorée
 
 
-def test_overlap_counted_once(bundle):
+def _overlap(report):
+    return next(q for q in report["questions"] if q["id"].startswith("sales_overlap:"))
+
+
+def test_overlap_is_a_decision_then_counted_once(bundle):
+    """M03-L05 (ING-12) : deux exports qui se recouvrent en décembre (mêmes chiffres). Rien n'est retiré sans
+    décision (le plus récent n'est pas l'autorité) ; la question montre les quantités de chaque fichier ;
+    « mêmes ventes exportées deux fois » les compte une fois, et les lignes écartées sont tracées."""
     full, tables, _ = bundle
+    dec = full[full["Date vente"].between("2024-12-01", "2024-12-31")]
     out, report = assemble(tables)
-    assert len(out) == len(full)                                       # décembre pas compté deux fois
+    q = _overlap(report)
+    assert q["blocking"] and q["id"] in report["blocking"] and q["details"]["identical"]
+    assert {"keep_all", "dedupe_identical", "refuse"} <= {o["value"] for o in q["options"]}
+    assert len(out) == len(full) + len(dec)                            # aucune ligne retirée sans décision
+    out, report = assemble(tables, {"decisions": {q["id"]: "dedupe_identical"}})
+    assert q["id"] not in report["blocking"] and report["decisions_applied"] == {q["id"]: "dedupe_identical"}
+    assert len(out) == len(full)                                       # décembre compté une fois
     assert out["quantity"].sum() == pytest.approx(full["Qté vendue"].sum())
-    assert any("en double" in f["text"] for f in report["findings"])
+    assert report["set_aside"]["rows"] == len(dec) and report["conservation"]["complete"]
     assert report["period"] == ["2024-01-01", "2025-06-30"]
 
 
@@ -91,13 +105,17 @@ def _answer_dates(tables, order="day_first"):
 
 def test_joins(bundle):
     _, tables, _ = bundle
-    out, report = assemble(tables, _answer_dates(tables))
-    assert set(out["product_id"]) == set(PRODUCTS.values())            # libellés du catalogue
+    ov = _answer_dates(tables)
+    ov["decisions"] = {_overlap(assemble(tables)[1])["id"]: "dedupe_identical"}
+    out, report = assemble(tables, ov)
+    # M03-L05 : les codes restent les identifiants ; les libellés du catalogue ne servent qu'à l'affichage
+    assert set(out["product_id"]) == set(PRODUCTS)
+    assert report["labels"]["products"] == PRODUCTS
     assert out["price"].eq(1.5).all()                                  # prix des ventes gardé, pas le catalogue
     d = pd.to_datetime(out["date"])
     assert out.loc[d.dt.dayofweek == 0, "stock"].eq(7).all()           # inventaires du lundi
     assert out.loc[d.dt.dayofweek != 0, "stock"].isna().all()          # pas de stock inventé entre deux relevés
-    promo = (out["product_id"] == "Croissant") & (out["store_id"] == "PARIS") & d.between("2024-03-01", "2024-03-10")
+    promo = (out["product_id"] == "B02") & (out["store_id"] == "PARIS") & d.between("2024-03-01", "2024-03-10")
     assert out.loc[promo, "on_promo"].eq(1).all() and out.loc[~promo, "on_promo"].eq(0).all()
 
 
@@ -108,17 +126,22 @@ def test_overrides_change_role(bundle):
     assert "stock" not in out.columns
 
 
-def test_one_file_per_store_question():
-    """Deux fichiers sans colonne magasin, mêmes jours, chiffres différents : un fichier par magasin."""
+def test_one_file_per_store_is_a_decision():
+    """Deux fichiers sans colonne magasin, mêmes jours, chiffres différents. M03-L05 : aucun magasin n'est
+    déduit du nom de fichier sans confirmation ; la question est bloquante et sans réponse par défaut."""
     a, b = (_sales("2024-01-01", "2024-06-30", seed=k).query("Magasin == 'LYON'").drop(columns="Magasin")
             for k in (1, 2))
     tables, _ = read_tables([("ventes_lyon.csv", _csv(a)), ("ventes_paris.csv", _csv(b))])
     out, report = assemble(tables)
-    q = report["questions"][0]
-    assert q["id"] == "split_by_file" and q["value"] is True
-    assert set(out["store_id"]) == {"ventes_lyon", "ventes_paris"} and len(out) == len(a) + len(b)
-    out2, _ = assemble(tables, {"split_by_file": False})
-    assert "store_id" not in out2.columns and len(out2) == len(a)      # recouvrement : une seule source
+    q = _overlap(report)
+    assert q["blocking"] and q["value"] is None and "split_stores" in {o["value"] for o in q["options"]}
+    assert "store_id" not in out.columns and len(out) == len(a) + len(b)   # rien inventé, rien retiré
+    out1, r1 = assemble(tables, {"decisions": {q["id"]: "split_stores"}})
+    assert set(out1["store_id"]) == {"ventes_lyon", "ventes_paris"} and len(out1) == len(a) + len(b)
+    assert not r1["blocking"]
+    lyon = next(o["value"] for o in q["options"] if o["label"].endswith("« ventes_lyon.csv »"))
+    out2, r2 = assemble(tables, {"decisions": {q["id"]: lyon}})       # garder un fichier sur les jours communs
+    assert "store_id" not in out2.columns and len(out2) == len(a) and r2["set_aside"]["rows"] == len(b)
 
 
 def test_wide_excel_is_unpivoted():

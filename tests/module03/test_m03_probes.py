@@ -133,24 +133,29 @@ def test_p08_isolated_real_sales_not_dropped_without_decision():
 
 
 # --- P09 / P10 -------------------------------------------------------------
-@known_defect("ING-11", "P09 : clé de catalogue en double sans avertissement")
 def test_p09_duplicate_catalog_key_is_reported():
+    """ING-11 (résolu L05) : un catalogue à clé en double n'est plus tranché en silence (ni ignoré) : le conflit
+    est rapporté, aucun libellé n'est choisi d'office, les ventes ne changent pas."""
     sales = pd.DataFrame({"date": days(150), "code": "P1", "qte": "2"})
     cat = pd.DataFrame({"code": ["P1", "P1", "P2"], "libelle": ["Lait demi-écrémé", "Lait entier", "Beurre"]})
     _, rep = asm.assemble([asm.Table("t0", "ventes.csv", sales), asm.Table("t1", "articles.csv", cat)])
     texts = [f["text"].lower() for f in rep["findings"]]
     assert any("doublon" in t or "plusieurs" in t for t in texts)
+    conflict = next(c for c in rep["conflicts"] if c["kind"] == "reference_duplicate")
+    assert conflict["effective"] == "code" and not conflict["decided"]       # neutre : aucun nom choisi
+    assert "P1" not in rep["labels"]["products"] and rep["rows"] == 150
 
 
-@known_defect("ING-12", "P10 : 2 400 → 2 250 unités sans question")
 def test_p10_low_overlap_files_keep_total_or_ask():
+    """ING-12 (résolu L05) : deux fichiers au recouvrement faible — total conservé ET question obligatoire."""
     d = days(200)
     a = pd.DataFrame({"date": d, "produit": "P1", "qte": "5"})
     b = pd.DataFrame({"date": d[:30] + list(pd.date_range("2025-01-01", periods=170).strftime("%Y-%m-%d")),
                       "produit": "P1", "qte": "7"})
     out, rep = asm.assemble([asm.Table("t0", "boutique_nord.csv", a), asm.Table("t1", "boutique_sud.csv", b)])
     total_out = float(pd.to_numeric(out["quantity"]).sum())
-    assert total_out == 5 * 200 + 7 * 200 or rep["questions"]
+    assert total_out == 5 * 200 + 7 * 200                                    # rien retiré sans décision
+    assert any(q["id"].startswith("sales_overlap:") and q["blocking"] for q in rep["questions"])
 
 
 # --- P11 / P12 -------------------------------------------------------------
@@ -162,8 +167,8 @@ def _hist():
                          "qte": [3, 4] * 200})
 
 
-@known_defect("ING-06", "P11 : exclusion S2 / P1 perdue au réimport")
 def test_p11_reimport_keeps_user_exclusions(new_ws):
+    """ING-06, partie traitée en L05 (provisoire) : la série exclue existe encore → exclusion conservée."""
     ws = new_ws("Sonde reimport")
     ing.ingest(ws, _hist(), HIST_MAP, holidays="none")
     ing.set_exclusions(ws, ["S2 / P1"])
@@ -247,8 +252,10 @@ def test_c03_excel_multisheet_with_title_rows(tmp_path):
     assert list(tables[0].df.columns)[:3] == ["Date", "SKU", "Units sold"]
 
 
-@known_defect("ING-20", "C04 : 42 (Excel) contre 00042 (CSV), catalogue non relié")
 def test_c04_leading_zeros_between_excel_and_csv(tmp_path):
+    """ING-20 (résolu L05) : 42 (cellule Excel numérique) et 00042 (code texte du catalogue). Le rapprochement est
+    PROPOSÉ, jamais appliqué d'office ; confirmé, le catalogue se rattache. L'identifiant des ventes reste 42 et
+    n'est jamais remplacé par le libellé (le libellé sert à l'affichage)."""
     from openpyxl import Workbook
     wb = Workbook()
     ws = wb.active
@@ -260,8 +267,12 @@ def test_c04_leading_zeros_between_excel_and_csv(tmp_path):
     cat = tmp_path / "catalogue.csv"
     cat.write_text("SKU;Libelle\n00042;Thé vert\n", encoding="utf-8")
     tables, _ = asm.read_tables([("ventes_num.xlsx", xlsx), ("catalogue.csv", cat)])
-    out, _ = asm.assemble(tables)
-    assert "Thé vert" in set(out["product_id"])
+    out, rep = asm.assemble(tables)
+    q = next(q for q in rep["questions"] if q["id"].startswith("id_link:"))
+    assert q["details"]["pairs"] == [["00042", "42"]] and q["value"] is None and q["default"] == "keep_separate"
+    assert rep["labels"]["products"] == {}                                   # rien relié sans décision
+    out, rep = asm.assemble(tables, {"decisions": {q["id"]: "link"}})
+    assert set(out["product_id"]) == {"42"} and rep["labels"]["products"] == {"42": "Thé vert"}
 
 
 def test_c05_ambiguous_month_first_dates():

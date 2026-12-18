@@ -92,8 +92,8 @@ def test_a_reimport_replaces_the_whole_history(new_ws):
     assert _training_view(ws)["start"] == str((pd.Timestamp(days(1)[0]) + pd.Timedelta(days=200)).date())
 
 
-@known_defect("ING-06", "périodes non fiables validées perdues au réimport")
 def test_c_reimport_keeps_unreliable_periods(new_ws):
+    """ING-06, partie traitée en L05 (provisoire) : une période non fiable générale est conservée au réimport."""
     ws = new_ws("Periodes")
     ing.ingest(ws, _hist(), MAP, holidays="none")
     ing.set_unreliable(ws, [{"start": "2024-02-01", "end": "2024-02-10"}])

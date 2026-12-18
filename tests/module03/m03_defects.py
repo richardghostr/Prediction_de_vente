@@ -33,19 +33,11 @@ class KnownDefect:
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-06", "P1", "Réimport : configuration utilisateur réinitialisée",
-                "build_config repart des valeurs par défaut et réécrit tout pipeline.yaml "
-                "(ingest.py l. 306-326, 348-349) ; upgrade_config écrase models/selection (MODEL-CONFIG)",
+                "depuis L05, exclusions et périodes non fiables sont reportées quand la correspondance est "
+                "démontrée, sinon la publication est refusée (settings_guard) ; restent : upgrade_config écrase "
+                "models/selection (MODEL-CONFIG) et un second dépôt remplace le premier (entreprise H)",
                 "exclusions, périodes non fiables et réglages personnalisés conservés ou abandon confirmé",
                 "L07"),
-    KnownDefect("ING-11", "P2", "Clé dupliquée dans un catalogue tranchée sans avertissement",
-                "assemble._attach_catalog garde une ligne par clé (assemble.py l. 930)",
-                "conflit de cardinalité rapporté", "L05"),
-    KnownDefect("ING-12", "P2", "Recouvrement faible entre fichiers dédoublonné sans question",
-                "assemble._combine_sales (assemble.py l. 846-893)",
-                "question posée ou total conservé", "L05"),
-    KnownDefect("ING-20", "P2", "Zéros initiaux perdus entre Excel et CSV",
-                "cellule Excel numérique 42 contre code texte 00042 (assemble.py l. 648-652)",
-                "liaison proposée et confirmée", "L05"),
 )}
 
 
@@ -109,6 +101,15 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ING-25", "P3", "Magasin implicite « MAGASIN » indiscernable d'un vrai magasin",
                 "ingest.SINGLE_STORE = « MAGASIN » écrit comme un identifiant ordinaire (ingest.py l. 52, 155-157)",
                 "identifiant réservé (décision 01 : __single__) et caractère implicite tracé", "L04"),
+    KnownDefect("ING-11", "P2", "Clé dupliquée dans un catalogue tranchée sans avertissement",
+                "assemble._attach_catalog garde une ligne par clé (assemble.py l. 930)",
+                "conflit de cardinalité rapporté", "L05"),
+    KnownDefect("ING-12", "P2", "Recouvrement faible entre fichiers dédoublonné sans question",
+                "assemble._combine_sales (assemble.py l. 846-893)",
+                "question posée ou total conservé", "L05"),
+    KnownDefect("ING-20", "P2", "Zéros initiaux perdus entre Excel et CSV",
+                "cellule Excel numérique 42 contre code texte 00042 (assemble.py l. 648-652)",
+                "liaison proposée et confirmée", "L05"),
 )}
 
 

@@ -54,6 +54,11 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+from src.ingestion.assembly import cardinality as card
+from src.ingestion.assembly import conflicts as cf
+from src.ingestion.assembly import conservation
+from src.ingestion.assembly import links as lk
+from src.ingestion.quality.rules import units as r_units
 from src.ingestion import encoding as ingestion_encoding
 from src.ingestion import mapping as ingestion_mapping
 from src.ingestion import numbers as ingestion_numbers
@@ -507,8 +512,11 @@ def read_tables(files: Iterable[Tuple[str, Source]]) -> Tuple[List[Table], List[
                 staged.append((name, path))
         flat = sorted(expand_files(staged, notes, _budget=budget, _temp_dir=temp_dir),
                       key=lambda x: x[0].lower())
+        short = {n: (n.split("/", 1)[1] if "/" in n and n.split("/")[0] else n) for n, _ in flat}
+        clash = {s for s in short.values() if list(short.values()).count(s) > 1}
         for name, src in flat:
-            label = name.split("/", 1)[1] if "/" in name and name.split("/")[0] else name
+            # M03-L05 : deux fichiers de même nom dans des dossiers différents gardent des noms distincts
+            label = short[name] if short[name] not in clash else name
             try:
                 path = src if isinstance(src, Path) else None
                 if path is None:
@@ -749,9 +757,13 @@ def classify(t: Table, g: Dict[str, Optional[str]]) -> Tuple[str, str]:
             return "prices", "Prix datés par produit."
         if g.get("promo") or (g.get("start") and g.get("end")) or hint == "promotions":
             return "promotions", "Promotions par produit, à des dates ou sur des périodes."
-    if not dated and prod and t.df[prod].nunique() >= 0.95 * t.df[prod].notna().sum():
+    # M03-L05 : un référentiel à clés en double reste un référentiel (ses doublons sont signalés, ING-11),
+    # au lieu d'être ignoré en silence
+    if not dated and prod and (t.df[prod].nunique() >= 0.95 * t.df[prod].notna().sum()
+                               or g.get("product_label") or hint == "catalog"):
         return "catalog", "Liste d'articles (une ligne par produit), sans date."
-    if not dated and store and not prod and t.df[store].nunique() >= 0.95 * t.df[store].notna().sum():
+    if not dated and store and not prod and (t.df[store].nunique() >= 0.95 * t.df[store].notna().sum()
+                                             or g.get("store_label") or hint == "stores"):
         return "stores", "Liste de magasins (une ligne par magasin), sans date."
     if dated and not prod:
         return "other", "Données datées sans produit (indicateur externe, fréquentation…) : non utilisées."
@@ -771,11 +783,27 @@ USES = {"sales": ["date", "store_id", "product_id", "quantity", "price", "promo"
 # ---------------------------------------------------------------------------
 # 4-6. Assemblage
 # ---------------------------------------------------------------------------
+def _code(v: Any) -> Any:
+    """Identifiant d'une cellule, à l'identique (M03-L05, ING-01) : texte gardé tel quel (espaces de bord
+    retirés seulement) ; un NOMBRE lu dans Excel (12.0) est écrit sans sa partie décimale nulle (12), car
+    c'est la même cellule ; vide → absent. Un texte « 12.0 » d'un CSV n'est pas modifié."""
+    if v is None or (isinstance(v, float) and np.isnan(v)) or v is pd.NA or v is pd.NaT:
+        return np.nan
+    if isinstance(v, (bool, np.bool_)):
+        return str(v)
+    if isinstance(v, (int, np.integer)):
+        return str(int(v))
+    if isinstance(v, (float, np.floating)):
+        return str(int(v)) if float(v).is_integer() and abs(v) < 2 ** 53 else repr(float(v))
+    s = str(v).strip()
+    return s if s else np.nan
+
+
 def _key(s: pd.Series) -> pd.Series:
-    def conv(x: pd.Series) -> pd.Series:
-        # 12.0 (Excel) et 12 désignent le même code
-        return x.astype(str).str.strip().str.replace(r"^(\d+)\.0$", r"\1", regex=True)
-    return _by_unique(s, conv)
+    u = pd.unique(s)
+    mapping = {x: _code(x) for x in u if not (isinstance(x, float) and np.isnan(x))}
+    out = s.map(lambda x: mapping.get(x, np.nan) if not (isinstance(x, float) and np.isnan(x)) else np.nan)
+    return out.astype(object)
 
 
 def _num(s: pd.Series, convention: Optional[str] = None) -> pd.Series:
@@ -955,25 +983,22 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
         if role != "other":
             batches.setdefault((role, tuple(sorted((k, v) for k, v in g.items() if v))), []).append(t)
 
+    reg = cf.Registry(ov.get("decisions"))
     std: Dict[str, List[pd.DataFrame]] = {r: [] for r in ROLES}
     cleaning: List[str] = []
+    extras_all: List[str] = []
     for (role, gitems), ts in batches.items():
-        df = pd.concat([t.df.assign(_tid=t.id) for t in ts], ignore_index=True) if len(ts) > 1 \
-            else ts[0].df.assign(_tid=ts[0].id)
-        if role == "sales":     # export de caisse / ERP : doublons, annulations, tests, codes à unifier
-            g = dict(gitems)
-            cols = {k: g.get(k) for k in ("date", "store_id", "product_id", "quantity", "price", "promo")}
-            cols["_tid"] = "_tid"
-            df, notes = clean.clean_lines(df, cols)
-            if g.get("date") and df[g["date"]].dtype == object:
-                fmt = clean.date_formats(df[g["date"]])
-                if "," in fmt:
-                    notes.append(f"Dates écrites en plusieurs formats, toutes lues : {fmt}.")
-            cleaning += notes
-            for t in ts:
-                entries[t.id]["notes"] += notes if len(ts) == 1 else []
-        part = _standardize(df, dict(gitems), role, entries, numbers_by_table, orders_by_table)
+        df = pd.concat([_with_record(t) for t in ts], ignore_index=True) if len(ts) > 1 else _with_record(ts[0])
+        g = dict(gitems)
+        if role == "sales" and g.get("date") and df[g["date"]].dtype == object:
+            fmt = clean.date_formats(df[g["date"]])
+            if "," in fmt:
+                cleaning.append(f"Dates écrites en plusieurs formats, toutes lues : {fmt}.")
+        part = _standardize(df, g, role, entries, numbers_by_table, orders_by_table, names)
         cleaning += part.attrs.pop("cleaning", [])
+        for c in part.attrs.pop("extras", []):
+            if c not in extras_all:
+                extras_all.append(c)
         std[role].append(part)
     if not std["sales"]:
         raise NoSalesError(
@@ -982,42 +1007,80 @@ def assemble(tables: List[Table], overrides: Optional[Dict[str, Any]] = None,
             {"tables": info, "findings": [], "questions": questions, "period": None, "rows": 0,
              "n_products": 0, "n_stores": 0})
     stack = {r: pd.concat(v, ignore_index=True) for r, v in std.items() if v}
-    odd = clean.date_outliers(stack["sales"]["date"])
-    if odd.any():
-        years = sorted({str(y) for y in stack["sales"].loc[odd, "date"].dt.year.unique()})
-        cleaning.append(f"{_int(odd.sum())} ligne(s) à date impossible, isolée(s) loin de l'historique "
-                        f"({', '.join(years[:4])}) écartée(s) : date manquante ou mal saisie dans l'export.")
-        stack["sales"] = stack["sales"][~odd]
     findings += [{"level": "info", "text": n} for n in cleaning]
-    involved = {r: [names[i] for i in d["_tid"].unique()] for r, d in stack.items()}
+    involved = {r: sorted({names[i] for i in d["_tid"].unique()}) for r, d in stack.items()}
 
-    sales, q = _combine_sales(stack["sales"], names, ov.get("split_by_file"), findings)
-    questions += q
-    has_store = sales["store_id"].notna().any()
+    # Ventes : aucune ligne n'est retirée ici en dehors de VOS décisions (recouvrements, fichier écarté).
+    # Doublons d'export, annulations, commandes de test, dates isolées, codes écrits autrement : traités à
+    # l'import par le moteur de qualité (M03-L04), avec ses décisions, exactement comme pour un fichier seul.
+    cons = conservation.Report()
+    sales = stack["sales"]
+    cons.stage("read", "Lignes lues dans les fichiers de ventes", sales, groups=True)
+    sales, removed, reasons = _combine_sales(sales, names, reg, findings)
+    cons.stage("combined", "Ventes réunies, après vos décisions (recouvrements, magasins)", sales,
+               removed=removed, reasons=reasons, groups=True)
+    has_store = bool(sales["store_id"].notna().any())
 
-    # catalogue / magasins : rattachement par inclusion des valeurs
+    relations: List[Dict[str, Any]] = []
+    labels: Dict[str, Dict[str, str]] = {"products": {}, "stores": {}}
     for tid, cat in stack["catalog"].groupby("_tid", sort=False) if "catalog" in stack else []:
-        sales = _attach_catalog(sales, cat, names[tid], findings)
-    if "stock" in stack:
-        sales = _attach_dated(sales, stack["stock"], "stock", has_store, findings, involved["stock"])
-    if "prices" in stack:
-        sales = _attach_prices(sales, stack["prices"], has_store, findings, involved["prices"])
-    if "promotions" in stack:
-        sales = _attach_promos(sales, stack["promotions"], has_store, findings, involved["promotions"])
+        _attach_reference(sales, cat, "product", names[tid], reg, findings, relations, labels)
     for tid, st in stack["stores"].groupby("_tid", sort=False) if "stores" in stack else []:
-        sales = _attach_stores(sales, st, names[tid], findings)
-    sales = _relabel(sales, findings)
+        _attach_reference(sales, st, "store", names[tid], reg, findings, relations, labels)
+    for role, fn, label in (("stock", _attach_stock, "Stock rattaché"), ("prices", _attach_prices, "Prix rattachés"),
+                            ("promotions", _attach_promos, "Promotions rattachées")):
+        if role in stack:
+            sales = fn(sales, stack[role], has_store, reg, findings, relations, involved[role])
+            cons.stage(role, label + " (aucune ligne de vente ajoutée ni retirée)", sales, preserving=True)
+    cons.stage("output", "Table assemblée", sales, preserving=True, groups=True)
+    cons.raise_if_incomplete()
 
-    sales = sales.sort_values(["date", "store_id", "product_id"], kind="stable")
+    for q in questions:                       # questions de lecture et de colonnes (L02-L03)
+        q.setdefault("decision", False)
+    questions += reg.questions()
+    sales = sales.sort_values(["date", "store_id", "product_id", "_source", "_record"], kind="stable",
+                              na_position="last")
     out = sales.assign(date=sales["date"].dt.strftime("%Y-%m-%d"))
-    out = out[[c for c in ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock"]
-               if c in out.columns and (c != "store_id" or has_store)]]
+    cols = [c for c in OUTPUT if c in out.columns and (c != "store_id" or has_store)]
+    cols += [c for c in extras_all if c in out.columns] + list(PROVENANCE)
+    out = out[cols].reset_index(drop=True)
+    ledger = _ledger(removed, reasons)
+    n_labels = {k: len(v) for k, v in labels.items()}
     report = {"tables": info, "findings": findings, "questions": questions, "cleaning": cleaning,
-              "blocking": [q["id"] for q in questions if q.get("blocking") and q.get("value") is None],
-              "period": _period(sales["date"]), "rows": len(out),
+              "blocking": [q["id"] for q in questions if q.get("blocking") and q.get("value") is None]
+              + [c.id for c in reg.pending if c.value is not None],
+              "period": _period(sales["date"]), "rows": len(out), "columns": list(out.columns),
               "n_products": int(sales["product_id"].nunique()),
-              "n_stores": int(sales["store_id"].nunique()) if has_store else 1}
-    return out.reset_index(drop=True), report
+              "n_stores": int(sales["store_id"].nunique()) if has_store else 1,
+              "conflicts": reg.to_list(), "decisions_applied": reg.applied(), "stale_decisions": reg.stale,
+              "relations": relations, "conservation": cons.to_dict(),
+              "labels": {k: dict(list(v.items())[:MAX_LABELS]) for k, v in labels.items()},
+              "labels_truncated": {k: n for k, n in n_labels.items() if n > MAX_LABELS},
+              "set_aside": {"rows": int(len(ledger)), "by_reason": cons.set_aside}}
+    out.attrs["set_aside"] = ledger
+    return out, report
+
+
+OUTPUT = ["date", "store_id", "product_id", "quantity", "price", "on_promo", "stock", "unit", "currency"]
+PROVENANCE = ("_source", "_record")
+MAX_LABELS = 100_000
+MAX_STORE_OPTIONS = 30
+
+
+def _with_record(t: Table) -> pd.DataFrame:
+    """Lignes d'un tableau avec son identifiant et le numéro d'enregistrement (1 = première ligne de données)."""
+    return t.df.assign(_tid=t.id, _rec=np.arange(1, len(t.df) + 1, dtype="int64"))
+
+
+def _ledger(removed: pd.DataFrame, reasons: pd.Series) -> pd.DataFrame:
+    """Lignes de ventes mises de côté par une décision d'assemblage : provenance, valeurs, raison."""
+    if removed is None or not len(removed):
+        return pd.DataFrame(columns=["_source", "_record", "date", "store_id", "product_id", "quantity", "reason"])
+    keep = [c for c in ("_source", "_record", "date", "store_id", "product_id", "quantity") if c in removed]
+    out = removed[keep].copy()
+    out["date"] = out["date"].dt.strftime("%Y-%m-%d")
+    out["reason"] = reasons.reindex(removed.index).to_numpy()
+    return out.sort_values(["_source", "_record"], kind="stable").reset_index(drop=True)
 
 
 def _per_table(df: pd.DataFrame, answers: Dict[str, Dict[str, str]], col: str):
@@ -1030,11 +1093,22 @@ def _per_table(df: pd.DataFrame, answers: Dict[str, Dict[str, str]], col: str):
 
 def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
                  entries: Dict[str, Dict[str, Any]], conventions: Optional[Dict[str, Dict[str, str]]] = None,
-                 orders: Optional[Dict[str, Dict[str, str]]] = None) -> pd.DataFrame:
+                 orders: Optional[Dict[str, Dict[str, str]]] = None,
+                 names: Optional[Dict[str, str]] = None) -> pd.DataFrame:
     """Colonnes canoniques d'un lot de fichiers de même famille (colonne `_tid` = fichier d'origine).
     `conventions` / `orders` : réponses par fichier ({id du fichier: {colonne: réponse}}), jamais étendues
-    aux autres fichiers du lot (M03-L03, décision 2)."""
+    aux autres fichiers du lot (M03-L03, décision 2).
+
+    Ventes (M03-L05) : AUCUNE ligne n'est retirée ici. Une date illisible, un produit absent ou une quantité
+    illisible restent sur leur ligne (valeur inconnue) avec leur provenance (`_source`, `_record`) : le
+    moteur de qualité les compte, les met en quarantaine et demande une décision à l'import. Les colonnes
+    non utilisées (statut, n° de ligne, canal…) sont conservées pour ses règles (annulations, doublons
+    d'export, commandes de test). Les tableaux complémentaires gardent leurs seules lignes utilisables
+    (comptées dans les notes du fichier et dans les diagnostics de rattachement)."""
     out = pd.DataFrame({"_tid": df["_tid"]}, index=df.index)
+    names = names or {}
+    out["_source"] = df["_tid"].map(lambda t: names.get(t, t))
+    out["_record"] = df["_rec"] if "_rec" in df else np.arange(1, len(df) + 1)
     promo_notes: List[str] = []
     conventions = conventions or {}
     orders = orders or {}
@@ -1042,7 +1116,7 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
         if g.get(c) and c in USES[role]:
             parts = list(_per_table(df, orders, g[c]))
             if len(parts) == 1:
-                out[c] = parse_dates(df[g[c]], parts[0][0])
+                out[c] = parse_dates(df[g[c]], parts[0][0]).astype("datetime64[ns]")
             else:
                 res = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
                 for value, mask in parts:
@@ -1055,30 +1129,39 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
         if g.get(c) and c in USES[role]:
             if not ingestion_reader.enabled():
                 out[c] = _num(df[g[c]])
-                continue
-            values = pd.Series(np.nan, index=df.index, dtype="float64")
-            unresolved = non_finite = incompatible = 0
-            for chosen, mask in _per_table(df, conventions, g[c]):
-                parsed = ingestion_numbers.parse_series(df.loc[mask, g[c]],
-                                                        chosen if chosen in ingestion_numbers.CONVENTIONS else None,
-                                                        strip_percent=True)
-                values[mask] = np.asarray(parsed.values, dtype="float64")
-                unresolved += parsed.unresolved
-                non_finite += parsed.profile.non_finite
-                incompatible += parsed.incompatible
-            out[c] = values
-            problems = []
-            if unresolved:
-                problems.append(f"{_int(unresolved)} valeur(s) de « {g[c]} » ambiguë(s) (« 1.234 » = 1,234 "
-                                "ou 1 234 ?) laissée(s) inconnue(s) : précisez le séparateur décimal")
-            if non_finite:
-                problems.append(f"{_int(non_finite)} valeur(s) non finie(s) (inf, NaN) dans "
-                                f"« {g[c]} » rejetée(s)")
-            if incompatible:
-                problems.append(f"{_int(incompatible)} valeur(s) de « {g[c]} » incompatibles avec le "
-                                "séparateur décimal choisi, laissée(s) inconnue(s)")
-            for tid in df["_tid"].unique():
-                entries[tid]["notes"] += [p_ + "." for p_ in problems]
+            else:
+                values = pd.Series(np.nan, index=df.index, dtype="float64")
+                unresolved = non_finite = incompatible = 0
+                for chosen, mask in _per_table(df, conventions, g[c]):
+                    parsed = ingestion_numbers.parse_series(
+                        df.loc[mask, g[c]], chosen if chosen in ingestion_numbers.CONVENTIONS else None,
+                        strip_percent=True)
+                    values[mask] = np.asarray(parsed.values, dtype="float64")
+                    unresolved += parsed.unresolved
+                    non_finite += parsed.profile.non_finite
+                    incompatible += parsed.incompatible
+                out[c] = values
+                problems = []
+                if unresolved:
+                    problems.append(f"{_int(unresolved)} valeur(s) de « {g[c]} » ambiguë(s) (« 1.234 » = 1,234 "
+                                    "ou 1 234 ?) laissée(s) inconnue(s) : précisez le séparateur décimal")
+                if non_finite:
+                    problems.append(f"{_int(non_finite)} valeur(s) non finie(s) (inf, NaN) dans "
+                                    f"« {g[c]} » rejetée(s)")
+                if incompatible:
+                    problems.append(f"{_int(incompatible)} valeur(s) de « {g[c]} » incompatibles avec le "
+                                    "séparateur décimal choisi, laissée(s) inconnue(s)")
+                for tid in df["_tid"].unique():
+                    entries[tid]["notes"] += [p_ + "." for p_ in problems]
+            # float64 confiné (M03-L05) : au-delà de 2^53, un entier n'est plus représenté exactement
+            # (9 007 199 254 740 993 deviendrait …992) : la valeur est laissée inconnue, jamais arrondie.
+            huge = out[c].abs() >= conservation.LIMIT
+            if huge.any():
+                out.loc[huge, c] = np.nan
+                for tid, n in out.loc[huge, "_tid"].value_counts().items():
+                    entries[tid]["notes"].append(
+                        f"{_int(n)} valeur(s) de « {g[c]} » trop grande(s) pour être représentée(s) exactement : "
+                        "laissée(s) inconnue(s).")
     if g.get("promo") and "promo" in USES[role]:
         if role == "sales":     # même lecture que l'import d'un seul fichier (remise en %, valeurs impossibles)
             out["on_promo"], notes = clean.to_promo(df[g["promo"]], g["promo"])
@@ -1091,234 +1174,614 @@ def _standardize(df: pd.DataFrame, g: Dict[str, Optional[str]], role: str,
             out["on_promo"] = np.where(low.isin(TRUE_WORDS), 1.0, np.where(low.isin(FALSE_WORDS), 0.0, val))
     for c in ("product_label", "store_label"):
         if g.get(c) and c in USES[role]:
-            out[c] = _by_unique(df[g[c]], lambda x: x.astype(str).str.strip())
+            lab = _by_unique(df[g[c]], lambda x: x.astype(str).str.strip())
+            out[c] = lab.where(df[g[c]].notna() & (lab != ""))
+    extras: List[str] = []
+    if role == "sales":
+        used = {v for v in g.values() if v}
+        rest = [c for c in df.columns if c not in used and c not in ("_tid", "_rec")]
+        for kind, words in (("unit", r_units.UNIT_NAMES), ("currency", r_units.CURRENCY_NAMES)):
+            col = r_units.find(df, rest, words)
+            if col is not None:
+                v = df[col].astype("string").str.strip()
+                out[kind] = v.mask(v == "").astype(object)
+                rest.remove(col)
+        for c in rest:
+            name = str(c) if str(c) not in OUTPUT and str(c) not in PROVENANCE else f"{c} (fichier)"
+            out[name] = df[c]
+            extras.append(name)
     if "date" in out:
         bad = out["date"].isna()
         for tid, n in out.loc[bad, "_tid"].value_counts().items():
-            entries[tid]["notes"].append(f"{_int(n)} ligne(s) sans date lisible ignorée(s).")
-        out = out[~bad]
-        span = out.groupby("_tid")["date"].agg(["min", "max"])
+            entries[tid]["notes"].append(
+                f"{_int(n)} ligne(s) sans date lisible" + (" : gardée(s) avec leur provenance, elles seront "
+                                                            "comptées et mises à part à l'import."
+                                                            if role == "sales" else " ignorée(s)."))
+        if role != "sales":
+            out = out[~bad]
+        span = out[out["date"].notna()].groupby("_tid")["date"].agg(["min", "max"])
         for tid, (a, b) in span.iterrows():
             entries[tid]["period"] = [str(a.date()), str(b.date())]
-    if "product_id" in out:
-        out = out[(out["product_id"] != "") & (out["product_id"].str.lower() != "nan")]
+    if role != "sales":
+        for c in ("product_id", "store_id"):
+            if c in out and c in NEEDS[role]:
+                bad = out[c].isna()
+                for tid, n in out.loc[bad, "_tid"].value_counts().items():
+                    entries[tid]["notes"].append(f"{_int(n)} ligne(s) sans code ignorée(s).")
+                out = out[~bad]
     out.attrs["cleaning"] = promo_notes
+    out.attrs["extras"] = extras
     return out
 
 
-def _combine_sales(sales: pd.DataFrame, names: Dict[str, str], split_by_file: Optional[bool],
-                   findings: List[Dict[str, str]]) -> Tuple[pd.DataFrame, List[Dict[str, Any]]]:
-    """Ventes de tous les fichiers empilées ; une seule source par (jour, magasin, produit)."""
-    questions: List[Dict[str, Any]] = []
+def _store_label(name: str) -> str:
+    """Nom de magasin proposé pour un fichier : son nom complet (dossier, feuille) sans extension."""
+    head, sep, sheet = name.partition(" › ")
+    p = Path(head)
+    base = str(p.with_suffix("")) if p.suffix.lower() in TABLE_EXT + (".zip",) else head
+    return base.replace("\\", "/") + (f" › {sheet}" if sep else "")
+
+
+def _unique_labels(names: List[str], taken: Iterable[str]) -> Dict[str, str]:
+    used = set(taken)
+    out: Dict[str, str] = {}
+    for n in names:
+        base = _store_label(n)
+        label, i = base, 2
+        while label in used:
+            label, i = f"{base} ({i})", i + 1
+        used.add(label)
+        out[n] = label
+    return out
+
+
+def _overlap_components(sales: pd.DataFrame, names: Dict[str, str], accepted: set
+                        ) -> List[Dict[str, Any]]:
+    """Groupes de fichiers dont les ventes partagent des clés (jour, magasin, produit), hors couples déjà
+    acceptés comme distincts. Calcul sur les clés agrégées par fichier, jamais fichier contre fichier."""
+    ok = sales["date"].notna() & sales["product_id"].notna()
+    if sales.loc[ok, "_tid"].nunique() < 2:
+        return []
+    v = sales.loc[ok, ["date", "store_id", "product_id", "_tid", "quantity"]
+                  + [c for c in ("price", "on_promo") if c in sales]].copy()
+    v["_store"] = v["store_id"].astype(object).where(v["store_id"].notna(), "\x00")
+    # empreinte des lignes d'un fichier pour une clé (insensible à l'ordre des lignes)
+    h = pd.util.hash_pandas_object(v[[c for c in ("quantity", "price", "on_promo") if c in v]], index=False)
+    v["_h"] = (h.to_numpy() % np.uint64(1_000_000_007)).astype("int64")
+    key = ["date", "_store", "product_id"]
+    agg = v.groupby(key + ["_tid"], sort=False).agg(n=("_h", "size"), sig=("_h", "sum"),
+                                                     q=("quantity", "sum")).reset_index()
+    agg["files"] = agg.groupby(key, sort=False)["_tid"].transform("size")
+    shared = agg[agg["files"] > 1]
+    if shared.empty:
+        return []
+    pairs = shared[key + ["_tid"]].merge(shared[key + ["_tid"]], on=key, suffixes=("_a", "_b"))
+    pairs = pairs[pairs["_tid_a"] < pairs["_tid_b"]]
+    pp = pairs[["_tid_a", "_tid_b"]].drop_duplicates()
+    pp = pp[[(a, b) not in accepted for a, b in zip(pp["_tid_a"], pp["_tid_b"])]]
+    if pp.empty:
+        return []
+    parent: Dict[str, str] = {}
+
+    def find(x: str) -> str:
+        while parent.setdefault(x, x) != x:
+            x = parent[x]
+        return x
+    for a, b in zip(pp["_tid_a"], pp["_tid_b"]):
+        parent[find(a)] = find(b)
+    comps: Dict[str, List[str]] = {}
+    for t in sorted(set(pp["_tid_a"]) | set(pp["_tid_b"])):
+        comps.setdefault(find(t), []).append(t)
+    out = []
+    live = {(a, b) for a, b in zip(pp["_tid_a"], pp["_tid_b"])}
+    for tids in comps.values():
+        tids = sorted(tids, key=lambda t: names[t])
+        sel = shared[shared["_tid"].isin(tids)]
+        sel = sel[sel.groupby(key, sort=False)["_tid"].transform("size") > 1]
+        same = bool((sel.groupby(key, sort=False)["sig"].nunique() == 1).all()
+                    and (sel.groupby(key, sort=False)["n"].nunique() == 1).all())
+        per_file = {}
+        for t in tids:
+            s = sel[sel["_tid"] == t]
+            per_file[names[t]] = {"rows": int(s["n"].sum()), "keys": int(len(s)),
+                                  "quantity": conservation.exact_sum(s["q"])["sum"]}
+        out.append({"tids": tids, "keys": sel[key].drop_duplicates(), "n_keys": int(len(sel[key].drop_duplicates())),
+                    "period": _period(sel["date"]), "identical": same, "per_file": per_file,
+                    "pairs": sorted(p for p in live if p[0] in tids)})
+    return out
+
+
+def _combine_sales(sales: pd.DataFrame, names: Dict[str, str], reg: "cf.Registry",
+                   findings: List[Dict[str, str]]) -> Tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
+    """Ventes de tous les fichiers empilées (M03-L05). Aucune source n'est l'autorité par défaut :
+    - un fichier sans colonne magasin, à côté de fichiers qui en ont : question « à quel magasin ? »
+      (défaut neutre : magasin inconnu, lignes mises à part à l'import) ;
+    - des fichiers qui partagent des jours, magasins et produits : question obligatoire (tout garder,
+      compter une fois des ventes démontrées identiques, garder un fichier sur la période commune, un
+      fichier par magasin, ou corriger les fichiers). Les quantités de chaque fichier sont montrées.
+    Renvoie (ventes, lignes mises de côté par décision, raison de chacune)."""
+    sales = sales.copy()
     if "store_id" not in sales:
         sales["store_id"] = np.nan
-    tids = list(sales["_tid"].unique())
-    no_store = sales.groupby("_tid", sort=False)["store_id"].apply(lambda s: s.isna().all())
-    nostore_ids = [t for t in tids if no_store[t]]
-    if len(nostore_ids) >= 2:
-        ov, same = _overlap(sales[sales["_tid"].isin(nostore_ids)])
-        if ov > 0.2:
-            recommended = same < 0.5
-            questions.append({
-                "id": "split_by_file",
-                "title": "Un fichier par magasin ?",
-                "text": (f"{len(nostore_ids)} fichiers de ventes sans colonne magasin couvrent les mêmes jours et "
-                         f"produits ({_pct(ov)} en commun), avec "
-                         + ("des chiffres différents." if recommended else "les mêmes chiffres.")),
-                "options": [
-                    {"value": True, "label": "Oui, chaque fichier correspond à un magasin",
-                     "help": "Le nom du fichier devient le nom du magasin.", "recommended": recommended},
-                    {"value": False, "label": "Non, ce sont des exports qui se recouvrent",
-                     "help": "Les jours en double ne sont comptés qu'une fois.", "recommended": not recommended},
-                ],
-                "value": recommended if split_by_file is None else bool(split_by_file),
-            })
-            split_by_file = recommended if split_by_file is None else split_by_file
-    if split_by_file and nostore_ids:
-        stem = {t: Path(names[t].split(" › ")[0]).stem for t in nostore_ids}
-        m = sales["_tid"].isin(nostore_ids)
-        sales.loc[m, "store_id"] = sales.loc[m, "_tid"].map(stem)
+    sales["store_id"] = sales["store_id"].astype(object)
+    removed: List[pd.DataFrame] = []
+    reasons: List[pd.Series] = []
 
-    # priorité : le fichier qui va le plus loin dans le temps (export le plus récent), puis le nom
-    last = sales.groupby("_tid")["date"].max()
-    order = sorted(tids, key=lambda t: (last[t], names[t]), reverse=True)
-    rank = {t: i for i, t in enumerate(order)}
-    sales["_rank"] = sales["_tid"].map(rank)
+    def drop(mask: pd.Series, why: str) -> None:
+        nonlocal sales
+        if mask.any():
+            removed.append(sales[mask])
+            reasons.append(pd.Series(why, index=sales.index[mask]))
+            sales = sales[~mask]
+
+    tids = sorted(sales["_tid"].unique(), key=lambda t: names[t])
+    has_store = sales.groupby("_tid", sort=False)["store_id"].apply(lambda s: bool(s.notna().any()))
+    with_store = [t for t in tids if has_store[t]]
+    without = [t for t in tids if not has_store[t]]
+
+    # 1. Magasin des fichiers sans colonne magasin, quand d'autres fichiers en ont une
+    if with_store and without:
+        existing = sorted({str(s) for s in sales.loc[sales["_tid"].isin(with_store), "store_id"].dropna()})
+        fresh = _unique_labels([names[t] for t in without], existing)
+        for t in without:
+            m = sales["_tid"] == t
+            q = conservation.exact_sum(sales.loc[m, "quantity"])["sum"]
+            opts = [{"value": f"store_{cf.option_key(s)}", "label": f"Magasin « {s} »",
+                     "help": "Ses ventes sont ajoutées à celles de ce magasin."} for s in existing[:MAX_STORE_OPTIONS]]
+            opts += [{"value": "new_store", "label": f"Un autre magasin, nommé « {fresh[names[t]]} »",
+                      "help": "Un nouveau magasin est créé sous ce nom (vous pourrez le renommer dans le fichier)."},
+                     {"value": "unknown", "label": "Je ne sais pas : mettre ces ventes à part",
+                      "help": "Elles ne seront pas publiées sans votre décision à l'import (quarantaine)."},
+                     {"value": "exclude", "label": "Écarter ce fichier", "help": "Ses ventes ne sont pas importées."}]
+            c = reg.add(cf.Conflict(
+                "store_attribution", cf.conflict_id("store_attribution", names[t]),
+                "À quel magasin appartient ce fichier ?",
+                f"« {names[t]} » n'a pas de colonne magasin, alors que vos autres fichiers de ventes en ont une "
+                f"({_int(len(existing))} magasin(s)). Le nom d'un fichier ne prouve pas son magasin : indiquez-le. "
+                f"Il contient {_int(int(m.sum()))} ligne(s), {q or 0} unité(s).",
+                opts, blocking=False, default="unknown", sources=[names[t]],
+                details={"rows": int(m.sum()), "quantity": q, "stores": len(existing),
+                         "stores_listed": min(len(existing), MAX_STORE_OPTIONS)}))
+            v = c.effective
+            if v == "exclude":
+                drop(m, f"fichier « {names[t]} » écarté (votre décision)")
+            elif v == "new_store":
+                sales.loc[m, "store_id"] = fresh[names[t]]
+                findings.append({"level": "info", "text": f"« {names[t]} » : ventes attribuées au nouveau magasin "
+                                                          f"« {fresh[names[t]]} » (votre décision)."})
+            elif v and v.startswith("store_"):
+                chosen = next(s for s in existing if f"store_{cf.option_key(s)}" == v)
+                sales.loc[m, "store_id"] = chosen
+                findings.append({"level": "info", "text": f"« {names[t]} » : ventes attribuées au magasin "
+                                                          f"« {chosen} » (votre décision)."})
+
+    # 2. Recouvrements entre fichiers : chaque groupe de fichiers concernés est une question
+    accepted: set = set()
+    done: set = set()
+    for _ in range(max(1, len(tids))):
+        comps = _overlap_components(sales, names, accepted)
+        progressed = False
+        for comp in comps:
+            ns = [names[t] for t in comp["tids"]]
+            cid = cf.conflict_id("sales_overlap", *ns)
+            if cid in done:
+                continue
+            done.add(cid)
+            c = reg.add(_overlap_conflict(cid, comp, ns, sales))
+            v = c.effective
+            if v is None or v in cf.REFUSALS:
+                continue
+            progressed = True
+            keys = comp["keys"]
+            if v == "keep_all":
+                accepted |= set(comp["pairs"])
+                findings.append({"level": "info", "text": f"{cf.describe(ns)} : ventes des jours communs toutes "
+                                                          "gardées, ce sont des ventes différentes (votre décision)."})
+            elif v == "split_stores":
+                fresh = _unique_labels(ns, {str(s) for s in sales["store_id"].dropna()})
+                for t in comp["tids"]:
+                    sales.loc[sales["_tid"] == t, "store_id"] = fresh[names[t]]
+                findings.append({"level": "info", "text": "Un magasin par fichier (votre décision) : " + ", ".join(
+                    f"« {names[t]} » → « {fresh[names[t]]} »" for t in comp["tids"]) + "."})
+            elif v == "dedupe_identical":
+                # lignes démontrées identiques : pour chaque clé commune, une seule copie (celle du premier
+                # fichier, dans l'ordre des noms, qui contient la clé) — toutes les copies sont égales
+                sel = _on_keys(sales, keys) & sales["_tid"].isin(comp["tids"])
+                rank = sales["_tid"].map({t: i for i, t in enumerate(comp["tids"])})
+                frame = sales.loc[sel, ["date", "store_id", "product_id"]].copy()
+                frame["store_id"] = frame["store_id"].astype(object).where(frame["store_id"].notna(), "\x00")
+                best = rank[sel].groupby([frame[c] for c in ("date", "store_id", "product_id")],
+                                         sort=False).transform("min")
+                lose = pd.Series(False, index=sales.index)
+                lose[sel] = (rank[sel] != best).to_numpy()
+                drop(lose, "mêmes ventes déjà comptées depuis un autre fichier du groupe (votre décision : "
+                           "exports identiques comptés une fois)")
+            elif v.startswith("prefer_"):
+                win = next(t for t in comp["tids"] if f"prefer_{cf.option_key(names[t])}" == v)
+                wk = sales.loc[(sales["_tid"] == win) & _on_keys(sales, keys)]
+                lose = _on_keys(sales, _keys_of(wk)) & sales["_tid"].isin(comp["tids"]) & (sales["_tid"] != win)
+                drop(lose, f"remplacée par « {names[win]} » sur les jours communs (votre décision)")
+        if not progressed:
+            break
     if len(tids) > 1:
-        key = [sales["date"], sales["store_id"].fillna(""), sales["product_id"]]
-        best = sales.groupby(key, sort=False)["_rank"].transform("min")
-        drop = sales["_rank"] != best
-        if drop.any():
-            lost = sales[drop].assign(_winner=best[drop].map({i: t for t, i in rank.items()}))
-            pairs = list(lost.groupby(["_tid", "_winner"]))
-            for (src, win), g in pairs[:5]:
-                a, b = _period(g["date"])
-                findings.append({"level": "info", "text": (
-                    f"« {names[src]} » recouvre « {names[win]} » du {_fr_date(a)} au {_fr_date(b)} : "
-                    f"{_int(len(g))} ligne(s) en double ne sont comptées qu'une fois "
-                    f"(gardé : « {names[win]} », qui va le plus loin dans le temps).")})
-            if len(pairs) > 5:
-                rest = sum(len(g) for _, g in pairs[5:])
-                findings.append({"level": "info", "text": (
-                    f"Et {len(pairs) - 5} autres recouvrements entre fichiers : {_int(rest)} ligne(s) en double "
-                    "comptées une seule fois, en gardant à chaque fois le fichier qui va le plus loin dans le temps.")})
-            sales = sales[~drop]
-        shown = sorted(names[t] for t in tids)
-        a, b = _period(sales["date"])
-        findings.insert(0, {"level": "good", "text": (
-            f"{_int(len(tids))} fichiers de ventes réunis ({', '.join('« ' + n + ' »' for n in shown[:4])}"
-            f"{'…' if len(shown) > 4 else ''}) : du {_fr_date(a)} au {_fr_date(b)}.")})
+        a, b = _period(sales["date"]) or (None, None)
+        shown = [names[t] for t in tids]
+        if a:
+            findings.insert(0, {"level": "good", "text": (
+                f"{_int(len(tids))} fichiers de ventes réunis ({cf.describe(shown)}) : du {_fr_date(a)} au "
+                f"{_fr_date(b)}.")})
     if sales["store_id"].notna().any() and sales["store_id"].isna().any():
-        # M03-L04 : aucun magasin inventé (l'ancien « MAGASIN » pouvait se confondre avec un vrai magasin et
-        # additionner des ventes de magasins différents). Les lignes restent sans magasin : l'import les met
-        # en quarantaine et demande une décision ; rien n'est publié sans elle.
         n = int(sales["store_id"].isna().sum())
         findings.append({"level": "warning", "text": (
             f"{_int(n)} ligne(s) de ventes sans magasin, alors que les autres en ont un. Elles seront mises "
-            "à part à l'import : indiquez leur magasin dans le fichier, ou écartez-les quand l'import vous le "
-            "demandera.")})
-    return sales.drop(columns=["_tid", "_rank"]), questions
+            "à part à l'import : indiquez leur magasin, ou écartez-les quand l'import vous le demandera.")})
+    rem = pd.concat(removed) if removed else sales.iloc[0:0]
+    why = pd.concat(reasons) if reasons else pd.Series(dtype=object)
+    return sales, rem, why
 
 
-def _overlap(df: pd.DataFrame) -> Tuple[float, float]:
-    """Part des lignes (fichier, jour, produit) dont le jour et le produit figurent aussi dans un
-    autre fichier, et part de ces clés partagées aux quantités identiques d'un fichier à l'autre.
-    Calcul en une passe (et non fichier contre fichier)."""
-    agg = df.groupby(["_tid", "date", "product_id"], sort=False)["quantity"].sum().reset_index()
-    by_key = agg.groupby(["date", "product_id"], sort=False)["quantity"]
-    files = by_key.transform("size")
-    shared = files > 1
-    if not shared.any():
-        return 0.0, 0.0
-    spread = (by_key.transform("max") - by_key.transform("min")).abs()
-    same = (spread[shared] < 1e-9).mean()
-    return float(shared.mean()), float(same)
+def _keys_of(df: pd.DataFrame) -> pd.DataFrame:
+    k = df[["date", "store_id", "product_id"]].copy()
+    k["store_id"] = k["store_id"].astype(object).where(k["store_id"].notna(), "\x00")
+    return k.rename(columns={"store_id": "_store"}).drop_duplicates()
 
 
-def _attach_catalog(sales: pd.DataFrame, cat: pd.DataFrame, name: str, findings) -> pd.DataFrame:
-    sold = pd.Index(sales["product_id"].unique())
-    found = sold.isin(cat["product_id"].unique()).mean()
-    if found < 0.3:
+def _on_keys(sales: pd.DataFrame, keys: pd.DataFrame) -> pd.Series:
+    """Lignes de `sales` dont la clé (jour, magasin, produit) figure dans `keys`."""
+    k = pd.MultiIndex.from_frame(keys[["date", "_store", "product_id"]])
+    s = sales["store_id"].astype(object).where(sales["store_id"].notna(), "\x00")
+    mine = pd.MultiIndex.from_arrays([sales["date"], s, sales["product_id"]])
+    return pd.Series(mine.isin(k), index=sales.index)
+
+
+def _overlap_conflict(cid: str, comp: Dict[str, Any], ns: List[str], sales: pd.DataFrame) -> "cf.Conflict":
+    a, b = comp["period"]
+    detail = " ; ".join(f"« {n} » : {_int(p['rows'])} ligne(s), {p['quantity']} unité(s)"
+                        for n, p in comp["per_file"].items())
+    no_store = all(sales.loc[sales["_tid"] == t, "store_id"].isna().all() for t in comp["tids"])
+    opts = [{"value": "keep_all", "label": "Tout garder : ce sont des ventes différentes",
+             "help": "Les quantités des fichiers s'additionnent sur les jours communs."}]
+    if comp["identical"]:
+        opts.append({"value": "dedupe_identical", "label": "Ce sont les mêmes ventes exportées plusieurs fois",
+                     "help": "Les lignes sont identiques d'un fichier à l'autre : elles sont comptées une fois."})
+    for n in ns:
+        opts.append({"value": f"prefer_{cf.option_key(n)}", "label": f"Sur les jours communs, garder « {n} »",
+                     "help": "Les autres fichiers sont remplacés par celui-ci sur ces jours (corrections)."})
+    if no_store:
+        labels = _unique_labels(ns, {str(s) for s in sales["store_id"].dropna()})
+        opts.append({"value": "split_stores", "label": "Chaque fichier est un magasin différent",
+                     "help": "Magasins créés : " + ", ".join(f"« {labels[n]} »" for n in ns) + "."})
+    opts.append({"value": "refuse", "label": "Aucune de ces réponses : je corrige mes fichiers",
+                 "help": "Rien n'est importé tant que les fichiers se recouvrent."})
+    text = (f"{cf.describe(ns)} contiennent des ventes pour les mêmes jours, magasins et produits "
+            f"({_int(comp['n_keys'])} combinaison(s), du {_fr_date(a)} au {_fr_date(b)}). Sur ces jours : {detail}. "
+            + ("Les chiffres sont identiques d'un fichier à l'autre. " if comp["identical"] else
+               "Les chiffres diffèrent d'un fichier à l'autre. ")
+            + "Le fichier le plus récent n'est pas forcément le bon : indiquez ce qu'il faut faire.")
+    return cf.Conflict("sales_overlap", cid, "Des fichiers de ventes se recouvrent", text, opts, blocking=True,
+                       sources=ns, details={"keys": comp["n_keys"], "period": comp["period"],
+                                            "identical": comp["identical"], "per_file": comp["per_file"]})
+
+
+def _link_ids(sales: pd.DataFrame, ref: pd.DataFrame, col: str, name: str, reg: "cf.Registry",
+              findings: List[Dict[str, str]]) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+    """Rapprochement proposé (jamais appliqué sans décision) entre les codes d'un tableau complémentaire et
+    ceux des ventes (« 00042 » ↔ « 42 »…). Renvoie le tableau (codes reliés si décision) et un résumé."""
+    if col not in ref or col not in sales:
+        return ref, {}
+    facts = pd.unique(sales[col].dropna())
+    refs = pd.unique(ref[col].dropna())
+    links, ambiguous = lk.propose(facts, refs)
+    summary: Dict[str, Any] = {"proposed": len(links), "ambiguous": len(ambiguous)}
+    if not links:
+        return ref, summary
+    what = "produit" if col == "product_id" else "magasin"
+    pairs = list(links.items())
+    shown = ", ".join(f"« {r} » ↔ « {f} »" for r, f in pairs[:4])
+    c = reg.add(cf.Conflict(
+        "id_link", cf.conflict_id("id_link", col, name, *[f"{r}={f}" for r, f in pairs]),
+        "Codes écrits autrement ?",
+        f"« {name} » : {_int(len(pairs))} code(s) {what} ne diffèrent de ceux de vos ventes que par l'écriture "
+        f"(zéros en tête, majuscules, accents, tirets) : {shown}. Sont-ce les mêmes ?",
+        [{"value": "keep_separate", "label": "Non, les garder distincts",
+          "help": "Ces lignes ne sont pas rattachées à vos ventes."},
+         {"value": "link", "label": "Oui, les relier",
+          "help": "Les codes de vos ventes restent inchangés ; ces lignes s'y rattachent."}],
+        blocking=False, default="keep_separate", sources=[name],
+        details={"pairs": [[r, f] for r, f in pairs[:20]], "count": len(pairs), "ambiguous": len(ambiguous)}))
+    summary["applied"] = c.effective == "link"
+    if c.effective == "link":
+        ref = ref.copy()
+        ref[col] = ref[col].map(lambda v: links.get(v, v) if isinstance(v, str) else v)
+        findings.append({"level": "info", "text": f"« {name} » : {_int(len(pairs))} code(s) {what} reliés à ceux "
+                                                  "de vos ventes (votre décision)."})
+    return ref, summary
+
+
+def _attach_reference(sales: pd.DataFrame, ref: pd.DataFrame, kind: str, name: str, reg: "cf.Registry",
+                      findings: List[Dict[str, str]], relations: List[Dict[str, Any]],
+                      labels: Dict[str, Dict[str, str]]) -> None:
+    """Catalogue (kind="product") ou liste de magasins (kind="store") : n'apporte que des LIBELLÉS
+    d'affichage. Les identifiants des ventes ne sont jamais remplacés (M03-L05) ; les ventes ne changent pas."""
+    key, lab = ("product_id", "product_label") if kind == "product" else ("store_id", "store_label")
+    what = "Catalogue" if kind == "product" else "Liste de magasins"
+    plural = "produits" if kind == "product" else "magasins"
+    rel: Dict[str, Any] = {"source": name, "role": "catalog" if kind == "product" else "stores", "keys": [key],
+                           "expected": "n-1"}
+    if key not in sales or not sales[key].notna().any():
+        relations.append({**rel, "status": "not_applicable"})
+        return
+    ref, link = _link_ids(sales, ref, key, name, reg, findings)
+    ks = card.key_stats(ref, [key])
+    attrs = [lab] if lab in ref else []
+    dups = card.classify_duplicates(ref, [key], attrs)
+    facts = pd.Index(pd.unique(sales[key].dropna()))
+    found = facts.isin(pd.unique(ref[key].dropna()))
+    rate = float(found.mean()) if len(facts) else 0.0
+    rel.update({"rows": ks.rows, "keys_distinct": ks.keys, "duplicated_keys": ks.duplicated_keys,
+                "strict_duplicates": dups["strict_rows"], "conflicting_keys": dups["conflicting_keys"],
+                "matched": rate, "unmatched_facts": int((~found).sum()),
+                "unmatched_reference": int(len(set(pd.unique(ref[key].dropna())) - set(facts))),
+                "links": link, "observed": "n-1" if ks.unique else "n-n"})
+    if rate < 0.3:
         findings.append({"level": "warning", "text": (
-            f"Catalogue « {name} » : seuls {_pct(found)} des produits vendus y figurent ; non utilisé. "
-            "Vérifiez la colonne du code article.")})
-        return sales
-    cat = cat.drop_duplicates("product_id", keep="last").set_index("product_id")
-    added = []
-    if "product_label" in cat:
-        sales["_label"] = sales["product_id"].map(cat["product_label"])
-        added.append("libellés")
-    if "price" in cat and ("price" not in sales or sales["price"].isna().all()):
-        # ING-19 (M03-L04) : le prix d'un catalogue est le prix ACTUEL. Le recopier sur tout l'historique
-        # donnerait au passé un prix qu'il n'avait pas (covariable anachronique, fuite pour la prévision).
-        # Il n'est donc pas appliqué : le prix de l'historique reste inconnu, et c'est dit.
+            f"{what} « {name} » : seuls {_pct(rate)} des {plural} vendus y figurent ; non utilisé. "
+            "Vérifiez la colonne du code.")})
+        relations.append({**rel, "status": "not_used"})
+        return
+    if dups["strict_rows"]:
+        findings.append({"level": "info", "text": f"{what} « {name} » : {_int(dups['strict_rows'])} ligne(s) en "
+                                                  "double à l'identique, réunie(s) (aucune conséquence)."})
+    table = ref[[key] + attrs].dropna(subset=[key])
+    if attrs:
+        table = table[table[lab].notna()].drop_duplicates()
+    choice = None
+    if dups["conflicting_keys"]:
+        conf = dups["conflicting"]
+        ex = conf.groupby(key, sort=True)[lab].apply(lambda s: " / ".join(sorted(map(str, s.dropna()))))
+        shown = "; ".join(f"« {k} » : {v}" for k, v in list(ex.items())[:3])
+        c = reg.add(cf.Conflict(
+            "reference_duplicate", cf.conflict_id("reference_duplicate", kind, name, *ex.index[:200]),
+            "Un même code, plusieurs noms",
+            f"{what} « {name} » : {_int(dups['conflicting_keys'])} code(s) figurent plusieurs fois avec des noms "
+            f"différents ({shown}). Aucun n'est choisi d'office.",
+            [{"value": "code", "label": "Afficher le code pour ces " + plural, "help": "Aucun nom n'est retenu."},
+             {"value": "join", "label": "Afficher tous les noms connus",
+              "help": "Par exemple « " + (ex.iloc[0] if len(ex) else "") + " »."}],
+            blocking=False, default="code", sources=[name],
+            details={"keys": dups["conflicting_keys"], "examples": [[k, v] for k, v in list(ex.items())[:10]]}))
+        choice = c.effective
+        findings.append({"level": "warning", "text": (
+            f"{what} « {name} » : {_int(dups['conflicting_keys'])} code(s) présents plusieurs fois avec des noms "
+            f"différents ({shown}) : " + ("tous les noms sont affichés." if choice == "join" else
+                                          "leur code est affiché, aucun nom n'est choisi d'office."))})
+        bad = table[key].isin(ex.index)
+        table = table[~bad]
+        if choice == "join":
+            table = pd.concat([table, ex.rename(lab).reset_index()], ignore_index=True)
+    if attrs:
+        info = card.guard(sales[[key]].dropna(), table, [key], "n-1", f"{what} « {name} »")
+        rel["cardinality"] = {k: info[k] for k in ("expected", "observed", "estimated_matches")}
+        mapping = dict(zip(table[key], table[lab]))
+        target = labels["products" if kind == "product" else "stores"]
+        for f in facts[found]:
+            if f in mapping:
+                target[str(f)] = str(mapping[f])
+        shared = int(pd.Series(list(mapping.values())).duplicated(keep=False).sum()) if mapping else 0
+        rel["labels"] = len(mapping)
+        rel["shared_labels"] = shared
+    unmatched = int((~found).sum())
+    findings.append({"level": "good" if rate > 0.9 else "warning", "text": (
+        f"{what} « {name} » relié : {_pct(rate)} des {plural} vendus y sont trouvés"
+        + ("" if not attrs else " ; noms repris pour l'affichage (les codes restent les identifiants)")
+        + (f" ; {_int(unmatched)} {plural} vendus absents, gardés sans nom" if unmatched else "") + ".")})
+    if kind == "product" and "price" in ref:
+        # ING-19 (M03-L04) : le prix d'un catalogue est le prix ACTUEL ; il n'est jamais recopié sur l'historique.
         findings.append({"level": "info", "text": (
             f"Catalogue « {name} » : ses prix sont des prix actuels ; ils ne sont pas recopiés sur l'historique "
             "des ventes, dont le prix reste inconnu. Ajoutez le prix à vos lignes de ventes pour l'utiliser.")})
-    findings.append({"level": "good" if found > 0.9 else "warning", "text": (
-        f"Catalogue « {name} » relié : {_pct(found)} des produits vendus y sont trouvés"
-        + (f" ; apporte : {', '.join(added)}." if added else "."))})
-    return sales
-
-
-def _attach_stores(sales: pd.DataFrame, st: pd.DataFrame, name: str, findings) -> pd.DataFrame:
-    if not sales["store_id"].notna().any():
-        return sales
-    found = pd.Index(sales["store_id"].unique()).isin(st["store_id"].unique()).mean()
-    if "store_label" in st and found > 0.8:
-        sales["_slabel"] = sales["store_id"].map(st.drop_duplicates("store_id").set_index("store_id")["store_label"])
-    findings.append({"level": "info", "text": (
-        f"Liste de magasins « {name} » : {_pct(found)} des magasins vendus y figurent"
-        + (" ; noms de magasins repris." if "_slabel" in sales else ".")
-        + " Les autres informations (ville, type) ne sont pas encore utilisées.")})
-    return sales
-
-
-def _relabel(sales: pd.DataFrame, findings) -> pd.DataFrame:
-    for col, lab, what in (("product_id", "_label", "produits"), ("store_id", "_slabel", "magasins")):
-        if lab not in sales:
-            continue
-        pairs = sales[[col, lab]].dropna().drop_duplicates()
-        pairs = pairs[pairs[lab].str.strip() != ""]
-        if pairs.empty:
-            sales = sales.drop(columns=lab)
-            continue
-        ambiguous = pairs[lab].duplicated(keep=False)
-        name = pairs[lab].where(~ambiguous, pairs[lab] + " (" + pairs[col] + ")")
-        mapping = dict(zip(pairs[col], name))
-        sales[col] = sales[col].map(mapping).fillna(sales[col])
-        sales = sales.drop(columns=lab)
-        findings.append({"level": "info", "text": (
-            f"Les {what} sont affichés par leur nom plutôt que par leur code"
-            + (f" ({int(ambiguous.sum())} noms partagés : code ajouté entre parenthèses)."
-               if ambiguous.any() else "."))})
-    return sales
+    relations.append({**rel, "status": "used"})
 
 
 def _join_keys(sales: pd.DataFrame, other: pd.DataFrame, has_store: bool, what: str, names, findings):
-    if has_store and "store_id" in other:
+    if has_store and "store_id" in other and other["store_id"].notna().any():
         return ["date", "store_id", "product_id"]
     if has_store and sales["store_id"].nunique() > 1:
         findings.append({"level": "warning", "text": (
-            f"{what} ({', '.join('« ' + n + ' »' for n in names)}) sans colonne magasin alors que vous "
+            f"{what} ({cf.describe(names)}) sans colonne magasin alors que vous "
             "avez plusieurs magasins : impossible de savoir à quel magasin il s'applique, non utilisé.")})
         return None
     return ["date", "product_id"]
 
 
-def _attach_dated(sales: pd.DataFrame, other: pd.DataFrame, col: str, has_store: bool, findings, names):
+def _prepare(sales: pd.DataFrame, other: pd.DataFrame, keys: List[str]) -> pd.DataFrame:
+    """Clés d'un tableau daté rendues comparables à celles des ventes (même type de date, magasin unique)."""
+    other = other.copy()
+    other["date"] = other["date"].astype("datetime64[ns]")
+    if "store_id" in keys:
+        other["store_id"] = other["store_id"].astype(object)
+    return other.dropna(subset=keys)
+
+
+def _attach_stock(sales, other, has_store, reg, findings, relations, names):
     keys = _join_keys(sales, other, has_store, "Le stock", names, findings)
+    rel = {"source": ", ".join(names), "role": "stock", "expected": "n-1"}
     if keys is None:
+        relations.append({**rel, "status": "not_used"})
         return sales
-    other = other.dropna(subset=["date"]).groupby(keys, sort=False)[col].last()
-    vals = pd.Series(other.reindex(pd.MultiIndex.from_frame(sales[keys])).to_numpy(), index=sales.index)
-    if col in sales:
-        vals = sales[col].where(sales[col].notna(), vals)
-    sales[col] = vals
+    other, link = _link_ids(sales, other, "product_id", ", ".join(names), reg, findings)
+    other = _prepare(sales, other, keys)
+    dups = card.classify_duplicates(other, keys, ["stock"])
+    table = other[keys + ["stock"]].drop_duplicates()
+    if dups["conflicting_keys"]:
+        bad_keys = dups["conflicting"][keys].drop_duplicates()
+        ex = dups["conflicting"].head(6)
+        c = reg.add(cf.Conflict(
+            "stock_duplicate", cf.conflict_id("stock_duplicate", *names),
+            "Plusieurs stocks pour un même jour",
+            f"Stock ({cf.describe(names)}) : {_int(dups['conflicting_keys'])} jour(s) × produit ont plusieurs "
+            "valeurs différentes (plusieurs emplacements, plusieurs relevés ou fichiers en désaccord). Aucune "
+            "n'est choisie d'office.",
+            [{"value": "unknown", "label": "Laisser le stock inconnu ces jours-là",
+              "help": "Aucune valeur n'est retenue pour ces jours."},
+             {"value": "sum", "label": "Additionner : le stock est réparti en plusieurs emplacements",
+              "help": "Toutes les lignes du jour sont additionnées."}],
+            blocking=False, default="unknown", sources=list(names),
+            details={"keys": dups["conflicting_keys"], "examples": ex.astype(str).values.tolist()}))
+        m = pd.MultiIndex.from_frame(table[keys]).isin(pd.MultiIndex.from_frame(bad_keys))
+        table = table[~m]
+        if c.effective == "sum":
+            mo = pd.MultiIndex.from_frame(other[keys]).isin(pd.MultiIndex.from_frame(bad_keys))
+            table = pd.concat([table, other[mo].groupby(keys, sort=False)["stock"].sum(min_count=1).reset_index()],
+                              ignore_index=True)
+    info = card.guard(sales[keys], table, keys, "n-1", "Le stock")
+    vals = card.lookup(sales, table, keys, ["stock"], "Le stock")["stock"]
+    if "stock" in sales:
+        vals = sales["stock"].where(sales["stock"].notna(), vals)
+    sales = sales.assign(stock=vals)
     rate = float(vals.notna().mean())
     detail = "" if rate > 0.9 else (" Les jours sans relevé restent inconnus (le stock n'est pas deviné entre "
                                     "deux inventaires).")
     findings.append({"level": "good" if rate > 0.5 else "warning", "text": (
-        f"Stock ({', '.join('« ' + n + ' »' for n in names)}) relié aux ventes par date, "
+        f"Stock ({cf.describe(names)}) relié aux ventes par date, "
         f"{'magasin et ' if 'store_id' in keys else ''}produit : connu pour {_pct(rate)} des jours de vente."
         + detail)})
+    relations.append({**rel, "status": "used", "keys": keys, "links": link, "matched": rate,
+                      "strict_duplicates": dups["strict_rows"], "conflicting_keys": dups["conflicting_keys"],
+                      "cardinality": {k: info[k] for k in ("expected", "observed", "estimated_matches")}})
     return sales
 
 
-def _attach_prices(sales: pd.DataFrame, pr: pd.DataFrame, has_store: bool, findings, names):
+def _validity_overlaps(pr: pd.DataFrame, by: List[str]) -> pd.DataFrame:
+    """Fenêtres où deux périodes de prix d'une même clé se superposent (début ≤ fin d'une période antérieure)."""
+    if "end" not in pr or not pr["end"].notna().any():
+        return pd.DataFrame(columns=by + ["start", "stop"])
+    p = pr.sort_values(by + ["date"], kind="stable")
+    end = p["end"].fillna(pd.Timestamp.max)
+    prev = end.groupby([p[b] for b in by], sort=False).transform(lambda s: s.cummax().shift())
+    hit = p["date"] <= prev
+    w = p.loc[hit, by].copy()
+    w["start"] = p.loc[hit, "date"]
+    w["stop"] = np.minimum(prev[hit].to_numpy(dtype="datetime64[ns]"), end[hit].to_numpy(dtype="datetime64[ns]"))
+    return w.reset_index(drop=True)
+
+
+def _attach_prices(sales, pr, has_store, reg, findings, relations, names):
     pr = pr.copy()
+    rel = {"source": ", ".join(names), "role": "prices", "expected": "n-1 (au plus récent)"}
     if "date" not in pr and "start" in pr:
         pr["date"] = pr["start"]
-    if "date" not in pr:                     # prix sans date : catalogue de prix
-        pr["date"] = pd.Timestamp("1900-01-01")
+    if "date" not in pr:
+        # prix sans date = prix actuels (comme un catalogue, ING-19) : jamais recopiés sur l'historique
+        findings.append({"level": "info", "text": (
+            f"Prix ({cf.describe(names)}) sans date : ce sont des prix actuels ; ils ne sont pas recopiés sur "
+            "l'historique des ventes, dont le prix reste inconnu.")})
+        relations.append({**rel, "status": "not_applied", "reason": "prix sans date"})
+        return sales
     keys = _join_keys(sales, pr, has_store, "La grille de prix", names, findings)
     if keys is None:
+        relations.append({**rel, "status": "not_used"})
         return sales
     by = [k for k in keys if k != "date"]
-    pr = pr.dropna(subset=["date", "price"]).sort_values("date")
-    left = sales.reset_index().sort_values("date")
-    m = pd.merge_asof(left, pr[[*by, "date", "price"] + (["end"] if "end" in pr else [])].rename(
-        columns={"price": "_p", "end": "_end"}), on="date", by=by, direction="backward")
+    pr, link = _link_ids(sales, pr, "product_id", ", ".join(names), reg, findings)
+    pr = _prepare(sales, pr.dropna(subset=["price"]), keys)
+    if "end" in pr:
+        pr["end"] = pr["end"].astype("datetime64[ns]")
+    attrs = ["price"] + (["end"] if "end" in pr else [])
+    dups = card.classify_duplicates(pr, by + ["date"], attrs)
+    windows = _validity_overlaps(pr, by)
+    choice = None
+    if dups["conflicting_keys"] or len(windows):
+        opts = [{"value": "unknown", "label": "Laisser le prix inconnu ces jours-là",
+                 "help": "Aucun des prix n'est retenu pour les jours concernés."},
+                {"value": "lowest", "label": "Retenir le prix le plus bas", "help": ""},
+                {"value": "highest", "label": "Retenir le prix le plus haut", "help": ""}]
+        if len(windows):
+            opts.insert(1, {"value": "latest_start", "label": "Retenir le prix entré en vigueur le plus récemment",
+                            "help": "Une nouvelle période remplace la précédente dès son début."})
+        c = reg.add(cf.Conflict(
+            "price_conflict", cf.conflict_id("price_conflict", *names),
+            "Deux prix pour un même jour",
+            f"Prix ({cf.describe(names)}) : {_int(dups['conflicting_keys'])} jour(s) avec plusieurs prix différents"
+            f" et {_int(len(windows))} période(s) de prix qui se superposent. Aucun prix n'est choisi d'office.",
+            opts, blocking=False, default="unknown", sources=list(names),
+            details={"same_day": dups["conflicting_keys"], "overlapping_periods": int(len(windows)),
+                     "examples": dups["conflicting"].head(6).astype(str).values.tolist()}))
+        choice = c.effective
+    # un prix par (clé, jour de début) : contradictions résolues par la décision, sinon inconnu
+    g = pr.groupby(by + ["date"], sort=False)
+    agg = {"lowest": "min", "highest": "max"}.get(choice or "", None)
+    n_var = g["price"].transform("nunique")
+    resolved = pr.copy()
+    if agg:
+        resolved["price"] = np.where(n_var > 1, g["price"].transform(agg), resolved["price"])
+    else:
+        resolved["price"] = resolved["price"].where(n_var <= 1)
+    if "end" in resolved:
+        resolved["end"] = g["end"].transform("max")
+    resolved = resolved.drop_duplicates(by + ["date"])
+    card.guard(resolved, resolved, by + ["date"], "1-1", "La grille de prix")
+    cols = [*by, "date", "price"] + (["end"] if "end" in resolved else [])
+    right = resolved[cols].rename(columns={"price": "_p", "end": "_end"}).sort_values("date", kind="stable")
+    left = sales[["date", *by]].reset_index().dropna(subset=["date", *by]).sort_values("date", kind="stable")
+    left["date"] = left["date"].astype("datetime64[ns]")
+    m = pd.merge_asof(left, right, on="date", by=by, direction="backward", allow_exact_matches=True)
     if "_end" in m:
         m.loc[m["_end"].notna() & (m["date"] > m["_end"]), "_p"] = np.nan
+    if len(windows) and choice != "latest_start":
+        # jours couverts par plusieurs périodes : inconnu, ou le plus bas / le plus haut des prix applicables
+        for kv, w in windows.groupby(by, sort=False):
+            kv = kv if isinstance(kv, tuple) else (kv,)
+            sel = np.ones(len(m), dtype=bool)
+            for b, v in zip(by, kv):
+                sel &= (m[b] == v).to_numpy()
+            dates = m["date"].to_numpy()
+            inside = np.zeros(len(m), dtype=bool)
+            for a, z in zip(w["start"], w["stop"]):
+                inside |= sel & (dates >= np.datetime64(a)) & (dates <= np.datetime64(z))
+            if not inside.any():
+                continue
+            if agg:
+                periods = resolved
+                for b, v in zip(by, kv):
+                    periods = periods[periods[b] == v]
+                ends = periods["end"].fillna(pd.Timestamp.max).to_numpy(dtype="datetime64[ns]")
+                starts = periods["date"].to_numpy(dtype="datetime64[ns]")
+                prices = periods["price"].to_numpy(dtype="float64")
+                for i in np.flatnonzero(inside):
+                    ok = (starts <= dates[i]) & (dates[i] <= ends) & np.isfinite(prices)
+                    m.iat[i, m.columns.get_loc("_p")] = (np.min if agg == "min" else np.max)(prices[ok]) \
+                        if ok.any() else np.nan
+            else:
+                m.loc[inside, "_p"] = np.nan
     p = m.set_index("index")["_p"].reindex(sales.index)
     before = sales["price"].notna().mean() if "price" in sales else 0.0
-    sales["price"] = sales["price"].where(sales["price"].notna(), p) if "price" in sales else p
+    price = sales["price"].where(sales["price"].notna(), p) if "price" in sales else p
+    sales = sales.assign(price=price)
     rate = float(sales["price"].notna().mean())
     findings.append({"level": "good" if rate > 0.9 else "warning", "text": (
-        f"Prix ({', '.join('« ' + n + ' »' for n in names)}) : à chaque vente, le dernier prix connu à cette date"
-        f" ; prix connu pour {_pct(rate)} des jours de vente"
+        f"Prix ({cf.describe(names)}) : à chaque vente, le dernier prix entré en vigueur à cette date (jamais un "
+        f"prix futur) ; prix connu pour {_pct(rate)} des jours de vente"
         + (" (les prix déjà présents dans les ventes sont gardés)." if before > 0 else "."))})
+    relations.append({**rel, "status": "used", "keys": keys, "links": link, "matched": rate,
+                      "conflicting_keys": dups["conflicting_keys"], "overlapping_periods": int(len(windows))})
     return sales
 
 
-def _attach_promos(sales: pd.DataFrame, pm: pd.DataFrame, has_store: bool, findings, names):
+def _attach_promos(sales, pm, has_store, reg, findings, relations, names):
     pm = pm.copy()
-    if "on_promo" not in pm:
+    rel = {"source": ", ".join(names), "role": "promotions", "expected": "n-1"}
+    explicit = "on_promo" in pm
+    if not explicit:
         pm["on_promo"] = 1.0
     if "start" in pm and "end" in pm:          # périodes → jours
         pm = pm.dropna(subset=["start", "end"]).reset_index(drop=True)
-        pm = pm[(pm["end"] >= pm["start"]) & ((pm["end"] - pm["start"]).dt.days <= 366)]
+        bad = ~((pm["end"] >= pm["start"]) & ((pm["end"] - pm["start"]).dt.days <= 366))
+        if bad.any():
+            findings.append({"level": "warning", "text": (
+                f"Promotions ({cf.describe(names)}) : {_int(int(bad.sum()))} période(s) incohérente(s) (fin avant "
+                "le début, ou plus d'un an) non utilisée(s).")})
+        pm = pm[~bad]
         days = [pd.date_range(a, b) for a, b in zip(pm["start"], pm["end"])]
         pm = pm.loc[pm.index.repeat([len(d) for d in days])].assign(
             date=np.concatenate([d.to_numpy() for d in days]) if days else np.array([], dtype="datetime64[ns]"))
@@ -1326,14 +1789,40 @@ def _attach_promos(sales: pd.DataFrame, pm: pd.DataFrame, has_store: bool, findi
         pm["date"] = pm["start"]
     keys = _join_keys(sales, pm, has_store, "Le calendrier des promotions", names, findings)
     if keys is None:
+        relations.append({**rel, "status": "not_used"})
         return sales
-    flag = pm.dropna(subset=["date"]).groupby(keys, sort=False)["on_promo"].max()
-    vals = pd.Series(flag.reindex(pd.MultiIndex.from_frame(sales[keys])).to_numpy(), index=sales.index)
+    pm, link = _link_ids(sales, pm, "product_id", ", ".join(names), reg, findings)
+    pm = _prepare(sales, pm, keys)
+    g = pm.groupby(keys, sort=False)["on_promo"]
+    flag = g.max().rename("on_promo").reset_index()
+    stacked = int((g.size() > 1).sum())
+    contra = g.nunique()
+    contra = contra[contra > 1]
+    if len(contra):
+        c = reg.add(cf.Conflict(
+            "promo_conflict", cf.conflict_id("promo_conflict", *names),
+            "En promotion ou pas ?",
+            f"Promotions ({cf.describe(names)}) : {_int(len(contra))} jour(s) × produit sont indiqués à la fois en "
+            "promotion et hors promotion.",
+            [{"value": "promo", "label": "En promotion ces jours-là", "help": ""},
+             {"value": "no_promo", "label": "Hors promotion ces jours-là", "help": ""}],
+            blocking=True, sources=list(names), details={"keys": int(len(contra))}))
+        if c.effective == "no_promo":
+            mins = g.min().rename("on_promo").reset_index()
+            k = pd.MultiIndex.from_frame(flag[keys]).isin(contra.index)
+            flag.loc[k, "on_promo"] = mins.loc[k, "on_promo"].to_numpy()
+    if stacked:
+        findings.append({"level": "info", "text": (
+            f"Promotions ({cf.describe(names)}) : {_int(stacked)} jour(s) × produit couverts par plusieurs "
+            "promotions superposées : comptés une seule fois « en promotion ».")})
+    vals = card.lookup(sales, flag, keys, ["on_promo"], "Le calendrier des promotions")["on_promo"]
     matched = int(vals.notna().sum())
     new = vals.fillna(0.0)
-    sales["on_promo"] = np.maximum(sales["on_promo"].fillna(0.0), new) if "on_promo" in sales else new
+    sales = sales.assign(on_promo=np.maximum(sales["on_promo"].fillna(0.0), new) if "on_promo" in sales else new)
     future = int((pm["date"] > sales["date"].max()).sum())
-    who = ", ".join("« " + n + " »" for n in names)
+    who = cf.describe(names)
+    relations.append({**rel, "status": "used", "keys": keys, "links": link, "matched_days": matched,
+                      "stacked": stacked, "contradictions": int(len(contra))})
     if not matched and future:
         findings.append({"level": "info", "text": (
             f"Promotions ({who}) : uniquement des dates postérieures à vos ventes ({_int(future)} jours). "

@@ -31,6 +31,7 @@ from src.config import DEFAULT_CONFIG, load_config
 from src.data.load import DataValidationError, import_sources, validate_frame, verify_checksums
 from src.data.quality import quality_report
 from src.workspace import clean
+from src.workspace import settings_guard
 from src.workspace.publish import ImportTransaction
 from src.workspace.store import Workspace, atomic_write_text
 
@@ -54,6 +55,7 @@ SINGLE_STORE = "__single__"          # D01 / ING-25 : magasin implicite, jamais 
 MIN_DAYS = 140
 # ING-24 (M03-L04) : un seul vocabulaire oui/non, celui du nettoyage (aucune copie divergente possible)
 TRUE_WORDS = clean.TRUE_WORDS
+PROVENANCE = ("_source", "_record")    # colonnes de provenance d'une table assemblée (M03-L05)
 FALSE_WORDS = clean.FALSE_WORDS
 
 
@@ -260,10 +262,14 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         return ~rows.isin(list(excluded)) & ~rows.isin(quarantine.rows)
 
     used_cols = {c for c in mapping.values() if c}
-    other = [c for c in raw.columns if c not in used_cols]
+    # M03-L05 : provenance d'une table assemblée (fichier, n° d'enregistrement) — jamais une donnée métier :
+    # exclue des règles sur les colonnes annexes ; un doublon n'existe qu'au sein d'un même fichier source
+    provenance = [c for c in PROVENANCE if c in raw.columns]
+    other = [c for c in raw.columns if c not in used_cols and c not in provenance]
 
     # 1. Lignes brutes --------------------------------------------------------------------------------
-    dup, line_col = r_dup.technical(raw, other)
+    dup_view = raw.drop(columns=[c for c in provenance if c != "_source"])
+    dup, line_col = r_dup.technical(dup_view, other, group="_source" if "_source" in raw.columns else None)
     if dup.any():
         a = anomaly("duplicates.technical", qrep.WARNING, qrep.TECHNICAL, "duplicates",
                     f"{clean._int(dup.sum())} ligne(s) en double à l'identique, même identifiant de ligne "
@@ -278,12 +284,12 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
                          "export répété) comptée(s) une seule fois.")
             trace(a.rule_id, "même identifiant de ligne exporté deux fois", n_in, n_in - n,
                   decision_id=a.id, rows_excluded=n)
-    elif r_dup.identical(raw):
+    elif r_dup.identical(dup_view):
         rep.anomalies.append(anomaly(
             "duplicates.identical_kept", qrep.INFO, qrep.BUSINESS, "duplicates",
-            f"{clean._int(r_dup.identical(raw))} ligne(s) identique(s) à une autre, sans identifiant de ligne.",
+            f"{clean._int(r_dup.identical(dup_view))} ligne(s) identique(s) à une autre, sans identifiant de ligne.",
             "Aucune : deux ventes identiques le même jour sont des ventes distinctes.",
-            "Conservées.", rows=r_dup.identical(raw)))
+            "Conservées.", rows=r_dup.identical(dup_view)))
 
     for c in other:
         if not any(w in clean._plain(c) for w in clean.STATUS_NAMES):
@@ -870,8 +876,16 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
            reading: Optional[Dict[str, Any]] = None,
            mapping_spec: Optional[Dict[str, Any]] = None,
            decisions: Optional[Dict[str, str]] = None,
-           context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+           context: Optional[Dict[str, Any]] = None,
+           assembly: Optional[Dict[str, Any]] = None,
+           assembly_set_aside: Optional[Path] = None) -> Dict[str, Any]:
     """Importe un historique dans l'espace et prépare l'entraînement (sans le lancer).
+
+    `assembly` : rapport d'un assemblage multi-fichiers VÉRIFIÉ (plan, conflits, rattachements, bilan de
+    conservation, libellés) et `assembly_set_aside` : ses lignes mises de côté par décision (M03-L05) ; publiés
+    dans la même transaction (`assembly.json`, `assembly_set_aside.csv`, `labels.json`). Les réglages de
+    l'utilisateur (séries exclues, périodes non fiables) sont reportés quand leur correspondance est démontrée,
+    sinon la publication est refusée (`settings_guard`, traitement provisoire d'ING-06).
 
     `reading` : profil de lecture de la source (M03-L02), publié avec l'import dans workspace.json.
     `mapping_spec` : correspondance validée (`MappingSpec`, M03-L03), publiée dans la même transaction.
@@ -897,6 +911,10 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         conventions_fingerprint=qpolicy.conventions_fingerprint(number_conventions, date_orders))
     plan = plan_splits(pd.Timestamp(report["stats"]["start"]), pd.Timestamp(report["stats"]["end"]))
     upload_relative = Path("upload") / re.sub(r"[^\w.\-]", "_", upload_name)
+    labels = (assembly or {}).get("labels") or {"products": {}, "stores": {}}
+    carried, carried_notes = settings_guard.carry_over(ws, df, labels)
+    report["notes"] = list(report["notes"]) + carried_notes
+    assembly_doc = _assembly_document(assembly)
 
     # ING-05 : tout le nouvel état est préparé dans un mini-espace isolé, validé, puis publié en une
     # transaction journalisée (src/workspace/publish.py). Une panne avant ou pendant la publication laisse
@@ -914,6 +932,9 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
             raw.to_csv(up, index=False)
 
         raw_cfg = build_config(ws, list(df.columns), plan, holidays)
+        raw_cfg["data"]["excluded_series"] = carried["excluded_series"]
+        if carried["unreliable_periods"]:
+            raw_cfg["data"]["unreliable_periods"] = carried["unreliable_periods"]
         stage.config_path.write_text(yaml.safe_dump(raw_cfg, allow_unicode=True, sort_keys=False),
                                      encoding="utf-8")
         cfg = load_config(stage.config_path)
@@ -936,9 +957,16 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         # M03-L04 : rapport de qualité de l'import et quarantaine (export protégé contre les formules)
         (tx.root / "data_quality.json").write_text(
             json.dumps({**report["data_quality"], "policy": policy.to_document(),
-                        "quarantine": quarantine.summary(len(raw_rows))}, ensure_ascii=False,
+                        "quarantine": quarantine.summary(len(raw_rows)),
+                        "assembly": assembly_doc.get("summary")}, ensure_ascii=False,
                        allow_nan=False, indent=1), encoding="utf-8")
         (tx.root / "quarantine.csv").write_text(quarantine.to_csv(raw_rows), encoding="utf-8-sig")
+        # M03-L05 : rapport d'assemblage, lignes mises de côté par décision, libellés d'affichage
+        (tx.root / "assembly.json").write_text(json.dumps(assembly_doc, ensure_ascii=False, allow_nan=False,
+                                                          indent=1), encoding="utf-8")
+        (tx.root / "assembly_set_aside.csv").write_text(_set_aside_csv(assembly_set_aside), encoding="utf-8-sig")
+        (tx.root / "labels.json").write_text(json.dumps(labels, ensure_ascii=False, allow_nan=False),
+                                             encoding="utf-8")
 
         stage.update_meta(mapping=mapping, missing_days=missing_days, holidays=holidays, upload=up.name,
                           plan={k: v for k, v in plan.items() if k != "overrides"}, stats=report["stats"],
@@ -949,8 +977,42 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         # validation complète de l'état préparé avant de toucher à l'espace
         verify_checksums(load_config(stage.config_path))
         tx.publish(["data/original", "data/sources", upload_relative.as_posix(), "pipeline.yaml",
-                    "quality.json", "data_quality.json", "quarantine.csv", "workspace.json"])
+                    "quality.json", "data_quality.json", "quarantine.csv", "assembly.json",
+                    "assembly_set_aside.csv", "labels.json", "workspace.json"])
     return {"plan": plan, **report, "quality": quality}
+
+
+ASSEMBLY_SCHEMA = "1.0"
+
+
+def _assembly_document(assembly: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Document publié `assembly.json` : vide pour un fichier seul ; pour un assemblage, le plan vérifié, les
+    sources, les conflits et décisions, les rattachements (cardinalités) et le bilan de conservation. Les
+    diagnostics des tableaux complémentaires restent séparés de ceux des ventes (`data_quality.json`)."""
+    if not assembly:
+        return {"schema_version": ASSEMBLY_SCHEMA, "kind": "single_file", "summary": None}
+    from src.ingestion.assembly.plan import strict
+    cons = assembly.get("conservation") or {}
+    doc = {"schema_version": ASSEMBLY_SCHEMA, "kind": "assembly",
+           "plan": assembly.get("plan"),
+           "sources": [{k: t.get(k) for k in ("name", "role", "rows", "used", "period", "notes", "problem")}
+                       for t in assembly.get("tables", [])],
+           "conflicts": assembly.get("conflicts", []), "decisions": assembly.get("decisions_applied", {}),
+           "relations": assembly.get("relations", []), "conservation": cons,
+           "set_aside": assembly.get("set_aside"), "findings": assembly.get("findings", [])}
+    doc["summary"] = {"plan_fingerprint": (assembly.get("plan") or {}).get("fingerprint"),
+                      "sources": len(doc["sources"]), "conflicts": len(doc["conflicts"]),
+                      "decisions": len(doc["decisions"]), "conservation_complete": bool(cons.get("complete")),
+                      "rows_in": (cons.get("summary") or {}).get("rows_in"),
+                      "rows_out": (cons.get("summary") or {}).get("rows_out"),
+                      "rows_set_aside": (cons.get("summary") or {}).get("rows_set_aside")}
+    return strict(doc)
+
+
+def _set_aside_csv(path: Optional[Path]) -> str:
+    if path is None or not Path(path).is_file():
+        return "_source;_record;date;store_id;product_id;quantity;reason\n"
+    return Path(path).read_text(encoding="utf-8-sig")
 
 
 def upgrade_config(ws: Workspace) -> bool:

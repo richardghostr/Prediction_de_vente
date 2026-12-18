@@ -38,6 +38,8 @@ def dispatch(operation: str, payload: dict[str, Any]) -> Any:
                 payload["upload_id"],
                 payload.get("overrides"),
                 web._worker_memory(payload),
+                workspace=payload.get("workspace_slug"),
+                organization_id=payload.get("organization_id"),
             )
         if operation == "import":
             from src.workspace.store import Workspace

@@ -32,6 +32,8 @@ from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
 from src.ingestion import reader
+from src.ingestion.assembly import plan as asm_plan
+from src.ingestion.quality.quarantine import safe_cell
 from src.ingestion import mapping as ingestion_mapping
 from src.ingestion import memory as mapping_memory
 from src.serve import service as svc
@@ -48,6 +50,7 @@ from src.workspace.import_limits import (
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
+from src.workspace.settings_guard import ReimportRiskError
 from src.security import auth
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -433,26 +436,52 @@ CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de 
                   "store_label": "Nom du magasin"}
 
 
+def _atomic_text(path: Path, text: str, encoding: str = "utf-8") -> None:
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(text, encoding=encoding)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
-                  memory: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`."""
-    tables, notes = _bundle_tables(d / uid)
-    extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
+                  memory: Optional[Dict[str, str]] = None, *, workspace: Optional[str] = None,
+                  organization_id: Optional[str] = None) -> Dict[str, Any]:
+    """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`, ses lignes
+    mises de côté (`set_aside.csv`) et le rapport avec son PLAN (M03-L05) : empreintes des sources et de la
+    table, décisions, conflits, bilan de conservation. Écritures atomiques, rapport en dernier : un
+    assemblage interrompu ou concurrent laisse un plan qui ne correspond pas à la table, et l'import le refuse."""
+    bundle = d / uid
+    tables, notes = _bundle_tables(bundle)
+    extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels_ui=CONCEPT_LABELS)
     try:
         table, report = asm.assemble(tables, overrides, memory)
     except asm.NoSalesError as e:
         # le dépôt est gardé : l'utilisateur peut désigner son fichier de ventes (POST /assemble)
         raise HTTPException(422, {"code": "no_sales", "message": str(e), "upload_id": uid,
-                                  "assembly": {**e.report, **extra}})
+                                  "assembly": {**e.report, **extra, "labels": CONCEPT_LABELS}})
     except ValueError as e:
         raise HTTPException(422, str(e))
+    ledger = table.attrs.pop("set_aside", None)
     report.update(extra)
     path = d / f"{uid}__assemblage.csv"
-    table.to_csv(path, index=False)
-    (d / uid / "report.json").write_text(json.dumps(report, ensure_ascii=False, default=str), encoding="utf-8")
+    (bundle / "report.json").unlink(missing_ok=True)       # plus de plan valide pendant l'écriture
+    _atomic_text(path, table.to_csv(index=False))
+    if ledger is not None and len(ledger):
+        _atomic_text(bundle / "set_aside.csv", ledger.map(safe_cell).to_csv(index=False, sep=";"), "utf-8-sig")
+    else:
+        (bundle / "set_aside.csv").unlink(missing_ok=True)
+    report["plan"] = asm_plan.build(bundle=bundle, report=report, output=path, overrides=overrides or {},
+                                    workspace=workspace, organization_id=organization_id)
+    _atomic_text(bundle / "report.json", json.dumps(asm_plan.strict(report), ensure_ascii=False, allow_nan=False))
     n = len({t["name"].split(" › ")[0] for t in report["tables"]})
+    shown = {k: v for k, v in report.items() if k != "labels"}
+    shown["labels"] = CONCEPT_LABELS                     # libellés des concepts (interface)
+    shown["display_labels"] = {k: len(v) for k, v in report.get("labels", {}).items()}
+    preview = table.drop(columns=[c for c in asm.PROVENANCE if c in table.columns]).head(8)
     return _upload_response(uid, f"{n} fichier{'s' if n > 1 else ''} assemblé{'s' if n > 1 else ''}", path,
-                            len(table), table.head(8).astype(str).replace({"nan": ""}), report)
+                            len(table), preview.astype(str).replace({"nan": ""}), asm_plan.strict(shown))
 
 
 def _bounded_limit(name: str, default: int, maximum: int) -> int:
@@ -601,7 +630,8 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
             return await run_in_threadpool(
                 _bounded_import,
                 "assemble",
-                {"pending_dir": str(d), "upload_id": uid, **_memory_payload(request, ws)},
+                {"pending_dir": str(d), "upload_id": uid, **_memory_payload(request, ws),
+                 "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
                 slot_held=True, slot_fd=slot_fd,
             )
         except HTTPException as exc:
@@ -667,7 +697,8 @@ def reassemble(space: str, body: AssembleBody, request: Request):
     return _bounded_import(
         "reassemble",
         {"pending_dir": str(d), "upload_id": body.upload_id,
-         "overrides": body.overrides, **_memory_payload(request, ws)},
+         "overrides": body.overrides, **_memory_payload(request, ws),
+         "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
     )
 
 
@@ -712,13 +743,22 @@ def _split_answers(conventions: Dict[str, str]) -> Tuple[Dict[str, str], Dict[st
     return reading_answers, role_answers
 
 
-def _assembly_blocking(bundle: Path) -> List[Dict[str, Any]]:
-    """Questions bloquantes encore ouvertes dans le rapport d'assemblage (réponses via POST /assemble)."""
+def _assembly_checked(ws, path: Path, bundle: Path, mapping: Dict[str, Optional[str]],
+                      organization_id: Optional[str]) -> Dict[str, Any]:
+    """Contrôle d'un assemblage AVANT publication (M03-L05), quel que soit le lecteur (legacy compris) :
+    plan présent, lisible, intact, lié à cet espace et à ces sources, table identique à celle du plan, bilan
+    de conservation complet, aucune question bloquante ouverte. La correspondance des colonnes d'une table
+    assemblée est fixée par le serveur : le navigateur ne peut que l'omettre, jamais la changer."""
     try:
-        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [q for q in rep.get("questions", []) if q.get("blocking") and q.get("value") is None]
+        report = asm_plan.verify(bundle=bundle, output=path, workspace=ws.slug, organization_id=organization_id)
+    except asm_plan.AssemblyPlanError as e:
+        raise HTTPException(422, {"code": e.code, "message": str(e), "questions": e.questions}) from e
+    columns = (report.get("plan") or {}).get("output", {}).get("columns") or []
+    for field, col in mapping.items():
+        if col is not None and (field not in FIELDS or col != field or col not in columns):
+            raise HTTPException(422, {"code": "invalid_mapping", "message": "La correspondance des colonnes d'un "
+                                      "assemblage est fixée par le serveur : relancez l'import depuis l'assistant."})
+    return report
 
 
 def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Optional[str] = None,
@@ -731,6 +771,9 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
     engine: Optional["ingestion_mapping.Engine"] = None
     assembled = path.name.endswith("__assemblage.csv")
     bundle = path.parent / body.upload_id
+    assembly_report: Optional[Dict[str, Any]] = None
+    if assembled:
+        assembly_report = _assembly_checked(ws, path, bundle, body.mapping, organization_id)
     try:
         if not reader.enabled():
             raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
@@ -740,7 +783,6 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
             numbers, orders, pending = reader.resolve_confirmations(profile, body.mapping, reading_answers)
             hints: List[Any] = []
             if assembled:
-                pending += _assembly_blocking(bundle)
                 validation = ingestion_mapping.Validation([], [], {})
             else:
                 stored = _mapping_path(path)
@@ -786,7 +828,10 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
                      upload_name=path.name.split("__", 1)[1], upload_path=path,
                      number_conventions=numbers, date_orders=orders, reading=reading,
                      mapping_spec=spec.to_dict() if spec is not None else None,
-                     decisions=_quality_decisions(body))
+                     decisions=_quality_decisions(body), assembly=assembly_report,
+                     assembly_set_aside=(bundle / "set_aside.csv") if assembled else None)
+    except ReimportRiskError as e:
+        raise HTTPException(409, {"code": "reimport_risk", "message": str(e), "problems": e.problems}) from e
     except QualityDecisionRequired as e:
         # rien n'est publié : le rapport (strictement JSON) liste les décisions attendues et leurs options
         raise HTTPException(422, {"code": "quality_decisions_required", "message": str(e),

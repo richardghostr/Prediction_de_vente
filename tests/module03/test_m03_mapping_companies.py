@@ -225,7 +225,11 @@ def test_w_each_file_keeps_its_own_number_and_date_conventions():
         t = asm.Table(f"t{i}", name, df)
         t.reading = {"ambiguities": profiler.profile_frame(df)["ambiguities"]}
         tables.append(t)
-    out, rep = asm.assemble(tables)
+    _, rep = asm.assemble(tables)
+    # M03-L05 : deux fichiers sans magasin aux mêmes jours et produits → décision explicite (un par magasin)
+    overlap = [q["id"] for q in rep["questions"] if q["id"].startswith("sales_overlap:")]
+    assert rep["blocking"] == overlap and len(overlap) == 1
+    out, rep = asm.assemble(tables, {"decisions": {overlap[0]: "split_stores"}})
     assert not rep["blocking"], rep["blocking"]
     dates = pd.to_datetime(out["date"])
     assert dates.dt.month.eq(3).all() and dates.dt.day.max() == 28

@@ -8,20 +8,22 @@
 """
 from __future__ import annotations
 
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 import pandas as pd
 
 
-def technical(raw: pd.DataFrame, other_cols: List[str]) -> Tuple[pd.Series, str]:
+def technical(raw: pd.DataFrame, other_cols: List[str], group: Optional[str] = None) -> Tuple[pd.Series, str]:
     """(lignes en double à retirer, colonne identifiant de ligne) ; masque vide si aucune colonne n'identifie
-    chaque ligne."""
+    chaque ligne. `group` (M03-L05) : colonne de provenance d'une table assemblée — un identifiant de ligne
+    n'a de sens qu'au sein d'un même fichier (le n° 12 de deux fichiers désigne deux lignes différentes)."""
     dup = raw.duplicated()
     if not dup.any():
         return dup, ""
     distinct = int((~dup).sum())
     for c in other_cols:
-        if raw[c].nunique(dropna=False) == distinct >= 0.5 * len(raw):
+        n = raw[c].nunique(dropna=False) if group is None else len(raw[[group, c]].drop_duplicates())
+        if n == distinct >= 0.5 * len(raw):
             return dup, c
     return pd.Series(False, index=raw.index), ""
 
