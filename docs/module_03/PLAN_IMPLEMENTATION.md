@@ -14,7 +14,8 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | L04 | terminé (PR #19, non fusionnée) | [RAPPORT_L04.md](RAPPORT_L04.md), [QUALITE_DONNEES.md](QUALITE_DONNEES.md), [POLITIQUES_TRANSFORMATION.md](POLITIQUES_TRANSFORMATION.md), [QUARANTAINE.md](QUARANTAINE.md) |
 | L05 | terminé (PR #19, non fusionnée) | [RAPPORT_L05.md](RAPPORT_L05.md), [ASSEMBLAGE_MULTI_FICHIERS.md](ASSEMBLAGE_MULTI_FICHIERS.md) |
 | L06 | terminé (PR #19, non fusionnée) | [RAPPORT_L06.md](RAPPORT_L06.md), [VERSIONNEMENT_ET_LIGNEE.md](VERSIONNEMENT_ET_LIGNEE.md), [PUBLICATION_ATOMIQUE.md](PUBLICATION_ATOMIQUE.md), [RETENTION_ET_RESTAURATION.md](RETENTION_ET_RESTAURATION.md) |
-| L07-L10 | non commencés | — |
+| L07 | terminé (PR #19, non fusionnée) | [RAPPORT_L07.md](RAPPORT_L07.md), [IMPORTS_INCREMENTAUX.md](IMPORTS_INCREMENTAUX.md), [IDEMPOTENCE_ET_CORRECTIONS.md](IDEMPOTENCE_ET_CORRECTIONS.md) |
+| L08-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
@@ -307,6 +308,10 @@ flowchart LR
   - Ajout : lignes antérieures identiques à l'octet (empreinte par mois).
   - P11 conforme (décisions conservées).
 - **Définition de terminé.** Scénario H vert de bout en bout par l'API.
+- **Réalisé (L07).** Delta série × mois (`src/ingestion/delta.py`), modes `auto`/`append`/`correction`/`replace`,
+  identité de contenu (D55), plan lié à l'état vu (D58), migrations de configuration (D59), réglages
+  stricts et correspondances confirmées (D60), séries absentes inconnues (D61), normalisation
+  incrémentale (D63), purge reportée (D62). ING-06 résolu ; scénario H vert par HTTP, recettes HTTP et Edge.
 
 ### L08 — Performance, mémoire et ingestion progressive
 

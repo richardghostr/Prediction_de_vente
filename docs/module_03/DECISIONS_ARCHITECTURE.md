@@ -600,3 +600,94 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
 - **Décision.** Un espace antérieur à L06 reste lisible tel quel ; au premier import, ses données
   actuelles deviennent une version `historical` (empreintes vérifiées, note de lignée), idempotente.
   Aucune migration n'est lancée sur les espaces réels.
+
+## D55 — Identité d'une version = contenu métier, pas octets déposés (L07, constat 2)
+
+- **Décision.** L'identité d'une version (`identity_basis: content`) porte sur la table normalisée
+  (empreinte canonique exacte, indépendante de l'ordre des lignes et des colonnes), le découpage, la
+  granularité, le contrat et les choix d'import (`missing_days`, calendrier). Les octets déposés, le nom du
+  fichier, son format (CSV/XLSX), la correspondance de colonnes et l'empreinte de qualité n'en font plus
+  partie : ils restent tracés dans le manifeste d'import (événement) et le stockage brut. Quatre identités
+  distinctes : fichier brut (SHA-256 du blob), faits métier canoniques (`deposit_facts_sha256`), version
+  publiée (`dataset_version_id`), événement d'import (`import_id`).
+- **Conséquence.** Même fichier, renommé, réordonné, ou CSV puis XLSX aux mêmes faits : aucune version. Une
+  correspondance ou une politique différente qui change les faits est réévaluée (delta), jamais ignorée
+  parce que les octets sont identiques.
+- **Rejeté.** Garder les sources brutes dans l'identité (constat 2 : deux versions pour les mêmes ventes).
+
+## D56 — Delta explicable série × mois avant toute publication (L07)
+
+- **Décision.** `src/ingestion/delta.py` compare clé par clé (magasin, produit, jour ; identifiants en texte
+  exact, 0 ≠ inconnu, prix seulement s'il est observé) la version active et le dépôt normalisé, et résume
+  par mois (nouveau / identique / corrigé / chevauchant), par magasin × mois (quantités avant/après), séries
+  nouvelles et absentes, références nouvelles, attributs modifiés, colonnes ajoutées/retirées. Empreintes
+  SHA-256 série × mois écrites avec chaque version (`metadata/series_month_fingerprints.json.gz`) ; le
+  manifeste d'import compte les séries-mois identiques, modifiées, nouvelles, retirées.
+- **Rejeté.** Comparer des agrégats globaux (une correction compensée serait invisible).
+
+## D57 — Trois modes explicites ; le mode automatique ne remplace jamais rien (L07, ING-06)
+
+- **Décision.** `auto` : rien de nouveau → aucune version (`unchanged`) ; seulement des ajouts → `append` ;
+  dépôt déjà vu, contredit depuis par une correction → `already_imported` (rien n'est annulé) ; ventes
+  existantes différentes → décision demandée (`import_mode_required`) ; aucune série commune sur une
+  période recouverte → décision (`series_unrelated` : nouvelles références ou codes renommés) ; politique
+  des jours absents changée → seul un remplacement (`policy_changed`). `correction` et `replace` exigent
+  `confirm` (et, par HTTP, le jeton du plan). Une correction a une portée explicite (période, magasins,
+  `series_scope` = séries du fichier ou magasins entiers) ; le dépôt doit y tenir (`deposit_outside_scope`)
+  et l'invariant « rien hors portée » est revérifié (`outside_scope_modified`). Le remplacement garde
+  l'ancienne version restaurable.
+- **Révise D07** (« un import remplace tout l'historique »).
+
+## D58 — Plan d'import lié à l'état vu, revérifié sous le verrou (L07)
+
+- **Décision.** Jeton = SHA-256 (organisation, espace, version et événement actifs, révision des réglages,
+  faits du dépôt, correspondance, décisions de qualité, choix d'import). Calculé et comparé SOUS le verrou
+  de publication : tout écart → `plan_stale` (409), rien n'est publié. Un jeton forgé ou d'une autre
+  organisation est périmé par construction. Pas de verrou global : verrou d'opération + verrou de
+  publication par espace (inchangés depuis L06).
+
+## D59 — Réglages utilisateur séparés de la configuration générée ; migrations versionnées (L07, constat 1)
+
+- **Décision.** `pipeline.yaml` porte `config_revision` (3). `config_migrations` capture les réglages
+  personnalisés de `models`/`selection` (toute feuille dont la valeur n'est pas un défaut connu, historique
+  compris), migre (révision 2 : report ; 3 : défauts actuels + réglages réappliqués) et ne réécrit que si
+  quelque chose change (idempotente, minimale). `settings.yaml` (schéma 1.1) garde aussi
+  `model_settings`. Configuration absente, illisible, invalide ou d'une révision inconnue →
+  `ConfigUnreadable` (409), jamais de valeurs par défaut.
+
+## D60 — Réglages illisibles = blocage ; magasin unique → magasin unique seulement proposé (L07, constats 3-4)
+
+- **Décision.** `settings_guard._previous` ne rattrape plus d'erreur : un `settings.yaml` illisible ou d'un
+  schéma inconnu bloque (`settings_unreadable`, 409) au lieu de valoir « aucun réglage ». Un changement de
+  magasin unique vers un autre magasin unique n'est plus une preuve : la correspondance est PROPOSÉE
+  (`problems[].proposal`, `from`) et appliquée seulement si l'utilisateur la confirme (`identity_links`) ;
+  sinon `reimport_risk` (409), ou réglages gardés en attente sur demande (`keep_absent_settings`), jamais
+  supprimés en silence.
+
+## D61 — Séries absentes d'un ajout : jours inconnus, jamais zéro (L07)
+
+- **Décision.** Lors d'un ajout ou d'une correction, une série de la version active absente du dépôt garde
+  ses jours de la nouvelle période « inconnus » (quantité vide), même si `missing_days = zero` : l'absence
+  d'une série entière dans un fichier ne prouve pas une vente nulle. Elle peut réapparaître ensuite.
+
+## D62 — Purge : reportée (L07)
+
+- **Décision.** Aucune purge n'est développée en L07 : la rétention reste une simulation (D53) qui garde ses
+  raisons de protection. Raisons : une purge doit revérifier sous verrou les références (modèles, files,
+  imports, sauvegardes, lignées de corrections) et se tester sur données synthétiques avec reprise après
+  panne ; le volume par version (gzip, ~13 % de la table) ne la rend pas urgente. Aucune suppression
+  automatique, aucune suppression dans les espaces réels.
+
+## D63 — Normalisation d'un dépôt incrémental en connaissant l'historique actif (L07, constat du benchmark)
+
+- **Constat.** Les règles « avant la première vente » et « série sans vente » s'appliquaient au dépôt seul :
+  dans un ajout mensuel, les zéros écrits d'une série déjà vendue (début de mois, ou mois entier sans
+  vente) étaient écartés puis comblés « imputés »/« inconnus », et le réimport de l'historique complet
+  n'était plus reconnu identique (mesuré au palier 10 000 lignes).
+- **Décision.** `normalize(..., series_first_sale=…)` reçoit la première vente de chaque série de la
+  version active ; ces règles ne s'appliquent qu'avant cette date. La carte est lue avant le verrou et
+  recalculée sous le verrou : si une première vente a changé entre-temps, `plan_stale` (rien n'est
+  publié). Un remplacement ne l'utilise pas (le fichier devient l'historique). L'initialisation
+  « historique » d'un espace antérieur à L06 (D54, idempotente) a lieu avant cette lecture.
+- **Conséquence.** Deux imports concurrents du même ajout : l'un publie, l'autre voit « inchangé » (ou,
+  si une première vente a changé entre-temps, est refusé comme périmé) ; jamais de doublon.
