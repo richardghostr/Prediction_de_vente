@@ -4,11 +4,14 @@
 // Principe : on ne demande au client que ce qu'il est seul à savoir, en langage
 // courant, avec des exemples tirés de SES données, la réponse recommandée
 // pré-cochée et un « je ne sais pas » qui retient cette recommandation.
-import { api } from "../api.js";
+import { api, ApiError } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
+import { trainWithConsent } from "./consent.js";
 import { planSlot, wirePlan } from "./plan.js";
 
-const STEPS = ["Vos fichiers", "Vérification", "Vos réponses", "Validation"];
+// M03-L09 : un import guidé est une session serveur ; chaque écran fait avancer son état (le serveur refuse
+// toute étape sautée). Le récapitulatif précède toute publication ; l'autorisation d'entraîner vient après.
+const STEPS = ["Vos fichiers", "Vérification", "Vos réponses", "Récapitulatif", "Validation"];
 const ACCEPT = ".csv,.txt,.tsv,.zip,.xlsx,.xlsm";
 const FIELD = {
   date: { label: "Date de la vente", help: "Le jour où la vente a eu lieu." },
@@ -208,8 +211,13 @@ function estimate(rows) {
 async function prepare(c, btn) {
   btn.disabled = true;
   btn.innerHTML = `<span class="spinner"></span>Lancement…`;
+  const s = c.summary || {};
   try {
-    await api.train(c.space);
+    if (!(await trainWithConsent(c, s.data_start ? { start: date(s.data_start), end: date(s.data_end) } : undefined))) {
+      btn.disabled = false;
+      btn.innerHTML = `${icon("play")}Préparer mes prévisions`;
+      return;
+    }
     toast("Préparation lancée", "Vous pouvez continuer à utiliser l'application ; nous vous prévenons à la fin.", 6000);
     await c.reloadSummary();
     c.go("dashboard");
@@ -475,20 +483,81 @@ function wizard(el, c) {
   // les changer impose de relire toutes les ventes (remplacement confirmé), jamais en silence.
   const w = { step: 0, up: null, mapping: {}, missing: s.has_data && s.missing_days === "zero" ? "zero" : "unknown",
     holidays: (s.has_data && s.holidays) || "FR", qrep: null, qd: {}, result: null, q: null, editing: false,
-    conventions: {}, roleQs: [], body: null, extra: {}, decision: null, risk: null };
+    conventions: {}, roleQs: [], body: null, extra: {}, decision: null, risk: null,
+    imp: null, preview: null, consent: null, stopWatch: null };
 
   const stepper = () => `<div class="stepper" aria-label="Étapes">${STEPS.map((x, i) =>
     `<div class="step ${i === w.step ? "on" : i < w.step ? "done" : ""}" ${i === w.step ? 'aria-current="step"' : ""}><span class="n">${i < w.step ? icon("check") : i + 1}</span><span class="lbl">${x}</span></div>`).join("")}</div>`;
 
   const frame = (body) => {
     el.innerHTML = `<div class="page-head"><div><h1>${s.has_data ? "Importer des ventes plus récentes" : "Importons votre historique de ventes"}</h1>
-      <p>${s.has_data ? "Déposez vos nouvelles ventes (ou un fichier corrigé) : nous le comparons à vos ventes actuelles, et rien n'est remplacé sans votre accord." : "Quatre petites étapes, sans connaissance technique. Comptez deux minutes."}</p></div>
+      <p>${s.has_data ? "Déposez vos nouvelles ventes (ou un fichier corrigé) : nous le comparons à vos ventes actuelles, et rien n'est remplacé sans votre accord." : "Cinq petites étapes, sans connaissance technique. Comptez deux minutes."}</p></div>
       ${s.has_data ? `<a class="btn ghost" href="${c.href("data")}">${icon("x")}Annuler</a>` : ""}</div>
       ${stepper()}<div id="wz" style="max-width:980px"></div>`;
     $("#wz", el).innerHTML = body;
     window.scrollTo?.(0, 0);
+    $("#wz h2", el)?.setAttribute("tabindex", "-1");
+    $("#wz h2", el)?.focus?.({ preventScroll: true });          // clavier / lecteur d'écran : début de l'étape
     return $("#wz", el);
   };
+
+  // ------------------------------------------------------------ session d'import (serveur)
+  const refresh = async () => {
+    if (!w.imp) return;
+    try { w.imp = (await api.importDetail(c.space, w.imp.id, { quiet: true })).import; } catch { /* session disparue */ }
+  };
+  const stepCall = async (name, body) => {
+    const d = await api.importStep(c.space, w.imp.id, name, { ...body, revision: w.imp.revision });
+    if (d.import) w.imp = d.import;
+    return d;
+  };
+  const reset = () => Object.assign(w, { imp: null, up: null, preview: null, result: null, decision: null, risk: null,
+    extra: {}, qrep: null, qd: {}, err: null, step: 0, editing: false });
+
+  // Attente : état RÉEL de la file (position quand le serveur la connaît). Jamais de pourcentage ni de temps
+  // restant inventés. Interrogation espacée, arrêtée dès que l'écran change ou que la réponse arrive.
+  const watchQueue = (box) => {
+    let ticket = null, timer = null, stopped = false;
+    const stop = () => { stopped = true; clearTimeout(timer); };
+    const tick = async () => {
+      if (stopped || !document.body.contains(box) || !w.imp) return stop();
+      try {
+        if (!ticket) ticket = (await api.importDetail(c.space, w.imp.id, { quiet: true })).import.busy?.ticket || null;
+        if (ticket && !stopped) {
+          const t = ((await api.importQueue()).tickets || []).find((x) => x.id === ticket);
+          const s = $("#q-state", box), b = $("#q-cancel", box);
+          if (t && s && !stopped) {
+            s.textContent = t.state === "queued"
+              ? (t.position === 1 ? "En file d'attente : votre import est le prochain." : t.position ? `En file d'attente : position ${num(t.position, 0)}.` : "En file d'attente.")
+              : t.state === "running" ? "Traitement en cours." : "";
+            b.classList.toggle("hidden", t.state !== "queued");
+          }
+        }
+      } catch { /* réseau : on réessaie au prochain tour, sans rien afficher d'inventé */ }
+      if (!stopped) timer = setTimeout(tick, 2500);
+    };
+    timer = setTimeout(tick, 1000);
+    $("#q-cancel", box)?.addEventListener("click", async (e) => {
+      const b = e.currentTarget;
+      if (!ticket || b.disabled) return;
+      b.disabled = true;
+      try {
+        await api.cancelQueued(ticket);
+        toast("Attente annulée", "Rien n'a été publié ; vous pourrez reprendre cet import.", 6000);
+      } catch (err) { toastError(err, "annuler l'attente"); b.disabled = false; }
+    });
+    w.stopWatch?.();
+    w.stopWatch = stop;
+  };
+  const busy = (title, text = "") => {
+    const box = frame(`<div class="card"><div class="empty"><div class="spinner" style="width:32px;height:32px;color:var(--accent)"></div>
+      <h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ""}<p id="q-state" class="small muted" role="status" aria-live="polite"></p>
+      <div class="progress indet" style="width:260px"><span></span></div>
+      <button class="btn ghost sm hidden" id="q-cancel" type="button" style="margin-top:10px">Annuler cette attente</button></div></div>`);
+    if (w.imp) watchQueue(box);
+    return box;
+  };
+  const idle = () => { w.stopWatch?.(); w.stopWatch = null; };
 
   // -------------------------------------------------------------- 1. Fichier
   // dernière erreur : affichée en tête de l'étape jusqu'à la prochaine action réussie
@@ -510,6 +579,7 @@ function wizard(el, c) {
   };
   const fail = (e, what) => {
     w.err = { e, what };
+    if (e.detail?.import) w.imp = e.detail.import;
     if (e.code === "no_sales") { w.up = { upload_id: e.detail.upload_id, assembly: e.detail.assembly }; w.ov = { roles: {}, columns: {}, confirm: {}, decisions: {} }; }
     else if (w.step === 0) w.up = null;
   };
@@ -546,10 +616,12 @@ function wizard(el, c) {
       $("#up-name", box).textContent = `${single ? items[0].file.name : plural(items.length, "fichier", "fichiers")} · ${(size / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
       drop.style.pointerEvents = "none";
       try {
-        w.up = await api.upload(c.space, single ? items[0].file : items, (f) => {
+        const d = await api.startImport(c.space, single ? items[0].file : items, (f) => {
           $("#up-bar", box).style.width = `${Math.round(f * 100)}%`;
           $("#up-pct", box).textContent = f < 1 ? `Envoi ${Math.round(f * 100)} %` : single ? "Lecture du fichier…" : "Lecture et assemblage des fichiers…";
         });
+        w.imp = d.import;
+        w.up = d.upload;
         w.mapping = { ...w.up.mapping };
         w.ov = { roles: {}, columns: {}, confirm: {}, decisions: {} };
         w.conventions = {};
@@ -668,11 +740,12 @@ function wizard(el, c) {
       apply.disabled = true;
       apply.innerHTML = `<span class="spinner"></span>Assemblage…`;
       try {
-        w.up = await api.assemble(c.space, { upload_id: w.up.upload_id, overrides: w.ov });
+        w.up = (await stepCall("assembly", { overrides: w.ov })).upload;
         w.mapping = { ...w.up.mapping };
         w.err = null;
         w.step = 1; step1();
       } catch (e) {
+        await refresh();
         fail(e, "assembler vos fichiers");
         if (e.code === "no_sales" || !w.up?.preview) { w.step = 0; step0(); } else step1();
       }
@@ -755,7 +828,7 @@ function wizard(el, c) {
     $$("[data-field]", box).forEach((sel) => sel.addEventListener("change", () => { w.mapping[sel.dataset.field] = sel.value || null; pv(); }));
     $("#back", box).addEventListener("click", () => { w.err = null; w.step = 0; step0(); });
     bindReading(box);
-    $("#ok", box)?.addEventListener("click", () => { if (needAnswers()) return; w.step = 2; step2(); });
+    $("#ok", box)?.addEventListener("click", () => { if (needAnswers()) return; confirmMapping(); });
     $("#fix", box)?.addEventListener("click", () => { w.editing = true; step1(); });
     $("#fix-asm", box)?.addEventListener("click", () => {
       $("#asm", box).scrollIntoView({ behavior: "smooth" });
@@ -769,8 +842,37 @@ function wizard(el, c) {
       if (miss.length) { $("#map-err", box).textContent = `Il manque : ${miss.join(", ")}.`; return; }
       if (dup.length) { $("#map-err", box).textContent = `La colonne « ${dup[0]} » est choisie pour deux informations différentes.`; return; }
       if (needAnswers()) { w.editing = false; step1(); return; }
-      w.editing = false; w.step = 2; step2();
+      w.editing = false; confirmMapping();
     });
+  };
+
+  // Lecture validée par l'utilisateur : correspondance et réponses enregistrées côté serveur (état `mapped`).
+  const conventionsNow = () => {
+    const conventions = {};
+    openQuestions().forEach((q) => {
+      if (q.kind !== "role" && w.conventions[q.id]) conventions[q.id] = w.conventions[q.id];
+      if (q.kind === "role" && !q.abstained && w.conventions[q.id] === "yes") conventions[q.id] = "yes";
+    });
+    // une colonne choisie en réponse à « quelle colonne ? » vaut confirmation de cette colonne
+    Object.entries(w.conventions).forEach(([k, v]) => {
+      const m = /^role:([a-z_]+):(c\d+)$/.exec(k);
+      if (m && v === "yes" && w.mapping[m[1] === "promo" ? "on_promo" : m[1]] === columnOf(m[2])) conventions[k] = "yes";
+    });
+    return conventions;
+  };
+  let sending = false;                                   // pas de double envoi (double clic)
+  const confirmMapping = async () => {
+    if (sending) return;
+    sending = true;
+    try {
+      await stepCall("mapping", { mapping: w.mapping, conventions: conventionsNow() });
+      w.err = null; w.step = 2; step2();
+    } catch (e) {
+      await refresh();
+      w.err = { e, what: "enregistrer la lecture de votre fichier" };
+      if (e.code === "invalid_mapping" && !w.up?.assembly) w.editing = true;
+      step1();
+    } finally { sending = false; }
   };
 
   // Propositions du moteur de mapping (M03-L03) : niveau en mots, raisons, autres possibilités. Le serveur
@@ -889,7 +991,7 @@ function wizard(el, c) {
         </div></div>
       ${qualityCard(w.qrep, w.qd)}
       <div class="row between"><button class="btn ghost" id="back">${icon("left")}Retour</button>
-        <button class="btn primary" id="next">${icon("upload")}Importer mon fichier</button></div></div>`);
+        <button class="btn primary" id="next">${icon("right")}Vérifier mes ventes</button></div></div>`);
     $$("input[name=md]", box).forEach((r) => r.addEventListener("change", () => { w.missing = r.value; }));
     $$("input[data-qa]", box).forEach((r) => r.addEventListener("change", () => { w.qd[r.dataset.qa] = r.value; }));
     const sel = $("#hol-country", box);
@@ -913,88 +1015,83 @@ function wizard(el, c) {
         sel.focus();
         return;
       }
-      box.innerHTML = `<div class="card"><div class="empty"><div class="spinner" style="width:32px;height:32px;color:var(--accent)"></div>
-        <h2>Nous lisons et vérifions vos ventes</h2><p>Regroupement par jour, contrôle des dates et recherche des chiffres anormaux.
-        ${w.up.rows > 1e6 ? "Pour un fichier de cette taille, comptez une minute environ." : "Quelques secondes."}</p>
-        <div class="progress indet" style="width:260px"><span></span></div></div></div>`;
-      try {
-        const conventions = {};
-        openQuestions().forEach((q) => {
-          if (q.kind !== "role" && w.conventions[q.id]) conventions[q.id] = w.conventions[q.id];
-          if (q.kind === "role" && !q.abstained && w.conventions[q.id] === "yes") conventions[q.id] = "yes";
-        });
-        // une colonne choisie en réponse à « quelle colonne ? » vaut confirmation de cette colonne
-        Object.entries(w.conventions).forEach(([k, v]) => {
-          const m = /^role:([a-z_]+):(c\d+)$/.exec(k);
-          if (m && v === "yes" && w.mapping[m[1] === "promo" ? "on_promo" : m[1]] === columnOf(m[2])) conventions[k] = "yes";
-        });
-        w.body = { upload_id: w.up.upload_id, mapping: w.mapping,
-          missing_days: w.missing === "zero" ? "zero" : "unknown", holidays: w.holidays, conventions,
-          quality_decisions: w.qd };
-        w.extra = {};
-        await doImport();
-      } catch (e) {
-        if (onDecision(e)) return;
-        if (e.code === "confirmation_required" && !w.up?.assembly) {   // précision demandée : retour à la vérification
-          const qs = e.detail.questions || [];
-          if (w.up.reading) w.up.reading.ambiguities = qs.filter((q) => q.kind !== "role").length ? qs.filter((q) => q.kind !== "role") : w.up.reading.ambiguities;
-          w.roleQs = qs.filter((q) => q.kind === "role");
-          w.step = 1; step1(); needAnswers();
-          return;
-        }
-        if (e.code === "confirmation_required" && w.up?.assembly) {    // question d'assemblage restée ouverte
-          w.step = 1; step1(); needAnswers();
-          return;
-        }
-        if (e.code === "quality_decisions_required") {               // diagnostic : décisions attendues
-          w.qrep = e.detail.report || null;
-          const ids = new Set((w.qrep?.anomalies || []).map((a) => a.id));
-          w.qd = Object.fromEntries(Object.entries(w.qd).filter(([k]) => ids.has(k)));   // rapport recalculé
-          w.step = 2; step2();
-          document.getElementById("qdiag")?.scrollIntoView({ behavior: "smooth" });
-          return;
-        }
-        if (e.code === "invalid_quality_decision") { w.qd = {}; w.qrep = null; }
-        if (e.code === "invalid_mapping" && !w.up?.assembly) {        // le serveur refuse une colonne : correction
-          w.err = { e, what: "lire votre fichier" };
-          w.editing = true; w.step = 1; step1();
-          return;
-        }
-        w.step = 2; step2();
-        $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "importer vos ventes", { expert: c.expert }));
-      }
+      w.extra = {};
+      await runCheck();
     });
   };
 
-  // -------------------------------------------------------------- 3 bis. Décision (M03-L07)
-  const DECIDE = ["import_mode_required", "import_confirmation_required", "policy_changed", "append_conflict",
-    "deposit_outside_scope", "series_unrelated"];
-  const doImport = async () => {
-    w.result = await api.importData(c.space, { ...w.body, ...w.extra });
-    await c.reloadSummary();
-    w.q = w.result.stats ? await api.quality(c.space) : null;
-    w.step = 3; step3();
+  // Contrôles complets côté serveur (qualité, comparaison avec vos ventes actuelles, mode) : RIEN n'est publié.
+  let checking = false;
+  const checkBody = () => ({ missing_days: w.missing === "zero" ? "zero" : "unknown", holidays: w.holidays,
+    quality_decisions: w.qd, ...w.extra });
+  const runCheck = async (title = "Nous lisons et vérifions vos ventes") => {
+    if (checking) return;
+    checking = true;
+    busy(title, w.up?.rows > 1e6 ? "Pour un fichier de cette taille, comptez une minute environ." : "Regroupement par jour, contrôle des dates, recherche des chiffres anormaux, comparaison avec vos ventes actuelles.");
+    let d = null;
+    try { d = await stepCall("check", checkBody()); }
+    catch (e) { idle(); await refresh(); checking = false; return checkFailed(e); }
+    idle();
+    checking = false;
+    showCheck(d.check || {});
   };
-  // erreurs qui demandent une décision : true si traitée ici
-  const onDecision = (e) => {
-    if (DECIDE.includes(e.code)) { w.decision = e.detail; stepDecision(); return true; }
-    if (e.code === "reimport_risk") { w.risk = e.detail; stepRisk(); return true; }
-    if (e.code === "plan_stale") {          // l'espace a changé depuis l'aperçu : nouvel aperçu, rien n'est publié
-      toast("Vos données ont changé", "Quelqu'un a modifié cet espace depuis l'aperçu. Voici l'aperçu à jour : relisez-le avant de confirmer.", 8000);
-      w.extra = {};
-      busy("Nous comparons à nouveau votre fichier à vos ventes actuelles");
-      doImport().catch((err) => { if (!onDecision(err)) failed(err); });
-      return true;
+  const showCheck = (v) => {
+    if (v.status === "decisions_required") {
+      const dec = v.decision || {};
+      if (dec.kind === "quality") {                                      // diagnostic : décisions attendues
+        w.qrep = dec.report || null;
+        const ids = new Set((w.qrep?.anomalies || []).map((a) => a.id));
+        w.qd = Object.fromEntries(Object.entries(w.qd).filter(([k]) => ids.has(k)));   // rapport recalculé
+        w.step = 2; step2();
+        document.getElementById("qdiag")?.scrollIntoView({ behavior: "smooth" });
+      } else if (dec.kind === "settings") { w.risk = dec; stepRisk(); }
+      else { w.decision = dec; stepDecision(); }
+      return;
     }
-    return false;
+    w.preview = v;
+    w.step = 3; stepRecap();
   };
-  const busy = (title) => {
-    frame(`<div class="card"><div class="empty"><div class="spinner" style="width:32px;height:32px;color:var(--accent)"></div>
-      <h2>${esc(title)}</h2><div class="progress indet" style="width:260px"><span></span></div></div></div>`);
+  const checkFailed = (e) => {
+    if (e.code === "confirmation_required" && !w.up?.assembly) {   // précision demandée : retour à la vérification
+      const qs = e.detail.questions || [];
+      if (w.up.reading) w.up.reading.ambiguities = qs.filter((q) => q.kind !== "role").length ? qs.filter((q) => q.kind !== "role") : w.up.reading.ambiguities;
+      w.roleQs = qs.filter((q) => q.kind === "role");
+      w.step = 1; step1(); needAnswers();
+      return;
+    }
+    if (e.code === "confirmation_required" && w.up?.assembly) {    // question d'assemblage restée ouverte
+      w.step = 1; step1(); needAnswers();
+      return;
+    }
+    if (e.code === "invalid_quality_decision") { w.qd = {}; w.qrep = null; }
+    if (e.code === "invalid_mapping" && !w.up?.assembly) {        // le serveur refuse une colonne : correction
+      w.err = { e, what: "lire votre fichier" };
+      w.editing = true; w.step = 1; step1();
+      return;
+    }
+    if (w.imp?.state === "rejected") return rejected(e);
+    failed(e);
   };
+  // refus définitif de ce dépôt (historique trop court, dates illisibles…) : rien n'est publié
+  const rejected = (e) => {
+    const box = frame(`${errorCard(e, "importer ces ventes", { expert: c.expert })}
+      <div class="card"><div class="card-body"><p class="small">Ce dépôt ne peut pas être importé tel quel. Vos ventes actuelles ne sont pas modifiées.</p>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="again">${icon("upload")}Déposer un autre fichier</button></div></div></div>`);
+    $("#again", box).addEventListener("click", () => { reset(); step0(); });
+  };
+
+  // -------------------------------------------------------------- 3 bis. Décision (M03-L07)
   const failed = (e) => {
     w.step = 2; step2();
-    $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "importer vos ventes", { expert: c.expert }));
+    $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "vérifier vos ventes", { expert: c.expert }));
+  };
+  const abandon = async () => {
+    if (w.imp) {
+      try { await api.abandonImport(c.space, w.imp.id); }
+      catch (e) { if (e.status !== 404 && e.code !== "invalid_state") { toastError(e, "abandonner cet import"); return; } }
+    }
+    toast("Import abandonné", "Rien n'a été publié : vos ventes actuelles sont inchangées.", 6000);
+    reset(); step0();
   };
   const monthName = (m) => {
     const d = new Date(`${m}-01T00:00:00`);
@@ -1053,14 +1150,15 @@ function wizard(el, c) {
     const sync = () => { go.disabled = !(pick() && $("#iconfirm", box).checked); };
     $$("input[name=imode]", box).forEach((r) => r.addEventListener("change", sync));
     $("#iconfirm", box).addEventListener("change", sync);
-    $("#dback", box).addEventListener("click", () => { w.decision = null; w.step = 2; step2(); });
+    $("#dback", box).addEventListener("click", () => { w.decision = null; w.extra = {}; w.step = 2; step2(); });
     go.addEventListener("click", async () => {
       const mode = pick();
-      if (!mode || !$("#iconfirm", box).checked) return;
-      w.extra = { mode, confirm: mode !== "append", plan: d.plan };
+      if (!mode || !$("#iconfirm", box).checked || go.disabled) return;
+      go.disabled = true;
+      // le choix est contrôlé (aperçu) avant tout : la publication se confirme ensuite, au récapitulatif
+      w.extra = { mode };
       if (mode === "correction") w.extra.correction = { start: sc.start, end: sc.end, stores: sc.stores, series_scope: $("#whole-stores", box)?.checked ? "stores" : "series" };
-      busy(mode === "append" ? "Nous ajoutons vos ventes" : mode === "correction" ? "Nous corrigeons vos ventes" : "Nous remplaçons votre historique");
-      try { await doImport(); } catch (e) { if (!onDecision(e)) failed(e); }
+      await runCheck(mode === "append" ? "Nous préparons l'ajout de vos ventes" : mode === "correction" ? "Nous préparons la correction de vos ventes" : "Nous préparons le remplacement de votre historique");
     });
   };
   // réglages dont la série a disparu : correspondance proposée à confirmer, ou réglages mis en attente
@@ -1081,17 +1179,83 @@ function wizard(el, c) {
       </div></div>`);
     const resubmit = async (extra) => {
       w.extra = { ...w.extra, ...extra };
-      busy("Nous importons vos ventes");
-      try { await doImport(); } catch (e) { if (!onDecision(e)) failed(e); }
+      await runCheck("Nous vérifions à nouveau vos ventes");
     };
     $("#rlink", box)?.addEventListener("click", () => resubmit({ identity_links: { stores: links, products: {} } }));
     $("#rkeep", box).addEventListener("click", () => resubmit({ keep_absent_settings: true }));
     $("#rback", box).addEventListener("click", () => { w.risk = null; w.extra = {}; w.step = 2; step2(); });
   };
 
-  // -------------------------------------------------------------- 4. Validation
+  // -------------------------------------------------------------- 4. Récapitulatif (M03-L09)
+  // Ce qui SERA publié, calculé par le serveur sans rien publier. La confirmation est liée à cet aperçu (jeton
+  // `plan`) : si l'espace a changé entre-temps, le serveur refuse et un nouveau récapitulatif est présenté.
+  const stepRecap = () => {
+    const v = w.preview, ap = v.applied || {}, counts = (v.data_quality || {}).counts || {};
+    const unchanged = v.would === "unchanged" || v.would === "already_imported";
+    const what = v.would === "already_imported" ? "Ce fichier a déjà été importé et vos ventes ont été corrigées depuis : la correction est conservée, aucune nouvelle version ne sera créée."
+      : unchanged ? "Ces ventes sont déjà dans Horizon, à l'identique : aucune nouvelle version ne sera créée."
+      : v.would === "initial" ? "Ces ventes deviendront votre historique."
+      : v.mode === "append" ? `Ces ventes s'ajouteront à votre historique (${plural(ap.added || 0, "jour de vente ajouté", "jours de vente ajoutés")}).`
+      : v.mode === "correction" ? `La période indiquée sera corrigée : ${plural(ap.replaced || 0, "jour remplacé", "jours remplacés")}, ${plural(ap.added || 0, "ajouté", "ajoutés")}, ${plural(ap.removed || 0, "retiré", "retirés")}.`
+      : "Ce fichier remplacera votre historique complet ; l'actuel restera restaurable (« Versions de vos données »).";
+    const ms = v.model_status || {};
+    const months = (v.delta?.months || []);
+    const box = frame(`<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Récapitulatif avant publication</h2>
+        <div class="sub">Rien n'est encore publié. Relisez, puis confirmez.</div></div>${icon("check", "lg")}</div>
+      <div class="card-body stack tight">
+        <p class="strong">${esc(what)}</p>
+        <ul class="small" style="margin:0;padding-left:18px">
+          <li>Dépôt : « ${esc(w.imp?.filename || w.up?.filename || "")} »</li>
+          ${v.period ? `<li>Ventes concernées : du ${date(v.period[0])} au ${date(v.period[1])}${v.rows != null ? ` (${plural(v.rows, "ligne", "lignes")} après regroupement par jour)` : ""}.</li>` : ""}
+          ${counts.received != null ? `<li>Lignes lues : ${num(counts.received, 0)} · acceptées : ${num(counts.accepted || 0, 0)} · mises de côté (quarantaine) : ${num(counts.quarantined || 0, 0)}${counts.excluded ? ` · exclues : ${num(counts.excluded, 0)}` : ""}.</li>` : ""}
+          ${unchanged ? "" : "<li>Vos réglages (séries exclues, périodes peu fiables, réglages de prévision) sont conservés.</li>"}
+          ${!unchanged && ["aligned", "different", "unknown"].includes(ms.state) ? "<li>Vos prévisions actuelles restent consultables ; il faudra les préparer à nouveau pour tenir compte de ces ventes.</li>" : ""}
+        </ul>
+        ${months.length && v.would !== "initial" ? `<details><summary class="small strong" style="cursor:pointer">Avant / après, mois par mois</summary><div class="table-wrap" style="margin-top:8px">${deltaTable(v.delta)}</div></details>` : ""}
+        ${(v.notes || []).length ? `<details><summary class="small strong" style="cursor:pointer">Nettoyage prévu sur votre fichier · ${plural(v.notes.length, "point", "points")}</summary><ul class="small" style="margin-top:6px">${v.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
+        <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="rconfirm"> J'ai relu ce récapitulatif et je confirme ${unchanged ? "la fin de cet import" : "la publication de ces ventes"}.</label>
+      </div></div>
+      <div class="row between wrap"><button class="btn ghost" id="rback">${icon("left")}Modifier mes réponses</button>
+        <div class="row wrap"><button class="btn ghost" id="rquit" type="button">Abandonner cet import</button>
+        <button class="btn primary" id="rgo" disabled>${icon(unchanged ? "check" : "upload")}${unchanged ? "Terminer" : "Publier ces ventes"}</button></div></div>`);
+    const go = $("#rgo", box), ok = $("#rconfirm", box);
+    ok.addEventListener("change", () => { go.disabled = !ok.checked; });
+    $("#rback", box).addEventListener("click", () => { w.extra = {}; w.step = 2; step2(); });
+    $("#rquit", box).addEventListener("click", abandon);
+    go.addEventListener("click", publish);
+  };
+  let publishing = false;
+  const publish = async () => {
+    if (publishing || !w.preview?.plan) return;
+    publishing = true;
+    busy(["unchanged", "already_imported"].includes(w.preview.would) ? "Nous terminons l'import" : "Nous publions vos ventes",
+      "La publication est atomique : en cas d'échec, vos ventes actuelles restent intactes.");
+    try {
+      const d = await stepCall("publish", { plan: w.preview.plan, confirm: true });
+      idle();
+      w.result = d.result;
+      w.consent = d.training_consent || null;
+      await c.reloadSummary();
+      w.q = w.result.stats && w.result.outcome !== "unchanged" ? await api.quality(c.space).catch(() => null) : null;
+      w.step = 4; step3();
+    } catch (e) {
+      idle();
+      await refresh();
+      if (e.code === "plan_stale" || e.code === "plan_mismatch") {
+        publishing = false;
+        toast("Vos données ont changé", "Cet espace a été modifié depuis le récapitulatif. Voici le récapitulatif à jour : relisez-le avant de confirmer.", 8000);
+        await runCheck("Nous comparons à nouveau votre fichier à vos ventes actuelles");
+        return;
+      }
+      if (w.imp?.state === "rejected") { publishing = false; rejected(e); return; }
+      w.step = 3; stepRecap();
+      $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "publier vos ventes", { expert: c.expert }));
+    } finally { publishing = false; }
+  };
+
+  // -------------------------------------------------------------- 5. Validation
   const step3 = () => {
-    if (!w.result.stats) {                 // M03-L07 : réimport sans effet (déjà importé) : rien n'a changé
+    if (!w.result.stats || ["unchanged", "already_imported"].includes(w.result.outcome)) {   // rien n'a changé
       const r = w.result;
       frame(`<div class="banner accent">${icon("good", "lg")}<div><b>${esc(r.message)}</b>
           <div class="small">Aucune nouvelle version : vos ventes, vos réglages, vos modèles et vos prévisions sont inchangés.</div></div></div>
@@ -1100,6 +1264,7 @@ function wizard(el, c) {
     }
     const r = w.result, st = r.stats, q = w.q;
     const ap = r.applied || {};
+    const needConsent = w.consent?.policy === "required" && !w.consent.granted && !!w.consent.dataset_version_id;
     const head = r.outcome === "initial" || !r.mode ? "Votre historique est importé."
       : r.mode === "append" ? `Vos nouvelles ventes sont ajoutées (${plural(ap.added || 0, "jour de vente", "jours de vente")}).`
       : r.mode === "correction" ? `Vos ventes sont corrigées : ${plural(ap.replaced || 0, "jour remplacé", "jours remplacés")}, ${plural(ap.added || 0, "ajouté", "ajoutés")}, ${plural(ap.removed || 0, "retiré", "retirés")}.`
@@ -1117,20 +1282,82 @@ function wizard(el, c) {
       <div class="card" style="margin-top:16px"><div class="card-body row wrap" style="gap:16px">
         <div class="grow"><div class="strong">Dernière étape : préparer vos prévisions</div>
           <div class="small muted">Nous essayons plusieurs méthodes de prévision sur vos ventes et gardons celle qui se trompe le moins.
-          Durée estimée : <b>${estimate(st.rows_out)}</b>. Vous pouvez fermer cette page : la préparation continue.</div></div>
-        <button class="btn primary" id="go">${icon("play")}Valider et préparer mes prévisions</button>
+          Durée estimée : <b>${estimate(st.rows_out)}</b>. Vous pouvez fermer cette page : la préparation continue.</div>
+          ${needConsent ? `<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input type="checkbox" id="tconsent">
+            <span>J'autorise Horizon à utiliser <b>cette version</b> de nos ventes (du ${date(st.start)} au ${date(st.end)}) pour préparer les prévisions.
+            <span class="xs muted" style="display:block">Une prochaine importation demandera une nouvelle autorisation : elle n'est jamais reportée d'office.</span></span></label>` : ""}</div>
+        <div class="stack tight" style="align-items:flex-end"><button class="btn primary" id="go" ${needConsent ? "disabled" : ""}>${icon("play")}Valider et préparer mes prévisions</button>
+          <a class="btn ghost sm" href="${c.href("data")}">Plus tard</a></div>
       </div></div>
       ${c.expert ? `<details class="card" style="padding:14px 18px;margin-top:16px"><summary class="small strong" style="cursor:pointer">Notes techniques d'import</summary>
-        <ul class="small" style="margin-top:10px">${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join("")}<li>Découpage : profil ${esc(r.plan.profile)}, test ${date(r.plan.test[0])} → ${date(r.plan.test[1])}</li></ul></details>` : ""}`);
+        <ul class="small" style="margin-top:10px">${(r.notes || []).map((n) => `<li>${esc(n)}</li>`).join("")}${r.plan ? `<li>Découpage : profil ${esc(r.plan.profile)}, test ${date(r.plan.test[0])} → ${date(r.plan.test[1])}</li>` : ""}${r.dataset_version_id ? `<li>Version de données : ${esc(r.dataset_version_id)}</li>` : ""}</ul></details>` : ""}`);
+    $("#tconsent", box)?.addEventListener("change", (e) => { $("#go", box).disabled = !e.target.checked; });
     $("#go", box).addEventListener("click", async (e) => {
       const b = e.currentTarget;
+      if (b.disabled) return;
       b.disabled = true;
       try {
+        if (needConsent) {
+          if (!$("#tconsent", box)?.checked) { b.disabled = false; return; }
+          w.consent = await api.grantTrainingConsent(c.space, w.consent.dataset_version_id);
+        }
         await applyDecisions(c, q, readDecisions($("#dec", box)));
       } catch (err) { toastError(err, "enregistrer vos choix"); b.disabled = false; return; }
       prepare(c, b);
     });
   };
 
+  // -------------------------------------------------------------- Reprise (rechargement, autre onglet)
+  const resume = async (iid) => {
+    let d;
+    try { d = await api.importDetail(c.space, iid); } catch (e) { toastError(e, "reprendre cet import"); return; }
+    w.imp = d.import;
+    const o = w.imp.options || {};
+    if (o.missing_days) w.missing = o.missing_days;
+    if (o.holidays) w.holidays = o.holidays;
+    if (o.quality_decisions) w.qd = { ...o.quality_decisions };
+    w.ov = { roles: {}, columns: {}, confirm: {}, decisions: {} };
+    w.conventions = {};
+    w.roleQs = [];
+    const er = w.imp.error ? new ApiError(w.imp.error.status || 422, { code: w.imp.error.code, message: w.imp.error.message }) : null;
+    if (d.upload?.no_sales) {
+      w.up = { upload_id: iid, assembly: d.upload.assembly };
+      w.err = { e: new ApiError(422, { code: "no_sales", message: w.imp.error?.message || "Nous n'avons pas trouvé vos ventes dans ces fichiers.", upload_id: iid, assembly: d.upload.assembly }), what: "déposer vos fichiers" };
+      w.step = 0; step0();
+      return;
+    }
+    if (!d.upload) { toast("Import illisible", "Cet import ne peut pas être repris : déposez à nouveau vos fichiers.", 7000); return; }
+    w.up = d.upload;
+    w.mapping = { ...(w.imp.mapping || w.up.mapping) };
+    const st = w.imp.state;
+    if (st === "profiled" || st === "mapping_pending") {
+      w.err = er ? { e: er, what: "lire votre fichier" } : null;
+      w.editing = !w.up.assembly && w.up.fields.some((f) => f.required && !w.mapping[f.key]);
+      w.step = 1; step1();
+      return;
+    }
+    if ((st === "decisions_pending" || st === "ready") && d.check) { showCheck(d.check); return; }
+    w.step = 2; step2();
+    if (er) $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(er, "vérifier vos ventes", { expert: c.expert }));
+  };
+  const resumeBanner = (o) => {
+    const wz = $("#wz", el);
+    if (!wz || w.imp || w.step !== 0) return;
+    const can = o.actions || [];
+    wz.insertAdjacentHTML("afterbegin", `<div class="banner accent" id="resume" style="margin-bottom:16px">${icon("info", "lg")}<div class="grow">
+      <b>Un import n'est pas terminé : « ${esc(o.filename || "fichiers déposés")} »</b>
+      <div class="small">${esc(o.label)}${o.busy ? " · traitement en cours" : ""}${o.expires_in_hours != null ? ` · conservé encore ${plural(Math.max(1, Math.round(o.expires_in_hours)), "heure", "heures")} environ` : ""}.
+        Rien n'est publié tant que vous n'avez pas confirmé le récapitulatif.</div>
+      <div class="row wrap" style="margin-top:8px"><button class="btn primary sm" id="res-go" type="button" ${can.length ? "" : "disabled"}>Reprendre où j'en étais</button>
+        <button class="btn ghost sm" id="res-drop" type="button" ${can.includes("abandon") ? "" : "disabled"}>Abandonner cet import</button></div></div></div>`);
+    $("#res-go", wz).addEventListener("click", (e) => { e.currentTarget.disabled = true; resume(o.id); });
+    $("#res-drop", wz).addEventListener("click", async (e) => {
+      e.currentTarget.disabled = true;
+      w.imp = o;
+      await abandon();
+    });
+  };
+
   step0();
+  api.imports(c.space).then(({ open }) => { if (open && document.body.contains(el)) resumeBanner(open); }).catch(() => { /* sans historique : dépôt neuf */ });
 }

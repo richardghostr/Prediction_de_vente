@@ -112,13 +112,33 @@ async function decide(mode, { wholeStores = false } = {}) {
   await sleep(200);
   await click("#dgo");
 }
-// Attend la fin d'un import ; si Horizon demande une décision, la recette la prend explicitement (`mode`)
+// M03-L09 : récapitulatif avant publication — rien n'est publié tant qu'il n'est pas relu et confirmé
+const recaps = [];
+async function confirmRecap(what) {
+  await waitFor("!!document.querySelector('#rgo')", 120000, `récapitulatif (${what})`);
+  const t = await body();
+  recaps.push({ what, published_before: PUBLISHED.test(t), disabled: await evaluate("document.querySelector('#rgo').disabled") });
+  await click("#rconfirm");
+  await sleep(150);
+  await click("#rgo");
+}
+// Attend la fin d'un import ; si Horizon demande une décision, la recette la prend explicitement (`mode`),
+// puis confirme le récapitulatif (L09)
 async function awaitImport(what, mode = "replace", extra = "") {
-  await waitFor(doneOr(` || !!document.querySelector('#modes')${extra}`), 120000, what);
-  if (await evaluate("!!document.querySelector('#modes')")) {
-    decisions.push(what);
-    await decide(mode);
-    await waitFor(doneOr(` && !document.querySelector('#modes')${extra}`), 120000, `${what} (après décision)`);
+  for (let round = 0; round < 4; round++) {
+    await waitFor(doneOr(` || !!document.querySelector('#modes') || !!document.querySelector('#rgo')${extra}`), 120000, what);
+    if (await evaluate("!!document.querySelector('#modes')")) {
+      decisions.push(what);
+      await decide(mode);
+      await waitFor("!document.querySelector('#modes')", 120000, `${what} (après décision)`);
+      continue;
+    }
+    if (await evaluate("!!document.querySelector('#rgo')")) {
+      await confirmRecap(what);
+      await waitFor("!document.querySelector('#rgo')", 120000, `${what} (après confirmation)`);
+      continue;
+    }
+    return;
   }
 }
 
@@ -338,7 +358,11 @@ async function main() {
     await uploadAndWait(file);
     await click("#ok"); await sleep(800);
     await click("input[name=hol][value=none]"); await click("#next");
-    await waitFor(doneOr(" || !!document.querySelector('#modes')"), 120000, file);
+    await waitFor(doneOr(" || !!document.querySelector('#modes') || !!document.querySelector('#rgo')"), 120000, file);
+    if (await evaluate("!!document.querySelector('#rgo')")) {
+      await confirmRecap(file);
+      await waitFor(doneOr(" && !document.querySelector('#rgo')"), 120000, `${file} (publication)`);
+    }
     return body();
   }
   t = await importL07("h_base.csv");
@@ -363,7 +387,7 @@ async function main() {
   check("L07 : réglages et prévisions conservés annoncés", /réglages[^\n]*sont conservés/.test(t) && /prévisions actuelles restent disponibles/.test(t), "");
   check("L07 : aucun identifiant technique ni empreinte affichés", !/dsv-|imp-|[0-9a-f]{40}|sha256|empreinte/i.test(t), "");
   await decide("correction");
-  await waitFor(doneOr(" && !document.querySelector('#modes')"), 120000, "correction");
+  await awaitImport("correction");
   t = await body();
   await shot("l07-correction");
   check("L07 : correction appliquée, reste conservé", /Vos ventes sont corrigées/.test(t) && /reste de votre historique/.test(t), t.slice(0, 300));
@@ -375,7 +399,7 @@ async function main() {
   t = await importL07("h_autre.csv");
   check("L07 : codes sans rapport → question ajout ou remplacement", await evaluate("!!document.querySelector('input[name=imode][value=append]') && !!document.querySelector('input[name=imode][value=replace]') && !document.querySelector('input[name=imode][value=correction]')"), t.slice(0, 200));
   await decide("replace");
-  await waitFor(doneOr(" && !document.querySelector('#modes')"), 120000, "remplacement");
+  await awaitImport("remplacement");
   t = await body();
   await shot("l07-remplacement");
   check("L07 : remplacement confirmé, ancienne version restaurable", /Votre historique est remplacé/.test(t) && /reste restaurable/.test(t)
@@ -409,6 +433,8 @@ async function main() {
   check("Autre organisation : espace invisible (403/404)", [403, 404].includes(other.status), other.status);
   check("Autre organisation : aucune donnée de l'espace affichée", !/Recette navigateur L04/.test(t), "");
 
+  check("L09 : chaque publication est passée par un récapitulatif confirmé (bouton inactif avant confirmation)",
+    recaps.length > 0 && recaps.every((r) => r.disabled && !r.published_before), JSON.stringify(recaps).slice(0, 380));
   check("Aucune exception JavaScript", jsErrors.length === 0, jsErrors.join(" | "));
   check("Aucune erreur console hors réseau", consoleErrors.length === 0, consoleErrors.join(" | "));
   writeFileSync(join(OUT, "resultat.json"), JSON.stringify({ base: BASE, browser: "Microsoft Edge headless (CDP)", checks,

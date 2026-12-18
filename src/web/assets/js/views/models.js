@@ -1,6 +1,7 @@
 // Modèles : entraînement (lancement + suivi en direct), modèle en service,
 // classement validation / test, erreur par horizon, analyse du test.
 import { api } from "../api.js";
+import { trainWithConsent } from "./consent.js";
 import { columns, lines, trackingChart } from "../charts.js";
 import {
   $, $$, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
@@ -55,7 +56,7 @@ export async function render(el, c, alive) {
     const b = e.currentTarget;
     b.disabled = true;
     try {
-      await api.train(c.space);
+      if (!(await trainWithConsent(c))) { b.disabled = false; return; }
       toast("Préparation lancée", "Vous pouvez continuer à naviguer ; vous serez prévenu à la fin.");
       await c.reloadSummary();
       await c.refresh();

@@ -47,6 +47,23 @@ def main(out: Path) -> None:
     h("2024-03-01", "2024-10-31", stores=("M9",)).to_csv(out / "h_autre.csv", sep=";", index=False)
     (out / "assemblage_attendu.json").write_text(json.dumps(
         {"keep_all": sum(r[3] for r in t1 + t2), "rows": len(t1) + len(t2)}), encoding="utf-8")
+    l09(out / "l09")
+
+
+def l09(out: Path) -> None:
+    """M03-L09 : entreprises synthétiques A (CSV cp1252), C (multi-fichiers), F (qualité), H (incrémental) du
+    plan de validation, telles que les tests les construisent (`tests/module03/m03_synth.py`)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "module03"))
+    import m03_synth  # noqa: E402 — générateur partagé avec les tests
+
+    out.mkdir(parents=True, exist_ok=True)
+    expected = {}
+    for key in ("A", "C", "F", "H"):
+        company = m03_synth.COMPANIES[key]()
+        for name, data in company.files.items():
+            (out / name).write_bytes(data)
+        expected[key] = company.expected
+    (out / "attendu.json").write_text(json.dumps(expected, ensure_ascii=False, default=str), encoding="utf-8")
 
 
 if __name__ == "__main__":

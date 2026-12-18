@@ -1,5 +1,6 @@
 // Tableau de bord : la semaine à venir en un coup d'œil.
 import { api } from "../api.js";
+import { trainWithConsent } from "./consent.js";
 import { compareBars, forecastChart } from "../charts.js";
 import {
   $, $$, alertItem, clock, date, dateWeek, delta, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep, plural,
@@ -173,7 +174,10 @@ async function onboarding(el, c, stage) {
     const b = e.currentTarget;
     b.disabled = true;
     try {
-      await api.train(c.space);
+      if (!(await trainWithConsent(c, s.data_start ? { start: date(s.data_start), end: date(s.data_end) } : undefined))) {
+        b.disabled = false;
+        return;
+      }
       toast("Préparation lancée", "Vous pouvez continuer à utiliser l'application ; nous vous prévenons à la fin.");
       await c.reloadSummary();
       await c.refresh();
