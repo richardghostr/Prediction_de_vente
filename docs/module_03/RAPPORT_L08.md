@@ -350,8 +350,16 @@ Corrigée et testée dans `1c1d5f3`.
   | `388c20b` | non déclenchée séparément (poussé avec `bc0b724`) |
   | `bc0b724` | rouge (même test de file sous Linux) |
   | `1c1d5f3` | **verte (6/6)** |
+  | `e5f01e1` (documentation) | **rouge** : job Linux, `test_async_wait_does_not_hold_api_threads` (`assert 8 < 8`) ; 5 autres jobs verts |
+  | commit suivant (test) | voir la description de la PR |
 
-  Le commit final de documentation a sa propre CI (description de la PR).
+  **Échec de `e5f01e1` :** le code de la file n'a pas changé depuis `1c1d5f3` (vert). Les 8 attentes du test
+  démarrent ensemble ; sur l'exécuteur Linux, leurs tours (transactions courtes dans le réservoir de fils)
+  ont coïncidé sur un échantillon, d'où 8 jetons empruntés à cet instant. L'assertion `max < 8` testait cette
+  coïncidence, pas la propriété. Elle est remplacée par une mesure d'occupation dans la durée : au plus un quart
+  des échantillons à 8 jetons, médiane ≤ 2 (inchangée). Preuve que le test reste discriminant : une mutation
+  où l'attente garde son fil pendant la pause est refusée (40 échantillons sur 40 à 8 jetons). Le test
+  corrigé passe 15 fois sur 15 en local. Aucun skip, aucun xfail.
 - Les traces d'erreur des fichiers `baseline_l08_{csv,multi,shapes}.json` contenaient des chemins locaux :
   retirés dans `bc0b724` (ils restent dans l'historique de `f2b55c6`, sans réécriture).
 

@@ -286,7 +286,11 @@ def test_async_wait_does_not_hold_api_threads(root, monkeypatch):
                 queue.cancel(t.id, t.organization_id)
     anyio.run(main)
     holder.finish("succeeded")
-    assert max(borrowed) < 8                                     # 8 attentes, pas 8 fils occupés en continu
+    # Les 8 attentes démarrent ensemble : leurs tours (transactions courtes) peuvent coïncider à un instant
+    # donné, surtout sur un exécuteur lent (CI Linux du 18/12 : un échantillon à 8). La propriété vérifiée
+    # est l'occupation dans la durée : une attente qui garderait son fil pendant la pause emprunterait
+    # 8 jetons sur presque tous les échantillons, ce que ces deux assertions refusent.
+    assert sum(b >= 8 for b in borrowed) <= len(borrowed) // 4   # 8 attentes, pas 8 fils occupés en continu
     assert sorted(borrowed)[len(borrowed) // 2] <= 2
 
 
