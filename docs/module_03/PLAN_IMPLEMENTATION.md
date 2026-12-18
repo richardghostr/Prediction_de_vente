@@ -15,7 +15,9 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | L05 | terminé (PR #19, non fusionnée) | [RAPPORT_L05.md](RAPPORT_L05.md), [ASSEMBLAGE_MULTI_FICHIERS.md](ASSEMBLAGE_MULTI_FICHIERS.md) |
 | L06 | terminé (PR #19, non fusionnée) | [RAPPORT_L06.md](RAPPORT_L06.md), [VERSIONNEMENT_ET_LIGNEE.md](VERSIONNEMENT_ET_LIGNEE.md), [PUBLICATION_ATOMIQUE.md](PUBLICATION_ATOMIQUE.md), [RETENTION_ET_RESTAURATION.md](RETENTION_ET_RESTAURATION.md) |
 | L07 | terminé (PR #19, non fusionnée) | [RAPPORT_L07.md](RAPPORT_L07.md), [IMPORTS_INCREMENTAUX.md](IMPORTS_INCREMENTAUX.md), [IDEMPOTENCE_ET_CORRECTIONS.md](IDEMPOTENCE_ET_CORRECTIONS.md) |
-| L08-L10 | non commencés | — |
+| L08 | terminé (PR #19, non fusionnée) | [RAPPORT_L08.md](RAPPORT_L08.md), [INGESTION_PROGRESSIVE.md](INGESTION_PROGRESSIVE.md), [FILE_IMPORTS.md](FILE_IMPORTS.md), [PERFORMANCE_ET_MEMOIRE.md](PERFORMANCE_ET_MEMOIRE.md) |
+| L09 | terminé (PR #19, non fusionnée) | [RAPPORT_L09.md](RAPPORT_L09.md), [PARCOURS_IMPORT_GUIDE.md](PARCOURS_IMPORT_GUIDE.md) |
+| L10 | terminé (PR #19, non fusionnée, validation finale en attente) | [RAPPORT_L10.md](RAPPORT_L10.md), [RAPPORT_CLOTURE_MODULE_03.md](RAPPORT_CLOTURE_MODULE_03.md), [REGISTRE_ING.md](REGISTRE_ING.md), [TRANSMISSION_MODULE_04.md](TRANSMISSION_MODULE_04.md) |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la

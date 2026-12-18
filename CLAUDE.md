@@ -27,7 +27,8 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 - Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
   `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
   `/api/spaces/{space}/imports…` dans `web.py`, autorisation d'entraînement par version
-  (`src/workspace/training_consent.py`) ; anciennes routes `upload`/`assemble`/`import` = façades jusqu'à L10.
+  (`src/workspace/training_consent.py`, politique unique « required » depuis L10, D75) ; anciennes routes
+  `upload`/`assemble`/`import` = façades dépréciées (en-tête `Deprecation`, D76), plus appelées par l'interface.
   Voir `docs/module_03/PARCOURS_IMPORT_GUIDE.md`.
 - `src/ingestion/` (M03) : contrat canonique `horizon.sales` (`contract.py`), validation vectorisée
   (`validation.py`), document JSON et JSON Schema (`document.py`, instantané `schemas/`), empreintes (`ids.py`),
@@ -217,7 +218,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 |---|---|
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows faite (WIN-SUITE-01, PR #20) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 à L03 terminés** sur la PR #19 (brouillon, non fusionnée) : contrat `horizon.sales` 1.0.0, lecteur unifié (L02), mapping adaptatif et mémoire par organisation (L03 : ING-02, 13, 21, 33 résolus) ; **L04 terminé** (qualité des données avant publication : ING-01, 07, 08, 10, 25 résolus, ING-19, 27 et partie qualité d'ING-24 traités) ; **L05 terminé** (assemblage multi-fichiers : ING-11, 12, 20 résolus, partie assemblage d'ING-24, ING-06 partiel ; 2 xfail stricts restants, ING-06 → L07) ; **L06 terminé** (stockage versionné, lignée, retour arrière, sauvegarde : ING-14, 15 résolus, garanties résiduelles d'ING-05 traitées, prérequis d'ING-06 posés) ; **L07 terminé** (imports incrémentaux, idempotence, corrections confirmées : ING-06 résolu, 0 xfail) ; **L08 terminé** (volumes, file d'imports : ING-17, 34, 35 résolus, ING-16 partiel) ; **L09 terminé** (parcours d'import guidé : ING-23, 26, 29 résolus ; L10 non autorisé) ; **ING-05 (P0) corrigé** dans `main` (PR #22) ; WIN-SUITE-01 corrigé (PR #20) ; L10 non autorisé à ce jour |
+| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`), PR #19 en brouillon, **non fusionnée** : lots **L00 à L10 terminés** (clôture locale en attente de validation ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `REGISTRE_ING.md`). Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

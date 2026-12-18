@@ -39,6 +39,14 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
       version affichée ; un import suivant en demandera une nouvelle (jamais reportée d'office).
       « Plus tard » laisse vos ventes publiées sans rien préparer.
 
+   **Espaces créés avant cette règle.** Vos modèles, rapports et prévisions restent consultables
+   tels quels ; rien n'est réécrit et aucune autorisation n'est supposée après coup. La prochaine
+   préparation des prévisions vous demandera simplement d'autoriser la version actuelle de vos
+   ventes. Si l'espace n'avait encore aucune version enregistrée, cette autorisation l'enregistre
+   d'abord (version historique, tracée dans le journal) sans modifier vos ventes ni vos réglages.
+   Un registre d'autorisations illisible n'est jamais interprété comme une permission : la
+   préparation reste bloquée jusqu'à une nouvelle autorisation, et l'ancien registre est conservé.
+
    Un import commencé et non terminé est conservé 24 h : en revenant sur **Données**, un bandeau
    propose de le **reprendre là où vous en étiez** ou de l'abandonner. Pendant les contrôles et la
    publication, l'écran indique si votre import attend son tour (et sa position quand elle est
@@ -325,8 +333,10 @@ API : `DELETE /api/spaces/{espace}` avec le corps `{"confirm": "<nom de l'entrep
 
 ## Limites actuelles (version locale)
 
-- **Pas de comptes utilisateurs ni de droits** : tout utilisateur de l'application voit tous les
-  espaces. C'est indispensable avant une mise en ligne.
+- **Comptes, organisations et droits locaux** (module 02) : chaque utilisateur ne voit que les
+  espaces de son organisation, selon son rôle. Cette version reste prévue pour un usage local ;
+  une mise en ligne exige encore les validations listées dans le rapport de sécurité (SEC-06,
+  SEC-07, Docker, proxy HTTPS).
 - **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
 - **Fourchette 80 % et stock conseillé** : quantiles étalonnés sur la validation et vérifiés au test
   (méthodologie, § 10) ; indicatifs au-delà de l'horizon évalué et non recalibrés dans le temps.

@@ -102,7 +102,7 @@ Tableau complet (méthode, étape, permission, codes) : PARCOURS_IMPORT_GUIDE §
 | Non contournable par une ancienne route | `test_consent_cannot_be_bypassed_by_old_routes_and_never_rewrites_past_trainings` : import par `/import` sur un espace « required » → nouvelle version non autorisée, entraînement refusé |
 | Non transférée à une nouvelle version | `test_training_needs_explicit_consent_bound_to_the_active_version` |
 | Sans rétroactivité | même test : entraînement passé intact (empreintes des fichiers), sans version inventée ; registre sans autorisation inventée |
-| Espaces antérieurs | `test_legacy_space_keeps_training_without_invented_consent` : politique `legacy`, entraînement inchangé |
+| Espaces antérieurs | `test_legacy_space_keeps_training_without_invented_consent` : politique `legacy`, entraînement inchangé. **Remplacé en L10 (D75)** : autorisation désormais exigée avant le prochain entraînement ; test retiré, voir `test_m03_l10_consent.py` |
 
 ## 10. File d'attente vue par l'utilisateur (L09-F, D73)
 
