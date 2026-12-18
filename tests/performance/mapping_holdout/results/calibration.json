@@ -1,0 +1,291 @@
+{
+ "split": "calibration",
+ "manifest": {
+  "version": "1.0",
+  "built_with_seed": {
+   "dev": 41001,
+   "calibration": 41002,
+   "final": 41003
+  },
+  "files": {
+   "data/dev.json": "0bf1e9e9094e8a7bc5852066fa83ebe8a430d8b87073af6a923393cab0743eed",
+   "data/calibration.json": "628b0f6a057e36c4285a0949b88892509707b709f7166c80b37390f929ff3161",
+   "data/final.json": "91b104d197846b0c188ed1c5c5ffd981f7ff1c12ed40a6f9617d49ee4231ab8a",
+   "CRITERES.md": "16cc6ec71867bba89e18087942d7c8f639d245cfc99523df037e8ea554cefe9a"
+  }
+ },
+ "git": {
+  "head": "a00cb03c53b2e62b5ccf6d5287c5c5c3544dd5f1",
+  "engine_dirty": false
+ },
+ "engine_version": "1.0.0",
+ "seconds": 0.36,
+ "note": "Niveaux et scores : indices heuristiques, jamais des probabilités.",
+ "counts": {
+  "proposed": 97,
+  "strong": 95,
+  "right": 97,
+  "strong_right": 95,
+  "expected": 102,
+  "abstention_expected": 17,
+  "abstention_ok": 17,
+  "blocking_questions": 0,
+  "abstained": 5
+ },
+ "measures": {
+  "M1_exactitude_affectations": 1.0,
+  "M2_couverture": 0.951,
+  "M3_abstention_correcte": 1.0,
+  "M4_erreurs_critiques": 0,
+  "M4_erreurs_critiques_fortes": 0,
+  "M4_part_des_affectations": 0.0,
+  "M5_exactitude_fortes": 1.0,
+  "M6_questions_bloquantes_par_table": 0.0
+ },
+ "thresholds": {
+  "S1": {
+   "seuil": 0.95,
+   "atteint": true
+  },
+  "S2": {
+   "seuil": 0,
+   "atteint": true
+  },
+  "S3": {
+   "seuil": 0.9,
+   "atteint": true
+  },
+  "S4": {
+   "seuil": 0.02,
+   "atteint": true
+  },
+  "S5": {
+   "seuil": 0.7,
+   "atteint": true
+  }
+ },
+ "headers": {
+  "columns": 119,
+  "top1": 0.9018,
+  "top3": 0.9018,
+  "strong_coverage": 0.875,
+  "strong_precision": 1.0,
+  "abstention_when_no_concept": 0.5714
+ },
+ "errors": [],
+ "tables": [
+  {
+   "id": "calibration-00",
+   "proposed": 6,
+   "strong": 6,
+   "right": 6,
+   "strong_right": 6,
+   "expected": 6,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-01",
+   "proposed": 6,
+   "strong": 6,
+   "right": 6,
+   "strong_right": 6,
+   "expected": 6,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-02",
+   "proposed": 4,
+   "strong": 4,
+   "right": 4,
+   "strong_right": 4,
+   "expected": 4,
+   "abstention_expected": 2,
+   "abstention_ok": 2,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-03",
+   "proposed": 5,
+   "strong": 4,
+   "right": 5,
+   "strong_right": 4,
+   "expected": 5,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-04",
+   "proposed": 3,
+   "strong": 3,
+   "right": 3,
+   "strong_right": 3,
+   "expected": 3,
+   "abstention_expected": 2,
+   "abstention_ok": 2,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-05",
+   "abstained": 1,
+   "expected": 3,
+   "proposed": 2,
+   "strong": 2,
+   "right": 2,
+   "strong_right": 2,
+   "abstention_expected": 2,
+   "abstention_ok": 2,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-06",
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "expected": 5,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-07",
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "expected": 5,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-08",
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "expected": 5,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-09",
+   "abstained": 1,
+   "expected": 6,
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-10",
+   "abstained": 1,
+   "expected": 5,
+   "proposed": 4,
+   "strong": 4,
+   "right": 4,
+   "strong_right": 4,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-11",
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "expected": 5,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-12",
+   "proposed": 6,
+   "strong": 6,
+   "right": 6,
+   "strong_right": 6,
+   "expected": 6,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-13",
+   "proposed": 6,
+   "strong": 6,
+   "right": 6,
+   "strong_right": 6,
+   "expected": 6,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-14",
+   "proposed": 5,
+   "strong": 4,
+   "right": 5,
+   "strong_right": 4,
+   "expected": 5,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-15",
+   "proposed": 7,
+   "strong": 7,
+   "right": 7,
+   "strong_right": 7,
+   "expected": 7,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-16",
+   "abstained": 1,
+   "expected": 5,
+   "proposed": 4,
+   "strong": 4,
+   "right": 4,
+   "strong_right": 4,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-17",
+   "proposed": 4,
+   "strong": 4,
+   "right": 4,
+   "strong_right": 4,
+   "expected": 4,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-18",
+   "abstained": 1,
+   "expected": 6,
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "blocking_questions": 0
+  },
+  {
+   "id": "calibration-19",
+   "proposed": 5,
+   "strong": 5,
+   "right": 5,
+   "strong_right": 5,
+   "expected": 5,
+   "abstention_expected": 1,
+   "abstention_ok": 1,
+   "blocking_questions": 0
+  }
+ ]
+}
