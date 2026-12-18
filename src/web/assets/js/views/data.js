@@ -470,15 +470,19 @@ function wireQuality(el, c, q) {
 // Assistant d'import
 // ======================================================================
 function wizard(el, c) {
-  const w = { step: 0, up: null, mapping: {}, missing: "unknown", holidays: "FR", qrep: null, qd: {}, result: null, q: null, editing: false, conventions: {}, roleQs: [] };
   const s = c.summary;
+  // M03-L07 : un nouveau dépôt reprend les choix déjà faits pour cet espace (jours absents, calendrier) :
+  // les changer impose de relire toutes les ventes (remplacement confirmé), jamais en silence.
+  const w = { step: 0, up: null, mapping: {}, missing: s.has_data && s.missing_days === "zero" ? "zero" : "unknown",
+    holidays: (s.has_data && s.holidays) || "FR", qrep: null, qd: {}, result: null, q: null, editing: false,
+    conventions: {}, roleQs: [], body: null, extra: {}, decision: null, risk: null };
 
   const stepper = () => `<div class="stepper" aria-label="Étapes">${STEPS.map((x, i) =>
     `<div class="step ${i === w.step ? "on" : i < w.step ? "done" : ""}" ${i === w.step ? 'aria-current="step"' : ""}><span class="n">${i < w.step ? icon("check") : i + 1}</span><span class="lbl">${x}</span></div>`).join("")}</div>`;
 
   const frame = (body) => {
     el.innerHTML = `<div class="page-head"><div><h1>${s.has_data ? "Importer des ventes plus récentes" : "Importons votre historique de ventes"}</h1>
-      <p>${s.has_data ? "Déposez l'historique complet, ventes récentes comprises : il remplacera l'actuel." : "Quatre petites étapes, sans connaissance technique. Comptez deux minutes."}</p></div>
+      <p>${s.has_data ? "Déposez vos nouvelles ventes (ou un fichier corrigé) : nous le comparons à vos ventes actuelles, et rien n'est remplacé sans votre accord." : "Quatre petites étapes, sans connaissance technique. Comptez deux minutes."}</p></div>
       ${s.has_data ? `<a class="btn ghost" href="${c.href("data")}">${icon("x")}Annuler</a>` : ""}</div>
       ${stepper()}<div id="wz" style="max-width:980px"></div>`;
     $("#wz", el).innerHTML = body;
@@ -924,13 +928,13 @@ function wizard(el, c) {
           const m = /^role:([a-z_]+):(c\d+)$/.exec(k);
           if (m && v === "yes" && w.mapping[m[1] === "promo" ? "on_promo" : m[1]] === columnOf(m[2])) conventions[k] = "yes";
         });
-        w.result = await api.importData(c.space, { upload_id: w.up.upload_id, mapping: w.mapping,
+        w.body = { upload_id: w.up.upload_id, mapping: w.mapping,
           missing_days: w.missing === "zero" ? "zero" : "unknown", holidays: w.holidays, conventions,
-          quality_decisions: w.qd });
-        await c.reloadSummary();
-        w.q = await api.quality(c.space);
-        w.step = 3; step3();
+          quality_decisions: w.qd };
+        w.extra = {};
+        await doImport();
       } catch (e) {
+        if (onDecision(e)) return;
         if (e.code === "confirmation_required" && !w.up?.assembly) {   // précision demandée : retour à la vérification
           const qs = e.detail.questions || [];
           if (w.up.reading) w.up.reading.ambiguities = qs.filter((q) => q.kind !== "role").length ? qs.filter((q) => q.kind !== "role") : w.up.reading.ambiguities;
@@ -962,11 +966,149 @@ function wizard(el, c) {
     });
   };
 
+  // -------------------------------------------------------------- 3 bis. Décision (M03-L07)
+  const DECIDE = ["import_mode_required", "import_confirmation_required", "policy_changed", "append_conflict",
+    "deposit_outside_scope", "series_unrelated"];
+  const doImport = async () => {
+    w.result = await api.importData(c.space, { ...w.body, ...w.extra });
+    await c.reloadSummary();
+    w.q = w.result.stats ? await api.quality(c.space) : null;
+    w.step = 3; step3();
+  };
+  // erreurs qui demandent une décision : true si traitée ici
+  const onDecision = (e) => {
+    if (DECIDE.includes(e.code)) { w.decision = e.detail; stepDecision(); return true; }
+    if (e.code === "reimport_risk") { w.risk = e.detail; stepRisk(); return true; }
+    if (e.code === "plan_stale") {          // l'espace a changé depuis l'aperçu : nouvel aperçu, rien n'est publié
+      toast("Vos données ont changé", "Quelqu'un a modifié cet espace depuis l'aperçu. Voici l'aperçu à jour : relisez-le avant de confirmer.", 8000);
+      w.extra = {};
+      busy("Nous comparons à nouveau votre fichier à vos ventes actuelles");
+      doImport().catch((err) => { if (!onDecision(err)) failed(err); });
+      return true;
+    }
+    return false;
+  };
+  const busy = (title) => {
+    frame(`<div class="card"><div class="empty"><div class="spinner" style="width:32px;height:32px;color:var(--accent)"></div>
+      <h2>${esc(title)}</h2><div class="progress indet" style="width:260px"><span></span></div></div></div>`);
+  };
+  const failed = (e) => {
+    w.step = 2; step2();
+    $("#wz", el).insertAdjacentHTML("afterbegin", errorCard(e, "importer vos ventes", { expert: c.expert }));
+  };
+  const monthName = (m) => {
+    const d = new Date(`${m}-01T00:00:00`);
+    return Number.isNaN(d.getTime()) ? esc(m) : esc(d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
+  };
+  const STATUS = { new: ["Nouveau", "good"], identical: ["Déjà importé, identique", ""], corrected: ["Ventes différentes", "warning"], overlapping: ["Chevauche vos ventes", "warning"] };
+  const qty = (v) => (v === null || v === undefined ? "—" : num(v, 0));
+  const deltaTable = (d) => {
+    const months = d.months || [];
+    const shown = months.filter((m) => m.status !== "identical");
+    const same = months.length - shown.length;
+    return `<table class="t" aria-label="Avant et après, mois par mois"><thead><tr><th>Mois</th><th class="r">Ventes actuelles</th><th class="r">Ventes du fichier</th><th>Ce qui change</th></tr></thead>
+      <tbody>${shown.slice(0, 60).map((m) => {
+        const [label, tone] = STATUS[m.status] || [m.status, ""];
+        return `<tr><td>${monthName(m.month)}</td><td class="r">${m.status === "new" ? "—" : qty(m.quantity_before)}</td><td class="r">${qty(m.quantity_after)}</td><td>${tone ? `<span class="badge ${tone}">${esc(label)}</span>` : esc(label)}</td></tr>`;
+      }).join("")}</tbody></table>
+      ${shown.length > 60 ? `<div class="xs muted">… et ${plural(shown.length - 60, "autre mois", "autres mois")}.</div>` : ""}
+      ${same ? `<div class="xs muted" style="margin-top:6px">${plural(same, "mois déjà importé à l'identique", "mois déjà importés à l'identique")} : inchangé${same > 1 ? "s" : ""}.</div>` : ""}`;
+  };
+  const storesOf = (d) => [...new Set((d.changes_by_store_month || []).map((x) => x.store_id))];
+  const MODES = {
+    append: ["Ajouter ces ventes à votre historique", "Vos ventes actuelles restent intactes ; les nouveaux magasins ou produits du fichier s'y ajoutent."],
+    correction: ["Corriger seulement la période concernée", "Seules les ventes de la période et des magasins indiqués ci-dessous sont remplacées par celles du fichier. Tout le reste de votre historique est conservé, à l'identique."],
+    replace: ["Remplacer tout votre historique par ce fichier", "Ce fichier devient votre historique complet. Votre historique actuel reste restaurable à tout moment (« Versions de vos données »)."],
+  };
+  const stepDecision = () => {
+    const d = w.decision, dl = d.delta || {}, sc = d.proposed_scope || {};
+    const allowed = (d.allowed_modes || []).filter((m) => MODES[m]);
+    const stores = storesOf(dl);
+    const ser = dl.series || {};
+    const box = frame(`<div class="banner warning">${icon("warning", "lg")}<div><b>Avant d'importer, une décision de votre part</b>
+        <div class="small">${esc(d.message || "")}</div></div></div>
+      <div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Ce que contient ce fichier, comparé à vos ventes actuelles</h2></div>
+        <div class="card-body">
+          <ul class="small" style="margin:0 0 12px">
+            ${dl.deposit_period ? `<li>Le fichier couvre du ${date(dl.deposit_period[0])} au ${date(dl.deposit_period[1])} ; vos ventes actuelles, du ${date((dl.active_period || [])[0])} au ${date((dl.active_period || [])[1])}.</li>` : ""}
+            ${stores.length ? `<li>Magasin${stores.length > 1 ? "s" : ""} dont des ventes diffèrent : <b>${stores.slice(0, 12).map(esc).join(", ")}</b>${stores.length > 12 ? "…" : ""}.</li>` : ""}
+            ${ser.new ? `<li>${plural(ser.new, "nouveau produit/magasin", "nouveaux produits/magasins")} dans le fichier.</li>` : ""}
+            ${ser.absent_from_deposit ? `<li>${plural(ser.absent_from_deposit, "série de vos ventes actuelles n'est", "séries de vos ventes actuelles ne sont")} pas dans ce fichier : elle${ser.absent_from_deposit > 1 ? "s" : ""} ne ${ser.absent_from_deposit > 1 ? "seront" : "sera"} retirée${ser.absent_from_deposit > 1 ? "s" : ""} que par un remplacement complet.</li>` : ""}
+          </ul>
+          ${deltaTable(dl)}
+        </div></div>
+      <div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Que voulez-vous faire ?</h2></div><div class="card-body stack" id="modes">
+        ${allowed.map((m) => `<label class="choice"><input type="radio" name="imode" value="${m}"><span><b>${esc(MODES[m][0])}</b>
+          <span class="small muted" style="display:block">${esc(MODES[m][1])}</span>
+          ${m === "correction" && sc.start ? `<span class="small" style="display:block;margin-top:4px">Période : du ${date(sc.start)} au ${date(sc.end)} · magasin${(sc.stores || []).length > 1 ? "s" : ""} : ${(sc.stores || []).slice(0, 12).map(esc).join(", ")}${(sc.stores || []).length > 12 ? "…" : ""}</span>
+            <label class="small" style="display:flex;gap:6px;margin-top:6px"><input type="checkbox" id="whole-stores"> Remplacer aussi, sur cette période, les produits de ces magasins absents du fichier (ils seront retirés)</label>` : ""}
+          </span></label>`).join("")}
+        <div class="small muted">${icon("good")} Vos réglages (séries exclues, périodes peu fiables, réglages de prévision) sont conservés. Vos prévisions actuelles restent disponibles jusqu'à leur prochaine préparation.</div>
+        <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="iconfirm"> J'ai relu ce qui va changer et je confirme mon choix.</label>
+      </div></div>
+      <div class="row" style="justify-content:space-between"><button class="btn ghost" id="dback">${icon("left")}Retour</button>
+        <button class="btn primary" id="dgo" disabled>${icon("check")}Appliquer mon choix</button></div>`);
+    const go = $("#dgo", box);
+    const pick = () => $("input[name=imode]:checked", box)?.value;
+    const sync = () => { go.disabled = !(pick() && $("#iconfirm", box).checked); };
+    $$("input[name=imode]", box).forEach((r) => r.addEventListener("change", sync));
+    $("#iconfirm", box).addEventListener("change", sync);
+    $("#dback", box).addEventListener("click", () => { w.decision = null; w.step = 2; step2(); });
+    go.addEventListener("click", async () => {
+      const mode = pick();
+      if (!mode || !$("#iconfirm", box).checked) return;
+      w.extra = { mode, confirm: mode !== "append", plan: d.plan };
+      if (mode === "correction") w.extra.correction = { start: sc.start, end: sc.end, stores: sc.stores, series_scope: $("#whole-stores", box)?.checked ? "stores" : "series" };
+      busy(mode === "append" ? "Nous ajoutons vos ventes" : mode === "correction" ? "Nous corrigeons vos ventes" : "Nous remplaçons votre historique");
+      try { await doImport(); } catch (e) { if (!onDecision(e)) failed(e); }
+    });
+  };
+  // réglages dont la série a disparu : correspondance proposée à confirmer, ou réglages mis en attente
+  const stepRisk = () => {
+    const r = w.risk, problems = r.problems || [];
+    const links = {};
+    problems.forEach((p) => { if (p.proposal && p.from && p.from.store_id !== p.proposal.store_id) links[p.from.store_id] = p.proposal.store_id; });
+    const canLink = Object.keys(links).length > 0 && problems.every((p) => p.proposal);
+    const what = { excluded_series: "Série exclue", unreliable_periods: "Période peu fiable" };
+    const box = frame(`<div class="banner warning">${icon("warning", "lg")}<div><b>Certains de vos réglages ne retrouvent pas leurs ventes</b>
+        <div class="small">Le fichier n'utilise plus les mêmes codes de magasin ou de produit. Nous ne devinons pas : dites-nous quoi faire de ces réglages.</div></div></div>
+      <div class="card" style="margin-bottom:16px"><div class="card-body"><table class="t"><thead><tr><th>Réglage</th><th>Concerne</th><th>Correspondance proposée</th></tr></thead>
+        <tbody>${problems.slice(0, 50).map((p) => `<tr><td>${esc(what[p.setting] || p.setting)}</td><td>${esc(p.series)}</td><td>${p.proposal ? esc(`${p.proposal.store_id} / ${p.proposal.product_id}`) : "aucune"}</td></tr>`).join("")}</tbody></table></div></div>
+      <div class="card"><div class="card-body stack">
+        ${canLink ? `<button class="btn primary" id="rlink">${icon("check")}Oui : ${Object.entries(links).slice(0, 6).map(([a, b]) => `${esc(a)} est devenu ${esc(b)}`).join(", ")}</button>` : ""}
+        <button class="btn" id="rkeep">Garder ces réglages en attente (ils resserviront si ces ventes reviennent)</button>
+        <button class="btn ghost" id="rback">${icon("left")}Retour, ne rien importer</button>
+      </div></div>`);
+    const resubmit = async (extra) => {
+      w.extra = { ...w.extra, ...extra };
+      busy("Nous importons vos ventes");
+      try { await doImport(); } catch (e) { if (!onDecision(e)) failed(e); }
+    };
+    $("#rlink", box)?.addEventListener("click", () => resubmit({ identity_links: { stores: links, products: {} } }));
+    $("#rkeep", box).addEventListener("click", () => resubmit({ keep_absent_settings: true }));
+    $("#rback", box).addEventListener("click", () => { w.risk = null; w.extra = {}; w.step = 2; step2(); });
+  };
+
   // -------------------------------------------------------------- 4. Validation
   const step3 = () => {
+    if (!w.result.stats) {                 // M03-L07 : réimport sans effet (déjà importé) : rien n'a changé
+      const r = w.result;
+      frame(`<div class="banner accent">${icon("good", "lg")}<div><b>${esc(r.message)}</b>
+          <div class="small">Aucune nouvelle version : vos ventes, vos réglages, vos modèles et vos prévisions sont inchangés.</div></div></div>
+        <a class="btn primary" href="${c.href("data")}">${icon("left")}Revenir à mes données</a>`);
+      return;
+    }
     const r = w.result, st = r.stats, q = w.q;
-    const box = frame(`<div class="banner accent">${icon("good", "lg")}<div><b>Votre historique est importé.</b>
-        <div class="small">${catalog(st)}, du ${date(st.start)} au ${date(st.end)} (${years(months(st.start, st.end))}).</div></div></div>
+    const ap = r.applied || {};
+    const head = r.outcome === "initial" || !r.mode ? "Votre historique est importé."
+      : r.mode === "append" ? `Vos nouvelles ventes sont ajoutées (${plural(ap.added || 0, "jour de vente", "jours de vente")}).`
+      : r.mode === "correction" ? `Vos ventes sont corrigées : ${plural(ap.replaced || 0, "jour remplacé", "jours remplacés")}, ${plural(ap.added || 0, "ajouté", "ajoutés")}, ${plural(ap.removed || 0, "retiré", "retirés")}.`
+      : "Votre historique est remplacé par ce fichier.";
+    const ms = r.model_status || {};
+    const modelNote = ms.state === "different" || ms.state === "unknown"
+      ? `<div class="small" style="margin-top:4px">Vos prévisions actuelles ont été préparées sur vos ventes précédentes ; elles restent consultables. Préparez-les à nouveau pour tenir compte de ces ventes.</div>` : "";
+    const box = frame(`<div class="banner accent">${icon("good", "lg")}<div><b>${esc(head)}</b>
+        <div class="small">${catalog(st)}, du ${date(st.start)} au ${date(st.end)} (${years(months(st.start, st.end))}).${r.mode && r.mode !== "replace" && r.outcome !== "initial" ? " Le reste de votre historique et vos réglages sont conservés." : ""}${r.mode === "replace" && r.outcome !== "initial" ? " Votre historique précédent reste restaurable." : ""}</div>${modelNote}</div></div>
       ${(r.notes || []).length ? `<details class="card" style="padding:14px 18px;margin-bottom:16px"${r.notes.length <= 6 ? " open" : ""}>
         <summary class="strong" style="cursor:pointer">${icon("good")} Nettoyage fait sur votre fichier · ${plural(r.notes.length, "point", "points")}</summary>
         <div class="small muted" style="margin:8px 0 4px">Rien n'est inventé : une valeur douteuse est écartée ou laissée inconnue, et votre fichier d'origine est conservé tel quel.</div>

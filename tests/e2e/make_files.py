@@ -33,6 +33,18 @@ def main(out: Path) -> None:
     pd.DataFrame(t2, columns=cols).to_csv(out / "export_t2.csv", sep=";", index=False)
     pd.DataFrame([["00123", "Yaourt nature"]], columns=["Code article", "Libellé"]).to_csv(
         out / "articles.csv", sep=";", index=False)
+    # M03-L07 : scénario H (ajout, correction, ancien fichier renommé/réordonné) et codes sans rapport
+    def h(start, end, bump=0, stores=("M1", "M2")):
+        return pd.DataFrame([{"Date": x.strftime("%Y-%m-%d"), "Magasin": s, "Article": p,
+                              "Quantité": (x.dayofyear * 5 + ord(s[-1]) + 2 * ord(p[-1])) % 7 + 1 + bump}
+                             for x in pd.date_range(start, end) for s in stores for p in ("A1", "A2")])
+    h("2024-01-01", "2024-06-30").to_csv(out / "h_base.csv", sep=";", index=False)
+    suite = h("2024-07-01", "2024-12-31")
+    suite.to_csv(out / "h_suite.csv", sep=";", index=False)
+    h("2024-10-01", "2024-12-31", bump=2).to_csv(out / "h_correction.csv", sep=";", index=False)
+    suite.sample(frac=1, random_state=4)[["Quantité", "Article", "Magasin", "Date"]].to_csv(
+        out / "h_ancien.csv", sep=";", index=False)
+    h("2024-03-01", "2024-10-31", stores=("M9",)).to_csv(out / "h_autre.csv", sep=";", index=False)
     (out / "assemblage_attendu.json").write_text(json.dumps(
         {"keep_all": sum(r[3] for r in t1 + t2), "rows": len(t1) + len(t2)}), encoding="utf-8")
 

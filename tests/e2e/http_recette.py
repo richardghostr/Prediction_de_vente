@@ -256,6 +256,11 @@ def run(port):
     r = do_import(upq, mq, quality_decisions={pending[0]: "keep"})
     check("L04 : option non proposée refusée", r.status_code == 422, r.text[:200])
     r = do_import(upq, mq, quality_decisions={pending[0]: "exclude"})
+    d07 = (r.json().get("detail") or {}) if r.status_code == 409 else {}
+    check("L07 : fichier sans rapport avec l'espace → décision demandée, rien publié",
+          d07.get("code") == "series_unrelated" and d07.get("allowed_modes") == ["append", "replace"], r.text[:200])
+    r = do_import(upq, mq, quality_decisions={pending[0]: "exclude"}, mode="replace", confirm=True,
+                  plan=d07.get("plan"))
     check("L04 : import publié après décision explicite", r.status_code == 200, r.text[:200])
     r = a.get(f"/api/spaces/{space}/data-quality")
     dq = r.json() if r.status_code == 200 else {}
@@ -327,6 +332,7 @@ def run(port):
     r = b.get(f"/api/spaces/{s5}/assembly")
     check("L05 : autre organisation sans accès au rapport d'assemblage", r.status_code in (403, 404), r.status_code)
     _recette_l06(a, v, b, ca, s5, au, check)
+    _recette_l07(a, v, b, ca, check)
     print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
                       "total": len(results), "results": results}, ensure_ascii=False, indent=1))
 
@@ -373,8 +379,13 @@ def _recette_l06(a, v, b, ca, s5, au, check):
 
     def imp(data):
         u = a.post(f"/api/spaces/{s6}/upload", files={"file": ("ventes.csv", data, "text/csv")}).json()
-        return a.post(f"/api/spaces/{s6}/import", json={"upload_id": u["upload_id"], "mapping": u["mapping"],
-                                                        "missing_days": "zero", "holidays": "none"})
+        body = {"upload_id": u["upload_id"], "mapping": u["mapping"], "missing_days": "zero", "holidays": "none"}
+        r = a.post(f"/api/spaces/{s6}/import", json=body)
+        if r.status_code == 409 and (r.json().get("detail") or {}).get("code") == "import_mode_required":
+            # M03-L07 : même période, autres ventes → remplacement explicite, confirmé sur le plan reçu
+            r = a.post(f"/api/spaces/{s6}/import", json={**body, "mode": "replace", "confirm": True,
+                                                         "plan": r.json()["detail"]["plan"]})
+        return r
     first, second = sales(3), sales(5)
     check("L06 : import 1", imp(first).status_code == 200)
     v1 = a.get(f"/api/spaces/{s6}/versions").json()["current"]
@@ -444,6 +455,105 @@ def _recette_l06(a, v, b, ca, s5, au, check):
     ret = r.json() if r.status_code == 200 else {}
     check("L06 : rétention en simulation, rien supprimé", ret.get("dry_run") and ret.get("deleted") == []
           and len(versions.version_ids(ws6.path)) == 2, ret.get("deleted"))
+
+
+def _recette_l07(a, v, b, ca, check):
+    """M03-L07 : scénario H par HTTP (import, ajout, correction confirmée, réimport ancien renommé/réordonné),
+    plan lié à l'état vu, droits, entraînement après ajout. Valeurs attendues calculées ici."""
+    import pandas as pd
+    from src.workspace.store import get_workspace
+
+    def qty(d, s, p, bump=0):
+        return (d.dayofyear * 5 + sum(map(ord, s)) + 2 * sum(map(ord, p))) % 7 + 1 + bump
+
+    def sales(start, end, bump=0):
+        return pd.DataFrame([{"Date": d.strftime("%Y-%m-%d"), "Magasin": s, "Article": p,
+                              "Quantité": qty(d, s, p, bump)}
+                             for d in pd.date_range(start, end) for s in ("M1", "M2") for p in ("A1", "A2")])
+
+    r = a.post("/api/spaces", json={"name": "Recette L07 H", "organization_id": ca["org"]})
+    sh = r.json()["id"]
+
+    def upload(name, df, who=a):
+        u = who.post(f"/api/spaces/{sh}/upload", files={"file": (name, df.to_csv(index=False).encode("utf-8"),
+                                                                 "text/csv")})
+        if u.status_code != 200:
+            return None, u
+        j = u.json()
+        return {"upload_id": j["upload_id"], "mapping": j["mapping"], "missing_days": "zero",
+                "holidays": "none"}, u
+
+    def imp(body, who=a, **extra):
+        return who.post(f"/api/spaces/{sh}/import", json={**body, **extra})
+
+    def total():
+        ws = get_workspace(sh)
+        return float(sum(pd.read_csv(ws.path / "data" / "original" / f"{s}.csv")["quantity"].sum()
+                         for s in ("train", "validation", "test")))
+
+    def detail(r):
+        return (r.json().get("detail") or {}) if r.status_code in (409, 422) else {}
+    h1, h2 = sales("2024-01-01", "2024-06-30"), sales("2024-07-01", "2024-12-31")
+    fix = sales("2024-10-01", "2024-12-31", bump=2)
+    r1 = imp(upload("janvier-juin.csv", h1)[0])
+    check("L07 H1 : import janvier–juin", r1.status_code == 200 and r1.json().get("outcome") == "initial",
+          r1.text[:160])
+    r2 = imp(upload("juillet-decembre.csv", h2)[0])
+    j2 = r2.json() if r2.status_code == 200 else {}
+    check("L07 H2 : juillet–décembre ajouté automatiquement (append)", j2.get("mode") == "append"
+          and j2.get("fingerprints") == {"identical": 24, "changed": 0, "new": 24, "removed": 0}, r2.text[:200])
+    check("L07 H2 : total = H1 + H2 (aucun doublon)", total() == float(h1["Quantité"].sum() + h2["Quantité"].sum()),
+          total())
+    # entraînement sur la version 2 (validation ML, sans refonte)
+    v2 = j2.get("dataset_version_id")
+    r = a.post(f"/api/spaces/{sh}/train")
+    deadline, state = time.time() + 900, None
+    while r.status_code == 202 and time.time() < deadline:
+        state = a.get(f"/api/spaces/{sh}/job").json().get("state")
+        if state in ("done", "failed", "cancelled", "interrupted"):
+            break
+        time.sleep(3)
+    runs = sorted((get_workspace(sh).path / "runs").glob("*/run.json"))
+    run = json.loads(runs[-1].read_text(encoding="utf-8")) if runs else {}
+    check("L07 ML : entraînement après ajout, lié à la version 2", state == "done"
+          and run.get("dataset_version_id") == v2, f"{state} {run.get('dataset_version_id')}")
+    body, _ = upload("correction-oct-dec.csv", fix)
+    pre = imp(body)
+    d = detail(pre)
+    check("L07 H3 : correction → aperçu et décision demandée, rien publié", pre.status_code == 409
+          and d.get("code") == "import_mode_required" and d.get("allowed_modes") == ["correction", "replace"]
+          and a.get(f"/api/spaces/{sh}/versions").json()["current"] == v2, pre.text[:200])
+    months = {m["month"]: m for m in (d.get("delta") or {}).get("months", [])}
+    check("L07 H3 : avant/après exacts sur octobre", months.get("2024-10", {}).get("quantity_after", 0)
+          - months.get("2024-10", {}).get("quantity_before", 0) == 2 * 31 * 4, months.get("2024-10"))
+    check("L07 : aperçu sans chemin interne ni empreinte", "workspaces" not in pre.text and ":\\\\" not in pre.text
+          and "sha256" not in pre.text, "")
+    r = imp(body, mode="correction")
+    check("L07 : correction sans confirmation refusée (plan_required)", r.status_code == 422
+          and detail(r).get("code") == "plan_required", r.text[:160])
+    r = imp(body, mode="correction", confirm=True, plan="0" * 40, correction=d.get("proposed_scope"))
+    check("L07 : plan forgé refusé (plan_stale)", r.status_code == 409 and detail(r).get("code") == "plan_stale",
+          r.text[:160])
+    r = imp(body, who=v, mode="correction", confirm=True, plan=d.get("plan"), correction=d.get("proposed_scope"))
+    check("L07 : viewer ne peut pas corriger", r.status_code == 403, r.status_code)
+    r = b.post(f"/api/spaces/{sh}/import", json={**body, "mode": "correction", "confirm": True,
+                                                 "plan": d.get("plan"), "correction": d.get("proposed_scope")})
+    check("L07 : autre organisation ne peut pas corriger", r.status_code in (403, 404), r.status_code)
+    r3 = imp(body, mode="correction", confirm=True, plan=d.get("plan"), correction=d.get("proposed_scope"))
+    j3 = r3.json() if r3.status_code == 200 else {}
+    check("L07 H3 : correction confirmée, 12 séries-mois modifiées, 36 inchangées", j3.get("mode") == "correction"
+          and j3.get("fingerprints") == {"identical": 36, "changed": 12, "new": 0, "removed": 0}, r3.text[:200])
+    st = a.get(f"/api/spaces/{sh}/versions").json().get("model_status", {})
+    check("L07 ML : modèle signalé comme lié à une version antérieure", st.get("state") == "different"
+          and st.get("model_dataset_version_id") == v2, st)
+    old = h2.sample(frac=1, random_state=4)[["Quantité", "Article", "Magasin", "Date"]]
+    r4 = imp(upload("ancien export (2).csv", old)[0])
+    doc = a.get(f"/api/spaces/{sh}/versions").json()
+    check("L07 H4 : ancienne source renommée/réordonnée → déjà importée, correction conservée",
+          r4.status_code == 200 and r4.json().get("outcome") == "already_imported"
+          and len(doc["versions"]) == 3 and doc["current"] == j3.get("dataset_version_id"), r4.text[:200])
+    check("L07 H : total final = H1 + H2 + correction", total() == float(h1["Quantité"].sum() + h2["Quantité"].sum()
+                                                                     + 2 * len(fix)), total())
 
 
 if __name__ == "__main__":

@@ -98,6 +98,30 @@ async function uploadAndWait(file) {
   await waitFor("!!(document.querySelector('#ok') || document.querySelector('#next') || document.querySelector('#asm-apply') || document.querySelector('.alert.critical, .error-card'))", 60000, `lecture de ${file}`);
 }
 
+// M03-L07 : fin d'import, ou étape de décision (ajout / correction / remplacement) demandée par Horizon
+const DONE = "Votre historique est (importé|remplacé)|Vos nouvelles ventes sont ajoutées|Vos ventes sont corrigées|déjà dans Horizon|déjà été importé";
+const IMPORTED = /Votre historique est (importé|remplacé)/;
+const PUBLISHED = /Votre historique est (importé|remplacé)|Vos nouvelles ventes sont ajoutées|Vos ventes sont corrigées/;   // L07 : tout mode publié
+const decisions = [];
+const doneOr = (extra = "") => `new RegExp(${JSON.stringify(DONE + "|Impossible|refus|erreur")}, "i").test(document.body.innerText)${extra}`;
+async function decide(mode, { wholeStores = false } = {}) {
+  await waitFor("!!document.querySelector('#modes')", 30000, "étape de décision");
+  await click(`input[name=imode][value=${mode}]`);
+  if (wholeStores) await click("#whole-stores");
+  await click("#iconfirm");
+  await sleep(200);
+  await click("#dgo");
+}
+// Attend la fin d'un import ; si Horizon demande une décision, la recette la prend explicitement (`mode`)
+async function awaitImport(what, mode = "replace", extra = "") {
+  await waitFor(doneOr(` || !!document.querySelector('#modes')${extra}`), 120000, what);
+  if (await evaluate("!!document.querySelector('#modes')")) {
+    decisions.push(what);
+    await decide(mode);
+    await waitFor(doneOr(` && !document.querySelector('#modes')${extra}`), 120000, `${what} (après décision)`);
+  }
+}
+
 async function main() {
   ws = new WebSocket(await connect());
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
@@ -151,7 +175,7 @@ async function main() {
     await sleep(2500);
     t = await body();
     await shot("sans-reponse-refus");
-    check("Sans réponse à la question de date : import refusé, question rappelée", !/Votre historique est importé/.test(t), t.slice(0, 300));
+    check("Sans réponse à la question de date : import refusé, question rappelée", !IMPORTED.test(t), t.slice(0, 300));
   }
   // répondre « jour d'abord » à toutes les questions de date
   const answered = await evaluate(`(() => { let n = 0;
@@ -165,10 +189,10 @@ async function main() {
   await click("input[name=hol][value=none]");
   await shot("etape-questions");
   await click("#next");
-  await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText)", 120000, "import");
+  await awaitImport("import");
   t = await body();
   await shot("import-termine");
-  check("Import publié après confirmation", /Votre historique est importé/.test(t), t.slice(0, 400));
+  check("Import publié après confirmation", IMPORTED.test(t), t.slice(0, 400));
 
   // 3. Sélection manuelle et 422 : quantité ← colonne de prix
   await goto(`${BASE}/#/${space}/data?import=1`);
@@ -190,7 +214,7 @@ async function main() {
     await shot("selection-manuelle-refus");
     const msg = (t.match(/[^\n]*(prix|montant|quantit)[^\n]*(refus|confirm|incompatible|ne ressemble|vérifi|décimal|entier)[^\n]*/gi) || []).slice(0, 3).join(" / ");
     check("Choix incohérent (quantité ← prix) : refus ou confirmation du serveur, pas d'import silencieux",
-      !/Votre historique est importé/.test(t) && !/choisie pour deux informations/.test(t), msg || t.slice(0, 400));
+      !IMPORTED.test(t) && !/choisie pour deux informations/.test(t), msg || t.slice(0, 400));
     writeFileSync(join(OUT, "selection-manuelle-reponse-serveur.txt"), JSON.stringify(network.slice(-5), null, 1));
     // correction : remettre la bonne colonne
     await click("#fix");
@@ -199,10 +223,10 @@ async function main() {
     await click("#next"); await sleep(800);
     await click("#ok"); await sleep(500);
     await click("input[name=hol][value=none]"); await click("#next");
-    await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText)", 120000, "import corrigé");
+    await awaitImport("import corrigé");
     t = await body();
     await shot("correction-import");
-    check("Après correction : import publié", /Votre historique est importé/.test(t), t.slice(0, 400));
+    check("Après correction : import publié (ajout ou remplacement)", PUBLISHED.test(t), t.slice(0, 400));
   } else {
     check("Bouton « Non, je corrige » présent", false, "absent");
   }
@@ -215,18 +239,18 @@ async function main() {
   check("Jours absents : « l'information manque » recommandé par défaut",
     await evaluate("document.querySelector('input[name=md][value=unknown]')?.checked === true"), t.match(/[^\n]*(rien vendu|information manque)[^\n]*/gi)?.slice(0, 2).join(" / "));
   await click("input[name=hol][value=none]"); await click("#next");
-  await waitFor("!!document.querySelector('#qdiag') || /Votre historique est importé|Impossible/i.test(document.body.innerText)", 120000, "diagnostic");
+  await waitFor("!!document.querySelector('#qdiag') || !!document.querySelector('#modes') || /Votre historique est (importé|remplacé)|Impossible/i.test(document.body.innerText)", 120000, "diagnostic");
   t = await body();
   await shot("diagnostic-qualite");
-  check("Diagnostic qualité affiché avant publication (quarantaine)", /Ce que nous avons trouvé/.test(t) && /quarantaine/i.test(t) && !/Votre historique est importé/.test(t), t.slice(0, 400));
+  check("Diagnostic qualité affiché avant publication (quarantaine)", /Ce que nous avons trouvé/.test(t) && /quarantaine/i.test(t) && !IMPORTED.test(t), t.slice(0, 400));
   check("Diagnostic : comptes affichés, aucun pourcentage de confiance", /lignes lues/.test(t) && !/confiance\s*\d/i.test(t), t.match(/[^\n]*lignes lues[^\n]*/)?.[0]);
   const picked = await evaluate(`(() => { const r = document.querySelector('#qdiag input[data-qa^="quarantine.rows"][value=exclude]'); if (!r) return null; r.click(); return r.dataset.qa; })()`);
   check("Décision « écarter ces lignes » choisie dans l'interface", !!picked, picked);
   await click("#next");
-  await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText)", 120000, "import après décision");
+  await awaitImport("import après décision");
   t = await body();
   await shot("import-apres-decision");
-  check("Import publié après la décision qualité", /Votre historique est importé/.test(t), t.slice(0, 400));
+  check("Import publié après la décision qualité", IMPORTED.test(t), t.slice(0, 400));
   const dq = await api("GET", `/api/spaces/${space}/data-quality`);
   check("Rapport publié : 1 ligne en quarantaine, décision enregistrée", dq.status === 200 && dq.body?.counts?.quarantined === 1
     && Object.values(dq.body?.policy?.decisions || {}).includes("exclude"), JSON.stringify(dq.body?.counts));
@@ -268,14 +292,14 @@ async function main() {
   check("L05 : identifiant « 00123 » conservé tel quel", /00123/.test(await evaluate("document.querySelector('#pv')?.innerText || document.body.innerText")), "");
   await click("#ok"); await sleep(600);
   for (let i = 0; i < 3; i++) {
-    if (/Votre historique est importé/.test(await body())) break;
+    if (IMPORTED.test(await body())) break;
     if (await evaluate("!!document.querySelector('input[name=hol][value=none]')")) await click("input[name=hol][value=none]");
     if (await evaluate("!!document.querySelector('#next')")) { await click("#next"); }
-    await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText) || !!document.querySelector('#qdiag')", 120000, "import L05");
+    await awaitImport("import L05", "replace", " || !!document.querySelector('#qdiag')");
   }
   t = await body();
   await shot("assemblage-importe");
-  check("L05 : import publié après la décision", /Votre historique est importé/.test(t), t.slice(0, 300));
+  check("L05 : import publié après la décision", IMPORTED.test(t), t.slice(0, 300));
   const asm = await api("GET", `/api/spaces/${space5}/assembly`);
   const sum = asm.body?.assembly?.conservation?.summary || asm.body?.conservation?.summary || {};
   const qOut = Object.values(sum.quantity_out || {}).reduce((s2, x) => s2 + (+x.sum || 0), 0);
@@ -304,6 +328,58 @@ async function main() {
   check("L06 : retour arrière effectué depuis l'interface", !!target && vers.body.current === target && vers.body.current !== before
     && vers.body.events[0]?.type === "rollback", `${before} -> ${vers.body.current}`);
   check("L06 : page des données relue après le retour arrière", /Versions de vos données/.test(t) && /Vos données/.test(t), "");
+
+  // 3 ter. M03-L07 : ajout, correction confirmée, réimport ancien, remplacement — dans l'assistant d'import
+  check("L07 : décisions prises par la recette dans les parcours précédents (remplacement explicite)", true, decisions.join(" | ") || "aucune");
+  const s7 = (await api("POST", "/api/spaces", { name: "Recette navigateur L07", organization_id: creds.a.org })).body.id;
+  const nVersions = async () => (await api("GET", `/api/spaces/${s7}/versions`)).body?.versions?.length || 0;
+  async function importL07(file) {
+    await goto(`${BASE}/#/${s7}/data?import=1`);
+    await uploadAndWait(file);
+    await click("#ok"); await sleep(800);
+    await click("input[name=hol][value=none]"); await click("#next");
+    await waitFor(doneOr(" || !!document.querySelector('#modes')"), 120000, file);
+    return body();
+  }
+  t = await importL07("h_base.csv");
+  check("L07 : premier import (janvier–juin)", /Votre historique est importé/.test(t), t.slice(0, 200));
+  await goto(`${BASE}/#/${s7}/data`);
+  await waitFor("!!document.querySelector('.page-head')", 20000, "page données");
+  await goto(`${BASE}/#/${s7}/data?import=1`);
+  await waitFor("!!document.querySelector('#file')", 20000, "zone de dépôt");
+  t = await body();
+  check("L07 : l'en-tête n'annonce plus de remplacement", /rien n'est remplacé sans votre accord/.test(t) && !/il remplacera l'actuel/.test(t), t.slice(0, 300));
+  t = await importL07("h_suite.csv");
+  await shot("l07-ajout");
+  check("L07 : juillet–décembre ajouté sans question", /Vos nouvelles ventes sont ajoutées/.test(t) && /conservés/.test(t)
+    && !(await evaluate("!!document.querySelector('#modes')")), t.slice(0, 300));
+  check("L07 : 2 versions après l'ajout", (await nVersions()) === 2, await nVersions());
+  t = await importL07("h_correction.csv");
+  await shot("l07-decision");
+  check("L07 : correction → décision demandée avant tout changement", /une décision de votre part/.test(t) && (await nVersions()) === 2, t.slice(0, 300));
+  check("L07 : avant/après par mois (octobre corrigé), magasins concernés", /octobre 2024/.test(t) && /Ventes différentes/.test(t) && /M1, M2/.test(t), t.match(/[^\n]*octobre 2024[^\n]*/)?.[0]);
+  check("L07 : aucun choix présélectionné, bouton inactif sans confirmation",
+    await evaluate("!document.querySelector('input[name=imode]:checked') && document.querySelector('#dgo').disabled"), "");
+  check("L07 : réglages et prévisions conservés annoncés", /réglages[^\n]*sont conservés/.test(t) && /prévisions actuelles restent disponibles/.test(t), "");
+  check("L07 : aucun identifiant technique ni empreinte affichés", !/dsv-|imp-|[0-9a-f]{40}|sha256|empreinte/i.test(t), "");
+  await decide("correction");
+  await waitFor(doneOr(" && !document.querySelector('#modes')"), 120000, "correction");
+  t = await body();
+  await shot("l07-correction");
+  check("L07 : correction appliquée, reste conservé", /Vos ventes sont corrigées/.test(t) && /reste de votre historique/.test(t), t.slice(0, 300));
+  check("L07 : 3 versions après la correction", (await nVersions()) === 3, await nVersions());
+  t = await importL07("h_ancien.csv");
+  await shot("l07-deja-importe");
+  check("L07 : ancien fichier renommé/réordonné → déjà importé, correction conservée", /déjà été importé/.test(t) && /Aucune nouvelle version/.test(t)
+    && (await nVersions()) === 3, t.slice(0, 300));
+  t = await importL07("h_autre.csv");
+  check("L07 : codes sans rapport → question ajout ou remplacement", await evaluate("!!document.querySelector('input[name=imode][value=append]') && !!document.querySelector('input[name=imode][value=replace]') && !document.querySelector('input[name=imode][value=correction]')"), t.slice(0, 200));
+  await decide("replace");
+  await waitFor(doneOr(" && !document.querySelector('#modes')"), 120000, "remplacement");
+  t = await body();
+  await shot("l07-remplacement");
+  check("L07 : remplacement confirmé, ancienne version restaurable", /Votre historique est remplacé/.test(t) && /reste restaurable/.test(t)
+    && (await nVersions()) === 4, t.slice(0, 300));
 
   // 4. Rôles : lecteur (viewer) et autre organisation
   await logout();
