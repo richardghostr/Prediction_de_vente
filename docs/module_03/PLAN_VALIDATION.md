@@ -155,6 +155,16 @@ jour [MATRICE_TRACABILITE.md](MATRICE_TRACABILITE.md) dans le même commit.
   - Trois répétitions, médiane rapportée.
 - **Hors de portée locale.** Mesure cgroup Docker (`docker stats`, `memory.peak`) : seulement sur une machine
   disposant de ressources libres, via un projet Compose QA isolé.
+- **Réalisé (L08).** Voir [PERFORMANCE_ET_MEMOIRE.md](PERFORMANCE_ET_MEMOIRE.md) : paliers 1 k à 1 M lignes en
+  CSV, 100 k et 500 k en annuel et ZIP, 10 k et 100 k en XLSX, incrémental, formes extrêmes, anomalie tardive,
+  dépassement de limite ; avant `8ddd3d8` et après `41bbb55`, empreintes et totaux vérifiés. Écarts au plan :
+  - **2 M lignes non mesuré** : au-delà de `MAX_IMPORT_ROWS` (1 M) ; le refus contrôlé est mesuré à 1,1 M ;
+  - **XLSX et ZIP non mesurés à 1 M** (XLSX limité à 100 k : 25 s déjà ; ZIP à 500 k) ;
+  - **trois répétitions pour le seul scénario CSV** ; une répétition pour les autres (écart entre exécutions
+    jusqu'à ±20 %, signalé) ;
+  - échantillonnage du worker à 25 ms, et pic exact publié par le worker lui-même ;
+  - Parquet et DuckDB **non mesurés** (non installés, D64) ;
+  - mesures Docker / cgroup **non réalisées** (aucun Docker en L08).
 
 ## 6. Critères de clôture du module 03
 

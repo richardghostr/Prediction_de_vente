@@ -330,6 +330,13 @@ flowchart LR
   - Temps < 300 s.
   - Rapport de mesure rattaché au SHA.
 - **Définition de terminé.** Rapport de benchmark versionné ; décision de format écrite (ADR).
+- **Réalisé (L08, 18/12/2026).** Lecture par lots versée en colonnes, empreintes par codes entiers, delta par
+  partitions série × mois, factorisation exacte ([INGESTION_PROGRESSIVE.md](INGESTION_PROGRESSIVE.md)) ;
+  file d'imports équitable et bornée (D65, [FILE_IMPORTS.md](FILE_IMPORTS.md)) ; CSV gzip conservé (D64) ;
+  court-circuit du réimport identique (D66) ; ING-16 et ING-17 traités ; ING-34 et ING-35 découverts et
+  corrigés. Critères : pic du worker 847 Mio à 1 M lignes (≤ 2 Gio), 43,9 s (< 300 s), rapport rattaché au
+  SHA ([PERFORMANCE_ET_MEMOIRE.md](PERFORMANCE_ET_MEMOIRE.md)). Le pic combiné reste à mesurer sous Docker
+  (SEC-06 partiel).
 
 ### L09 — Intégration API et parcours utilisateur
 

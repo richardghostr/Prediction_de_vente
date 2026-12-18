@@ -22,9 +22,11 @@ par une **file bornée, équitable et observable**.
 |---|---|
 | Stockage | SQLite (WAL) `.horizon-import-queue.sqlite` dans la racine des espaces ; aucun Redis/RabbitMQ |
 | Capacité | `HORIZON_IMPORT_CONCURRENCY` traitements simultanés (défaut **1**, borné 1-4) ; chaque traitement détient un verrou du système d'exploitation par créneau (créneau 0 = verrou historique `.horizon-import.lock`) |
-| Limite hôte | `HORIZON_IMPORT_QUEUE_MAX` tickets actifs (attente + en cours), défaut 20 |
+| Limite hôte | `HORIZON_IMPORT_QUEUE_MAX` tickets actifs (attente + en cours), défaut 20, **borné à 24** (chaque attente occupe une requête HTTP ouverte) |
+| Budget d'envois en attente | `HORIZON_IMPORT_QUEUE_MAX_BYTES` (défaut 1 Gio, borné 1 Mio-64 Gio) : somme des tailles déclarées des envois en attente sur l'hôte |
 | Limite organisation | `HORIZON_IMPORT_QUEUE_PER_ORG` tickets actifs (défaut 3) ; `HORIZON_IMPORT_RUNNING_PER_ORG` traitements simultanés (défaut 1, ≤ capacité) |
-| Attente | bornée par `HORIZON_IMPORT_QUEUE_WAIT_SECONDS` (défaut 120 s) |
+| Attente | bornée par `HORIZON_IMPORT_QUEUE_WAIT_SECONDS` (défaut 120 s) ; **asynchrone** pour les routes de dépôt (`upload`, `plan`, `fill`) : chaque vérification passe par le pool de fils le temps d'une transaction SQLite, puis la requête dort (`anyio.sleep`, 0,2 s) sans occuper de fil |
+| Prise d'un ticket | atomique (`UPDATE … WHERE id=? AND state='queued'`, nombre de lignes vérifié) : deux processus API ne démarrent jamais le même ticket ni deux traitements au-delà de la capacité |
 | États | `queued`, `running`, `succeeded`, `failed`, `cancelled`, `expired` |
 | Mesures | `wait_seconds` (attente) et `run_seconds` (traitement) enregistrés séparément |
 
@@ -37,6 +39,10 @@ par une **file bornée, équitable et observable**.
    qu'une fois le dépôt reçu, de sorte qu'un envoi lent ne bloque personne.
 3. **Tour** : parmi les tickets prêts dont l'organisation n'a pas atteint sa limite de traitements, la file
    sert **l'organisation servie le moins récemment**, puis l'ordre d'arrivée dans l'organisation.
+   Une route `import` ou `reassemble` tient déjà le **verrou d'opération de l'espace** (`_require_training_idle`)
+   pendant toute son attente : une seconde opération sur le **même espace** reçoit immédiatement **409**
+   « Une opération utilise déjà cet espace » au lieu de faire la queue derrière elle-même, et aucune mutation
+   par l'API ne peut changer l'espace pendant l'attente.
 4. **Démarrage effectif** : les droits sont **revérifiés** (`_authorize_workspace_request(..., "write")`). Un
    utilisateur rétrogradé ou retiré pendant l'attente est refusé ; le ticket est clos `failed`, rien n'est
    traité. La version de départ et les décisions sont revérifiées par l'import lui-même sous le verrou de
@@ -77,8 +83,36 @@ organisation empêchent un monopole durable de la file elle-même.
 
 ## 5. Quotas temporaires
 
-Un dépôt en attente est déjà reçu dans `upload/_pending` de son espace : il compte dans le quota de stockage
-de l'organisation et dans les limites de taille comme avant L08. La file ne crée aucune copie supplémentaire.
+L'attente ne permet pas de dépasser les quotas :
+
+- à l'admission, la **taille déclarée** de l'envoi (`Content-Length`, ou `MAX_UPLOAD` + 16 Mio sans longueur
+  déclarée) est **réservée** sur le ticket ;
+- la somme des réservations en attente de l'organisation, plus le nouvel envoi, passe par
+  `enforce_storage_quota` : dépassement → **413** « Quota de stockage de l'organisation dépassé. », rien n'est
+  reçu ;
+- la somme des réservations de l'hôte est bornée par `HORIZON_IMPORT_QUEUE_MAX_BYTES` → **429** au-delà ;
+- un dépôt reçu est écrit dans `upload/_pending` de son espace et compte ensuite dans le quota comme avant L08.
+  La file ne crée aucune copie supplémentaire.
+
+Test : `test_pending_uploads_count_against_the_organization_quota`, `test_pending_deposits_count_against_quota_and_host_budget`.
+
+## 5 bis. Scénarios vérifiés
+
+| Scénario | Résultat attendu | Test |
+|---|---|---|
+| Une organisation dépose plusieurs imports, puis une seconde | la seconde est servie avant l'arriéré de la première (`a0, b, a1, a2`) | `test_second_organization_is_served_before_the_backlog_of_the_first` |
+| Saturation globale | 429 propre pour toute organisation, rien reçu | `test_global_saturation_is_a_clean_429_for_every_organization` |
+| Saturation par organisation | 429 pour elle seule | `test_global_and_per_organization_limits_refuse_cleanly` |
+| Annulation, expiration | ticket annulé : 409 ; attente dépassée : 503, rien traité | `test_cancel_only_affects_waiting_tickets`, `test_expired_wait_is_a_503_and_nothing_is_processed` |
+| Redémarrage brutal pendant un import | ticket clos « interrompu », jamais rejoué | `test_tickets_of_a_dead_process_are_closed_never_rerun` |
+| Droits retirés après la mise en file | refus au démarrage, créneau libéré | `test_rights_revoked_while_waiting_refuse_the_import` |
+| Version de données changée pendant l'attente | `plan_stale`, rien publié | `test_data_version_changed_while_waiting_makes_the_plan_stale` |
+| Deux processus réclament le même ticket | une seule prise ; jamais deux traitements | `test_two_api_processes_never_run_two_imports_at_once` |
+| Nettoyage concurrent des fichiers temporaires | jamais le verrou d'un ticket vivant ; chaque créneau ses répertoires | `test_concurrent_orphan_cleanup_never_removes_a_live_ticket_lock`, `test_each_slot_cleans_only_its_own_orphan_directories` |
+| Administrateur de la plateforme | ses organisations membres + compteurs anonymes de l'hôte | `test_platform_admin_sees_only_member_organizations_and_host_counters` |
+| Ticket d'une autre organisation | 404, aucune fuite d'existence | `test_queue_visibility_and_cancellation_respect_roles_and_tenants` |
+| Import et entraînement simultanés | l'entraînement est accepté pendant un import d'un autre espace | `test_training_submission_is_not_blocked_by_a_running_import` |
+| Attente et fils de l'API | aucune attente ne garde un fil | `test_async_wait_does_not_hold_api_threads` |
 
 ## 6. Limites connues
 

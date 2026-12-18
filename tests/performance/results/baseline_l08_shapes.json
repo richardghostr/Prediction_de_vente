@@ -65,9 +65,9 @@
    "rows": 500000,
    "status": "échec",
    "error": [
-    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
     "    flow = run_flow(scenario, rows, client, sid)",
-    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
     "    assert r.status_code == 200, r.text[:800]",
     "           ^^^^^^^^^^^^^^^^^^^^",
     "AssertionError: {\"detail\":\"Import processing failed\"}"

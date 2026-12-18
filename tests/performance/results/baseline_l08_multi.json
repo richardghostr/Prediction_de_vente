@@ -65,9 +65,9 @@
    "rows": 500000,
    "status": "échec",
    "error": [
-    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
     "    flow = run_flow(scenario, rows, client, sid)",
-    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
     "    assert r.status_code == 200, r.text[:800]",
     "           ^^^^^^^^^^^^^^^^^^^^",
     "AssertionError: {\"detail\":\"Votre fichier dépasse la limite autorisée de 1 000 000 lignes (au moins 1 000 001 détectées). Réduisez le volume des données avant de réessayer; les données précédentes ne sont pas modifiées.\"}"
@@ -126,9 +126,9 @@
    "rows": 500000,
    "status": "échec",
    "error": [
-    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
     "    flow = run_flow(scenario, rows, client, sid)",
-    "  File \"C:\\Users\\richa\\AppData\\Local\\Horizon-QA\\worktrees\\l08-baseline\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 444, in run_flow",
     "    assert r.status_code == 200, r.text[:800]",
     "           ^^^^^^^^^^^^^^^^^^^^",
     "AssertionError: {\"detail\":\"Votre fichier dépasse la limite autorisée de 1 000 000 lignes (au moins 1 000 001 détectées). Réduisez le volume des données avant de réessayer; les données précédentes ne sont pas modifiées.\"}"

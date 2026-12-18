@@ -1,0 +1,272 @@
+{
+ "sha": "41bbb5520b0643f5c7158bc05b1784f253999bfb",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T17:58:26",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "many_short",
+   "rows": 100000,
+   "expected": {
+    "rows": 99990,
+    "series": 3333,
+    "qty_total": 69893
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.468,
+     "status": 200,
+     "worker_seconds": 1.156,
+     "worker_peak_rss_mib": 132.5,
+     "workers": 1,
+     "queue_wait_s": 0.006,
+     "queue_run_s": 1.404
+    },
+    {
+     "step": "import",
+     "seconds": 24.411,
+     "status": 200,
+     "worker_seconds": 24.117,
+     "worker_peak_rss_mib": 332.2,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 24.365
+    }
+   ],
+   "input_bytes": 2559620,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 26.03,
+   "rows_per_s": 3841,
+   "parent_peak_rss_mib": 257.6,
+   "worker_peak_rss_mib": 332.2,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 491.1,
+   "free_before_gib": 3.08,
+   "free_min_gib": 2.72,
+   "free_after_gib": 3.03,
+   "temp_peak_mib": 34.2,
+   "stored_mib": 33.41,
+   "datasets_mib": 3.29,
+   "cells": 400000,
+   "canonical_fingerprint": "aa18a632164eb381846c5aa32e696264f6882edf22a7ece6caf6cd59f67b88b8",
+   "active_totals": {
+    "rows": 345580,
+    "series": 3333,
+    "qty_total": 69893
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 26.03,
+   "worker_peak_rss_mib_worst": 332.2,
+   "parent_peak_rss_mib_worst": 257.6,
+   "combined_peak_mib_worst": 491.1,
+   "temp_peak_mib_worst": 34.2,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "many_short",
+   "rows": 500000,
+   "expected": {
+    "rows": 500010,
+    "series": 16667,
+    "qty_total": 349994
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 2.97,
+     "status": 200,
+     "worker_seconds": 2.637,
+     "worker_peak_rss_mib": 142.9,
+     "workers": 1,
+     "queue_wait_s": 0.006,
+     "queue_run_s": 2.894
+    },
+    {
+     "step": "import",
+     "seconds": 115.667,
+     "status": 200,
+     "worker_seconds": 115.288,
+     "worker_peak_rss_mib": 1175.5,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 115.617
+    }
+   ],
+   "input_bytes": 12800180,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 119.22,
+   "rows_per_s": 4194,
+   "parent_peak_rss_mib": 800.5,
+   "worker_peak_rss_mib": 1175.5,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 1389.9,
+   "free_before_gib": 3.06,
+   "free_min_gib": 1.91,
+   "free_after_gib": 2.94,
+   "temp_peak_mib": 177.8,
+   "stored_mib": 166.67,
+   "datasets_mib": 16.31,
+   "cells": 2000000,
+   "canonical_fingerprint": "a519f90fa2221818f7e7c524778868ccaa8cb9f07127c551bc4a1450fae1f2f8",
+   "active_totals": {
+    "rows": 1725722,
+    "series": 16667,
+    "qty_total": 349994
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 119.22,
+   "worker_peak_rss_mib_worst": 1175.5,
+   "parent_peak_rss_mib_worst": 800.5,
+   "combined_peak_mib_worst": 1389.9,
+   "temp_peak_mib_worst": 177.8,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "few_long",
+   "rows": 100000,
+   "expected": {
+    "rows": 98550,
+    "series": 27,
+    "qty_total": 68892
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.485,
+     "status": 200,
+     "worker_seconds": 1.148,
+     "worker_peak_rss_mib": 133.0,
+     "workers": 1,
+     "queue_wait_s": 0.006,
+     "queue_run_s": 1.421
+    },
+    {
+     "step": "import",
+     "seconds": 3.916,
+     "status": 200,
+     "worker_seconds": 3.631,
+     "worker_peak_rss_mib": 202.0,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 3.869
+    }
+   ],
+   "input_bytes": 2518520,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 5.53,
+   "rows_per_s": 18073,
+   "parent_peak_rss_mib": 171.1,
+   "worker_peak_rss_mib": 202.0,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 366.6,
+   "free_before_gib": 3.07,
+   "free_min_gib": 2.86,
+   "free_after_gib": 3.05,
+   "temp_peak_mib": 15.0,
+   "stored_mib": 12.93,
+   "datasets_mib": 0.73,
+   "cells": 400000,
+   "canonical_fingerprint": "b6311c242405304cd86437da401174d2c6211cd262e0e3e8582d8da22e861c27",
+   "active_totals": {
+    "rows": 98528,
+    "series": 27,
+    "qty_total": 68892
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 5.53,
+   "worker_peak_rss_mib_worst": 202.0,
+   "parent_peak_rss_mib_worst": 171.1,
+   "combined_peak_mib_worst": 366.6,
+   "temp_peak_mib_worst": 15.0,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "few_long",
+   "rows": 500000,
+   "expected": {
+    "rows": 500050,
+    "series": 137,
+    "qty_total": 350025
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 2.958,
+     "status": 200,
+     "worker_seconds": 2.624,
+     "worker_peak_rss_mib": 142.6,
+     "workers": 1,
+     "queue_wait_s": 0.006,
+     "queue_run_s": 2.878
+    },
+    {
+     "step": "import",
+     "seconds": 14.975,
+     "status": 200,
+     "worker_seconds": 14.668,
+     "worker_peak_rss_mib": 489.4,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 14.924
+    }
+   ],
+   "input_bytes": 12782320,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 18.42,
+   "rows_per_s": 27146,
+   "parent_peak_rss_mib": 379.5,
+   "worker_peak_rss_mib": 489.4,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 711.1,
+   "free_before_gib": 3.07,
+   "free_min_gib": 2.55,
+   "free_after_gib": 2.96,
+   "temp_peak_mib": 77.7,
+   "stored_mib": 65.37,
+   "datasets_mib": 3.65,
+   "cells": 2000000,
+   "canonical_fingerprint": "14da9a5abf4bf05bb6d92c0c7a9200281337121686e5430c6c2724aa80bf9fd9",
+   "active_totals": {
+    "rows": 499912,
+    "series": 137,
+    "qty_total": 350025
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 18.42,
+   "worker_peak_rss_mib_worst": 489.4,
+   "parent_peak_rss_mib_worst": 379.5,
+   "combined_peak_mib_worst": 711.1,
+   "temp_peak_mib_worst": 77.7,
+   "fingerprint_stable": true
+  }
+ ]
+}

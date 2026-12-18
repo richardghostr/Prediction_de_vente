@@ -15,14 +15,14 @@ au moment de l'implémentation), **différée** (lot ultérieur nommé).
 | D01 | Absence de magasin | acceptée (sur confirmation explicite par import) | L01, L04, L09 | `entity_id = "__single__"` réservé, `entity_implicit` |
 | D02 | Ventes et retours | acceptée | L01, L04 ; module 04 | mesures séparées, `target_measure` déclaré |
 | D03 | Jours absents | acceptée | L01, L04 | `observation_status`, absence = `missing` |
-| D04 | Stockage | acceptée (Parquet à l'étude) | L06, L08 | contrat indépendant du format physique |
+| D04 | Stockage | acceptée ; CSV gzip conservé en L08 (D64) | L06, L08 | contrat indépendant du format physique |
 | D05 | Mémoire des mappings | acceptée | L03 | hors contrat (métadonnée d'import) |
 | D06 | Rétention | acceptée, aucune suppression automatique | L06 | `dataset_version_id` |
 | D07 | Anciens espaces | acceptée, aucune migration pendant L00/L01 | L06, L10 | adaptateur `legacy` en lecture seule |
-| D08 | Équité des imports | différée | L08 | — |
+| D08 | Équité des imports | acceptée en L08 (D65) | L08 | — |
 | D09 | Branche Git | acceptée | tous | — |
 | D10 | Absence de produit | à confirmer par l'utilisateur | L01, L04, L09 | `granularity.product = "aggregate"` |
-| D11 | Volumétrie | objectif de conception, non acquis | L08 | validation vectorisée |
+| D11 | Volumétrie | mesurée en L08 jusqu'à 1 million de lignes (PERFORMANCE_ET_MEMOIRE.md) | L08 | validation vectorisée |
 | D12 | Python | acceptée | tous | code compatible 3.11 |
 | D13 | WIN-SUITE-01 | acceptée | maintenance M01 | — |
 | D14 | Défauts connus en tests (L00) | acceptée | L00 → L10 | — |
@@ -691,3 +691,73 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
   « historique » d'un espace antérieur à L06 (D54, idempotente) a lieu avant cette lecture.
 - **Conséquence.** Deux imports concurrents du même ajout : l'un publie, l'autre voit « inchangé » (ou,
   si une première vente a changé entre-temps, est refusé comme périmé) ; jamais de doublon.
+
+
+## D64 — Format de stockage des versions : CSV gzip conservé (L08-E)
+
+- **Contexte.** D04 laissait Parquet « à l'étude » pour L08. Contraintes : machine de 16 Go, aucune
+  dépendance lourde sans gain mesuré, PyArrow et DuckDB **non installés** (choix validé par l'utilisateur).
+- **Mesuré** (`tests/performance/benchmark_storage.py --rows 100000 500000 --repeat 3`, `41bbb55`,
+  `results/storage_l08.json` ; un processus neuf par opération, pic RSS ajouté par l'opération) :
+
+  | Format | Table | Écriture | Taille | Lecture complète (+RSS) | Un mois (+RSS) | Une série (+RSS) |
+  |---|---|---|---|---|---|---|
+  | CSV gzip (actuel) | 100 000 | 0,13 s | 0,29 Mio | 0,41 s (+37 Mio) | 0,05 s (+18 Mio) | 0,05 s (+18 Mio) |
+  | CSV gzip par mois (12 fichiers) | 100 000 | 0,14 s | 0,31 Mio | 0,38 s (+35 Mio) | 0,007 s (+14 Mio) | 0,08 s (+14 Mio) |
+  | CSV gzip (actuel) | 500 000 | 0,63 s | 1,43 Mio | 1,81 s (+184 Mio) | 0,23 s (+96 Mio) | 0,20 s (+96 Mio) |
+  | CSV gzip par mois (12 fichiers) | 500 000 | 0,73 s | 1,52 Mio | 1,74 s (+183 Mio) | 0,02 s (+71 Mio) | 0,28 s (+70 Mio) |
+
+  Durées médianes sur 3 répétitions. Les deux formats restituent la table **exactement** (empreinte
+  canonique identique : « 007 » reste « 007 », entiers exacts).
+- **Étudié, non mesuré** (aucune mesure, aucune estimation chiffrée présentée comme résultat) :
+  - *Parquet* (PyArrow, dépendance binaire volumineuse, taille non mesurée ici) : colonnes typées et compressées, lecture sélective de colonnes ;
+    exige de fixer le type texte des identifiants (sinon « 007 » → 7) et ajoute une dépendance native au
+    runtime, à l'image Docker et à la CI Windows et Linux.
+  - *DuckDB* : requêtes SQL sur fichiers ; même coût de dépendance ; utile pour des agrégations ad hoc que
+    Horizon ne fait pas aujourd'hui.
+- **Non mesuré :** Parquet et DuckDB (bibliothèques absentes, non installées volontairement) ; tout format
+  sous Docker ou Linux.
+- **Décision.** Le format des versions **reste CSV gzip** (`sales_daily.csv.gz`). Raisons mesurées :
+  - lire une version complète coûte moins de 2 s et moins de 200 Mio à 500 000 lignes, soit environ 8 % des
+    22,3 s d'un import CSV de même taille (§2 de PERFORMANCE_ET_MEMOIRE.md) : ce n'est pas le goulot
+    (normalisation, préparation de la version et empreintes dominent, §4) ;
+  - la taille stockée (~1,5 Mio pour 500 000 lignes) n'est pas un problème ;
+  - le partitionnement mensuel n'accélère que la lecture d'un mois (0,23 s → 0,02 s), opération qu'aucun
+    parcours n'utilise aujourd'hui ; il ralentit la lecture d'une série et multiplie les fichiers.
+- **Ce qui justifierait de revenir sur cette décision** (à mesurer avant tout changement) :
+  - des lectures partielles fréquentes (un mois, une série) dans un parcours utilisateur ;
+  - des tables au-delà de la limite actuelle (`MAX_IMPORT_ROWS` relevé par décision) où la lecture complète
+    deviendrait le goulot ;
+  - une dépendance PyArrow déjà requise par ailleurs (son coût d'installation disparaît) ;
+  - un besoin d'agrégations SQL ad hoc (DuckDB).
+  Le contrat canonique (L01) est indépendant du format : un changement futur n'affecte que l'écriture et la
+  lecture des versions.
+
+## D65 — File d'imports équitable, bornée, un traitement lourd par défaut (L08-F, ING-17, D08)
+
+- **Décision.** Le refus immédiat (409 « budget de l'hôte ») est remplacé par une file SQLite locale :
+  tourniquet par organisation, limites globale (≤ 24) et par organisation, attente bornée (120 s) et
+  asynchrone, réservation de la taille déclarée sur le quota, droits revérifiés au démarrage, tickets d'un
+  processus mort clos et jamais rejoués. **Capacité par défaut : 1 traitement lourd** (machine de 16 Go) ;
+  `HORIZON_IMPORT_CONCURRENCY` ≤ 4, non relevée en L08. Détails : [FILE_IMPORTS.md](FILE_IMPORTS.md).
+- **Non retenu.** Redis/RabbitMQ (dépendance et service supplémentaires) ; file multi-hôte (hors périmètre).
+
+## D66 — Réimport : pas de raccourci sur l'empreinte du fichier source ; court-circuit sur empreinte vérifiée (L08)
+
+- **Décision.** Un dépôt est toujours relu, normalisé et comparé : la normalisation dépend de l'historique
+  actif (D63) et un ancien fichier doit être reconnu sans annuler une correction (D57). Seul court-circuit :
+  si l'empreinte canonique **recalculée** du dépôt égale celle **enregistrée par Horizon** dans le manifeste
+  vérifié de la version active (empreinte du manifeste attendue par le pointeur, identité recalculée =
+  identifiant de version), les empreintes série × mois ne sont pas recalculées. Aucune empreinte fournie
+  par le client. Voir [INGESTION_PROGRESSIVE.md](INGESTION_PROGRESSIVE.md) §6.
+
+## D67 — Caractères invisibles interdits dans les identifiants (L08, ING-34)
+
+- **Décision.** Un identifiant de magasin ou de produit contenant un caractère de contrôle (C0 hors
+  tabulation, CR, LF ; DEL ; C1), y compris en bord de cellule, est **refusé** avec la colonne et un exemple.
+  Un CSV contenant un octet nul est refusé avec sa ligne ; dans un ZIP ou un dépôt multi-fichiers, le fichier
+  fautif est mis de côté avec une note (règle L05). Espaces, tabulations et fins de ligne de bord restent
+  retirés comme avant (D01-D03 inchangées).
+- **Raison.** pandas confond « M1\x00 » et « M1 » ; `str.strip()` transforme « M1\x1f » en « M1 » ; `\x1f`
+  sépare les clés série × mois. Une fusion silencieuse de deux codes perd ou additionne des ventes (mesuré :
+  `tests/performance/results/evidence_ing34.json`).

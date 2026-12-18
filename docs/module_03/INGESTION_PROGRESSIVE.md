@@ -139,7 +139,9 @@ identiques ; les empreintes série × mois ne sont pas recalculées. Conditions 
 - son identité recalculée redonne l'identifiant de la version (adressage par contenu) ;
 - sinon : aucune supposition, comparaison complète.
 
-Aucune empreinte fournie par le client n'intervient. Le court-circuit ne s'applique qu'au cas « même contenu que
+Aucune empreinte fournie par le client n'intervient. **Gain mesuré** (A/B alterné, 3 + 3 exécutions, 500 000
+lignes) : réimport identique 16,60 s → 12,56 s (−24 %), import initial inchangé (17,25 s → 17,33 s), mémoire
+inchangée ([PERFORMANCE_ET_MEMOIRE.md](PERFORMANCE_ET_MEMOIRE.md) §6). Le court-circuit ne s'applique qu'au cas « même contenu que
 la version active » ; le cas « ancien fichier après une correction » garde la comparaison complète (la version
 active diffère). Tests : `test_m03_l08_reimport.py` (7 tests, dont manifeste altéré et identité forgée).
 
