@@ -115,6 +115,11 @@ export const api = {
   /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */
   deleteSpace: (id, confirm) => request("DELETE", sp(id), { confirm }),
   summary: (id) => request("GET", sp(id)),
+  /** Versions de données (M03-L06) : liste, version active, modèles liés, intégrité. */
+  versions: (id) => request("GET", sp(id) + "/versions"),
+  /** Retour à une version conservée ; `expected` = version active affichée (refus si elle a changé). */
+  activateVersion: (id, vid, expected) => request("POST", sp(id) + "/versions/" + encodeURIComponent(vid) + "/activate",
+    { expected_current: expected, confirm: true }),
   dashboard: (id, horizon, opt) => request("GET", sp(id) + "/dashboard" + q({ horizon }), undefined, opt),
   forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),
   csvUrl: (id, horizon) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon }),

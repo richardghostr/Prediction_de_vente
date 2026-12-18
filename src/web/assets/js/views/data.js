@@ -252,14 +252,66 @@ function health(el, c, q) {
         ${summaryCard(s, st)}
       </div>
       ${c.readOnly || viewer ? "" : planSlot()}
+      ${c.readOnly ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
         : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
           <div style="margin-top:16px">${tech}</div></details>`}`;
     wireDecisions(el, c, q);
     wireQuality(el, c, q);
     wirePlan(el, c);
+    if (!c.readOnly) versionsCard($("#versions", el), c, viewer, running);
   }
   $("#prep", el)?.addEventListener("click", (e) => prepare(c, e.currentTarget));
+}
+
+// ======================================================================
+// Versions des données (M03-L06) : consultation et retour arrière, sans refonte de la page
+// ======================================================================
+const MODEL_STATE = {
+  no_model: "Aucun modèle entraîné pour l'instant.",
+  aligned: "Le modèle en service a été entraîné sur la version active.",
+  different: "Le modèle en service a été entraîné sur une autre version : relancez la préparation pour l'aligner.",
+  unknown: "Le modèle en service est antérieur au suivi des versions : sa version de données est inconnue.",
+};
+
+async function versionsCard(slot, c, viewer, running) {
+  if (!slot) return;
+  let v;
+  try { v = await api.versions(c.space); } catch (e) {
+    slot.innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Versions indisponibles : ${esc(e.message)}</div></div>`;
+    return;
+  }
+  if (v.status === "unversioned") {
+    slot.innerHTML = `<div class="card"><div class="card-head"><div><h2>Versions de vos données</h2></div></div><div class="card-body small muted">
+      Le suivi des versions commencera au prochain import : vos données actuelles seront alors conservées comme version « historique ».</div></div>`;
+    return;
+  }
+  const rows = v.versions.map((x) => {
+    const kind = x.kind === "historical" ? "historique" : x.kind === "assembly" ? "plusieurs fichiers" : "import";
+    const src = (x.sources || []).map((s) => esc(s.name)).join(", ") || "—";
+    const integ = x.integrity === "ok" ? `<span class="badge good">intacte</span>` : `<span class="badge critical">altérée</span>`;
+    const models = x.models?.length ? plural(x.models.length, "modèle", "modèles") : "—";
+    const act = x.current ? `<span class="badge info">active</span>`
+      : viewer || !x.can_restore ? "" : `<button class="btn small" data-vid="${esc(x.dataset_version_id)}" ${running ? "disabled" : ""}>Revenir à cette version</button>`;
+    return `<tr><td>${x.created_at ? date(x.created_at.slice(0, 10)) : "—"}</td><td>${kind}</td><td>${src}</td>
+      <td class="num">${x.rows != null ? num(x.rows, 0) : "—"}</td><td>${x.period ? `${date(x.period[0])} → ${date(x.period[1])}` : "—"}</td>
+      <td>${integ}</td><td>${models}</td><td>${act}</td></tr>`;
+  }).join("");
+  slot.innerHTML = `<div class="card"><div class="card-head"><div><h2>Versions de vos données</h2>
+      <div class="sub">Chaque import est conservé tel quel. ${esc(MODEL_STATE[v.model_status?.state] || "")}</div></div></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="num">Lignes</th>
+      <th>Période</th><th>Intégrité</th><th>Modèles liés</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${running ? `<div class="card-body small muted">${icon("clock")} Retour arrière indisponible pendant une préparation des prévisions.</div>` : ""}</div>`;
+  slot.querySelectorAll("button[data-vid]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("Revenir à cette version des données ? La version actuelle reste conservée et le modèle en service n'est pas modifié.")) return;
+    b.disabled = true;
+    try {
+      const r = await api.activateVersion(c.space, b.dataset.vid, v.current);
+      toast("Version restaurée", MODEL_STATE[r.model_status?.state] || "", 6000, "good");
+      await c.reloadSummary();
+      c.refresh();
+    } catch (e) { b.disabled = false; toastError(e, "le retour à cette version"); }
+  }));
 }
 
 function summaryCard(s, st) {

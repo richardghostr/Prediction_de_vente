@@ -250,8 +250,18 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory, security
                                                          "missing_days": "zero", "holidays": "none"})
     assert imp.status_code == 200, imp.text
     meta = get_workspace(sid).meta
-    kept = list((get_workspace(sid).path / meta["sources"]["dir"]).iterdir())
-    assert len(kept) == 3 and meta["stats"]["n_series"] > 0
+    # M03-L06 : originaux conservés octet pour octet dans le stockage brut, publiés avec la version
+    from src.workspace import versions
+    ws_path = get_workspace(sid).path
+    manifest = json.loads((ws_path / "imports" / meta["import_id"] / "manifest.json").read_text(encoding="utf-8"))
+    kept = {s["name"]: s for s in manifest["raw_sources"]}
+    assert set(kept) == {"ventes_1.csv", "ventes_2.csv", "stock_magasins.csv"} and meta["stats"]["n_series"] > 0
+    sent = {name: payload for _, (name, payload, _) in files}
+    for name, src in kept.items():
+        assert versions.verify_blob(ws_path, src["sha256"]) is None
+        assert (ws_path / versions.blob_relative(src["sha256"])).read_bytes() == sent[name]
+    assert manifest["assembled_input"]["note"].startswith("table assemblée")
+    assert not (ws_path / "upload" / "sources").exists()
     assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]
 
 
@@ -336,8 +346,14 @@ def test_persistent_training_status_cancel_and_mutation_guard(client, company, m
 
     update = client.put(f"/api/spaces/{sid}/exclusions", json={"keys": []})
     assert update.status_code == 409
+    # M03-L06 : préparer un import pendant un entraînement est possible (dépôt isolé, rien n'est publié) ;
+    # la publication, elle, reste refusée tant que l'entraînement n'est pas terminé.
     upload = client.post(f"/api/spaces/{sid}/upload", files={"file": ("later.csv", b"date,quantity\\n2024-01-01,1\\n")})
-    assert upload.status_code == 409
+    assert upload.status_code == 200, upload.text
+    publish = client.post(f"/api/spaces/{sid}/import", json={
+        "upload_id": upload.json()["upload_id"], "mapping": {"date": "date", "quantity": "quantity"},
+        "missing_days": "zero", "holidays": "none"})
+    assert publish.status_code == 409
     delete = client.delete(f"/api/spaces/{sid}")
     assert delete.status_code == 409
     assert workspace.meta_path.exists()

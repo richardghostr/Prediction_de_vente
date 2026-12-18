@@ -90,9 +90,14 @@ def test_authenticated_http_import_accepts_xlsx_and_zip(kind, http_client, secur
     from src.workspace.store import get_workspace
 
     workspace = get_workspace(space)
-    source_dir = workspace.path / workspace.meta["sources"]["dir"]
-    assert source_dir.is_dir()
-    assert any(path.is_file() for path in source_dir.iterdir())
+    # M03-L06 : l'original reçu (classeur ou archive) est conservé octet pour octet dans le stockage brut
+    import json
+    from src.workspace import versions
+    manifest = json.loads((workspace.path / "imports" / workspace.meta["import_id"] / "manifest.json")
+                          .read_text(encoding="utf-8"))
+    (original,) = manifest["raw_sources"]
+    assert original["name"] == filename and original["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert (workspace.path / versions.blob_relative(original["sha256"])).read_bytes() == payload
     assert result["stats"]["n_series"] == 1
     assert upload["rows"] == len(table)
 

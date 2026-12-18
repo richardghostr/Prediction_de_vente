@@ -51,6 +51,9 @@ from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, late
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
 from src.workspace.settings_guard import ReimportRiskError
+from src.workspace import dataset_ops
+from src.workspace import settings as user_settings
+from src.workspace import versions
 from src.security import auth
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -271,6 +274,16 @@ def _pending(ws, upload_id: str) -> Path:
 
 def _bundle_tables(bundle: Path):
     """Re-read user uploads from disk; never deserialize executable workspace artifacts."""
+    received = _bundle_entries(bundle)
+    try:
+        tables, notes = asm.read_tables(received)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return tables, notes
+
+
+def _bundle_entries(bundle: Path) -> List[Tuple[str, Path]]:
+    """Originaux validés d'un dépôt multiple : (nom affiché, fichier), sans lien ni sortie du dossier."""
     manifest = bundle / "sources.json"
     source_dir = bundle / "originaux"
     if (bundle.is_symlink() or manifest.is_symlink() or source_dir.is_symlink()
@@ -298,11 +311,7 @@ def _bundle_tables(bundle: Path):
         except OSError as exc:
             raise HTTPException(422, "Fichier de dépôt indisponible.") from exc
         received.append((name, source))
-    try:
-        tables, notes = asm.read_tables(received)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return tables, notes
+    return received
 
 
 # ---------------------------------------------------------------------------
@@ -537,7 +546,7 @@ def _upload_size_error(actual_bytes: int) -> HTTPException:
 
 def _purge_pending(d: Path) -> None:
     """Efface les copies de dépôts abandonnés (jamais importés). Les originaux restent chez le client ;
-    un dépôt importé a déjà été déplacé dans upload/sources/."""
+    ceux d'un dépôt importé sont conservés dans le stockage brut de l'espace (raw/, M03-L06)."""
     limit = time.time() - PENDING_TTL
     for p in d.glob("*") if d.is_dir() else []:
         try:
@@ -651,7 +660,7 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
         raise
 
 
-@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_training_idle)])
+@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_workspace_write)])
 async def upload(space: str, request: Request):
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
     try:
@@ -671,7 +680,7 @@ class AssembleBody(BaseModel):
 CONFIRM_VALUES = {"yes", "", "point", "comma", "day_first", "month_first"}
 
 
-@router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_training_idle)])
+@router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_workspace_write)])
 def reassemble(space: str, body: AssembleBody, request: Request):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
@@ -824,14 +833,26 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
                 audit={"validated_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
                        .isoformat(), "validated_by": user_id or "", "workspace": ws.slug,
                        "organization_id": organization_id or "", "upload_id": body.upload_id})
+        raw_sources, logical_sources, sources_meta, cleaning = _import_sources(path, bundle, assembled)
         res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
                      upload_name=path.name.split("__", 1)[1], upload_path=path,
                      number_conventions=numbers, date_orders=orders, reading=reading,
                      mapping_spec=spec.to_dict() if spec is not None else None,
                      decisions=_quality_decisions(body), assembly=assembly_report,
-                     assembly_set_aside=(bundle / "set_aside.csv") if assembled else None)
+                     assembly_set_aside=(bundle / "set_aside.csv") if assembled else None,
+                     raw_sources=raw_sources, logical_sources=logical_sources, sources_meta=sources_meta,
+                     audit={"actor": user_id or "", "organization_id": organization_id,
+                            "upload_id": body.upload_id},
+                     storage_check=(lambda needed: auth.enforce_storage_quota(organization_id, needed))
+                     if organization_id else None)
     except ReimportRiskError as e:
         raise HTTPException(409, {"code": "reimport_risk", "message": str(e), "problems": e.problems}) from e
+    except versions.VersionError as e:
+        raise HTTPException(507 if e.code == "storage_full" else 409,
+                            {"code": e.code, "message": str(e)}) from e
+    except auth.StorageQuotaExceeded as e:
+        raise HTTPException(413, {"code": "storage_quota", "message": "Quota de stockage de l'organisation "
+                                  "dépassé : la nouvelle version n'a pas été publiée."}) from e
     except QualityDecisionRequired as e:
         # rien n'est publié : le rapport (strictement JSON) liste les décisions attendues et leurs options
         raise HTTPException(422, {"code": "quality_decisions_required", "message": str(e),
@@ -856,19 +877,10 @@ def _import_workspace(ws, space: str, body: ImportBody, *, organization_id: Opti
         _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
     bundle = path.parent / body.upload_id
     future_plan = _plan_from_bundle(ws, space, bundle)
-    cleaning: List[str] = []
-    if bundle.is_dir():                         # dépôt de plusieurs fichiers : originaux conservés
-        dest = ws.path / "upload" / "sources" / pd.Timestamp.now().strftime("%Y%m%d-%H%M%S")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(bundle / "originaux"), str(dest))
-        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-        cleaning = rep.get("cleaning", [])     # nettoyage fait à l'assemblage, sur les lignes brutes
-        ws.update_meta(sources={"dir": str(dest.relative_to(ws.path)), "findings": rep["findings"],
-                                "tables": [{k: t.get(k) for k in ("name", "role", "role_label", "rows", "used",
-                                                                  "period")} for t in rep["tables"]]})
+    if bundle.is_dir():
+        # M03-L06 : les originaux sont déjà conservés, octet pour octet, dans le stockage brut de l'espace
+        # (publiés avec la version) ; la copie de dépôt peut partir.
         shutil.rmtree(bundle, ignore_errors=True)
-    else:
-        ws.update_meta(sources=None)
     svc.invalidate(space)
     q = res["quality"]
     return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
@@ -893,6 +905,28 @@ def do_import(space: str, body: ImportBody, request: Request):
     )
     svc.invalidate(space)
     return result
+
+
+def _import_sources(path: Path, bundle: Path, assembled: bool):
+    """Sources d'un import (M03-L06) : octets exacts reçus (fichier seul, ou originaux d'un dépôt multiple :
+    archives et classeurs compris), sources logiques lues (fichiers extraits, feuilles) et métadonnées
+    affichées. Une table assemblée par Horizon n'est jamais présentée comme un fichier de l'entreprise."""
+    if not assembled:
+        name = path.name.split("__", 1)[1]
+        return ([{"path": path, "name": name, "kind": "upload", "provenance": "fichier déposé"}], [], None, [])
+    raw_sources = []
+    for name, stored in _bundle_entries(bundle):
+        ext = Path(name).suffix.lower()
+        raw_sources.append({"path": stored, "name": name,
+                            "kind": "archive" if ext in (".zip",) else ("workbook" if ext in (".xlsx", ".xls")
+                                                                       else "upload"),
+                            "provenance": "dépôt de plusieurs fichiers"})
+    rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
+    logical = [{k: t.get(k) for k in ("name", "role", "rows", "used")} for t in rep.get("tables", [])]
+    meta = {"raw": [s["name"] for s in raw_sources], "findings": rep.get("findings", []),
+            "tables": [{k: t.get(k) for k in ("name", "role", "role_label", "rows", "used", "period")}
+                       for t in rep.get("tables", [])]}
+    return raw_sources, logical, meta, rep.get("cleaning", [])
 
 
 def _assembly_learnable(bundle: Path) -> List[Tuple[str, str, Dict[str, Any], str]]:
@@ -1139,6 +1173,95 @@ def put_unreliable(space: str, body: Unreliable):
 
 
 # ---------------------------------------------------------------------------
+# Versions de données (M03-L06) : consultation, différences, retour arrière, inventaire de rétention
+# ---------------------------------------------------------------------------
+_VERSION_STATUS = {"unversioned": 409, "stale_current": 409, "already_active": 409, "version_corrupted": 409,
+                   "storage_full": 507, "unknown_version": 404, "pointer_unreadable": 409,
+                   "pointer_invalid": 409, "manifest_missing": 404, "historical_unverifiable": 409}
+
+
+def _version_error(exc: versions.VersionError) -> HTTPException:
+    return HTTPException(_VERSION_STATUS.get(exc.code, 409), {"code": exc.code, "message": str(exc)})
+
+
+def _version_id_or_404(ws, vid: str) -> str:
+    if not versions.VERSION_RE.fullmatch(vid or "") or vid not in versions.version_ids(ws.path):
+        raise HTTPException(404, {"code": "unknown_version", "message": "Version de données introuvable."})
+    return vid
+
+
+@router.get("/spaces/{space}/versions", dependencies=[Depends(_require_workspace_read)])
+def list_dataset_versions(space: str, verify: bool = Query(False)):
+    """Versions de l'espace (récentes d'abord) : active, provenance, modèles liés, intégrité (`verify=1` :
+    empreintes de tous les fichiers recalculées), restauration possible. Aucun chemin interne."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    try:
+        doc = versions.list_versions(ws.path, deep=verify)
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+    doc["model_status"] = dataset_ops.model_status(ws.path)
+    doc["retention_limit"] = versions.retention_limit()
+    doc["events"] = [{k: e.get(k) for k in ("event_id", "type", "dataset_version_id", "previous", "activated_at", "reason")}
+                     for e in versions.audit_events(ws.path)[-20:]][::-1]
+    return doc
+
+
+@router.get("/spaces/{space}/versions/retention", dependencies=[Depends(_require_workspace_read)])
+def dataset_retention(space: str):
+    """Inventaire de rétention, simulation seulement (aucune suppression en L06)."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    return versions.retention_report(ws.path)
+
+
+@router.get("/spaces/{space}/versions/{vid}", dependencies=[Depends(_require_workspace_read)])
+def dataset_version(space: str, vid: str):
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    vid = _version_id_or_404(ws, vid)
+    try:
+        item = versions.describe(ws.path, vid)
+        problems = versions.verify_version(ws.path, vid, deep=True)
+        info = versions.lineage(ws.path)
+        current = info.get("dataset_version_id")
+        item.update(current=vid == current, integrity="ok" if not problems else "corrupted",
+                    problems=[p["code"] for p in problems][:10],
+                    models=[r["run_id"] for r in versions._runs(ws.path) if r["dataset_version_id"] == vid],
+                    diff_from_current=(versions.diff(ws.path, current, vid)
+                                       if current and current != vid and info["status"] == "versioned" else None))
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+    return item
+
+
+class ActivateVersion(BaseModel):
+    expected_current: Optional[str] = Field(None, max_length=40)
+    confirm: bool = False
+
+
+@router.post("/spaces/{space}/versions/{vid}/activate", dependencies=[Depends(_require_training_idle)])
+def activate_dataset_version(space: str, vid: str, body: ActivateVersion, request: Request):
+    """Retour arrière vers une version conservée. Exige une confirmation explicite et la version active vue
+    par l'utilisateur (refus si elle a changé entre-temps). Le modèle en service n'est jamais changé : son
+    écart éventuel avec la version active est renvoyé (`model_status`)."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    vid = _version_id_or_404(ws, vid)
+    if not body.confirm:
+        raise HTTPException(422, {"code": "confirmation_required",
+                                  "message": "Confirmez le retour à cette version de données."})
+    principal = getattr(request.state, "principal", None)
+    actor = str(getattr(principal, "id", "") or "")
+    try:
+        result = dataset_ops.activate(ws, vid, actor=actor, expected_current=body.expected_current)
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+    svc.invalidate(space)
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Entraînement
 # ---------------------------------------------------------------------------
 @router.get("/holidays/countries")
@@ -1168,6 +1291,7 @@ def train(space: str, request: Request):
                 nonlocal upgraded
                 if c.ws is not None:
                     upgraded = upgrade_config(c.ws)
+                    upgraded = user_settings.reconcile(c.ws) or upgraded
             jid = start_job(c.config_path, job_id=jid, security_context_id=jid, prepare=prepare)
         else:
             with workspace_operation_lock(c.config_path, blocking=False):
@@ -1179,7 +1303,12 @@ def train(space: str, request: Request):
                     raise HTTPException(409, "Un entraînement est déjà en cours.")
                 if c.ws is not None:
                     upgraded = upgrade_config(c.ws)
-                jid = queue.enqueue(c.config_path.parent, c.config_path)
+                    upgraded = user_settings.reconcile(c.ws) or upgraded
+                    # M03-L06 : version de données épinglée à la demande (vues vérifiées)
+                    pinned = versions.require_consistent(c.ws.path)
+                else:
+                    pinned = None
+                jid = queue.enqueue(c.config_path.parent, c.config_path, dataset_version_id=pinned)
                 try:
                     auth.register_training_context(jid, principal, organization_id, space)
                 except Exception:
