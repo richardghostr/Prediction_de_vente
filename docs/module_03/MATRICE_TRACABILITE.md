@@ -182,6 +182,23 @@ latines) et la collision ING-25 démontrée. Ils sont reportés dans
 | Limites de ressources | refus mémoire explicable (413) ; répertoires temporaires par slot | `l08_resources::test_worker_memory_error_becomes_a_controlled_413`, `l08_resources::test_each_slot_cleans_only_its_own_orphan_directories` |
 | Unicode et zéros initiaux | publiés exactement (formes composée et décomposée distinctes) | `l08_invalid_chars::test_unicode_identifiers_and_leading_zeros_are_published_exactly`, `l08_invalid_chars::test_xlsx_escape_sequence_stays_a_distinct_literal_identifier` |
 
+## 2 octies. Parcours d'import guidé (L09)
+
+Préfixes : `l09_service` = `tests/module03/test_m03_l09_service.py`, `l09_api` = `tests/module03/test_m03_l09_api.py`.
+Architecture et matrice des permissions : [PARCOURS_IMPORT_GUIDE.md](PARCOURS_IMPORT_GUIDE.md) ; décisions D68 à D74.
+
+| Exigence / constat | Attendu | Tests et preuves | Statut |
+|---|---|---|---|
+| ING-23 service sans HTTP | service et worker importables et exécutables sans FastAPI, Starlette ni `src.serve` ; façades inchangées | `l09_service::test_service_module_imports_no_http_framework`, `l09_service::test_worker_runs_every_import_operation_without_the_http_modules`, `l09_service::test_http_facades_keep_the_previous_responses` ; suites L02-L08 vertes | **RÉSOLU** en L09 (réserve : `fill` charge le moteur de prévision, pas HTTP) |
+| ING-26 plan de promotions illisible | journalisé, audité, note visible ; distinction illisible / erreur interne | `l09_service::test_unreadable_future_plan_is_reported_and_traced_not_ignored` (2 cas), `l09_service::test_no_future_plan_means_no_diagnostic` | **RÉSOLU** en L09 |
+| ING-29 mémoire de correspondances | écriture atomique et verrouillée ; interruption sans perte ; concurrence sans perte ; fichier illisible conservé ; rien appris sans publication ; isolation par organisation | `l09_service::test_legacy_memory_write_is_atomic_and_an_interruption_keeps_the_old_file`, `::test_legacy_memory_concurrent_learning_loses_nothing` (mutant sans verrou détecté), `::test_unreadable_legacy_memory_is_kept_never_overwritten`, `::test_legacy_memory_lock_held_elsewhere_learns_nothing`, `::test_memory_learns_only_after_publication_and_stays_in_its_organization` | **RÉSOLU** en L09 |
+| Contrôle sans publication | aperçu = calcul de publication, rien écrit ; jeton `plan` lié ; refus « historique trop court » dès le contrôle | `l09_service::test_dry_run_publishes_nothing_and_its_plan_binds_the_publication`, `::test_identical_dry_run_announces_no_new_version`, `l09_api::test_quality_decision_flow_and_rejection` | OK |
+| Machine à états, étapes non contournables | publication directe refusée ; double clic ; révision ; abandon ; expiration ; version publiée intacte | `l09_api::test_guided_import_full_journey_and_server_side_state_guards`, `::test_abandon_and_expiry_keep_the_published_state` ; recette navigateur L09 | OK |
+| Scénario H (ajout, correction, identique, retour arrière) | modes explicites ; identique = aucune nouvelle version ; retour à la version d'avant | `l09_api::test_scenario_h_incremental_correction_identical_and_rollback` ; recette navigateur L09 | OK |
+| Autorisation d'entraînement par version | refus serveur sans autorisation ; non transférée ; espaces antérieurs inchangés | `l09_api::test_training_needs_explicit_consent_bound_to_the_active_version`, `::test_legacy_space_keeps_training_without_invented_consent` ; recette navigateur L09 | OK |
+| Permissions et isolation | lecteur 403 ; autre organisation et identifiant forgé 404 ; anonyme 401 ; CSRF ; admin plateforme non membre 404 | `l09_api::test_role_matrix_isolation_and_csrf_for_every_import_route`, `::test_platform_admin_without_membership_sees_no_import` | OK |
+| ING-16, SEC-06, SEC-07 | — | non modifiés en L09 | **restent ouverts / partiels** (preuves de résolution incomplètes) |
+
 ## 3. Comportements caractérisés (catégorie A, changement prévu par décision)
 
 | Comportement actuel | Test | Décision | Lot qui le changera |

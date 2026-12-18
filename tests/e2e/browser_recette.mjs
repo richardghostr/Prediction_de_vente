@@ -1,7 +1,7 @@
 // Recette navigateur L04-A : Edge headless piloté par le protocole DevTools (CDP), Node natif, aucune dépendance.
 // Usage : node browser_recette.mjs <port app> <creds.json> <dossier preuves> <dossier fichiers>
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -446,5 +446,11 @@ main().catch((e) => { check("Déroulé complet", false, e.stack || e.message); r
     writeFileSync(join(OUT, "resultat.json"), JSON.stringify({ base: BASE, checks, js_errors: jsErrors,
       console_errors: consoleErrors, network_errors: network }, null, 1));
     try { await send("Browser.close"); } catch { /* déjà fermé */ }
-    setTimeout(() => { try { edge.kill(); } catch { /* fermé */ } process.exit(checks.every((c) => c.ok) ? 0 : 1); }, 800);
+    setTimeout(() => {
+      try { edge.kill(); } catch { /* fermé */ }
+      setTimeout(() => {          // L09 : le profil temporaire de cette exécution est retiré (preuves conservées dans OUT)
+        try { rmSync(profile, { recursive: true, force: true }); } catch { /* encore ouvert : laissé, inventorié */ }
+        process.exit(checks.every((c) => c.ok) ? 0 : 1);
+      }, 1500);
+    }, 800);
   });

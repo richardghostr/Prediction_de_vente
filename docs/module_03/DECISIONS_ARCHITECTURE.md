@@ -761,3 +761,67 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
 - **Raison.** pandas confond « M1\x00 » et « M1 » ; `str.strip()` transforme « M1\x1f » en « M1 » ; `\x1f`
   sépare les clés série × mois. Une fusion silencieuse de deux codes perd ou additionne des ventes (mesuré :
   `tests/performance/results/evidence_ing34.json`).
+
+## D68 — Service d'ingestion sans transport HTTP ; anciennes routes en façades (L09-B, ING-23)
+
+**Décision.** La logique d'import quitte `web.py` pour `src/ingestion/service.py` (fonctions déplacées telles
+quelles, `HTTPException` remplacée par `IngestionError(status_code, detail)`). Le worker d'import n'importe
+plus aucun module HTTP. `web.py` garde des façades (mêmes noms, `IngestionError` convertie en `HTTPException`)
+et les anciennes routes `upload`, `assemble`, `import` gardent leurs réponses.
+**Pourquoi.** Tester et faire évoluer l'import sans démarrer FastAPI ; le worker n'a pas à charger la couche
+HTTP (mémoire, temps de démarrage, surface). Déplacer sans réécrire limite le risque de régression.
+**Preuves.** `test_m03_l09_service.py::test_service_module_imports_no_http_framework`,
+`::test_worker_runs_every_import_operation_without_the_http_modules`, `::test_http_facades_keep_the_previous_responses` ;
+suites L02 à L08 inchangées.
+**Réserve.** L'opération `fill` charge le moteur de prévision à la demande (pas HTTP).
+
+## D69 — Imports = sessions serveur à états, liées à l'organisation, à l'espace et à une révision (L09-C)
+
+**Décision.** Un import guidé est une session `<espace>/imports/<id>.json` (écriture atomique, verrou par
+espace) avec états, transitions autorisées, actions par état, révision, réservation pendant une action (liée au
+ticket de la file), expiration à 24 h et journal des transitions (session + audit de l'espace).
+**Pourquoi.** Une étape bloquante ne doit pas pouvoir être contournée par un appel direct ; une double
+soumission ne doit rien publier deux fois ; une page rechargée doit reprendre. Un fichier par session suffit
+(pas de base supplémentaire) ; le verrou par espace évite tout verrou global.
+**Rejeté.** Table SQLite dédiée (une base de plus à sauvegarder et migrer pour quelques documents par espace).
+
+## D70 — Contrôle sans publication (`dry_run`) ; publication liée au jeton `plan` (L09-D/E)
+
+**Décision.** `check` exécute `ingest(..., dry_run=True)` dans le worker : même calcul que la publication, sous
+le même verrou, arrêt avant toute écriture. Le récapitulatif affiché est celui de ce calcul ; la publication
+exige `confirm` et le même jeton `plan` ; si l'espace a changé entre-temps, le serveur refuse (`plan_stale`) et
+l'interface montre un nouveau récapitulatif.
+**Coût accepté.** Le dépôt est normalisé deux fois (contrôle, puis publication) ; mesuré au RAPPORT_L09 §13.
+Réutiliser le résultat du contrôle obligerait à stocker une table intermédiaire non versionnée et à faire
+confiance à un état calculé hors verrou.
+**Également.** Le contrôle applique les mêmes refus que la publication (historique trop court) : un aperçu ne
+promet rien d'impubliable (constat L09).
+
+## D71 — Une décision demandée n'est pas une erreur (L09-E)
+
+**Décision.** Quand le contrôle demande une décision (mode d'import, qualité, réglages devenus orphelins),
+`check` répond 200 avec `check.status = "decisions_required"` et l'import passe à `decisions_pending`. Les
+options viennent du serveur ; aucune n'est choisie d'office ; la décision est revérifiée au contrôle suivant.
+
+## D72 — Autorisation d'entraînement liée à une version, sans rétroactivité (L09-E, étape 10)
+
+**Décision.** Registre par espace (`training_consent.json`) ; la première publication guidée active la
+politique `required` ; `POST /train` exige une autorisation pour la version qu'il entraîne ; une nouvelle
+version exige une nouvelle autorisation. Les espaces antérieurs (sans registre) restent `legacy` :
+entraînement possible comme avant, aucune autorisation inventée, aucun réglage réinitialisé.
+**Pourquoi.** L'utilisateur décide explicitement que ses nouvelles données servent à entraîner ; une autorisation
+donnée pour d'autres données ne doit pas être transférée en silence.
+
+## D73 — File d'attente montrée telle qu'elle est (L09-F)
+
+**Décision.** L'écran d'attente affiche l'état du ticket (en attente, position si connue, en cours) en
+interrogeant `GET /api/imports/queue` toutes les 2,5 s, et s'arrête dès la réponse ou un changement d'écran.
+Aucun pourcentage ni temps restant (aucune mesure fiable). Annulation possible seulement en attente.
+
+## D74 — Mémoire de correspondances : écriture atomique et verrouillée de l'ancien fichier (L09-H, ING-29)
+
+**Décision.** L'ancien apprentissage (`mapping_memory.json`, chemin `HORIZON_INGESTION_READER=legacy`) se fait
+sous un verrou de fichier par espace, en écriture atomique (temporaire + `os.replace`) ; un fichier illisible
+n'est jamais remplacé ; un verrou indisponible n'apprend rien (journalisé). La mémoire M03-L03 (SQLite,
+transaction `BEGIN IMMEDIATE`) n'apprend qu'après publication ; un aperçu, un abandon ou un refus n'apprennent
+rien. ING-26 : un plan de promotions illisible n'est plus ignoré en silence (journal, audit, note visible).

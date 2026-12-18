@@ -555,7 +555,13 @@ def e2e_once(scenario: str, rows: int) -> Dict[str, Any]:
         import shutil
         import gc
         gc.collect()
-        shutil.rmtree(tmp, ignore_errors=True)
+
+        def writable(function, path, _exc):          # blobs `raw/` en lecture seule (L06) : rendus effaçables
+            os.chmod(path, 0o600)
+            function(path)
+        shutil.rmtree(tmp, onexc=writable) if sys.version_info >= (3, 12) else shutil.rmtree(tmp, onerror=writable)
+        if tmp.exists():
+            print(json.dumps({"warning": f"dossier temporaire non effacé : {tmp.name}"}), file=sys.stderr)
 
 
 # --------------------------------------------------------------------------------------------------------------

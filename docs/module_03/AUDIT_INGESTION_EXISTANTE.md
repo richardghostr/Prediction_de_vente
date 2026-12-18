@@ -284,7 +284,7 @@ Chaque constat a été vérifié sur le commit audité. Les identifiants `P01`�
 | ING-20 | Zéros initiaux perdus par Excel : liaison catalogue impossible (signalée) | [EXÉCUTÉ] C04 : `42` contre `00042`, catalogue non relié | `assemble.py` 648-652 | identifiants incohérents entre fichiers | proposer une normalisation de longueur fixe confirmée par l'utilisateur | S | C04 relié après confirmation |
 | ING-21 | Dates MM/JJ lues JJ/MM quand aucun jour ne dépasse 12 | [EXÉCUTÉ] C05 : `01/02/2024` lu `2024-02-01`, format annoncé `JJ/MM/AAAA` | `clean.py` 84-86 | dates fausses (signalées seulement par le format affiché) | ambiguïté détectée et **question** ; mémoire par organisation | S | C05 : question posée |
 | ING-22 | UTF-16 (export Excel « Texte Unicode ») non reconnu | [EXÉCUTÉ] C08 : décodé cp1252, colonnes `ÿþD` | `assemble.py` 154-160 | dépôt illisible (échec visible) | détection BOM UTF-16/32 | S | C08 importé |
-| ING-23 | Responsabilités mêlées : `web.py` (1 117 l.) porte transport, logique d'import, mémoire ; le worker importe le module HTTP | [CODE] `web.py` 211-640 ; `import_worker.py` 33 | — | tests et évolutions coûteux | service d'ingestion sans dépendance FastAPI | M | worker importable sans `src.serve` |
+| ING-23 | Responsabilités mêlées : `web.py` (1 117 l.) porte transport, logique d'import, mémoire ; le worker importe le module HTTP | [CODE] `web.py` 211-640 ; `import_worker.py` 33 | — | tests et évolutions coûteux | service d'ingestion sans dépendance FastAPI | M | worker importable sans `src.serve` — **RÉSOLU en L09** (D68) |
 
 ### P3 — Améliorations
 
@@ -292,10 +292,10 @@ Chaque constat a été vérifié sur le commit audité. Les identifiants `P01`�
 |---|---|---|---|
 | ING-24 | Duplications : deux `_norm`, deux jeux `TRUE_WORDS`, `_to_number` / `clean.to_number` (comportements différents sur `%`), deux détections de séparateur | [CODE] `ingest.py` 54-60, 79-83 ; `clean.py` 35-52 ; `assemble.py` 121-123, 163-167 ; `web.py` 211-217 | un module de parsing unique |
 | ING-25 | Seuils métier codés en dur : 5 % lignes multiples, ×20 et multiple de 100, prix ×20, 60 j / 2 %, recouvrement 20 %, catalogue 30 %, `MIN_DAYS = 140`, magasin implicite « MAGASIN » | [CODE] `clean.py`, `ingest.py` 52-53, `assemble.py` 848, 899-903, 925 | politique d'ingestion versionnée et paramétrable, magasin implicite marqué comme tel |
-| ING-26 | Exception large silencieuse : un plan de promotions illisible est ignoré sans trace | [CODE] `web.py` 635 | journaliser la cause et l'afficher en note |
+| ING-26 | Exception large silencieuse : un plan de promotions illisible est ignoré sans trace | [CODE] `web.py` 635 | journaliser la cause et l'afficher en note — **RÉSOLU en L09** |
 | ING-27 | Lignes contenant « TEST » dans **n'importe quelle** colonne non associée : supprimées | [CODE] `clean.py` 178-190 | limiter aux colonnes de statut / référence, ou demander |
 | ING-28 | `FutureWarning` pandas (affectation de type incompatible) | [EXÉCUTÉ] avertissement de `test_assemble.py` ; `assemble.py` 868 | caster explicitement avant pandas 3 |
-| ING-29 | Écriture non atomique de `mapping_memory.json` | [CODE] `web.py` 299-301 | écriture atomique (temporaire + `os.replace`) |
+| ING-29 | Écriture non atomique de `mapping_memory.json` | [CODE] `web.py` 299-301 | écriture atomique (temporaire + `os.replace`) — **RÉSOLU en L09** (D74) |
 
 ### Contradictions documentation ↔ code
 

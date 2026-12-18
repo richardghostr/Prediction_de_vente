@@ -24,6 +24,11 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 - `src/data`, `src/features`, `src/models`, `src/evaluation`, `src/inference` : pipeline ML
   (`src/pipeline.py`).
 - `src/web/` : SPA en JS natif, sans étape de build.
+- Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
+  `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
+  `/api/spaces/{space}/imports…` dans `web.py`, autorisation d'entraînement par version
+  (`src/workspace/training_consent.py`) ; anciennes routes `upload`/`assemble`/`import` = façades jusqu'à L10.
+  Voir `docs/module_03/PARCOURS_IMPORT_GUIDE.md`.
 - `src/ingestion/` (M03) : contrat canonique `horizon.sales` (`contract.py`), validation vectorisée
   (`validation.py`), document JSON et JSON Schema (`document.py`, instantané `schemas/`), empreintes (`ids.py`),
   adaptateur de l'existant en lecture seule (`legacy.py`). Lecteur unifié L02 : `reader.py` (dialecte,
@@ -140,7 +145,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
-  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail ; après L03 : 978 réussis, 9 ignorés, 24 xfail ; après L04 : voir `docs/module_03/RAPPORT_L04.md`, 7 xfail ; après L05 : voir `docs/module_03/RAPPORT_L05.md`, 2 xfail ; après L06 : voir `docs/module_03/RAPPORT_L06.md`, 2 xfail ; après L07 : voir `docs/module_03/RAPPORT_L07.md`, 0 xfail).
+  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail ; après L03 : 978 réussis, 9 ignorés, 24 xfail ; après L04 : voir `docs/module_03/RAPPORT_L04.md`, 7 xfail ; après L05 : voir `docs/module_03/RAPPORT_L05.md`, 2 xfail ; après L06 : voir `docs/module_03/RAPPORT_L06.md`, 2 xfail ; après L07 : voir `docs/module_03/RAPPORT_L07.md`, 0 xfail ; après L09 : voir `docs/module_03/RAPPORT_L09.md`).
   Tout échec est une régression ; comparer les listes nominatives (`pytest --collect-only -q`).
 - Benchmarks M03 : `tests/performance/benchmark_contract.py`, `tests/performance/benchmark_reader.py [--narrow]
   paliers…` (garde-fou RAM intégré, un palier par processus), `tests/performance/benchmark_mapping.py
@@ -212,7 +217,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 |---|---|
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows faite (WIN-SUITE-01, PR #20) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 à L03 terminés** sur la PR #19 (brouillon, non fusionnée) : contrat `horizon.sales` 1.0.0, lecteur unifié (L02), mapping adaptatif et mémoire par organisation (L03 : ING-02, 13, 21, 33 résolus) ; **L04 terminé** (qualité des données avant publication : ING-01, 07, 08, 10, 25 résolus, ING-19, 27 et partie qualité d'ING-24 traités) ; **L05 terminé** (assemblage multi-fichiers : ING-11, 12, 20 résolus, partie assemblage d'ING-24, ING-06 partiel ; 2 xfail stricts restants, ING-06 → L07) ; **L06 terminé** (stockage versionné, lignée, retour arrière, sauvegarde : ING-14, 15 résolus, garanties résiduelles d'ING-05 traitées, prérequis d'ING-06 posés) ; **L07 terminé** (imports incrémentaux, idempotence, corrections confirmées : ING-06 résolu, 0 xfail) ; **ING-05 (P0) corrigé** dans `main` (PR #22) ; WIN-SUITE-01 corrigé (PR #20) ; L08 non autorisé à ce jour |
+| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`) ; **L00 à L03 terminés** sur la PR #19 (brouillon, non fusionnée) : contrat `horizon.sales` 1.0.0, lecteur unifié (L02), mapping adaptatif et mémoire par organisation (L03 : ING-02, 13, 21, 33 résolus) ; **L04 terminé** (qualité des données avant publication : ING-01, 07, 08, 10, 25 résolus, ING-19, 27 et partie qualité d'ING-24 traités) ; **L05 terminé** (assemblage multi-fichiers : ING-11, 12, 20 résolus, partie assemblage d'ING-24, ING-06 partiel ; 2 xfail stricts restants, ING-06 → L07) ; **L06 terminé** (stockage versionné, lignée, retour arrière, sauvegarde : ING-14, 15 résolus, garanties résiduelles d'ING-05 traitées, prérequis d'ING-06 posés) ; **L07 terminé** (imports incrémentaux, idempotence, corrections confirmées : ING-06 résolu, 0 xfail) ; **L08 terminé** (volumes, file d'imports : ING-17, 34, 35 résolus, ING-16 partiel) ; **L09 terminé** (parcours d'import guidé : ING-23, 26, 29 résolus ; L10 non autorisé) ; **ING-05 (P0) corrigé** dans `main` (PR #22) ; WIN-SUITE-01 corrigé (PR #20) ; L10 non autorisé à ce jour |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales
