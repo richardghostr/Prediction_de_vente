@@ -1,0 +1,126 @@
+{
+ "python": "3.14.1",
+ "pandas": "2.3.3",
+ "results": [
+  {
+   "rows": 1095,
+   "series": 3,
+   "initial_rows": 900,
+   "append_rows": 195,
+   "correction_rows": 31,
+   "initial_s": 0.25,
+   "delta_only_s": 0.02,
+   "append_s": 0.29,
+   "correction_s": 0.29,
+   "identical_reimport_s": 0.11,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "versions": 3,
+   "version_mib": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "datasets_total_mib": 0.06,
+   "raw_mib": 0.03,
+   "views_mib": 0.08,
+   "max_staged_mib": 0.13,
+   "peak_rss_mib": 83.1,
+   "free_gib_before": 2.91
+  },
+  {
+   "rows": 9855,
+   "series": 27,
+   "initial_rows": 8100,
+   "append_rows": 1755,
+   "correction_rows": 62,
+   "initial_s": 0.57,
+   "delta_only_s": 0.05,
+   "append_s": 0.72,
+   "correction_s": 0.7,
+   "identical_reimport_s": 0.3,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "versions": 3,
+   "version_mib": [
+    0.08,
+    0.1,
+    0.1
+   ],
+   "datasets_total_mib": 0.28,
+   "raw_mib": 0.24,
+   "views_mib": 0.68,
+   "max_staged_mib": 1.05,
+   "peak_rss_mib": 120.3,
+   "free_gib_before": 3.01
+  },
+  {
+   "rows": 100010,
+   "series": 274,
+   "initial_rows": 82200,
+   "append_rows": 17810,
+   "correction_rows": 434,
+   "initial_s": 3.55,
+   "delta_only_s": 0.4,
+   "append_s": 4.98,
+   "correction_s": 4.6,
+   "identical_reimport_s": 2.52,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "versions": 3,
+   "version_mib": [
+    0.75,
+    0.89,
+    0.89
+   ],
+   "datasets_total_mib": 2.53,
+   "raw_mib": 2.39,
+   "views_mib": 6.91,
+   "max_staged_mib": 10.49,
+   "peak_rss_mib": 264.9,
+   "free_gib_before": 3.01
+  },
+  {
+   "rows": 500050,
+   "series": 1370,
+   "initial_rows": 411000,
+   "append_rows": 89050,
+   "correction_rows": 2139,
+   "initial_s": 17.82,
+   "delta_only_s": 1.84,
+   "append_s": 24.54,
+   "correction_s": 23.4,
+   "identical_reimport_s": 14.4,
+   "outcomes": [
+    "initial",
+    "append",
+    "correction",
+    "unchanged"
+   ],
+   "versions": 3,
+   "version_mib": [
+    3.71,
+    4.39,
+    4.39
+   ],
+   "datasets_total_mib": 12.48,
+   "raw_mib": 11.97,
+   "views_mib": 34.57,
+   "max_staged_mib": 52.31,
+   "peak_rss_mib": 987.2,
+   "free_gib_before": 3.0
+  }
+ ]
+}
