@@ -181,6 +181,15 @@ TEST_COLUMN_WORDS = ("statut", "status", "etat", "state", "ref", "commande", "or
 UNREADABLE_DATES_BLOCKER = 0.20        # au-delà : colonne mal choisie ou mal lue (structurel, BLOCKER)
 
 
+def _has_nul(s: pd.Series) -> bool:
+    if s.dtype != object:
+        return False
+    try:
+        return bool(s.str.contains("\x00", regex=False, na=False).any())
+    except AttributeError:                              # aucune chaîne dans la colonne
+        return False
+
+
 def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
               missing_days: Optional[str] = None, *, number_conventions: Optional[Dict[str, str]] = None,
               date_orders: Optional[Dict[str, str]] = None, decisions: Optional[Dict[str, str]] = None,
@@ -213,6 +222,11 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
     if missing:
         raise DataValidationError(f"Champs obligatoires non associés : {missing}")
     cols = [c for c in mapping.values() if c]
+    for field_name in ("store_id", "product_id"):      # M03-L08 : pandas confond « M1\x00 » et « M1 »
+        column = mapping.get(field_name)
+        if column and column in raw.columns and _has_nul(raw[column]):
+            raise DataValidationError(f"La colonne « {column} » contient un caractère nul (octet 0) : ce n'est pas "
+                                      "un identifiant valide. Corrigez le fichier puis déposez-le à nouveau.")
     if len(set(cols)) != len(cols):
         raise DataValidationError("Une même colonne du fichier est associée à plusieurs champs.")
     for f, c in mapping.items():
@@ -1090,6 +1104,7 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
             raise versions.VersionError("plan_stale", "Les données ou les réglages de l'espace ont changé depuis "
                                         "l'aperçu de cet import : relisez l'aperçu et confirmez à nouveau.")
         dl = dmod.compare(parent, deposit)
+        fp_cache: Dict[str, Any] = {}            # empreintes série × mois calculées une seule fois (M03-L08)
         summary = dmod.summary(dl, labels=labels)
         scope = dmod.parse_scope(correction, deposit) if parent is not None else None
         changed_months = [m["month"] for m in summary["months"] if m["status"] == "corrected"]
@@ -1137,7 +1152,8 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
                 chosen, outcome = mode, "published"
         if chosen is not None:
             try:
-                df, stats = dmod.apply(parent, deposit, chosen, missing_days=missing_days, scope=scope, delta=dl)
+                df, stats = dmod.apply(parent, deposit, chosen, missing_days=missing_days, scope=scope, delta=dl,
+                                       fingerprints=fp_cache)
             except dmod.DeltaError as exc:
                 raise ImportDecisionRequired(exc.code, str(exc), {**payload, **exc.details,
                                                                   "allowed_modes": ["correction", "replace"]}) \
@@ -1236,7 +1252,8 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         lineage_doc = {"base_version": current and current["dataset_version_id"],
                        "base_event": current and current["event_id"], "mode": chosen, "outcome": outcome,
                        "mode_requested": mode, "deposit_facts_sha256": deposit_sha, "delta": summary,
-                       "applied": stats, "plan": token, "parent": parent}
+                       "applied": stats, "plan": token, "parent": parent,
+                       "parent_fingerprints": fp_cache.get("before")}
         published = _stage_version(ws, tx, stage, df=out, plan=plan_doc, report=report, policy=policy,
                                    mapping_spec=mapping_spec, assembly=assembly, reading=reading,
                                    missing_days=missing_days, holidays=holidays, numbers=number_conventions,
@@ -1379,9 +1396,11 @@ def _stage_version(ws: Workspace, tx: ImportTransaction, stage: Workspace, *, df
                    "organization_id": audit.get("organization_id")})
         components.append(f"{versions.DATASETS_DIR}/{vid}")
     parent = lineage.pop("parent", None)
+    parent_fingerprints = lineage.pop("parent_fingerprints", None)
     fingerprints = None
     if parent is not None:
-        before = dmod.series_month_fingerprints(parent)
+        # M03-L08 : empreintes de la version de départ déjà calculées par le contrôle hors portée (même table)
+        before = parent_fingerprints if parent_fingerprints is not None else dmod.series_month_fingerprints(parent)
         fingerprints = dmod.unchanged_months(before, after)
         changed = sorted(f"{k.replace(chr(31), ' / ')} {m}" for k in set(before) | set(after)
                          for m in set(before.get(k, {})) | set(after.get(k, {}))

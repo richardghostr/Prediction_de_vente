@@ -36,6 +36,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from src.ingestion.exact import factorize as exact_factorize
 from src.ingestion import encoding as encoding_mod
 from src.ingestion.diagnostics import ERROR, INFO, WARNING, Collector, Diagnostic, ReadError
 from src.ingestion.profiler import TableProfiler
@@ -264,6 +265,19 @@ class _Layout:
     width: int
 
 
+def _without_nul(handle: Iterator[str]) -> Iterator[str]:
+    """Lignes physiques du fichier ; un caractère NUL est refusé (M03-L08). Python < 3.11 le refusait dans
+    `csv.reader` (« line contains NUL ») ; depuis 3.11 il est accepté, et pandas confond ensuite « M1\\x00 » avec
+    « M1 » (tables de hachage de chaînes C) : une série pouvait disparaître sans être signalée."""
+    for number, line in enumerate(handle, start=1):
+        if "\x00" in line:
+            raise ReadError(Diagnostic(
+                "csv.nul_character", ERROR, f"Le fichier contient un caractère nul (octet 0) ligne {number} : ce "
+                "n'est pas un texte valide pour un identifiant ou une valeur.", line=number,
+                action="Réenregistrez le fichier en CSV UTF-8 depuis votre tableur, puis déposez-le à nouveau."))
+        yield line
+
+
 def _records(path: Path, enc: encoding_mod.EncodingResult, delimiter: str,
              budget: Dict[str, int]) -> Iterator[Tuple[int, int, List[str]]]:
     """(ligne de début, ligne de fin, champs) de chaque enregistrement ; limites M02 appliquées."""
@@ -271,7 +285,8 @@ def _records(path: Path, enc: encoding_mod.EncodingResult, delimiter: str,
     from src.workspace import assemble as asm
     csv.field_size_limit(asm.MAX_CELL_TEXT_CHARS)
     with _open_text(path, enc) as handle:
-        reader = csv.reader(handle, delimiter=delimiter, quotechar='"', doublequote=True, strict=True)
+        reader = csv.reader(_without_nul(handle), delimiter=delimiter, quotechar='"', doublequote=True,
+                            strict=True)
         previous = 0
         index = 0
         while True:
@@ -358,6 +373,52 @@ def _data_batches(path: Path, enc: encoding_mod.EncodingResult, layout: _Layout,
         yield frame
 
 
+MAX_SHARED_VALUES = 200_000
+
+
+class ColumnBuilder:
+    """Assemble des lots lus en colonnes (M03-L08, ING-16).
+
+    Chaque lot est versé colonne par colonne dans des tableaux d'objets, puis les colonnes sont réunies une
+    seule fois : ni liste de DataFrames, ni concaténation finale de tables. Les valeurs textuelles répétées
+    (dates, magasins, produits, petites quantités) sont PARTAGÉES : la même chaîne n'est conservée qu'une fois
+    par colonne (égalité exacte de Python, aucune conversion : « 007 » et « 7 » restent distincts). Le partage
+    s'arrête pour une colonne au-delà de `MAX_SHARED_VALUES` valeurs distinctes (mémoire du dictionnaire
+    bornée) ; les valeurs suivantes sont gardées telles quelles. Résultat identique, valeur par valeur, à la
+    concaténation des lots."""
+
+    def __init__(self, names: List[str]):
+        self.names = list(names)
+        self.parts: List[List[np.ndarray]] = [[] for _ in self.names]
+        self.pools: List[Optional[Dict[str, str]]] = [{} for _ in self.names]
+        self.rows = 0
+
+    def add(self, frame: pd.DataFrame) -> None:
+        if list(frame.columns) != self.names:
+            raise ValueError("Lot dont les colonnes diffèrent du tableau en cours.")
+        for j in range(len(self.names)):
+            values = frame.iloc[:, j].to_numpy(dtype=object)
+            pool = self.pools[j]
+            if pool is not None and len(values):
+                codes, uniques = exact_factorize(values, use_na_sentinel=False)
+                shared = np.empty(len(uniques), dtype=object)
+                for k, value in enumerate(uniques):
+                    shared[k] = pool.setdefault(value, value) if isinstance(value, str) else value
+                values = shared[codes]
+                if len(pool) > MAX_SHARED_VALUES:
+                    self.pools[j] = None
+            self.parts[j].append(values)
+        self.rows += len(frame)
+
+    def frame(self) -> pd.DataFrame:
+        data = {}
+        for j, name in enumerate(self.names):
+            parts, self.parts[j] = self.parts[j], []
+            data[name] = np.concatenate(parts) if parts else np.array([], dtype=object)
+        self.pools = [None for _ in self.names]
+        return pd.DataFrame(data, columns=self.names, dtype=object, index=pd.RangeIndex(self.rows))
+
+
 def _empty_file(path: Path, enc: Optional[encoding_mod.EncodingResult]) -> ReadError:
     return ReadError(Diagnostic("file.empty", ERROR, "Le fichier est vide : aucune ligne d'en-têtes ni de données.",
                                 action="Vérifiez l'export puis déposez le bon fichier."))
@@ -421,12 +482,13 @@ def scan_csv(path: Path, *, name: Optional[str] = None, budget: Optional[Dict[st
 
     profiler = TableProfiler(layout.names)
     frames: List[pd.DataFrame] = []
+    builder = ColumnBuilder(layout.names) if collect else None
     kept = 0
     for frame in _data_batches(path, enc, layout, budget, batch_rows, collector, strict_shape=False,
                                on_header=on_header):
         profiler.update(frame)
-        if collect:
-            frames.append(frame)
+        if builder is not None:
+            builder.add(frame)
         elif kept < preview_rows:
             frames.append(frame.iloc[:preview_rows - kept])
             kept += len(frames[-1])
@@ -439,6 +501,8 @@ def scan_csv(path: Path, *, name: Optional[str] = None, budget: Optional[Dict[st
     profile.records = budget.get("rows", 0) - records_before
     profile.ambiguities = result["ambiguities"]
     profile.anomalies += [d.to_dict() for d in collector.items()] + [d.to_dict() for d in result["diagnostics"]]
+    if builder is not None:
+        return profile, builder.frame()
     frame = pd.concat(frames, ignore_index=True) if len(frames) > 1 else (frames[0] if frames else
                                                                             pd.DataFrame(columns=layout.names))
     frame.index = pd.RangeIndex(len(frame))
@@ -498,14 +562,23 @@ def check_unchanged(path: Path, profile: SourceProfile) -> None:
 
 def read_with_profile(path: Path, profile: SourceProfile, *, budget: Optional[Dict[str, int]] = None,
                       batch_rows: int = DEFAULT_BATCH_ROWS) -> pd.DataFrame:
-    """Lecture complète reproduite à partir d'un profil validé ; refus si le résultat diffère du profil."""
-    frames = list(iter_batches(path, profile, batch_rows=batch_rows, budget=budget))
-    frame = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
-    if len(frame) != profile.rows:
-        raise ReadError(Diagnostic("profile.rows_changed", ERROR,
-                                   f"Relecture : {len(frame)} lignes au lieu des {profile.rows} de l'aperçu.",
-                                   action="Déposez le fichier à nouveau."))
-    return frame
+    """Lecture complète reproduite à partir d'un profil validé ; refus si le résultat diffère du profil.
+
+    M03-L08 : les lots sont versés au fur et à mesure dans un `ColumnBuilder` (pas de liste de lots ni de
+    concaténation) ; un fichier qui s'allonge depuis l'aperçu est refusé dès le lot fautif."""
+    builder = ColumnBuilder(profile.column_names)
+
+    def changed(rows: int) -> ReadError:
+        return ReadError(Diagnostic("profile.rows_changed", ERROR,
+                                    f"Relecture : {rows} lignes au lieu des {profile.rows} de l'aperçu.",
+                                    action="Déposez le fichier à nouveau."))
+    for frame in iter_batches(path, profile, batch_rows=batch_rows, budget=budget):
+        builder.add(frame)
+        if builder.rows > profile.rows:
+            raise changed(builder.rows)
+    if builder.rows != profile.rows:
+        raise changed(builder.rows)
+    return builder.frame()
 
 
 # ---------------------------------------------------------------------------

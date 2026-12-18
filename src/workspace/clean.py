@@ -27,6 +27,8 @@ import numpy as np
 import pandas as pd
 
 
+from src.ingestion.exact import factorize as exact_factorize
+
 CANCEL_WORDS = ("annul", "cancel", "void", "supprim", "abandon")
 STATUS_NAMES = ("statut", "status", "etat", "state")
 PERCENT_NAMES = ("remise", "discount", "rabais", "reduc", "percent", "pct", "taux")
@@ -158,7 +160,7 @@ def unify_codes(s: pd.Series) -> Tuple[pd.Series, int, List[str]]:
 
 def date_formats(s: pd.Series) -> str:
     """Formats de date d'une colonne, comptés sur les lignes : « AAAA-MM-JJ (82 %), JJ/MM/AAAA (17 %) »."""
-    codes, uniq = pd.factorize(s.astype(str).str.strip())
+    codes, uniq = exact_factorize(s.astype(str).str.strip())
     _, fmt = parse_text_dates(pd.Series(uniq))
     rows = pd.Series(fmt.to_numpy()[codes[codes >= 0]])
     return describe_formats(rows[rows != ""].value_counts().to_dict())

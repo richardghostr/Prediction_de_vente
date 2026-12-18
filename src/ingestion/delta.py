@@ -34,6 +34,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 import numpy as np
 import pandas as pd
 
+from src.ingestion.exact import factorize as exact_factorize
 from src.ingestion.ids import _canonical_v2
 
 KEYS = ["store_id", "product_id", "date"]
@@ -112,10 +113,43 @@ def _row_digests(f: pd.DataFrame) -> pd.Series:
     return joined.map(lambda t: hashlib.sha256(t.encode("utf-8", "surrogatepass")).hexdigest())
 
 
-def series_month_fingerprints(df: pd.DataFrame) -> Dict[str, Dict[str, str]]:
-    """{"magasin\\x1fproduit": {"AAAA-MM": sha256}} : faits exacts de chaque série, mois par mois."""
+FINGERPRINT_CHUNK_ROWS = 100_000
+
+
+def _series_chunks(df: pd.DataFrame, rows: int) -> Iterable[np.ndarray]:
+    """Positions des lignes, par paquets de séries COMPLÈTES d'environ `rows` lignes (ordre d'origine conservé
+    dans chaque paquet). Une série n'est jamais coupée : ses empreintes ne dépendent que d'elle."""
+    groups = pd.DataFrame({"s": df["store_id"].astype(str).to_numpy(), "p": df["product_id"].astype(str).to_numpy()}) \
+        .groupby(["s", "p"], sort=False).indices
+    batch: List[np.ndarray] = []
+    size = 0
+    for positions in groups.values():
+        batch.append(positions)
+        size += len(positions)
+        if size >= rows:
+            yield np.sort(np.concatenate(batch))
+            batch, size = [], 0
+    if batch:
+        yield np.sort(np.concatenate(batch))
+
+
+def series_month_fingerprints(df: pd.DataFrame, *, chunk_rows: int = FINGERPRINT_CHUNK_ROWS
+                              ) -> Dict[str, Dict[str, str]]:
+    """{"magasin\\x1fproduit": {"AAAA-MM": sha256}} : faits exacts de chaque série, mois par mois.
+
+    M03-L08 (ING-16) : calcul par paquets de séries entières (mémoire bornée par `chunk_rows`) ; résultat
+    identique au calcul sur la table entière, puisque chaque empreinte ne dépend que des faits de sa série."""
     if df is None or not len(df):
         return {}
+    if len(df) <= chunk_rows:
+        return _series_month_fingerprints(df)
+    out: Dict[str, Dict[str, str]] = {}
+    for positions in _series_chunks(df, chunk_rows):
+        out.update(_series_month_fingerprints(df.iloc[positions]))
+    return out
+
+
+def _series_month_fingerprints(df: pd.DataFrame) -> Dict[str, Dict[str, str]]:
     f = facts(df).sort_values(KEYS, kind="mergesort").reset_index(drop=True)
     columns = "|".join(c for c in f.columns if c not in ("store_id", "product_id"))
     f["_d"] = _row_digests(f)
@@ -137,6 +171,11 @@ class Delta:
     parent_columns: List[str]
     deposit_range: Tuple[Optional[str], Optional[str]]
     parent_range: Tuple[Optional[str], Optional[str]]
+    # M03-L08 : partitions (série × mois) jugées SANS jointure détaillée — nouvelles, disparues ou d'empreinte
+    # identique — résumées par leurs effectifs ; `merged` ne contient plus que les partitions qui diffèrent.
+    partitions: Optional[pd.DataFrame] = field(default=None, repr=False)
+    deposit_series: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
+    parent_series: Set[Tuple[str, str]] = field(default_factory=set, repr=False)
 
     def mask(self, cls: str) -> pd.Series:
         return self.merged["_class"].eq(cls)
@@ -144,7 +183,11 @@ class Delta:
     @property
     def counts(self) -> Dict[str, int]:
         c = self.merged["_class"].value_counts()
-        return {k: int(c.get(k, 0)) for k in ("added", "identical", "changed", "parent_only")}
+        out = {k: int(c.get(k, 0)) for k in ("added", "identical", "changed", "parent_only")}
+        if self.partitions is not None and len(self.partitions):
+            for k in ("added", "identical", "parent_only"):
+                out[k] += int(self.partitions[k].sum())
+        return out
 
     @property
     def completed(self) -> int:
@@ -155,14 +198,13 @@ class Delta:
         """Dépôt sans AUCUNE série (magasin × produit) commune avec la version active, sur une période qui la
         recouvre : nouveaux magasins/produits à ajouter, ou identifiants renommés (l'ajout dédoublerait alors
         l'historique sous deux clés). Indécidable sans l'utilisateur."""
-        m = self.merged
-        if not m["_merge"].eq("left_only").any() or not m["_merge"].eq("right_only").any():
+        n = self.counts
+        if not n["parent_only"] or not n["added"]:
             return False
         (a, b), (c, d) = self.deposit_range, self.parent_range
         if a is None or c is None or a > d or c > b:
             return False
-        series = m["store_id"] + "\x1f" + m["product_id"]
-        return not set(series[m["_merge"].ne("left_only")]) & set(series[m["_merge"].ne("right_only")])
+        return not self.deposit_series & self.parent_series
 
     @property
     def proposal(self) -> str:
@@ -177,8 +219,93 @@ class Delta:
         return "append" if n["added"] else "unchanged"
 
 
+def _text_of_dates(s: pd.Series) -> np.ndarray:
+    """Dates → texte AAAA-MM-JJ, calculé une fois par date distincte (même résultat que `_date_text`)."""
+    codes, uniques = exact_factorize(s, use_na_sentinel=False)
+    texts = _date_text(pd.Series(uniques)).to_numpy(dtype=object)
+    return texts[codes] if len(codes) else np.array([], dtype=object)
+
+
+def keys_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """(magasin, produit, jour) en texte exact, comme dans `facts`, sans calculer les valeurs."""
+    return pd.DataFrame({"store_id": df["store_id"].astype(str).to_numpy(),
+                         "product_id": df["product_id"].astype(str).to_numpy(),
+                         "date": _text_of_dates(df["date"])}, index=df.index)
+
+
+def _series_set(k: pd.DataFrame) -> Set[Tuple[str, str]]:
+    return set(map(tuple, k[SERIES].drop_duplicates().to_numpy().tolist()))
+
+
+def _range(k: pd.DataFrame) -> Tuple[Optional[str], Optional[str]]:
+    return (str(k["date"].min()), str(k["date"].max())) if len(k) else (None, None)
+
+
+def _duplicate_keys() -> DeltaError:
+    return DeltaError("duplicate_keys", "Plusieurs lignes pour le même jour, magasin et produit : la table "
+                                        "normalisée devait n'en avoir qu'une.")
+
+
 def compare(parent: Optional[pd.DataFrame], new: pd.DataFrame) -> Delta:
-    """Compare clé par clé. `parent` None : premier import (tout est ajouté)."""
+    """Compare clé par clé, en ne joignant que les partitions (série × mois) qui l'exigent (M03-L08-D).
+
+    1. partitions du dépôt et de la version active ; 2. une partition présente d'un seul côté est entièrement
+    « ajoutée » ou « absente du dépôt » ; 3. une partition commune est comparée par son empreinte exacte
+    (`series_month_fingerprints`, recalculée ici depuis les tables, jamais lue d'un manifeste) : empreintes
+    égales = mêmes jours, mêmes valeurs, donc « identique » ; 4. seules les partitions qui diffèrent passent
+    par la jointure détaillée (`compare_full`). Classes, effectifs et résumé identiques à `compare_full`."""
+    kn = keys_frame(new)
+    if kn.duplicated(KEYS).any():
+        raise _duplicate_keys()
+    if parent is None or not len(parent):
+        delta = compare_full(parent, new.iloc[0:0])
+        kn["_month"] = kn["date"].str[:7]
+        part = kn.groupby(SERIES + ["_month"], sort=False).size().rename("added").reset_index()
+        part["identical"] = part["parent_only"] = 0
+        delta.partitions, delta.deposit_series = part, _series_set(kn)
+        delta.deposit_range, delta.new_columns = _range(kn), sorted(set(new.columns))
+        return delta
+    kp = keys_frame(parent)
+    if kp.duplicated(KEYS).any():
+        raise _duplicate_keys()
+    kn["_month"] = kn["date"].str[:7]
+    kp["_month"] = kp["date"].str[:7]
+    part_cols = SERIES + ["_month"]
+    gn = kn.groupby(part_cols, sort=False).size()
+    go = kp.groupby(part_cols, sort=False).size()
+    common = gn.index.intersection(go.index)
+    in_n = pd.MultiIndex.from_frame(kn[part_cols]).isin(common)
+    in_o = pd.MultiIndex.from_frame(kp[part_cols]).isin(common)
+    fpn = series_month_fingerprints(new[in_n]) if in_n.any() else {}
+    fpo = series_month_fingerprints(parent[in_o]) if in_o.any() else {}
+    same = [key for key in common
+            if fpn.get(f"{key[0]}\x1f{key[1]}", {}).get(key[2]) == fpo.get(f"{key[0]}\x1f{key[1]}", {}).get(key[2])]
+    differ = common.difference(pd.MultiIndex.from_tuples(same, names=part_cols)) if same else common
+    detail_n = pd.MultiIndex.from_frame(kn[part_cols]).isin(differ)
+    detail_o = pd.MultiIndex.from_frame(kp[part_cols]).isin(differ)
+    delta = compare_full(parent[detail_o], new[detail_n])
+    rows = []
+    only_new = gn[~gn.index.isin(common)]
+    only_old = go[~go.index.isin(common)]
+    identical = gn[gn.index.isin(pd.MultiIndex.from_tuples(same, names=part_cols))] if same else gn.iloc[0:0]
+    for counts, column in ((only_new, "added"), (identical, "identical"), (only_old, "parent_only")):
+        if len(counts):
+            frame = counts.rename(column).reset_index()
+            rows.append(frame)
+    part = pd.concat(rows, ignore_index=True).fillna(0) if rows else \
+        pd.DataFrame(columns=part_cols + ["added", "identical", "parent_only"])
+    for column in ("added", "identical", "parent_only"):
+        part[column] = part[column].astype("int64") if column in part else 0
+    delta.partitions = part
+    delta.deposit_series, delta.parent_series = _series_set(kn), _series_set(kp)
+    delta.deposit_range, delta.parent_range = _range(kn), _range(kp)
+    delta.new_columns, delta.parent_columns = sorted(set(new.columns)), sorted(set(parent.columns))
+    return delta
+
+
+def compare_full(parent: Optional[pd.DataFrame], new: pd.DataFrame) -> Delta:
+    """Comparaison clé par clé par jointure externe complète (référence ; utilisée par `compare` sur les seules
+    partitions qui diffèrent). `parent` None : premier import (tout est ajouté)."""
     fn = facts(new)
     if parent is None or not len(parent):
         fp = fn.iloc[0:0].copy()
@@ -213,7 +340,8 @@ def compare(parent: Optional[pd.DataFrame], new: pd.DataFrame) -> Delta:
     def rng(f: pd.DataFrame) -> Tuple[Optional[str], Optional[str]]:
         return (str(f["date"].min()), str(f["date"].max())) if len(f) else (None, None)
     return Delta(merged=m, new_columns=sorted(set(new.columns)), parent_columns=sorted(set(parent.columns))
-                 if parent is not None else [], deposit_range=rng(fn), parent_range=rng(fp))
+                 if parent is not None else [], deposit_range=rng(fn), parent_range=rng(fp),
+                 partitions=None, deposit_series=_series_set(fn), parent_series=_series_set(fp))
 
 
 def _num(text: Any) -> Optional[float]:
@@ -228,25 +356,33 @@ def summary(delta: Delta, *, labels: Optional[Dict[str, Dict[str, str]]] = None)
     """Résumé lisible et strictement JSON : périodes, séries, références, quantités avant/après par mois et par
     magasin, attributs modifiés. Listes bornées (`MAX_LISTED`)."""
     m = delta.merged
-    in_new = m["_merge"].isin(["both", "right_only"])
-    in_old = m["_merge"].isin(["both", "left_only"])
-    months: List[Dict[str, Any]] = []
+    per_month: Dict[str, List[Any]] = {}
     for month, g in m.groupby("_month", sort=True):
         c = g["_class"].value_counts()
-        added, same, changed, only = (int(c.get(k, 0)) for k in ("added", "identical", "changed", "parent_only"))
+        q_old = g.loc[g["_class"].eq("changed"), "quantity_old"].map(_num).dropna().sum() \
+            if "quantity_old" in g else 0.0
+        q_new = g.loc[g["_class"].eq("changed"), "quantity_new"].map(_num).dropna().sum() \
+            if "quantity_new" in g else 0.0
+        per_month[month] = [int(c.get(k, 0)) for k in ("added", "identical", "changed", "parent_only")] \
+            + [q_old, q_new]
+    if delta.partitions is not None and len(delta.partitions):     # partitions jugées sans jointure
+        sums = delta.partitions.groupby("_month", sort=True)[["added", "identical", "parent_only"]].sum()
+        for month, row in sums.iterrows():
+            entry = per_month.setdefault(month, [0, 0, 0, 0, 0.0, 0.0])
+            entry[0] += int(row["added"])
+            entry[1] += int(row["identical"])
+            entry[3] += int(row["parent_only"])
+    months: List[Dict[str, Any]] = []
+    for month in sorted(per_month):
+        added, same, changed, only, q_old, q_new = per_month[month]
         if added + same + changed == 0:
             continue                                     # mois que le fichier ne touche pas
         status = ("new" if added and not (same or changed or only) else
                   "corrected" if changed else
                   "identical" if not added else "overlapping")
-        q_old = g.loc[g["_class"].eq("changed"), "quantity_old"].map(_num).dropna().sum() \
-            if "quantity_old" in g else 0.0
-        q_new = g.loc[g["_class"].eq("changed"), "quantity_new"].map(_num).dropna().sum() \
-            if "quantity_new" in g else 0.0
         months.append({"month": month, "status": status, "added": added, "identical": same, "changed": changed,
                        "quantity_before": round(float(q_old), 6), "quantity_after": round(float(q_new), 6)})
-    new_series = set(map(tuple, m.loc[in_new, SERIES].drop_duplicates().to_numpy().tolist()))
-    old_series = set(map(tuple, m.loc[in_old, SERIES].drop_duplicates().to_numpy().tolist()))
+    new_series, old_series = set(delta.deposit_series), set(delta.parent_series)
     stores_new = {s for s, _ in new_series} - {s for s, _ in old_series}
     products_new = {p for _, p in new_series} - {p for _, p in old_series}
     changed = m[m["_class"].eq("changed")]
@@ -377,16 +513,19 @@ def regularize(df: pd.DataFrame, missing_days: str, unknown_series: Set[Tuple[st
 
 
 def apply(parent: Optional[pd.DataFrame], new: pd.DataFrame, mode: str, *, missing_days: str,
-          scope: Optional[Scope] = None, delta: Optional[Delta] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
+          scope: Optional[Scope] = None, delta: Optional[Delta] = None,
+          fingerprints: Optional[Dict[str, Any]] = None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Nouvelle table complète selon le mode, et bilan {added, replaced, removed, kept}. Vérifie qu'aucun fait
-    hors de la portée n'a changé (`check_outside`)."""
+    hors de la portée n'a changé (`check_outside`). `fingerprints` (dict fourni par l'appelant) reçoit les
+    empreintes série × mois avant/après calculées par ce contrôle, réutilisées à la publication (M03-L08)."""
     if mode not in MODES:
         raise DeltaError("invalid_mode", "Mode d'import inconnu.")
     if parent is None or not len(parent) or mode == "replace":
         return regularize(new, missing_days, set()), {"added": int(len(new)), "replaced": 0, "removed": 0,
                                                       "kept": 0, "mode": mode}
     delta = delta or compare(parent, new)
-    fp, fn = facts(parent), facts(new)
+    # M03-L08 : clés exactes seulement (mêmes textes que `facts`), sans écrire toutes les valeurs
+    fp, fn = keys_frame(parent), keys_frame(new)
     deposit_series = set(zip(fn["store_id"], fn["product_id"]))
     parent_series = set(zip(fp["store_id"], fp["product_id"]))
     unknown_series = parent_series - deposit_series
@@ -401,8 +540,10 @@ def apply(parent: Optional[pd.DataFrame], new: pd.DataFrame, mode: str, *, missi
         add = ~pd.MultiIndex.from_frame(fn[KEYS]).isin(keys_old)
         combined = pd.concat([p, n[add]], ignore_index=True)
         stats = {"added": int(add.sum()), "replaced": 0, "removed": 0, "kept": int(len(p)), "mode": mode}
+        del fp, fn, keys_old, add
         out = regularize(combined, missing_days, unknown_series)
-        check_outside(parent, out, None, deposit_series)
+        del combined
+        check_outside(parent, out, None, deposit_series, fingerprints=fingerprints)
         return out, stats
     scope = scope or default_scope(new)
     outside = ~_in_scope(fn, scope, deposit_series)
@@ -418,19 +559,43 @@ def apply(parent: Optional[pd.DataFrame], new: pd.DataFrame, mode: str, *, missi
     cls_old = delta.merged.set_index(KEYS)["_class"].reindex(pd.MultiIndex.from_frame(fp[KEYS])).to_numpy()
     replaced = int((target.to_numpy() & kept_old & (cls_old == "changed")).sum())
     removed = int((target.to_numpy() & ~kept_old).sum())
-    combined = pd.concat([p[~target.to_numpy()], n], ignore_index=True)
     stats = {"added": int((~pd.MultiIndex.from_frame(fn[KEYS]).isin(pd.MultiIndex.from_frame(fp[KEYS]))).sum()),
              "replaced": replaced, "removed": removed, "kept": int((~target).sum()), "mode": mode,
              "scope": scope.to_dict()}
-    out = regularize(combined, missing_days, unknown_series)
-    check_outside(parent, out, scope, deposit_series)
+    del fp, fn
+    out = regularize(pd.concat([p[~target.to_numpy()], n], ignore_index=True), missing_days, unknown_series)
+    check_outside(parent, out, scope, deposit_series, fingerprints=fingerprints)
     return out, stats
 
 
+def _in_partitions(df: pd.DataFrame, wanted: Set[Tuple[str, str]]) -> np.ndarray:
+    k = keys_frame(df)
+    labels = (k["store_id"] + "\x1f" + k["product_id"]).to_numpy()
+    return pd.MultiIndex.from_arrays([labels, k["date"].str[:7].to_numpy()]).isin(list(wanted))
+
+
 def check_outside(parent: pd.DataFrame, result: pd.DataFrame, scope: Optional[Scope],
-                  deposit_series: Set[Tuple[str, str]]) -> None:
+                  deposit_series: Set[Tuple[str, str]], *, fingerprints: Optional[Dict[str, Any]] = None) -> None:
     """Invariant : chaque fait de la version active HORS de la portée se retrouve à l'identique (aucune
-    modification, aucune disparition). Une violation est une erreur de programmation : rien n'est publié."""
+    modification, aucune disparition). Une violation est une erreur de programmation : rien n'est publié.
+
+    M03-L08 : les empreintes exactes série × mois des deux tables sont comparées d'abord ; une partition dont
+    l'empreinte est identique a exactement les mêmes faits (rien n'y a changé ni disparu). Le contrôle ligne à
+    ligne (`_check_outside_exact`) ne porte que sur les partitions dont l'empreinte diffère."""
+    before = series_month_fingerprints(parent)
+    after = series_month_fingerprints(result)
+    if fingerprints is not None:
+        fingerprints.update(before=before, after=after)
+    suspect = {(key, month) for key, months in before.items() for month, digest in months.items()
+               if after.get(key, {}).get(month) != digest}
+    if not suspect:
+        return
+    _check_outside_exact(parent[_in_partitions(parent, suspect)], result[_in_partitions(result, suspect)],
+                         scope, deposit_series)
+
+
+def _check_outside_exact(parent: pd.DataFrame, result: pd.DataFrame, scope: Optional[Scope],
+                         deposit_series: Set[Tuple[str, str]]) -> None:
     fp, fr = facts(parent), facts(result)
     if scope is not None:
         fp = fp[~_in_scope(fp, scope, deposit_series)]

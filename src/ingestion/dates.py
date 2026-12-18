@@ -27,6 +27,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from src.ingestion.exact import factorize as exact_factorize
+
 DAY_FIRST, MONTH_FIRST = "day_first", "month_first"
 ORDERS = (DAY_FIRST, MONTH_FIRST)
 ORDER_LABELS = {DAY_FIRST: "jour puis mois (JJ/MM/AAAA)", MONTH_FIRST: "mois puis jour (MM/JJ/AAAA)"}
@@ -309,7 +311,7 @@ def profile_series(s: pd.Series) -> ColumnDates:
     acc = ColumnDates()
     if s.dtype == object:
         acc.observe_sequence(s)
-    codes, uniques = pd.factorize(s, use_na_sentinel=True)
+    codes, uniques = exact_factorize(s, use_na_sentinel=True)
     acc.absent += int((codes < 0).sum())
     if len(uniques):
         counts = np.bincount(codes[codes >= 0], minlength=len(uniques))

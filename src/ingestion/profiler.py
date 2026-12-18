@@ -26,6 +26,7 @@ from decimal import Decimal
 import numpy as np
 import pandas as pd
 
+from src.ingestion.exact import factorize as exact_factorize
 from src.ingestion import dates as dates_mod
 from src.ingestion import numbers as numbers_mod
 from src.ingestion.diagnostics import INFO, WARNING, Diagnostic
@@ -156,7 +157,7 @@ class TableProfiler:
         self.rows += len(batch)
         for col, prof in zip(batch.columns, self.columns):
             s = batch[col] if not isinstance(batch[col], pd.DataFrame) else batch[col].iloc[:, 0]
-            codes, uniques = pd.factorize(s, use_na_sentinel=True)
+            codes, uniques = exact_factorize(s, use_na_sentinel=True)
             prof.empty += int((codes < 0).sum())
             prof.filled += int((codes >= 0).sum())
             if not len(uniques):

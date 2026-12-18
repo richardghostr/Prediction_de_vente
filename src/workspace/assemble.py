@@ -54,6 +54,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+from src.ingestion.exact import factorize as exact_factorize
 from src.ingestion.assembly import cardinality as card
 from src.ingestion.assembly import conflicts as cf
 from src.ingestion.assembly import conservation
@@ -245,6 +246,8 @@ def _legacy_read_csv_path(path: Path, budget: Dict[str, int]) -> Tuple[pd.DataFr
     try:
         with path.open("r", encoding=enc, errors="replace", newline="") as handle:
             for row_number, values in enumerate(csv.reader(handle, delimiter=separator), start=1):
+                if any("\x00" in v for v in values):          # M03-L08 : jamais d'octet nul dans un texte
+                    raise ImportLimitError("Le CSV contient un caractère nul (octet 0) : réenregistrez-le en CSV.")
                 _count_cells(values, budget, row_number)
     except csv.Error as exc:
         raise ImportLimitError("Le CSV contient une cellule invalide ou trop longue.") from exc
@@ -568,7 +571,7 @@ def read_tables(files: Iterable[Tuple[str, Source]]) -> Tuple[List[Table], List[
 # ---------------------------------------------------------------------------
 def _by_unique(s: pd.Series, fn) -> pd.Series:
     """Applique `fn` aux valeurs distinctes seulement (3 M de lignes, ~2 000 dates distinctes)."""
-    codes, uniq = pd.factorize(s, use_na_sentinel=True)
+    codes, uniq = exact_factorize(s, use_na_sentinel=True)
     if len(uniq) > 0.5 * len(s) or len(s) < 5000:
         return fn(s)
     conv = fn(pd.Series(uniq))

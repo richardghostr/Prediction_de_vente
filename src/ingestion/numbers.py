@@ -28,6 +28,8 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from src.ingestion.exact import factorize as exact_factorize
+
 POINT, COMMA, INTEGER, MIXED = "point", "comma", "integer", "mixed"
 CONVENTIONS = (POINT, COMMA)
 CONVENTION_LABELS = {POINT: "point décimal (1,234.56)", COMMA: "virgule décimale (1 234,56)"}
@@ -253,7 +255,7 @@ class ColumnNumbers:
 
 
 def _uniques(s: pd.Series) -> Tuple[np.ndarray, pd.Index]:
-    codes, uniques = pd.factorize(s, use_na_sentinel=True)
+    codes, uniques = exact_factorize(s, use_na_sentinel=True)
     return codes, uniques
 
 
