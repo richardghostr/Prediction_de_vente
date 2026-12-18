@@ -270,6 +270,62 @@ def run(port):
     check("L04 : viewer ne peut pas exporter la quarantaine", r.status_code == 403, r.status_code)
     r = b.get(f"/api/spaces/{space}/quarantine.csv")
     check("L04 : autre organisation sans accès à la quarantaine", r.status_code in (403, 404), r.status_code)
+    # 12. M03-L05 : assemblage de plusieurs fichiers — recouvrement contradictoire, décision serveur, plan
+    from m03_assembly_synth import ASSEMBLY_COMPANIES
+    r = a.post("/api/spaces", json={"name": "Recette L05", "organization_id": ca["org"]})
+    s5 = r.json()["id"]
+    au = ASSEMBLY_COMPANIES["AU"]()
+    files = [("files", (n, data, "text/csv")) for n, data in au.files.items()]
+    files.append(("files", ("articles.csv", csv_bytes(["produit", "libelle"], [["P1", "Savon"]]), "text/csv")))
+    r = a.post(f"/api/spaces/{s5}/upload", files=files)
+    up5 = r.json() if r.status_code == 200 else {}
+    asm5 = up5.get("assembly") or {}
+    ov = next((q for q in asm5.get("questions", []) if q.get("kind") == "sales_overlap"), {})
+    check("L05 : recouvrement → question bloquante, sans réponse par défaut",
+          r.status_code == 200 and ov.get("blocking") and ov.get("value") is None and ov.get("id") in asm5.get("blocking", []),
+          r.text[:200])
+    check("L05 : quantités de chaque fichier montrées avant décision",
+          {k: int(float(v["quantity"])) for k, v in (ov.get("details") or {}).get("per_file", {}).items()}
+          == {"export_t1.csv": au.expected["qa_common"], "export_t2.csv": au.expected["qb_common"]}, ov.get("details"))
+    check("L05 : identifiant gardé, libellé pour l'affichage seulement",
+          set(r["product_id"] for r in up5.get("preview", [])) <= {"P1"}, up5.get("preview", [])[:2])
+    r = do_import(up5, sp=s5)
+    det = r.json().get("detail") if r.status_code == 422 else {}
+    check("L05 : import refusé tant que la question est ouverte (rien publié)",
+          r.status_code == 422 and isinstance(det, dict) and det.get("code") == "confirmation_required"
+          and not (get_workspace(s5).path / "data" / "original" / "train.csv").exists(), r.text[:200])
+    body = {"upload_id": up5.get("upload_id"), "overrides": {"decisions": {ov.get("id", "x"): "keep_last"}}}
+    r = a.post(f"/api/spaces/{s5}/assemble", json=body)
+    check("L05 : option non proposée refusée par le serveur", r.status_code == 422, r.text[:200])
+    body["overrides"]["decisions"] = {ov.get("id", "x"): "keep_all"}
+    r = v.post(f"/api/spaces/{s5}/assemble", json=body)
+    check("L05 : viewer ne peut pas décider", r.status_code == 403, r.status_code)
+    r = b.post(f"/api/spaces/{s5}/assemble", json=body)
+    check("L05 : autre organisation ne peut pas décider", r.status_code in (403, 404), r.status_code)
+    r = a.post(f"/api/spaces/{s5}/assemble", json=body)
+    up5 = r.json() if r.status_code == 200 else {}
+    check("L05 : décision appliquée, plus de question bloquante",
+          r.status_code == 200 and not (up5.get("assembly") or {}).get("blocking"), r.text[:200])
+    pend = get_workspace(s5).path / "upload" / "_pending" / up5.get("upload_id", "x") / "report.json"
+    saved = pend.read_bytes() if pend.exists() else b""
+    pend.write_text("{corrompu", encoding="utf-8") if pend.exists() else None
+    r = do_import(up5, sp=s5)
+    check("L05 : rapport d'assemblage corrompu → publication refusée", r.status_code == 422
+          and (r.json().get("detail") or {}).get("code") == "assembly_report_invalid", r.text[:200])
+    if saved:
+        pend.write_bytes(saved)
+    r = do_import(up5, sp=s5)
+    check("L05 : publication du plan validé", r.status_code == 200, r.text[:200])
+    r = a.get(f"/api/spaces/{s5}/assembly")
+    doc = r.json() if r.status_code == 200 else {}
+    check("L05 : rapport d'assemblage publié (plan, conservation complète, décision)",
+          r.status_code == 200 and doc.get("conservation", {}).get("complete")
+          and doc.get("decisions") == {ov.get("id"): "keep_all"} and doc.get("labels", {}).get("products") == 1,
+          r.text[:200])
+    r = v.get(f"/api/spaces/{s5}/assembly")
+    check("L05 : viewer lit le rapport d'assemblage", r.status_code == 200, r.status_code)
+    r = b.get(f"/api/spaces/{s5}/assembly")
+    check("L05 : autre organisation sans accès au rapport d'assemblage", r.status_code in (403, 404), r.status_code)
     print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
                       "total": len(results), "results": results}, ensure_ascii=False, indent=1))
 

@@ -1,4 +1,5 @@
 """Fichiers synthétiques de la recette navigateur : python -X utf8 tests/e2e/make_files.py <dossier>."""
+import json
 import sys
 from pathlib import Path
 
@@ -23,6 +24,17 @@ def main(out: Path) -> None:
     rows[10] = ["pas une date", '=HYPERLINK("http://exemple.invalid")', "M01", 3, "2,50"]
     pd.DataFrame(rows, columns=["Date", "Produit", "Magasin", "Quantité", "Prix"]).to_csv(
         out / "ventes_quarantaine.csv", sep=";", index=False)
+    # L05 : deux exports qui se recouvrent en mars (chiffres différents) et un catalogue d'articles
+    d = pd.date_range("2025-01-01", "2025-05-31")
+    t1 = [[x.strftime("%Y-%m-%d"), "M01", "00123", int(rng.integers(1, 9))] for x in d[:90]]
+    t2 = [[x.strftime("%Y-%m-%d"), "M01", "00123", int(rng.integers(10, 19))] for x in d[59:]]
+    cols = ["Date", "Magasin", "Code article", "Quantité"]
+    pd.DataFrame(t1, columns=cols).to_csv(out / "export_t1.csv", sep=";", index=False)
+    pd.DataFrame(t2, columns=cols).to_csv(out / "export_t2.csv", sep=";", index=False)
+    pd.DataFrame([["00123", "Yaourt nature"]], columns=["Code article", "Libellé"]).to_csv(
+        out / "articles.csv", sep=";", index=False)
+    (out / "assemblage_attendu.json").write_text(json.dumps(
+        {"keep_all": sum(r[3] for r in t1 + t2), "rows": len(t1) + len(t2)}), encoding="utf-8")
 
 
 if __name__ == "__main__":

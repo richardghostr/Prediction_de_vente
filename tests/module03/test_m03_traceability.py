@@ -8,7 +8,8 @@ from m03_defects import KNOWN_DEFECTS, RESOLVED_DEFECTS
 
 HERE = Path(__file__).parent
 MATRIX = HERE.parents[1] / "docs" / "module_03" / "MATRICE_TRACABILITE.md"
-SHORT = {"probes", "parsing", "files", "business", "integrity", "companies", "reader", "mapping", "mapping_companies"}
+SHORT = {"probes", "parsing", "files", "business", "integrity", "companies", "reader", "mapping", "mapping_companies",
+         "assembly_companies", "assembly_properties", "assembly_api"}
 
 
 def _sources():

@@ -228,6 +228,55 @@ async function main() {
   check("Rapport publié : 1 ligne en quarantaine, décision enregistrée", dq.status === 200 && dq.body?.counts?.quarantined === 1
     && Object.values(dq.body?.policy?.decisions || {}).includes("exclude"), JSON.stringify(dq.body?.counts));
 
+  // 3 ter. M03-L05 : assemblage multi-fichiers avec recouvrement contradictoire
+  const expected = JSON.parse(readFileSync(resolve(FILES, "assemblage_attendu.json"), "utf8"));
+  const sp5 = await api("POST", "/api/spaces", { name: "Recette navigateur L05", organization_id: creds.a.org });
+  check("L05 : espace créé", sp5.status === 201, sp5.status);
+  const space5 = sp5.body.id;
+  await goto(`${BASE}/#/${space5}/data?import=1`);
+  await waitFor("!!document.querySelector('#file')", 20000, "zone de dépôt L05");
+  await setFiles("#file", ["export_t1.csv", "export_t2.csv", "articles.csv"].map((f) => resolve(FILES, f)));
+  await waitFor("!!document.querySelector('#asm') || !!document.querySelector('.alert.critical, .error-card')", 90000, "assemblage");
+  t = await body();
+  await shot("assemblage-question");
+  check("L05 : question « Des fichiers de ventes se recouvrent » affichée", /Des fichiers de ventes se recouvrent/.test(t), t.slice(0, 300));
+  const overlapInputs = `[...document.querySelectorAll('#asm input[name^="aq-sales_overlap"]')]`;
+  check("L05 : aucune option cochée d'office", await evaluate(`${overlapInputs}.length > 0 && ${overlapInputs}.every((i) => !i.checked)`),
+    await evaluate(`${overlapInputs}.map((i) => i.value + (i.checked ? '*' : '')).join(',')`));
+  check("L05 : réponse marquée nécessaire", /réponse nécessaire/.test(t), "");
+  // tenter l'import sans réponse : le serveur refuse
+  await click("#ok"); await sleep(600);
+  if (await evaluate("!!document.querySelector('#next')")) { await click("input[name=hol][value=none]"); await click("#next"); }
+  await waitFor("/confirmation|réponse|Votre historique est importé|Impossible|refus/i.test(document.body.innerText)", 60000, "refus sans réponse");
+  t = await body();
+  check("L05 : import refusé tant que la question n'a pas de réponse", !/Votre historique est importé/.test(t), t.slice(0, 300));
+  await goto(`${BASE}/#/${space5}/data?import=1`);
+  await waitFor("!!document.querySelector('#file')", 20000, "zone de dépôt L05 (2)");
+  await setFiles("#file", ["export_t1.csv", "export_t2.csv", "articles.csv"].map((f) => resolve(FILES, f)));
+  await waitFor("!!document.querySelector('#asm')", 90000, "assemblage (2)");
+  const keep = await evaluate(`(() => { const r = document.querySelector('#asm input[name^="aq-sales_overlap"][value=keep_all]'); if (!r) return false; r.click(); return true; })()`);
+  check("L05 : choix « Tout garder » dans l'interface", keep, "");
+  await waitFor(`!!document.querySelector('#asm input[name^="aq-sales_overlap"][value=keep_all]:checked')`, 60000, "réassemblage");
+  await evaluate("document.querySelectorAll('#asm details').forEach((d) => { d.open = true; }), true");
+  t = await body();
+  await shot("assemblage-bilan");
+  check("L05 : bilan de conservation visible", /Bilan : ce qui est gardé/.test(t) && /équilibré/.test(t) && !/écart/.test(t), t.match(/[^\n]*Bilan[^\n]*/)?.[0]);
+  check("L05 : identifiant « 00123 » conservé tel quel", /00123/.test(await evaluate("document.querySelector('#pv')?.innerText || document.body.innerText")), "");
+  await click("#ok"); await sleep(600);
+  for (let i = 0; i < 3; i++) {
+    if (/Votre historique est importé/.test(await body())) break;
+    if (await evaluate("!!document.querySelector('input[name=hol][value=none]')")) await click("input[name=hol][value=none]");
+    if (await evaluate("!!document.querySelector('#next')")) { await click("#next"); }
+    await waitFor("/Votre historique est importé|Impossible|refus|erreur/i.test(document.body.innerText) || !!document.querySelector('#qdiag')", 120000, "import L05");
+  }
+  t = await body();
+  await shot("assemblage-importe");
+  check("L05 : import publié après la décision", /Votre historique est importé/.test(t), t.slice(0, 300));
+  const asm = await api("GET", `/api/spaces/${space5}/assembly`);
+  const sum = asm.body?.assembly?.conservation?.summary || asm.body?.conservation?.summary || {};
+  const qOut = Object.values(sum.quantity_out || {}).reduce((s2, x) => s2 + (+x.sum || 0), 0);
+  check("L05 : rapport publié, quantités conservées (Tout garder)", asm.status === 200 && qOut === expected.keep_all, `${asm.status} ${qOut} / ${expected.keep_all}`);
+
   // 4. Rôles : lecteur (viewer) et autre organisation
   await logout();
   await login("v");

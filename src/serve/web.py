@@ -1042,6 +1042,22 @@ def data_quality_report(space: str):
     return doc
 
 
+@router.get("/spaces/{space}/assembly", dependencies=[Depends(_require_workspace_read)])
+def assembly_report(space: str):
+    """Rapport d'assemblage publié (M03-L05) : plan vérifié, sources, conflits et décisions, rattachements,
+    bilan de conservation. Les libellés d'affichage sont comptés, pas listés."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    try:
+        doc = json.loads((ws.path / "assembly.json").read_text(encoding="utf-8"))
+        labels = json.loads((ws.path / "labels.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise HTTPException(404, "Aucun rapport d'assemblage : l'historique a été importé avant M03-L05.")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, "Rapport d'assemblage illisible.") from exc
+    return {**doc, "labels": {k: len(v) for k, v in (labels or {}).items()}}
+
+
 @router.get("/spaces/{space}/quarantine.csv", dependencies=[Depends(_require_workspace_export)])
 def quarantine_csv(space: str):
     """Lignes mises en quarantaine au dernier import, avec leur motif. Export protégé contre les formules

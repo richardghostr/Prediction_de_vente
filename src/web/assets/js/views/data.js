@@ -454,7 +454,7 @@ function wizard(el, c) {
   };
   const fail = (e, what) => {
     w.err = { e, what };
-    if (e.code === "no_sales") { w.up = { upload_id: e.detail.upload_id, assembly: e.detail.assembly }; w.ov = { roles: {}, columns: {}, split_by_file: null, confirm: {} }; }
+    if (e.code === "no_sales") { w.up = { upload_id: e.detail.upload_id, assembly: e.detail.assembly }; w.ov = { roles: {}, columns: {}, confirm: {}, decisions: {} }; }
     else if (w.step === 0) w.up = null;
   };
 
@@ -495,7 +495,7 @@ function wizard(el, c) {
           $("#up-pct", box).textContent = f < 1 ? `Envoi ${Math.round(f * 100)} %` : single ? "Lecture du fichier…" : "Lecture et assemblage des fichiers…";
         });
         w.mapping = { ...w.up.mapping };
-        w.ov = { roles: {}, columns: {}, split_by_file: null, confirm: {} };
+        w.ov = { roles: {}, columns: {}, confirm: {}, decisions: {} };
         w.conventions = {};
         w.roleQs = [];
         w.editing = !w.up.assembly && w.up.fields.some((f) => f.required && !w.mapping[f.key]);
@@ -553,10 +553,26 @@ function wizard(el, c) {
         <select class="select sm" data-col="${ids(g)}" data-concept="${k}"><option value="">—</option>
         ${t.columns.map((col) => `<option value="${esc(col)}" ${cur[k] === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select></label>`).join("");
     };
-    const optValue = (qq, o) => (qq.id === "split_by_file" ? (o.value ? "1" : "0") : String(o.value ?? ""));
-    const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}${qq.blocking && qq.value == null ? ' <span class="badge warning">réponse nécessaire</span>' : ""}</p><p class="small muted">${esc(qq.text)}</p>
+    // M03-L05 : les décisions d'assemblage (recouvrements, magasins, référentiels, prix…) n'ont jamais de
+    // réponse cochée d'office ; une question non bloquante applique une option NEUTRE, affichée comme telle
+    const optValue = (qq, o) => String(o.value ?? "");
+    const picked = (qq, o) => (qq.decision ? (w.ov.decisions?.[qq.id] ?? qq.value) === o.value : w.ov.confirm?.[qq.id] === optValue(qq, o));
+    const neutral = (qq) => (qq.decision && !qq.blocking && qq.value == null && qq.default
+      ? `<p class="xs muted">Sans réponse : « ${esc((qq.options.find((o) => o.value === qq.default) || {}).label || qq.default)} » (rien n'est choisi à votre place).</p>` : "");
+    const q = (a.questions || []).map((qq) => `<div class="stack tight" style="margin-top:6px"><p class="strong">${esc(qq.title)}${qq.blocking && (qq.value == null || qq.value === "refuse") ? ' <span class="badge warning">réponse nécessaire</span>' : ""}</p><p class="small muted">${esc(qq.text)}</p>${neutral(qq)}
         ${(qq.sources || []).length ? `<p class="xs muted">${(qq.sources.length > 1 ? `Fichiers concernés (${num(qq.sources.length, 0)}) : ` : "Fichier concerné : ")}${qq.sources.slice(0, 5).map((n) => `« ${esc(n)} »`).join(", ")}${qq.sources.length > 5 ? " …" : ""}. La réponse ne vaut que pour ces fichiers.</p>` : ""}
-        ${qq.options.map((o) => choice(`aq-${esc(qq.id)}`, esc(optValue(qq, o)), esc(o.label), esc(o.help || ""), { checked: qq.id === "split_by_file" ? qq.value === o.value : w.ov.confirm?.[qq.id] === optValue(qq, o), recommended: o.recommended })).join("")}</div>`).join("");
+        ${qq.options.map((o) => choice(`aq-${esc(qq.id)}`, esc(optValue(qq, o)), esc(o.label), esc(o.help || ""), { checked: picked(qq, o), recommended: o.recommended })).join("")}</div>`).join("");
+    // bilan de conservation : ce que chaque étape a gardé, mis de côté (avec la raison), quantités par unité
+    const cons = a.conservation || {};
+    const qtxt = (qq) => Object.entries(qq || {}).map(([u, s]) => `${s.sum == null ? "—" : esc(num(+s.sum))}${u === "non précisée" ? "" : ` ${esc(u)}`}${s.status === "approximate" ? " (approx.)" : ""}`).join(" · ") || "—";
+    const bilan = (cons.stages || []).length ? `<details style="margin-top:8px"><summary class="strong">Bilan : ce qui est gardé, ce qui est mis de côté</summary>
+      <div class="table-wrap" style="margin-top:6px"><table class="t"><thead><tr><th>Étape</th><th class="r">Lignes</th><th>Quantités</th><th class="r">Mises de côté</th><th>Contrôle</th></tr></thead><tbody>
+      ${cons.stages.map((s) => `<tr><td class="small">${esc(s.label)}</td><td class="r num">${num(s.rows, 0)}</td><td class="small">${qtxt(s.quantity)}</td><td class="r num">${num((s.set_aside || {}).rows || 0, 0)}</td><td class="xs">${!s.check ? "" : s.check.status === "ok" ? "équilibré" : '<span style="color:var(--critical-ink)">écart</span>'}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${Object.entries(cons.set_aside || {}).map(([why, v]) => `<div class="xs muted">${num(v.rows, 0)} ligne(s) : ${esc(why)}</div>`).join("")}
+      ${(a.relations || []).filter((r) => r.status).length ? `<div class="table-wrap" style="margin-top:6px"><table class="t"><thead><tr><th>Fichier complémentaire</th><th>Rattachement</th><th class="r">Ventes trouvées</th><th class="r">Codes en double</th></tr></thead><tbody>
+        ${a.relations.map((r) => `<tr><td class="small">${esc(r.source)}</td><td class="small">${esc({ used: "utilisé", not_used: "non utilisé", not_applied: "non appliqué", not_applicable: "sans objet" }[r.status] || r.status)}${r.reason ? ` · ${esc(r.reason)}` : ""}</td><td class="r num">${r.matched != null ? `${num(Math.round(r.matched * 100), 0)} %` : "—"}</td><td class="r num">${r.conflicting_keys != null ? num(r.conflicting_keys, 0) : "—"}</td></tr>`).join("")}
+      </tbody></table></div>` : ""}</details>` : "";
     return `<div class="card" id="asm" style="margin-bottom:16px">
       <div class="card-head"><div><h2>Ce que nous avons trouvé dans vos fichiers</h2>
         <div class="sub">${plural(files, "fichier lu", "fichiers lus")}${a.period ? ` · ventes du ${date(a.period[0])} au ${date(a.period[1])}` : ""} · ${!a.rows ? "aucune vente reconnue pour l'instant" : a.n_stores > 1 ? `${plural(a.n_products, "produit", "produits")} dans ${num(a.n_stores, 0)} magasins` : plural(a.n_products, "produit", "produits")}</div></div>${icon("data", "lg")}</div>
@@ -565,6 +581,7 @@ function wizard(el, c) {
           <div class="d" style="color:var(--ink-2)">${c.expert ? "Choisies d'après le contenu, le nom n'étant pas parlant" : "Leur nom ne nous dit pas clairement ce qu'elles contiennent ; nous avons deviné d'après leurs valeurs"} : ${doubt.slice(0, 4).map(esc).join(" · ")}. ${c.expert ? "Corrigez via « Colonnes » : la correction est mémorisée pour cette entreprise." : "Si c'est faux, ouvrez « Colonnes » pour corriger : nous nous en souviendrons la prochaine fois."}</div></div></div>` : ""}
         ${a.findings.length ? `<div class="alerts">${a.findings.map((f) => `<div class="alert ${LEVEL[f.level] || "info"}"><span class="ic">${icon(f.level === "good" ? "good" : f.level === "warning" ? "warning" : "info")}</span><div><div class="d" style="color:var(--ink-2)">${esc(f.text)}</div></div></div>`).join("")}</div>` : ""}
         ${q}
+        ${bilan}
         <div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
         ${groups.map((g) => {
           const t = g[0], gid = ids(g);
@@ -616,7 +633,7 @@ function wizard(el, c) {
       $$("[data-colsrow]", box).find((r) => r.dataset.colsrow === b.dataset.cols)?.classList.toggle("hidden")));
     $$("input[name^=aq-]", box).forEach((r) => r.addEventListener("change", () => {
       const id = r.name.slice(3);
-      if (id === "split_by_file") w.ov.split_by_file = r.value === "1";
+      if ((w.up.assembly?.questions || []).some((qq) => qq.decision && qq.id === id)) (w.ov.decisions ||= {})[id] = r.value;
       else (w.ov.confirm ||= {})[id] = r.value;
       run();
     }));

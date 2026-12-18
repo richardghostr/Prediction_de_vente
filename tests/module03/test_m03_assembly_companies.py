@@ -253,3 +253,26 @@ def test_store_attribution_for_a_file_without_store_column():
     assert ov and ov[0]["blocking"]
     o, r = asm.assemble(tables, {"decisions": {q["id"]: "exclude"}})
     assert len(o) == 150 and r["set_aside"]["rows"] == 150
+
+
+def test_ing24_files_of_an_assembly_read_promo_numbers_and_separator_like_a_single_file():
+    """ING-24 (partie assemblage, M03-L05) : chaque fichier d'un assemblage est lu comme un import seul —
+    même séparateur détecté, même vocabulaire oui/non et même lecture des remises en %, même conversion des
+    nombres ; deux fichiers aux conventions différentes ne s'influencent pas."""
+    from src.ingestion import numbers
+    from src.workspace import clean
+    a = "Date;Magasin;Produit;Quantité;Promo\n" + "".join(
+        f"2025-01-{d:02d};M1;P1;{d},5;{p}\n" for d, p in zip(range(1, 7), ["Oui", "non", "20 %", "", "VRAI", "0"]))
+    b = "Date,Magasin,Produit,Quantité,Promo\n" + "".join(
+        f"2025-02-{d:02d},M1,P1,{d}.25,{p}\n" for d, p in zip(range(1, 7), ["faux", "yes", "1", "N", "10%", "x"]))
+    tables, _ = asm.read_tables([("a.csv", a.encode()), ("b.csv", b.encode())])
+    out, rep = asm.assemble(tables)
+    _conserved(rep)
+    assert not [q for q in rep["questions"] if q.get("blocking")]
+    for name, text, sep in (("a.csv", a, ";"), ("b.csv", b, ",")):
+        raw = pd.read_csv(pd.io.common.StringIO(text), sep=sep, dtype=str, keep_default_na=False)
+        got = out[out["_source"] == name].sort_values("date")
+        exp_promo, _ = clean.to_promo(raw["Promo"].mask(raw["Promo"] == ""), "Promo")
+        assert got["on_promo"].fillna(-1).tolist() == pd.Series(exp_promo).fillna(-1).tolist(), name
+        exp_q = numbers.to_float_series(raw["Quantité"])
+        assert pd.to_numeric(got["quantity"]).tolist() == exp_q.tolist(), name
