@@ -108,11 +108,29 @@ class ImportCancelled(ImportQueueError):
     code = "import_cancelled"
 
 
+def _still_linked(handle: Any, path: Path) -> bool:
+    """POSIX : le fichier verrouillé est-il toujours celui qui porte ce nom ? (un fichier ouvert peut y être
+    effacé ; un verrou pris sur un fichier effacé ne protège plus rien). Toujours vrai sous Windows, qui
+    n'efface pas un fichier ouvert."""
+    if os.name == "nt":
+        return True
+    try:
+        return os.path.samestat(os.fstat(handle.fileno()), os.stat(path))
+    except OSError:
+        return False
+
+
 @contextlib.contextmanager
-def _try_lock(path: Path) -> Iterator[Optional[Any]]:
-    """Verrou de fichier non bloquant ; rend le descripteur (verrou tenu) ou None (déjà tenu ailleurs)."""
+def _try_lock(path: Path, *, create: bool = True) -> Iterator[Optional[Any]]:
+    """Verrou de fichier non bloquant ; rend le descripteur (verrou tenu) ou None (déjà tenu ailleurs, ou
+    fichier absent quand `create=False` : une vérification ou un nettoyage ne recrée jamais un verrou)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle = path.open("a+b")
+    try:
+        handle = path.open("a+b") if create else os.fdopen(os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0)),
+                                                             "r+b")
+    except FileNotFoundError:
+        yield None
+        return
     locked = False
     try:
         if os.name == "nt":
@@ -144,11 +162,16 @@ class _Holder:
 
     def __init__(self, path: Path):
         self.path = path
-        self._cm = _try_lock(path)
-        self.handle = self._cm.__enter__()
-        if self.handle is None:
+        for _ in range(5):
+            self._cm = _try_lock(path)
+            self.handle = self._cm.__enter__()
+            if self.handle is None:
+                self._cm.__exit__(None, None, None)
+                raise ImportQueueError("Ticket lock unavailable")
+            if _still_linked(self.handle, path):        # POSIX : effacé entre l'ouverture et le verrou → reprendre
+                return
             self._cm.__exit__(None, None, None)
-            raise ImportQueueError("Ticket lock unavailable")
+        raise ImportQueueError("Ticket lock unavailable")
 
     def release(self) -> None:
         if self._cm is not None:
@@ -268,10 +291,10 @@ class ImportQueue:
 
     def _owner_alive(self, ticket_id: str) -> bool:
         path = self._lock_path(ticket_id)
-        if not path.exists():
+        with _try_lock(path, create=False) as free:
+            if free is None:
+                return path.exists()                      # tenu ailleurs (vivant), ou absent (mort)
             return False
-        with _try_lock(path) as free:
-            return free is None
 
     def _recover(self, db: sqlite3.Connection) -> None:
         """Clôt les tickets dont le processus est mort (verrou libre) ; ne relance jamais rien."""
@@ -311,12 +334,21 @@ class ImportQueue:
         for path in list(self.lock_dir.glob("*.lock"))[:10_000]:
             if path.stem in active:
                 continue
-            with _try_lock(path) as free:
-                held = free is None
-            if not held:
-                with contextlib.suppress(OSError):
-                    path.unlink()
-                    removed += 1
+            with _try_lock(path, create=False) as free:      # jamais recréé
+                if free is None or not _still_linked(free, path):
+                    continue                                  # tenu, absent ou déjà remplacé : on n'y touche pas
+                if os.name != "nt":
+                    # POSIX : effacé SOUS le verrou ; un détenteur qui verrouillerait ce fichier ensuite constate
+                    # qu'il n'est plus lié à ce nom et reprend un nouveau fichier (`_Holder`)
+                    with contextlib.suppress(OSError):
+                        path.unlink()
+                        removed += 1
+                    continue
+            # Windows : un fichier ouvert ne s'efface pas ; si un détenteur l'a rouvert entre-temps, l'effacement
+            # échoue et le verrou reste en place
+            with contextlib.suppress(OSError):
+                path.unlink()
+                removed += 1
         return removed
 
     # ------------------------------------------------------------------ admission

@@ -47,7 +47,7 @@ def test_each_slot_cleans_only_its_own_orphan_directories(tmp_path, monkeypatch)
     assert (temp / "worker-1-abcdefgh").is_dir()
     assert not (temp / "worker-0-zzzzzzzz").exists()
     assert (temp / "workerabcdefgh").is_dir()
-    assert not import_limits._SLOT_INDEX
+    assert fd not in import_limits._SLOT_INDEX       # ce créneau est libéré (un ticket d'un autre test peut attendre le GC)
 
 
 def test_memory_refusal_is_explainable():

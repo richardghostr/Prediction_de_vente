@@ -323,3 +323,31 @@ def test_concurrent_orphan_cleanup_never_removes_a_live_ticket_lock(root):
     assert queue._owner_alive(live.id) and queue._owner_alive(waiting.id)
     waiting.abandon("test")
     live.finish("succeeded")
+
+
+def test_checks_and_cleanup_never_recreate_a_missing_ticket_lock(root):
+    """Constat CI Linux (L08) : une vérification ou un nettoyage qui recrée un verrou effacé par un autre fil
+    compte deux suppressions et peut laisser un verrou fantôme. Ils ouvrent désormais sans création."""
+    queue = iq.ImportQueue(root, _limits())
+    missing = "e" * 32
+    assert not queue._owner_alive(missing)
+    assert not queue._lock_path(missing).exists()
+    queue.lock_dir.mkdir(parents=True, exist_ok=True)
+    assert queue.cleanup_orphan_locks() == 0
+    assert not queue._lock_path(missing).exists()
+
+
+def test_holder_retries_when_its_lock_file_was_unlinked_before_locking(root, monkeypatch):
+    """POSIX : un nettoyage peut effacer le fichier entre son ouverture et son verrouillage par un nouveau ticket ;
+    le détenteur le constate (fichier plus lié à son nom) et reprend un nouveau fichier, sans perdre le ticket."""
+    calls = []
+    real = iq._still_linked
+
+    def first_unlinked(handle, path):
+        calls.append(path)
+        return False if len(calls) == 1 else real(handle, path)
+    monkeypatch.setattr(iq, "_still_linked", first_unlinked)
+    queue = iq.ImportQueue(root, _limits())
+    ticket = queue.enqueue("org-a", "ws", "import")
+    assert len(calls) == 2 and queue._owner_alive(ticket.id)
+    ticket.abandon("test")
