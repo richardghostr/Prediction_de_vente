@@ -541,3 +541,62 @@ Validés par le propriétaire dans l'autorisation M03-L03 :
   `assembly_set_aside.csv` et `labels.json` sont publiés dans la même transaction que les données ; un import
   mono-fichier remplace ces documents (aucun rapport périmé ne survit). Lecture : `GET
   /spaces/{space}/assembly` (rôle lecteur, organisation vérifiée).
+
+## D47 — Stockage versionné : CSV gzip et manifeste, sans dépendance lourde (L06, ING-14, ING-15)
+
+- **Décision.** Chaque version est un répertoire immuable `datasets/<dsv-…>/` : table normalisée et
+  découpages en CSV gzip (`mtime=0`, octets reproductibles), rapports et configuration générée, manifeste
+  `horizon.dataset-version/1.0` avec l'empreinte de chaque fichier. Les octets reçus sont conservés dans
+  `raw/` adressés par SHA-256, dédupliqués **par espace** uniquement. Parquet sera évalué en L08 sur
+  benchmark ; aucune dépendance ajoutée.
+- **Pourquoi.** Lisible sans outil, vérifiable fichier par fichier, compatible avec les lecteurs existants
+  (les vues `data/original` et `data/sources` restent des CSV).
+
+## D48 — Identité de version déterministe, audit à part (L06)
+
+- **Décision.** `dataset_version_id` = SHA-256 d'un JSON canonique des seules entrées qui déterminent les
+  données (sources brutes, mapping, plan d'assemblage, politique qualité, choix d'import, empreinte exacte
+  canonical-v2, découpage, versions de contrat et de transformation). Date, auteur, organisation et
+  identifiant d'import sont hors identité. Les mêmes octets avec les mêmes choix redonnent la même version.
+- **Conséquence.** `canonical_fingerprint` passe en v2 (exacte au-delà de 2^53) ; la v1 reste lisible.
+
+## D49 — Un pointeur unique, des vues reconstruites (L06)
+
+- **Décision.** `datasets/current.json` est la seule source de vérité ; les fichiers historiques sont des
+  vues publiées avec lui dans la même transaction. Un pointeur illisible n'est jamais remplacé par une
+  version « devinée » : l'entraînement est refusé.
+
+## D50 — Verrou de publication par espace, lectures par génération (L06, constat 1)
+
+- **Décision.** Toute `ImportTransaction` tient un verrou de publication propre à l'espace ; aucun verrou
+  global. Les lectures HTTP d'un espace sont encadrées par sa génération (journal, pointeur,
+  métadonnées) : réponse refaite si une publication a eu lieu pendant la lecture, 503
+  `publication_in_progress` si elle dure.
+- **Rejeté.** Verrou de lecture partagé sur chaque requête (coût et risque d'interblocage avec les
+  routes qui tiennent déjà le verrou d'opération).
+
+## D51 — Lignée de l'entraînement vérifiée à la demande et à l'exécution (L06, constat 3)
+
+- **Décision.** La version active est épinglée à la demande (file : colonne `dataset_version_id`,
+  empreinte v2 ; sans file : variable transmise au worker), revérifiée au claim et dans le worker sous le
+  verrou, enregistrée dans `run.json`, exigée pour l'évaluation sur le test, la production et la reprise.
+  Une tâche ou un run antérieur à L06 n'en reçoit jamais : il reste « historique ».
+
+## D52 — Préparation isolée possible pendant un entraînement, publication refusée (L06)
+
+- **Décision.** `upload` et `assemble` n'exigent plus l'espace inactif (dépôt isolé dans
+  `upload/_pending`, rien de publié) ; `import`, retour arrière, exclusions et plans restent refusés pendant
+  un entraînement.
+
+## D53 — Rétention en simulation seulement ; sauvegarde cohérente (L06)
+
+- **Décision.** 5 versions récentes par défaut (`HORIZON_DATASET_RETENTION`), versions active, liées à un
+  modèle, utilisées ou protégées jamais candidates ; aucune suppression automatique en L06 (inventaire et
+  dry-run). Sauvegarde : SQLite par l'API de sauvegarde en ligne, espaces sous verrou, manifeste
+  d'empreintes, restauration vérifiée dans un répertoire neuf.
+
+## D54 — Espaces existants : initialisation historique au premier import, sans migration d'office (L06)
+
+- **Décision.** Un espace antérieur à L06 reste lisible tel quel ; au premier import, ses données
+  actuelles deviennent une version `historical` (empreintes vérifiées, note de lignée), idempotente.
+  Aucune migration n'est lancée sur les espaces réels.

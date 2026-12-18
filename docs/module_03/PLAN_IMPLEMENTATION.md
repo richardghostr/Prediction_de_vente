@@ -13,7 +13,8 @@ Base : [AUDIT_INGESTION_EXISTANTE.md](AUDIT_INGESTION_EXISTANTE.md) (constats IN
 | L03 | terminé (PR #19, non fusionnée) | [RAPPORT_L03.md](RAPPORT_L03.md), [MAPPING_ADAPTATIF.md](MAPPING_ADAPTATIF.md) |
 | L04 | terminé (PR #19, non fusionnée) | [RAPPORT_L04.md](RAPPORT_L04.md), [QUALITE_DONNEES.md](QUALITE_DONNEES.md), [POLITIQUES_TRANSFORMATION.md](POLITIQUES_TRANSFORMATION.md), [QUARANTAINE.md](QUARANTAINE.md) |
 | L05 | terminé (PR #19, non fusionnée) | [RAPPORT_L05.md](RAPPORT_L05.md), [ASSEMBLAGE_MULTI_FICHIERS.md](ASSEMBLAGE_MULTI_FICHIERS.md) |
-| L06-L10 | non commencés | — |
+| L06 | terminé (PR #19, non fusionnée) | [RAPPORT_L06.md](RAPPORT_L06.md), [VERSIONNEMENT_ET_LIGNEE.md](VERSIONNEMENT_ET_LIGNEE.md), [PUBLICATION_ATOMIQUE.md](PUBLICATION_ATOMIQUE.md), [RETENTION_ET_RESTAURATION.md](RETENTION_ET_RESTAURATION.md) |
+| L07-L10 | non commencés | — |
 
 Chaque lot est **vérifiable indépendamment**, livré sur une
 branche dérivée de `refactor/horizon-security` (ou de `main` après fusion de la PR #16, À VALIDER) et passe la
@@ -282,6 +283,12 @@ flowchart LR
   - Un run cite `dataset_version_id`, et la version citée est restaurable à l'octet.
   - Tests M01 (`test_training_queue*`, `test_job_concurrency`) verts.
 - **Définition de terminé.** Tests de panne verts sous Windows et Linux, suite complète verte.
+- **Réalisé (L06).** Les chemins ci-dessus étaient une cible : l'implémentation est dans
+  `src/workspace/versions.py` (et non `src/ingestion/store.py`), `src/workspace/dataset_ops.py`,
+  `src/workspace/settings.py`, `src/workspace/backup.py`, `src/serve/stable_reads.py`. Rétention : 5 versions
+  + versions référencées, **inventaire seulement** (aucune suppression en L06). Espaces existants : version
+  `historical` créée au premier import, sans modifier les vues. Le staging orphelin est effacé à la première
+  transaction ou au premier accès (`recover`). Détails et résultats : [RAPPORT_L06.md](RAPPORT_L06.md).
 
 ### L07 — Imports incrémentaux et idempotence
 

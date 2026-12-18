@@ -294,12 +294,12 @@ async function versionsCard(slot, c, viewer, running) {
     const act = x.current ? `<span class="badge info">active</span>`
       : viewer || !x.can_restore ? "" : `<button class="btn small" data-vid="${esc(x.dataset_version_id)}" ${running ? "disabled" : ""}>Revenir à cette version</button>`;
     return `<tr><td>${x.created_at ? date(x.created_at.slice(0, 10)) : "—"}</td><td>${kind}</td><td>${src}</td>
-      <td class="num">${x.rows != null ? num(x.rows, 0) : "—"}</td><td>${x.period ? `${date(x.period[0])} → ${date(x.period[1])}` : "—"}</td>
+      <td class="r">${x.rows != null ? num(x.rows, 0) : "—"}</td><td>${x.period ? `${date(x.period[0])} → ${date(x.period[1])}` : "—"}</td>
       <td>${integ}</td><td>${models}</td><td>${act}</td></tr>`;
   }).join("");
   slot.innerHTML = `<div class="card"><div class="card-head"><div><h2>Versions de vos données</h2>
       <div class="sub">Chaque import est conservé tel quel. ${esc(MODEL_STATE[v.model_status?.state] || "")}</div></div></div>
-    <div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="num">Lignes</th>
+    <div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="r">Lignes</th>
       <th>Période</th><th>Intégrité</th><th>Modèles liés</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${running ? `<div class="card-body small muted">${icon("clock")} Retour arrière indisponible pendant une préparation des prévisions.</div>` : ""}</div>`;
   slot.querySelectorAll("button[data-vid]").forEach((b) => b.addEventListener("click", async () => {

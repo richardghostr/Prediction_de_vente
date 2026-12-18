@@ -6,7 +6,7 @@ Usage : python -X utf8 tests/performance/benchmark_versioning.py [paliers…] [-
 Chaque palier tourne dans un processus séparé, dans une racine d'espaces temporaire effacée ensuite, et
 n'est lancé que si la mémoire physique libre dépasse 0,75 Gio + une estimation du besoin (protection de la
 machine locale). Données synthétiques : n lignes (date × magasin × article, quantités de Poisson).
-Mesures, pour deux imports successifs puis un retour arrière vers le premier :
+Mesures, pour deux imports successifs, un retour arrière vers le premier puis un réimport identique :
 * stockage brut (copie immuable adressée par contenu, SHA-256 compris) ;
 * empreinte canonique exacte (canonical-v2) de la table normalisée ;
 * compression gzip de la table normalisée ;
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -64,8 +63,12 @@ def one(n: int) -> dict:
         from src.ingestion.ids import canonical_fingerprint
         from src.workspace import dataset_ops, versions
         from src.workspace.ingest import ingest
+        from src.workspace.publish import _rmtree
         from src.workspace.store import create_workspace
         ws = create_workspace("Bench L06")
+        staged = []                                      # besoin temporaire déclaré à chaque publication
+        real_ensure = versions.ensure_space
+        versions.ensure_space = lambda path, needed, **kw: (staged.append(int(needed)), real_ensure(path, needed, **kw))[1]
         first, second = frame(n, 1), frame(n, 2)
         upload = first.to_csv(index=False).encode("utf-8")
         stage = tmp / "stage"
@@ -82,7 +85,7 @@ def one(n: int) -> dict:
         t0 = time.perf_counter()
         packed = versions.gzip_bytes(body)
         t_gz = time.perf_counter() - t0
-        shutil.rmtree(stage)
+        _rmtree(stage)          # blobs en lecture seule (immuables)
         t0 = time.perf_counter()
         v1 = ingest(ws, first, MAPPING, upload_name="ventes.csv", upload_bytes=upload, missing_days="zero",
                     holidays="none")["dataset_version_id"]
@@ -96,6 +99,15 @@ def one(n: int) -> dict:
         t_restore = time.perf_counter() - t0
         version_bytes = _size(ws.path / "datasets" / v1)
         views = sum(_size(ws.path / d) for d in ("data/original", "data/sources"))
+        datasets_two = _size(ws.path / "datasets")
+        raw_two = _size(ws.path / "raw")
+        # Réimport des mêmes octets avec les mêmes choix : version et blob réutilisés (déduplication).
+        t0 = time.perf_counter()
+        again = ingest(ws, first, MAPPING, upload_name="ventes-copie.csv", upload_bytes=upload, missing_days="zero",
+                       holidays="none")
+        t_again = time.perf_counter() - t0
+        dedup_saved = (len(upload) + version_bytes) - ((_size(ws.path / "raw") - raw_two)
+                                                       + (_size(ws.path / "datasets") - datasets_two))
         return {"rows": len(first), "upload_mib": round(len(upload) / 2**20, 2),
                 "store_raw_s": round(t_raw, 3), "fingerprint_s": round(t_fp, 3), "gzip_s": round(t_gz, 3),
                 "gzip_ratio": round(len(packed) / max(1, len(body)), 3),
@@ -104,6 +116,10 @@ def one(n: int) -> dict:
                 "raw_mib": round(_size(ws.path / "raw") / 2**20, 2),
                 "version_mib": round(version_bytes / 2**20, 2), "views_mib": round(views / 2**20, 2),
                 "versions": len(versions.version_ids(ws.path)),
+                "datasets_two_versions_mib": round(datasets_two / 2**20, 2),
+                "reimport_reused_version": bool(again.get("version_reused")) and again["dataset_version_id"] == v1,
+                "reimport_s": round(t_again, 2), "dedup_saved_mib": round(dedup_saved / 2**20, 2),
+                "max_staged_mib": round(max(staged) / 2**20, 2) if staged else None,
                 "view_consistent": versions.lineage(ws.path)["view_consistent"],
                 "peak_working_set_mib": round(peak_rss() / 2**20, 1)}
     finally:
