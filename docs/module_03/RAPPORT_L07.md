@@ -24,11 +24,21 @@ Les recettes HTTP (100/100) et Edge headless (59/59) passent. Le benchmark a ré
 ## 2. SHA initial et final
 
 - Initial : `86735e1adc5be31fb8d7f080327d477c5be652d4` (fin de L06) ; `main` = `0606f28`.
-- Final : voir §20 (dernier commit poussé de la PR #19).
+- Dernier commit de code et de tests : `3146343f69d9ccd6298fc8b54a8cd0f0f305ec50`, CI verte (6/6).
+- Final : le commit qui complète ce rapport (`docs(m03-l07): rapport L07 complété…`). C'est la tête de la
+  PR #19. Il ne modifie que ce fichier ; son SHA et sa CI sont donnés dans la description de la PR.
 
 ## 3. Commits poussés
 
-Voir §20 (liste `git log 86735e1..HEAD`).
+Poussés sans force sur `feature/module-03-data-engineering`, au-dessus de `86735e1` :
+
+| SHA | Sous-lots | Contenu |
+|---|---|---|
+| `32742c5` | A–G | delta explicable, modes ajout/correction/remplacement, idempotence, ING-06 résolu, tests existants adaptés |
+| `b5c67ca` | H | étape de décision dans l'assistant d'import, recettes HTTP et Edge des trois modes |
+| `871e292` | validation | imports incrémentaux, scénario H par HTTP, entreprises BZ et suivantes, benchmark |
+| `3146343` | documentation | rapport, `IMPORTS_INCREMENTAUX.md`, `IDEMPOTENCE_ET_CORRECTIONS.md`, D55–D63, plans, matrice |
+| (tête) | documentation | ce rapport complété (§2, §3, §20, verdict) |
 
 ## 4. Résultats de l'audit initial (L07-A)
 
@@ -249,8 +259,13 @@ non remesuré après cet ajustement.
 
 ## 20. GitHub et CI
 
-À compléter au moment du push : SHA final, commits, état de la CI sur ce SHA exact (voir le message de
-clôture de la session et la description de la PR #19).
+- PR #19 : toujours **en brouillon**, ouverte, non fusionnée ; titre « Module 03 — Data engineering et
+  ingestion (L00 à L07) » ; description mise à jour pour L07.
+- CI sur `3146343` (exécution 50287510130) : **6/6 verts**. Détail : `test` (6 min 44 s),
+  `windows-training`, `windows-import-worker-versions` 3.11 et 3.14, `windows-qa-script` et GitGuardian.
+- Le commit de tête ne modifie que ce rapport. Sa CI est vérifiée avant la clôture et indiquée dans la
+  description de la PR.
+- `main` n'a pas changé (`0606f28`) ; checkout principal non modifié ; aucun déploiement, rien sur Vercel.
 
 ## 21. Limites et risques résiduels
 
@@ -281,4 +296,20 @@ clôture de la session et la description de la PR #19).
 
 ## Verdict
 
-Voir le message de clôture (verdict justifié, après CI verte sur le SHA final).
+**GO pour M03-L08**, sous réserve de l'autorisation explicite de l'utilisateur. L08 n'est pas commencé.
+
+Justification :
+- tous les objectifs de L07 sont démontrés par des tests verts, y compris le scénario H par HTTP
+  (3 versions, pas de quatrième, correction conservée, empreintes hors oct.–déc. identiques) ;
+- ING-06 est résolu par XPASS strict. Le registre des défauts connus est vide et il reste 0 xfail ;
+- la suite donne 1227 réussis, 0 échec, 9 ignorés. Recettes : HTTP 100/100, Edge 59/59 sur le code
+  final. CI : 6/6 sur le SHA du code ;
+- aucune protection du module 02 n'a été affaiblie : CSRF, RBAC, isolation, et pas de contournement
+  par simple confirmation.
+
+Points ouverts, qui ne bloquent pas L08 et dont plusieurs en sont l'objet :
+- environ 1 Gio de RSS à 500k lignes ;
+- benchmark non remesuré après le dernier ajustement de D63 ;
+- purge reportée ;
+- devises non modélisées ;
+- recette visuelle manuelle non faite.
