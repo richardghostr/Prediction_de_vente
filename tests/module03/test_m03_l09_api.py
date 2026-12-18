@@ -371,3 +371,20 @@ def test_platform_admin_without_membership_sees_no_import(client, security_accou
     assert client.get(f"/api/spaces/{sid}/imports").status_code == 404
     assert client.get(f"/api/spaces/{sid}/imports/{d['import']['id']}").status_code == 404
     assert client.delete(f"/api/spaces/{sid}/imports/{d['import']['id']}").status_code == 404
+
+
+def test_guided_deposit_has_the_upload_size_limit_but_json_steps_keep_theirs(client, security_account):
+    """Constat L09 (benchmark) : le dépôt guidé était plafonné à la limite JSON (2 Mio). Il a désormais la même
+    limite que `/upload` (inchangée) ; les étapes JSON de l'import restent plafonnées à 2 Mio."""
+    from src.security.middleware import MAX_JSON_BODY
+    sid = _space(client, security_account["organization_id"], "L09 gros depot")
+    rows = ["Date,Magasin,Article,Quantité"] + [
+        f"{d:%Y-%m-%d},M{s:03d},A{p:03d},{(d.dayofyear + s + p) % 9 + 1}"
+        for d in pd.date_range("2024-01-01", "2024-07-31") for s in range(25) for p in range(20)]
+    data = ("\n".join(rows) + "\n").encode("utf-8")
+    assert len(data) > MAX_JSON_BODY
+    d = deposit(client, sid, "gros.csv", data)
+    assert d["import"]["state"] == "profiled" and d["upload"]["rows"] == len(rows) - 1
+    big = {"mapping": d["upload"]["mapping"], "conventions": {"x": "y" * (MAX_JSON_BODY + 10)}}
+    r = step(client, sid, d["import"]["id"], "mapping", **big)
+    assert r.status_code == 413

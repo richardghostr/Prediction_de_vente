@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from http.cookies import SimpleCookie
 import logging
+import re
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
@@ -15,6 +16,9 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_PATHS = {"/", "/favicon.svg", "/health/live", "/health/ready"}
 PUBLIC_AUTH_POSTS = {"/api/auth/login", "/api/auth/invitations/accept"}
 UPLOAD_SUFFIXES = ("/upload", "/plan", "/fill")
+# M03-L09 : dépôt du parcours guidé (`POST /api/spaces/{space}/imports`), même limite que `/upload` ; les étapes
+# JSON (`/imports/{id}/mapping`, `/check`…) gardent la limite JSON.
+_GUIDED_DEPOSIT = re.compile(r"^/api/spaces/[^/]+/imports$")
 MAX_JSON_BODY = 2 * 1024 * 1024
 UPLOAD_BODY_OVERHEAD = 16 * 1024 * 1024
 
@@ -46,8 +50,12 @@ def _origin_is_same_host(origin: str, host_header: str) -> bool:
         return False
 
 
+def _is_upload(path: str) -> bool:
+    return (path.startswith("/api/spaces/") and path.endswith(UPLOAD_SUFFIXES)) or bool(_GUIDED_DEPOSIT.match(path))
+
+
 def _request_limit(path: str) -> int:
-    if path.startswith("/api/spaces/") and path.endswith(UPLOAD_SUFFIXES):
+    if _is_upload(path):
         from src.serve.web import MAX_UPLOAD
         return MAX_UPLOAD + UPLOAD_BODY_OVERHEAD
     return MAX_JSON_BODY
@@ -56,7 +64,7 @@ def _request_limit(path: str) -> int:
 def _request_too_large_detail(
     path: str, limit: int, observed_bytes: int | None = None, *, declared: bool = False,
 ) -> str:
-    if path.startswith("/api/spaces/") and path.endswith(UPLOAD_SUFFIXES):
+    if _is_upload(path):
         from src.serve.web import MAX_UPLOAD, _format_upload_size
 
         upload_limit = _format_upload_size(MAX_UPLOAD)
