@@ -239,7 +239,8 @@ partagent l'organisation A : l'ordre HTTP puis navigateur est documenté.
 - Suite complète au code `6e67767` (journal 177) : 1 377 réussis, **1 échec**, 9 ignorés : le test de traçabilité
   ne connaissait pas encore les fichiers de tests L09 cités par la matrice. Corrigé en `e20729e` (liste des
   fichiers complétée, aucune vérification retirée) ; le test passe (7/7) ; suite complète relancée au SHA final.
-- CI : 6 tâches vertes sur chaque commit L09 poussé ; SHA final et résultat dans le rapport de clôture.
+- CI : verte sur `2c3dbab`, `f51ca52`, `e56baaa`, `626f4c9` ; **rouge sur `6e67767`** (même test de traçabilité,
+  run 50399785566), corrigée par `e20729e`. SHA final et résultat de sa CI dans le rapport de clôture.
 - PR #19 mise à jour (titre et description L00 à L09), **non fusionnée** ; `main` inchangé.
 
 ## 21. Risques résiduels et validations partielles
