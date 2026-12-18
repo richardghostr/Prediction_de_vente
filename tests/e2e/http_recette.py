@@ -333,6 +333,7 @@ def run(port):
     check("L05 : autre organisation sans accès au rapport d'assemblage", r.status_code in (403, 404), r.status_code)
     _recette_l06(a, v, b, ca, s5, au, check)
     _recette_l07(a, v, b, ca, check)
+    _recette_l08(a, b, ca, cb, check)
     print(json.dumps({"space": space, "space_b": space_b, "passed": sum(x["ok"] for x in results),
                       "total": len(results), "results": results}, ensure_ascii=False, indent=1))
 
@@ -554,6 +555,95 @@ def _recette_l07(a, v, b, ca, check):
           and len(doc["versions"]) == 3 and doc["current"] == j3.get("dataset_version_id"), r4.text[:200])
     check("L07 H : total final = H1 + H2 + correction", total() == float(h1["Quantité"].sum() + h2["Quantité"].sum()
                                                                      + 2 * len(fix)), total())
+
+
+
+def _recette_l08(a, b, ca, cb, check):
+    """M03-L08 : file d'imports sur un vrai serveur (deux organisations au même moment), réimport identique,
+    caractères invisibles refusés, identifiants exacts. Valeurs attendues calculées ici."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import pandas as pd
+    from src.workspace.store import get_workspace
+
+    def sales(start, end, stores=("M1", "007"), products=("A1", "00042")):
+        return pd.DataFrame([{"Date": d.strftime("%Y-%m-%d"), "Magasin": s, "Article": p,
+                              "Quantité": (d.dayofyear + len(s) * 3 + len(p)) % 7 + 1}
+                             for d in pd.date_range(start, end) for s in stores for p in products])
+
+    def space(who, org, name):
+        return who.post("/api/spaces", json={"name": name, "organization_id": org}).json()["id"]
+
+    def upload(who, sid, name, data):
+        return who.post(f"/api/spaces/{sid}/upload", files={"file": (name, data, "text/csv")})
+
+    def deposit(who, sid, name, df):
+        u = upload(who, sid, name, df.to_csv(index=False).encode("utf-8"))
+        if u.status_code != 200:
+            return u
+        j = u.json()
+        return who.post(f"/api/spaces/{sid}/import", json={"upload_id": j["upload_id"], "mapping": j["mapping"],
+                                                           "missing_days": "zero", "holidays": "none"})
+
+    def published(sid):
+        ws = get_workspace(sid)
+        return pd.concat([pd.read_csv(ws.path / "data" / "original" / f"{s}.csv",
+                                      dtype={"store_id": str, "product_id": str})
+                          for s in ("train", "validation", "test")], ignore_index=True)
+
+    big_stores = tuple(f"S{i:03d}" for i in range(20))
+    big_products = tuple(f"P{i:04d}" for i in range(6))
+    da = sales("2022-01-01", "2024-12-31", big_stores, big_products)          # 131 520 lignes
+    db = sales("2023-01-01", "2024-12-31", big_stores[:10], big_products)     # 43 800 lignes
+    sa, sb = space(a, ca["org"], "Recette L08 A"), space(b, cb["org"], "Recette L08 B")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fa = pool.submit(deposit, a, sa, "a.csv", da)
+        fb = pool.submit(deposit, b, sb, "b.csv", db)
+        ra, rb = fa.result(), fb.result()
+    check("L08 : deux organisations importent au même moment, aucune ne reçoit 409",
+          ra.status_code == 200 and rb.status_code == 200, f"{ra.status_code} {rb.status_code} {rb.text[:120]}")
+    qa, qb = a.get("/api/imports/queue"), b.get("/api/imports/queue")
+    ta = [t for t in qa.json().get("tickets", []) if t["workspace"] == sa]
+    tb = [t for t in qb.json().get("tickets", []) if t["workspace"] == sb]
+    runs = sorted((t["started"], t["finished"]) for t in ta + tb if t["started"] and t["finished"])
+    overlap = any(runs[i + 1][0] < runs[i][1] for i in range(len(runs) - 1))
+    check("L08 : traitements jamais simultanés (capacité 1), attente et traitement mesurés séparément",
+          len(runs) == len(ta + tb) >= 4 and not overlap
+          and all(t["wait_seconds"] is not None and t["run_seconds"] is not None for t in ta + tb), runs)
+    check("L08 : chaque organisation ne voit que ses tickets",
+          all(t["workspace"] != sb for t in qa.json()["tickets"]) and all(t["workspace"] != sa for t in qb.json()["tickets"]),
+          "")
+    lim = qa.json().get("limits", {})
+    check("L08 : limites par défaut (1 traitement, file ≤ 24) et aucun chemin interne",
+          lim.get("concurrency") == 1 and lim.get("queue_max") <= 24 and "workspaces" not in qa.text
+          and ":\\\\" not in qa.text, lim)
+    pa, pb = published(sa), published(sb)
+    check("L08 : totaux publiés exacts pour les deux organisations",
+          int(pa["quantity"].sum()) == int(da["Quantité"].sum()) and int(pb["quantity"].sum()) == int(db["Quantité"].sum())
+          and len(pa.groupby(["store_id", "product_id"])) == 120 and len(pb.groupby(["store_id", "product_id"])) == 60,
+          (pa["quantity"].sum(), da["Quantité"].sum()))
+    before = a.get(f"/api/spaces/{sa}/versions").json()
+    r = deposit(a, sa, "a (copie).csv", da.sample(frac=1, random_state=8)[["Quantité", "Article", "Date", "Magasin"]])
+    after = a.get(f"/api/spaces/{sa}/versions").json()
+    check("L08 : même contenu redéposé → aucune nouvelle version",
+          r.status_code == 200 and r.json().get("outcome") == "unchanged" and after["current"] == before["current"]
+          and len(after["versions"]) == len(before["versions"]), r.text[:200])
+
+    sc = space(a, ca["org"], "Recette L08 caractères")
+    body = "Date,Magasin,Article,Quantité\n" + "".join(f"2024-01-{d:02d},M1,A1,{d}\n" for d in range(1, 29))
+    r = upload(a, sc, "nul.csv", (body + "2024-01-29,M1\x00,A1,3\n").encode("utf-8"))
+    check("L08 : octet nul refusé à l'aperçu avec sa ligne", r.status_code in (400, 413, 422)
+          and "nul" in r.text and "ligne" in r.text, r.text[:200])
+    ok = sales("2024-01-01", "2024-06-30")
+    bad = pd.concat([ok, pd.DataFrame([{"Date": "2024-07-01", "Magasin": "M1\x1f", "Article": "A1", "Quantité": 3}])])
+    r = deposit(a, sc, "controle.csv", bad)
+    check("L08 : caractère de contrôle invisible dans un identifiant → refus explicite, rien publié",
+          r.status_code in (400, 422) and "contrôle invisible" in r.text
+          and a.get(f"/api/spaces/{sc}/versions").json().get("current") is None, r.text[:200])
+    r = deposit(a, sc, "exacts.csv", ok)
+    pub = published(sc) if r.status_code == 200 else pd.DataFrame(columns=["store_id", "product_id"])
+    check("L08 : zéros initiaux publiés exactement (007, 00042)", r.status_code == 200
+          and set(pub["store_id"]) == {"M1", "007"} and set(pub["product_id"]) == {"A1", "00042"}, r.text[:200])
 
 
 if __name__ == "__main__":

@@ -155,9 +155,10 @@ def detect(path: Path) -> EncodingResult:
     if b"\x00" in head:
         layout = _nul_layout(head)
         if layout is None:
-            raise _refuse("encoding.binary", "Le fichier contient des octets nuls : ce n'est pas un fichier "
-                          "texte lisible (fichier binaire, ou UTF-16/UTF-32 sans marque d'encodage).", None,
-                          "utf-8", SAVE_AS_UTF8, attempts)
+            line = head[:head.index(b"\x00")].count(b"\n") + 1      # M03-L08 : diagnostic localisé (ING-34)
+            raise _refuse("encoding.binary", f"Le fichier contient un caractère nul (octet 0) ligne {line} : ce "
+                          "n'est pas un fichier texte lisible tel quel (caractère invisible, fichier binaire, ou "
+                          "UTF-16/UTF-32 sans marque d'encodage).", None, "utf-8", SAVE_AS_UTF8, attempts)
         failure = _scan(path, layout, 0)
         attempts.append(_attempt(layout, failure))
         if failure:

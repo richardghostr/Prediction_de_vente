@@ -74,6 +74,17 @@ def test_csv_with_a_nul_is_refused_at_preview(client, security_account):
     assert _current(client, sid) is None                                    # rien publié
 
 
+def test_nul_in_the_first_bytes_is_refused_with_its_line(client, security_account):
+    """Un octet nul dans les 4 096 premiers octets est vu par la détection d'encodage (refus « binaire ») : le
+    message donne aussi sa ligne (recette HTTP L08)."""
+    sid = _space(client, security_account["organization_id"], "L08 NUL début")
+    data = "Date,Magasin,Article,Qte\n2024-01-01,M1,A1,2\n2024-01-02,M1\x00,A1,3\n".encode("utf-8")
+    r = _upload(client, sid, "ventes.csv", data)
+    _refused(r, "caractère nul")
+    assert "ligne 3" in r.text
+    assert _current(client, sid) is None
+
+
 def _set_aside_explicitly(r, name):
     """Politique L05 des dépôts multiples : un fichier illisible est écarté AVEC une note explicite (nom, ligne,
     cause) ; les autres sont assemblés. Jamais de fusion d'identifiants, jamais de silence."""
