@@ -231,8 +231,39 @@ Ces points sont testés nominativement : `test_old_routes_keep_the_same_role_rul
 
 ## 9. Résultats de validation
 
-RESULTS_PENDING
+| Contrôle | Révision | Résultat | Source |
+|---|---|---|---|
+| Suite complète Windows, Python 3.14.1 | `63216ac` | **1 413 réussis, 0 échec, 9 ignorés** (13 min 27 s) ; 1 408 + 5 nouveaux tests | journal 219 |
+| Tests ciblés sécurité, isolation, M03 L06-L10 | `4359013` (code identique) | 457 réussis, 0 échec | journal 216 |
+| Nouveaux tests de configuration de production | — | 5 réussis | — |
+| CI `ci.yml` : Linux 3.11 (suite complète et lint), Windows training, worker 3.11 et 3.14, PowerShell 5.1 et 7 | `63216ac` | tous réussis (run 50469935075) ; le job Linux tourne en `-qq`, sans décompte | GitHub |
+| GitGuardian (PR #26) | `63216ac` | pass | GitHub |
+| Recette Docker Linux CI | `87d2346` | 31 PASS, 1 non exécuté (§4) | run 50469284185 |
+
+Le seul commit postérieur à `63216ac` complète ce rapport (§9 et §10), qu'aucun test ne lit.
+
+Ressources : une seule tâche lourde à la fois ; 3,2 à 3,3 Go de RAM libres avant les campagnes. Le serveur de
+sonde (port 8017) est arrêté et ses données synthétiques sont supprimées. Aucun Docker local n'a été lancé.
+L'instance Horizon du propriétaire (port 8000) n'a pas été touchée.
 
 ## 10. Verdicts
 
-VERDICTS_PENDING
+| Verdict | Décision | Motif |
+|---|---|---|
+| Clôture du module 01 | **GO** | file, verrous, concurrence (TRAIN-2X prouvé avec 2 workers), Windows et Linux verts, Docker Linux CI qualifié |
+| Clôture du module 02 pour le développement local | **GO** | autorisation, CSRF, CSP appliquée, cookies, isolation, quotas et limites testés ; image non root vérifiée en conteneur ; réserves restantes propres à l'exposition publique |
+| Clôture du module 03 | **GO** (confirmé) | intégré dans `main` ; revue ciblée sans défaut ; ING-16 et ING-24 restent partiels (documentés) |
+| Aptitude à l'exposition publique | **NO GO** | SEC-06 (charge réelle, streaming de bout en bout) ; SEC-07 (proxy HTTPS, HSTS et cookies `Secure` sur le domaine cible) ; hôte cible et Docker Desktop non qualifiés ; 4 incidents GitGuardian à classer par le propriétaire |
+
+### Actions laissées au propriétaire
+
+1. Classer les 4 incidents GitGuardian (procédure du §7).
+2. Facultatif : recette graphique manuelle (non réalisée, non bloquante).
+3. Avant toute exposition publique : choisir l'hôte et le proxy TLS cibles, puis y rejouer SEC-06 et SEC-07 et la
+   recette Docker.
+
+### Point de reprise du module 04
+
+Partir de `main` après la fusion de cette PR. Lire `docs/module_03/TRANSMISSION_MODULE_04.md` et
+`docs/PASSATION_HORIZON_MODULE_03.md` §7. Sujets ouverts pour M04 : GAIN-NA, avertissement LightGBM `eval_set`.
+**Le module 04 n'est pas commencé et n'est pas autorisé.**
