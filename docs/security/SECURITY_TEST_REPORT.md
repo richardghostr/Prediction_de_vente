@@ -1,5 +1,7 @@
 # Rapport de validation sécurité — module 02
 
+> **État courant consolidé — 19 décembre 2026.** Ce document est conservé comme historique ; ses constats décrivent l'état à sa date. L'état courant de chaque réserve (module 02 compris : image Docker non root `USER 1000:1000`, MODEL-CONFIG résolu par ING-06, PR #16 et #19 fusionnées) est tenu dans [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../../docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 **État initial :** suite complète validée sur sandbox Linux, 15 décembre 2026. Données synthétiques et DB/fichiers temporaires uniquement. Ces résultats sont conservés comme historique; l'addendum daté en fin de document décrit la consolidation courante. Ils ne constituent ni une certification ni un test de production.
 
 ## Exigences vérifiées

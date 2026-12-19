@@ -115,8 +115,15 @@ incompatible produit un état not-ready au lieu d'un conteneur faussement health
 
 `app` et `training-worker` partagent `./workspaces` (`WORKSPACES_DIR=/app/workspaces`) ainsi que les
 répertoires `models` et `reports`. Le worker est limité par défaut à 2 CPU, 4 Gio de RAM et 32 processus.
-L'image n'impose pas encore de directive `USER` et s'exécute donc en root; ne forcez pas un UID/GID non-root
-sur des volumes existants sans vérifier leurs permissions sur une copie QA, car cela peut casser les écritures.
+L'image s'exécute en utilisateur non root (`USER 1000:1000` dans le `Dockerfile`, `user: "1000:1000"` dans
+Compose, racine en lecture seule, `cap_drop: ALL`, `no-new-privileges`). Des volumes créés autrefois par une
+image root peuvent appartenir à root : vérifier leurs permissions sur une copie QA avant de relancer.
+
+Recette Docker isolée sans Docker local : le workflow GitHub Actions `Docker QA (Linux)`
+(`.github/workflows/docker-qa.yml`) rejoue `tests/validate-training-docker.sh` sur un runner Linux, avec des
+volumes temporaires et sans secret. Il se déclenche en posant l'étiquette `qa-docker` sur une PR (la retirer
+ensuite) ou manuellement depuis `main`. Une réussite sous Linux CI ne qualifie ni Docker Desktop Windows ni
+un environnement public.
 `HORIZON_PERSISTENT_QUEUE` vaut `1` par défaut dans Compose; les valeurs numériques sont validées au
 démarrage. Voir [.env.example](../.env.example) et le guide de recette Windows du [rapport module 01](REFONTE_MODULE_ENTRAINEMENT.md).
 

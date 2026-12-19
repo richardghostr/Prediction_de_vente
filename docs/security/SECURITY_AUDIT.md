@@ -1,5 +1,7 @@
 # Horizon — audit de sécurité du module 02
 
+> **État courant consolidé — 19 décembre 2026.** Ce document est conservé comme historique ; ses constats décrivent l'état à sa date. L'état courant de chaque réserve (module 02 compris : image Docker non root `USER 1000:1000`, MODEL-CONFIG résolu par ING-06, PR #16 et #19 fusionnées) est tenu dans [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../../docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 **État :** audit de code interne, non indépendant; état consolidé au 16 décembre 2026. Les vérifications intermédiaires du 15 décembre restent historiques et sont corrigées par le dernier addendum. Ce document ne constitue ni une certification OWASP ni une autorisation d’exposition publique.
 
 ## Périmètre et méthode

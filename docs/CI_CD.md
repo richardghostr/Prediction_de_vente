@@ -1,5 +1,18 @@
 # CI/CD du projet Horizon
 
+## État courant (19 décembre 2026)
+
+- `ci.yml` (push et PR) : `test` (Linux, Python 3.11, suite complète et lint bloquant
+  `flake8 --select=E9,F63,F7,F82`), `windows-training`, `windows-qa-script` (PowerShell 5.1 et 7),
+  `windows-import-worker-versions` (3.11 et 3.14).
+- `docker-qa.yml` (**nouveau**) : recette Docker isolée sur runner Linux (build au SHA courant, API et worker
+  sains, UID 1000, écritures limitées, recette HTTP, limites cgroup, sauvegarde et restauration sur copie,
+  redémarrage et persistance). Déclenchement : étiquette `qa-docker` sur une PR ou `workflow_dispatch` ;
+  jamais sur chaque push, pour limiter le coût. Preuves : artefact `docker-qa-evidence` (sans identifiants).
+- GitGuardian : contrôle de PR, toujours actif. Les 4 incidents historiques de la PR #16 restent distincts de
+  toute nouvelle détection ; voir le rapport de consolidation.
+- PR #16 (module 02) et #19 (module 03) sont fusionnées. Les sections ci-dessous sont historiques.
+
 ## Contrôles GitHub Actions
 
 Le workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) reste actif et distinct du déploiement :

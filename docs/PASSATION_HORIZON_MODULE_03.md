@@ -1,5 +1,7 @@
 # Horizon — Passation et reprise avant le module 03
 
+> **État courant consolidé — 19 décembre 2026.** Ce document est conservé comme historique ; ses constats décrivent l'état à sa date. L'état courant de chaque réserve (module 02 compris : image Docker non root `USER 1000:1000`, MODEL-CONFIG résolu par ING-06, PR #16 et #19 fusionnées) est tenu dans [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 Date : 17 décembre 2026. Commit de référence : `3006a979aa54b950819ae0b1f3aaf74d056b75b3`
 (`refactor/horizon-security`, PR #16 ouverte vers `main`, non fusionnée). Code applicatif identique à `66e5663`.
 
