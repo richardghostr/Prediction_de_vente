@@ -218,7 +218,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 |---|---|
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows faite (WIN-SUITE-01, PR #20) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
-| 03 Data Engineering et ingestion | branche `feature/module-03-data-engineering` (worktree `Horizon-QA/worktrees/module03-dev`), PR #19 en brouillon, **non fusionnée** : lots **L00 à L10 terminés** (clôture locale en attente de validation ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `REGISTRE_ING.md`). Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
+| 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

@@ -1,95 +1,90 @@
-# Module 03 — Intégration, mise à jour, sauvegarde et retour arrière (M03-L10-M)
+# Module 03 — Intégration, mise à jour, sauvegarde et retour arrière
 
-Procédures pour une installation **locale** (Windows, sans Docker) qui passe de `main` (modules 01 et 02) à la
-branche du module 03. Aucune de ces étapes n'a été exécutée sur l'installation réelle de l'utilisateur : elles
-ont été vérifiées sur des données synthétiques (tests cités) et par la recette sur un serveur isolé (port 8017).
+Procédures pour une installation **locale** (Windows, sans Docker) passée de `main` `0606f28` (modules 01 et 02)
+au module 03 (`main` `96243ad`, 19 décembre 2026). L'intégration réelle est décrite dans
+[RAPPORT_INTEGRATION_MAIN.md](RAPPORT_INTEGRATION_MAIN.md). Le retour arrière a été **rejoué sur des données
+synthétiques** (§ 4) ; il n'a jamais été exécuté sur l'installation réelle.
 
 ## 1. Ce qui change à l'intégration
 
-| Élément | Changement | Migration à lancer |
+| Élément | Changement | Effet au premier démarrage |
 |---|---|---|
-| Dépendances (`requirements*.txt`, `requirements.lock`) | aucun | aucune (`horizon-setup.bat` ne réinstalle rien) |
+| Dépendances (`requirements*.txt`, `requirements.lock`) | aucun | `horizon-setup.bat` ne réinstalle rien |
 | Scripts `horizon-*.bat` | aucun | — |
-| Base d'identité (`.horizon-security.sqlite`) | aucun changement de schéma | aucune |
-| Nouvelles bases SQLite | `.horizon-mapping-memory.sqlite` (mémoire des correspondances), créée au premier usage | aucune |
-| Espaces existants | lus tels quels ; `datasets/`, `imports/`, `raw/` créés seulement au **prochain import** | aucune |
-| `pipeline.yaml` d'un espace | révision 3 appliquée au prochain entraînement, réglages utilisateur conservés (`config_migrations.py`, ING-06) ; configuration illisible : opération bloquée, jamais remplacée | automatique, idempotente |
-| Autorisation d'entraînement | exigée pour toute nouvelle préparation, y compris dans les espaces antérieurs (D75) | aucune ; demandée à l'utilisateur au prochain entraînement |
-| Espace sans version de données | version « historique » créée **uniquement** lors d'une autorisation explicite, tracée dans l'audit | aucune |
-| Anciennes routes `upload` / `assemble` / `import` | conservées, dépréciées (en-tête `Deprecation`, D76) | — |
+| Base d'identité (`.horizon-security.sqlite`) | aucun changement de schéma (version 1) | aucun (comptes, organisations, liaisons conservés) |
+| **File d'entraînement (`.training-queue.sqlite`)** | **schéma 5 → 6** : colonne `dataset_version_id` ajoutée | **migration technique automatique et additive** au premier démarrage ; tâches conservées ; **l'ancien code refuse ensuite cette base** (« schema is newer ») |
+| Nouvelle base | `.horizon-mapping-memory.sqlite`, créée au premier usage de la mémoire des correspondances | — |
+| Espaces existants | lus tels quels ; `datasets/`, `imports/`, `raw/` créés seulement au **prochain import** | aucun |
+| `pipeline.yaml` d'un espace | révision 3 au prochain entraînement ; choix de l'utilisateur rangés dans `settings.yaml` (`model_settings`) | aucun avant un entraînement |
+| Autorisation d'entraînement | exigée pour toute nouvelle préparation, y compris dans les espaces antérieurs (D75) | demandée au prochain entraînement |
+| Espace sans version de données | version « historique » créée **uniquement** lors d'une autorisation explicite, tracée | aucun |
+| Anciennes routes `upload` / `assemble` / `import` | conservées, dépréciées (D76) | — |
 
-Aucune migration réelle n'est nécessaire et aucune n'a été lancée.
+Aucune migration **métier** (données, modèles, rapports) n'est lancée.
 
-## 2. Avant l'intégration : sauvegarde
+## 2. Avant l'intégration : sauvegarde à froid vérifiée
 
-1. Arrêter Horizon (`horizon-stop.bat`) ; vérifier que le port 8000 est libre.
-2. Sauvegarde cohérente des espaces et des bases (outil du module 03, testé en L06) :
+1. Arrêter Horizon : `horizon-stop.bat` ; contrôler avec `horizon-status.bat` (API et worker arrêtés, aucune tâche
+   `claimed`, `running` ou `cancelling`) ; aucun fichier `-wal`, `-shm` ou `-journal` ; dossier
+   `workspaces/.horizon-import-temp` vide.
+2. Copier dans un **dossier neuf** hors du dépôt (`%USERPROFILE%\HorizonBackups\avant-m03-<horodatage>`) :
+   `workspaces` (avec les bases SQLite), `models`, `reports`, `archive`, `data`, `configs`, `notebooks`, `.env`
+   (sensible : jamais affiché ni versionné). Exclure seulement `__pycache__` et `.ipynb_checkpoints`.
+3. Pour chaque fichier : empreinte SHA-256 de la source avant et après copie, et de la copie (un fichier modifié
+   pendant la copie arrête tout) ; `PRAGMA integrity_check` sur chaque base copiée (ouverte en lecture seule) ;
+   manifeste `backup-manifest.json` (date, SHA du code, racines, nombre de fichiers, taille, empreintes, résultat).
+4. **Pas de fusion** si la vérification n'est pas `ok`.
 
-   ```bat
-   %LOCALAPPDATA%\Horizon\venv\Scripts\python -X utf8 -c "from pathlib import Path; from src.workspace import backup; print(backup.create_backup(Path('workspaces'), Path(r'%USERPROFILE%\HorizonBackups\avant-m03')))"
-   %LOCALAPPDATA%\Horizon\venv\Scripts\python -X utf8 -c "from pathlib import Path; from src.workspace import backup; print(backup.verify_backup(Path(r'%USERPROFILE%\HorizonBackups\avant-m03')))"
-   ```
+L'outil `src/workspace/backup.py` (module 03) n'est pas utilisé pour l'installation réelle avant intégration : il
+n'existe pas sur l'ancien `main` et il prend des verrous dans les espaces ; la copie à froid ci-dessus ne lit que
+la source.
 
-   `verify_backup` doit renvoyer `[]`. Le dossier de destination doit être neuf.
-   Ce module n'existe pas sur `main` : il faut l'exécuter depuis le code du module 03 (étape 3, avant de
-   redémarrer), ou utiliser la copie à froid de [MIGRATION_AND_RECOVERY.md](../security/MIGRATION_AND_RECOVERY.md)
-   (`Copy-Item` de `workspaces`, `models`, `reports`), serveur arrêté.
-3. Conserver aussi `models/` et `reports/` (copie à froid) : ils ne font pas partie de la sauvegarde d'espaces.
-4. Ne rien supprimer de l'ancienne installation.
+## 3. Intégration
 
-## 3. Intégration (après accord explicite de l'utilisateur)
+1. Vérifier : `main` inchangé et contenu dans la branche, PR mergeable, CI verte sur le SHA exact, diff sans
+   secret ni donnée réelle, `vercel.json` avec `git.deploymentEnabled: false`.
+2. PR prête pour revue, fusion **par commit de fusion** (historique conservé), branche conservée.
+3. Attendre la CI du commit de fusion ; si elle échoue, ne pas mettre à jour l'installation.
+4. Checkout principal : `git fetch` puis `git merge --ff-only origin/main` (jamais `reset --hard` ni `clean`).
+5. `horizon-status.bat` doit indiquer « Environnement à jour » ; sinon `horizon-setup.bat`.
+6. `horizon-start.bat -Light`, puis `horizon-status.bat` (API live/ready 200, worker prêt).
+7. Après le démarrage, comparer l'installation au manifeste : seuls `.training-queue.sqlite` (migration 5 → 6) et
+   `.horizon-security.sqlite` (initialisation au démarrage) peuvent différer.
 
-1. Fusion de la PR #19 dans `main` sur GitHub (décision de l'utilisateur ; **non faite**).
-2. Dans le checkout principal : `git pull` sur `main`.
-3. `horizon-setup.bat` (ne réinstalle rien : dépendances inchangées).
-4. `horizon-start.bat`, puis vérifier :
-   - `GET /api/health` → 200 ;
-   - un espace existant : prévisions, rapports, page Modèles consultables sans changement ;
-   - **Préparer les prévisions** → l'application demande l'autorisation de la version actuelle ;
-   - un import guidé de test sur un espace synthétique.
+## 4. Retour arrière : toujours par restauration de la sauvegarde
 
-Compatibilité vérifiée sur données synthétiques :
+**Un simple `git checkout` de l'ancien code n'est pas un retour arrière complet.** Scénario rejoué sur données
+synthétiques (journaux 206 et 207 de la campagne d'intégration) :
 
-- `tests/integration/test_pipeline.py::test_legacy_workspace_models_and_forecasts_survive_migration_and_move` :
-  anciens modèles et prévisions lisibles après migration et déplacement ;
-- `tests/module03/test_m03_l06_versioning.py::test_BM_historical_workspace_is_initialized_idempotently_without_inventing_lineage` ;
-- `tests/module03/test_m03_l10_consent.py::test_pre_versioning_space_gets_a_traced_historical_version_only_on_explicit_consent` :
-  espace sans version (état M01/M02), ancien modèle conservé octet pour octet, refus sans autorisation,
-  version historique créée seulement après autorisation explicite, aucune version attribuée après coup à l'ancien
-  modèle ;
-- `::test_space_fed_only_by_the_old_routes_needs_consent_before_its_next_training`,
-  `::test_deleted_registry_never_reactivates_a_permissive_policy` ;
-- recette HTTP L10, scénario ML en 14 étapes (ancien modèle toujours consultable après une nouvelle version) ;
-- `tests/unit/test_config_paths.py` (chemins Windows/Linux historiques, files déplacées).
+| Étape | Résultat |
+|---|---|
+| État M02 créé par l'ancien code (import, exclusion, période non fiable, ancien modèle) | lu par l'ancien code |
+| Sauvegarde, passage à M03, réglage LightGBM modifié par l'utilisateur, nouvelle version publiée | `model_settings` capturé, version active créée |
+| Ancien code sur les données M03 (copie isolée) | **lecture possible** (empreintes, exclusions, périodes, chargement des ventes ; colonne `day_status` ignorée) **mais** avant un entraînement l'ancien `upgrade_config` **remet le réglage à sa valeur par défaut** (3 007 → 3 000) et ignore `settings.yaml` ; le sens de `day_status` (jours imputés, inconnus) est perdu |
+| Ancien code sur une file migrée par M03 (schéma 6) | **refus** : « Training queue database schema is newer than this application » |
+| Restauration de la sauvegarde M02 dans un dossier neuf | **identique octet pour octet** à l'état M02 ; lue par l'ancien code ; file au schéma 5 acceptée |
 
-## 4. Retour arrière
+Conclusion : **le retour arrière exige la restauration d'une sauvegarde compatible** (celle prise avant
+l'intégration). La lecture directe des données M03 par l'ancien code n'est pas sûre.
 
-Points d'attention (non rejoués sur une installation réelle) :
+Procédure :
 
-- `main` ignore les dossiers ajoutés par M03, mais ses entraînements réappliquent l'ancien comportement
-  d'`upgrade_config` : `models` et `selection` reviennent aux valeurs par défaut (défaut ING-06 de `main`) ; les
-  réglages rangés par M03 dans `settings.yaml` (`model_settings`) ne sont pas relus ;
-- une table publiée par M03 contient des colonnes supplémentaires (`quantity_returned`, `price_source`,
-  `day_status`) ; leur lecture par le pipeline de `main` **n'a pas été testée** ; pour un état antérieur certain,
-  restaurer la sauvegarde (étape 4).
+1. `horizon-stop.bat` ; vérifier qu'aucune tâche n'est en cours.
+2. **Archiver** l'état postérieur à l'intégration sans rien supprimer : renommer `workspaces`, `models`,
+   `reports` en `…-apres-m03-<horodatage>` (ou les copier hors du dépôt). Ces données restent récupérables pour une
+   nouvelle intégration.
+3. Copier le contenu de `files/` de la sauvegarde vers les emplacements libérés (jamais par-dessus des fichiers
+   existants), puis vérifier les empreintes contre `backup-manifest.json`.
+4. Revenir à l'ancien code par un **revert** du commit de fusion sur une branche dédiée, ou un checkout détaché de
+   `0606f28` (jamais de réécriture d'historique ni de force-push).
+5. `horizon-start.bat`, `horizon-status.bat`, puis vérifier les espaces et modèles.
 
-1. Arrêter Horizon.
-2. Revenir au code de `main` antérieur (`git checkout 0606f28` ou revert du commit de fusion — jamais de
-   réécriture d'historique).
-3. Les dossiers ajoutés par M03 (`datasets/`, `imports/`, `raw/`, `training_consent.json`,
-   `.horizon-mapping-memory.sqlite`) sont ignorés par `main` ; **ne pas les supprimer** (ils resserviront à une
-   nouvelle intégration).
-4. Si un état antérieur exact est exigé : restaurer la sauvegarde **dans un dossier neuf**
-   (`backup.restore_backup(sauvegarde, dossier_neuf)`, vérification avant et après écriture), puis faire pointer
-   `WORKSPACES_DIR` vers ce dossier. La restauration n'écrit jamais par-dessus des données existantes.
+Les données publiées après l'intégration (nouvelles versions, autorisations, imports) ne sont **pas** reprises par
+l'ancien code : elles restent dans l'archive de l'étape 2.
 
-Limites : le retour arrière vers `main` n'a pas été rejoué sur une installation réelle ; seule la restauration sur
-un autre chemin est testée (`test_m03_l06_versioning.py`, BW) ; la durabilité après coupure de courant dépend du
-support (fsync par fichier).
+## 5. Ce qui n'est pas autorisé par ces procédures
 
-## 5. Ce qui n'est pas autorisé par cette procédure
-
-- Aucun déploiement public : SEC-06 et SEC-07 restent ouverts (voir
-  [SECURITY_TEST_REPORT.md](../security/SECURITY_TEST_REPORT.md)).
-- Aucune purge de versions, de modèles ou de rapports.
-- Aucun changement Vercel (`vercel.json` garde `git.deploymentEnabled: false`).
+- Aucun déploiement public : SEC-06 et SEC-07 restent ouverts
+  ([SECURITY_TEST_REPORT.md](../security/SECURITY_TEST_REPORT.md)).
+- Aucune purge de versions, de modèles ou de rapports ; aucune restauration par-dessus des données existantes.
+- Aucun changement Vercel.
