@@ -137,9 +137,11 @@ Contrôles réussis à la seconde exécution :
 - **Arrêt et intégrité** : arrêt propre du seul projet QA. Intégrité SQLite `ok` sur les 4 bases (SQLITE-01).
 
 Non exécuté : PYTEST-01, la suite complète sur l'hôte du runner (statut « DÉLÉGUÉ » depuis la micro-consolidation, §11). Elle est volontairement omise, car le job `test`
-de `ci.yml` la joue sur le même SHA. Le script compte tout contrôle non exécuté comme « PARTIEL » : la
-conclusion GitHub de la seconde exécution est donc « failure », avec le code de sortie 2. Ce n'est pas un échec de
-contrôle. Ce comportement prudent est conservé ; aucune troisième exécution n'a été lancée.
+de `ci.yml` la joue sur le même SHA. La conclusion GitHub de la seconde exécution est « failure » (code de sortie 2, statut PARTIEL).
+*Rectificatif (micro-consolidation, §11)* : ce PARTIEL avait **deux** causes. La première est PYTEST-01 non exécuté.
+La seconde est un défaut de comptabilité du script : il attendait un identifiant générique `CONTAINER-02`, alors
+que les contrôles de santé sont enregistrés par service (`CONTAINER-02-app` et `CONTAINER-02-training-worker`,
+tous deux PASS). Aucun contrôle Docker n'avait échoué.
 
 **Docker sous Linux (CI) : qualifié sur les points ci-dessus. Docker Desktop Windows : Non exécuté** (aucun Docker
 local, conformément à la consigne). L'environnement public cible : inexistant, non qualifié.
@@ -279,6 +281,10 @@ Partir de `main` après la fusion de cette PR. Lire `docs/module_03/TRANSMISSION
     `rapport.json` (`delegated`), et doit être vérifié dans les checks du même SHA.
   - Un contrôle **non exécuté** ou manquant garde le statut PARTIEL (code 2).
   - Une délégation non autorisée est requalifiée « NON EXÉCUTÉ ».
+
+  - Les contrôles de santé attendus sont ceux de chaque service (`CONTAINER-02-app`,
+    `CONTAINER-02-training-worker`), et non un identifiant générique jamais enregistré. Ce défaut de comptabilité
+    rendait la recette PARTIELLE à tort (runs 50469284185 et 50495863062).
 
   Une recette dont tous les contrôles Docker réussissent se termine donc avec le code 0. Test :
   `tests/unit/test_docker_qa_report_status.py`.

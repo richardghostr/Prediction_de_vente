@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "validate-training-docker.sh"
-EXPECTED = ["GIT-01", "COMPOSE-01", "IMAGE-01", "CONTAINER-01", "CONTAINER-02", "API-01", "API-02", "RUNTIME-01",
+EXPECTED = ["GIT-01", "COMPOSE-01", "IMAGE-01", "CONTAINER-01", "CONTAINER-02-app", "CONTAINER-02-training-worker", "API-01", "API-02", "RUNTIME-01",
             "DOCKER-UID-app", "DOCKER-UID-training-worker", "PYTEST-01", "DOCKER-RESTART", "SQLITE-01", "TEMP-01",
             "CLEANUP-01"]
 
@@ -69,6 +69,15 @@ def test_missing_expected_control_is_partial(tmp_path):
     code, report, _ = _run(tmp_path, records)
     assert code == "PARTIAL"
     assert next(r for r in report["results"] if r["id"] == "SQLITE-01")["status_code"] == "NOT_RUN"
+
+
+def test_health_checks_are_expected_per_service(tmp_path):
+    # Les contrôles de santé sont enregistrés par service : un identifiant générique « CONTAINER-02 » ne doit pas
+    # être ajouté comme non atteint (cause réelle du PARTIEL des runs 50469284185 et 50495863062).
+    code, report, _ = _run(tmp_path, _all_pass(**{"PYTEST-01": ("DELEGATED", "DÉLÉGUÉ")}))
+    assert code == "PASS" and "CONTAINER-02" not in {r["id"] for r in report["results"]}
+    records = [r for r in _all_pass() if r["id"] != "CONTAINER-02-training-worker"]
+    assert _run(tmp_path, records)[0] == "PARTIAL"
 
 
 def test_unauthorised_delegation_is_requalified_not_run(tmp_path):
