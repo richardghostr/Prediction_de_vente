@@ -82,7 +82,7 @@ redact() {
 
 record_test() {
   local id="$1" objective="$2" command="$3" duration="$4" expected="$5" actual="$6" code="$7" evidence="$8" status="$9"
-  py_run -c 'import json,runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); f=open(sys.argv[1],"a",encoding="utf-8"); codes={"VALIDÉ":"PASS","ÉCHEC":"FAIL","PARTIEL":"PARTIAL","NON EXÉCUTÉ":"NOT_RUN","BLOQUÉ":"BLOCKED"}; code=codes[sys.argv[10]]; f.write(json.dumps(dict(id=sys.argv[2],objective=r["redact_output"](sys.argv[3]),command=r["redact_output"](sys.argv[4]),duration_seconds=float(sys.argv[5]),expected=r["redact_output"](sys.argv[6]),actual=r["redact_output"](sys.argv[7]),exit_code=None if sys.argv[8]=="None" else int(sys.argv[8]),evidence=r["redact_output"](sys.argv[9]),status=sys.argv[10],status_code=code),ensure_ascii=False)+"\n"); f.close()' \
+  py_run -c 'import json,runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); f=open(sys.argv[1],"a",encoding="utf-8"); codes={"VALIDÉ":"PASS","ÉCHEC":"FAIL","PARTIEL":"PARTIAL","NON EXÉCUTÉ":"NOT_RUN","BLOQUÉ":"BLOCKED","DÉLÉGUÉ":"DELEGATED"}; code=codes[sys.argv[10]]; f.write(json.dumps(dict(id=sys.argv[2],objective=r["redact_output"](sys.argv[3]),command=r["redact_output"](sys.argv[4]),duration_seconds=float(sys.argv[5]),expected=r["redact_output"](sys.argv[6]),actual=r["redact_output"](sys.argv[7]),exit_code=None if sys.argv[8]=="None" else int(sys.argv[8]),evidence=r["redact_output"](sys.argv[9]),status=sys.argv[10],status_code=code),ensure_ascii=False)+"\n"); f.close()' \
     "$RECORDS" "$id" "$objective" "$command" "$duration" "$expected" "$actual" "$code" "$evidence" "$status"
 }
 
@@ -145,20 +145,29 @@ for test_id, objective, command in expected:
         records.append(dict(id=test_id, objective=objective, command=command, duration_seconds=0,
                             expected="Executed by the default recipe", actual="Not reached", exit_code=None,
                             evidence="No result was produced before the run stopped.", status="NON EXÉCUTÉ", status_code="NOT_RUN"))
-status_codes = {item["status_code"] for item in records}
+# Seuls les contrôles explicitement délégués à une autre CI du même SHA peuvent être « DÉLÉGUÉ » ; toute autre
+# délégation est requalifiée « NON EXÉCUTÉ » (le rapport ne doit jamais verdir un contrôle non prouvé).
+DELEGABLE = {"PYTEST-01": "job `test` de .github/workflows/ci.yml (suite complète, même SHA)"}
+for item in records:
+    if item["status_code"] == "DELEGATED" and item["id"] not in DELEGABLE:
+        item.update(status="NON EXÉCUTÉ", status_code="NOT_RUN")
+delegated = [item["id"] for item in records if item["status_code"] == "DELEGATED"]
+status_codes = {item["status_code"] for item in records} - {"DELEGATED"}
 if failure == "1": status_code = "BLOCKED" if blocked == "1" else "FAIL"
 elif "FAIL" in status_codes: status_code = "FAIL"
 elif "BLOCKED" in status_codes: status_code = "BLOCKED"
 elif "PARTIAL" in status_codes or "NOT_RUN" in status_codes: status_code = "PARTIAL"
 else: status_code = "PASS"
 status = {"PASS":"VALIDÉ", "FAIL":"ÉCHEC", "PARTIAL":"PARTIEL", "NOT_RUN":"NON EXÉCUTÉ", "BLOCKED":"BLOQUÉ"}[status_code]
+if status_code == "PASS" and delegated: status = "VALIDÉ (contrôles Docker) — délégués : " + ", ".join(delegated)
 summary = dict(qa_id=run_id, compose_project=project, image=f"horizon-runtime:{image_tag}", git_commit=commit,
                python=py_version, host_port=port, status=status, status_code=status_code, results=records,
+               delegated={i: DELEGABLE[i] for i in delegated},
                diagnostics_file="diagnostics-redacted.txt", raw_logs_retained=False)
 (root / "rapport.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 lines = ["# Horizon Module 02 — validation Docker", "", f"- QA: `{run_id}`", f"- Commit: `{commit}`",
          f"- Image: `horizon-runtime:{image_tag}`", f"- Python: `{py_version}`", f"- Port local: `{port}`",
-         f"- Résultat: **{status}** — code: {status_code}", "", "| ID | Objectif | Commande | Durée (s) | Attendu | Obtenu | Code | Statut | Preuve |",
+         f"- Résultat: **{status}** — code: {status_code}"] + [f"- Délégué : `{i}` → {DELEGABLE[i]} (à vérifier dans les checks du même SHA)" for i in delegated] + ["", "| ID | Objectif | Commande | Durée (s) | Attendu | Obtenu | Code | Statut | Preuve |",
          "|---|---|---|---:|---|---|---:|---|---|"]
 for item in records:
     values = [item.get("id"), item.get("objective"), item.get("command"), item.get("duration_seconds"),
@@ -544,7 +553,7 @@ PY
 STATE_BEFORE="$("${COMPOSE[@]}" exec -T app python -c "$STATE_CODE" 2>&1 || true)"
 
 if [[ "$QA_SKIP_PYTEST" == 1 ]]; then
-  record_test "PYTEST-01" "Run full synthetic functional/security suite on the runner" "python tests/run_pytest_redacted.py -q" 0 "Suite executed by the CI test job" "skipped on request (HORIZON_QA_SKIP_PYTEST=1)" None "Same SHA covered by the Linux test job" "NON EXÉCUTÉ"
+  record_test "PYTEST-01" "Run full synthetic functional/security suite on the runner" "python tests/run_pytest_redacted.py -q" 0 "Suite executed by the CI test job" "delegated (HORIZON_QA_SKIP_PYTEST=1)" None "Not run here; proven only by the ci.yml test job on the same SHA" "DÉLÉGUÉ"
 elif py_run -c 'import pytest' >/dev/null 2>&1; then
   HOST_WORKSPACES="$QA_ROOT/host-workspaces"
   PYTEST_CASE_REPORT="$REPORT_DIR/pytest-cases.json"

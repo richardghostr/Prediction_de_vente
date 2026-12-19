@@ -1,5 +1,7 @@
 # Module 03 — Synthèse de validation (clôture L10)
 
+> **État courant consolidé (19/12/2026)** : ce rapport reste l'historique de sa date. Statuts à jour de SEC-06, SEC-07, Docker non root et GitGuardian : [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 SHA validé `81defb9` (code identique à `e7ea8ab` ; les commits suivants ne touchent que la documentation et les
 résultats de mesure). Données exclusivement synthétiques. Journaux : `%LOCALAPPDATA%\Horizon-QA\maintenance\logs`.
 

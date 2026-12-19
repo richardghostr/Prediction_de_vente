@@ -28,6 +28,8 @@ Catégories : **Résolue avec preuve**, **Mitigée**, **Non exécutée**, **Non 
 | SEC-07 CSP, en-têtes, HTTPS | P1 ouvert | **Mitigée** (local) ; **Bloquante pour l'exposition publique** (proxy et domaine cibles absents) | §3 |
 | GG-01 / GG-04 incidents GitGuardian | non qualifiés | **Mitigée** (fixtures synthétiques prouvées) ; classement par le propriétaire requis | §7 |
 | TEST09 anciennes erreurs `disk I/O` | cause non identifiée | **Mitigée** : non reproduites (suites complètes 0 échec depuis la PR #20) ; cause non établie | — |
+| SEC-13 « image exécutée en root » (doublon de DOCKER-ROOT-01) | P2 ouvert | **Résolue avec preuve** | idem DOCKER-ROOT-01 |
+| SEC-10 audit non signé, SEC-11 invitations par lien, SEC-12 pas de MFA ni de récupération autonome | P2 acceptés par conception | **Reportées** (évolutions produit, sans correctif rapide) | `SECURITY_TEST_REPORT.md` |
 | GAIN-NA | M04 | **Reportée** (module 04) | — |
 | PASSWORD-RESET | reporté | **Reportée** | — |
 
@@ -82,8 +84,9 @@ Testé :
 
 Non exécuté :
 
-- HSTS, COOP/CORP et cookies `Secure` derrière un proxy TLS réel. L'application n'émet pas HSTS ; il revient au
-  proxy.
+- HSTS, COOP/CORP et cookies `Secure` derrière un proxy TLS réel. *Rectificatif (micro-consolidation)* : l'application émet bien
+  HSTS (`max-age=63072000`) quand `HORIZON_ENV=production` ; la recette tournait en `development`. COOP et CORP
+  `same-origin` sont désormais émis (§11).
 - Aucun proxy ni domaine cible n'existe. Aucun proxy de test n'a été monté : ce serait une infrastructure nouvelle.
 
 **Mitigée en local, bloquante pour l'exposition publique.**
@@ -133,7 +136,7 @@ Contrôles réussis à la seconde exécution :
   après (PERSIST-01 : 3 runs, 3 modèles, 18 versions, 13 espaces).
 - **Arrêt et intégrité** : arrêt propre du seul projet QA. Intégrité SQLite `ok` sur les 4 bases (SQLITE-01).
 
-Non exécuté : PYTEST-01, la suite complète sur l'hôte du runner. Elle est volontairement omise, car le job `test`
+Non exécuté : PYTEST-01, la suite complète sur l'hôte du runner (statut « DÉLÉGUÉ » depuis la micro-consolidation, §11). Elle est volontairement omise, car le job `test`
 de `ci.yml` la joue sur le même SHA. Le script compte tout contrôle non exécuté comme « PARTIEL » : la
 conclusion GitHub de la seconde exécution est donc « failure », avec le code de sortie 2. Ce n'est pas un échec de
 contrôle. Ce comportement prudent est conservé ; aucune troisième exécution n'a été lancée.
@@ -267,3 +270,35 @@ L'instance Horizon du propriétaire (port 8000) n'a pas été touchée.
 Partir de `main` après la fusion de cette PR. Lire `docs/module_03/TRANSMISSION_MODULE_04.md` et
 `docs/PASSATION_HORIZON_MODULE_03.md` §7. Sujets ouverts pour M04 : GAIN-NA, avertissement LightGBM `eval_set`.
 **Le module 04 n'est pas commencé et n'est pas autorisé.**
+
+## 11. Micro-consolidation du module 02 (19/12/2026, après la PR #26)
+
+- **Recette Docker, code de sortie 2.** Le script distingue désormais trois cas.
+  - Un contrôle **délégué** à une autre CI du même SHA reçoit le statut « DÉLÉGUÉ ». Seul PYTEST-01 peut l'être,
+    au profit du job `test` de `ci.yml`. Il n'est jamais affiché « VALIDÉ » ; il est listé dans `rapport.md` et
+    `rapport.json` (`delegated`), et doit être vérifié dans les checks du même SHA.
+  - Un contrôle **non exécuté** ou manquant garde le statut PARTIEL (code 2).
+  - Une délégation non autorisée est requalifiée « NON EXÉCUTÉ ».
+
+  Une recette dont tous les contrôles Docker réussissent se termine donc avec le code 0. Test :
+  `tests/unit/test_docker_qa_report_status.py`.
+- **En-têtes.** `Cross-Origin-Opener-Policy: same-origin` et `Cross-Origin-Resource-Policy: same-origin` sont
+  ajoutés. HSTS n'est émis qu'en production ; c'est désormais testé
+  (`test_security_headers_isolate_origin_and_hsts_only_in_production`).
+- **Revue des P1 et P2.** Aucune autre anomalie ne se corrige simplement sans nouvelle infrastructure. SEC-10,
+  SEC-11 et SEC-12 relèvent d'évolutions du produit.
+
+## 12. Checklist avant une future mise en production
+
+1. Choisir l'hôte cible, le domaine et le proxy TLS. Démarrer en `HORIZON_ENV=production` avec
+   `HORIZON_COOKIE_SECURE=1` et `HORIZON_ALLOWED_HOSTS` explicite. L'application refuse sinon de démarrer.
+2. Sur cet hôte, rejouer la recette Docker (`tests/validate-training-docker.sh`, volumes QA) et la recette HTTP.
+   Vérifier derrière le proxy : HSTS, cookies `Secure`, CSP sans violation dans le navigateur.
+3. SEC-06 : mesurer une charge réaliste et la mémoire sur l'hôte cible. Décider du streaming de bout en bout
+   (ING-16) ou garder les plafonds actuels.
+4. Classer les 4 incidents GitGuardian historiques (§7).
+5. Sauvegarde : planifier les sauvegardes, puis tester une restauration sur l'hôte cible (procédure
+   `docs/module_03/PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`).
+6. Décider des P2 acceptés (SEC-10 audit, SEC-11 invitations, SEC-12 MFA et récupération) et de la réinitialisation
+   de mot de passe.
+7. Garder `vercel.json` `deploymentEnabled: false` jusqu'à une décision explicite de déploiement.

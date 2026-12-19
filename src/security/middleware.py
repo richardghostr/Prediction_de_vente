@@ -251,6 +251,10 @@ class SecurityHeadersMiddleware:
                     b"referrer-policy": b"strict-origin-when-cross-origin",
                     b"permissions-policy": b"camera=(), microphone=(), geolocation=()",
                     b"x-frame-options": b"SAMEORIGIN",
+                    # Isolation d'origine : l'application n'ouvre aucune fenêtre et ne sert aucune ressource à
+                    # une autre origine (SPA servie par la même origine).
+                    b"cross-origin-opener-policy": b"same-origin",
+                    b"cross-origin-resource-policy": b"same-origin",
                     b"content-security-policy": (
                         b"default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; "
                         b"img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; "

@@ -1,5 +1,7 @@
 # Module 03 — Rapport d'intégration dans `main` (19 décembre 2026)
 
+> **État courant consolidé (19/12/2026)** : ce rapport reste l'historique de sa date. Statuts à jour de SEC-06, SEC-07, Docker non root et GitGuardian : [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 Intégration autorisée explicitement par l'utilisateur après validation du rapport L10. Exécution native Windows,
 sans Docker, sans déploiement, sans nouveau venv ni réinstallation, sans entraînement ni import sur les données
 réelles. Les noms des espaces, comptes et organisations réels ne sont pas reproduits ici.
