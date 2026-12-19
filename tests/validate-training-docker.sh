@@ -18,6 +18,15 @@ DIAGNOSTICS="$REPORT_DIR/diagnostics-redacted.txt"
 ENV_FILE="$REPORT_DIR/compose.qa.env"
 OVERRIDE="$REPORT_DIR/compose.qa.yml"
 mkdir -p "$QA_ROOT/models" "$QA_ROOT/reports" "$QA_ROOT/workspaces"
+# Options lues avant la purge des variables HORIZON_* (plus bas) : recette de bout en bout et suite hôte.
+QA_E2E="${HORIZON_QA_E2E:-0}"
+QA_SKIP_PYTEST="${HORIZON_QA_SKIP_PYTEST:-0}"
+# Linux : les bind mounts conservent les droits de l'hôte. Le dossier QA (et lui seul) est attribué à l'UID/GID
+# fixe des conteneurs (1000:1000) ; Docker Desktop (Windows/macOS) n'en a pas besoin.
+QA_OWNER_FIX="non requis"
+if [[ "$(uname -s)" == Linux && "$(id -u)" != 1000 ]]; then
+  if sudo -n chown -R 1000:1000 "$QA_ROOT" 2>/dev/null; then QA_OWNER_FIX="chown 1000:1000 (sudo)"; else QA_OWNER_FIX="impossible"; fi
+fi
 : > "$RECORDS"
 : > "$DIAGNOSTICS"
 
@@ -224,6 +233,7 @@ if [[ -n "$(git -C "$ROOT" status --porcelain)" ]]; then
   exit 2
 fi
 record_test "GIT-01" "Identify full source SHA" "git rev-parse HEAD" 0 "Full 40-character source SHA" "$COMMIT" 0 "Used for OCI revision label" "VALIDÉ"
+record_test "VOLUME-01" "Align only the QA bind-mount root with the container UID/GID" "chown QA root" 0 "Container UID 1000 can write its synthetic volumes" "$QA_OWNER_FIX" 0 "Only the unique QA directory; never real data" "$([[ $QA_OWNER_FIX == impossible ]] && printf BLOQUÉ || printf VALIDÉ)"
 
 while IFS='=' read -r name _; do
   case "$name" in HORIZON_*|WORKSPACES_DIR|MODELS_DIR|REPORTS_DIR|PIPELINE_CONFIG|DATA_DIR|COMPOSE_*) unset "$name" ;; esac
@@ -430,7 +440,99 @@ MEMORY_JSON="$("${COMPOSE[@]}" exec -T app python -c "$MEMORY_CODE" 2>&1 || true
 if printf '%s' "$MEMORY_JSON" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert "peak_bytes" in x'; then MEMORY_STATUS="VALIDÉ"; else MEMORY_STATUS="PARTIEL"; fi
 record_test "RESOURCE-01" "Record API cgroup memory current/peak when available" "docker exec read cgroup memory counters" 0 "RSS/commit measurement labelled by cgroup interface" "$MEMORY_JSON" 0 "memory.peak is cgroup usage, not virtual address space" "$MEMORY_STATUS"
 
-if py_run -c 'import pytest' >/dev/null 2>&1; then
+LIMITS_CODE="$(cat <<'PY'
+import json
+from pathlib import Path
+out = {}
+for key, name in (("memory_max", "memory.max"), ("pids_max", "pids.max"), ("cpu_max", "cpu.max"),
+                  ("memory_peak", "memory.peak"), ("memory_current", "memory.current")):
+    try:
+        out[key] = Path("/sys/fs/cgroup", name).read_text().strip()
+    except (FileNotFoundError, PermissionError, OSError):
+        out[key] = None
+print(json.dumps(out))
+PY
+)"
+if [[ "$QA_E2E" == 1 ]]; then
+  WRITE_CODE="$(cat <<'PY'
+import json, os
+r = {}
+for p in ("/app/src/.qa-probe", "/app/configs/.qa-probe", "/.qa-probe", "/usr/local/.qa-probe"):
+    try:
+        open(p, "x").close(); os.remove(p); r[p] = "writable"
+    except OSError as e:
+        r[p] = type(e).__name__
+print(json.dumps(r))
+PY
+)"
+  WRITE_JSON="$("${COMPOSE[@]}" exec -T app python -c "$WRITE_CODE" 2>&1 || true)"
+  if printf '%s' "$WRITE_JSON" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert x and all(v!="writable" for v in x.values()); print("code and root filesystem refuse writes")'; then w_status="VALIDÉ"; else w_status="ÉCHEC"; FAILURE=1; fi
+  record_test "WRITE-01" "Writes limited to mounted data and /tmp" "docker exec write probes outside mounts" 0 "Code, configuration and root filesystem not writable" "$WRITE_JSON" 0 "Mounted data and /tmp writability proven by DOCKER-STORAGE-01" "$w_status"
+
+  # Recette HTTP complète (synthétique) contre les conteneurs : comptes créés DANS le conteneur API, scénarios
+  # pilotés depuis l'hôte avec l'UID des conteneurs (le script lit et simule des pannes dans le volume QA).
+  E2E_DIR="$REPORT_DIR/e2e-code"
+  mkdir -p "$E2E_DIR/tests"
+  cp -R "$ROOT/src" "$E2E_DIR/" && cp -R "$ROOT/tests/e2e" "$ROOT/tests/module03" "$E2E_DIR/tests/" && chmod -R a+rX "$E2E_DIR"
+  CREDS_FILE="$REPORT_DIR/e2e-creds.json"
+  if "${COMPOSE[@]}" exec -T -e HORIZON_RECETTE_CREDS=/tmp/qa-creds.json app python - prepare < "$ROOT/tests/e2e/http_recette.py" >/dev/null 2>>"$DIAGNOSTICS" \
+     && "${COMPOSE[@]}" exec -T app cat /tmp/qa-creds.json > "$CREDS_FILE"; then
+    chmod 0644 "$CREDS_FILE"
+    "${COMPOSE[@]}" exec -T app python -c 'import os; os.remove("/tmp/qa-creds.json")' || true
+    PYBIN="$(readlink -f "$(command -v "${PYTHON_CMD[0]}")")"
+    start="$(date +%s)"
+    if sudo -n -u '#1000' -g '#1000' env HOME=/tmp PYTHONDONTWRITEBYTECODE=1 WORKSPACES_DIR="$QA_ROOT/workspaces" \
+         HORIZON_SECURITY_DB="$QA_ROOT/workspaces/.horizon-security.sqlite" HORIZON_RECETTE_CREDS="$CREDS_FILE" \
+         bash -c 'cd "$1" && exec "$2" -X utf8 tests/e2e/http_recette.py run "$3"' _ "$E2E_DIR" "$PYBIN" "$PORT" \
+         > "$REPORT_DIR/e2e-http.json" 2> "$REPORT_DIR/e2e-http.err"; then e2e_code=0; else e2e_code=$?; fi
+    end="$(date +%s)"
+    E2E_SUMMARY="$(py_run -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); bad=[c.get("name") or c.get("label") or str(c)[:80] for c in d.get("checks",[]) if not c.get("ok")]; print(json.dumps({"passed":d.get("passed"),"total":d.get("total"),"failed":bad[:20]},ensure_ascii=False))' "$REPORT_DIR/e2e-http.json" 2>&1 || printf '{"error":"recette output unreadable"}')"
+    if printf '%s' "$E2E_SUMMARY" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert x.get("total") and x["passed"]==x["total"]'; then e2e_status="VALIDÉ"; else e2e_status="PARTIEL"; FAILURE=1; fi
+    record_test "E2E-01" "Synthetic HTTP recette against the containers (guided import, consent, real light training, forecasts, multi-organisation)" "tests/e2e/http_recette.py run" "$((end-start))" "All checks pass" "$E2E_SUMMARY" "$e2e_code" "Synthetic accounts and data in the QA volume only" "$e2e_status"
+    rm -f "$CREDS_FILE"
+  else
+    record_test "E2E-01" "Synthetic HTTP recette against the containers" "http_recette.py prepare (in container)" 0 "Synthetic accounts created" "prepare failed" 1 "See diagnostics" "ÉCHEC"
+    FAILURE=1
+  fi
+
+  for service in app training-worker; do
+    LJSON="$("${COMPOSE[@]}" exec -T "$service" python -c "$LIMITS_CODE" 2>&1 || true)"
+    if printf '%s' "$LJSON" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert x["memory_max"] not in (None,"max") and x["pids_max"] not in (None,"max") and x["cpu_max"] and not x["cpu_max"].startswith("max")'; then l_status="VALIDÉ"; else l_status="PARTIEL"; fi
+    record_test "LIMITS-$service" "Effective cgroup v2 limits and memory peak after the recette ($service)" "read /sys/fs/cgroup" 0 "memory.max, pids.max and cpu.max bounded" "$LJSON" 0 "cgroup counters of the container, not host RSS" "$l_status"
+  done
+
+  RESTORE_CODE="$(cat <<'PY'
+import json
+from pathlib import Path
+from src.workspace import backup
+b = backup.create_backup(Path("/app/workspaces"), Path("/tmp/qa-backup"))
+v = backup.verify_backup(Path("/tmp/qa-backup"))
+r = backup.restore_backup(Path("/tmp/qa-backup"), Path("/tmp/qa-restore"))
+print(json.dumps({"backup": {k: b[k] for k in ("workspaces", "files", "bytes") if k in b}, "verify": v,
+                  "restored_workspaces": len(r.get("workspaces", [])), "databases": r.get("databases")}, default=str))
+PY
+)"
+  RJSON="$("${COMPOSE[@]}" exec -T app python -c "$RESTORE_CODE" 2>&1 || true)"
+  if printf '%s' "$RJSON" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert x["verify"]==[] and x["restored_workspaces"]>0'; then r_status="VALIDÉ"; else r_status="ÉCHEC"; FAILURE=1; fi
+  record_test "RESTORE-01" "QA backup, verification and restore into a new directory inside the container" "backup.create_backup/verify_backup/restore_backup" 0 "Verified backup restored on another path" "$(printf '%s' "$RJSON" | tail -c 1500)" 0 "Synthetic QA data; restore target is new tmpfs directory" "$r_status"
+  "${COMPOSE[@]}" exec -T app python -c 'import shutil; [shutil.rmtree(p, ignore_errors=True) for p in ("/tmp/qa-backup", "/tmp/qa-restore")]' || true
+fi
+
+STATE_CODE="$(cat <<'PY'
+import json
+from pathlib import Path
+root = Path("/app/workspaces")
+print(json.dumps({"runs": len(list(root.glob("*/runs/*/run.json"))),
+                  "models": len(list(root.glob("*/runs/*/*.pkl"))),
+                  "versions": len(list(root.glob("*/datasets/dsv-*/manifest.json"))),
+                  "spaces": len([p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")])}))
+PY
+)"
+STATE_BEFORE="$("${COMPOSE[@]}" exec -T app python -c "$STATE_CODE" 2>&1 || true)"
+
+if [[ "$QA_SKIP_PYTEST" == 1 ]]; then
+  record_test "PYTEST-01" "Run full synthetic functional/security suite on the runner" "python tests/run_pytest_redacted.py -q" 0 "Suite executed by the CI test job" "skipped on request (HORIZON_QA_SKIP_PYTEST=1)" None "Same SHA covered by the Linux test job" "NON EXÉCUTÉ"
+elif py_run -c 'import pytest' >/dev/null 2>&1; then
   HOST_WORKSPACES="$QA_ROOT/host-workspaces"
   PYTEST_CASE_REPORT="$REPORT_DIR/pytest-cases.json"
   mkdir -p "$HOST_WORKSPACES"
@@ -447,6 +549,9 @@ if run_step "DOCKER-RESTART" "Restart isolated API and worker" "Both services be
 for service in app training-worker; do
   if wait_healthy "$service"; then record_test "DOCKER-RESTART-$service" "Post-restart health" "docker inspect health" 0 "running healthy" "running healthy" 0 "Restart path" "VALIDÉ"; else record_test "DOCKER-RESTART-$service" "Post-restart health" "docker inspect health" 300 "running healthy" "not healthy" 1 "Restart failure diagnostics collected by exit trap" "ÉCHEC"; exit 1; fi
 done
+STATE_AFTER="$("${COMPOSE[@]}" exec -T app python -c "$STATE_CODE" 2>&1 || true)"
+if [[ -n "$STATE_BEFORE" && "$STATE_BEFORE" == "$STATE_AFTER" ]]; then p_status="VALIDÉ"; else p_status="ÉCHEC"; FAILURE=1; fi
+record_test "PERSIST-01" "Spaces, versions, runs and models persist across restart" "count before/after docker compose restart" 0 "Identical counts" "before=$STATE_BEFORE after=$STATE_AFTER" 0 "Synthetic QA volume" "$p_status"
 
 QA_BYTES="$(py_run -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); print(sum(x.stat().st_size for x in p.rglob("*") if x.is_file()))' "$QA_ROOT")"
 record_test "TEMP-01" "Measure synthetic QA temporary storage" "sum file sizes under unique QA directory" 0 "Workspace and temporary files remain within this QA root" "$QA_BYTES bytes" 0 "No global temporary directory or project data scanned" "VALIDÉ"

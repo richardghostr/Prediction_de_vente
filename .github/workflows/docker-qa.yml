@@ -1,0 +1,59 @@
+name: Docker QA (Linux)
+
+# Recette Docker isolée et coûteuse : jamais à chaque push. Lancement manuel, ou sur une PR portant le label
+# « qa-docker » (retirer le label après la campagne). Données synthétiques uniquement, aucun secret, aucun
+# déploiement, aucun volume réel. Ne qualifie ni Docker Desktop Windows ni l'environnement public.
+on:
+  workflow_dispatch: {}
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  docker-linux-qa:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'qa-docker'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*
+      - run: pip install -r requirements.lock -r requirements-dev.txt
+      - name: Prérequis Docker
+        run: |
+          docker version --format 'Docker {{.Server.Version}}'
+          docker compose version
+          echo "cgroup: $(stat -fc %T /sys/fs/cgroup)"
+      - name: Recette Docker isolée (build au SHA courant, API + worker, recette HTTP, restauration, redémarrage)
+        env:
+          HORIZON_QA_OUTPUT_ROOT: ${{ runner.temp }}/horizon-docker-qa
+          HORIZON_QA_E2E: "1"
+          HORIZON_QA_SKIP_PYTEST: "1"
+        run: bash tests/validate-training-docker.sh
+      - name: Synthèse
+        if: always()
+        run: |
+          python - "${{ runner.temp }}/horizon-docker-qa" <<'PY'
+          import collections, json, pathlib, sys
+          for rec in pathlib.Path(sys.argv[1]).glob("*/results.ndjson"):
+              rows = [json.loads(l) for l in rec.read_text(encoding="utf-8").splitlines() if l.strip()]
+              print(dict(collections.Counter(r["status_code"] for r in rows)))
+              for r in rows:
+                  print(f'{r["status_code"]:8} {r["id"]:28} {str(r["actual"])[:300]}')
+          PY
+      - name: Conserver les preuves (sans identifiants)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-qa-evidence
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/horizon-docker-qa/*/results.ndjson
+            ${{ runner.temp }}/horizon-docker-qa/*/rapport.md
+            ${{ runner.temp }}/horizon-docker-qa/*/diagnostics-redacted.txt
+            ${{ runner.temp }}/horizon-docker-qa/*/e2e-http.json
