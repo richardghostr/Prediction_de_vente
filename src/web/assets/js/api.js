@@ -115,6 +115,11 @@ export const api = {
   /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */
   deleteSpace: (id, confirm) => request("DELETE", sp(id), { confirm }),
   summary: (id) => request("GET", sp(id)),
+  /** Versions de données (M03-L06) : liste, version active, modèles liés, intégrité. */
+  versions: (id) => request("GET", sp(id) + "/versions"),
+  /** Retour à une version conservée ; `expected` = version active affichée (refus si elle a changé). */
+  activateVersion: (id, vid, expected) => request("POST", sp(id) + "/versions/" + encodeURIComponent(vid) + "/activate",
+    { expected_current: expected, confirm: true }),
   dashboard: (id, horizon, opt) => request("GET", sp(id) + "/dashboard" + q({ horizon }), undefined, opt),
   forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),
   csvUrl: (id, horizon) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon }),
@@ -161,20 +166,37 @@ export const api = {
   train: (id) => request("POST", sp(id) + "/train"),
   cancelJob: (id) => request("POST", sp(id) + "/job/cancel"),
   job: (id) => request("GET", sp(id) + "/job", undefined, { quiet: true }),
-  importData: (id, body) => request("POST", sp(id) + "/import", body),
 
-  assemble: (id, body) => request("POST", sp(id) + "/assemble", body),
   holidayCountries: () => request("GET", "/holidays/countries"),
 
-  /** Dépôt d'un ou plusieurs fichiers (`[{file, path}]`) ; `onProgress(fraction)` pendant l'envoi. */
-  uploadMany(id, items, onProgress) { return this.upload(id, items, onProgress); },
+  // M03-L09 : import guidé, porté par une session serveur (états, révision, reprise après rechargement).
+  /** Historique des imports de l'espace et import en cours éventuel (`open`). */
+  imports: (id) => request("GET", sp(id) + "/imports", undefined, { quiet: true }),
+  /** Un import : état, actions permises pour mon rôle, vues de reprise (`upload`, `check`). */
+  importDetail: (id, iid, opt) => request("GET", sp(id) + "/imports/" + encodeURIComponent(iid), undefined, opt),
+  /** Étape d'un import (`assembly`, `mapping`, `check`, `publish`, `rollback`) ; `body.revision` = révision vue. */
+  importStep: (id, iid, step, body) => request("POST", sp(id) + "/imports/" + encodeURIComponent(iid) + "/" + step, body),
+  abandonImport: (id, iid) => request("DELETE", sp(id) + "/imports/" + encodeURIComponent(iid)),
+  /** File d'attente des imports (mes espaces seulement) ; annulation d'un traitement EN ATTENTE. */
+  importQueue: () => request("GET", "/imports/queue", undefined, { quiet: true }),
+  cancelQueued: (ticket) => request("DELETE", "/imports/queue/" + encodeURIComponent(ticket)),
+  /** Autorisation d'entraînement, liée à UNE version de données (jamais reportée sur une autre). */
+  trainingConsent: (id) => request("GET", sp(id) + "/training-consent", undefined, { quiet: true }),
+  grantTrainingConsent: (id, vid) => request("POST", sp(id) + "/training-consent",
+    vid ? { dataset_version_id: vid, confirm: true } : { dataset_version_id: null, confirm: true, initialize_historical: true }),
 
-  /** Dépôt : un CSV seul (`file`) ou une liste `[{file, path}]` (dossier, ZIP, Excel, plusieurs fichiers). */
-  upload(id, file, onProgress) {
+  // M03-L10 (D76) : l'interface n'utilise plus les anciennes routes /upload, /assemble, /import (façades
+  // dépréciées conservées côté serveur pour les clients API, scripts et tests).
+  /** Dépôt qui ouvre un import guidé (M03-L09) : rend `{import, upload}`. */
+  startImport(id, file, onProgress) { return sendFiles(sp(id) + "/imports", file, onProgress); },
+};
+
+/** Envoi de fichiers avec progression (XMLHttpRequest : `fetch` ne donne pas l'avancement de l'envoi). */
+function sendFiles(path, file, onProgress) {
     clearCache();
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
-      x.open("POST", "/api" + sp(id) + "/upload");
+      x.open("POST", "/api" + path);
       const csrf = csrfToken();
       if (csrf) x.setRequestHeader("X-CSRF-Token", csrf);
       x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
@@ -184,14 +206,13 @@ export const api = {
         if (x.status >= 200 && x.status < 300) resolve(d);
         else {
           notifyUnauthorized(x.status);
-          reject(new ApiError(x.status, d?.detail || x.responseText?.slice(0, 300) || x.statusText || "Échec du dépôt", "/upload"));
+          reject(new ApiError(x.status, d?.detail || x.responseText?.slice(0, 300) || x.statusText || "Échec du dépôt", path));
         }
       };
-      x.onerror = () => reject(new ApiError(0, "Connexion interrompue pendant le dépôt.", "/upload"));
+      x.onerror = () => reject(new ApiError(0, "Connexion interrompue pendant le dépôt.", path));
       const f = new FormData();
       if (Array.isArray(file)) file.forEach((it) => f.append("files", it.file, it.path || it.file.name));
       else f.append("file", file);
       x.send(f);
     });
-  },
-};
+}

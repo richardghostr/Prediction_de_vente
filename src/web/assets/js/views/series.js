@@ -12,7 +12,7 @@ export async function openSeries(c, storeId, product) {
   const panel = existing && existing.dataset.key === `${storeId}|${product}` ? existing : openDrawer(`
     <div class="drawer-head">
       <div class="space-avatar">${icon("box")}</div>
-      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted">Magasin ${esc(storeId)}</div></div>
+      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted">${storeId === "__single__" ? "" : `Magasin ${esc(storeId)}`}</div></div>
       <span id="sd-badge"></span>
       <button class="btn ghost icon" data-close aria-label="Fermer">${icon("x")}</button>
     </div>

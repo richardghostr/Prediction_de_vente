@@ -4,6 +4,12 @@
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+/** Nom affiché d'un magasin : le magasin implicite d'une entreprise sans colonne magasin (identifiant
+ *  réservé `__single__`, décision D01) n'est jamais montré sous sa forme technique. */
+export const storeName = (s) => (s === "__single__" ? "Votre magasin" : String(s ?? ""));
+/** Clé de série « magasin / produit » affichée : le magasin implicite disparaît. */
+export const seriesLabel = (k) => String(k ?? "").replace(/^__single__ \/ /, "");
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -270,6 +276,16 @@ function openLayer(cls, html, onClose) {
   document.body.append(ov, panel);
   ov.addEventListener("click", () => closeLayer());
   panel.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeLayer(); });
+  // M03-L10 (accessibilité) : le focus clavier reste dans la fenêtre tant qu'elle est ouverte
+  panel.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const items = [...panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter((x) => x.offsetParent !== null);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  });
   layer = { ov, panel, onClose, prevFocus: document.activeElement };
   requestAnimationFrame(() => { ov.classList.add("open"); panel.classList.add("open"); });
   return panel;

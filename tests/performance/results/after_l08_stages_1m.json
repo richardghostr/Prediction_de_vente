@@ -1,0 +1,199 @@
+{
+ "sha": "f2b55c611d1011b5e418996246d32c3217d000b4",
+ "kind": "stages",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T15:28:04",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 1000000,
+   "wall_s": 39.19,
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.126,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 35.238,
+     "status": 200
+    }
+   ],
+   "process_peak_rss_mib": 1030.5,
+   "stages": {
+    "reader.file_sha256": {
+     "calls": 2,
+     "seconds": 0.037,
+     "peak_rss_mib": 304.1,
+     "rss_increase_mib": 2.0,
+     "materialized_mib": 0.0
+    },
+    "encoding.detect": {
+     "calls": 1,
+     "seconds": 0.032,
+     "peak_rss_mib": 297.8,
+     "rss_increase_mib": 2.6,
+     "materialized_mib": 0.0
+    },
+    "reader.scan_csv": {
+     "calls": 1,
+     "seconds": 3.004,
+     "peak_rss_mib": 326.7,
+     "rss_increase_mib": 31.4,
+     "materialized_mib": 0.0
+    },
+    "web._preview_csv": {
+     "calls": 1,
+     "seconds": 3.006,
+     "peak_rss_mib": 326.7,
+     "rss_increase_mib": 31.4,
+     "materialized_mib": 0.0
+    },
+    "web._propose_for_upload": {
+     "calls": 1,
+     "seconds": 0.005,
+     "peak_rss_mib": 313.4,
+     "rss_increase_mib": 0.1,
+     "materialized_mib": 0.0
+    },
+    "reader.iter_batches": {
+     "calls": 1,
+     "seconds": 0.0,
+     "peak_rss_mib": 303.1,
+     "rss_increase_mib": 0.0,
+     "materialized_mib": 0.0
+    },
+    "reader.check_unchanged": {
+     "calls": 1,
+     "seconds": 0.019,
+     "peak_rss_mib": 304.1,
+     "rss_increase_mib": 1.0,
+     "materialized_mib": 0.0
+    },
+    "reader.read_with_profile": {
+     "calls": 1,
+     "seconds": 3.223,
+     "peak_rss_mib": 348.1,
+     "rss_increase_mib": 45.0,
+     "materialized_mib": 206.5
+    },
+    "web._read_for_import": {
+     "calls": 1,
+     "seconds": 3.641,
+     "peak_rss_mib": 348.1,
+     "rss_increase_mib": 45.0,
+     "materialized_mib": 206.5
+    },
+    "web._import_sources": {
+     "calls": 1,
+     "seconds": 0.0,
+     "peak_rss_mib": 343.4,
+     "rss_increase_mib": 0.0,
+     "materialized_mib": 0.0
+    },
+    "ingest._active_table": {
+     "calls": 2,
+     "seconds": 0.0,
+     "peak_rss_mib": 477.9,
+     "rss_increase_mib": 0.0,
+     "materialized_mib": 0.0
+    },
+    "ingest._first_sales": {
+     "calls": 2,
+     "seconds": 0.0,
+     "peak_rss_mib": 477.9,
+     "rss_increase_mib": 0.0,
+     "materialized_mib": 0.0
+    },
+    "ingest.normalize": {
+     "calls": 1,
+     "seconds": 9.37,
+     "peak_rss_mib": 1030.5,
+     "rss_increase_mib": 687.1,
+     "materialized_mib": 174.1
+    },
+    "ids.canonical_fingerprint": {
+     "calls": 2,
+     "seconds": 5.991,
+     "peak_rss_mib": 1030.5,
+     "rss_increase_mib": 583.7,
+     "materialized_mib": 0.0
+    },
+    "delta.compare": {
+     "calls": 1,
+     "seconds": 1.268,
+     "peak_rss_mib": 593.1,
+     "rss_increase_mib": 115.2,
+     "materialized_mib": 0.0
+    },
+    "delta.summary": {
+     "calls": 1,
+     "seconds": 0.007,
+     "peak_rss_mib": 475.2,
+     "rss_increase_mib": 0.6,
+     "materialized_mib": 0.0
+    },
+    "delta.apply": {
+     "calls": 1,
+     "seconds": 1.023,
+     "peak_rss_mib": 679.5,
+     "rss_increase_mib": 204.2,
+     "materialized_mib": 174.1
+    },
+    "ingest.import_sources": {
+     "calls": 1,
+     "seconds": 0.047,
+     "peak_rss_mib": 576.4,
+     "rss_increase_mib": 1.2,
+     "materialized_mib": 0.0
+    },
+    "ingest.validate_frame": {
+     "calls": 1,
+     "seconds": 0.143,
+     "peak_rss_mib": 1030.5,
+     "rss_increase_mib": 425.9,
+     "materialized_mib": 125.8
+    },
+    "ingest.quality_report": {
+     "calls": 1,
+     "seconds": 4.483,
+     "peak_rss_mib": 1030.5,
+     "rss_increase_mib": 409.4,
+     "materialized_mib": 0.0
+    },
+    "ingest._stage_version": {
+     "calls": 1,
+     "seconds": 9.181,
+     "peak_rss_mib": 929.9,
+     "rss_increase_mib": 305.3,
+     "materialized_mib": 0.0
+    },
+    "ingest.verify_checksums": {
+     "calls": 1,
+     "seconds": 0.028,
+     "peak_rss_mib": 850.1,
+     "rss_increase_mib": 1.0,
+     "materialized_mib": 0.0
+    },
+    "publish.ImportTransaction.publish": {
+     "calls": 1,
+     "seconds": 0.017,
+     "peak_rss_mib": 849.1,
+     "rss_increase_mib": 0.0,
+     "materialized_mib": 0.0
+    }
+   },
+   "note": "pics par étape échantillonnés toutes les 10 ms ; appels imbriqués comptés dans chaque étape englobante"
+  }
+ ]
+}

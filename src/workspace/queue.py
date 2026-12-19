@@ -20,7 +20,7 @@ from src.workspace.paths import (
 from src.workspace.runtime import runtime_build_id
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 WORKER_PROTOCOL_VERSION = 3
 FENCED_WORKER_PROTOCOLS = (2, WORKER_PROTOCOL_VERSION)
 ACTIVE_STATES = ("queued", "claimed", "running", "cancelling")
@@ -84,6 +84,23 @@ def _file_lock(path: Path, blocking: bool):
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+def _active_version(config_path: Path):
+    """(version active, octets de settings.yaml) si l'espace est versionné ; None sinon ou si illisible."""
+    from src.workspace import versions
+    from src.workspace.paths import workspace_root_for_config
+    root = workspace_root_for_config(Path(config_path))
+    if root is None:
+        return None
+    try:
+        current = versions.read_current(root)
+    except versions.VersionError:
+        return ("corrupted", b"")
+    if current is None:
+        return None
+    settings = root / "settings.yaml"
+    return current["dataset_version_id"], (settings.read_bytes() if settings.is_file() else b"")
+
+
 class TrainingQueue:
     def __init__(self, path: Path, max_pending: int = 100, history_limit: int = 5000):
         if not 1 <= max_pending <= 10000:
@@ -129,7 +146,8 @@ class TrainingQueue:
                 error TEXT,
                 cancel_requested INTEGER NOT NULL DEFAULT 0,
                 publication_started INTEGER NOT NULL DEFAULT 0,
-                input_fingerprint TEXT
+                input_fingerprint TEXT,
+                dataset_version_id TEXT
             )
         """)
 
@@ -223,7 +241,12 @@ class TrainingQueue:
             ):
                 if name not in columns:
                     db.execute(f"ALTER TABLE training_dispatchers ADD COLUMN {name} {declaration}")
-            db.execute("PRAGMA user_version=5")
+            # M03-L06 : version de données épinglée à la soumission (NULL = tâche antérieure ou espace non
+            # versionné ; jamais remplie a posteriori).
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(training_queue)")}
+            if "dataset_version_id" not in columns:
+                db.execute("ALTER TABLE training_queue ADD COLUMN dataset_version_id TEXT")
+            db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             db.commit()
         except BaseException:
             db.rollback()
@@ -266,8 +289,12 @@ class TrainingQueue:
         return _file_lock(self.worker_lock_path(job_id), blocking=True)
 
     @staticmethod
-    def input_fingerprint(config_path: Path):
-        """Fingerprint the queued config and the manifest that identifies its source data."""
+    def input_fingerprint(config_path: Path, *, legacy: bool = False):
+        """Fingerprint the queued config and the manifest that identifies its source data.
+
+        M03-L06 (v2) : pour un espace versionné, l'empreinte couvre aussi la version de données active et
+        les réglages de l'utilisateur (settings.yaml). `legacy=True` recalcule l'empreinte v1, seule
+        connue des tâches soumises avant L06."""
         config_path = Path(config_path)
         if not config_path.is_file():
             return None
@@ -277,14 +304,26 @@ class TrainingQueue:
         manifest = cfg.data.sources_dir / "checksums.json"
         if not manifest.is_file():
             return None
+        version = None if legacy else _active_version(config_path)
         digest = hashlib.sha256()
-        digest.update(b"training-input-v1\\0config\\0")
+        digest.update(b"training-input-v2\\0config\\0" if version else b"training-input-v1\\0config\\0")
         digest.update(config_path.read_bytes())
         digest.update(b"\\0checksums\\0")
         digest.update(manifest.read_bytes())
+        if version:
+            vid, settings = version
+            digest.update(b"\\0dataset\\0" + vid.encode("ascii"))
+            digest.update(b"\\0settings\\0" + settings)
         return digest.hexdigest()
 
-    def enqueue(self, workspace: Path, config: Path, resume=None):
+    @classmethod
+    def fingerprint_matches(cls, config_path: Path, expected: str | None) -> bool:
+        """Empreinte actuelle (v2) ou, pour une tâche soumise avant L06, empreinte v1 inchangée."""
+        if not expected:
+            return False
+        return expected in (cls.input_fingerprint(config_path), cls.input_fingerprint(config_path, legacy=True))
+
+    def enqueue(self, workspace: Path, config: Path, resume=None, dataset_version_id=None):
         job_id = uuid.uuid4().hex
         workspace_path = Path(workspace).resolve()
         config_path = Path(config).resolve()
@@ -292,6 +331,9 @@ class TrainingQueue:
         config_ref = encode_config_ref(config_path, self.path.parent)
         workspace_key = workspace_ref_key(workspace_ref, self.path.parent)
         input_fingerprint = self.input_fingerprint(config_path)
+        if dataset_version_id is None:
+            active = _active_version(config_path)
+            dataset_version_id = active[0] if active else None
         try:
             with self._transaction() as db:
                 active_rows = db.execute("""
@@ -305,9 +347,10 @@ class TrainingQueue:
                     raise QueueFull("La file d'entraînement est pleine. Réessayez plus tard.")
                 db.execute("""
                     INSERT INTO training_queue
-                    (id,workspace,config,resume,state,created,step,input_fingerprint)
-                    VALUES (?,?,?,?,'queued',?,'file d’attente',?)
-                """, (job_id, workspace_ref, config_ref, resume, time.time(), input_fingerprint))
+                    (id,workspace,config,resume,state,created,step,input_fingerprint,dataset_version_id)
+                    VALUES (?,?,?,?,'queued',?,'file d’attente',?,?)
+                """, (job_id, workspace_ref, config_ref, resume, time.time(), input_fingerprint,
+                      dataset_version_id))
                 self._prune(db)
         except sqlite3.IntegrityError as exc:
             raise QueueConflict("Un entraînement est déjà en attente ou en cours pour cet espace.") from exc
@@ -350,10 +393,23 @@ class TrainingQueue:
                         WHERE id=? AND state='queued'
                     """, (time.time(), time.time(), row["id"]))
                     continue
-                if not row["config"].startswith("@workspace/"):
-                    expected = row["input_fingerprint"]
-                    actual = self.input_fingerprint(config_path)
-                    if not expected or actual != expected:
+                pinned = row["dataset_version_id"] if "dataset_version_id" in row.keys() else None
+                if pinned:
+                    active = _active_version(config_path)
+                    if not active or active[0] != pinned:
+                        now = time.time()
+                        db.execute("""
+                            UPDATE training_queue SET state='failed',finished_at=?,heartbeat=?,
+                                step='version de données modifiée',
+                                error='La version des données a changé depuis la demande : relancez l’entraînement.'
+                            WHERE id=? AND state='queued'
+                        """, (now, now, row["id"]))
+                        continue
+                expected = row["input_fingerprint"]
+                # M03-L06 : l'empreinte est vérifiée au claim pour toutes les tâches qui en portent une (y
+                # compris les références @workspace/) ; une tâche historique sans empreinte reste refusée.
+                if expected or not row["config"].startswith("@workspace/"):
+                    if not self.fingerprint_matches(config_path, expected):
                         now = time.time()
                         db.execute("""
                             UPDATE training_queue SET state='interrupted',finished_at=?,heartbeat=?,

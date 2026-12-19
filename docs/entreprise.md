@@ -19,7 +19,7 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
 ```
 
 1. Sélecteur d'espace (en haut de la barre latérale) → **Nouvel espace entreprise** → nom.
-2. **Données** → assistant en 4 étapes, sans connaissance technique :
+2. **Données** → assistant en 5 étapes, sans connaissance technique :
    1. **Vos fichiers** : déposez un CSV, plusieurs fichiers, un dossier, un ZIP ou un classeur
       Excel (voir « Plusieurs fichiers » ci-dessous) ;
    2. **Vérification** : l'application reformule vos premières lignes en phrases (« le 01/01/2024,
@@ -27,9 +27,31 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
       ça » ou corrigez colonne par colonne ;
    3. **Deux questions** : ce que signifie un jour sans ligne, et le pays de vos magasins
       (France, Équateur ou tout autre pays de la liste : choisit le calendrier des jours fériés) ;
-   4. **Validation** : les cas douteux trouvés dans vos ventes vous sont soumis sous forme de
+   4. **Récapitulatif** : avant toute publication, l'application montre ce qui va changer (période,
+      lignes lues, acceptées, mises de côté, ajout, correction ou remplacement, avant/après par mois).
+      Rien n'est publié tant que vous n'avez pas coché « J'ai relu ce récapitulatif » puis cliqué
+      **Publier ces ventes**. Si quelqu'un a modifié l'espace entre-temps, un récapitulatif à jour vous
+      est présenté ; vous pouvez aussi **Abandonner cet import** (rien n'est publié) ;
+   5. **Validation** : les cas douteux trouvés dans vos ventes vous sont soumis sous forme de
       questions (réponse recommandée présélectionnée, « Je ne sais pas » possible), puis
-      **Valider et préparer mes prévisions**.
+      **Valider et préparer mes prévisions**. Cochez d'abord l'autorisation d'utiliser **cette
+      version** de vos ventes pour préparer les prévisions : une autorisation ne vaut que pour la
+      version affichée ; un import suivant en demandera une nouvelle (jamais reportée d'office).
+      « Plus tard » laisse vos ventes publiées sans rien préparer.
+
+   **Espaces créés avant cette règle.** Vos modèles, rapports et prévisions restent consultables
+   tels quels ; rien n'est réécrit et aucune autorisation n'est supposée après coup. La prochaine
+   préparation des prévisions vous demandera simplement d'autoriser la version actuelle de vos
+   ventes. Si l'espace n'avait encore aucune version enregistrée, cette autorisation l'enregistre
+   d'abord (version historique, tracée dans le journal) sans modifier vos ventes ni vos réglages.
+   Un registre d'autorisations illisible n'est jamais interprété comme une permission : la
+   préparation reste bloquée jusqu'à une nouvelle autorisation, et l'ancien registre est conservé.
+
+   Un import commencé et non terminé est conservé 24 h : en revenant sur **Données**, un bandeau
+   propose de le **reprendre là où vous en étiez** ou de l'abandonner. Pendant les contrôles et la
+   publication, l'écran indique si votre import attend son tour (et sa position quand elle est
+   connue) ou s'il est en cours ; une attente peut être annulée. Aucun pourcentage ni temps restant
+   n'est affiché : Horizon ne sait pas les mesurer de façon fiable.
 3. La préparation tourne en arrière-plan : le tableau de bord affiche l'avancement, l'heure de fin
    estimée et ce que fait chaque phase. Une notification signale la fin.
 4. **Données → Vos choix sur ces données** : vos réponses restent modifiables à tout moment.
@@ -40,7 +62,9 @@ uvicorn src.serve.api:app --port 8000      # puis http://localhost:8000
    2. ouvrez une série pour planifier prix et promotions et simuler un scénario ;
    3. exportez le CSV.
 
-Pour intégrer de nouvelles ventes, réimportez l'historique complet puis relancez l'entraînement.
+Pour intégrer de nouvelles ventes, déposez-les simplement (les nouvelles semaines seules suffisent) :
+Horizon les compare à vos ventes actuelles et vous propose d'ajouter, de corriger une période ou de
+tout remplacer, puis vous autorisez et relancez la préparation des prévisions.
 
 ## Format attendu
 
@@ -309,8 +333,10 @@ API : `DELETE /api/spaces/{espace}` avec le corps `{"confirm": "<nom de l'entrep
 
 ## Limites actuelles (version locale)
 
-- **Pas de comptes utilisateurs ni de droits** : tout utilisateur de l'application voit tous les
-  espaces. C'est indispensable avant une mise en ligne.
+- **Comptes, organisations et droits locaux** (module 02) : chaque utilisateur ne voit que les
+  espaces de son organisation, selon son rôle. Cette version reste prévue pour un usage local ;
+  une mise en ligne exige encore les validations listées dans le rapport de sécurité (SEC-06,
+  SEC-07, Docker, proxy HTTPS).
 - **L'API `/predict` ne sert que l'espace Démo** ; les espaces entreprise passent par `/api/spaces/<espace>/...`.
 - **Fourchette 80 % et stock conseillé** : quantiles étalonnés sur la validation et vérifiés au test
   (méthodologie, § 10) ; indicatifs au-delà de l'horizon évalué et non recalibrés dans le temps.

@@ -6,10 +6,10 @@ une ressource absente renvoie 404 ; jamais de résultat de repli silencieux.
 """
 from __future__ import annotations
 
-import csv
-import datetime
+import contextlib
+import functools
 import json
-import os
+import logging
 import re
 import shutil
 import threading
@@ -19,10 +19,10 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import src.workspace.resources
+import src.workspace.resources  # noqa: F401 — plafonds de fils numériques posés avant pandas
 
 import pandas as pd
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -30,19 +30,27 @@ from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
+from src.ingestion import reader
+from src.ingestion import memory as mapping_memory
+from src.ingestion import imports as import_sessions
+from src.ingestion import service as ingestion
+from src.ingestion.service import (CONFIRM_VALUES, FIELD_CONCEPT, MAX_PARTS, MEMORY_FILE,  # noqa: F401 (compat.)
+                                   CorrectionScope, IdentityLinks, ImportBody, IngestionError)
 from src.serve import service as svc
-from src.workspace import assemble as asm
-from src.workspace import colmatch
 from src.workspace import fill as fills
 from src.workspace import plan as plans
-from src.workspace.ingest import FIELDS, ingest, set_exclusions, set_unreliable, suggest_mapping, upgrade_config
+from src.workspace.ingest import FIELDS, set_exclusions, set_unreliable, upgrade_config  # noqa: F401 (compat.)
+from src.workspace import import_queue
 from src.workspace.import_limits import (
-    ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, import_slot,
-    run_import_worker,
+    ImportSlotBusy, ImportWorkerFailure, ImportWorkerTimeout, ImportWorkerUnavailable, run_import_worker,
 )
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
 from src.workspace.store import create_workspace, delete_workspace
+from src.workspace import config_migrations, dataset_ops
+from src.workspace import settings as user_settings
+from src.workspace import training_consent
+from src.workspace import versions
 from src.security import auth
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -208,166 +216,69 @@ def space_summary(space: str):
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
-def _read_csv(path: Path, nrows: Optional[int] = None) -> pd.DataFrame:
-    head = path.open("rb").read(65536).decode("utf-8-sig", errors="replace")
-    try:
-        sep = csv.Sniffer().sniff(head.split("\n", 1)[0] + "\n", delimiters=",;\t|").delimiter
-    except csv.Error:
-        sep = ","
-    return pd.read_csv(path, sep=sep, dtype=str, nrows=nrows, encoding="utf-8-sig", encoding_errors="replace")
-
-
-def _count_csv_data_rows(path: Path) -> int:
-    with path.open("rb") as handle:
-        sample = handle.read(65536)
-    text, encoding = asm._decode(sample)
-    delimiter = asm._csv_separator(text)
-    csv.field_size_limit(asm.MAX_CELL_TEXT_CHARS)
-    budget = {"rows": 0, "cells": 0}
-    try:
-        with path.open("r", encoding=encoding, errors="replace", newline="") as handle:
-            for row_number, row in enumerate(csv.reader(handle, delimiter=delimiter), start=1):
-                asm._count_cells(row, budget, row_number)
-    except csv.Error as exc:
-        raise asm.ImportLimitError("Le fichier CSV est mal formé ou contient une cellule trop longue.") from exc
-    return max(0, budget["rows"] - 1)
-
-
-def _pending(ws, upload_id: str) -> Path:
-    if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
-        raise HTTPException(400, "Identifiant de dépôt invalide.")
-    hits = list((ws.path / "upload" / "_pending").glob(f"{upload_id}__*"))
-    if not hits:
-        raise HTTPException(404, "Fichier déposé introuvable : déposez-le à nouveau.")
-    return hits[0]
-
-
-def _bundle_tables(bundle: Path):
-    """Re-read user uploads from disk; never deserialize executable workspace artifacts."""
-    manifest = bundle / "sources.json"
-    source_dir = bundle / "originaux"
-    if (bundle.is_symlink() or manifest.is_symlink() or source_dir.is_symlink()
-            or not manifest.is_file() or not source_dir.is_dir()):
-        raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
-    try:
-        entries = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise HTTPException(422, "Manifeste de dépôt illisible.") from exc
-    if not isinstance(entries, list) or len(entries) > MAX_PARTS:
-        raise HTTPException(422, "Manifeste de dépôt invalide.")
-    root = source_dir.resolve()
-    received = []
-    for item in entries:
-        if not isinstance(item, dict):
-            raise HTTPException(422, "Manifeste de dépôt invalide.")
-        name, stored = item.get("name"), item.get("stored")
-        if (not isinstance(name, str) or len(name) > 200 or not isinstance(stored, str)
-                or Path(stored).name != stored or stored in (".", "..")):
-            raise HTTPException(422, "Manifeste de dépôt invalide.")
-        source = source_dir / stored
-        try:
-            if source.is_symlink() or not source.is_file() or source.resolve().parent != root:
-                raise HTTPException(422, "Fichier de dépôt invalide.")
-        except OSError as exc:
-            raise HTTPException(422, "Fichier de dépôt indisponible.") from exc
-        received.append((name, source))
-    try:
-        tables, notes = asm.read_tables(received)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    return tables, notes
 
 
 # ---------------------------------------------------------------------------
 # Mémoire des colonnes : les corrections d'une entreprise servent à ses dépôts suivants
 # ---------------------------------------------------------------------------
-MEMORY_FILE = "mapping_memory.json"
-FIELD_CONCEPT = {"on_promo": "promo"}          # champ d'import → information reconnue (colmatch)
 
 
-def _memory(ws) -> Dict[str, str]:
+def _memory_payload(request: Request, ws) -> Dict[str, Any]:
+    """Mémoire transmise au worker, lue pour l'organisation de la requête autorisée (service d'ingestion)."""
+    return ingestion.memory_payload(getattr(request.state, "organization_id", None), ws)
+
+
+# ---------------------------------------------------------------------------
+# Façades de compatibilité (M03-L09, ING-23) : l'orchestration vit dans `src/ingestion/service.py` ; ces noms
+# restent pour les appelants existants, avec les MÊMES réponses HTTP qu'avant (IngestionError → HTTPException).
+# ---------------------------------------------------------------------------
+@contextlib.contextmanager
+def _http_errors():
     try:
-        return json.loads((ws.path / MEMORY_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+        yield
+    except IngestionError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
 
 
-def _learn(ws, pairs) -> None:
-    """Retient « nom de colonne → information » (nom normalisé : « Qté vendue » = « QTE_VENDUE »)."""
-    mem = _memory(ws)
-    new = {colmatch.norm(col): concept for col, concept in pairs if col and concept and colmatch.norm(col)}
-    if any(mem.get(k) != v for k, v in new.items()):
-        mem.update(new)
-        (ws.path / MEMORY_FILE).write_text(json.dumps(mem, ensure_ascii=False, indent=1), encoding="utf-8")
+def _http(fn):
+    @functools.wraps(fn)
+    def call(*args, **kwargs):
+        with _http_errors():
+            return fn(*args, **kwargs)
+    return call
 
 
-def _suggest(preview: pd.DataFrame, memory: Dict[str, str]) -> Tuple[Dict[str, Optional[str]], Dict[str, float]]:
-    """Champ d'import → colonne, avec confiance (0-1) : nom mot par mot, contenu, mémoire."""
-    g, conf = asm.guess_columns_scored(preview, memory)
-    out = {f: g.get(FIELD_CONCEPT.get(f, f)) for f in FIELDS}
-    confidence = {f: conf.get(FIELD_CONCEPT.get(f, f), 0.5) for f, c in out.items() if c}
-    for f, c in suggest_mapping(list(preview.columns)).items():      # noms exacts historiques, en secours
-        if c and not out[f] and c not in out.values():
-            out[f], confidence[f] = c, 0.8
-    return out, confidence
+_read_csv = _http(ingestion._read_csv)
+_preview_csv = _http(ingestion._preview_csv)
+_count_csv_data_rows = _http(ingestion._count_csv_data_rows)
+_pending = _http(ingestion._pending)
+_bundle_tables = _http(ingestion._bundle_tables)
+_bundle_entries = _http(ingestion._bundle_entries)
+_memory = ingestion._memory
+_learn = ingestion._learn
+_worker_memory = ingestion._worker_memory
+_mapping_path = ingestion._mapping_path
+_proposal_view = ingestion._proposal_view
+_propose_for_upload = _http(ingestion._propose_for_upload)
+_suggest = ingestion._suggest
+_upload_response = ingestion._upload_response
+_atomic_text = ingestion._atomic_text
+_run_assembly = _http(ingestion._run_assembly)
+_bounded_limit = ingestion._bounded_limit
+_assembly_checked = _http(ingestion._assembly_checked)
+_import_sources = _http(ingestion._import_sources)
+_read_for_import = _http(ingestion._read_for_import)
+_public_fingerprints = ingestion._public_fingerprints
 
 
-def _upload_response(uid: str, name: str, path: Path, rows: int, preview: pd.DataFrame,
-                     assembly: Optional[Dict[str, Any]] = None, memory: Optional[Dict[str, str]] = None,
-                     suggested: Optional[Tuple[Dict[str, Optional[str]], Dict[str, float]]] = None
-                     ) -> Dict[str, Any]:
-    if assembly is not None:        # table assemblée : colonnes déjà aux noms canoniques
-        mapping = {f: f if f in preview.columns else None for f in FIELDS}
-        confidence = {f: 1.0 for f, c in mapping.items() if c}
-    elif suggested is not None:
-        mapping, confidence = suggested
-    else:
-        mapping, confidence = _suggest(preview, memory or {})
-    return {
-        "upload_id": uid, "filename": name, "rows": rows, "size": path.stat().st_size,
-        "columns": list(preview.columns), "preview": preview.head(8).fillna("").to_dict("records"),
-        "mapping": mapping, "confidence": confidence,
-        "fields": [{"key": k, "label": lbl, "required": req} for k, (lbl, req, _) in FIELDS.items()],
-        "assembly": assembly,
-    }
-
-
-CONCEPT_LABELS = {"date": "Date", "start": "Début de période", "end": "Fin de période", "quantity": "Quantité vendue",
-                  "stock": "Stock", "price": "Prix", "promo": "Promotion", "store_id": "Magasin",
-                  "product_id": "Produit (code ou nom)", "product_label": "Nom du produit",
-                  "store_label": "Nom du magasin"}
-
-
-def _run_assembly(d: Path, uid: str, overrides: Optional[Dict[str, Any]] = None,
-                  memory: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    """Assemble les fichiers déposés dans `d` ; écrit la table de ventes `<uid>__assemblage.csv`."""
-    tables, notes = _bundle_tables(d / uid)
-    extra = dict(notes=notes, overrides=overrides or {}, roles=asm.ROLES, uses=asm.USES, labels=CONCEPT_LABELS)
-    try:
-        table, report = asm.assemble(tables, overrides, memory)
-    except asm.NoSalesError as e:
-        # le dépôt est gardé : l'utilisateur peut désigner son fichier de ventes (POST /assemble)
-        raise HTTPException(422, {"code": "no_sales", "message": str(e), "upload_id": uid,
-                                  "assembly": {**e.report, **extra}})
-    except ValueError as e:
-        raise HTTPException(422, str(e))
-    report.update(extra)
-    path = d / f"{uid}__assemblage.csv"
-    table.to_csv(path, index=False)
-    (d / uid / "report.json").write_text(json.dumps(report, ensure_ascii=False, default=str), encoding="utf-8")
-    n = len({t["name"].split(" › ")[0] for t in report["tables"]})
-    return _upload_response(uid, f"{n} fichier{'s' if n > 1 else ''} assemblé{'s' if n > 1 else ''}", path,
-                            len(table), table.head(8).astype(str).replace({"nan": ""}), report)
-
-
-def _bounded_limit(name: str, default: int, maximum: int) -> int:
-    try:
-        value = int(os.environ.get(name, str(default)))
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not 1 <= value <= maximum:
-        raise RuntimeError(f"{name} must be between 1 and {maximum}")
-    return value
+def _import_workspace(ws, space: str, body: ImportBody, **kwargs) -> Dict[str, Any]:
+    """Import dans le processus appelant (tests, outils) : même réponse qu'avant ; le cache des pages est
+    invalidé ici, côté API (le worker n'y a pas accès)."""
+    with _http_errors():
+        try:
+            return ingestion._import_workspace(ws, space, body, **kwargs)
+        finally:
+            svc.invalidate(space)
 
 
 def _bounded_import(operation: str, payload: Dict[str, Any], *, slot_held: bool = False,
@@ -386,8 +297,145 @@ def _bounded_import(operation: str, payload: Dict[str, Any], *, slot_held: bool 
 
 MAX_UPLOAD = _bounded_limit("HORIZON_MAX_UPLOAD_BYTES", 256 * 1024 ** 2, 4 * 1024 ** 3)
 PENDING_TTL = 24 * 3600
-MAX_PARTS = _bounded_limit("HORIZON_MAX_UPLOAD_PARTS", 10_000, 100_000)
 MAX_FORM_FIELDS = _bounded_limit("HORIZON_MAX_FORM_FIELDS", 100, 10_000)
+
+
+# ---------------------------------------------------------------------------
+# File d'imports équitable (M03-L08-F, ING-17) : un ticket attend son tour au lieu d'un refus 409
+# ---------------------------------------------------------------------------
+def _queue_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, import_queue.ImportQueueFull):
+        return HTTPException(429, {"code": exc.code, "message": str(exc)})
+    if isinstance(exc, import_queue.ImportCancelled):
+        return HTTPException(409, {"code": exc.code, "message": str(exc)})
+    if isinstance(exc, import_queue.ImportQueueExpired):
+        return HTTPException(503, {"code": exc.code, "message": str(exc)})
+    if isinstance(exc, ImportWorkerUnavailable):
+        return HTTPException(503, "Les limites système requises pour l’import ne sont pas disponibles.")
+    return HTTPException(503, {"code": "import_queue", "message": "La file d'imports est indisponible."})
+
+
+def _check_declared_length(request: Request) -> int:
+    """Refus d'un dépôt trop gros AVANT de le recevoir (et avant de prendre une place dans la file). Rend les
+    octets à réserver pendant l'attente : la taille annoncée, ou le maximum autorisé si elle est inconnue."""
+    length = request.headers.get("content-length")
+    if length is None:
+        return MAX_UPLOAD + 16 * 1024 ** 2
+    try:
+        declared = int(length)
+    except ValueError:
+        raise HTTPException(400, "Content-Length invalide.")
+    if declared < 0:
+        raise HTTPException(400, "Content-Length invalide.")
+    if declared > MAX_UPLOAD + 16 * 1024 ** 2:
+        raise HTTPException(413, "Dépôt trop volumineux.")
+    return declared
+
+
+def _enqueue(request: Request, space: str, operation: str, reserved_bytes: int = 0) -> "import_queue.Ticket":
+    """Ticket de file. `reserved_bytes` : dépôt reçu pendant l'attente, compté dans le quota de l'organisation
+    dès l'admission (les octets déjà stockés + ceux des dépôts en attente + celui-ci)."""
+    principal = getattr(request.state, "principal", None)
+    organization_id = getattr(request.state, "organization_id", None) or ""
+    quota = (lambda pending: auth.enforce_storage_quota(organization_id, pending)) \
+        if reserved_bytes and organization_id else None
+    try:
+        return import_queue.get_queue().enqueue(organization_id, space, operation, getattr(principal, "id", None),
+                                                reserved_bytes=reserved_bytes, quota_check=quota)
+    except import_queue.ImportQueueError as exc:
+        raise _queue_http_error(exc) from exc
+    except auth.StorageQuotaExceeded as exc:     # même réponse qu'avant L08 (contrat public inchangé)
+        raise HTTPException(413, "Quota de stockage de l'organisation dépassé.") from exc
+
+
+def _wait_turn(request: Request, space: str, ticket: "import_queue.Ticket") -> "import_queue.Ticket":
+    """Attend le tour du ticket ; au démarrage effectif, les droits d'écriture sont revérifiés."""
+    try:
+        return import_queue.get_queue().wait(
+            ticket, recheck=lambda: _authorize_workspace_request(request, space, "write"))
+    except (import_queue.ImportQueueError, ImportWorkerUnavailable) as exc:
+        raise _queue_http_error(exc) from exc
+
+
+def _admit(request: Request, space: str, operation: str) -> "import_queue.Ticket":
+    return _wait_turn(request, space, _enqueue(request, space, operation))
+
+
+async def _admit_async(request: Request, space: str, operation: str, *, receive_form: bool = True,
+                       on_ticket=None) -> "import_queue.Ticket":
+    """Place dans la file AVANT la réception (refus immédiat si la file est pleine), réception du dépôt
+    pendant l'attente (hors créneau : un envoi lent ne bloque plus les autres imports), puis attente du tour
+    hors de la boucle d'événements."""
+    reserved = _check_declared_length(request) if receive_form else 0
+    ticket = await run_in_threadpool(_enqueue, request, space, operation, reserved)
+    if on_ticket is not None:
+        await run_in_threadpool(on_ticket, ticket)
+    try:
+        if receive_form:
+            await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
+    except BaseException:
+        ticket.abandon("réception du dépôt interrompue")
+        raise
+    # M03-L08 : attente asynchrone, aucun fil occupé pendant les pauses ; droits revérifiés au démarrage
+    started = False
+    try:
+        await import_queue.get_queue().wait_async(
+            ticket, recheck=lambda: _authorize_workspace_request(request, space, "write"))
+        started = True
+        return ticket
+    except (import_queue.ImportQueueError, ImportWorkerUnavailable) as exc:
+        raise _queue_http_error(exc) from exc
+    finally:
+        if not started and ticket._slot_cm is not None:            # requête annulée juste après le créneau
+            ticket.finish("cancelled", "requête interrompue")
+
+
+@contextlib.contextmanager
+def _ticket_scope(ticket: "import_queue.Ticket"):
+    """Créneau tenu pendant le traitement ; état final : `succeeded` si une réponse a été produite (y compris un
+    refus métier 4xx), `failed` pour une erreur serveur ou une interruption."""
+    try:
+        yield ticket.slot_fd
+    except HTTPException as exc:
+        ticket.finish("succeeded" if exc.status_code < 500 else "failed", f"HTTP {exc.status_code}")
+        raise
+    except BaseException as exc:
+        ticket.finish("failed", import_queue._public(exc))
+        raise
+    else:
+        ticket.finish("succeeded")
+
+
+@router.get("/imports/queue")
+def import_queue_status(request: Request):
+    """Tickets d'import visibles par l'appelant (espaces de ses organisations) et compteurs anonymes de l'hôte."""
+    # espaces d'organisation seulement (l'espace « demo » des administrateurs n'a ni organisation ni import)
+    visible = [s for s in auth.accessible_spaces(request.state.principal) if s.get("organization_id")]
+    organizations = sorted({s["organization_id"] for s in visible})
+    return import_queue.get_queue().snapshot(organizations, [s["id"] for s in visible])
+
+
+@router.delete("/imports/queue/{ticket_id}")
+def import_queue_cancel(ticket_id: str, request: Request):
+    """Annule un import EN ATTENTE (droit d'écriture sur son espace) ; un traitement en cours n'est pas
+    interrompu : sa publication reste atomique."""
+    if not re.fullmatch(r"[0-9a-f]{32}", ticket_id):
+        raise HTTPException(404, "Import introuvable.")
+    queue = import_queue.get_queue()
+    found = queue.get(ticket_id)
+    if found is None:
+        raise HTTPException(404, "Import introuvable.")
+    _authorize_workspace_request(request, found["workspace"], "write")
+    if request.state.organization_id != found["organization_id"]:
+        raise HTTPException(404, "Import introuvable.")
+    try:
+        state = queue.cancel(ticket_id, found["organization_id"])
+    except KeyError as exc:
+        raise HTTPException(404, "Import introuvable.") from exc
+    if state != "cancelled":
+        raise HTTPException(409, {"code": "import_not_cancellable",
+                                  "message": "Cet import n'est plus en attente : il ne peut pas être annulé."})
+    return {"id": ticket_id, "state": state}
 
 
 def _format_upload_size(size_bytes: int) -> str:
@@ -413,7 +461,7 @@ def _upload_size_error(actual_bytes: int) -> HTTPException:
 
 def _purge_pending(d: Path) -> None:
     """Efface les copies de dépôts abandonnés (jamais importés). Les originaux restent chez le client ;
-    un dépôt importé a déjà été déplacé dans upload/sources/."""
+    ceux d'un dépôt importé sont conservés dans le stockage brut de l'espace (raw/, M03-L06)."""
     limit = time.time() - PENDING_TTL
     for p in d.glob("*") if d.is_dir() else []:
         try:
@@ -423,8 +471,9 @@ def _purge_pending(d: Path) -> None:
             pass
 
 
-async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
-    """Receive and stage one deposit while the host import slot is held."""
+async def _receive_upload(space: str, request: Request, ws, slot_fd: int, uid: Optional[str] = None):
+    """Receive and stage one deposit while the host import slot is held (`uid` : identifiant imposé par le
+    parcours guidé, M03-L09 ; sinon nouveau)."""
     length = request.headers.get("content-length")
     if length is not None:
         try:
@@ -449,7 +498,7 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
     d = ws.path / "upload" / "_pending"
     d.mkdir(parents=True, exist_ok=True)
     _purge_pending(d)
-    uid = uuid.uuid4().hex
+    uid = uid or uuid.uuid4().hex
     single = items[0].filename or "ventes.csv"
     if len(items) == 1 and single.lower().endswith((".csv", ".txt")):
         name = re.sub(r"[^\w.\-]", "_", single)[:80]
@@ -459,22 +508,29 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
                 while chunk := await items[0].read(1 << 20):
                     fh.write(chunk)
             result = await run_in_threadpool(
-                _bounded_import, "preview", {"path": str(path), "memory": _memory(ws)},
+                _bounded_import, "preview", {"path": str(path), **_memory_payload(request, ws)},
                 slot_held=True, slot_fd=slot_fd,
             )
             preview = pd.DataFrame(result["preview"], columns=result["columns"])
             return _upload_response(
                 uid, name, path, result["rows"], preview,
-                suggested=(result["mapping"], result["confidence"]),
+                suggested=(result["mapping"], result["confidence"]), reading=result.get("reading"),
+                proposal=result.get("mapping_proposal"),
             )
         except HTTPException:
             path.unlink(missing_ok=True)
+            reader.profile_path(path).unlink(missing_ok=True)
+            _mapping_path(path).unlink(missing_ok=True)
             raise
         except Exception as exc:  # noqa: BLE001
             path.unlink(missing_ok=True)
+            reader.profile_path(path).unlink(missing_ok=True)
+            _mapping_path(path).unlink(missing_ok=True)
             raise HTTPException(422, f"Lecture impossible : {exc}") from exc
         except BaseException:
             path.unlink(missing_ok=True)
+            reader.profile_path(path).unlink(missing_ok=True)
+            _mapping_path(path).unlink(missing_ok=True)
             raise
 
     # Plusieurs fichiers : originaux conservés tels quels, puis assemblage
@@ -499,7 +555,8 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
             return await run_in_threadpool(
                 _bounded_import,
                 "assemble",
-                {"pending_dir": str(d), "upload_id": uid, "memory": _memory(ws)},
+                {"pending_dir": str(d), "upload_id": uid, **_memory_payload(request, ws),
+                 "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
                 slot_held=True, slot_fd=slot_fd,
             )
         except HTTPException as exc:
@@ -519,11 +576,21 @@ async def _receive_upload(space: str, request: Request, ws, slot_fd: int):
         raise
 
 
-@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_training_idle)])
-async def upload(space: str, request: Request):
+def _deprecated(response: Response, space: str, route: str) -> None:
+    """M03-L10 (D76) : anciennes routes d'import conservées comme façades de compatibilité (mêmes services,
+    protections, transactions et droits que le parcours guidé). Signalées comme dépréciées ; l'usage est
+    journalisé (nom de la route seulement) pour permettre de décider de leur retrait sur des données réelles."""
+    response.headers["Deprecation"] = "true"
+    response.headers["Link"] = f'</api/spaces/{space}/imports>; rel="successor-version"'
+    logging.getLogger("horizon.deprecated").info("deprecated import route used: %s", route)
+
+
+@router.post("/spaces/{space}/upload", dependencies=[Depends(_require_workspace_write)])
+async def upload(space: str, request: Request, response: Response):
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    _deprecated(response, space, "upload")
     try:
-        with import_slot() as slot_fd:
+        with _ticket_scope(await _admit_async(request, space, "upload")) as slot_fd:
             return await _receive_upload(space, request, ws, slot_fd)
     except ImportSlotBusy as exc:
         raise HTTPException(409, "Un autre import utilise déjà le budget de ressources de l’hôte.") from exc
@@ -536,108 +603,624 @@ class AssembleBody(BaseModel):
     overrides: Dict[str, Any] = {}
 
 
-@router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_training_idle)])
-def reassemble(space: str, body: AssembleBody):
+@router.post("/spaces/{space}/assemble", dependencies=[Depends(_require_workspace_write)])
+def reassemble(space: str, body: AssembleBody, request: Request, response: Response):
     """Refait l'assemblage avec les corrections de l'utilisateur (rôle d'un fichier, colonnes, question)."""
     ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    _deprecated(response, space, "assemble")
     if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
         raise HTTPException(400, "Identifiant de dépôt invalide.")
     d = ws.path / "upload" / "_pending"
     if not (d / body.upload_id / "sources.json").is_file():
         raise HTTPException(404, "Dépôt introuvable : déposez vos fichiers à nouveau.")
-    roles = body.overrides.get("roles", {})
-    if any(r not in asm.ROLES for r in roles.values()):
-        raise HTTPException(422, "Rôle de fichier inconnu.")
-    cols = body.overrides.get("columns") or {}
-    _learn(ws, [(col, k) for m in cols.values() if isinstance(m, dict) for k, col in m.items()
-                if k in asm.CONCEPTS and isinstance(col, str)])
-    return _bounded_import(
-        "reassemble",
-        {"pending_dir": str(d), "upload_id": body.upload_id,
-         "overrides": body.overrides, "memory": _memory(ws)},
-    )
-
-
-class ImportBody(BaseModel):
-    upload_id: str
-    mapping: Dict[str, Optional[str]]
-    missing_days: str = Field("zero", pattern="^(zero|unknown)$")
-    holidays: str = Field("FR", pattern="^([A-Z]{2}|none)$")     # code pays ISO (bibliothèque holidays)
-
-
-def _import_workspace(ws, space: str, body: ImportBody) -> Dict[str, Any]:
-    path = _pending(ws, body.upload_id)
-    try:
-        raw, _encoding = asm.read_csv_path(path, {"rows": 0, "cells": 0})
-        res = ingest(ws, raw, body.mapping, missing_days=body.missing_days, holidays=body.holidays,
-                     upload_name=path.name.split("__", 1)[1], upload_path=path)
-    except (DataValidationError, ValueError) as e:
-        raise HTTPException(422, str(e)) from e
-    path.unlink(missing_ok=True)
-    if not path.name.endswith("__assemblage.csv"):     # fichier unique : la correspondance validée est retenue
-        _learn(ws, [(col, FIELD_CONCEPT.get(f, f)) for f, col in body.mapping.items()])
-    bundle = path.parent / body.upload_id
-    future_plan = _plan_from_bundle(ws, space, bundle)
-    cleaning: List[str] = []
-    if bundle.is_dir():                         # dépôt de plusieurs fichiers : originaux conservés
-        dest = ws.path / "upload" / "sources" / pd.Timestamp.now().strftime("%Y%m%d-%H%M%S")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(bundle / "originaux"), str(dest))
-        rep = json.loads((bundle / "report.json").read_text(encoding="utf-8"))
-        cleaning = rep.get("cleaning", [])     # nettoyage fait à l'assemblage, sur les lignes brutes
-        ws.update_meta(sources={"dir": str(dest.relative_to(ws.path)), "findings": rep["findings"],
-                                "tables": [{k: t.get(k) for k in ("name", "role", "role_label", "rows", "used",
-                                                                  "period")} for t in rep["tables"]]})
-        shutil.rmtree(bundle, ignore_errors=True)
-    else:
-        ws.update_meta(sources=None)
-    svc.invalidate(space)
-    q = res["quality"]
-    return {"plan": {k: v for k, v in res["plan"].items() if k != "overrides"}, "stats": res["stats"],
-            # la table assemblée est réécrite en AAAA-MM-JJ : son « format de date » ne dit rien du fichier
-            "notes": cleaning + [n for n in res["notes"] if not (cleaning and n.startswith("Format de date"))],
-            "corrupted": q["corrupted"], "inactive": q["inactive"],
-            "collapsed": len(q.get("collapsed_periods", [])), "future_plan": future_plan}
+    with _http_errors():
+        ingestion.check_overrides(body.overrides)
+    # aucune correspondance n'est apprise ici : la mémoire n'apprend qu'après publication (M03-L03)
+    with _ticket_scope(_admit(request, space, "reassemble")) as slot_fd:
+        return _bounded_import(
+            "reassemble",
+            {"pending_dir": str(d), "upload_id": body.upload_id,
+             "overrides": body.overrides, **_memory_payload(request, ws),
+             "workspace_slug": ws.slug, "organization_id": getattr(request.state, "organization_id", None)},
+            slot_held=True, slot_fd=slot_fd,
+        )
 
 
 @router.post("/spaces/{space}/import", dependencies=[Depends(_require_training_idle)])
-def do_import(space: str, body: ImportBody):
+def do_import(space: str, body: ImportBody, request: Request, response: Response):
     c = ctx_or_404(space, need_data=False)
     ws = workspace_or_403(c)
-    result = _bounded_import(
-        "import",
-        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump()},
-    )
+    _deprecated(response, space, "import")
+    principal = getattr(request.state, "principal", None)
+    with _ticket_scope(_admit(request, space, "import")) as slot_fd:
+        result = _bounded_import(
+            "import",
+            {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": body.model_dump(),
+             "organization_id": getattr(request.state, "organization_id", None),
+             "user_id": getattr(principal, "id", None)},
+            slot_held=True, slot_fd=slot_fd,
+        )
     svc.invalidate(space)
     return result
 
 
-AUTO_ORIGIN = "repris de l'import des ventes"
+@router.get("/spaces/{space}/mapping-memory", dependencies=[Depends(_require_workspace_read)])
+def mapping_memory_list(space: str, request: Request):
+    """Correspondances retenues visibles depuis cet espace (les siennes et celles de l'organisation)."""
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    organization_id = getattr(request.state, "organization_id", None)
+    if not organization_id:
+        raise HTTPException(404, "Espace introuvable.")
+    legacy = _memory(ws)
+    return {"entries": mapping_memory.entries(organization_id, ws.slug),
+            "legacy": {"count": len(legacy), "read_only": True},
+            "can_edit_workspace": request.state.workspace_role in ("analyst", "org_admin"),
+            "can_edit_organization": request.state.workspace_role == "org_admin"}
 
 
-def _plan_from_bundle(ws, space: str, bundle: Path) -> Optional[Dict[str, Any]]:
-    """Promotions / prix datés APRÈS les ventes, présents dans les fichiers importés : enregistrés
-    comme plan (ils remplacent ceux d'un import précédent). Jamais bloquant pour l'import."""
-    if not (bundle / "sources.json").is_file():
-        return None
+class ForgetBody(BaseModel):
+    scope: str = Field(..., pattern="^(workspace|organization)$")
+    key: Optional[str] = Field(None, max_length=200)
+    field: Optional[str] = Field(None, max_length=30)
+
+
+@router.post("/spaces/{space}/mapping-memory/forget", dependencies=[Depends(_require_workspace_write)])
+def mapping_memory_forget(space: str, body: ForgetBody, request: Request):
+    """Oublie des correspondances : celles de l'espace (analyste, administrateur), celles de toute
+    l'organisation (administrateur de l'organisation seulement)."""
+    ws = workspace_or_403(ctx_or_404(space, need_data=False))
+    organization_id = getattr(request.state, "organization_id", None)
+    if not organization_id:
+        raise HTTPException(404, "Espace introuvable.")
+    if body.scope == "organization" and request.state.workspace_role != "org_admin":
+        raise HTTPException(403, "Action non autorisée.")
     try:
-        svc.invalidate(space)
-        c = svc.get_ctx(space)
-        h = svc.history(c)
-        end = h["date"].max()
-        tables, notes = _bundle_tables(bundle)
-        rows, _, _ = plans.from_tables(tables, _memory(ws), notes)
-        last = pd.concat([rows[k] for k in ("date", "start", "end") if k in rows], axis=1).max(axis=1)
-        rows = rows[last > end]
-        if rows.empty:
-            return None
-        plan, findings, stats = plans.resolve(rows, h, end, svc.plannable(c))
-    except Exception:  # noqa: BLE001 — aucun plan exploitable : l'import reste valable
-        return None
-    for s in plans.load_meta(ws.path)["sources"]:
-        if s.get("origin") == AUTO_ORIGIN:
-            plans.remove_source(ws.path, s["id"])
-    return plans.add_source(ws.path, plan, findings, stats, "Promotions à venir de vos fichiers", origin=AUTO_ORIGIN)
+        n = mapping_memory.forget(organization_id, ws.slug, body.scope, body.key, body.field)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"forgotten": n}
+
+
+# ---------------------------------------------------------------------------
+# Parcours d'import guidé (M03-L09) : /api/spaces/{space}/imports…
+#
+# Chaque étape est une transition de la machine à états (`src/ingestion/imports.py`), contrôlée côté serveur :
+# - droit sur l'espace (dépendances FastAPI, revérifié au démarrage effectif d'une étape mise en file) ;
+# - organisation ;
+# - état de départ ;
+# - révision vue par l'utilisateur (double soumission).
+# Les anciennes routes `upload`, `assemble` et `import` restent des façades compatibles (décision finale en L10).
+# ---------------------------------------------------------------------------
+DECISION_CODES = {"import_mode_required", "import_confirmation_required", "policy_changed", "append_conflict",
+                  "deposit_outside_scope", "series_unrelated"}
+
+
+def _session_error(exc: Exception) -> HTTPException:
+    return HTTPException(exc.status_code, exc.detail)
+
+
+def _actor(request: Request) -> str:
+    return str(getattr(getattr(request.state, "principal", None), "id", "") or "")
+
+
+def _organization(request: Request) -> str:
+    organization_id = getattr(request.state, "organization_id", None)
+    if not organization_id:                      # espace de démonstration : aucune organisation, aucun import
+        raise HTTPException(404, "Espace introuvable.")
+    return organization_id
+
+
+def _allowed(request: Request, space: str, action: str) -> bool:
+    try:
+        _authorize_workspace_request(request, space, action)
+        return True
+    except HTTPException:
+        return False
+
+
+def _public_import(doc: Dict[str, Any], request: Request, space: str) -> Dict[str, Any]:
+    return import_sessions.public(doc, can_write=_allowed(request, space, "write"))
+
+
+def _error_view(exc: HTTPException) -> Dict[str, Any]:
+    detail = exc.detail
+    if isinstance(detail, dict):
+        return {"status": exc.status_code, "code": detail.get("code"), "message": detail.get("message", "")}
+    return {"status": exc.status_code, "code": None, "message": str(detail)}
+
+
+class ImportStep(BaseModel):
+    revision: Optional[int] = Field(None, ge=0)
+
+
+class AssemblyStep(ImportStep):
+    overrides: Dict[str, Any] = Field(default_factory=dict)
+
+
+class MappingStep(ImportStep):
+    mapping: Dict[str, Optional[str]] = Field(..., max_length=20)
+    conventions: Dict[str, str] = Field(default_factory=dict, max_length=200)
+
+
+class CheckStep(ImportStep):
+    missing_days: Optional[str] = Field(None, pattern="^(zero|unknown)$")
+    holidays: Optional[str] = Field(None, pattern="^([A-Z]{2}|none)$")
+    mode: str = Field("auto", pattern="^(auto|append|correction|replace)$")
+    correction: Optional[CorrectionScope] = None
+    identity_links: Optional[IdentityLinks] = None
+    keep_absent_settings: bool = False
+    quality_decisions: Dict[str, str] = Field(default_factory=dict, max_length=500)
+
+
+class PublishStep(ImportStep):
+    plan: str = Field(..., pattern="^[0-9a-f]{40}$")
+    confirm: bool = False
+
+
+class RollbackStep(ImportStep):
+    confirm: bool = False
+
+
+class ConsentBody(BaseModel):
+    # None uniquement avec `initialize_historical` : espace antérieur sans version de données (M03-L10)
+    dataset_version_id: Optional[str] = Field(None, min_length=1, max_length=80)
+    confirm: bool = False
+    initialize_historical: bool = False
+
+
+def _claim(ws, iid: str, action: str, request: Request, revision: Optional[int]) -> Dict[str, Any]:
+    try:
+        return import_sessions.claim(ws.path, iid, action, organization_id=_organization(request),
+                                     expected_revision=revision, actor=_actor(request))
+    except import_sessions.ImportStateError as exc:
+        raise _session_error(exc) from exc
+
+
+def _finish(ws, iid: str, request: Request, action: str, to=None, code=None, update=None) -> Dict[str, Any]:
+    return import_sessions.finish(ws.path, iid, organization_id=_organization(request), actor=_actor(request),
+                                  action=action, to=to, code=code, update=update)
+
+
+def _run_step(request: Request, space: str, ws, iid: str, operation: str, payload: Dict[str, Any]) -> Any:
+    """Étape longue : ticket de file (visible par l'utilisateur, annulable tant qu'il attend), droits revérifiés au
+    démarrage effectif, exécution dans le worker borné."""
+    ticket = _enqueue(request, space, operation)
+    import_sessions.attach_ticket(ws.path, iid, ticket.id)
+    with _ticket_scope(_wait_turn(request, space, ticket)) as slot_fd:
+        return _bounded_import(operation, payload, slot_held=True, slot_fd=slot_fd)
+
+
+def _guarded(ws, iid: str, request: Request, action: str, run, on_error):
+    """Exécute `run()` ; une HTTPException passe par `on_error` (transition ou simple levée de la réservation),
+    toute autre interruption libère la session sans changer son état (reprise possible)."""
+    try:
+        return run()
+    except HTTPException as exc:
+        on_error(exc)
+        raise
+    except BaseException:
+        import_sessions.release(ws.path, iid)
+        raise
+
+
+def _keep_error(exc: HTTPException):
+    def update(doc):
+        doc["error"] = _error_view(exc)
+    return update
+
+
+def _imports_ws(space: str):
+    return workspace_or_403(ctx_or_404(space, need_data=False))
+
+
+def _deposit_state(view: Dict[str, Any]) -> str:
+    """Après lecture : `mapping_pending` si une information obligatoire manque ou si une question bloquante de
+    l'assemblage attend sa réponse ; sinon `profiled` (colonnes à vérifier et confirmer par l'utilisateur)."""
+    asm_report = view.get("assembly")
+    if asm_report:
+        if any(q.get("blocking") and q.get("value") in (None, "refuse") for q in asm_report.get("questions") or []):
+            return "mapping_pending"
+        return "profiled"
+    required = [f["key"] for f in view.get("fields", []) if f.get("required")]
+    return "mapping_pending" if any(not (view.get("mapping") or {}).get(k) for k in required) else "profiled"
+
+
+@router.post("/spaces/{space}/imports", status_code=201, dependencies=[Depends(_require_workspace_write)])
+async def import_deposit(space: str, request: Request):
+    """Étape 1 : dépôt (un fichier, plusieurs, un dossier, un ZIP, un classeur) et aperçu. Crée l'import."""
+    ws = _imports_ws(space)
+    organization_id, actor = _organization(request), _actor(request)
+    iid = uuid.uuid4().hex
+    try:
+        await run_in_threadpool(lambda: import_sessions.create(ws.path, iid, organization_id=organization_id,
+                                                               workspace=space, actor=actor, kind="deposit",
+                                                               filename="", busy="deposit"))
+    except import_sessions.ImportStateError as exc:
+        raise _session_error(exc) from exc
+
+    def attach(ticket):
+        import_sessions.attach_ticket(ws.path, iid, ticket.id)
+
+    def failed(to, code, update=None):
+        return import_sessions.finish(ws.path, iid, organization_id=organization_id, actor=actor, action="deposit",
+                                      to=to, code=code, update=update)
+    try:
+        with _ticket_scope(await _admit_async(request, space, "upload", on_ticket=attach)) as slot_fd:
+            view = await _receive_upload(space, request, ws, slot_fd, uid=iid)
+    except HTTPException as exc:
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        if detail.get("code") == "no_sales" and (detail.get("assembly") or {}).get("tables"):
+            # fichiers gardés : l'utilisateur désigne son fichier de ventes (étape « assemblage »)
+            view = {"upload_id": iid, "assembly": detail["assembly"], "no_sales": True}
+            import_sessions.save_view(ws.path, iid, "upload", view)
+            doc = await run_in_threadpool(failed, ["mapping_pending"], "no_sales", _keep_error(exc))
+            raise HTTPException(422, {**detail, "import": _public_import(doc, request, space)}) from exc
+        rejected = exc.status_code in (400, 413, 422)
+        await run_in_threadpool(failed, ["rejected" if rejected else "abandoned"],
+                                detail.get("code") or f"http_{exc.status_code}", _keep_error(exc))
+        raise
+    except (ImportSlotBusy, ImportWorkerUnavailable) as exc:
+        await run_in_threadpool(failed, ["abandoned"], "host_unavailable")
+        raise HTTPException(409 if isinstance(exc, ImportSlotBusy) else 503,
+                            "Un autre import utilise déjà le budget de ressources de l’hôte."
+                            if isinstance(exc, ImportSlotBusy)
+                            else "Les limites système requises pour l’import ne sont pas disponibles.") from exc
+    except BaseException:
+        await run_in_threadpool(failed, ["abandoned"], "interrupted")
+        raise
+    import_sessions.save_view(ws.path, iid, "upload", view)
+
+    def done(doc):
+        doc["kind"] = "bundle" if view.get("assembly") else "file"
+        doc["filename"], doc["rows"], doc["error"] = view.get("filename") or "", view.get("rows"), None
+    doc = await run_in_threadpool(lambda: import_sessions.finish(
+        ws.path, iid, organization_id=organization_id, actor=actor, action="deposit",
+        to=[_deposit_state(view)], update=done))
+    return {"import": _public_import(doc, request, space), "upload": view}
+
+
+@router.get("/spaces/{space}/imports", dependencies=[Depends(_require_workspace_read)])
+def import_history(space: str, request: Request):
+    """Historique des imports de l'espace (états, résultats, sans donnée brute) et import en cours éventuel."""
+    ws = _imports_ws(space)
+    docs = import_sessions.list_imports(ws.path, organization_id=_organization(request))
+    items = [_public_import(d, request, space) for d in docs]
+    return {"imports": items, "open": next((i for i in items if i["state"] in import_sessions.OPEN), None)}
+
+
+@router.get("/spaces/{space}/imports/{iid}", dependencies=[Depends(_require_workspace_read)])
+def import_detail(space: str, iid: str, request: Request):
+    """État d'un import et vues de reprise (aperçu du dépôt, résultat des contrôles) : une page rechargée reprend
+    exactement là où l'utilisateur en était."""
+    ws = _imports_ws(space)
+    try:
+        doc = import_sessions.load(ws.path, iid, organization_id=_organization(request))
+        upload_view = import_sessions.read_view(ws.path, iid, "upload")
+        check_view = import_sessions.read_view(ws.path, iid, "check")
+    except import_sessions.ImportStateError as exc:
+        raise _session_error(exc) from exc
+    return {"import": _public_import(doc, request, space), "upload": upload_view, "check": check_view}
+
+
+@router.post("/spaces/{space}/imports/{iid}/assembly", dependencies=[Depends(_require_workspace_write)])
+def import_assembly(space: str, iid: str, body: AssemblyStep, request: Request):
+    """Étapes 2-4 d'un dépôt de plusieurs fichiers : rôle d'un fichier, colonnes, réponses aux questions."""
+    ws = _imports_ws(space)
+    with _http_errors():
+        ingestion.check_overrides(body.overrides)
+    doc = _claim(ws, iid, "assembly", request, body.revision)
+    if doc["kind"] not in ("bundle", "deposit") or import_sessions.read_view(ws.path, iid, "upload") is None \
+            or not (ws.path / "upload" / "_pending" / iid / "sources.json").is_file():
+        import_sessions.release(ws.path, iid)
+        raise HTTPException(409, {"code": "not_an_assembly", "message": "Cet import ne contient pas plusieurs "
+                                  "fichiers à assembler."})
+    d = ws.path / "upload" / "_pending"
+
+    def on_error(exc: HTTPException):
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        if detail.get("code") == "no_sales":
+            import_sessions.save_view(ws.path, iid, "upload", {"upload_id": iid, "assembly": detail.get("assembly"),
+                                                               "no_sales": True})
+            _finish(ws, iid, request, "assembly", ["mapping_pending"], "no_sales", _keep_error(exc))
+        else:
+            _finish(ws, iid, request, "assembly", None, None, _keep_error(exc))
+    view = _guarded(ws, iid, request, "assembly", lambda: _run_step(
+        request, space, ws, iid, "reassemble",
+        {"pending_dir": str(d), "upload_id": iid, "overrides": body.overrides, **_memory_payload(request, ws),
+         "workspace_slug": ws.slug, "organization_id": _organization(request)}), on_error)
+    import_sessions.save_view(ws.path, iid, "upload", view)
+    import_sessions.save_view(ws.path, iid, "check", None)
+
+    def reset(doc):
+        doc.update(kind="bundle", filename=view.get("filename") or "", rows=view.get("rows"), mapping=None,
+                   plan=None, error=None)
+    doc = _finish(ws, iid, request, "assembly", [_deposit_state(view)], update=reset)
+    return {"import": _public_import(doc, request, space), "upload": view}
+
+
+@router.post("/spaces/{space}/imports/{iid}/mapping", dependencies=[Depends(_require_workspace_write)])
+def import_mapping(space: str, iid: str, body: MappingStep, request: Request):
+    """Étapes 2-4 : correspondance des colonnes choisie (ou confirmée) et réponses aux questions de lecture.
+    Contrôles immédiats ici ; le moteur de mapping la revalide entièrement sur le profil serveur à l'étape
+    suivante (`check`), qui ramène à `mapping_pending` si une précision manque."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "mapping", request, body.revision)
+    view = import_sessions.read_view(ws.path, iid, "upload") or {}
+    problems = []
+    unknown = [k for k in body.mapping if k not in FIELDS]
+    columns = set(view.get("columns") or [])
+    chosen = {k: v for k, v in body.mapping.items() if v}
+    if unknown:
+        problems.append("Information inconnue : " + ", ".join(sorted(unknown)[:5]) + ".")
+    missing = [lbl for k, (lbl, req, _) in FIELDS.items() if req and not chosen.get(k)]
+    if missing:
+        problems.append("Il manque : " + ", ".join(m.lower() for m in missing) + ".")
+    if any(not isinstance(v, str) or len(v) > 200 or v not in columns for v in chosen.values()):
+        problems.append("Une colonne choisie n'existe pas dans ce dépôt.")
+    if len(set(chosen.values())) != len(chosen):
+        problems.append("Une même colonne est choisie pour deux informations différentes.")
+    if view.get("assembly") and any(v != k for k, v in chosen.items()):
+        problems.append("La correspondance des colonnes d'un assemblage est fixée par le serveur.")
+    if any(len(k) > 300 or len(v) > 40 for k, v in body.conventions.items()):
+        problems.append("Réponse inattendue à une question sur la lecture.")
+    try:
+        with _http_errors():
+            ingestion._split_answers(body.conventions)
+    except HTTPException as exc:
+        problems.append(str(exc.detail))
+    if problems:
+        exc = HTTPException(422, {"code": "invalid_mapping", "message": " ".join(problems)})
+        _finish(ws, iid, request, "mapping", ["mapping_pending"], "invalid_mapping", _keep_error(exc))
+        raise exc
+    import_sessions.save_view(ws.path, iid, "check", None)
+
+    def keep(doc):
+        doc.update(mapping={k: body.mapping.get(k) for k in FIELDS}, conventions=dict(body.conventions), plan=None,
+                   error=None)
+    doc = _finish(ws, iid, request, "mapping", ["mapped"], update=keep)
+    return {"import": _public_import(doc, request, space)}
+
+
+def _import_body(doc: Dict[str, Any], options: Dict[str, Any], **extra) -> ImportBody:
+    return ImportBody(upload_id=doc["id"], mapping=doc["mapping"] or {}, conventions=doc.get("conventions") or {},
+                      **{k: v for k, v in options.items() if v is not None}, **extra)
+
+
+def _decision_view(exc: HTTPException) -> Optional[Dict[str, Any]]:
+    """Refus qui demandent une DÉCISION de l'utilisateur (étapes 5 à 7) : rien n'est publié, l'import attend."""
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    code = detail.get("code")
+    if exc.status_code == 422 and code == "quality_decisions_required":
+        return {"kind": "quality", "code": code, "message": detail.get("message"), "report": detail.get("report")}
+    if exc.status_code == 409 and code in DECISION_CODES:
+        return {"kind": "mode", **detail}
+    if exc.status_code == 409 and code == "reimport_risk":
+        return {"kind": "settings", **detail}
+    return None
+
+
+def _after_failure(ws, iid: str, request: Request, action: str, exc: HTTPException) -> None:
+    detail = exc.detail if isinstance(exc.detail, dict) else {}
+    code = detail.get("code")
+    decision = _decision_view(exc)
+    if decision is not None:
+        import_sessions.save_view(ws.path, iid, "check", {"status": "decisions_required", "decision": decision})
+        _finish(ws, iid, request, action, ["proposals_ready", "decisions_pending"] if action == "check"
+                else ["decisions_pending"], code, lambda d: d.update(plan=None, error=None))
+    elif exc.status_code == 422 and code in ("confirmation_required", "invalid_mapping"):
+        _finish(ws, iid, request, action, ["mapping_pending"], code, _keep_error(exc))
+    elif code == "plan_stale":
+        _finish(ws, iid, request, action, ["mapped"], code, lambda d: d.update(plan=None, error=_error_view(exc)))
+    elif exc.status_code == 422 and not isinstance(exc.detail, dict):
+        # données refusées telles quelles (historique trop court, dates illisibles…) : message explicite
+        _finish(ws, iid, request, action, ["rejected"], "data_rejected", _keep_error(exc))
+    else:
+        _finish(ws, iid, request, action, None, None, _keep_error(exc))     # erreur temporaire : réessayable
+
+
+def _check_view(res: Dict[str, Any]) -> Dict[str, Any]:
+    # `plan` : jeton de l'aperçu, à présenter tel quel à la publication (refusé si l'espace a changé depuis)
+    keys = ("would", "mode", "mode_requested", "applied", "rows", "period", "delta", "proposed_scope", "notes",
+            "stats", "model_status", "active_version", "seen", "data_quality", "quarantine", "plan")
+    return {"status": "ready", **{k: res.get(k) for k in keys}}
+
+
+@router.post("/spaces/{space}/imports/{iid}/check", dependencies=[Depends(_require_training_idle)])
+def import_check(space: str, iid: str, body: CheckStep, request: Request):
+    """Étapes 5 à 7 : contrôles complets SANS publication. Rendus :
+    - qualité : erreurs, avertissements, lignes acceptées et mises en quarantaine ;
+    - comparaison avec la version active (delta) ;
+    - mode retenu et conséquences ;
+    - jeton `plan` à présenter à la publication.
+    Une décision encore nécessaire laisse l'import en `decisions_pending`, avec ses options."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "check", request, body.revision)
+    options = body.model_dump(exclude={"revision"})
+    if options.get("correction") is not None:
+        options["correction"] = body.correction.model_dump()
+    if options.get("identity_links") is not None:
+        options["identity_links"] = body.identity_links.model_dump()
+    try:
+        with _http_errors():
+            import_body = _import_body(doc, options)
+            ingestion._quality_decisions(import_body)
+    except BaseException:
+        import_sessions.release(ws.path, iid)
+        raise
+    principal = getattr(request.state, "principal", None)
+    try:
+        res = _guarded(ws, iid, request, "check", lambda: _run_step(
+            request, space, ws, iid, "check",
+            {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": import_body.model_dump(),
+             "organization_id": _organization(request), "user_id": getattr(principal, "id", None)}),
+            lambda exc: _after_failure(ws, iid, request, "check", exc))
+    except HTTPException as exc:
+        if _decision_view(exc) is None:
+            raise
+        # Une décision à prendre n'est pas une erreur : l'import attend la réponse (`decisions_pending`).
+        doc = import_sessions.load(ws.path, iid, organization_id=_organization(request))
+        return {"import": _public_import(doc, request, space),
+                "check": import_sessions.read_view(ws.path, iid, "check")}
+    view = _check_view(res)
+    import_sessions.save_view(ws.path, iid, "check", view)
+
+    def keep(d):
+        d.update(plan=res["plan"], options=options, error=None)
+    doc = _finish(ws, iid, request, "check", ["proposals_ready", "ready"], update=keep)
+    return {"import": _public_import(doc, request, space), "check": view}
+
+
+@router.post("/spaces/{space}/imports/{iid}/publish", dependencies=[Depends(_require_training_idle)])
+def import_publish(space: str, iid: str, body: PublishStep, request: Request):
+    """Étapes 8-9 : publication de EXACTEMENT ce qui a été contrôlé et confirmé (jeton `plan` du récapitulatif ;
+    tout changement depuis est refusé : `plan_stale`). Publication atomique ; en cas d'échec, la version publiée
+    précédente reste intacte."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "publish", request, body.revision)
+    if not body.confirm:
+        import_sessions.release(ws.path, iid)
+        raise HTTPException(422, {"code": "confirmation_required",
+                                  "message": "Relisez le récapitulatif et confirmez la publication."})
+    if body.plan != doc.get("plan"):
+        import_sessions.release(ws.path, iid)
+        raise HTTPException(409, {"code": "plan_mismatch", "message": "Ce récapitulatif n'est plus celui de cet "
+                                  "import : relisez-le avant de confirmer."})
+    options = dict(doc.get("options") or {})
+    import_body = _import_body(doc, options, plan=doc["plan"],
+                               confirm=options.get("mode") in ("correction", "replace"))
+    principal = getattr(request.state, "principal", None)
+    res = _guarded(ws, iid, request, "publish", lambda: _run_step(
+        request, space, ws, iid, "import",
+        {"workspace_slug": ws.slug, "workspace_path": str(ws.path), "body": import_body.model_dump(),
+         "organization_id": _organization(request), "user_id": getattr(principal, "id", None)}),
+        lambda exc: _after_failure(ws, iid, request, "publish", exc))
+    svc.invalidate(space)
+    unchanged = res.get("outcome") in ("unchanged", "already_imported")
+    result = {"outcome": res.get("outcome"), "mode": res.get("mode"), "message": res.get("message"),
+              "dataset_version_id": res.get("dataset_version_id"), "base_version": res.get("base_version"),
+              "applied": res.get("applied"), "stats": res.get("stats"), "notes": res.get("notes"),
+              "model_status": res.get("model_status"), "future_plan_issue": res.get("future_plan_issue"),
+              "published_at": import_sessions.now()}
+    doc = _finish(ws, iid, request, "publish", ["unchanged" if unchanged else "published"],
+                  update=lambda d: d.update(result=result, error=None))
+    if not unchanged:
+        import_sessions.supersede_others(ws.path, iid, organization_id=_organization(request), actor=_actor(request))
+        try:
+            training_consent.require(ws.path, _actor(request))
+        except training_consent.ConsentError:
+            pass                 # registre illisible : l'entraînement le refusera (jamais d'autorisation déduite)
+    return {"import": _public_import(doc, request, space), "result": result,
+            "training_consent": _consent_status(ws, request)}
+
+
+@router.delete("/spaces/{space}/imports/{iid}", dependencies=[Depends(_require_workspace_write)])
+def import_abandon(space: str, iid: str, request: Request, revision: Optional[int] = Query(None, ge=0)):
+    """Abandon d'un import non publié : les copies de dépôt sont effacées (les originaux restent chez
+    l'utilisateur), la version publiée n'est jamais touchée."""
+    ws = _imports_ws(space)
+    _claim(ws, iid, "abandon", request, revision)
+    pending = ws.path / "upload" / "_pending"
+    for p in pending.glob(f"{iid}*") if pending.is_dir() else []:
+        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+    doc = _finish(ws, iid, request, "abandon", ["abandoned"], "user")
+    return {"import": _public_import(doc, request, space)}
+
+
+@router.post("/spaces/{space}/imports/{iid}/rollback", dependencies=[Depends(_require_training_idle)])
+def import_rollback(space: str, iid: str, body: RollbackStep, request: Request):
+    """Retour arrière d'un import publié : la version active redevient celle d'avant cet import (conservée,
+    intacte). Exige une confirmation et que cet import soit toujours la version active."""
+    ws = _imports_ws(space)
+    doc = _claim(ws, iid, "rollback", request, body.revision)
+    result = doc.get("result") or {}
+    current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    problem = None
+    if not body.confirm:
+        problem = HTTPException(422, {"code": "confirmation_required",
+                                      "message": "Confirmez le retour à la version précédente."})
+    elif current != result.get("dataset_version_id"):
+        problem = HTTPException(409, {"code": "rollback_not_current", "message": "Cet import n'est plus la version "
+                                      "active : utilisez « Versions de vos données »."})
+    elif not result.get("base_version"):
+        problem = HTTPException(409, {"code": "no_previous_version", "message": "Cet import est le premier : il "
+                                      "n'y a pas de version précédente."})
+    if problem is not None:
+        import_sessions.release(ws.path, iid)
+        raise problem
+    try:
+        out = dataset_ops.activate(ws, result["base_version"], actor=_actor(request), expected_current=current)
+    except versions.VersionError as exc:
+        import_sessions.release(ws.path, iid)
+        raise _version_error(exc) from exc
+    except BaseException:
+        import_sessions.release(ws.path, iid)
+        raise
+    svc.invalidate(space)
+    doc = _finish(ws, iid, request, "rollback", ["superseded"], "rolled_back",
+                  update=lambda d: d["result"].update(rolled_back_to=result["base_version"]))
+    return {"import": _public_import(doc, request, space), "versions": out}
+
+
+def _needs_initialization(ws, current: Optional[str]) -> bool:
+    """Espace antérieur à L06 qui a des données mais aucune version : une version historique doit être créée
+    (tracée, sans modifier les données) avant de pouvoir être autorisée."""
+    return current is None and ws.config_path.exists()
+
+
+def _consent_status(ws, request: Request) -> Dict[str, Any]:
+    current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    try:
+        out = training_consent.status(ws.path, current_version=current, workspace=ws.slug,
+                                      organization_id=getattr(request.state, "organization_id", None))
+    except training_consent.ConsentError as exc:
+        out = {"policy": "required", "registry": "unreadable", "dataset_version_id": current, "granted": False,
+               "error": exc.detail}
+    out["needs_initialization"] = _needs_initialization(ws, current)
+    return out
+
+
+@router.get("/spaces/{space}/training-consent", dependencies=[Depends(_require_workspace_read)])
+def training_consent_status(space: str, request: Request):
+    return _consent_status(_imports_ws(space), request)
+
+
+@router.post("/spaces/{space}/training-consent", dependencies=[Depends(_require_workspace_train)])
+def training_consent_grant(space: str, body: ConsentBody, request: Request):
+    """Étape 10 : autorisation explicite d'utiliser la version ACTIVE pour l'entraînement (jamais transférée à une
+    autre version)."""
+    ws = _imports_ws(space)
+    if not body.confirm:
+        raise HTTPException(422, {"code": "confirmation_required",
+                                  "message": "Cochez l'autorisation pour l'enregistrer."})
+    actor = _actor(request)
+    current = (versions.read_current(ws.path) or {}).get("dataset_version_id")
+    target = body.dataset_version_id
+    if target is None:
+        if not (body.initialize_historical and _needs_initialization(ws, current)):
+            raise HTTPException(422, {"code": "dataset_version_required",
+                                      "message": "Indiquez la version de données à autoriser."})
+        # M03-L10 : espace antérieur sans version. Version historique créée à la demande explicite de
+        # l'utilisateur : données, réglages, modèles et rapports inchangés ; événement tracé dans l'audit.
+        try:
+            with workspace_operation_lock(ws.config_path, blocking=False):
+                current = dataset_ops.initialize_historical(ws, actor=actor or "system")
+        except WorkspaceOperationBusy as exc:
+            raise HTTPException(409, {"code": "workspace_busy",
+                                      "message": "Une opération utilise déjà cet espace : réessayez."}) from exc
+        except versions.VersionError as exc:
+            raise _version_error(exc) from exc
+        if current is None:
+            raise HTTPException(409, {"code": "no_dataset_version", "message": "Cet espace n'a pas de données."})
+        target = current
+    try:
+        entry = training_consent.grant(ws.path, dataset_version_id=target, current_version=current,
+                                       organization_id=_organization(request), workspace=ws.slug, actor=actor)
+    except training_consent.ConsentError as exc:
+        raise _session_error(exc) from exc
+    versions.append_audit(ws.path, {"type": "training_consent_granted", "dataset_version_id": target,
+                                    "actor": actor or "", "at": entry["at"],
+                                    "replaced_unreadable": entry["replaced_unreadable"]})
+    return _consent_status(ws, request)
 
 
 # ---------------------------------------------------------------------------
@@ -668,6 +1251,49 @@ def _json_response(obj: Any) -> Response:
             while len(_encoded) > 32:
                 _encoded.popitem(last=False)
     return Response(hit[1], media_type="application/json")
+
+
+@router.get("/spaces/{space}/data-quality", dependencies=[Depends(_require_workspace_read)])
+def data_quality_report(space: str):
+    """QualityReport du dernier import publié (M03-L04) : comptes, anomalies, décisions, politique."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    try:
+        doc = json.loads((ws.path / "data_quality.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        doc = None
+    if not isinstance(doc, dict) or "schema_version" not in doc:
+        raise HTTPException(404, "Aucun rapport de qualité : l'historique a été importé avant M03-L04.")
+    return doc
+
+
+@router.get("/spaces/{space}/assembly", dependencies=[Depends(_require_workspace_read)])
+def assembly_report(space: str):
+    """Rapport d'assemblage publié (M03-L05) : plan vérifié, sources, conflits et décisions, rattachements,
+    bilan de conservation. Les libellés d'affichage sont comptés, pas listés."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    try:
+        doc = json.loads((ws.path / "assembly.json").read_text(encoding="utf-8"))
+        labels = json.loads((ws.path / "labels.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise HTTPException(404, "Aucun rapport d'assemblage : l'historique a été importé avant M03-L05.")
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, "Rapport d'assemblage illisible.") from exc
+    return {**doc, "labels": {k: len(v) for k, v in (labels or {}).items()}}
+
+
+@router.get("/spaces/{space}/quarantine.csv", dependencies=[Depends(_require_workspace_export)])
+def quarantine_csv(space: str):
+    """Lignes mises en quarantaine au dernier import, avec leur motif. Export protégé contre les formules
+    (cellules =, +, -, @ préfixées d'une apostrophe) ; réservé au rôle autorisé à exporter."""
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    path = ws.path / "quarantine.csv"
+    if not path.is_file():
+        raise HTTPException(404, "Aucune quarantaine pour cet espace.")
+    return Response(path.read_bytes(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="quarantaine_{space}.csv"'})
 
 
 @router.get("/spaces/{space}/quality", dependencies=[Depends(_require_workspace_read)])
@@ -738,6 +1364,95 @@ def put_unreliable(space: str, body: Unreliable):
 
 
 # ---------------------------------------------------------------------------
+# Versions de données (M03-L06) : consultation, différences, retour arrière, inventaire de rétention
+# ---------------------------------------------------------------------------
+_VERSION_STATUS = {"unversioned": 409, "stale_current": 409, "already_active": 409, "version_corrupted": 409,
+                   "storage_full": 507, "unknown_version": 404, "pointer_unreadable": 409,
+                   "pointer_invalid": 409, "manifest_missing": 404, "historical_unverifiable": 409}
+
+
+def _version_error(exc: versions.VersionError) -> HTTPException:
+    return HTTPException(_VERSION_STATUS.get(exc.code, 409), {"code": exc.code, "message": str(exc)})
+
+
+def _version_id_or_404(ws, vid: str) -> str:
+    if not versions.VERSION_RE.fullmatch(vid or "") or vid not in versions.version_ids(ws.path):
+        raise HTTPException(404, {"code": "unknown_version", "message": "Version de données introuvable."})
+    return vid
+
+
+@router.get("/spaces/{space}/versions", dependencies=[Depends(_require_workspace_read)])
+def list_dataset_versions(space: str, verify: bool = Query(False)):
+    """Versions de l'espace (récentes d'abord) : active, provenance, modèles liés, intégrité (`verify=1` :
+    empreintes de tous les fichiers recalculées), restauration possible. Aucun chemin interne."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    try:
+        doc = versions.list_versions(ws.path, deep=verify)
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+    doc["model_status"] = dataset_ops.model_status(ws.path)
+    doc["retention_limit"] = versions.retention_limit()
+    doc["events"] = [{k: e.get(k) for k in ("event_id", "type", "dataset_version_id", "previous", "activated_at", "reason")}
+                     for e in versions.audit_events(ws.path)[-20:]][::-1]
+    return doc
+
+
+@router.get("/spaces/{space}/versions/retention", dependencies=[Depends(_require_workspace_read)])
+def dataset_retention(space: str):
+    """Inventaire de rétention, simulation seulement (aucune suppression en L06)."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    return versions.retention_report(ws.path)
+
+
+@router.get("/spaces/{space}/versions/{vid}", dependencies=[Depends(_require_workspace_read)])
+def dataset_version(space: str, vid: str):
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    vid = _version_id_or_404(ws, vid)
+    try:
+        item = versions.describe(ws.path, vid)
+        problems = versions.verify_version(ws.path, vid, deep=True)
+        info = versions.lineage(ws.path)
+        current = info.get("dataset_version_id")
+        item.update(current=vid == current, integrity="ok" if not problems else "corrupted",
+                    problems=[p["code"] for p in problems][:10],
+                    models=[r["run_id"] for r in versions._runs(ws.path) if r["dataset_version_id"] == vid],
+                    diff_from_current=(versions.diff(ws.path, current, vid)
+                                       if current and current != vid and info["status"] == "versioned" else None))
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+    return item
+
+
+class ActivateVersion(BaseModel):
+    expected_current: Optional[str] = Field(None, max_length=40)
+    confirm: bool = False
+
+
+@router.post("/spaces/{space}/versions/{vid}/activate", dependencies=[Depends(_require_training_idle)])
+def activate_dataset_version(space: str, vid: str, body: ActivateVersion, request: Request):
+    """Retour arrière vers une version conservée. Exige une confirmation explicite et la version active vue
+    par l'utilisateur (refus si elle a changé entre-temps). Le modèle en service n'est jamais changé : son
+    écart éventuel avec la version active est renvoyé (`model_status`)."""
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    vid = _version_id_or_404(ws, vid)
+    if not body.confirm:
+        raise HTTPException(422, {"code": "confirmation_required",
+                                  "message": "Confirmez le retour à cette version de données."})
+    principal = getattr(request.state, "principal", None)
+    actor = str(getattr(principal, "id", "") or "")
+    try:
+        result = dataset_ops.activate(ws, vid, actor=actor, expected_current=body.expected_current)
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+    svc.invalidate(space)
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Entraînement
 # ---------------------------------------------------------------------------
 @router.get("/holidays/countries")
@@ -760,6 +1475,9 @@ def train(space: str, request: Request):
     try:
         queue = _persistent_queue()
         if queue is None:
+            if c.ws is not None:
+                training_consent.check(c.ws.path, organization_id=organization_id, workspace=c.ws.slug,
+                                       dataset_version_id=versions.require_consistent(c.ws.path))
             jid = uuid.uuid4().hex
             auth.register_training_context(jid, principal, organization_id, space)
 
@@ -767,6 +1485,7 @@ def train(space: str, request: Request):
                 nonlocal upgraded
                 if c.ws is not None:
                     upgraded = upgrade_config(c.ws)
+                    upgraded = user_settings.reconcile(c.ws) or upgraded
             jid = start_job(c.config_path, job_id=jid, security_context_id=jid, prepare=prepare)
         else:
             with workspace_operation_lock(c.config_path, blocking=False):
@@ -777,8 +1496,17 @@ def train(space: str, request: Request):
                 if existing and existing.get("state") in ("queued", "claimed", "running", "cancelling"):
                     raise HTTPException(409, "Un entraînement est déjà en cours.")
                 if c.ws is not None:
+                    # M03-L06 : version de données épinglée à la demande (vues vérifiées)
+                    pinned = versions.require_consistent(c.ws.path)
+                    # M03-L09/L10 : autorisation liée à CETTE version, cette organisation, cet espace ; contrôlée
+                    # AVANT toute mise à jour de configuration (un refus ne modifie rien)
+                    training_consent.check(c.ws.path, dataset_version_id=pinned, organization_id=organization_id,
+                                           workspace=c.ws.slug)
                     upgraded = upgrade_config(c.ws)
-                jid = queue.enqueue(c.config_path.parent, c.config_path)
+                    upgraded = user_settings.reconcile(c.ws) or upgraded
+                else:
+                    pinned = None
+                jid = queue.enqueue(c.config_path.parent, c.config_path, dataset_version_id=pinned)
                 try:
                     auth.register_training_context(jid, principal, organization_id, space)
                 except Exception:
@@ -789,6 +1517,11 @@ def train(space: str, request: Request):
     except Exception as exc:
         from src.workspace.queue import QueueConflict, QueueFull
         import sqlite3
+        if isinstance(exc, training_consent.ConsentError):
+            detail = exc.detail
+            if c.ws is not None and exc.code == "training_consent_required":
+                detail["needs_initialization"] = _needs_initialization(c.ws, detail.get("dataset_version_id"))
+            raise HTTPException(exc.status_code, detail) from exc
         if isinstance(exc, auth.WorkspaceNotVisible):
             raise HTTPException(404, "Espace introuvable.") from exc
         if isinstance(exc, auth.PermissionDenied):
@@ -803,6 +1536,8 @@ def train(space: str, request: Request):
             raise HTTPException(503, "La file d'entraînement est temporairement indisponible.") from exc
         if isinstance(exc, HTTPException):
             raise
+        if isinstance(exc, (user_settings.SettingsUnreadable, config_migrations.ConfigUnreadable)):
+            raise HTTPException(409, {"code": exc.code, "message": str(exc)}) from exc
         if isinstance(exc, RuntimeError):
             raise HTTPException(409, str(exc)) from exc
         raise
@@ -926,7 +1661,7 @@ async def plan_upload(space: str, request: Request):
     c = ctx_or_404(space)
     ws = workspace_or_403(c)
     try:
-        with import_slot() as slot_fd:
+        with _ticket_scope(await _admit_async(request, space, "plan")) as slot_fd:
             form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
             items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
             if not items:
@@ -1020,7 +1755,7 @@ async def fill_upload(space: str, request: Request, horizon: int = Query(7, ge=1
     c = ctx_or_404(space, need_run=True)
     ws = workspace_or_403(c)
     try:
-        with import_slot() as slot_fd:
+        with _ticket_scope(await _admit_async(request, space, "fill")) as slot_fd:
             form = await request.form(max_files=MAX_PARTS, max_fields=MAX_FORM_FIELDS)
             items = [f for key in ("file", "files") for f in form.getlist(key) if isinstance(f, UploadFile)]
             if not items:

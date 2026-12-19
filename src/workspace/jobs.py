@@ -393,6 +393,11 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
         raise RuntimeError(f"Un entraînement est déjà en cours ({cur.get('step', 'démarrage')}).")
     if prepare is not None:
         prepare()
+    # M03-L06 : version de données épinglée à la soumission ; le worker la revérifie sous le verrou.
+    if queue_context is not None:
+        pinned_version = queue_context.get("dataset_version_id") or ""
+    else:
+        pinned_version = _pinned_version(config_path)
     if queue_context and not job_id:
         raise ValueError("A queue worker must use its durable job ID")
     _job_timeout_seconds()
@@ -405,7 +410,7 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
     if status_path.exists():
         raise RuntimeError("Cet identifiant d'entraînement existe déjà.")
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONWARNINGS": "ignore",
-           "HORIZON_WORKER_SUBPROCESS": "1"}
+           "HORIZON_WORKER_SUBPROCESS": "1", "HORIZON_EXPECTED_DATASET_VERSION": pinned_version}
     if queue_context:
         db_path = str(Path(queue_context.get("database", "")).resolve())
         token = queue_context.get("token", "")
@@ -438,7 +443,8 @@ def _start_job_locked(config_path: Path, resume: Optional[str], job_id: Optional
             slot_context = _worker_slot(blocking=queue_context is not None)
         with slot_context as slot:
             _write(status_path, id=job_id, state="queued", step="démarrage", started_at=_now(),
-                   heartbeat=_now(), config=_stored_config_ref(config_path))
+                   heartbeat=_now(), config=_stored_config_ref(config_path),
+                   dataset_version_id=pinned_version or None)
             options = {
                 "cwd": ROOT,
                 "stdout": None,
@@ -676,6 +682,25 @@ def _safe_error(exc: BaseException) -> str:
     return _sanitize_public_text(f"{type(exc).__name__}: {exc}")[:4000]
 
 
+def _pinned_version(config_path: Path) -> str:
+    """Version active vérifiée (vues concordantes) au moment de la demande ; "" si l'espace n'est pas
+    versionné. Une version illisible ou des vues divergentes refusent la demande."""
+    from src.workspace import versions
+    from src.workspace.paths import workspace_root_for_config
+    root = workspace_root_for_config(Path(config_path))
+    return (versions.require_consistent(root) or "") if root is not None else ""
+
+
+def _check_dataset_version(config_path: Path, expected: Optional[str]) -> None:
+    """Sous le verrou de l'espace : la version active doit être celle de la demande et ses vues concorder.
+    `expected` None (lancement direct, sans demande) : seule la concordance est exigée."""
+    actual = _pinned_version(config_path)
+    if expected is not None and actual != expected:
+        raise RuntimeError(f"La version des données a changé depuis la demande d'entraînement "
+                           f"({expected or 'non versionnées'} → {actual or 'non versionnées'}) : "
+                           "relancez l'entraînement.")
+
+
 def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> None:
     path = jobs_dir(config_path) / f"{job_id}.json"
     timeout_seconds = _job_timeout_seconds()
@@ -776,9 +801,9 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
         try:
             with workspace_operation_lock(config_path, blocking=True):
                 # ING-05 : sous le verrou, achever ou défaire un import interrompu avant de lire les données.
-                from src.workspace.publish import needs_recovery, recover
+                from src.workspace.publish import needs_recovery, recover_locked
                 if needs_recovery(Path(config_path).resolve().parent):
-                    recover(Path(config_path).resolve().parent)
+                    recover_locked(Path(config_path).resolve().parent)
                 assert_training_authorized(security_context_id, config_path)
                 step[0] = "démarrage"
                 _write(path, state="running", step=step[0], heartbeat=_now())
@@ -786,9 +811,9 @@ def run_job(config_path: Path, job_id: str, resume: Optional[str] = None) -> Non
                 check_cancellation()
                 expected_fingerprint = os.environ.get("HORIZON_QUEUE_FINGERPRINT")
                 if queue and expected_fingerprint:
-                    actual_fingerprint = queue.input_fingerprint(config_path)
-                    if actual_fingerprint != expected_fingerprint:
+                    if not queue.fingerprint_matches(config_path, expected_fingerprint):
                         raise RuntimeError("La configuration ou les sources ont changé depuis la mise en file.")
+                _check_dataset_version(config_path, os.environ.get("HORIZON_EXPECTED_DATASET_VERSION"))
                 from src.pipeline import run_pipeline
                 run_id = run_pipeline(load_config(config_path), progress=progress, resume=resume,
                                       _managed=True)

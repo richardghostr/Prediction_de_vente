@@ -20,7 +20,7 @@ def _hist(promo_max=1.0):
 
 
 def _plan(csv: str, hist=None, plannable=BOTH, name="plan.csv"):
-    rows, files, notes = pl.read([(name, csv.encode("utf-8"))])
+    rows, files, notes = pl.read([(name, csv.encode("utf-8"))], data_end=END)
     return pl.resolve(rows, _hist() if hist is None else hist, END, plannable)
 
 
@@ -76,9 +76,23 @@ def test_price_checks_and_ignored_variables():
     text = " ".join(x["text"] for x in f)
     assert "très éloigné" in text and "négatif" in text
     # prix lus dans les tickets (non planifiables) : ignorés, la promotion reste
-    plan, f, st = _plan("produit;debut;fin;promotion;prix\nP1;03/01/2024;03/01/2024;oui;9\n", plannable=["on_promo"])
+    plan, f, st = _plan("produit;debut;fin;promotion;prix\nP1;2024-01-03;2024-01-03;oui;9\n", plannable=["on_promo"])
     assert st["price_days"] == 0 and st["promo_days"] == 2
     assert any("Prix ignorés" in x["text"] for x in f)
+
+
+def test_ambiguous_plan_dates_are_read_only_when_the_calendar_decides():
+    """L04-A (D32) : le plan ne pose pas de question. « 03/01 → 05/01 » : en mois/jour, le 1er mai dépasse les
+    90 jours, seule la lecture jour/mois tient. « 03/01 » seul : 3 janvier ou 1er mars, tous deux à venir :
+    refusé, aucune lecture choisie d'office. « 31/01 » dans le fichier : preuve par les valeurs."""
+    plan, _, _ = _plan("produit;debut;fin\nP1;03/01/2024;05/01/2024\n", name="promos.csv")
+    assert _days(plan, "P1", "S1") == ["2024-01-03", "2024-01-04", "2024-01-05"]
+    with pytest.raises(ValueError, match="jour/mois ou mois/jour.*AAAA-MM-JJ"):
+        _plan("produit;debut;fin\nP1;03/01/2024;03/01/2024\n", name="promos.csv")
+    plan, _, _ = _plan("produit;debut;fin\nP1;03/01/2024;03/01/2024\nP2;31/01/2024;31/01/2024\n", name="promos.csv")
+    assert _days(plan, "P1", "S1") == ["2024-01-03"]
+    rows, _, _ = pl.read([("promos.csv", b"produit;debut;fin\nP1;03/01/2024;03/01/2024\n")])   # sans fin des ventes
+    assert rows["start"].isna().all()                              # inconnue, jamais lue d'office
 
 
 def test_unusable_plans_are_refused_with_a_reason():
@@ -91,14 +105,14 @@ def test_unusable_plans_are_refused_with_a_reason():
 
 
 def test_promo_level_follows_history_when_not_binary():
-    plan, _, _ = _plan("produit;debut;fin\nP1;03/01/2024;03/01/2024\n", hist=_hist(promo_max=6.0), name="promos.csv")
+    plan, _, _ = _plan("produit;debut;fin\nP1;2024-01-03;2024-01-03\n", hist=_hist(promo_max=6.0), name="promos.csv")
     assert set(plan.loc[plan["on_promo"] > 0, "on_promo"]) == {6.0}
 
 
 def test_promo_counts_given_in_the_plan_are_kept():
     """Favorita : « onpromotion » = nombre d'articles en promotion. Le plan le donne : on le garde."""
-    plan, _, st = _plan("date;magasin;famille;onpromotion\n03/01/2024;S1;P1;40\n03/01/2024;S2;P1;1\n"
-                        "03/01/2024;S1;P2;0\n", hist=_hist(promo_max=6.0))
+    plan, _, st = _plan("date;magasin;famille;onpromotion\n2024-01-03;S1;P1;40\n2024-01-03;S2;P1;1\n"
+                        "2024-01-03;S1;P2;0\n", hist=_hist(promo_max=6.0))
     v = plan.set_index(["store_id", "product_id"])["on_promo"]
     assert v[("S1", "P1")] == 40 and v[("S2", "P1")] == 1 and st["promo_days"] == 2
 
@@ -126,6 +140,6 @@ def test_sources_overlay_and_removal(tmp_path):
 def test_template_is_readable_as_a_plan():
     h = _hist()
     tpl = pl.template(h, END, BOTH)
-    plan, f, st = pl.resolve(*pl.read([("modele.csv", tpl.encode("utf-8"))])[:1], h, END, BOTH)
+    plan, f, st = pl.resolve(*pl.read([("modele.csv", tpl.encode("utf-8"))], data_end=END)[:1], h, END, BOTH)
     assert st["promo_products"] == 2 and st["price_products"] == 2
     assert not [x for x in f if x["level"] == "warning"]

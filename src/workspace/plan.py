@@ -60,16 +60,53 @@ def _int(n) -> str:
 # ---------------------------------------------------------------------------
 # Lecture : fichiers → lignes canoniques (avant rattachement aux séries)
 # ---------------------------------------------------------------------------
-def read(files: Iterable[Tuple[str, Any]], memory: Optional[Dict[str, str]] = None
+def history_frame(cfg) -> pd.DataFrame:
+    """Ventes publiées utiles aux plans (date, séries, cible, variables connues à l'avance, stock), sans cache.
+
+    Partagé par l'API (`src/serve/service.py`, avec son cache) et le worker d'import (M03-L09, ING-23) : le
+    worker n'importe plus le service des pages."""
+    from src.data.load import load_sales
+    D = cfg.data
+    df = load_sales(cfg).df
+    cols = [D.date_col, *D.series_cols, D.target, *D.known_future] + ([D.stock_col] if D.stock_col else [])
+    df = df[[c for c in cols if c in df.columns]].copy()
+    for c in D.series_cols:
+        df[c] = df[c].astype(str)
+    return df.reset_index(drop=True)
+
+
+def plannable_columns(cfg, history: pd.DataFrame) -> List[str]:
+    """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
+    connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
+    D = cfg.data
+    out = []
+    for c in D.known_future:
+        if c in D.carried_forward or c not in history:
+            continue
+        if c == "on_promo" and not (history[c].fillna(0) > 0).any():
+            continue
+        out.append(c)
+    return out
+
+
+def window(data_end) -> Tuple[pd.Timestamp, pd.Timestamp]:
+    """Jours qu'un plan peut couvrir : du lendemain des dernières ventes à + MAX_DAYS."""
+    end = pd.Timestamp(data_end)
+    return end + pd.Timedelta(days=1), end + pd.Timedelta(days=MAX_DAYS)
+
+
+def read(files: Iterable[Tuple[str, Any]], memory: Optional[Dict[str, str]] = None, data_end=None
          ) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[str]]:
     """Lit les fichiers d'un plan. Renvoie (lignes, description des fichiers, remarques)."""
     tables, notes = asm.read_tables(files)
-    return from_tables(tables, memory, notes)
+    return from_tables(tables, memory, notes, data_end=data_end)
 
 
 def from_tables(tables: List["asm.Table"], memory: Optional[Dict[str, str]] = None,
-                notes: Optional[List[str]] = None, only_roles: Tuple[str, ...] = ("promotions", "prices")
-                ) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[str]]:
+                notes: Optional[List[str]] = None, only_roles: Tuple[str, ...] = ("promotions", "prices"),
+                data_end=None) -> Tuple[pd.DataFrame, List[Dict[str, Any]], List[str]]:
+    """`data_end` : fin des ventes. Les dates jour/mois ambiguës d'un plan ne sont lues que si une seule
+    lecture les place dans les jours à venir (asm.window_order) ; sans `data_end`, elles restent inconnues."""
     notes = list(notes or [])
     parts, info = [], []
     for t in tables:
@@ -91,9 +128,14 @@ def from_tables(tables: List["asm.Table"], memory: Optional[Dict[str, str]] = No
         ents = {t.id: {"notes": entry["notes"]}}
         df = t.df.assign(_tid=t.id)
         promo_like = role == "promotions"
-        base = asm._standardize(df, g, "promotions" if promo_like else "prices", ents)
+        orders = None
+        if data_end is not None:
+            dcols = [g[k] for k in ("date", "start", "end") if g.get(k)]
+            o = asm.window_order([df[c] for c in dcols], *window(data_end), what=f"« {t.name} »")
+            orders = {t.id: {c: o for c in dcols}} if o else None
+        base = asm._standardize(df, g, "promotions" if promo_like else "prices", ents, orders=orders)
         if promo_like and g.get("price"):            # prix promotionnel dans le fichier de promotions
-            base["price"] = asm._standardize(df, g, "prices", ents)["price"].reindex(base.index)
+            base["price"] = asm._standardize(df, g, "prices", ents, orders=orders)["price"].reindex(base.index)
         if promo_like and g.get("promo"):
             # un NOMBRE d'articles en promotion (ex. Favorita) est gardé tel quel : l'import des
             # calendriers le réduit à oui/non, ce qui effacerait l'intensité apprise par le modèle

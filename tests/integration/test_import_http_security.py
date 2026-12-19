@@ -90,9 +90,14 @@ def test_authenticated_http_import_accepts_xlsx_and_zip(kind, http_client, secur
     from src.workspace.store import get_workspace
 
     workspace = get_workspace(space)
-    source_dir = workspace.path / workspace.meta["sources"]["dir"]
-    assert source_dir.is_dir()
-    assert any(path.is_file() for path in source_dir.iterdir())
+    # M03-L06 : l'original reçu (classeur ou archive) est conservé octet pour octet dans le stockage brut
+    import json
+    from src.workspace import versions
+    manifest = json.loads((workspace.path / "imports" / workspace.meta["import_id"] / "manifest.json")
+                          .read_text(encoding="utf-8"))
+    (original,) = manifest["raw_sources"]
+    assert original["name"] == filename and original["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert (workspace.path / versions.blob_relative(original["sha256"])).read_bytes() == payload
     assert result["stats"]["n_series"] == 1
     assert upload["rows"] == len(table)
 
@@ -184,6 +189,11 @@ def test_http_cumulative_zip_rejection_cleans_staging_and_preserves_imported_dat
 def test_http_import_slot_serializes_concurrent_requests_and_keeps_api_live(
     http_client, security_account, authenticated_client_factory, monkeypatch,
 ):
+    """M03-L08 (ING-17) : avant L08, la seconde demande était refusée (409) et devait réessayer au hasard. Elle
+    attend désormais son tour dans la file d'imports : jamais deux traitements lourds simultanés, attente
+    visible, puis traitement. L'API reste disponible pendant l'attente."""
+    import time
+
     from src.serve import web
     from src.serve.api import app
 
@@ -193,13 +203,22 @@ def test_http_import_slot_serializes_concurrent_requests_and_keeps_api_live(
     original = web._bounded_import
     entered = threading.Event()
     release = threading.Event()
+    active, peak = [0], [0]
+    guard = threading.Lock()
 
     def delayed_import(operation, payload, *args, **kwargs):
-        if operation == "preview":
-            entered.set()
-            if not release.wait(timeout=10):
-                raise TimeoutError("test import did not release the host slot")
-        return original(operation, payload, *args, **kwargs)
+        with guard:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        try:
+            if operation == "preview":
+                entered.set()
+                if not release.wait(timeout=10):
+                    raise TimeoutError("test import did not release the host slot")
+            return original(operation, payload, *args, **kwargs)
+        finally:
+            with guard:
+                active[0] -= 1
 
     monkeypatch.setattr(web, "_bounded_import", delayed_import)
     payload_a = b"Date,Magasin,Article,Qte\n2024-01-01,A,P1,1\n"
@@ -217,12 +236,24 @@ def test_http_import_slot_serializes_concurrent_requests_and_keeps_api_live(
             files={"file": ("second.csv", payload_b, "text/csv")},
         )
         try:
-            rejected = second.result(timeout=5)
+            waiting = []
+            for _ in range(100):                                  # la seconde demande attend, visible
+                waiting = [t for t in http_client.get("/api/imports/queue").json()["tickets"]
+                           if t["state"] == "queued" and t["workspace"] == other_space]
+                if waiting:
+                    break
+                time.sleep(0.05)
+            assert waiting and waiting[0]["position"] == 1
+            assert not second.done()
+            assert http_client.get("/health/live").status_code == 200
         finally:
             release.set()
-        accepted = first.result(timeout=10)
+        accepted = first.result(timeout=30)
+        served = second.result(timeout=60)
 
     assert accepted.status_code == 200, accepted.text
-    assert rejected.status_code == 409, rejected.text
-    assert "Un autre import utilise déjà" in rejected.json()["detail"]
+    assert served.status_code == 200, served.text
+    assert peak[0] == 1                                           # jamais deux traitements simultanés
+    states = {t["workspace"]: t["state"] for t in http_client.get("/api/imports/queue").json()["tickets"]}
+    assert states[space] == states[other_space] == "succeeded"
     assert http_client.get("/health/live").status_code == 200

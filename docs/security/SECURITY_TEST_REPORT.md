@@ -412,3 +412,63 @@ Les priorités ci-dessous sont des priorités de suivi, pas une déclaration de 
 **Décision : module 02 clôturé conditionnellement pour poursuivre le développement local uniquement.** Il n'est pas certifié pour une exposition publique. SEC-06, SEC-07, Docker sur le dernier SHA et GitGuardian restent des portes ouvertes; les validations de concurrence et de suite hôte Python 3.11 sont à confirmer sur la bonne révision. L'invariant de configuration `models`/`selection` nécessite une vérification dédiée.
 
 Cette tâche ne change que la documentation : aucun code applicatif, aucune migration réelle, aucun lancement Docker lourd, aucune fusion, aucun déploiement et aucune modification de `main`. `vercel.json` conserve `git.deploymentEnabled: false`. Le module 03 n'est pas commencé; la suite attend ses instructions spécifiques.
+
+
+## Contribution du module 03, lot L08, à SEC-06 — 18 décembre 2026
+
+**SEC-06 reste P1, ouvert (partiellement traité).** L08 apporte des mesures et des corrections locales ; il ne
+fournit ni mesure cgroup sous Docker ni charge HTTP soutenue, conditions de clôture fixées plus haut.
+
+Sources : [PERFORMANCE_ET_MEMOIRE.md](../module_03/PERFORMANCE_ET_MEMOIRE.md),
+[INGESTION_PROGRESSIVE.md](../module_03/INGESTION_PROGRESSIVE.md), [FILE_IMPORTS.md](../module_03/FILE_IMPORTS.md),
+[RAPPORT_L08.md](../module_03/RAPPORT_L08.md). Données exclusivement synthétiques, machine Windows 11 de 16 Go,
+aucune limite de sécurité relevée.
+
+| Critère de résolution SEC-06 | Preuve L08 | État |
+|---|---|---|
+| Charge nominale | 1 k à 1 M lignes (CSV), 100 k-500 k (annuel, ZIP, incrémental, formes extrêmes), 10 k-100 k (XLSX) ; 1 M lignes en 43,9 s (médiane de 3) | **mesuré** (Windows) |
+| RSS des processus | worker (enfant) 847 Mio à 1 M lignes (1 461 Mio avant) ; parent + enfants au même instant 1 142 Mio (1 776 avant) ; plafond 2 Gio inchangé | **mesuré** (Windows) |
+| RSS cgroup / conteneur | — | **non mesuré** (aucun Docker en L08) |
+| Stockage temporaire | 154 Mio au plus à 1 M lignes ; dépôts en attente réservés sur le quota de l'organisation et sur un budget d'hôte (1 Gio) | **mesuré** et borné |
+| Timeout et annulation | worker 300 s inchangé ; attente bornée à 120 s (503, rien traité) ; annulation d'un ticket en attente (409), un traitement en cours n'est jamais interrompu à mi-publication | **testé** |
+| Intégrité après rejet | anomalie tardive (500 k) et dépassement de limite (1,1 M) refusés sans rien publier ; octet nul et caractères invisibles refusés (ING-34) ; dépôt incrémental refusé : version active intacte | **testé et mesuré** |
+| Limites du streaming | lecture par lots de 50 000 lignes et limites vérifiées pendant la lecture ; la table normalisée reste entière en mémoire dans le worker (bornée par 5 M cellules et 2 Gio) | **documenté** : pas de traitement de bout en bout hors mémoire |
+| API utilisable pendant un import | file d'imports : attente asynchrone sans fil bloqué (test), deux organisations au même moment servies sans 409 par un vrai serveur (recette HTTP L08), un entraînement accepté pendant un import | **testé** |
+| Concurrence de plusieurs processus API | prise de ticket atomique ; deux processus ne lancent jamais deux imports (test) ; verrous de tickets sûrs sous POSIX (constat de la CI Linux, corrigé) | **testé** |
+
+**Incidents simulés (tests) :** redémarrage brutal pendant un import (ticket clos, jamais rejoué) ; droits
+retirés pendant l'attente (refus au démarrage) ; version de données changée pendant l'attente (`plan_stale`) ;
+deux processus réclamant le même ticket ; nettoyage concurrent des verrous et des répertoires temporaires ;
+file pleine (429) ; quota dépassé par des dépôts en attente (413) ; manifeste de version altéré (le
+court-circuit du réimport est refusé, comparaison complète).
+
+**Reste à faire pour clore SEC-06 :** mesure cgroup (`memory.peak`) sous Docker sur données synthétiques ;
+mesure sur Linux natif ; charge HTTP soutenue (plusieurs clients) ; décision sur un traitement hors mémoire si
+`MAX_IMPORT_ROWS` devait être relevé.
+
+## Contribution du module 03, lot L10, à SEC-06 et SEC-07 — 19 décembre 2026
+
+Mesures sur données synthétiques, Windows 11 (16 Go, machine partagée), exécution native sans Docker, arbre figé
+`231fb2b`, une seule tâche lourde à la fois (journaux 193-196, `tests/performance/results/final_l10_*.json`).
+Détail : [RAPPORT_L10.md](../module_03/RAPPORT_L10.md) § Performance.
+
+| Critère SEC-06 | Preuve L10 | État |
+|---|---|---|
+| Charge nominale | CSV, ZIP, incrémental (ajout, correction, réimport identique) à 10 k, 100 k, 500 k lignes ; XLSX à 10 k et 100 k ; ancien parcours et parcours guidé ; totaux exacts partout | **mesuré** (Windows) |
+| RSS des processus | worker au plus 523 Mio (ZIP 500 k) ; API au plus 476 Mio ; parent + enfants au même instant au plus 777 Mio ; plafond 2 Gio inchangé | **mesuré** (Windows) |
+| RSS cgroup / conteneur | — | **non mesuré** (aucun Docker, consigne L10) |
+| Linux natif | suite complète sur la CI Linux (Python 3.11) ; aucun benchmark Linux | **partiel** |
+| Charge HTTP soutenue (plusieurs clients) | deux organisations dans la file (tests et recette) ; pas de charge soutenue | **non mesuré** |
+| 1 M lignes | mesuré en L08 ; non rejoué (consigne : jamais forcé) | inchangé |
+
+**SEC-06 reste P1, ouvert.** Aucun plafond relevé en L10.
+
+| Critère SEC-07 | Preuve L10 | État |
+|---|---|---|
+| CSP sur l'application locale | recettes Edge L08 (60), L09 (45) et accessibilité L10 (171 contrôles, 375/768/1366 px) : aucune violation CSP ni erreur JavaScript ; aucune directive assouplie | **vérifié localement** |
+| CSRF, RBAC, isolation | nouvelles routes et routes dépréciées couvertes par les tests de parité et la recette multi-organisation | **vérifié localement** |
+| Proxy HTTPS et domaine cibles | — | **non vérifié** |
+
+**SEC-07 reste P1, ouvert.** Les quatre incidents GitGuardian historiques restent non classifiés ; aucune nouvelle
+détection n'est attribuable au module 03 à la date de ce rapport (voir le rapport de clôture du module 03). Aucune
+exposition publique n'est autorisée.

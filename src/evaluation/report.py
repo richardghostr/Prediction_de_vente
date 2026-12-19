@@ -213,6 +213,9 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
         logger.warning("Ce run a déjà été évalué sur le test (%s) : rapport régénéré à l'identique, "
                        "aucune décision ne doit en découler.", run.get("test_evaluated_at"))
     selected = run["selected"]
+    if "dataset_version_id" in run:                    # M03-L06 : jamais de test sur une autre version
+        from src.workspace.versions import require_run_version
+        require_run_version(cfg.source_file, run)
 
     data = load_sales(cfg)
     for name, h in run["data_checksums"].items():
@@ -269,6 +272,7 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     pred.to_csv(out_dir / "test_predictions.csv", index=False)
     _save_metrics_json(out_dir / "metrics_test.json", {
         "selected": selected, "results": results, "analysis": analysis,
+        "dataset_version_id": run.get("dataset_version_id"),
     })
     _write_markdown(out_dir / "evaluation.md", run, val, results, analysis, selected, data, cfg)
 

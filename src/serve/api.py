@@ -182,6 +182,8 @@ app.include_router(security_router)
 app.include_router(security_admin_router)
 app.include_router(web_router)
 mount_ui(app)
+from src.serve.stable_reads import StableReadMiddleware  # noqa: E402
+app.add_middleware(StableReadMiddleware)          # le plus interne : après l'authentification (M03-L06)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(SecurityMiddleware)

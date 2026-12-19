@@ -1,0 +1,54 @@
+{
+ "python": "3.14.1",
+ "pandas": "2.3.3",
+ "results": [
+  {
+   "rows": 1000,
+   "input_mib": 0.0,
+   "read_s": 0.024,
+   "assemble_s": 0.113,
+   "rows_out": 1000,
+   "quantity_conserved": true,
+   "conservation_complete": true,
+   "conflicts": 0,
+   "peak_working_set_mib": 78.9,
+   "free_gib_before": 4.21
+  },
+  {
+   "rows": 10220,
+   "input_mib": 0.3,
+   "read_s": 0.062,
+   "assemble_s": 0.179,
+   "rows_out": 10220,
+   "quantity_conserved": true,
+   "conservation_complete": true,
+   "conflicts": 0,
+   "peak_working_set_mib": 85.5,
+   "free_gib_before": 4.21
+  },
+  {
+   "rows": 100010,
+   "input_mib": 2.9,
+   "read_s": 0.335,
+   "assemble_s": 1.015,
+   "rows_out": 100010,
+   "quantity_conserved": true,
+   "conservation_complete": true,
+   "conflicts": 0,
+   "peak_working_set_mib": 159.3,
+   "free_gib_before": 4.2
+  },
+  {
+   "rows": 500050,
+   "input_mib": 14.5,
+   "read_s": 1.592,
+   "assemble_s": 4.619,
+   "rows_out": 500050,
+   "quantity_conserved": true,
+   "conservation_complete": true,
+   "conflicts": 0,
+   "peak_working_set_mib": 490.0,
+   "free_gib_before": 4.22
+  }
+ ]
+}

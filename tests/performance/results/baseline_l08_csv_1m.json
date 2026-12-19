@@ -1,0 +1,64 @@
+{
+ "sha": "8ddd3d81ba537991c963f1e433e92258513d511b",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T15:26:51",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 1000000,
+   "expected": {
+    "rows": 999735,
+    "series": 2739,
+    "qty_total": 700567
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.799,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 38.972,
+     "status": 200
+    }
+   ],
+   "input_bytes": 25591630,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 44.76,
+   "rows_per_s": 22943,
+   "parent_peak_rss_mib": 635.0,
+   "worker_peak_rss_mib": 1461.0,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 1775.5,
+   "free_before_gib": 3.04,
+   "free_min_gib": 1.51,
+   "free_after_gib": 2.75,
+   "temp_peak_mib": 154.3,
+   "stored_mib": 132.59,
+   "datasets_mib": 8.32,
+   "cells": 4000000,
+   "canonical_fingerprint": "87582f36990974a4a9e9558435b8f37ee40118d9c6a1959380653cfdafec3653",
+   "repeats": 3,
+   "wall_s_worst": 50.86,
+   "worker_peak_rss_mib_worst": 1461.1,
+   "parent_peak_rss_mib_worst": 635.3,
+   "combined_peak_mib_worst": 1778.1,
+   "temp_peak_mib_worst": 155.9,
+   "fingerprint_stable": true
+  }
+ ]
+}

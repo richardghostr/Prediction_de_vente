@@ -1,0 +1,80 @@
+{
+ "sha": "f2b55c611d1011b5e418996246d32c3217d000b4",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T15:31:28",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 1000000,
+   "expected": {
+    "rows": 999735,
+    "series": 2739,
+    "qty_total": 700567
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 4.379,
+     "status": 200,
+     "worker_seconds": 4.04,
+     "worker_peak_rss_mib": 142.6,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 4.29
+    },
+    {
+     "step": "import",
+     "seconds": 37.015,
+     "status": 200,
+     "worker_seconds": 36.742,
+     "worker_peak_rss_mib": 847.9,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 36.97
+    }
+   ],
+   "input_bytes": 25591630,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 43.0,
+   "rows_per_s": 23607,
+   "parent_peak_rss_mib": 635.9,
+   "worker_peak_rss_mib": 845.8,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 1139.5,
+   "free_before_gib": 3.26,
+   "free_min_gib": 2.29,
+   "free_after_gib": 3.05,
+   "temp_peak_mib": 154.8,
+   "stored_mib": 132.59,
+   "datasets_mib": 8.32,
+   "cells": 4000000,
+   "canonical_fingerprint": "87582f36990974a4a9e9558435b8f37ee40118d9c6a1959380653cfdafec3653",
+   "active_totals": {
+    "rows": 996989,
+    "series": 2739,
+    "qty_total": 700567
+   },
+   "totals_ok": true,
+   "repeats": 3,
+   "wall_s_worst": 45.57,
+   "worker_peak_rss_mib_worst": 847.9,
+   "parent_peak_rss_mib_worst": 635.9,
+   "combined_peak_mib_worst": 1144.9,
+   "temp_peak_mib_worst": 157.1,
+   "fingerprint_stable": true
+  }
+ ]
+}

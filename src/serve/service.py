@@ -83,7 +83,12 @@ def _stamp(ctx: Ctx) -> Tuple:
     """Empreinte de l'état des données/config : change si l'import ou la config change."""
     cfg = ctx.cfg
     files = [cfg.source_file] + [cfg.data.source_path(s) for s in ("train", "validation", "test")]
-    return tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files)
+    # M03-L06 : génération de l'espace (journal de publication, pointeur de version, métadonnées). Un calcul
+    # lancé pendant une publication porte une clé qui ne sera plus jamais celle de l'état final.
+    root = Path(cfg.source_file).parent
+    files += [root / "datasets" / "current.json", root / "workspace.json"]
+    return (tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in files),
+            (root / ".import-journal.json").exists())
 
 
 def invalidate(space_id: Optional[str] = None) -> None:
@@ -176,14 +181,7 @@ def history(ctx: Ctx) -> pd.DataFrame:
     cfg = ctx.cfg
     D = cfg.data
 
-    def load():
-        df = load_sales(cfg).df
-        cols = [D.date_col, *D.series_cols, D.target, *D.known_future] + ([D.stock_col] if D.stock_col else [])
-        df = df[[c for c in cols if c in df.columns]].copy()
-        for c in D.series_cols:
-            df[c] = df[c].astype(str)
-        return df.reset_index(drop=True)
-    return _cached(("hist", ctx.id, _stamp(ctx)), load)
+    return _cached(("hist", ctx.id, _stamp(ctx)), lambda: plans.history_frame(cfg))
 
 
 def runs(ctx: Ctx) -> List[Path]:
@@ -281,16 +279,7 @@ def plannable(ctx: Ctx) -> List[str]:
 def _plannable(ctx: Ctx) -> List[str]:
     """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
     connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
-    D = ctx.cfg.data
-    h = history(ctx)
-    out = []
-    for c in D.known_future:
-        if c in D.carried_forward or c not in h:
-            continue
-        if c == "on_promo" and not (h[c].fillna(0) > 0).any():
-            continue
-        out.append(c)
-    return out
+    return plans.plannable_columns(ctx.cfg, history(ctx))
 
 
 def plan_uses(ctx: Ctx) -> bool:
@@ -1031,6 +1020,8 @@ def warm(space_id: str, horizon: int = 7) -> None:
     """Calcule (ou vérifie, si rien n'a changé : quelques millisecondes) tout ce qu'affichent
     les pages d'un espace. Une erreur ne casse rien : la page l'affichera à sa visite."""
     ctx = get_ctx(space_id)
+    if ctx.ws is not None and (ctx.ws.path / ".import-journal.json").exists():
+        return                           # publication en cours : on préparera l'état final au tour suivant
     summary(ctx)
     if ctx.cfg is None or not get_run(ctx):
         return

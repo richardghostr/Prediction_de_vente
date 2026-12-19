@@ -68,7 +68,9 @@ def space(client, trained_run, cfg, panel_factory):
 
 
 PLAN = "produit;magasin;debut;fin;promotion\nP1;;03/01/2024;05/01/2024;oui\nP2;S1;04/01/2024;04/01/2024;oui\n"
-PLAN_PRICE = "produit;debut;fin;promotion;prix\nP1;03/01/2024;03/01/2024;oui;9\n"
+# « 03/01/2024 » seul se lit 3 janvier ou 1er mars, tous deux dans les 90 jours : refusé (D32) ; ISO ici
+PLAN_PRICE = "produit;debut;fin;promotion;prix\nP1;2024-01-03;2024-01-03;oui;9\n"
+PLAN_AMBIGUOUS = "produit;debut;fin;promotion;prix\nP1;03/01/2024;03/01/2024;oui;9\n"
 
 
 def _fc(client, sid):
@@ -159,6 +161,8 @@ def test_bad_plans_and_read_only_demo(client, space):
     assert r.status_code == 422 and "Aucun jour" in r.json()["detail"]
     r = client.post(f"/api/spaces/{sid}/plan", files={"files": ("v.csv", b"date;produit;quantite\n03/01/2024;P1;4\n")})
     assert r.status_code == 422
+    r = client.post(f"/api/spaces/{sid}/plan", files={"files": ("pa.csv", PLAN_AMBIGUOUS.encode())})
+    assert r.status_code == 422 and "AAAA-MM-JJ" in r.json()["detail"]      # aucune lecture choisie d'office
     r = client.post(f"/api/spaces/{sid}/plan", files={"files": ("pp.csv", PLAN_PRICE.encode())})
     assert r.status_code == 200 and r.json()["source"]["stats"]["price_days"] == 0
     assert any("Prix ignorés" in f["text"] for f in r.json()["source"]["findings"])

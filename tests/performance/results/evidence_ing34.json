@@ -1,0 +1,46 @@
+{
+ "defect": "ING-34",
+ "script": "tests/performance/evidence_ing34.py",
+ "before": {
+  "sha": "8ddd3d8",
+  "nul": {
+   "series_in": 2,
+   "series_out": 1,
+   "distinct_stores_exact": 1,
+   "qty_in": 910,
+   "qty_out": 364.0,
+   "notes": 2
+  },
+  "unit_sep": {
+   "series_in": 2,
+   "series_out": 1,
+   "distinct_stores_exact": 1,
+   "qty_in": 910,
+   "qty_out": 910.0,
+   "notes": 2
+  },
+  "soh": {
+   "series_in": 2,
+   "series_out": 2,
+   "distinct_stores_exact": 2,
+   "qty_in": 910,
+   "qty_out": 910.0,
+   "notes": 1
+  }
+ },
+ "after": {
+  "sha": "L08 (avant commit)",
+  "nul": {
+   "refused": "DataValidationError",
+   "message": "La colonne « Magasin » contient un caractère nul (octet 0) dans un identifiant (par exemple « M1\\x00 ») : deux codes différents pourraient être confondus. Corri"
+  },
+  "unit_sep": {
+   "refused": "DataValidationError",
+   "message": "La colonne « Magasin » contient un caractère de contrôle invisible dans un identifiant (par exemple « M1\\x1f ») : deux codes différents pourraient être confondu"
+  },
+  "soh": {
+   "refused": "DataValidationError",
+   "message": "La colonne « Magasin » contient un caractère de contrôle invisible dans un identifiant (par exemple « M\\x011 ») : deux codes différents pourraient être confondu"
+  }
+ }
+}

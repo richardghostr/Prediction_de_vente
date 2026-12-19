@@ -103,8 +103,10 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     cfg = cfg or load_config()
     spec = FeatureSpec.from_config(cfg)
     names = models or cfg.candidates
+    from src.workspace.versions import training_lineage
+    lineage = training_lineage(cfg.source_file)     # M03-L06 : version vérifiée AVANT toute lecture
     run_dir = new_run_dir(cfg)
-    logger.info("run %s", run_dir.name)
+    logger.info("run %s (données : %s)", run_dir.name, lineage["dataset_version_id"] or "non versionnées")
 
     # 1. Données : le test n'est PAS chargé
     data = load_sales(cfg, splits=("train", "validation"))
@@ -191,12 +193,22 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         "validation_origins": [str(o.date()) for o in origins],
         "mase_scales": scales,
         "data_checksums": data.checksums,
+        **_same_lineage(cfg, lineage),
         "excluded_series": [" / ".join(k) for k in cfg.data.excluded_keys()],
         "versions": library_versions(),
         "test_evaluated": False,
     })
     logger.info("artefacts : %s", run_dir)
     return run_dir
+
+
+def _same_lineage(cfg: Config, lineage: Dict) -> Dict:
+    """La version active ne doit pas avoir changé pendant l'entraînement (verrou de l'espace tenu)."""
+    from src.workspace.versions import VersionError, training_lineage
+    now = training_lineage(cfg.source_file)
+    if now["dataset_version_id"] != lineage["dataset_version_id"]:
+        raise VersionError("dataset_version_changed", "La version de données a changé pendant l'entraînement.")
+    return lineage
 
 
 def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None, before_publish=None) -> Path:
@@ -206,6 +218,9 @@ def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None, b
     run = load_json(run_dir / "run.json")
     if not run.get("test_evaluated"):
         raise RuntimeError("Évaluez d'abord le run sur le test : python -m src.evaluation.report")
+    if "dataset_version_id" in run:                 # M03-L06 ; run antérieur : historique, empreintes seules
+        from src.workspace.versions import require_run_version
+        require_run_version(cfg.source_file, run)
     data = load_sales(cfg)
     changed = [k for k, v in run["data_checksums"].items() if data.checksums.get(k) != v]
     if changed:

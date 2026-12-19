@@ -447,7 +447,7 @@ table.t .bar-cell { min-width: 120px; }
 .step::after { content: ""; flex: 1; height: 1px; background: var(--border-strong); margin: 0 12px; }
 .step:last-child::after { display: none; }
 .step .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border-strong);
-  font-size: 12px; background: var(--surface); flex: none; }
+  font-size: 12px; background: var(--surface); flex: none; color: var(--ink-3); }  /* contraste AA (M03-L10) */
 .step.on { color: var(--ink); }
 .step.on .n { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
 .step.done { color: var(--ink-2); }

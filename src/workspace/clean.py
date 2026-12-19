@@ -26,6 +26,9 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+
+from src.ingestion.exact import factorize as exact_factorize
+
 CANCEL_WORDS = ("annul", "cancel", "void", "supprim", "abandon")
 STATUS_NAMES = ("statut", "status", "etat", "state")
 PERCENT_NAMES = ("remise", "discount", "rabais", "reduc", "percent", "pct", "taux")
@@ -45,7 +48,14 @@ def _plain(s: str) -> str:
 
 
 def to_number(s: pd.Series) -> pd.Series:
-    """« 12,5 », « 1 200 », « 15% » → nombres ; le reste → NaN."""
+    """« 12,5 », « 1 200 », « 15% » → nombres ; le reste → NaN (lecteur M03-L02 : même règle que l'import)."""
+    from src.ingestion import numbers, reader
+    if reader.enabled():
+        return numbers.to_float_series(s, strip_percent=True)
+    return _legacy_to_number(s)
+
+
+def _legacy_to_number(s: pd.Series) -> pd.Series:
     if s.dtype != object:
         return pd.to_numeric(s, errors="coerce").astype(float)
     t = s.astype(str).str.strip().str.replace(r"[\s  %]", "", regex=True).str.replace(",", ".", regex=False)
@@ -59,14 +69,19 @@ FORMAT_LABELS = {"iso": "AAAA-MM-JJ", "/4": "JJ/MM/AAAA", "/2": "JJ/MM/AA", "-4"
                  "-2": "JJ-MM-AA", ".4": "JJ.MM.AAAA", ".2": "JJ.MM.AA"}
 
 
-def parse_text_dates(txt: pd.Series) -> Tuple[pd.Series, Dict[str, int]]:
+def parse_text_dates(txt: pd.Series, order: Optional[str] = None) -> Tuple[pd.Series, Dict[str, int]]:
     """Dates écrites en texte, formats mêlés ligne à ligne (un ERP qui change de format en cours de
-    route) : AAAA-MM-JJ[ hh:mm], JJ/MM/AAAA, JJ-MM-AA… L'ordre jour/mois est décidé par format : jour
-    en premier (usage français) sauf si les valeurs prouvent le contraire (un « mois » > 12).
-    Renvoie (dates à minuit, format de chaque valeur : « iso », « /4 », « -2 »… ou « » si illisible)."""
+    route) : AAAA-MM-JJ[ hh:mm], JJ/MM/AAAA, JJ-MM-AA… L'ordre jour/mois est décidé par format :
+    par les valeurs (un « mois » > 12) ou par l'ordre confirmé ; sinon ces dates restent inconnues (NaT) et la
+    question est posée en amont (profil, assemblage), jamais tranchée d'office (ING-21, D29).
+    `order` (« day_first » / « month_first ») : ordre confirmé par l'utilisateur quand le profil de lecture
+    a trouvé la colonne ambiguë ; il s'impose alors aux formats JJ/MM.
+    Renvoie (dates à minuit, format de chaque valeur : « iso », « /4 », « -2 »…, « ? » si ambiguë sans
+    ordre confirmé (date inconnue) ou « » si illisible)."""
     txt = txt.astype(str).str.strip()
     out = pd.Series(pd.NaT, index=txt.index, dtype="datetime64[ns]")
     fmt = pd.Series("", index=txt.index, dtype=object)
+    ambiguous = pd.Series(False, index=txt.index)
     iso = txt.str.match(ISO)
     if iso.any():
         out[iso] = pd.to_datetime(txt[iso].str.extract(r"^(\d{4}-\d{1,2}-\d{1,2})")[0],
@@ -81,12 +96,22 @@ def parse_text_dates(txt: pd.Series) -> Tuple[pd.Series, Dict[str, int]]:
         sig = parts[1] + np.where(short, "2", "4")
         for key in sig.unique():
             m = sig == key
-            month_first = bool((b[m] > 12).any() and not (a[m] > 12).any())
+            if order in ("day_first", "month_first"):       # ordre confirmé par l'utilisateur (M03-L02)
+                month_first = order == "month_first"
+            elif (b[m] > 12).any() or (a[m] > 12).any():                # les valeurs tranchent
+                month_first = bool((b[m] > 12).any() and not (a[m] > 12).any())
+            elif (a[m] == b[m]).all():                                  # jour = mois partout : sans ambiguïté
+                month_first = False
+            else:       # aucun nombre > 12 et aucun ordre confirmé : dates inconnues, jamais choisies (ING-21, D29)
+                both = m & a.between(1, 12) & b.between(1, 12)
+                ambiguous[both[both].index] = True
+                continue
             day, month = (b[m], a[m]) if month_first else (a[m], b[m])
             idx = m[m].index
             out[idx] = pd.to_datetime(pd.DataFrame({"year": y[m], "month": month, "day": day}), errors="coerce")
             fmt[idx] = key + ("m" if month_first else "")
     fmt[out.isna()] = ""
+    fmt[ambiguous] = "?"          # lisible dans les deux ordres : en attente d'une réponse, pas illisible
     return out, fmt
 
 
@@ -135,7 +160,7 @@ def unify_codes(s: pd.Series) -> Tuple[pd.Series, int, List[str]]:
 
 def date_formats(s: pd.Series) -> str:
     """Formats de date d'une colonne, comptés sur les lignes : « AAAA-MM-JJ (82 %), JJ/MM/AAAA (17 %) »."""
-    codes, uniq = pd.factorize(s.astype(str).str.strip())
+    codes, uniq = exact_factorize(s.astype(str).str.strip())
     _, fmt = parse_text_dates(pd.Series(uniq))
     rows = pd.Series(fmt.to_numpy()[codes[codes >= 0]])
     return describe_formats(rows[rows != ""].value_counts().to_dict())

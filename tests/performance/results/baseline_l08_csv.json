@@ -1,0 +1,221 @@
+{
+ "sha": "8ddd3d81ba537991c963f1e433e92258513d511b",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T14:32:39",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 1000,
+   "expected": {
+    "rows": 1095,
+    "series": 3,
+    "qty_total": 734
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.238,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 1.603,
+     "status": 200
+    }
+   ],
+   "input_bytes": 27395,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 2.99,
+   "rows_per_s": 351,
+   "parent_peak_rss_mib": 136.1,
+   "worker_peak_rss_mib": 121.6,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 268.2,
+   "free_before_gib": 2.91,
+   "free_min_gib": 2.76,
+   "free_after_gib": 2.91,
+   "temp_peak_mib": 0.3,
+   "stored_mib": 0.18,
+   "datasets_mib": 0.02,
+   "cells": 4000,
+   "canonical_fingerprint": "dbc08a7aeb959c0b794370496ba8d456de19e29b072cf54a0a309ef262259ce9",
+   "repeats": 3,
+   "wall_s_worst": 3.63,
+   "worker_peak_rss_mib_worst": 121.8,
+   "parent_peak_rss_mib_worst": 138.7,
+   "combined_peak_mib_worst": 269.9,
+   "temp_peak_mib_worst": 0.3,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 10000,
+   "expected": {
+    "rows": 9855,
+    "series": 27,
+    "qty_total": 6922
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.307,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 2.119,
+     "status": 200
+    }
+   ],
+   "input_bytes": 251870,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 3.55,
+   "rows_per_s": 2902,
+   "parent_peak_rss_mib": 138.1,
+   "worker_peak_rss_mib": 126.8,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 274.6,
+   "free_before_gib": 2.79,
+   "free_min_gib": 2.67,
+   "free_after_gib": 2.8,
+   "temp_peak_mib": 1.6,
+   "stored_mib": 1.35,
+   "datasets_mib": 0.1,
+   "cells": 40000,
+   "canonical_fingerprint": "eaef3c56895d1581aa0b8c5eb025978020126b3ad5bc72955616182888dac942",
+   "repeats": 3,
+   "wall_s_worst": 4.07,
+   "worker_peak_rss_mib_worst": 127.2,
+   "parent_peak_rss_mib_worst": 138.2,
+   "combined_peak_mib_worst": 275.1,
+   "temp_peak_mib_worst": 1.6,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 100000,
+   "expected": {
+    "rows": 100010,
+    "series": 274,
+    "qty_total": 69906
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.583,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 6.695,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2560130,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 8.42,
+   "rows_per_s": 11876,
+   "parent_peak_rss_mib": 172.0,
+   "worker_peak_rss_mib": 271.9,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 435.9,
+   "free_before_gib": 2.8,
+   "free_min_gib": 2.53,
+   "free_after_gib": 2.76,
+   "temp_peak_mib": 15.0,
+   "stored_mib": 13.31,
+   "datasets_mib": 0.85,
+   "cells": 400000,
+   "canonical_fingerprint": "57ec06ad2e7768d50547ee9a02b65e4861ac003050022d1651f143e3d3cf09c2",
+   "repeats": 3,
+   "wall_s_worst": 8.65,
+   "worker_peak_rss_mib_worst": 272.0,
+   "parent_peak_rss_mib_worst": 172.4,
+   "combined_peak_mib_worst": 436.7,
+   "temp_peak_mib_worst": 15.9,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "csv",
+   "rows": 500000,
+   "expected": {
+    "rows": 500050,
+    "series": 1370,
+    "qty_total": 350025
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.005,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 27.603,
+     "status": 200
+    }
+   ],
+   "input_bytes": 12800570,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 31.62,
+   "rows_per_s": 16042,
+   "parent_peak_rss_mib": 377.4,
+   "worker_peak_rss_mib": 911.5,
+   "worker_peak_source": "échantillonnage 25 ms (PeakWorkingSetSize/VmHWM)",
+   "workers_seen": 6,
+   "combined_peak_mib": 1144.5,
+   "free_before_gib": 2.86,
+   "free_min_gib": 1.86,
+   "free_after_gib": 2.69,
+   "temp_peak_mib": 78.7,
+   "stored_mib": 66.35,
+   "datasets_mib": 4.17,
+   "cells": 2000000,
+   "canonical_fingerprint": "c6e6027578a6ed5bee765da426dfe1a14b4620ef29d02dbe4e3106e607faa8d3",
+   "repeats": 3,
+   "wall_s_worst": 31.79,
+   "worker_peak_rss_mib_worst": 911.9,
+   "parent_peak_rss_mib_worst": 377.6,
+   "combined_peak_mib_worst": 1145.1,
+   "temp_peak_mib_worst": 78.7,
+   "fingerprint_stable": true
+  },
+  {
+   "scenario": "csv",
+   "rows": 1000000,
+   "status": "échec",
+   "error": [
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 459, in e2e_once",
+    "    flow = run_flow(scenario, rows, client, sid)",
+    "  File \"<arbre-de-travail-fige>\\tests\\performance\\benchmark_ingestion.py\", line 436, in run_flow",
+    "    assert up.status_code == 200, up.text[:800]",
+    "           ^^^^^^^^^^^^^^^^^^^^^",
+    "AssertionError: {\"detail\":\"Lecture impossible : Votre fichier dépasse la limite autorisée de 1 000 000 lignes (au moins 1 000 001 détectées). Réduisez le volume des données avant de réessayer; les données précédentes ne sont pas modifiées.\"}"
+   ]
+  }
+ ]
+}

@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { fillSlot, wireFill } from "./fillfile.js";
 import {
-  $, $$, dateWeek, delta, esc, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline,
+  $, $$, dateWeek, delta, esc, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline, storeName
 } from "../ui.js";
 
 const PAGE = 50;
@@ -65,7 +65,7 @@ export async function render(el, c, alive) {
     <div class="card">
       <div class="toolbar">
         <div class="search grow" style="max-width:320px">${icon("search")}<input class="input" id="f-q" placeholder="Rechercher magasin ou produit…" value="${esc(st.q)}" aria-label="Rechercher"></div>
-        <select class="select" id="f-store" aria-label="Magasin"><option value="">Tous les magasins</option>${stores.map((x) => `<option ${x === st.store ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+        <select class="select" id="f-store" aria-label="Magasin"><option value="">Tous les magasins</option>${stores.map((x) => `<option value="${esc(x)}" ${x === st.store ? "selected" : ""}>${esc(storeName(x))}</option>`).join("")}</select>
         <select class="select" id="f-product" aria-label="Produit"><option value="">Tous les produits</option>${products.map((x) => `<option ${x === st.product ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
         ${profiles.length > 1 ? `<select class="select" id="f-prof" aria-label="Type de ventes"><option value="">Tous les types de ventes</option>${profiles.map((x) => `<option value="${x}" ${x === st.prof ? "selected" : ""}>${PROFILE[x].label}</option>`).join("")}</select>` : ""}
         <div class="chips" id="f-rel" role="group" aria-label="Fiabilité"></div>
@@ -177,7 +177,7 @@ const cmp = (a, b) => String(a).localeCompare(String(b), "fr", { numeric: true }
 
 function cell(k, r) {
   switch (k) {
-    case "store": return `<td class="nowrap">${esc(r.store)}</td>`;
+    case "store": return `<td class="nowrap">${esc(storeName(r.store))}</td>`;
     case "product": return `<td class="strong">${esc(r.product)}${r.plan_promo_days ? ` <span class="badge info" title="Promotion prévue dans votre plan : ${r.plan_promo_days} jour(s) sur la période, prise en compte">Promo</span>` : ""}${r.plan_price_days ? ` <span class="badge" title="Prix fixé dans votre plan : ${r.plan_price_days} jour(s), pris en compte">Prix</span>` : ""}</td>`;
     case "spark": return `<td>${sparkline(r.spark, r.spark_fc, 132, 28)}</td>`;
     case "forecast": return `<td class="r strong">${num(r.forecast)}</td>`;

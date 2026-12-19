@@ -250,8 +250,18 @@ def test_multi_file_upload_assembles_and_imports(client, panel_factory, security
                                                          "missing_days": "zero", "holidays": "none"})
     assert imp.status_code == 200, imp.text
     meta = get_workspace(sid).meta
-    kept = list((get_workspace(sid).path / meta["sources"]["dir"]).iterdir())
-    assert len(kept) == 3 and meta["stats"]["n_series"] > 0
+    # M03-L06 : originaux conservés octet pour octet dans le stockage brut, publiés avec la version
+    from src.workspace import versions
+    ws_path = get_workspace(sid).path
+    manifest = json.loads((ws_path / "imports" / meta["import_id"] / "manifest.json").read_text(encoding="utf-8"))
+    kept = {s["name"]: s for s in manifest["raw_sources"]}
+    assert set(kept) == {"ventes_1.csv", "ventes_2.csv", "stock_magasins.csv"} and meta["stats"]["n_series"] > 0
+    sent = {name: payload for _, (name, payload, _) in files}
+    for name, src in kept.items():
+        assert versions.verify_blob(ws_path, src["sha256"]) is None
+        assert (ws_path / versions.blob_relative(src["sha256"])).read_bytes() == sent[name]
+    assert manifest["assembled_input"]["note"].startswith("table assemblée")
+    assert not (ws_path / "upload" / "sources").exists()
     assert client.get(f"/api/spaces/{sid}").json()["sources"]["tables"]
 
 
@@ -279,6 +289,14 @@ def test_no_sales_is_explained_and_correctable(client, security_account):
     assert fixed.status_code == 200, fixed.text
     assert fixed.json()["rows"] == 600
 
+    # M03-L03 : une correction n'est retenue qu'après PUBLICATION de l'import, jamais à la simple correction
+    early = client.post(f"/api/spaces/{sid}/upload", files=files)
+    assert early.status_code == 422 and early.json()["detail"]["code"] == "no_sales"
+    up = fixed.json()
+    imp = client.post(f"/api/spaces/{sid}/import", json={"upload_id": up["upload_id"], "mapping": up["mapping"],
+                                                          "missing_days": "zero", "holidays": "none"})
+    assert imp.status_code == 200, imp.text
+
     again = client.post(f"/api/spaces/{sid}/upload", files=files)        # « Mesure » est désormais connue
     assert again.status_code == 200, again.text
     sales = next(t for t in again.json()["assembly"]["tables"] if t["name"] == "journal.csv")
@@ -304,6 +322,16 @@ def test_upload_has_no_practical_file_count_limit(client, company, monkeypatch):
     assert big.status_code == 413 and "1 Mio" in big.json()["detail"]
 
 
+def _grant_training_consent(client, sid):
+    """M03-L10 : tout nouvel entraînement exige l'autorisation explicite de la version active (ou, pour un espace
+    antérieur sans version, la création tracée d'une version historique)."""
+    st = client.get(f"/api/spaces/{sid}/training-consent").json()
+    body = ({"dataset_version_id": st["dataset_version_id"], "confirm": True} if st["dataset_version_id"]
+            else {"dataset_version_id": None, "confirm": True, "initialize_historical": True})
+    r = client.post(f"/api/spaces/{sid}/training-consent", json=body)
+    assert r.status_code == 200 and r.json()["granted"] is True, r.text
+
+
 def test_persistent_training_status_cancel_and_mutation_guard(client, company, monkeypatch, tmp_path):
     from src.serve import web
     from src.workspace import jobs
@@ -317,6 +345,7 @@ def test_persistent_training_status_cancel_and_mutation_guard(client, company, m
     monkeypatch.setattr(jobs, "persistent_queue", lambda: queue)
     monkeypatch.setattr(web, "persistent_queue", lambda: queue)
 
+    _grant_training_consent(client, sid)
     submitted = client.post(f"/api/spaces/{sid}/train")
     assert submitted.status_code == 202, submitted.text
     job_id = submitted.json()["id"]
@@ -328,8 +357,14 @@ def test_persistent_training_status_cancel_and_mutation_guard(client, company, m
 
     update = client.put(f"/api/spaces/{sid}/exclusions", json={"keys": []})
     assert update.status_code == 409
+    # M03-L06 : préparer un import pendant un entraînement est possible (dépôt isolé, rien n'est publié) ;
+    # la publication, elle, reste refusée tant que l'entraînement n'est pas terminé.
     upload = client.post(f"/api/spaces/{sid}/upload", files={"file": ("later.csv", b"date,quantity\\n2024-01-01,1\\n")})
-    assert upload.status_code == 409
+    assert upload.status_code == 200, upload.text
+    publish = client.post(f"/api/spaces/{sid}/import", json={
+        "upload_id": upload.json()["upload_id"], "mapping": {"date": "date", "quantity": "quantity"},
+        "missing_days": "zero", "holidays": "none"})
+    assert publish.status_code == 409
     delete = client.delete(f"/api/spaces/{sid}")
     assert delete.status_code == 409
     assert workspace.meta_path.exists()

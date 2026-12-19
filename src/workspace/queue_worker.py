@@ -19,8 +19,10 @@ def execute_training(job, queue_path: Path):
     if not config.is_file():
         raise FileNotFoundError("Training configuration is unavailable")
     assert_training_authorized(job["id"], config)
+    _assert_training_consent(job, config)
     queue_context = {"database": str(queue_path), "token": job["token"],
                      "input_fingerprint": job.get("input_fingerprint"),
+                     "dataset_version_id": job.get("dataset_version_id") or "",
                      "security_context_id": job["id"]}
     job_id, process = jobs.start_job_with_process(
         config, resume=job["resume"], job_id=job["id"], queue_context=queue_context
@@ -40,6 +42,26 @@ def execute_training(job, queue_path: Path):
     raise RuntimeError(
         f"Training worker exited with code {process.returncode} before recording a terminal state"
     )
+
+
+def _assert_training_consent(job, config: Path) -> None:
+    """M03-L10 : l'autorisation d'entraînement est revérifiée au démarrage effectif, pour la version épinglée à
+    la demande. Registre supprimé, corrompu ou autorisation absente depuis la mise en file : refus, aucun
+    processus d'entraînement n'est lancé."""
+    from src.security.auth import training_context_organization, training_context_required
+    from src.workspace import training_consent
+    from src.workspace.paths import workspace_root_for_config
+    root = workspace_root_for_config(config)
+    if root is None:
+        return                                   # configuration hors espace (démonstration) : pas de données client
+    organization_id = training_context_organization(job["id"])
+    if organization_id is None and training_context_required():
+        raise RuntimeError("Training authorization context is unavailable")
+    try:
+        training_consent.check(root, dataset_version_id=job.get("dataset_version_id") or None,
+                               organization_id=organization_id, workspace=root.name)
+    except training_consent.ConsentError as exc:
+        raise RuntimeError(str(exc)) from exc
 
 
 def _queue(settings):

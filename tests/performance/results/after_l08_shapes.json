@@ -1,0 +1,208 @@
+{
+ "sha": "f2b55c611d1011b5e418996246d32c3217d000b4",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-18T15:22:51",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "many_short",
+   "rows": 100000,
+   "expected": {
+    "rows": 99990,
+    "series": 3333,
+    "qty_total": 69893
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.319,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 21.369,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2559620,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 22.8,
+   "rows_per_s": 4387,
+   "parent_peak_rss_mib": 257.1,
+   "worker_peak_rss_mib": 330.0,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 489.5,
+   "free_before_gib": 3.38,
+   "free_min_gib": 3.06,
+   "free_after_gib": 3.37,
+   "temp_peak_mib": 33.6,
+   "stored_mib": 33.41,
+   "datasets_mib": 3.29,
+   "cells": 400000,
+   "canonical_fingerprint": "aa18a632164eb381846c5aa32e696264f6882edf22a7ece6caf6cd59f67b88b8",
+   "repeats": 1,
+   "wall_s_worst": 22.8,
+   "worker_peak_rss_mib_worst": 330.0,
+   "parent_peak_rss_mib_worst": 257.1,
+   "combined_peak_mib_worst": 489.5,
+   "temp_peak_mib_worst": 33.6,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "many_short",
+   "rows": 500000,
+   "expected": {
+    "rows": 500010,
+    "series": 16667,
+    "qty_total": 349994
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 2.559,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 142.511,
+     "status": 200
+    }
+   ],
+   "input_bytes": 12800180,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 145.58,
+   "rows_per_s": 3434,
+   "parent_peak_rss_mib": 800.7,
+   "worker_peak_rss_mib": 1173.2,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 1391.5,
+   "free_before_gib": 3.41,
+   "free_min_gib": 2.01,
+   "free_after_gib": 2.96,
+   "temp_peak_mib": 177.8,
+   "stored_mib": 166.67,
+   "datasets_mib": 16.31,
+   "cells": 2000000,
+   "canonical_fingerprint": "a519f90fa2221818f7e7c524778868ccaa8cb9f07127c551bc4a1450fae1f2f8",
+   "repeats": 1,
+   "wall_s_worst": 145.58,
+   "worker_peak_rss_mib_worst": 1173.2,
+   "parent_peak_rss_mib_worst": 800.7,
+   "combined_peak_mib_worst": 1391.5,
+   "temp_peak_mib_worst": 177.8,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "few_long",
+   "rows": 100000,
+   "expected": {
+    "rows": 98550,
+    "series": 27,
+    "qty_total": 68892
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.86,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 5.129,
+     "status": 200
+    }
+   ],
+   "input_bytes": 2518520,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 7.13,
+   "rows_per_s": 14016,
+   "parent_peak_rss_mib": 170.9,
+   "worker_peak_rss_mib": 200.4,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 365.2,
+   "free_before_gib": 3.07,
+   "free_min_gib": 2.84,
+   "free_after_gib": 3.02,
+   "temp_peak_mib": 15.3,
+   "stored_mib": 12.93,
+   "datasets_mib": 0.73,
+   "cells": 400000,
+   "canonical_fingerprint": "b6311c242405304cd86437da401174d2c6211cd262e0e3e8582d8da22e861c27",
+   "repeats": 1,
+   "wall_s_worst": 7.13,
+   "worker_peak_rss_mib_worst": 200.4,
+   "parent_peak_rss_mib_worst": 170.9,
+   "combined_peak_mib_worst": 365.2,
+   "temp_peak_mib_worst": 15.3,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "few_long",
+   "rows": 500000,
+   "expected": {
+    "rows": 500050,
+    "series": 137,
+    "qty_total": 350025
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 3.846,
+     "status": 200
+    },
+    {
+     "step": "import",
+     "seconds": 20.11,
+     "status": 200
+    }
+   ],
+   "input_bytes": 12782320,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 24.54,
+   "rows_per_s": 20371,
+   "parent_peak_rss_mib": 379.0,
+   "worker_peak_rss_mib": 482.0,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 714.0,
+   "free_before_gib": 3.05,
+   "free_min_gib": 2.12,
+   "free_after_gib": 2.57,
+   "temp_peak_mib": 77.0,
+   "stored_mib": 65.37,
+   "datasets_mib": 3.65,
+   "cells": 2000000,
+   "canonical_fingerprint": "14da9a5abf4bf05bb6d92c0c7a9200281337121686e5430c6c2724aa80bf9fd9",
+   "repeats": 1,
+   "wall_s_worst": 24.54,
+   "worker_peak_rss_mib_worst": 482.0,
+   "parent_peak_rss_mib_worst": 379.0,
+   "combined_peak_mib_worst": 714.0,
+   "temp_peak_mib_worst": 77.0,
+   "fingerprint_stable": true
+  }
+ ]
+}

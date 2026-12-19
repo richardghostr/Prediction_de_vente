@@ -6,7 +6,7 @@ from src.config import load_config
 from src.data.quality import store_outages
 from src.workspace import clean
 from src.workspace.assemble import parse_dates
-from src.workspace.ingest import normalize
+from src.workspace.ingest import QualityDecisionRequired, normalize, normalize_with
 
 
 def test_mixed_date_formats_are_all_read():
@@ -17,8 +17,11 @@ def test_mixed_date_formats_are_all_read():
     # 2023-12-04 : jamais lu « 12 avril » (le jour en premier ne s'applique pas à AAAA-MM-JJ)
     assert got[0].month == 12
     # colonne reconnue comme date même si aucun format n'atteint 90 % à lui seul
+    # (L04-A, D29) « 01/02/2025 » et « 02-09-24 » sont ambigus : inconnus sans l'ordre confirmé, lus avec
     col = pd.Series(["2024-01-%02d 10:00:00" % d for d in range(1, 9)] + ["01/02/2025 09:06", "02-09-24"])
-    assert parse_dates(col).notna().all()
+    got = parse_dates(col)
+    assert got[:8].notna().all() and got[8:].isna().all()
+    assert parse_dates(col, "day_first").notna().all()
 
 
 def test_month_first_is_detected_from_the_values():
@@ -95,7 +98,9 @@ def test_clean_values_flags_typos_not_big_legit_sales():
 
 
 def test_normalize_cleans_instead_of_refusing():
-    """Avant : « Valeurs de promotion négatives » bloquait tout l'import."""
+    """Avant : « Valeurs de promotion négatives » bloquait tout l'import. Depuis L04, les corrections qui
+    touchent des ventes (codes réunis, date isolée écartée, quantité démesurée laissée inconnue) ne sont plus
+    appliquées d'office : elles sont proposées, et appliquées sur décision ; le résultat est le même."""
     days = pd.date_range("2024-01-01", periods=200, freq="D")
     raw = pd.DataFrame({"id": range(400), "date": list(days.strftime("%Y-%m-%d")) * 2,
                         "mag": "S01", "sku": ["P01"] * 200 + ["p-01"] * 200, "qte": "2", "remise": "0"})
@@ -104,8 +109,13 @@ def test_normalize_cleans_instead_of_refusing():
     raw.loc[7, "qte"] = "200"           # ×100
     raw.loc[8, "date"] = "1970-01-01"
     raw.loc[10:30, "date"] = pd.Series(days[10:31].strftime("%d/%m/%Y"), index=range(10, 31))
-    df, rep = normalize(raw.astype(str), {"date": "date", "product_id": "sku", "quantity": "qte",
-                                          "store_id": "mag", "on_promo": "remise"})
+    mapping = {"date": "date", "product_id": "sku", "quantity": "qte", "store_id": "mag", "on_promo": "remise"}
+    df0, rep0 = normalize(raw.astype(str), mapping)                     # sans décision : rien n'est retiré
+    assert rep0["stats"]["n_series"] == 2 and rep0["stats"]["start"] == "1970-01-01"
+    assert df0["quantity"].max() == 200.0
+    df, rep = normalize_with(raw.astype(str), mapping, {"identifiers.similar_product_id": "merge",
+                                                        "temporal.isolated_dates": "exclude",
+                                                        "outliers.round_quantity": "unknown"})
     assert rep["stats"]["n_series"] == 1 and rep["stats"]["start"] == "2024-01-01"
     assert df["on_promo"].max() == 15.0 and (df["on_promo"] >= 0).all()
     assert df["quantity"].isna().sum() == 1 and df["quantity"].max() == 4.0

@@ -4,7 +4,8 @@ import pandas as pd
 import pytest
 
 from src.data.load import DataValidationError, censor_stockouts
-from src.workspace.ingest import MIN_DAYS, normalize, plan_splits, suggest_mapping
+from src.workspace.ingest import (MIN_DAYS, QualityDecisionRequired, normalize, normalize_with, plan_splits,
+                                  suggest_mapping)
 from src.workspace.store import create_workspace, list_workspaces, slugify
 
 MAP = {"date": "Date", "product_id": "Article", "quantity": "Qté", "store_id": "Magasin",
@@ -44,7 +45,10 @@ def test_ticket_lines_are_aggregated_with_weighted_price():
 def test_negative_daily_total_becomes_unknown():
     raw = _raw(days=150)
     raw.loc[5, "Qté"] = "-2"
-    df, rep = normalize(raw, MAP)
+    # une valeur par jour, dont une négative : ventes nettes ; l'entraînement sur le net est confirmé (L04)
+    with pytest.raises(QualityDecisionRequired, match="NETTES"):
+        normalize(raw, MAP)
+    df, rep = normalize_with(raw, MAP, {"returns.net_only": "net"})
     assert np.isnan(df.loc[5, "quantity"]) and any("négatif" in n for n in rep["notes"])
 
 
@@ -61,7 +65,7 @@ def test_missing_days_follow_user_choice(mode, expected):
 def test_single_store_file_gets_default_store():
     raw = _raw(days=150).drop(columns="Magasin")
     df, rep = normalize(raw, {**MAP, "store_id": None})
-    assert (df["store_id"] == "MAGASIN").all() and any("magasin unique" in n for n in rep["notes"])
+    assert (df["store_id"] == "__single__").all() and any("magasin unique" in n for n in rep["notes"])
 
 
 def test_weekly_data_is_refused():
