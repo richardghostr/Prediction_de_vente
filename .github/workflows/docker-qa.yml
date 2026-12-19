@@ -31,14 +31,14 @@ jobs:
           echo "cgroup: $(stat -fc %T /sys/fs/cgroup)"
       - name: Recette Docker isolée (build au SHA courant, API + worker, recette HTTP, restauration, redémarrage)
         env:
-          HORIZON_QA_OUTPUT_ROOT: ${{ runner.temp }}/horizon-docker-qa
+          HORIZON_QA_OUTPUT_ROOT: /tmp/horizon-docker-qa
           HORIZON_QA_E2E: "1"
           HORIZON_QA_SKIP_PYTEST: "1"
         run: bash tests/validate-training-docker.sh
       - name: Synthèse
         if: always()
         run: |
-          python - "${{ runner.temp }}/horizon-docker-qa" <<'PY'
+          python - "/tmp/horizon-docker-qa" <<'PY'
           import collections, json, pathlib, sys
           for rec in pathlib.Path(sys.argv[1]).glob("*/results.ndjson"):
               rows = [json.loads(l) for l in rec.read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -53,7 +53,7 @@ jobs:
           name: docker-qa-evidence
           retention-days: 14
           path: |
-            ${{ runner.temp }}/horizon-docker-qa/*/results.ndjson
-            ${{ runner.temp }}/horizon-docker-qa/*/rapport.md
-            ${{ runner.temp }}/horizon-docker-qa/*/diagnostics-redacted.txt
-            ${{ runner.temp }}/horizon-docker-qa/*/e2e-http.json
+            /tmp/horizon-docker-qa/*/results.ndjson
+            /tmp/horizon-docker-qa/*/rapport.md
+            /tmp/horizon-docker-qa/*/diagnostics-redacted.txt
+            /tmp/horizon-docker-qa/*/e2e-http.json

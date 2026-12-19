@@ -66,6 +66,16 @@ if ((${#PYTHON_CMD[@]} == 0)); then
 fi
 
 py_run() { "${PYTHON_CMD[@]}" "$@"; }
+# Lecture hôte du volume QA : sous Linux, après attribution du dossier QA à 1000:1000, l'hôte lit avec cet UID
+# (une base SQLite en WAL exige l'accès au répertoire, même en lecture seule).
+py_owner_run() {
+  if [[ "$QA_OWNER_FIX" == chown* ]]; then
+    sudo -n -u '#1000' -g '#1000' env HOME=/tmp PYTHONDONTWRITEBYTECODE=1 \
+      "$(readlink -f "$(command -v "${PYTHON_CMD[0]}")")" "$@"
+  else
+    py_run "$@"
+  fi
+}
 redact() {
   py_run -c 'import runpy,sys; r=runpy.run_path("tests/run_pytest_redacted.py"); sys.stdout.write(r["redact_output"](sys.stdin.read()))'
 }
@@ -185,11 +195,11 @@ finish() {
     else
       local sqlite_output sqlite_code sqlite_count sqlite_status
       sqlite_code='import json,sqlite3,sys; from pathlib import Path; root=Path(sys.argv[1]).resolve(); files=list(root.rglob("*.sqlite")); out=[]; [out.append(db.execute("PRAGMA integrity_check").fetchone()[0]) for p in files for db in [sqlite3.connect(p.as_uri()+"?mode=ro",uri=True,timeout=15)]]; print(json.dumps({"count":len(files),"integrity":out})); sys.exit(1 if any(x!="ok" for x in out) else 0)'
-      if sqlite_output="$(py_run -c "$sqlite_code" "$QA_ROOT/workspaces" 2>&1)"; then
+      if sqlite_output="$(py_owner_run -c "$sqlite_code" "$QA_ROOT/workspaces" 2>&1)"; then
         sqlite_status="$(printf '%s' "$sqlite_output" | py_run -c 'import json,sys; x=json.load(sys.stdin); print("PARTIEL" if x["count"]==0 else "VALIDÉ")')"
         record_test "SQLITE-01" "Read-only SQLite integrity after stopping QA containers" "python PRAGMA integrity_check" 0 "All QA databases intact after clean stop" "$(printf '%s' "$sqlite_output" | redact)" 0 "Only isolated QA workspace database files inspected" "$sqlite_status"
       else
-        record_test "SQLITE-01" "Read-only SQLite integrity after stopping QA containers" "python PRAGMA integrity_check" 0 "All QA databases intact after clean stop" "Integrity check failed" 1 "Only isolated QA workspace database files inspected" "ÉCHEC"
+        record_test "SQLITE-01" "Read-only SQLite integrity after stopping QA containers" "python PRAGMA integrity_check" 0 "All QA databases intact after clean stop" "Integrity check failed: $(printf '%s' "$sqlite_output" | tail -c 600 | redact)" 1 "Only isolated QA workspace database files inspected" "ÉCHEC"
         FAILURE=1
       fi
     fi
@@ -486,6 +496,9 @@ PY
          bash -c 'cd "$1" && exec "$2" -X utf8 tests/e2e/http_recette.py run "$3"' _ "$E2E_DIR" "$PYBIN" "$PORT" \
          > "$REPORT_DIR/e2e-http.json" 2> "$REPORT_DIR/e2e-http.err"; then e2e_code=0; else e2e_code=$?; fi
     end="$(date +%s)"
+    printf '\n### E2E stderr (tail, redacted)\n' >> "$DIAGNOSTICS"
+    tail -c 6000 "$REPORT_DIR/e2e-http.err" 2>/dev/null | redact >> "$DIAGNOSTICS" || true
+    rm -f "$REPORT_DIR/e2e-http.err"
     E2E_SUMMARY="$(py_run -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); bad=[c.get("name") or c.get("label") or str(c)[:80] for c in d.get("checks",[]) if not c.get("ok")]; print(json.dumps({"passed":d.get("passed"),"total":d.get("total"),"failed":bad[:20]},ensure_ascii=False))' "$REPORT_DIR/e2e-http.json" 2>&1 || printf '{"error":"recette output unreadable"}')"
     if printf '%s' "$E2E_SUMMARY" | py_run -c 'import json,sys; x=json.load(sys.stdin); assert x.get("total") and x["passed"]==x["total"]'; then e2e_status="VALIDÉ"; else e2e_status="PARTIEL"; FAILURE=1; fi
     record_test "E2E-01" "Synthetic HTTP recette against the containers (guided import, consent, real light training, forecasts, multi-organisation)" "tests/e2e/http_recette.py run" "$((end-start))" "All checks pass" "$E2E_SUMMARY" "$e2e_code" "Synthetic accounts and data in the QA volume only" "$e2e_status"
