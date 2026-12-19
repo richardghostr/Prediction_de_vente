@@ -292,3 +292,18 @@ concerné.
   temporelles : <https://otexts.com/fpp3/>
 - Conrad, S. A. (1976), « Sales data and the estimation of demand », *Operational Research Quarterly* 27(1) :
   la vente observée en rupture est une borne basse de la demande (demande censurée).
+
+## 13. État livré à la clôture (L10) par rapport à cette cible
+
+| Élément de la cible | État livré | Référence |
+|---|---|---|
+| Contrat canonique, lecteur unique, correspondance, qualité, assemblage | livré | L01-L05 |
+| Stockage immuable, versions, lignée, publication atomique | livré | L06, `VERSIONNEMENT_ET_LIGNEE.md` |
+| Imports incrémentaux et idempotence | livré | L07 |
+| Lecture par blocs (§9) | CSV par blocs ; **XLSX lu en mémoire ; table normalisée entière dans le worker** (pas d'agrégation par bloc) | ING-16 partiel, `REGISTRE_ING.md` |
+| File d'imports par organisation (§9, décision « à valider ») | tranchée : file équitable par organisation avec capacité globale | L08, `FILE_IMPORTS.md` |
+| Parcours guidé et service sans HTTP | livré ; le contrôle refait une normalisation complète (D77) | L09, `PARCOURS_IMPORT_GUIDE.md` |
+| Autorisation d'entraînement par version | politique unique « required », vérifiée à la demande et au démarrage (D75) | L10 |
+| Anciennes routes | façades dépréciées, mêmes garanties (D76) | L10 |
+| Compatibilité `data/original` (§11.5) | maintenue pour le module 04 | `TRANSMISSION_MODULE_04.md` |
+
