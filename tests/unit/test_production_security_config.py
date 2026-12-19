@@ -47,3 +47,17 @@ def test_session_cookie_is_secure_httponly_and_samesite_when_secure_mode_is_on(m
     session = cookies["horizon_session"]
     assert "secure" in session and "httponly" in session and "samesite=lax" in session
     assert "secure" in cookies["horizon_csrf"] and "httponly" not in cookies["horizon_csrf"]   # lu par le client
+
+
+@pytest.mark.parametrize("env,hsts", [("production", True), ("development", False)])
+def test_security_headers_isolate_origin_and_hsts_only_in_production(monkeypatch, env, hsts):
+    from fastapi.testclient import TestClient
+    from src.serve.api import app
+    monkeypatch.setenv("HORIZON_ENV", env)
+    response = TestClient(app).get("/health/live")
+    assert response.headers["cross-origin-opener-policy"] == "same-origin"
+    assert response.headers["cross-origin-resource-policy"] == "same-origin"
+    assert "report-only" not in " ".join(response.headers.keys()).lower()
+    assert ("strict-transport-security" in response.headers) is hsts
+    if hsts:
+        assert response.headers["strict-transport-security"] == "max-age=63072000"

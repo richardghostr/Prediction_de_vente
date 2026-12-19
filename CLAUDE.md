@@ -146,7 +146,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
-  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail ; après L03 : 978 réussis, 9 ignorés, 24 xfail ; après L04 : voir `docs/module_03/RAPPORT_L04.md`, 7 xfail ; après L05 : voir `docs/module_03/RAPPORT_L05.md`, 2 xfail ; après L06 : voir `docs/module_03/RAPPORT_L06.md`, 2 xfail ; après L07 : voir `docs/module_03/RAPPORT_L07.md`, 0 xfail ; après L09 : voir `docs/module_03/RAPPORT_L09.md`).
+  400 réussis, 9 ignorés sur `main` après la PR #24 ; branche M03 après L02 : 751 réussis, 9 ignorés, 30 xfail ; après L03 : 978 réussis, 9 ignorés, 24 xfail ; après L04 : voir `docs/module_03/RAPPORT_L04.md`, 7 xfail ; après L05 : voir `docs/module_03/RAPPORT_L05.md`, 2 xfail ; après L06 : voir `docs/module_03/RAPPORT_L06.md`, 2 xfail ; après L07 : voir `docs/module_03/RAPPORT_L07.md`, 0 xfail ; après L09 : voir `docs/module_03/RAPPORT_L09.md` ; consolidation 19/12 : 1 413 réussis, 9 ignorés sur `63216ac`, +7 tests ensuite).
   Tout échec est une régression ; comparer les listes nominatives (`pytest --collect-only -q`).
 - Benchmarks M03 : `tests/performance/benchmark_contract.py`, `tests/performance/benchmark_reader.py [--narrow]
   paliers…` (garde-fou RAM intégré, un palier par processus), `tests/performance/benchmark_mapping.py
@@ -219,6 +219,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 01 Entraînement et concurrence | clôturé (file SQLite, verrous, empreinte d'entrée, publication) ; maintenance Windows faite (WIN-SUITE-01, PR #20) |
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
+| Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
 | 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

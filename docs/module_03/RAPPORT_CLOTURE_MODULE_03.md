@@ -1,5 +1,7 @@
 # Rapport de clôture du module 03 — Data Engineering et ingestion adaptative
 
+> **État courant consolidé (19/12/2026)** : ce rapport reste l'historique de sa date. Statuts à jour de SEC-06, SEC-07, Docker non root et GitGuardian : [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 **État : clôture validée par l'utilisateur pour le développement local ; intégré dans `main` le 19 décembre 2026**
 (PR #19, commit de fusion `96243ad`, voir [RAPPORT_INTEGRATION_MAIN.md](RAPPORT_INTEGRATION_MAIN.md)).
 SHA de validation `81defb9` ; `main` = `0606f28`, contenu dans la branche. Lots L00 à L10 terminés.

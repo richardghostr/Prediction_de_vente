@@ -4,6 +4,24 @@ Ce document décrit ce que le module 03 publie et comment le module 04 doit le l
 modèles ni les stratégies de prévision : il fixe le point de départ. Les références de code sont celles du
 SHA de clôture de M03-L10.
 
+## 0. Reprendre le projet sans historique de conversation
+
+- **Point de départ** : dernier commit de `main`. Les modules 01 à 03 sont fusionnés. L'état de toutes les
+  réserves est dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md`, avec ses verdicts et la checklist avant
+  mise en production (§12).
+- **Règles de travail** : `CLAUDE.md` à la racine. Il fixe les données réelles intouchables, le travail sur une
+  branche dédiée, la PR et la CI, l'absence de déploiement, une tâche lourde à la fois et l'interdiction du
+  Docker local sans accord.
+- **Lancement** : `.\horizon-setup.bat`, puis `.\horizon-start.bat -Light`, `.\horizon-status.bat` et
+  `.\horizon-stop.bat` (`docs/DEMARRAGE_LOCAL_WINDOWS.md`). Recette Docker : étiquette `qa-docker` sur une PR
+  (`docs/CI_CD.md`).
+- **Tests de référence** : suite complète Windows de 1 413 réussis, 0 échec, 9 ignorés sur `63216ac` (PR #26), plus 7 tests
+  ciblés ajoutés par la micro-consolidation, soit 1 420 attendus. Commande dans `CLAUDE.md`,
+  « Commandes ». Tout échec est une régression.
+- **Ce qui est prêt** : le contrat de données décrit ci-dessous (§1 à §6). **À traiter en M04** : §7.
+- **Non autorisé sans accord explicite du propriétaire** : commencer le module 04, toute exposition publique, et
+  toute opération sur `workspaces/`, `models/` ou `reports/`.
+
 ## 1. Où lire les données : la version active
 
 - Une seule source de vérité par espace : la **version de données active**, désignée par
