@@ -445,3 +445,30 @@ court-circuit du réimport est refusé, comparaison complète).
 **Reste à faire pour clore SEC-06 :** mesure cgroup (`memory.peak`) sous Docker sur données synthétiques ;
 mesure sur Linux natif ; charge HTTP soutenue (plusieurs clients) ; décision sur un traitement hors mémoire si
 `MAX_IMPORT_ROWS` devait être relevé.
+
+## Contribution du module 03, lot L10, à SEC-06 et SEC-07 — 19 décembre 2026
+
+Mesures sur données synthétiques, Windows 11 (16 Go, machine partagée), exécution native sans Docker, arbre figé
+`231fb2b`, une seule tâche lourde à la fois (journaux 193-196, `tests/performance/results/final_l10_*.json`).
+Détail : [RAPPORT_L10.md](../module_03/RAPPORT_L10.md) § Performance.
+
+| Critère SEC-06 | Preuve L10 | État |
+|---|---|---|
+| Charge nominale | CSV, ZIP, incrémental (ajout, correction, réimport identique) à 10 k, 100 k, 500 k lignes ; XLSX à 10 k et 100 k ; ancien parcours et parcours guidé ; totaux exacts partout | **mesuré** (Windows) |
+| RSS des processus | worker au plus 523 Mio (ZIP 500 k) ; API au plus 476 Mio ; parent + enfants au même instant au plus 777 Mio ; plafond 2 Gio inchangé | **mesuré** (Windows) |
+| RSS cgroup / conteneur | — | **non mesuré** (aucun Docker, consigne L10) |
+| Linux natif | suite complète sur la CI Linux (Python 3.11) ; aucun benchmark Linux | **partiel** |
+| Charge HTTP soutenue (plusieurs clients) | deux organisations dans la file (tests et recette) ; pas de charge soutenue | **non mesuré** |
+| 1 M lignes | mesuré en L08 ; non rejoué (consigne : jamais forcé) | inchangé |
+
+**SEC-06 reste P1, ouvert.** Aucun plafond relevé en L10.
+
+| Critère SEC-07 | Preuve L10 | État |
+|---|---|---|
+| CSP sur l'application locale | recettes Edge L08 (60), L09 (45) et accessibilité L10 (171 contrôles, 375/768/1366 px) : aucune violation CSP ni erreur JavaScript ; aucune directive assouplie | **vérifié localement** |
+| CSRF, RBAC, isolation | nouvelles routes et routes dépréciées couvertes par les tests de parité et la recette multi-organisation | **vérifié localement** |
+| Proxy HTTPS et domaine cibles | — | **non vérifié** |
+
+**SEC-07 reste P1, ouvert.** Les quatre incidents GitGuardian historiques restent non classifiés ; aucune nouvelle
+détection n'est attribuable au module 03 à la date de ce rapport (voir le rapport de clôture du module 03). Aucune
+exposition publique n'est autorisée.

@@ -1,0 +1,460 @@
+{
+ "sha": "231fb2b8d62b7fa677392c10247a5744fcb0d872",
+ "kind": "e2e",
+ "machine": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpus": 12,
+  "ram_total_gib": 15.2,
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6"
+ },
+ "measured_at": "2026-12-19T00:57:53",
+ "results": [
+  {
+   "status": "mesuré",
+   "scenario": "zip",
+   "rows": 10000,
+   "expected": {
+    "rows": 9855,
+    "series": 9,
+    "qty_total": 6922
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 1.044,
+     "status": 200,
+     "worker_seconds": 0.8,
+     "worker_peak_rss_mib": 103.6,
+     "workers": 1,
+     "queue_wait_s": 0.005,
+     "queue_run_s": 0.98
+    },
+    {
+     "step": "import",
+     "seconds": 1.383,
+     "status": 200,
+     "worker_seconds": 1.183,
+     "worker_peak_rss_mib": 107.6,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 1.337
+    }
+   ],
+   "input_bytes": 29567,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 2.49,
+   "rows_per_s": 4022,
+   "parent_peak_rss_mib": 140.4,
+   "worker_peak_rss_mib": 107.6,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 254.4,
+   "free_before_gib": 4.26,
+   "free_min_gib": 4.19,
+   "free_after_gib": 4.29,
+   "temp_peak_mib": 2.0,
+   "stored_mib": 1.35,
+   "datasets_mib": 0.1,
+   "cells": 40000,
+   "canonical_fingerprint": "16a875cecf8bba5c9e8a62b3aef1a937ccdf5766f389f2aeba34f9b7f7a5b06c",
+   "active_totals": {
+    "rows": 9850,
+    "series": 9,
+    "qty_total": 6922
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 2.49,
+   "worker_peak_rss_mib_worst": 107.6,
+   "parent_peak_rss_mib_worst": 140.4,
+   "combined_peak_mib_worst": 254.4,
+   "temp_peak_mib_worst": 2.0,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "zip",
+   "rows": 100000,
+   "expected": {
+    "rows": 99645,
+    "series": 91,
+    "qty_total": 69636
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 2.083,
+     "status": 200,
+     "worker_seconds": 1.839,
+     "worker_peak_rss_mib": 146.9,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 2.024
+    },
+    {
+     "step": "import",
+     "seconds": 5.132,
+     "status": 200,
+     "worker_seconds": 4.926,
+     "worker_peak_rss_mib": 205.1,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 5.084
+    }
+   ],
+   "input_bytes": 296068,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 7.4,
+   "rows_per_s": 13522,
+   "parent_peak_rss_mib": 168.5,
+   "worker_peak_rss_mib": 205.1,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 363.2,
+   "free_before_gib": 4.28,
+   "free_min_gib": 4.09,
+   "free_after_gib": 4.27,
+   "temp_peak_mib": 17.6,
+   "stored_mib": 13.28,
+   "datasets_mib": 0.8,
+   "cells": 400000,
+   "canonical_fingerprint": "6f22d8474b101f497bbb43a29a4afa3a9f6973acba0d2f90d5f05f432408d4cd",
+   "active_totals": {
+    "rows": 99570,
+    "series": 91,
+    "qty_total": 69636
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 7.4,
+   "worker_peak_rss_mib_worst": 205.1,
+   "parent_peak_rss_mib_worst": 168.5,
+   "combined_peak_mib_worst": 363.2,
+   "temp_peak_mib_worst": 17.6,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "zip",
+   "rows": 500000,
+   "expected": {
+    "rows": 500415,
+    "series": 457,
+    "qty_total": 350274
+   },
+   "steps": [
+    {
+     "step": "upload",
+     "seconds": 6.942,
+     "status": 200,
+     "worker_seconds": 6.691,
+     "worker_peak_rss_mib": 364.1,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 6.877
+    },
+    {
+     "step": "import",
+     "seconds": 23.133,
+     "status": 200,
+     "worker_seconds": 22.923,
+     "worker_peak_rss_mib": 522.5,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 23.087
+    }
+   ],
+   "input_bytes": 1485333,
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 30.87,
+   "rows_per_s": 16196,
+   "parent_peak_rss_mib": 358.4,
+   "worker_peak_rss_mib": 522.5,
+   "worker_peak_source": "worker",
+   "workers_seen": 6,
+   "combined_peak_mib": 728.8,
+   "free_before_gib": 4.3,
+   "free_min_gib": 3.74,
+   "free_after_gib": 4.2,
+   "temp_peak_mib": 89.6,
+   "stored_mib": 66.63,
+   "datasets_mib": 3.88,
+   "cells": 2000000,
+   "canonical_fingerprint": "11312166ef15fead93c882eb0405b38e2579585c347bdbce70d3e008e58431cb",
+   "active_totals": {
+    "rows": 499981,
+    "series": 457,
+    "qty_total": 350274
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 30.87,
+   "worker_peak_rss_mib_worst": 522.5,
+   "parent_peak_rss_mib_worst": 358.4,
+   "combined_peak_mib_worst": 728.8,
+   "temp_peak_mib_worst": 89.6,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "guided_zip",
+   "rows": 10000,
+   "expected": {
+    "rows": 9855,
+    "series": 9,
+    "qty_total": 6922
+   },
+   "steps": [
+    {
+     "step": "deposit",
+     "seconds": 1.011,
+     "status": 201,
+     "worker_seconds": 0.782,
+     "worker_peak_rss_mib": 103.4,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 0.944
+    },
+    {
+     "step": "mapping",
+     "seconds": 0.027,
+     "status": 200,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 0.944
+    },
+    {
+     "step": "check",
+     "seconds": 0.961,
+     "status": 200,
+     "worker_seconds": 0.757,
+     "worker_peak_rss_mib": 103.7,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 0.906
+    },
+    {
+     "step": "publish",
+     "seconds": 1.336,
+     "status": 200,
+     "worker_seconds": 1.126,
+     "worker_peak_rss_mib": 106.2,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 1.286
+    }
+   ],
+   "input_bytes": 29567,
+   "published_by_check": [
+    false
+   ],
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 3.41,
+   "rows_per_s": 2930,
+   "parent_peak_rss_mib": 140.0,
+   "worker_peak_rss_mib": 106.2,
+   "worker_peak_source": "worker",
+   "workers_seen": 9,
+   "combined_peak_mib": 253.9,
+   "free_before_gib": 4.31,
+   "free_min_gib": 4.21,
+   "free_after_gib": 4.28,
+   "temp_peak_mib": 1.6,
+   "stored_mib": 1.38,
+   "datasets_mib": 0.11,
+   "cells": 40000,
+   "canonical_fingerprint": "16a875cecf8bba5c9e8a62b3aef1a937ccdf5766f389f2aeba34f9b7f7a5b06c",
+   "active_totals": {
+    "rows": 9850,
+    "series": 9,
+    "qty_total": 6922
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 3.41,
+   "worker_peak_rss_mib_worst": 106.2,
+   "parent_peak_rss_mib_worst": 140.0,
+   "combined_peak_mib_worst": 253.9,
+   "temp_peak_mib_worst": 1.6,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "guided_zip",
+   "rows": 100000,
+   "expected": {
+    "rows": 99645,
+    "series": 91,
+    "qty_total": 69636
+   },
+   "steps": [
+    {
+     "step": "deposit",
+     "seconds": 2.003,
+     "status": 201,
+     "worker_seconds": 1.776,
+     "worker_peak_rss_mib": 146.9,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 1.935
+    },
+    {
+     "step": "mapping",
+     "seconds": 0.027,
+     "status": 200,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 1.935
+    },
+    {
+     "step": "check",
+     "seconds": 2.864,
+     "status": 200,
+     "worker_seconds": 2.649,
+     "worker_peak_rss_mib": 203.3,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 2.814
+    },
+    {
+     "step": "publish",
+     "seconds": 4.798,
+     "status": 200,
+     "worker_seconds": 4.593,
+     "worker_peak_rss_mib": 205.1,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 4.748
+    }
+   ],
+   "input_bytes": 296068,
+   "published_by_check": [
+    false
+   ],
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 9.9,
+   "rows_per_s": 10104,
+   "parent_peak_rss_mib": 169.0,
+   "worker_peak_rss_mib": 205.1,
+   "worker_peak_source": "worker",
+   "workers_seen": 9,
+   "combined_peak_mib": 363.7,
+   "free_before_gib": 4.3,
+   "free_min_gib": 4.1,
+   "free_after_gib": 4.28,
+   "temp_peak_mib": 17.9,
+   "stored_mib": 13.32,
+   "datasets_mib": 0.81,
+   "cells": 400000,
+   "canonical_fingerprint": "6f22d8474b101f497bbb43a29a4afa3a9f6973acba0d2f90d5f05f432408d4cd",
+   "active_totals": {
+    "rows": 99570,
+    "series": 91,
+    "qty_total": 69636
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 9.9,
+   "worker_peak_rss_mib_worst": 205.1,
+   "parent_peak_rss_mib_worst": 169.0,
+   "combined_peak_mib_worst": 363.7,
+   "temp_peak_mib_worst": 17.9,
+   "fingerprint_stable": true
+  },
+  {
+   "status": "mesuré",
+   "scenario": "guided_zip",
+   "rows": 500000,
+   "expected": {
+    "rows": 500415,
+    "series": 457,
+    "qty_total": 350274
+   },
+   "steps": [
+    {
+     "step": "deposit",
+     "seconds": 6.239,
+     "status": 201,
+     "worker_seconds": 5.999,
+     "worker_peak_rss_mib": 364.4,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 6.167
+    },
+    {
+     "step": "mapping",
+     "seconds": 0.027,
+     "status": 200,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 6.167
+    },
+    {
+     "step": "check",
+     "seconds": 13.216,
+     "status": 200,
+     "worker_seconds": 13.01,
+     "worker_peak_rss_mib": 519.7,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 13.162
+    },
+    {
+     "step": "publish",
+     "seconds": 22.331,
+     "status": 200,
+     "worker_seconds": 22.124,
+     "worker_peak_rss_mib": 521.3,
+     "workers": 1,
+     "queue_wait_s": 0.004,
+     "queue_run_s": 22.281
+    }
+   ],
+   "input_bytes": 1485333,
+   "published_by_check": [
+    false
+   ],
+   "outcomes": [
+    "initial"
+   ],
+   "wall_s": 42.58,
+   "rows_per_s": 11743,
+   "parent_peak_rss_mib": 360.1,
+   "worker_peak_rss_mib": 521.3,
+   "worker_peak_source": "worker",
+   "workers_seen": 9,
+   "combined_peak_mib": 727.7,
+   "free_before_gib": 4.3,
+   "free_min_gib": 3.76,
+   "free_after_gib": 4.23,
+   "temp_peak_mib": 89.7,
+   "stored_mib": 66.67,
+   "datasets_mib": 3.88,
+   "cells": 2000000,
+   "canonical_fingerprint": "11312166ef15fead93c882eb0405b38e2579585c347bdbce70d3e008e58431cb",
+   "active_totals": {
+    "rows": 499981,
+    "series": 457,
+    "qty_total": 350274
+   },
+   "totals_ok": true,
+   "repeats": 1,
+   "wall_s_worst": 42.58,
+   "worker_peak_rss_mib_worst": 521.3,
+   "parent_peak_rss_mib_worst": 360.1,
+   "combined_peak_mib_worst": 727.7,
+   "temp_peak_mib_worst": 89.7,
+   "fingerprint_stable": true
+  }
+ ]
+}

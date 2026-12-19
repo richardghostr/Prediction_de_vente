@@ -91,7 +91,8 @@ l'énumération du contrat `ObservationStatus` : `unknown` ↔ `missing`) :
 
 ## 8. Limites actuelles
 
-- Lecture XLSX intégralement en mémoire (ING-16 partiel) ; 1 million de lignes non mesuré sur cette machine.
+- Lecture XLSX intégralement en mémoire (ING-16 partiel) ; 1 million de lignes CSV mesuré en L08 (43,9 s, worker
+  847 Mio), non rejoué en L10 ; XLSX mesuré jusqu'à 100 000 lignes seulement.
 - SEC-06 (ressources sous Docker, Linux nominal, charge soutenue) et SEC-07 restent ouverts : aucune exposition
   publique.
 - Le contrôle préalable du parcours guidé refait une normalisation complète (coût mesuré, D77).
