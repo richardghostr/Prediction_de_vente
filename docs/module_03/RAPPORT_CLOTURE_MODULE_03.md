@@ -1,6 +1,7 @@
 # Rapport de clôture du module 03 — Data Engineering et ingestion adaptative
 
-**État : clôture locale proposée, en attente de validation par l'utilisateur.** PR #19 en brouillon, non fusionnée.
+**État : clôture validée par l'utilisateur pour le développement local ; intégré dans `main` le 19 décembre 2026**
+(PR #19, commit de fusion `96243ad`, voir [RAPPORT_INTEGRATION_MAIN.md](RAPPORT_INTEGRATION_MAIN.md)).
 SHA de validation `81defb9` ; `main` = `0606f28`, contenu dans la branche. Lots L00 à L10 terminés.
 
 ## 1. Ce que le module 03 livre
