@@ -1,4 +1,7 @@
 # Horizon — Module 02 : sécurité et isolation multi-tenant
+
+> **État courant consolidé — 19 décembre 2026.** Ce document est conservé comme historique ; ses constats décrivent l'état à sa date. L'état courant de chaque réserve (module 02 compris : image Docker non root `USER 1000:1000`, MODEL-CONFIG résolu par ING-06, PR #16 et #19 fusionnées) est tenu dans [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 Baseline de mission rédigée avant l'implémentation du module 02, 15 décembre 2026. Les constats décrivent l'état initial à cette date, pas le code courant. À lire avec README_REFONTE.md et docs/REFONTE_MODULE_ENTRAINEMENT.md; l'état intermédiaire et les risques résiduels sont consignés dans `docs/security/` et dans l'addendum de ce document.
 
 ## 1. Contexte et limites

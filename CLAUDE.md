@@ -223,13 +223,14 @@ Règles Docker (propriétaire, 17/12/2026) :
 
 ## Dettes techniques principales
 
-- Ingestion : 8 constats P1 (fusion de codes, montant pris pour une quantité, aperçu cp1252, décodage avec
-  remplacement, import non atomique, réimport destructif, sémantique des retours, jours absents mis à zéro).
-  Voir `docs/module_03/AUDIT_INGESTION_EXISTANTE.md`.
-- `upgrade_config()` écrase `models` et `selection` ; le réimport réécrit tout `pipeline.yaml` (MODEL-CONFIG
-  élargi).
-- 4 tests en échec sous Windows (portabilité) ; `FutureWarning` pandas dans `assemble.py:868`.
-- Documentation : `docs/architecture.md` obsolète ; DOCKER-ROOT-01 à requalifier (Compose déjà non-root).
+État consolidé de toutes les réserves M01-M03 : `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md`
+(19/12/2026). Les 8 constats P1 de l'audit d'ingestion sont traités par M03 (`REGISTRE_ING.md`) ;
+MODEL-CONFIG est résolu (ING-06, L07) ; les 4 échecs Windows sont corrigés (PR #20) ; DOCKER-ROOT-01 est
+obsolète (`USER 1000:1000`). Restent :
+- SEC-06 (charge réelle, streaming de bout en bout) et SEC-07 (proxy HTTPS et domaine cibles) : bloquants
+  pour une exposition publique ; ING-16 et ING-24 partiels ; GAIN-NA (M04) ; PASSWORD-RESET reporté.
+- 4 incidents GitGuardian historiques (fixtures de test) à classer par le propriétaire.
+- `docs/architecture.md` obsolète ; avertissement LightGBM `eval_set` (M04).
 
 ## Documentation de référence
 

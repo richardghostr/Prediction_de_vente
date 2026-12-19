@@ -1,5 +1,7 @@
 # Rapport technique — validation du module 02
 
+> **État courant consolidé — 19 décembre 2026.** Ce document est conservé comme historique ; ses constats décrivent l'état à sa date. L'état courant de chaque réserve (module 02 compris : image Docker non root `USER 1000:1000`, MODEL-CONFIG résolu par ING-06, PR #16 et #19 fusionnées) est tenu dans [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 Date de référence : 16 décembre 2026. Branche de travail : `refactor/horizon-security`, PR #16. La révision soumise à la campagne initiale était `c0766e262de875cd299bb50f2646d64aee00dbaf`.
 
 ## Décision actuelle

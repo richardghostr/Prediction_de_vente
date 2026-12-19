@@ -91,6 +91,7 @@ Tests : `pip install -r requirements-dev.txt && pytest` (tests unitaires et d'in
 | [docs/security/SECURITY_TEST_REPORT.md](docs/security/SECURITY_TEST_REPORT.md) | Tests de sécurité, résultats et limites de validation |
 | [docs/audit.md](docs/audit.md) | Audit, erreurs de l'ancien projet, corrections, avant/après, limites |
 | [docs/module_03/RAPPORT_CLOTURE_MODULE_03.md](docs/module_03/RAPPORT_CLOTURE_MODULE_03.md) | Module 03 (ingestion adaptative) : livraison, validation, réserves, intégration (intégré dans `main` le 19/12/2026) |
+| [docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md) | **État courant consolidé** des modules 01 à 03 : réserves, preuves, verdicts (19/12/2026) |
 | [reports/20261211-204020/evaluation.md](reports/20261211-204020/evaluation.md) | Rapport d'évaluation finale (généré) |
 | [notebooks/01_eda.ipynb](notebooks/01_eda.ipynb) · [02_results.ipynb](notebooks/02_results.ipynb) | Exploration (train seul) · lecture des résultats |
 

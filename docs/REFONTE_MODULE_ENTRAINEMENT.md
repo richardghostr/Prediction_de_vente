@@ -1,4 +1,7 @@
 # Horizon — Handoff du module entraînement et concurrence
+
+> **État courant consolidé — 19 décembre 2026.** Ce document est conservé comme historique ; ses constats décrivent l'état à sa date. L'état courant de chaque réserve (module 02 compris : image Docker non root `USER 1000:1000`, MODEL-CONFIG résolu par ING-06, PR #16 et #19 fusionnées) est tenu dans [RAPPORT_CONSOLIDATION_MODULES_01_02_03.md](../docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md).
+
 Baseline historique au 15 décembre 2026, commit 85812ccd2b333c462aad53dd62a86bb78415e5f6 (27 commits de refonte). Aucun test n'avait été confirmé à cette date. L'état et les validations postérieurs sont consignés dans le rapport final ci-dessous.
 
 ## Travaux enregistrés
