@@ -20,6 +20,7 @@ from src.data.split import forecast_window
 from src.features.build import FeatureSpec
 from src.models.base import Forecaster
 from src.data.keys import join_key
+from src.forecasting.target import EVAL_TARGET
 
 
 def allowed_future_columns(spec: FeatureSpec) -> List[str]:
@@ -30,6 +31,10 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
              period_end, spec: FeatureSpec) -> pd.DataFrame:
     s = spec
     cols = allowed_future_columns(s)
+    # M04-L01 : vérité = valeur d'évaluation (masque d'évaluation) si la cible a été préparée ; le modèle ne
+    # voit jamais cette colonne.
+    truth_col = EVAL_TARGET if EVAL_TARGET in panel.columns else s.target
+    hidden = {"split", EVAL_TARGET}
     out = []
     for o in origins:
         first, last = forecast_window(o, horizon, period_end)
@@ -44,12 +49,12 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
             last = history.dropna(subset=[c]).sort_values(s.date_col).groupby(s.series_cols)[c].last()
             k = pd.MultiIndex.from_frame(future[s.series_cols]) if len(s.series_cols) > 1 else future[s.series_cols[0]]
             future[c] = last.reindex(k).to_numpy()
-        yhat = model.predict(history[[c for c in panel.columns if c != "split"]], future)
+        yhat = model.predict(history[[c for c in panel.columns if c not in hidden]], future)
         res = truth[[s.date_col, *s.series_cols, *s.known_future]].copy()
         res["series_key"] = join_key(truth, s.series_cols)
         res["origin"] = o
         res["h"] = (truth[s.date_col] - o).dt.days
-        res["y_true"] = truth[s.target].to_numpy(float)
+        res["y_true"] = truth[truth_col].to_numpy(float)
         res["y_pred"] = yhat.reindex(truth.index).to_numpy(float)
         out.append(res)
     df = pd.concat(out, ignore_index=True)

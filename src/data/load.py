@@ -153,13 +153,13 @@ def censor_stockouts(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
     return df, int(mask.sum())
 
 
-def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
-    """Périodes déclarées non fiables (ventes mal enregistrées) : cible inconnue (NaN).
+def unreliable_mask(df: pd.DataFrame, cfg: Config) -> pd.Series:
+    """Lignes situées dans une période déclarée non fiable (quelle que soit leur valeur).
     Chaque période : identifiants de série (tous facultatifs : absent = toutes), start, end."""
     d = cfg.data
-    if not d.unreliable_periods:
-        return df, 0
     mask = pd.Series(False, index=df.index)
+    if not d.unreliable_periods:
+        return mask
     periods = pd.DataFrame(d.unreliable_periods)
     for c in d.series_cols:
         if c not in periods:
@@ -178,7 +178,15 @@ def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
             if p[c] is not None and pd.notna(p[c]):
                 m &= df[c].astype(str) == str(p[c])
         mask |= m
-    mask &= df[d.target].notna()
+    return mask
+
+
+def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
+    """Périodes déclarées non fiables (ventes mal enregistrées) : cible inconnue (NaN)."""
+    d = cfg.data
+    if not d.unreliable_periods:
+        return df, 0
+    mask = unreliable_mask(df, cfg) & df[d.target].notna()
     if mask.any():
         df = df.copy()
         df.loc[mask, d.target] = np.nan
@@ -236,6 +244,8 @@ class SalesData:
     checksums: Dict[str, str]
     warnings: List[str] = field(default_factory=list)
     n_excluded_rows: int = 0
+    # M04-L01 : politique de cible appliquée, effectifs admissibles et exclus (src.forecasting.target)
+    target_report: Dict[str, object] = field(default_factory=dict)
 
     def period(self, split: str) -> pd.DataFrame:
         return self.df[self.df["split"] == split]
@@ -252,7 +262,11 @@ def load_sales(
     drop_excluded: bool = True,
 ) -> SalesData:
     """Charge les périodes demandées. Pour l'entraînement, ne demandez PAS 'test'
-    (`splits=("train", "validation")`) : le test reste scellé jusqu'à l'évaluation finale."""
+    (`splits=("train", "validation")`) : le test reste scellé jusqu'à l'évaluation finale.
+
+    M04-L01 : la cible est préparée par `src.forecasting.target.prepare` (politique de la configuration) :
+    la colonne cible porte la valeur d'apprentissage, `EVAL_TARGET` la valeur d'évaluation."""
+    from src.forecasting.target import M_STOCKOUT, M_UNRELIABLE, prepare
     cfg = cfg or load_config()
     d = cfg.data
     splits = [s for s in SPLITS if s in set(splits)]
@@ -262,12 +276,6 @@ def load_sales(
     for split in splits:
         df, w = validate_frame(read_split(cfg, split), cfg, name=d.files[split])
         warnings += w
-        df, n_out = censor_stockouts(df, cfg)
-        if n_out:
-            warnings.append(f"{d.files[split]} : {n_out} jour(s) en rupture de stock exclus (demande inconnue)")
-        df, n_bad = mask_unreliable(df, cfg)
-        if n_bad:
-            warnings.append(f"{d.files[split]} : {n_bad} jour(s) en période non fiable exclus")
         df["split"] = split
         df["split_order"] = SPLITS.index(split)
         boundaries[split] = (df[d.date_col].min(), df[d.date_col].max())
@@ -295,9 +303,18 @@ def load_sales(
         mask = excluded_mask(df, cfg)
         n_excl = int(mask.sum())
         df = df[~mask].reset_index(drop=True)
+    df, report = prepare(df, cfg)
+    report["excluded_series_rows"] = n_excl
+    report["calendar_added_rows"] = int(added)
+    excl = report["train"]["excluded"]
+    if excl.get(M_STOCKOUT):
+        warnings.append(f"{excl[M_STOCKOUT]} jour(s) en rupture de stock exclus (demande inconnue)")
+    if excl.get(M_UNRELIABLE):
+        warnings.append(f"{excl[M_UNRELIABLE]} jour(s) en période non fiable exclus")
     for w in warnings:
         logger.warning(w)
-    return SalesData(df=df, boundaries=boundaries, checksums=checksums, warnings=warnings, n_excluded_rows=n_excl)
+    return SalesData(df=df, boundaries=boundaries, checksums=checksums, warnings=warnings, n_excluded_rows=n_excl,
+                     target_report=report)
 
 
 def main(argv=None) -> int:

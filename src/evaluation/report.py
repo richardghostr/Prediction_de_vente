@@ -46,20 +46,7 @@ logger = get_logger(__name__)
 WEEKDAYS = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"]
 
 
-def _json_compatible(value):
-    if isinstance(value, dict):
-        return {str(key): _json_compatible(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_compatible(item) for item in value]
-    if isinstance(value, np.ndarray):
-        return _json_compatible(value.tolist())
-    if isinstance(value, np.generic):
-        return _json_compatible(value.item())
-    if value is pd.NA or value is pd.NaT:
-        return None
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value
+from src.utils.jsonsafe import json_compatible as _json_compatible  # noqa: E402  (M04-L01 : partagé)
 
 
 def _save_metrics_json(path: Path, metrics: dict) -> None:
@@ -221,6 +208,9 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     for name, h in run["data_checksums"].items():
         if data.checksums.get(name) != h:
             raise RuntimeError(f"{name} a changé depuis l'entraînement du run {run_dir.name}.")
+    from src.forecasting.target import require_same_policy
+    require_same_policy(run, data.target_report)
+    run["target_test"] = (data.target_report.get("by_split") or {}).get("test")   # M04-L01 : effectifs du test
     t_start, t_end = data.boundaries["test"]
     origins = rolling_origins(t_start, t_end, cfg.step_days)
     scales = run["mase_scales"]
@@ -314,8 +304,11 @@ def _figures(pred, sel, val, results, selected, spec, fig_dir: Path) -> None:
     fig, ax = plt.subplots(figsize=(8, 3.8))
     names = list(results)
     x = np.arange(len(names))
-    ax.bar(x - 0.2, [val[n]["overall"]["WAPE"] * 100 for n in names], 0.4, label="Validation", color="#9ecae1")
-    ax.bar(x + 0.2, [results[n]["overall"]["WAPE"] * 100 for n in names], 0.4, label="Test", color="#3182bd")
+    def pct(m):            # métrique indisponible (null) : barre absente, jamais 0
+        v = _metric_number(m["overall"].get("WAPE"))
+        return np.nan if v is None else 100 * v
+    ax.bar(x - 0.2, [pct(val[n]) for n in names], 0.4, label="Validation", color="#9ecae1")
+    ax.bar(x + 0.2, [pct(results[n]) for n in names], 0.4, label="Test", color="#3182bd")
     ax.set_xticks(x, names, rotation=20)
     ax.set_ylabel("WAPE (%)")
     ax.set_title("Comparaison des modèles (mêmes origines, mêmes données)")
@@ -425,7 +418,10 @@ def _write_markdown(path: Path, run, val, results, analysis, selected, data, cfg
           "La sélection a été figée sur la validation ; les scores de test ci-dessous sont informatifs.", "",
           "| Modèle | WAPE validation | WAPE test | Écart | MAE test | Biais test | MASE test |",
           "|---|---|---|---|---|---|---|"]
-    for name, r in sorted(results.items(), key=lambda kv: val[kv[0]]["overall"]["WAPE"]):
+    def order(kv):         # indisponible (null) en dernier
+        v = _metric_number(val[kv[0]]["overall"].get("WAPE"))
+        return (v is None, v or 0.0)
+    for name, r in sorted(results.items(), key=order):
         v, t = val[name]["overall"], r["overall"]
         mark = " ✔" if name == selected else ""
         L.append(f"| {name}{mark} | {_pct(v['WAPE'])} | {_pct(t['WAPE'])} | "

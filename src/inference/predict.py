@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from src.config import Config, load_config
-from src.data.load import (censor_stockouts, complete_calendar, excluded_mask, mask_unreliable, series_key,
+from src.data.load import (complete_calendar, excluded_mask, series_key,
                            validate_frame)
 from src.models.registry import get_run, library_versions, load_json, load_model
 from src.utils.logging import get_logger
@@ -106,8 +106,8 @@ def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFram
 
 def horizon_warning(horizon: int, H: int) -> str:
     """Avertissement d'un horizon plus long que l'horizon évalué (prévision récursive au-delà)."""
-    return (f"Horizon {horizon} > {H} jours (horizon évalué) : au-delà de J+{H} la prévision "
-            "est récursive et sa précision n'a pas été mesurée.")
+    return (f"Horizon {horizon} > {H} jours (horizon évalué) : non évalué au-delà de J+{H} ; la prévision y est "
+            "récursive, conservée à titre indicatif, et sa précision n'a pas été mesurée.")
 
 
 def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame] = None,
@@ -123,8 +123,14 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     H = int(run["spec"]["horizon"])
 
     hist, warnings = validate_frame(history, cfg, "historique")
-    hist, _ = mask_unreliable(hist, cfg)
-    hist, n_out = censor_stockouts(hist, cfg)
+    # M04-L01 : même politique de cible qu'à l'entraînement du run (masque d'apprentissage)
+    from src.forecasting.target import M_STOCKOUT, TargetPolicy, policy_of_run, prepare
+    run_policy = policy_of_run(run)
+    if TargetPolicy.from_config(cfg).fingerprint() != run_policy.fingerprint():
+        warnings.append("La politique de cible de la configuration diffère de celle de ce modèle : "
+                        "relancez l'entraînement pour des prévisions cohérentes.")
+    hist, trep = prepare(hist, cfg, run_policy, split_col=None)
+    n_out = trep["train"]["excluded"].get(M_STOCKOUT, 0)
     if n_out:
         warnings.append(f"{n_out} jour(s) en rupture de stock ignorés dans l'historique (demande inconnue).")
     hist = hist[[d.date_col, *d.series_cols, d.target, *d.known_future]]

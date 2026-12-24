@@ -788,7 +788,7 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
 
 
 def export_csv(ctx: Ctx, horizon: int = 7) -> str:
-    per, _, _ = base_forecast(ctx, horizon)
+    per, info, _ = base_forecast(ctx, horizon)
     D = ctx.cfg.data
     out = per.copy()
     out["bas_80"], out["haut_80"] = 0.0, 0.0
@@ -799,6 +799,8 @@ def export_csv(ctx: Ctx, horizon: int = 7) -> str:
         [c for c in ("price", "on_promo", "revenue_pred") if c in out]
     out = out[cols].rename(columns={"pred": "quantite_prevue", "revenue_pred": "ca_prevu"})
     out[D.date_col] = pd.to_datetime(out[D.date_col]).dt.strftime("%Y-%m-%d")
+    Hev = info.get("evaluated_horizon")             # M04-L01 : au-delà, « non évalué » (prévision conservée)
+    out["evaluation"] = np.where(out["h"] <= Hev, "évalué", "non évalué") if Hev else "non évalué"
     buf = io.StringIO()
     out.round(3).to_csv(buf, index=False, sep=";", decimal=",", quoting=csv.QUOTE_MINIMAL)
     return buf.getvalue()

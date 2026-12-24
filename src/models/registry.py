@@ -85,7 +85,8 @@ def new_run_dir(cfg: Config) -> Path:
 
 
 def save_json(path: Path, obj: Any) -> None:
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    from src.utils.jsonsafe import dumps_strict     # M04-L01 : null, jamais NaN ni Infinity
+    path.write_text(dumps_strict(obj, indent=2), encoding="utf-8")
 
 
 def load_json(path: Path) -> Any:

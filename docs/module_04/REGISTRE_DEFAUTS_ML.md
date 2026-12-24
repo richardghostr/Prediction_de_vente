@@ -14,11 +14,19 @@ résultats dans `benchmark/reference_l00.json` ; **code** = citation ligne à li
 | ML-05 | P2 | Série inconnue : 0 silencieux pour `naive`, `seasonal_naive`, `weekday_mean` (`baselines.py` l. 46, 54, 64) ; `GlobalGBMForecaster.predict` termine par `.fillna(0.0)` (l. 460), ce qui masque une prévision manquante au garde-fou du backtest. | test : `test_ml05_*` | Nouveau produit prévu à 0 sans repli déclaré ; erreurs silencieuses possibles. | L05 |
 | ML-06 | P2 | Quantiles calibrés sur les prévisions de validation qui ont servi à sélectionner, avec le modèle train seul, appliqués au modèle réentraîné (`train.py` l. 183). | code | Couverture des intervalles probablement surestimée ; non mesurée. | L09 |
 | ML-07 | P2 | `eval_set` déprécié dans LightGBM 4.7 (`global_gbm.py` l. 363) : `LGBMDeprecationWarning` à chaque ajustement. | test : `test_ml07_no_lightgbm_deprecation_warning` | Rupture future à la montée de version ; journaux bruyants. | L05 |
-| ML-08 | P2 | Cible = quantité brute ; retours ignorés ; jours imputés à 0 (option `missing_days="zero"`) appris comme observés ; ruptures seulement censurées ; `day_status`, `price_source` non lus. | code (`load.censor_stockouts` l. 141, `ingest.py` l. 232, 730) | Demande sous-estimée après rupture ; décision brut / net implicite. | L01 |
+| ML-08 | P2 — **RÉSOLU L01** | Cible = quantité brute ; retours ignorés ; jours imputés à 0 (option `missing_days="zero"`) appris comme observés ; ruptures seulement censurées ; `day_status`, `price_source` non lus. | test : `test_m04_l01_target.py` (4 tests xfail stricts au commit `3c71e6a`, réussis ensuite) | Demande sous-estimée après rupture ; décision brut / net implicite. | L01 |
 | ML-09 | P3 | Aucune cohérence hiérarchique (série / magasin / total). | code | Totaux magasin non garantis cohérents ; non mesurés. | L08 |
-| ML-10 | P3 | `mase_scales` exclut en silence les séries d'échelle nulle. | code (`metrics.py` l. 80) | MASE moyenne calculée sur un sous-ensemble non déclaré. | L01 |
+| ML-10 | P3 — **RÉSOLU L01** | `mase_scales` exclut en silence les séries d'échelle nulle. | test : `test_mase_exclusions_counted`, `test_mase_unavailable_reason`, `test_run_json_is_strict` (xfail au commit `3c71e6a`) | MASE moyenne calculée sur un sous-ensemble non déclaré. | L01 |
 | ML-11 | P2 | Instabilité de LightGBM selon la graine sur historique court. | banc : `lightgbm_seed_stability` (graines 42 et 7), weekly_WAPE test-dev : court 0,117 / 0,106 (écart relatif 9 %) ; long 0,084 / 0,082 (1,5 %) | Résultat et sélection dépendants du hasard sur historique court. | L06 |
 | ML-12 | P2 | La règle de référence (marge 25 %, ML-01) garde LightGBM contre un meilleur candidat de validation, qui est aussi meilleur hors échantillon. | banc, entreprise courte : validation ETS 0,109 contre LightGBM 0,140 (gain 22 % < 25 %) → LightGBM retenu ; test-dev LightGBM 0,117, ETS 0,098, ensemble 0,086, weekday_mean 0,104. Entreprise longue : choix cohérent (LightGBM meilleur sur les deux) | Historique court : modèle retenu moins bon que trois alternatives ; biais test-dev +8 %. | L07 |
+
+Résolution L01 (détail : `RAPPORT_L01.md`) :
+
+- **ML-08** : couche `src/forecasting/target.py` (politique par statut de jour, masques d'apprentissage et
+  d'évaluation distincts, option nette, effectifs et empreinte publiés dans chaque run). La reconstruction de
+  la demande censurée n'est **pas** faite (aucune méthode validée) : les ruptures restent censurées.
+- **ML-10** : `MASE_coverage` (séries évaluées, exclues par motif `echelle_nulle`, `historique_insuffisant`,
+  `sans_echelle`), motif `unavailable` des métriques indéfinies, JSON strict (`null`, jamais `NaN`).
 
 Défauts écartés après vérification : fuite par lags et fenêtres (aucune, caractéristiques ≤ origine) ;
 fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).

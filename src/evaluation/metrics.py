@@ -77,8 +77,13 @@ def noise_floor(pred: pd.DataFrame) -> Optional[Dict[str, float]]:
             "mean_per_day": float(p["y_true"].mean()), "method": "Poisson, prévision = demande moyenne"}
 
 
+MASE_EXCLUSIONS = ("echelle_nulle", "historique_insuffisant", "sans_echelle")
+
+
 def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, season: int = 7) -> Dict[str, float]:
-    """MAE in-sample de la prévision naïve saisonnière, par série (entraînement)."""
+    """MAE in-sample de la prévision naïve saisonnière, par série (entraînement). Échelle NaN : aucune paire
+    (t, t-saison) observée (historique insuffisant) ; 0 : série constante. Les deux sont exclues de la MASE et
+    COMPTÉES par `summarize` (ML-10)."""
     d = train.sort_values([*series_cols, date_col])
     key = join_key(d, series_cols)
     y = d[target].astype(float)
@@ -106,17 +111,40 @@ def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> 
     weekly = p.groupby(["series_key", "origin"])[["y_true", "y_pred"]].sum()
     out["weekly_WAPE"] = wape(weekly["y_true"], weekly["y_pred"])
     if scales:
-        ratios = []
+        ratios, excluded = [], dict.fromkeys(MASE_EXCLUSIONS, 0)
         for key, g in p.groupby("series_key"):
-            sc = scales.get(key)
-            if sc and sc > 0:
-                ratios.append(np.mean(np.abs(g["y_pred"] - g["y_true"])) / sc)
+            sc = scales.get(key, "absent")
+            if sc == "absent":
+                excluded["sans_echelle"] += 1
+            elif sc is None or not math.isfinite(float(sc)):
+                excluded["historique_insuffisant"] += 1
+            elif float(sc) <= 0:
+                excluded["echelle_nulle"] += 1
+            else:
+                ratios.append(np.mean(np.abs(g["y_pred"] - g["y_true"])) / float(sc))
         out["MASE"] = float(np.mean(ratios)) if ratios else float("nan")
+        out["MASE_coverage"] = {"evaluated": len(ratios), "excluded": excluded}
     ss_tot = float(((y - y.mean()) ** 2).sum())
     out["R2_info"] = float(1 - (e ** 2).sum() / ss_tot) if ss_tot > 0 else float("nan")
     pos = y > 0
     out["MAPE_info_pos"] = float(np.mean(np.abs(e[pos]) / y[pos])) if pos.any() else float("nan")
+    out["unavailable"] = _unavailable(out)
     return out
+
+
+def _unavailable(out: Dict[str, Any]) -> Dict[str, str]:
+    """Motif de chaque métrique indisponible (M04-L01) : sérialisée `null`, jamais 0 ni NaN."""
+    empty = out["n"] == 0
+    reasons = {"WAPE": "volume_reel_nul", "weekly_WAPE": "volume_reel_nul", "bias_pct": "volume_reel_nul",
+               "MAE": "aucune_observation_evaluable", "RMSE": "aucune_observation_evaluable",
+               "MASE": "aucune_serie_avec_echelle", "R2_info": "variance_nulle",
+               "MAPE_info_pos": "aucun_jour_vendu"}
+    res = {}
+    for k, why in reasons.items():
+        v = out.get(k)
+        if k in out and (v is None or not math.isfinite(v)):
+            res[k] = "aucune_observation_evaluable" if empty else why
+    return res
 
 
 def by_group(pred: pd.DataFrame, keys: Iterable[str]) -> pd.DataFrame:

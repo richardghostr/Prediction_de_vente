@@ -195,6 +195,8 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         "data_checksums": data.checksums,
         **_same_lineage(cfg, lineage),
         "excluded_series": [" / ".join(k) for k in cfg.data.excluded_keys()],
+        # M04-L01 : politique de cible, empreinte et effectifs (train + validation)
+        "target": data.target_report,
         "versions": library_versions(),
         "test_evaluated": False,
     })
@@ -225,12 +227,15 @@ def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None, b
     changed = [k for k, v in run["data_checksums"].items() if data.checksums.get(k) != v]
     if changed:
         raise RuntimeError(f"Données sources modifiées depuis l'entraînement de ce run : {changed}")
+    from src.forecasting.target import require_same_policy
+    require_same_policy(run, data.target_report)
     model = load_model(run_dir / "candidates" / f"{run['selected']}.pkl").refit(data.df)
     if before_publish is not None:
         before_publish()
     save_model(model, run_dir / "model_production.pkl")
     run.update(stage="production", production_trained_through=str(data.df[cfg.data.date_col].max().date()),
-               production_at=datetime.datetime.now().isoformat(timespec="seconds"))
+               production_at=datetime.datetime.now().isoformat(timespec="seconds"),
+               production_target={k: data.target_report.get(k) for k in ("policy_sha256", "train", "rows")})
     save_json(run_dir / "run.json", run)
     logger.info("modèle de production (%s) : %s", run["selected"], run_dir / "model_production.pkl")
     return run_dir

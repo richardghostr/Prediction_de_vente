@@ -82,7 +82,7 @@ function report(r, c) {
   return `<div class="alert ${filled ? "good" : "warning"}"><span class="ic">${icon(filled ? "good" : "warning")}</span><div>
       <div class="t">${filled ? `${plural(filled, "ligne complétée", "lignes complétées")}` : "Aucune ligne n'a pu être complétée"}</div>
       <div class="d">Ventes connues jusqu'au ${date(r.data_end)} ; lignes sans date : les ${r.horizon} jours suivants. Une colonne « Remarque prévision » explique chaque ligne laissée vide.</div></div></div>
-    ${done.some((f) => f.max_day > r.evaluated_horizon) ? `<div class="alert warning" style="margin-top:8px"><span class="ic">${icon("warning")}</span><div><div class="t">Au-delà de ${r.evaluated_horizon} jours, prévision indicative</div>
+    ${done.some((f) => f.max_day > r.evaluated_horizon) ? `<div class="alert warning" style="margin-top:8px"><span class="ic">${icon("warning")}</span><div><div class="t">Non évalué au-delà de ${r.evaluated_horizon} jours</div>
       <div class="d">Certaines lignes vont jusqu'à ${Math.max(...done.map((f) => f.max_day || 0))} jours après vos dernières ventes ; l'erreur n'a été mesurée que jusqu'à ${r.evaluated_horizon} jours.</div></div></div>` : ""}
     <ul class="small" style="list-style:none;padding:0;margin:10px 0">${lines}${notes}</ul>
     ${r.outputs?.length ? `<a class="btn primary" href="${api.fillDownloadUrl(c.space, r.id)}" download>${icon("download")}Télécharger ${r.outputs.length > 1 ? `les ${r.outputs.length} fichiers (ZIP)` : esc(r.outputs[0])}</a>` : ""}`;

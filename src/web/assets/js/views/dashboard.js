@@ -33,8 +33,8 @@ export async function render(el, c, alive) {
         <a class="btn primary" href="${c.href("forecasts")}">${icon("table")}Toutes les prévisions</a>
       </div>
     </div>
-    ${beyond ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Horizon de ${k.horizon} jours : prévision indicative au-delà de ${d.total.evaluated_horizon || run.horizon} jours.</b>
-      <div class="small">Le modèle a été évalué sur ${d.total.evaluated_horizon || run.horizon} jours ; au-delà, l'erreur n'a pas été mesurée.</div></div></div>` : ""}
+    ${beyond ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Horizon de ${k.horizon} jours : non évalué au-delà de ${d.total.evaluated_horizon || run.horizon} jours.</b>
+      <div class="small">Le modèle a été évalué sur ${d.total.evaluated_horizon || run.horizon} jours ; au-delà, la prévision est indicative et son erreur n'a pas été mesurée.</div></div></div>` : ""}
 
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("box")}Ventes prévues</div>

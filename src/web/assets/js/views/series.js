@@ -89,8 +89,8 @@ function render(panel, c, d) {
           <span><i class="swatch band" style="background:var(--series-2)"></i>Fourchette 80 %</span>
           <span id="sd-leg-sc" class="hidden"><i class="swatch" style="background:var(--series-3)"></i>Scénario</span>
         </div>
-        ${beyond ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Au-delà de ${d.evaluated_horizon} jours, la prévision est indicative</div>
-          <div class="d">Le modèle a été évalué jusqu'à ${d.evaluated_horizon} jours ; au-delà, il se réutilise lui-même et l'erreur augmente.</div></div></div>` : ""}
+        ${beyond ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Non évalué au-delà de ${d.evaluated_horizon} jours</div>
+          <div class="d">Le modèle a été évalué jusqu'à ${d.evaluated_horizon} jours ; au-delà, la prévision est conservée à titre indicatif et son erreur n'a pas été mesurée.</div></div></div>` : ""}
       </div>
     </div>
 
@@ -110,7 +110,7 @@ function render(panel, c, d) {
           <thead><tr><th>Jour</th>${hasPrice ? '<th class="r">Prix</th>' : ""}${hasPromo ? `<th>${binaryPromo ? "Promotion" : "Articles en promo"}</th>` : ""}
             <th class="r">Prévision</th><th class="r">Fourchette 80 %</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
           <tbody>${d.forecast.map((r, i) => `<tr data-i="${i}">
-            <td class="nowrap">${dateWeek(r.date)}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué">indicatif</span>` : ""}</td>
+            <td class="nowrap">${dateWeek(r.date)}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué : erreur non mesurée">non évalué</span>` : ""}</td>
             ${hasPrice ? `<td class="r"><input class="input" type="number" step="0.01" min="0.01" name="price" value="${r.price ?? ""}" aria-label="Prix du ${dateWeek(r.date)}"></td>` : ""}
             ${hasPromo ? `<td>${binaryPromo
               ? `<label class="check"><input type="checkbox" name="promo" ${r.promo > 0 ? "checked" : ""}><span class="small">${r.promo > 0 ? "Oui" : "Non"}</span></label>`

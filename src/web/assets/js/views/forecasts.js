@@ -60,7 +60,7 @@ export async function render(el, c, alive) {
         <p>Du ${dateWeek(d.start)} au ${dateWeek(end)} · ${d.horizon} jours · ${num(d.rows.length, 0)} séries · cliquez une ligne pour le détail et la simulation</p></div>
       <div class="row wrap"><a class="btn" href="${api.csvUrl(c.space, c.horizon)}" download>${icon("download")}Exporter CSV</a></div>
     </div>
-    ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Au-delà de ${d.evaluated_horizon} jours, prévision indicative.</b> <span class="small">L'erreur n'a été mesurée que jusqu'à ${d.evaluated_horizon} jours.</span></div></div>` : ""}
+    ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Non évalué au-delà de ${d.evaluated_horizon} jours.</b> <span class="small">Les prévisions des jours suivants sont conservées à titre indicatif : leur erreur n'a pas été mesurée.</span></div></div>` : ""}
     ${fillSlot()}
     <div class="card">
       <div class="toolbar">
