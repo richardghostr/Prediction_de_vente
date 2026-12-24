@@ -1,0 +1,26 @@
+# Module 04 — Registre des défauts ML
+
+Base : `main` `3b1f1b7`. Registre exécutable : `tests/module04/m04_defects.py` (un test vérifie que les deux
+listes coïncident). Preuves : **test** = xfail strict dans `tests/module04/test_m04_l00_defects.py` (un XPASS
+fait échouer la suite) ; **banc** = mesure différentielle de `tests/performance/benchmark_m04_reference.py`,
+résultats dans `benchmark/reference_l00.json` ; **code** = citation ligne à ligne.
+
+| Id | Prio. | Défaut | Preuve reproductible | Impact | Lot |
+|---|---|---|---|---|---|
+| ML-01 | P1 | Règle de sélection et choix de conception réglés sur le test : `reference_margin: 0.25` justifiée par des mesures test (`configs/pipeline.yaml` l. 70), `calendar_events` ajouté après consommation du test (l. 48, `docs/audit.md`), `SCALING` choisi sur « validation ET test » (`global_gbm.py` l. 52), paramètres LightGBM « validés sur Favorita » (l. 82). | code | Les performances test historiques ne sont plus des estimations indépendantes ; risque d'optimisme. | L02 |
+| ML-02 | P1 | Validation et sélection lisent la promotion future réelle (`on_promo` `known_future`, non reporté) alors que la production suppose 0 sans plan. | banc : `promotions_plan_vs_noplan` (LightGBM, test-dev, plan réel vs `ProductionDefaults`) : entreprise longue, séries promotionnelles weekly_WAPE 0,089 avec plan contre 0,116 sans plan (global 0,084 / 0,086) ; entreprise courte : pas d'écart (0,100 / 0,095) | Erreur publiée optimiste d'environ un quart sur les séries promotionnelles quand aucun plan n'est saisi ; sélection biaisée vers les modèles qui exploitent la promotion. | L02 |
+| ML-03 | P2 | `select_model` classe des scores NaN : `min()` sur NaN renvoie le premier candidat (« la plus faible : naive (nan) ») ; dans le cas mixte, un NaN en tête bat des scores définis. | test : `test_ml03_nan_score_never_wins`, `test_ml03_all_undefined_reason_is_explicit` | Cas « tout NaN » atteignable (volume de validation nul) : choix arbitraire, raison trompeuse. Cas mixte non atteignable aujourd'hui (le backtest refuse les prévisions NaN). | L07 |
+| ML-04 | P1 | Horizons > 7 : l'entraînement direct échoue (`KeyError: 'store_dow_8'`, `_Panel.aggregates` l. 138) ; l'inférence récursive va jusqu'à 90 j (`predict.py` l. 38, API 56) sans précision mesurée. | test : `test_ml04_gbm_horizon_14_trains` ; banc : `recursive_test_dev` | Les prévisions 8-90 j sont affichées sans mesure en production. Banc synthétique long : WAPE jour 0,209 (1-7) → 0,243 (29-90), une origine ; court : 90 j non mesurable (test de 28 j). | L08 |
+| ML-05 | P2 | Série inconnue : 0 silencieux pour `naive`, `seasonal_naive`, `weekday_mean` (`baselines.py` l. 46, 54, 64) ; `GlobalGBMForecaster.predict` termine par `.fillna(0.0)` (l. 460), ce qui masque une prévision manquante au garde-fou du backtest. | test : `test_ml05_*` | Nouveau produit prévu à 0 sans repli déclaré ; erreurs silencieuses possibles. | L05 |
+| ML-06 | P2 | Quantiles calibrés sur les prévisions de validation qui ont servi à sélectionner, avec le modèle train seul, appliqués au modèle réentraîné (`train.py` l. 183). | code | Couverture des intervalles probablement surestimée ; non mesurée. | L09 |
+| ML-07 | P2 | `eval_set` déprécié dans LightGBM 4.7 (`global_gbm.py` l. 363) : `LGBMDeprecationWarning` à chaque ajustement. | test : `test_ml07_no_lightgbm_deprecation_warning` | Rupture future à la montée de version ; journaux bruyants. | L05 |
+| ML-08 | P2 | Cible = quantité brute ; retours ignorés ; jours imputés à 0 (option `missing_days="zero"`) appris comme observés ; ruptures seulement censurées ; `day_status`, `price_source` non lus. | code (`load.censor_stockouts` l. 141, `ingest.py` l. 232, 730) | Demande sous-estimée après rupture ; décision brut / net implicite. | L01 |
+| ML-09 | P3 | Aucune cohérence hiérarchique (série / magasin / total). | code | Totaux magasin non garantis cohérents ; non mesurés. | L08 |
+| ML-10 | P3 | `mase_scales` exclut en silence les séries d'échelle nulle. | code (`metrics.py` l. 80) | MASE moyenne calculée sur un sous-ensemble non déclaré. | L01 |
+| ML-11 | P2 | Instabilité de LightGBM selon la graine sur historique court. | banc : `lightgbm_seed_stability` (graines 42 et 7), weekly_WAPE test-dev : court 0,117 / 0,106 (écart relatif 9 %) ; long 0,084 / 0,082 (1,5 %) | Résultat et sélection dépendants du hasard sur historique court. | L06 |
+| ML-12 | P2 | La règle de référence (marge 25 %, ML-01) garde LightGBM contre un meilleur candidat de validation, qui est aussi meilleur hors échantillon. | banc, entreprise courte : validation ETS 0,109 contre LightGBM 0,140 (gain 22 % < 25 %) → LightGBM retenu ; test-dev LightGBM 0,117, ETS 0,098, ensemble 0,086, weekday_mean 0,104. Entreprise longue : choix cohérent (LightGBM meilleur sur les deux) | Historique court : modèle retenu moins bon que trois alternatives ; biais test-dev +8 %. | L07 |
+
+Défauts écartés après vérification : fuite par lags et fenêtres (aucune, caractéristiques ≤ origine) ;
+fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).
+
+Hors registre ML (rappel) : SEC-06, SEC-07 ouverts (aucune exposition publique) ; ING-16, ING-24 partiels.

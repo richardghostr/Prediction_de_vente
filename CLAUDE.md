@@ -143,6 +143,7 @@ Règles Docker (propriétaire, 17/12/2026) :
   16 Go de RAM, souvent moins de 2 Go libres.
 - **Ne jamais lancer deux jobs lourds en parallèle** (entraînements, suite complète, build Docker) : risque
   d'épuisement mémoire. Vérifier la RAM libre avant.
+- **Économie de ressources (propriétaire, 24/12/2026, permanente).** Réutiliser le venv et les fixtures synthétiques ; aucune réinstallation ; pas de Docker local ; jeux réduits d'abord puis montée en charge ; tests ciblés en local, suite complète par la CI ; ne pas répéter une campagne identique ; décisions et résultats dans des documents versionnés ; réponses courtes. Jamais d'abaissement d'exigence scientifique, de protection ou d'assertion pour économiser.
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
@@ -155,6 +156,10 @@ Règles Docker (propriétaire, 17/12/2026) :
   `tests/performance/benchmark_assembly.py [paliers…] [--save]` (assemblage L05, un palier par processus).
   `tests/performance/benchmark_versioning.py [paliers…] [--save]` (versionnement L06, un palier par processus).
   `tests/performance/benchmark_incremental.py [paliers…] [--save]` (imports incrémentaux L07, idem).
+  M04 : `tests/performance/benchmark_m04_reference.py [--quick] [--models …] [--companies long,court] [--save f.json]`
+  (banc de référence du moteur, un modèle par processus, séquentiel, garde-fou RAM 1 Gio ; ~6 min complet).
+  Générateur `tests/performance/m04_synth.py` : `DEV_SEED` libre, `FINAL_SEEDS` **scellées jusqu'à L11**
+  (jamais citées dans un script de réglage ; contrôle `test_final_seeds_sealed`).
   Jeu de mapping figé : `tests/performance/mapping_holdout/` — **ne jamais réexécuter le jeu final** (un v2
   serait nécessaire). Recettes de bout en bout : `tests/e2e/` (HTTP et navigateur, serveur isolé).
 - Ne pas lancer `horizon-start.bat` pour une recette si une instance de l'utilisateur tourne déjà : l'état
@@ -220,7 +225,8 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
-| 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
+| 04 Data Science et ML | **L00 livré (audit, registre ML-01…ML-12, banc, plan L01-L11)**, en attente de validation ; L01 non autorisé. Branche `feature/module-04-data-science`, `docs/module_04/` (`RAPPORT_L00.md`). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
+| 05-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales
 
@@ -231,7 +237,7 @@ obsolète (`USER 1000:1000`). Restent :
 - SEC-06 (charge réelle, streaming de bout en bout) et SEC-07 (proxy HTTPS et domaine cibles) : bloquants
   pour une exposition publique ; ING-16 et ING-24 partiels ; GAIN-NA (M04) ; PASSWORD-RESET reporté.
 - 4 incidents GitGuardian historiques (fixtures de test) à classer par le propriétaire.
-- `docs/architecture.md` obsolète ; avertissement LightGBM `eval_set` (M04).
+- `docs/architecture.md` obsolète ; avertissement LightGBM `eval_set` (ML-07, M04-L05).
 
 ## Documentation de référence
 

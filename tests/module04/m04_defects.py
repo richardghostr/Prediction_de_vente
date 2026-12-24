@@ -1,0 +1,88 @@
+"""Registre des défauts ML connus (module 04, lot L00).
+
+Même mécanique que `tests/module03/m03_defects.py` : un test qui exprime le comportement *attendu* d'un
+défaut encore présent est marqué `known_defect("ML-XX", "précision")`, un `xfail` **strict** limité aux
+`AssertionError`.
+
+- défaut présent : l'assertion échoue → XFAIL ;
+- défaut disparu : XPASS(strict) → échec de la suite, qui oblige à retirer le marqueur et à passer le défaut
+  dans `RESOLVED_DEFECTS` avec mise à jour de `docs/module_04/REGISTRE_DEFAUTS_ML.md` dans le même commit ;
+- autre panne (autre exception) : échec normal, jamais masqué.
+
+`preuve` indique comment le défaut est démontré : « test » (xfail strict de `test_m04_l00_defects.py`),
+« banc » (mesure différentielle de `tests/performance/benchmark_m04_reference.py`) ou « code » (lecture du
+code et de la configuration, citée ligne à ligne dans le registre documentaire).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict
+
+import pytest
+
+
+@dataclass(frozen=True)
+class KnownDefect:
+    ident: str
+    severity: str          # P0 … P3
+    title: str
+    cause: str             # cause dans le code audité (main 3b1f1b7)
+    proof: str             # test | banc | code
+    removal: str           # condition de retrait
+    lot: str               # lot responsable
+
+
+KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    KnownDefect("ML-01", "P1", "Règle de sélection et choix de conception réglés sur le test",
+                "configs/pipeline.yaml : reference_margin 0.25 « mesuré … test », calendar_events ajouté après "
+                "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "code",
+                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé", "L02"),
+    KnownDefect("ML-02", "P1", "Validation et sélection avec les promotions futures réelles",
+                "on_promo est known_future (non reporté) : le backtest lit la promotion réelle, la production "
+                "suppose 0 sans plan (backtest.ProductionDefaults n'est pas utilisé pour sélectionner)", "banc",
+                "sélection et métriques publiées dans le scénario d'information réellement disponible", "L02"),
+    KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
+                "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
+                "un NaN n'est jamais classé ; aucun score défini → refus explicite", "L07"),
+    KnownDefect("ML-04", "P1", "Horizons > 7 non entraînables ni évalués",
+                "global_gbm._Panel.aggregates ne crée store_dow_h que pour h ≤ 7 (KeyError store_dow_8) ; "
+                "inference.predict récursif jusqu'à 90 j sans précision mesurée", "test",
+                "horizon h entraîné ou refusé explicitement, et chaque horizon publié mesuré", "L08"),
+    KnownDefect("ML-05", "P2", "Prévision nulle silencieuse pour une série inconnue",
+                "baselines : .fillna(0.0) (baselines.py l. 46, 54, 64) ; global_gbm.predict .fillna(0.0) "
+                "(l. 460) masque une prévision manquante", "test",
+                "série inconnue → repli déclaré (profil nouveau produit) ou absence explicite", "L05"),
+    KnownDefect("ML-06", "P2", "Quantiles calibrés sur les prévisions qui ont servi à sélectionner",
+                "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
+                "modèle de production réentraîné", "code",
+                "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
+    KnownDefect("ML-07", "P2", "Paramètre LightGBM eval_set déprécié",
+                "global_gbm.py l. 363 : est.fit(..., eval_set=...) → LGBMDeprecationWarning", "test",
+                "aucun avertissement de dépréciation, même arrêt anticipé (vérifié par différentiel)", "L05"),
+    KnownDefect("ML-08", "P2", "Cible et statuts de jour non exploités",
+                "cible = quantité brute ; retours ignorés ; jours « imputed » traités comme observés ; ruptures "
+                "seulement censurées ; day_status et price_source non lus par l'entraînement", "code",
+                "cible et statuts documentés, utilisés et testés", "L01"),
+    KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
+                "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
+    KnownDefect("ML-10", "P3", "MASE ignore en silence les séries d'échelle nulle",
+                "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "code",
+                "nombre de séries exclues publié avec la MASE", "L01"),
+    KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
+                "banc L00 : weekly_WAPE test-dev de l'entreprise courte 0,117 / 0,106 selon la graine (9 %)", "banc",
+                "écart entre graines borné et publié", "L06"),
+    KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
+                "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
+                "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
+                "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
+)}
+
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {}
+
+
+def known_defect(ident: str, detail: str):
+    if ident not in KNOWN_DEFECTS:
+        raise KeyError(f"défaut ML inconnu : {ident}")
+    d = KNOWN_DEFECTS[ident]
+    return pytest.mark.xfail(strict=True, raises=AssertionError,
+                             reason=f"{ident} [{d.severity}] {d.title} — {detail} (lot {d.lot})")

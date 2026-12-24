@@ -1,0 +1,1232 @@
+{
+ "generator": {
+  "dev_seed": 20261224,
+  "profiles": [
+   "saison_tendance",
+   "stable",
+   "intermittent",
+   "faible_volume",
+   "rupture_regime",
+   "ruptures_stock",
+   "promotions",
+   "nouveau_produit",
+   "toujours_nul",
+   "aberrations"
+  ]
+ },
+ "environment": {
+  "python": "3.14.1",
+  "pandas": "2.3.3",
+  "numpy": "2.4.6",
+  "lightgbm": "4.7.0",
+  "statsmodels": "0.15.0",
+  "cpu": 12,
+  "platform": "Windows-11-10.0.26200-SP0"
+ },
+ "quick": false,
+ "companies": {
+  "long": {
+   "company": "long",
+   "splits": {
+    "train": [
+     "2024-07-01",
+     "2025-12-30"
+    ],
+    "validation": [
+     "2025-12-31",
+     "2026-03-31"
+    ],
+    "test": [
+     "2026-04-01",
+     "2026-06-30"
+    ]
+   },
+   "split_profile": "long (≥ 2 ans)",
+   "models": {
+    "naive": {
+     "validation": {
+      "n": 3625,
+      "WAPE": 0.3364,
+      "weekly_WAPE": 0.2198,
+      "MAE": 4.1906,
+      "RMSE": 8.2066,
+      "bias_pct": -0.073,
+      "MASE": 1.1729
+     },
+     "test_dev": {
+      "n": 3635,
+      "WAPE": 0.3296,
+      "weekly_WAPE": 0.2154,
+      "MAE": 4.3535,
+      "RMSE": 7.7417,
+      "bias_pct": -0.0765,
+      "MASE": 1.2253
+     },
+     "test_dev_by_profile": {
+      "aberrations": {
+       "weekly_WAPE": 0.3324,
+       "WAPE": 0.4434,
+       "bias_pct": -0.1464,
+       "volume": 4215.0,
+       "pred_volume": 3598.0
+      },
+      "faible_volume": {
+       "weekly_WAPE": 0.9447,
+       "WAPE": 1.0949,
+       "bias_pct": 0.0514,
+       "volume": 253.0,
+       "pred_volume": 266.0
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.3668,
+       "WAPE": 1.5215,
+       "bias_pct": -0.1175,
+       "volume": 349.0,
+       "pred_volume": 308.0
+      },
+      "nouveau_produit": {
+       "weekly_WAPE": 0.2718,
+       "WAPE": 0.4048,
+       "bias_pct": -0.0507,
+       "volume": 3355.0,
+       "pred_volume": 3185.0
+      },
+      "promotions": {
+       "weekly_WAPE": 0.3264,
+       "WAPE": 0.452,
+       "bias_pct": -0.0974,
+       "volume": 4219.0,
+       "pred_volume": 3808.0
+      },
+      "rupture_regime": {
+       "weekly_WAPE": 0.2293,
+       "WAPE": 0.3466,
+       "bias_pct": -0.0557,
+       "volume": 5797.0,
+       "pred_volume": 5474.0
+      },
+      "ruptures_stock": {
+       "weekly_WAPE": 0.2292,
+       "WAPE": 0.3476,
+       "bias_pct": -0.0557,
+       "volume": 5742.0,
+       "pred_volume": 5422.0
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.1848,
+       "WAPE": 0.2912,
+       "bias_pct": -0.114,
+       "volume": 8643.0,
+       "pred_volume": 7658.0
+      },
+      "stable": {
+       "weekly_WAPE": 0.1097,
+       "WAPE": 0.2178,
+       "bias_pct": -0.0529,
+       "volume": 15433.0,
+       "pred_volume": 14616.0
+      },
+      "toujours_nul": {
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "volume": 0.0,
+       "pred_volume": 0.0
+      }
+     },
+     "by_h": {
+      "1": 0.2773,
+      "2": 0.2781,
+      "3": 0.3394,
+      "4": 0.3484,
+      "5": 0.5406,
+      "6": 0.297,
+      "7": 0.2818
+     },
+     "fit_s": 0.14,
+     "val_predict_s": 0.59,
+     "refit_s": 0.0,
+     "test_predict_s": 0.63,
+     "peak_rss_mib": 95.1
+    },
+    "seasonal_naive": {
+     "validation": {
+      "n": 3625,
+      "WAPE": 0.3096,
+      "weekly_WAPE": 0.1408,
+      "MAE": 3.8566,
+      "RMSE": 9.2608,
+      "bias_pct": -0.0058,
+      "MASE": 1.1051
+     },
+     "test_dev": {
+      "n": 3635,
+      "WAPE": 0.2819,
+      "weekly_WAPE": 0.1133,
+      "MAE": 3.7232,
+      "RMSE": 8.1041,
+      "bias_pct": -0.0013,
+      "MASE": 1.0857
+     },
+     "test_dev_by_profile": {
+      "aberrations": {
+       "weekly_WAPE": 0.2263,
+       "WAPE": 0.4204,
+       "bias_pct": -0.0038,
+       "volume": 4215.0,
+       "pred_volume": 4199.0
+      },
+      "faible_volume": {
+       "weekly_WAPE": 0.4506,
+       "WAPE": 1.17,
+       "bias_pct": 0.0079,
+       "volume": 253.0,
+       "pred_volume": 255.0
+      },
+      "intermittent": {
+       "weekly_WAPE": 0.7278,
+       "WAPE": 1.5874,
+       "bias_pct": 0.0172,
+       "volume": 349.0,
+       "pred_volume": 355.0
+      },
+      "nouveau_produit": {
+       "weekly_WAPE": 0.1392,
+       "WAPE": 0.3836,
+       "bias_pct": -0.0003,
+       "volume": 3355.0,
+       "pred_volume": 3354.0
+      },
+      "promotions": {
+       "weekly_WAPE": 0.1702,
+       "WAPE": 0.4176,
+       "bias_pct": -0.0137,
+       "volume": 4219.0,
+       "pred_volume": 4161.0
+      },
+      "rupture_regime": {
+       "weekly_WAPE": 0.103,
+       "WAPE": 0.2779,
+       "bias_pct": 0.0071,
+       "volume": 5797.0,
+       "pred_volume": 5838.0
+      },
+      "ruptures_stock": {
+       "weekly_WAPE": 0.0974,
+       "WAPE": 0.2663,
+       "bias_pct": 0.0044,
+       "volume": 5742.0,
+       "pred_volume": 5767.0
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.1121,
+       "WAPE": 0.2521,
+       "bias_pct": -0.017,
+       "volume": 8643.0,
+       "pred_volume": 8496.0
+      },
+      "stable": {
+       "weekly_WAPE": 0.0522,
+       "WAPE": 0.1648,
+       "bias_pct": 0.0056,
+       "volume": 15433.0,
+       "pred_volume": 15519.0
+      },
+      "toujours_nul": {
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "volume": 0.0,
+       "pred_volume": 0.0
+      }
+     },
+     "by_h": {
+      "1": 0.3062,
+      "2": 0.2636,
+      "3": 0.2422,
+      "4": 0.3001,
+      "5": 0.3386,
+      "6": 0.2659,
+      "7": 0.2818
+     },
+     "fit_s": 0.14,
+     "val_predict_s": 0.76,
+     "refit_s": 0.0,
+     "test_predict_s": 0.81,
+     "peak_rss_mib": 98.2,
+     "recursive_test_dev": {
+      "14": {
+       "origins": 6,
+       "1-7": 0.2816,
+       "8-14": 0.266
+      },
+      "28": {
+       "origins": 3,
+       "1-7": 0.2905,
+       "8-14": 0.2722,
+       "15-28": 0.2733
+      },
+      "90": {
+       "origins": 1,
+       "1-7": 0.3094,
+       "8-14": 0.2899,
+       "15-28": 0.2696,
+       "29-90": 0.3019
+      }
+     }
+    },
+    "weekday_mean": {
+     "validation": {
+      "n": 3625,
+      "WAPE": 0.2557,
+      "weekly_WAPE": 0.1171,
+      "MAE": 3.1856,
+      "RMSE": 7.4305,
+      "bias_pct": -0.0048,
+      "MASE": 0.9325
+     },
+     "test_dev": {
+      "n": 3635,
+      "WAPE": 0.2254,
+      "weekly_WAPE": 0.0937,
+      "MAE": 2.977,
+      "RMSE": 6.2676,
+      "bias_pct": -0.0095,
+      "MASE": 0.8907
+     },
+     "test_dev_by_profile": {
+      "aberrations": {
+       "weekly_WAPE": 0.2009,
+       "WAPE": 0.3438,
+       "bias_pct": -0.0269,
+       "volume": 4215.0,
+       "pred_volume": 4101.8
+      },
+      "faible_volume": {
+       "weekly_WAPE": 0.4061,
+       "WAPE": 1.0583,
+       "bias_pct": 0.0089,
+       "volume": 253.0,
+       "pred_volume": 255.2
+      },
+      "intermittent": {
+       "weekly_WAPE": 0.6289,
+       "WAPE": 1.533,
+       "bias_pct": -0.0215,
+       "volume": 349.0,
+       "pred_volume": 341.5
+      },
+      "nouveau_produit": {
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2978,
+       "bias_pct": -0.0066,
+       "volume": 3355.0,
+       "pred_volume": 3332.8
+      },
+      "promotions": {
+       "weekly_WAPE": 0.1237,
+       "WAPE": 0.3257,
+       "bias_pct": -0.0075,
+       "volume": 4219.0,
+       "pred_volume": 4187.5
+      },
+      "rupture_regime": {
+       "weekly_WAPE": 0.0896,
+       "WAPE": 0.2161,
+       "bias_pct": 0.0059,
+       "volume": 5797.0,
+       "pred_volume": 5831.0
+      },
+      "ruptures_stock": {
+       "weekly_WAPE": 0.0745,
+       "WAPE": 0.2221,
+       "bias_pct": 0.0052,
+       "volume": 5742.0,
+       "pred_volume": 5771.9
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0855,
+       "WAPE": 0.1978,
+       "bias_pct": -0.0478,
+       "volume": 8643.0,
+       "pred_volume": 8230.0
+      },
+      "stable": {
+       "weekly_WAPE": 0.05,
+       "WAPE": 0.1269,
+       "bias_pct": 0.0043,
+       "volume": 15433.0,
+       "pred_volume": 15499.2
+      },
+      "toujours_nul": {
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "volume": 0.0,
+       "pred_volume": 0.0
+      }
+     },
+     "by_h": {
+      "1": 0.2434,
+      "2": 0.2211,
+      "3": 0.2057,
+      "4": 0.2255,
+      "5": 0.2673,
+      "6": 0.2149,
+      "7": 0.2203
+     },
+     "fit_s": 0.15,
+     "val_predict_s": 1.21,
+     "refit_s": 0.0,
+     "test_predict_s": 1.43,
+     "peak_rss_mib": 98.4,
+     "recursive_test_dev": {
+      "14": {
+       "origins": 6,
+       "1-7": 0.2278,
+       "8-14": 0.2167
+      },
+      "28": {
+       "origins": 3,
+       "1-7": 0.2296,
+       "8-14": 0.2196,
+       "15-28": 0.2314
+      },
+      "90": {
+       "origins": 1,
+       "1-7": 0.2386,
+       "8-14": 0.2168,
+       "15-28": 0.2223,
+       "29-90": 0.2439
+      }
+     }
+    },
+    "ets": {
+     "validation": {
+      "n": 3625,
+      "WAPE": 0.2289,
+      "weekly_WAPE": 0.1047,
+      "MAE": 2.8519,
+      "RMSE": 6.6211,
+      "bias_pct": -0.0059,
+      "MASE": 0.8481
+     },
+     "test_dev": {
+      "n": 3635,
+      "WAPE": 0.2075,
+      "weekly_WAPE": 0.0865,
+      "MAE": 2.7403,
+      "RMSE": 5.7284,
+      "bias_pct": -0.0013,
+      "MASE": 0.8269
+     },
+     "test_dev_by_profile": {
+      "aberrations": {
+       "weekly_WAPE": 0.1631,
+       "WAPE": 0.3044,
+       "bias_pct": 0.0031,
+       "volume": 4215.0,
+       "pred_volume": 4228.3
+      },
+      "faible_volume": {
+       "weekly_WAPE": 0.3771,
+       "WAPE": 1.0066,
+       "bias_pct": -0.0508,
+       "volume": 253.0,
+       "pred_volume": 240.2
+      },
+      "intermittent": {
+       "weekly_WAPE": 0.5579,
+       "WAPE": 1.4829,
+       "bias_pct": 0.0044,
+       "volume": 349.0,
+       "pred_volume": 350.5
+      },
+      "nouveau_produit": {
+       "weekly_WAPE": 0.0886,
+       "WAPE": 0.2734,
+       "bias_pct": 0.0073,
+       "volume": 3355.0,
+       "pred_volume": 3379.6
+      },
+      "promotions": {
+       "weekly_WAPE": 0.1147,
+       "WAPE": 0.29,
+       "bias_pct": -0.0067,
+       "volume": 4219.0,
+       "pred_volume": 4190.6
+      },
+      "rupture_regime": {
+       "weekly_WAPE": 0.0963,
+       "WAPE": 0.2094,
+       "bias_pct": 0.0061,
+       "volume": 5797.0,
+       "pred_volume": 5832.1
+      },
+      "ruptures_stock": {
+       "weekly_WAPE": 0.0605,
+       "WAPE": 0.1997,
+       "bias_pct": -0.0051,
+       "volume": 5742.0,
+       "pred_volume": 5712.6
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0833,
+       "WAPE": 0.1833,
+       "bias_pct": -0.0098,
+       "volume": 8643.0,
+       "pred_volume": 8558.1
+      },
+      "stable": {
+       "weekly_WAPE": 0.0498,
+       "WAPE": 0.1179,
+       "bias_pct": 0.0013,
+       "volume": 15433.0,
+       "pred_volume": 15452.9
+      },
+      "toujours_nul": {
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "volume": 0.0,
+       "pred_volume": 0.0
+      }
+     },
+     "by_h": {
+      "1": 0.2159,
+      "2": 0.197,
+      "3": 0.181,
+      "4": 0.2056,
+      "5": 0.2653,
+      "6": 0.2111,
+      "7": 0.2053
+     },
+     "fit_s": 0.15,
+     "val_predict_s": 111.86,
+     "refit_s": 0.0,
+     "test_predict_s": 107.72,
+     "peak_rss_mib": 171.3
+    },
+    "lightgbm": {
+     "validation": {
+      "n": 3625,
+      "WAPE": 0.2352,
+      "weekly_WAPE": 0.1054,
+      "MAE": 2.93,
+      "RMSE": 6.7456,
+      "bias_pct": 0.014,
+      "MASE": 0.8684
+     },
+     "test_dev": {
+      "n": 3635,
+      "WAPE": 0.2078,
+      "weekly_WAPE": 0.0835,
+      "MAE": 2.7448,
+      "RMSE": 5.7757,
+      "bias_pct": -0.0081,
+      "MASE": 0.8244
+     },
+     "test_dev_by_profile": {
+      "aberrations": {
+       "weekly_WAPE": 0.1647,
+       "WAPE": 0.3015,
+       "bias_pct": -0.0114,
+       "volume": 4215.0,
+       "pred_volume": 4167.2
+      },
+      "faible_volume": {
+       "weekly_WAPE": 0.3761,
+       "WAPE": 1.0037,
+       "bias_pct": -0.0019,
+       "volume": 253.0,
+       "pred_volume": 252.5
+      },
+      "intermittent": {
+       "weekly_WAPE": 0.5622,
+       "WAPE": 1.4638,
+       "bias_pct": 0.001,
+       "volume": 349.0,
+       "pred_volume": 349.3
+      },
+      "nouveau_produit": {
+       "weekly_WAPE": 0.092,
+       "WAPE": 0.2761,
+       "bias_pct": 0.0003,
+       "volume": 3355.0,
+       "pred_volume": 3356.1
+      },
+      "promotions": {
+       "weekly_WAPE": 0.0888,
+       "WAPE": 0.2562,
+       "bias_pct": 0.0068,
+       "volume": 4219.0,
+       "pred_volume": 4247.9
+      },
+      "rupture_regime": {
+       "weekly_WAPE": 0.0847,
+       "WAPE": 0.2128,
+       "bias_pct": 0.0013,
+       "volume": 5797.0,
+       "pred_volume": 5804.8
+      },
+      "ruptures_stock": {
+       "weekly_WAPE": 0.0655,
+       "WAPE": 0.2083,
+       "bias_pct": 0.0024,
+       "volume": 5742.0,
+       "pred_volume": 5755.8
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.082,
+       "WAPE": 0.1808,
+       "bias_pct": -0.0459,
+       "volume": 8643.0,
+       "pred_volume": 8246.5
+      },
+      "stable": {
+       "weekly_WAPE": 0.0488,
+       "WAPE": 0.1254,
+       "bias_pct": -0.0001,
+       "volume": 15433.0,
+       "pred_volume": 15431.4
+      },
+      "toujours_nul": {
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "volume": 0.0,
+       "pred_volume": 7.8
+      }
+     },
+     "by_h": {
+      "1": 0.2096,
+      "2": 0.1947,
+      "3": 0.1811,
+      "4": 0.207,
+      "5": 0.2856,
+      "6": 0.2079,
+      "7": 0.2036
+     },
+     "fit_s": 17.42,
+     "val_predict_s": 1.07,
+     "refit_s": 9.0,
+     "test_predict_s": 1.22,
+     "refit_seed7_s": 20.12,
+     "describe": {
+      "best_iteration": 26,
+      "n_features": 47,
+      "holdout_weekly_WAPE": 0.1284546425291776,
+      "rows": 131691,
+      "yearly": false,
+      "scaled": true
+     },
+     "peak_rss_mib": 316.5,
+     "recursive_test_dev": {
+      "14": {
+       "origins": 6,
+       "1-7": 0.2181,
+       "8-14": 0.2039
+      },
+      "28": {
+       "origins": 3,
+       "1-7": 0.2113,
+       "8-14": 0.2119,
+       "15-28": 0.2144
+      },
+      "90": {
+       "origins": 1,
+       "1-7": 0.2089,
+       "8-14": 0.2206,
+       "15-28": 0.2126,
+       "29-90": 0.2429
+      }
+     }
+    },
+    "ensemble": {
+     "validation": {
+      "n": 3625,
+      "WAPE": 0.2325,
+      "weekly_WAPE": 0.1051,
+      "MAE": 2.8962,
+      "RMSE": 6.7161,
+      "bias_pct": 0.0011,
+      "MASE": 0.8585
+     },
+     "test_dev": {
+      "n": 3635,
+      "WAPE": 0.2063,
+      "weekly_WAPE": 0.0859,
+      "MAE": 2.7239,
+      "RMSE": 5.7746,
+      "bias_pct": -0.0063,
+      "MASE": 0.8223
+     },
+     "test_dev_by_profile": {
+      "aberrations": {
+       "weekly_WAPE": 0.1705,
+       "WAPE": 0.3032,
+       "bias_pct": -0.0117,
+       "volume": 4215.0,
+       "pred_volume": 4165.7
+      },
+      "faible_volume": {
+       "weekly_WAPE": 0.3812,
+       "WAPE": 1.0061,
+       "bias_pct": -0.0146,
+       "volume": 253.0,
+       "pred_volume": 249.3
+      },
+      "intermittent": {
+       "weekly_WAPE": 0.5747,
+       "WAPE": 1.4894,
+       "bias_pct": -0.0054,
+       "volume": 349.0,
+       "pred_volume": 347.1
+      },
+      "nouveau_produit": {
+       "weekly_WAPE": 0.0939,
+       "WAPE": 0.2743,
+       "bias_pct": 0.0003,
+       "volume": 3355.0,
+       "pred_volume": 3356.2
+      },
+      "promotions": {
+       "weekly_WAPE": 0.1044,
+       "WAPE": 0.2794,
+       "bias_pct": -0.0025,
+       "volume": 4219.0,
+       "pred_volume": 4208.7
+      },
+      "rupture_regime": {
+       "weekly_WAPE": 0.0875,
+       "WAPE": 0.2052,
+       "bias_pct": 0.0044,
+       "volume": 5797.0,
+       "pred_volume": 5822.6
+      },
+      "ruptures_stock": {
+       "weekly_WAPE": 0.0662,
+       "WAPE": 0.2036,
+       "bias_pct": 0.0008,
+       "volume": 5742.0,
+       "pred_volume": 5746.8
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0823,
+       "WAPE": 0.1817,
+       "bias_pct": -0.0345,
+       "volume": 8643.0,
+       "pred_volume": 8344.9
+      },
+      "stable": {
+       "weekly_WAPE": 0.0487,
+       "WAPE": 0.1179,
+       "bias_pct": 0.0018,
+       "volume": 15433.0,
+       "pred_volume": 15461.2
+      },
+      "toujours_nul": {
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "volume": 0.0,
+       "pred_volume": 2.6
+      }
+     },
+     "by_h": {
+      "1": 0.2177,
+      "2": 0.1995,
+      "3": 0.1828,
+      "4": 0.2061,
+      "5": 0.2568,
+      "6": 0.2038,
+      "7": 0.2016
+     }
+    }
+   },
+   "promotions_plan_vs_noplan": {
+    "all_with_plan": 0.0835,
+    "all_without_plan": 0.0859,
+    "promo_series_with_plan": 0.0888,
+    "promo_series_without_plan": 0.1161
+   },
+   "lightgbm_seed_stability": {
+    "seed42": 0.0835,
+    "seed7": 0.0823
+   },
+   "selection": {
+    "selected_on_validation": "lightgbm",
+    "reason": "lightgbm est le modèle de référence (weekly_WAPE de validation 0.1054) : il n'est remplacé que si un autre fait au moins 25 % mieux. Le gain relatif de ets est +1 %, insuffisant : référence retenue.",
+    "best_on_test_dev": "lightgbm"
+   },
+   "failures": {}
+  },
+  "court": {
+   "company": "court",
+   "splits": {
+    "train": [
+     "2026-01-22",
+     "2026-05-05"
+    ],
+    "validation": [
+     "2026-05-06",
+     "2026-06-02"
+    ],
+    "test": [
+     "2026-06-03",
+     "2026-06-30"
+    ]
+   },
+   "split_profile": "court (< 1 an)",
+   "models": {
+    "naive": {
+     "validation": {
+      "n": 448,
+      "WAPE": 0.3884,
+      "weekly_WAPE": 0.2863,
+      "MAE": 3.4643,
+      "RMSE": 5.2877,
+      "bias_pct": -0.0085,
+      "MASE": 1.1526
+     },
+     "test_dev": {
+      "n": 448,
+      "WAPE": 0.317,
+      "weekly_WAPE": 0.2026,
+      "MAE": 2.8839,
+      "RMSE": 4.909,
+      "bias_pct": -0.1104,
+      "MASE": 0.9041
+     },
+     "test_dev_by_profile": {
+      "faible_volume": {
+       "weekly_WAPE": 1.0508,
+       "WAPE": 1.2542,
+       "bias_pct": 0.3051,
+       "volume": 59.0,
+       "pred_volume": 77.0
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.3019,
+       "WAPE": 1.3774,
+       "bias_pct": -0.4717,
+       "volume": 53.0,
+       "pred_volume": 28.0
+      },
+      "promotions": {
+       "weekly_WAPE": 0.2219,
+       "WAPE": 0.3573,
+       "bias_pct": -0.151,
+       "volume": 1212.0,
+       "pred_volume": 1029.0
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.1548,
+       "WAPE": 0.2587,
+       "bias_pct": -0.0945,
+       "volume": 2752.0,
+       "pred_volume": 2492.0
+      }
+     },
+     "by_h": {
+      "1": 0.289,
+      "2": 0.2362,
+      "3": 0.3527,
+      "4": 0.3532,
+      "5": 0.4133,
+      "6": 0.3101,
+      "7": 0.2679
+     },
+     "fit_s": 0.15,
+     "val_predict_s": 0.09,
+     "refit_s": 0.0,
+     "test_predict_s": 0.09,
+     "peak_rss_mib": 82.0
+    },
+    "seasonal_naive": {
+     "validation": {
+      "n": 448,
+      "WAPE": 0.3318,
+      "weekly_WAPE": 0.1321,
+      "MAE": 2.9598,
+      "RMSE": 4.388,
+      "bias_pct": -0.018,
+      "MASE": 1.0449
+     },
+     "test_dev": {
+      "n": 448,
+      "WAPE": 0.3101,
+      "weekly_WAPE": 0.1212,
+      "MAE": 2.8214,
+      "RMSE": 4.6646,
+      "bias_pct": -0.025,
+      "MASE": 0.9105
+     },
+     "test_dev_by_profile": {
+      "faible_volume": {
+       "weekly_WAPE": 0.5424,
+       "WAPE": 1.1864,
+       "bias_pct": -0.0339,
+       "volume": 59.0,
+       "pred_volume": 57.0
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.3962,
+       "WAPE": 2.0,
+       "bias_pct": 0.1132,
+       "volume": 53.0,
+       "pred_volume": 59.0
+      },
+      "promotions": {
+       "weekly_WAPE": 0.132,
+       "WAPE": 0.3597,
+       "bias_pct": -0.0314,
+       "volume": 1212.0,
+       "pred_volume": 1174.0
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0828,
+       "WAPE": 0.2369,
+       "bias_pct": -0.0247,
+       "volume": 2752.0,
+       "pred_volume": 2684.0
+      }
+     },
+     "by_h": {
+      "1": 0.3156,
+      "2": 0.3464,
+      "3": 0.3043,
+      "4": 0.276,
+      "5": 0.3316,
+      "6": 0.3433,
+      "7": 0.2679
+     },
+     "fit_s": 0.15,
+     "val_predict_s": 0.11,
+     "refit_s": 0.0,
+     "test_predict_s": 0.13,
+     "peak_rss_mib": 83.4,
+     "recursive_test_dev": {
+      "14": {
+       "origins": 2,
+       "1-7": 0.2975,
+       "8-14": 0.3166
+      },
+      "28": {
+       "origins": 1,
+       "1-7": 0.2983,
+       "8-14": 0.3109,
+       "15-28": 0.3031
+      },
+      "90": "non mesuré (test trop court)"
+     }
+    },
+    "weekday_mean": {
+     "validation": {
+      "n": 448,
+      "WAPE": 0.283,
+      "weekly_WAPE": 0.1333,
+      "MAE": 2.5246,
+      "RMSE": 3.6929,
+      "bias_pct": -0.0721,
+      "MASE": 0.9248
+     },
+     "test_dev": {
+      "n": 448,
+      "WAPE": 0.2657,
+      "weekly_WAPE": 0.104,
+      "MAE": 2.4174,
+      "RMSE": 3.7581,
+      "bias_pct": -0.0157,
+      "MASE": 0.8329
+     },
+     "test_dev_by_profile": {
+      "faible_volume": {
+       "weekly_WAPE": 0.4788,
+       "WAPE": 1.2161,
+       "bias_pct": 0.0551,
+       "volume": 59.0,
+       "pred_volume": 62.2
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.0896,
+       "WAPE": 2.1085,
+       "bias_pct": 0.5142,
+       "volume": 53.0,
+       "pred_volume": 80.2
+      },
+      "promotions": {
+       "weekly_WAPE": 0.1011,
+       "WAPE": 0.304,
+       "bias_pct": 0.0243,
+       "volume": 1212.0,
+       "pred_volume": 1241.5
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0783,
+       "WAPE": 0.193,
+       "bias_pct": -0.0451,
+       "volume": 2752.0,
+       "pred_volume": 2628.0
+      }
+     },
+     "by_h": {
+      "1": 0.2628,
+      "2": 0.278,
+      "3": 0.249,
+      "4": 0.2307,
+      "5": 0.287,
+      "6": 0.3109,
+      "7": 0.2599
+     },
+     "fit_s": 0.14,
+     "val_predict_s": 0.15,
+     "refit_s": 0.0,
+     "test_predict_s": 0.16,
+     "peak_rss_mib": 82.8,
+     "recursive_test_dev": {
+      "14": {
+       "origins": 2,
+       "1-7": 0.2624,
+       "8-14": 0.2649
+      },
+      "28": {
+       "origins": 1,
+       "1-7": 0.2709,
+       "8-14": 0.2745,
+       "15-28": 0.2675
+      },
+      "90": "non mesuré (test trop court)"
+     }
+    },
+    "ets": {
+     "validation": {
+      "n": 448,
+      "WAPE": 0.253,
+      "weekly_WAPE": 0.1093,
+      "MAE": 2.2567,
+      "RMSE": 3.2338,
+      "bias_pct": -0.0244,
+      "MASE": 0.8558
+     },
+     "test_dev": {
+      "n": 448,
+      "WAPE": 0.2612,
+      "weekly_WAPE": 0.0983,
+      "MAE": 2.3764,
+      "RMSE": 3.6307,
+      "bias_pct": 0.0314,
+      "MASE": 0.8353
+     },
+     "test_dev_by_profile": {
+      "faible_volume": {
+       "weekly_WAPE": 0.4366,
+       "WAPE": 1.2113,
+       "bias_pct": 0.1173,
+       "volume": 59.0,
+       "pred_volume": 65.9
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.0294,
+       "WAPE": 2.4269,
+       "bias_pct": 0.9005,
+       "volume": 53.0,
+       "pred_volume": 100.7
+      },
+      "promotions": {
+       "weekly_WAPE": 0.1123,
+       "WAPE": 0.3083,
+       "bias_pct": 0.0733,
+       "volume": 1212.0,
+       "pred_volume": 1300.8
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0669,
+       "WAPE": 0.1784,
+       "bias_pct": -0.0057,
+       "volume": 2752.0,
+       "pred_volume": 2736.4
+      }
+     },
+     "by_h": {
+      "1": 0.2748,
+      "2": 0.261,
+      "3": 0.256,
+      "4": 0.2306,
+      "5": 0.2947,
+      "6": 0.2867,
+      "7": 0.2439
+     },
+     "fit_s": 0.14,
+     "val_predict_s": 13.16,
+     "refit_s": 0.0,
+     "test_predict_s": 12.05,
+     "peak_rss_mib": 157.1
+    },
+    "lightgbm": {
+     "validation": {
+      "n": 448,
+      "WAPE": 0.2444,
+      "weekly_WAPE": 0.14,
+      "MAE": 2.1799,
+      "RMSE": 3.2543,
+      "bias_pct": -0.0973,
+      "MASE": 0.8045
+     },
+     "test_dev": {
+      "n": 448,
+      "WAPE": 0.2655,
+      "weekly_WAPE": 0.1168,
+      "MAE": 2.416,
+      "RMSE": 3.7799,
+      "bias_pct": 0.0828,
+      "MASE": 0.8398
+     },
+     "test_dev_by_profile": {
+      "faible_volume": {
+       "weekly_WAPE": 0.5002,
+       "WAPE": 1.179,
+       "bias_pct": 0.0962,
+       "volume": 59.0,
+       "pred_volume": 64.7
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.1732,
+       "WAPE": 2.3678,
+       "bias_pct": 0.9354,
+       "volume": 53.0,
+       "pred_volume": 102.6
+      },
+      "promotions": {
+       "weekly_WAPE": 0.0998,
+       "WAPE": 0.2539,
+       "bias_pct": 0.067,
+       "volume": 1212.0,
+       "pred_volume": 1293.2
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0957,
+       "WAPE": 0.2106,
+       "bias_pct": 0.073,
+       "volume": 2752.0,
+       "pred_volume": 2953.0
+      }
+     },
+     "by_h": {
+      "1": 0.346,
+      "2": 0.3042,
+      "3": 0.2263,
+      "4": 0.1945,
+      "5": 0.3021,
+      "6": 0.2623,
+      "7": 0.2738
+     },
+     "fit_s": 4.56,
+     "val_predict_s": 0.19,
+     "refit_s": 1.64,
+     "test_predict_s": 0.19,
+     "refit_seed7_s": 2.33,
+     "describe": {
+      "best_iteration": 155,
+      "n_features": 47,
+      "holdout_weekly_WAPE": 0.11448648646948809,
+      "rows": 9184,
+      "yearly": false,
+      "scaled": true
+     },
+     "peak_rss_mib": 181.4,
+     "recursive_test_dev": {
+      "14": {
+       "origins": 2,
+       "1-7": 0.2827,
+       "8-14": 0.2628
+      },
+      "28": {
+       "origins": 1,
+       "1-7": 0.2521,
+       "8-14": 0.2808,
+       "15-28": 0.262
+      },
+      "90": "non mesuré (test trop court)"
+     }
+    },
+    "ensemble": {
+     "validation": {
+      "n": 448,
+      "WAPE": 0.2468,
+      "weekly_WAPE": 0.1138,
+      "MAE": 2.2018,
+      "RMSE": 3.1799,
+      "bias_pct": -0.0646,
+      "MASE": 0.8336
+     },
+     "test_dev": {
+      "n": 448,
+      "WAPE": 0.2509,
+      "weekly_WAPE": 0.0862,
+      "MAE": 2.2827,
+      "RMSE": 3.4936,
+      "bias_pct": 0.0328,
+      "MASE": 0.805
+     },
+     "test_dev_by_profile": {
+      "faible_volume": {
+       "weekly_WAPE": 0.4412,
+       "WAPE": 1.1722,
+       "bias_pct": 0.0895,
+       "volume": 59.0,
+       "pred_volume": 64.3
+      },
+      "intermittent": {
+       "weekly_WAPE": 1.0055,
+       "WAPE": 2.2957,
+       "bias_pct": 0.7834,
+       "volume": 53.0,
+       "pred_volume": 94.5
+      },
+      "promotions": {
+       "weekly_WAPE": 0.0888,
+       "WAPE": 0.2659,
+       "bias_pct": 0.0549,
+       "volume": 1212.0,
+       "pred_volume": 1278.5
+      },
+      "saison_tendance": {
+       "weekly_WAPE": 0.0597,
+       "WAPE": 0.1851,
+       "bias_pct": 0.0074,
+       "volume": 2752.0,
+       "pred_volume": 2772.5
+      }
+     },
+     "by_h": {
+      "1": 0.2756,
+      "2": 0.2604,
+      "3": 0.2331,
+      "4": 0.2117,
+      "5": 0.2786,
+      "6": 0.273,
+      "7": 0.2496
+     }
+    }
+   },
+   "promotions_plan_vs_noplan": {
+    "all_with_plan": 0.1168,
+    "all_without_plan": 0.1152,
+    "promo_series_with_plan": 0.0998,
+    "promo_series_without_plan": 0.0946
+   },
+   "lightgbm_seed_stability": {
+    "seed42": 0.1168,
+    "seed7": 0.1062
+   },
+   "selection": {
+    "selected_on_validation": "lightgbm",
+    "reason": "lightgbm est le modèle de référence (weekly_WAPE de validation 0.1400) : il n'est remplacé que si un autre fait au moins 25 % mieux. Le gain relatif de ets est +22 %, insuffisant : référence retenue.",
+    "best_on_test_dev": "ensemble"
+   },
+   "failures": {}
+  }
+ },
+ "scratch_dir": "horizon-qa-m04-bench-gp1qtfo7"
+}
