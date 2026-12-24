@@ -61,12 +61,12 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "aucun avertissement de dépréciation, même arrêt anticipé (vérifié par différentiel)", "L05"),
     KnownDefect("ML-08", "P2", "Cible et statuts de jour non exploités",
                 "cible = quantité brute ; retours ignorés ; jours « imputed » traités comme observés ; ruptures "
-                "seulement censurées ; day_status et price_source non lus par l'entraînement", "code",
+                "seulement censurées ; day_status et price_source non lus par l'entraînement", "test",
                 "cible et statuts documentés, utilisés et testés", "L01"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
     KnownDefect("ML-10", "P3", "MASE ignore en silence les séries d'échelle nulle",
-                "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "code",
+                "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "test",
                 "nombre de séries exclues publié avec la MASE", "L01"),
     KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
                 "banc L00 : weekly_WAPE test-dev de l'entreprise courte 0,117 / 0,106 selon la graine (9 %)", "banc",

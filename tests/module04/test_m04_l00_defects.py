@@ -164,7 +164,7 @@ def test_registry_matches_document():
 
 
 def test_test_proofs_are_used():
-    src = Path(__file__).read_text(encoding="utf-8")
+    src = "".join(p.read_text(encoding="utf-8") for p in sorted(Path(__file__).parent.glob("test_m04_*.py")))
     used = set(re.findall(r'known_defect\("(ML-\d{2})"', src))
     expected = {k for k, d in KNOWN_DEFECTS.items() if d.proof == "test"}
     assert used == expected
