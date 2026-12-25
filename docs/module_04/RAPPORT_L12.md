@@ -86,6 +86,13 @@ méthode tracée `zero_observe`. La règle cesse dès qu'une vente est observée
 - Un modèle entraîné avant L12 ne la porte pas et n'est jamais modifié.
 - Elle peut être désactivée par `forecasting.zero_rule: false`.
 
+**Requalification dans le moteur** (`55de8cc`, 8 scénarios relancés, `benchmark/l12_robustesse_apres_z1.json`,
+journaux 286 et 287). Le moteur reproduit exactement l'estimation hors moteur :
+- pièces détachées : 63 lignes `zero_observe`, MAE 0,251 → 0,245, weekly_WAPE 1,597 → 1,566 ;
+- alimentaire : 266 lignes (168 toujours nulles et 98 en dormance), métriques inchangées ;
+- aucun modèle retenu ne change ;
+- les 6 autres scénarios sont identiques.
+
 **Prudence publiée.** Sur des pièces détachées, une série restée 56 jours sans vente reçoit 0 pour la semaine
 suivante. La fiche le dit : « Prévision nulle pour N jour(s)-série … règle Z1 ».
 
