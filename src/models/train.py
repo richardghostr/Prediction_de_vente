@@ -100,20 +100,71 @@ def calibration_tables(chosen: pd.DataFrame, protocol: Dict[str, Any], horizon: 
     """Tables d'intervalles publiées (`quantiles.json`) à partir des prévisions de validation du modèle retenu
     (M04-L09). Seul le bloc d'étalonnage sert ; sans bloc, abstention motivée (jamais la sélection)."""
     from src.forecasting import units as units_mod
-    cal = protocol.get("calibration_origins") or []
+    cal = [*(protocol.get("calibration_prior_origins") or []), *(protocol.get("calibration_origins") or [])]
     if not cal or "block" not in chosen:
         return {"version": uncertainty.VERSION, "levels": list(uncertainty.LEVELS), "source": None,
                 "status": protocol.get("calibration_status") or "étalonnage non évalué : aucun bloc d'étalonnage",
                 "method": uncertainty.METHOD, "day": None, "week": None, "aggregates": None,
                 "coverage_note": COVERAGE_NOTE}
-    calib = chosen[chosen["block"] == "etalonnage"]
-    tables = uncertainty.fit_tables(calib, source=f"validation — bloc d'étalonnage (origines {cal[0]} à {cal[-1]}),"
-                                    " distinct du bloc de sélection", horizon=horizon)
+    calib = chosen[chosen["block"].isin(CALIBRATION_BLOCKS)]
+    prior = protocol.get("calibration_prior_origins") or []
+    src = (f"validation — bloc d'étalonnage (origines {cal[0]} à {cal[-1]}), distinct du bloc de sélection"
+           + (f" ; dont {len(prior)} origine(s) antérieure(s) à la validation, modèle retenu réappris sur les seules "
+              "données antérieures à chaque origine" if prior else ""))
+    tables = uncertainty.fit_tables(calib, source=src, horizon=horizon)
     tables["aggregates"] = uncertainty.fit_aggregates(calib, series_cols,
                                                       units_mod.unit_per_row(calib, series_cols, series_units))
-    tables["status"] = "évalué"
+    tables["status"] = calibration_status(tables.get("day"))
     tables["coverage_note"] = COVERAGE_NOTE
     return tables
+
+
+CALIBRATION_BLOCKS = ("etalonnage", "etalonnage_anterieur")
+
+
+def calibration_status(day: Optional[Dict[str, Any]]) -> str:
+    """ML-47 (L11-BIS) : statut dérivé des niveaux RÉELLEMENT étalonnés au jour, jamais de la seule présence d'un
+    bloc. « évalué » : tous les niveaux ; « évalué partiellement » : certains (lesquels manquent, motif) ;
+    « étalonnage non évalué » : aucun (motif)."""
+    levels = (day or {}).get("levels") or {}
+    ok = [k for k, v in levels.items() if v]
+    missing = [k for k, v in levels.items() if not v]
+    motifs = (day or {}).get("motifs") or {}
+    why = next((motifs[k] for k in missing if motifs.get(k)), None)
+    if levels and not missing:
+        return "évalué"
+    if ok:
+        return (f"évalué partiellement : niveaux {', '.join(missing)} non étalonnés"
+                + (f" ({why})" if why else ""))
+    return "étalonnage non évalué : " + (why or "aucun niveau étalonné")
+
+
+def prior_calibration_predictions(name: str, cfg: Config, train: pd.DataFrame, panel: pd.DataFrame, origins,
+                                  horizon: int, train_end, spec: FeatureSpec) -> pd.DataFrame:
+    """Stratégie « anterieur » (ML-45, L11-BIS) : prévisions hors échantillon du modèle retenu (même famille, mêmes
+    réglages) réappris sur les seules données antérieures à chaque origine ; jours cibles bornés à la fin du train.
+    Ensemble : chaque membre réappris, puis moyenne. Aucune prévision de sélection n'est réutilisée."""
+    out = []
+    date_col = spec.date_col
+    for o in origins:
+        hist = train[train[date_col] <= o]
+        model = make_model(name, cfg)
+        if isinstance(model, EnsembleForecaster):
+            parts = []
+            for m in model.member_names:
+                p = backtest(make_model(m, cfg).fit(hist), panel, [o], horizon, train_end, spec, scenario=SANS_PLAN)
+                p["model"] = m
+                parts.append(p)
+            p = combine(parts)
+        else:
+            p = backtest(model.fit(hist), panel, [o], horizon, train_end, spec, scenario=SANS_PLAN)
+        out.append(p)
+    res = pd.concat(out, ignore_index=True)
+    if len(res) and pd.to_datetime(res[date_col]).max() > pd.Timestamp(train_end):
+        raise proto.ProtocolError("prévision antérieure au-delà de la fin du train")
+    res["model"] = name
+    res["block"] = "etalonnage_anterieur"
+    return res
 
 
 def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = None,
@@ -137,7 +188,12 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     origins = rolling_origins(v_start, v_end, cfg.step_days)
     # M04-L02 : protocole unique — bloc de sélection puis bloc d'étalonnage, disjoints et chronologiques ;
     # historique insuffisant → ProtocolError (modèle non évalué), jamais d'évaluation de façade.
-    blocks = proto.split_origins(origins, cfg.horizon)
+    strategy = str((cfg.raw.get("validation") or {}).get("calibration_strategy") or "bloc")
+    blocks = proto.split_origins(origins, cfg.horizon, strategy)
+    if strategy == "anterieur" and len(blocks["calibration"]) < proto.CALIBRATION_MIN_ORIGINS:
+        pr = proto.prior_origins(*data.boundaries["train"], cfg.horizon)
+        blocks["calibration_prior"] = pr["origins"]
+        blocks["calibration_prior_too_short"] = pr["too_short"]
     origins = [*blocks["selection"], *blocks["calibration"]]      # origines purgées : ni sélection ni étalonnage
     sel_origins = set(blocks["selection"])
     protocol = proto.describe(blocks, data.boundaries, cfg.horizon, cfg.step_days, cfg.inner_holdout_days, SANS_PLAN)
@@ -255,6 +311,13 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     from src.features import contract as feature_contract
     save_json(run_dir / "feature_contract.json", {**feature_contract.document(), "sha256": feature_contract.fingerprint()})
     chosen = by_name[selection["selected"]]
+    if blocks.get("calibration_prior"):
+        if progress:
+            progress("étalonnage : origines antérieures à la validation")
+        prior = prior_calibration_predictions(selection["selected"], cfg, train, panel, blocks["calibration_prior"],
+                                              cfg.horizon, data.boundaries["train"][1], spec)
+        prior.to_csv(run_dir / "calibration_prior_predictions.csv", index=False)
+        chosen = pd.concat([prior, chosen], ignore_index=True)
     # M04-L09 (ML-06, ML-33 à ML-36) : résidus additifs du bloc d'étalonnage (modèle appris sur le train seul),
     # appliqués au modèle ré-entraîné ; abstentions comptées, jamais traitées comme des prévisions nulles ;
     # agrégats étalonnés directement (jamais de somme de quantiles), une unité par groupe (ML-32).

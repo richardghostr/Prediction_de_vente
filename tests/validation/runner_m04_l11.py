@@ -680,11 +680,18 @@ def interval_summary(seed_results: List[Dict[str, Any]]) -> Dict[str, Any]:
     out["width_80_mean"] = _f(np.nanmean(w)) if np.isfinite(w).any() else None
     out["relative_width_80"] = (out["width_80_mean"] / ybar) if out["width_80_mean"] is not None and ybar else None
     out["pinball_10_50_90"] = {"m04": None, "l00": None}
-    pm = [_pinball(y, arr[k], float(k)) for k in ("0.1", "0.5", "0.9")]
-    pl = [_pinball(y, np.asarray(l0[k], float), float(k)) for k in ("0.1", "0.5", "0.9")]
-    ok_rows = np.isfinite(arr["0.1"]) & np.isfinite(np.asarray(l0["0.1"], float))
+    # ML-48 (L11-BIS) : une seule population pour les 3 niveaux et les 2 moteurs ; publiée seulement si elle
+    # couvre toutes les lignes (une valeur absente ne retire jamais une ligne difficile à un seul moteur)
+    la = {k: np.asarray(l0[k], float) for k in ("0.1", "0.5", "0.9")}
+    ok_rows = np.isfinite(y)
+    for k in ("0.1", "0.5", "0.9"):
+        ok_rows &= np.isfinite(arr[k]) & np.isfinite(la[k])
     out["pinball_rows"] = int(ok_rows.sum())
-    if all(v is not None for v in pm) and all(v is not None for v in pl) and ok_rows.all():
+    out["n_by_level"] = {"m04": {k: int(np.isfinite(v).sum()) for k, v in arr.items()},
+                         "l00": {k: int(np.isfinite(v).sum()) for k, v in la.items()}}
+    if len(y) and ok_rows.all():
+        pm = [_pinball(y, arr[k], float(k)) for k in ("0.1", "0.5", "0.9")]
+        pl = [_pinball(y, la[k], float(k)) for k in ("0.1", "0.5", "0.9")]
         out["pinball_10_50_90"] = {"m04": float(np.mean(pm)), "l00": float(np.mean(pl))}
     l0w = np.asarray(l0["0.9"], float) - np.asarray(l0["0.1"], float)
     out["l00_width_80_mean"] = _f(np.nanmean(l0w)) if np.isfinite(l0w).any() else None

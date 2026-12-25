@@ -33,16 +33,6 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # M04-L11-BIS : constatés à l'audit (68266a0), xfail stricts dans test_m04_l11bis_defects.py.
-    KnownDefect("ML-47", "P3", "Statut d'étalonnage « évalué » alors qu'aucun niveau n'est disponible",
-                "train.calibration_tables pose status « évalué » dès qu'un bloc existe ; une seule origine → tous "
-                "les niveaux null ; la fiche explicative reprend ce statut", "test",
-                "statut dérivé des niveaux réellement étalonnés, motif publié", "L11-BIS"),
-    KnownDefect("ML-48", "P3", "Pinball du runner calculée sur des lignes différentes selon le niveau",
-                "runner_m04_l11.interval_summary : population contrôlée sur le seul niveau 0,1, chaque niveau "
-                "ensuite moyenné sur ses propres lignes finies ; effectifs par niveau non publiés", "test",
-                "pinball publiée seulement si les 3 niveaux des 2 moteurs sont finis sur les mêmes lignes ; "
-                "effectifs par niveau publiés", "L11-BIS"),
     # M04-L11 : constatés par la validation finale (jeu scellé, ouverture unique, e898445) ; preuve = banc
     # benchmark/l11_validation_finale.json. Toute correction exige un NOUVEAU jeu final (D-M04-80).
     KnownDefect("ML-45", "P1", "Intervalles en abstention sur historique court (critère 5 non satisfait)",
@@ -59,6 +49,16 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L11-BIS : constatés à l'audit (68266a0), xfail stricts au 71e5252, réussis ensuite.
+    KnownDefect("ML-47", "P3", "Statut d'étalonnage « évalué » alors qu'aucun niveau n'est disponible",
+                "train.calibration_tables pose status « évalué » dès qu'un bloc existe ; une seule origine → tous "
+                "les niveaux null ; la fiche explicative reprend ce statut", "test",
+                "statut dérivé des niveaux réellement étalonnés, motif publié", "L11-BIS"),
+    KnownDefect("ML-48", "P3", "Pinball du runner calculée sur des lignes différentes selon le niveau",
+                "runner_m04_l11.interval_summary : population contrôlée sur le seul niveau 0,1, chaque niveau "
+                "ensuite moyenné sur ses propres lignes finies ; effectifs par niveau non publiés", "test",
+                "pinball publiée seulement si les 3 niveaux des 2 moteurs sont finis sur les mêmes lignes ; "
+                "effectifs par niveau publiés", "L11-BIS"),
     # M04-L10 : ML-44 constaté en recette navigateur (page Fiabilité), xfail strict au 8254ef4, réussi ensuite.
     KnownDefect("ML-44", "P3", "Deux gains contradictoires face à la méthode « de bon sens » sur la page Fiabilité",
                 "explain.performance calcule le gain sur la WAPE hebdomadaire (44 %) ; la lecture simple existante "

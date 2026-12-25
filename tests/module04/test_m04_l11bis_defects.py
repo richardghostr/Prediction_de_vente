@@ -1,6 +1,6 @@
 """M04-L11-BIS : défauts constatés à l'audit (ML-47, ML-48), reproduits sur le code de 68266a0 avant correction.
 
-Xfail stricts au commit de reproduction, réussis après correction : non-régressions.
+Xfail stricts au commit 71e5252 (reproduction), réussis après correction : non-régressions.
 """
 import sys
 from pathlib import Path
@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests.module04.m04_defects import known_defect
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "validation"))
@@ -29,7 +28,6 @@ def _chosen(origins, n_series=16, seed=0):
 
 
 # --- ML-47 : statut « évalué » publié alors qu'aucun niveau n'est étalonné ---------------------------------------
-@known_defect("ML-47", "un bloc d'une seule origine : niveaux tous null, statut « évalué »")
 def test_ml47_calibration_status_reflects_available_levels():
     from src.models.train import calibration_tables
     chosen = _chosen(["2026-01-04"])
@@ -59,7 +57,6 @@ def _seed_rows(n=300, l00_gap=False):
     return {"status": "mesuré", "interval_rows": {"levels": [], "rows": n, "m04": m, "l00": l0}}
 
 
-@known_defect("ML-48", "pinball L00 0,9 calculée sur 250 lignes, M04 sur 300, publiée quand même")
 def test_ml48_pinball_requires_the_same_rows_for_every_level_and_engine():
     import runner_m04_l11 as rn
     out = rn.interval_summary([_seed_rows(l00_gap=True)])

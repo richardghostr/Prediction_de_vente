@@ -32,6 +32,17 @@ PROTOCOL_VERSION = 1
 MIN_SELECTION_ORIGINS = 2          # en dessous : sélection non évaluée (abstention)
 MIN_CALIBRATION_ORIGINS = 1
 CALIBRATION_SHARE = 3              # bloc d'étalonnage = dernier tiers des origines (au moins 1)
+# M04-L11-BIS (ML-45) : origines d'étalonnage exigées par `uncertainty.MIN_ORIGINS` pour publier un niveau
+# (recopié ici pour éviter une dépendance circulaire ; vérifié par un test). Stratégies :
+#   bloc      : dernier tiers des origines de validation (défaut historique) ;
+#   partage   : si le bloc a moins de CALIBRATION_MIN_ORIGINS origines et qu'il reste au moins
+#               MIN_SELECTION_ORIGINS origines de sélection, les CALIBRATION_MIN_ORIGINS dernières vont à l'étalonnage ;
+#   anterieur : bloc inchangé, complété par des origines ANTÉRIEURES à la validation (fin du train − k·horizon),
+#               prévues par le modèle retenu réappris sur les seules données antérieures à chaque origine.
+CALIBRATION_MIN_ORIGINS = 2
+CALIBRATION_STRATEGIES = ("bloc", "partage", "anterieur")
+PRIOR_ORIGINS = 2                  # origines antérieures ajoutées par la stratégie « anterieur »
+PRIOR_MIN_HISTORY_DAYS = 56        # historique minimal avant une origine antérieure (seuil ETS du moteur)
 
 # Réglages hérités dont la provenance n'est pas la validation de ce protocole (ML-01, volet réglages) :
 # publiés dans chaque run, re-décidés aux lots indiqués. Aucun n'est ajusté en L02.
@@ -66,12 +77,28 @@ def _d(o) -> str:
     return str(pd.Timestamp(o).date())
 
 
-def split_origins(origins: Sequence[pd.Timestamp], horizon: Optional[int] = None) -> Dict[str, Any]:
+def prior_origins(train_start, train_end, horizon: int, n: int = PRIOR_ORIGINS) -> Dict[str, Any]:
+    """Origines antérieures à la validation (stratégie « anterieur ») : fin du train − k·horizon, k = 1…n ; jours
+    cibles ]o, o + horizon] tous dans le train, donc disjoints des jours cibles de la sélection. Une origine sans
+    `PRIOR_MIN_HISTORY_DAYS` jours d'historique est écartée (publiée)."""
+    t0, t1 = pd.Timestamp(train_start), pd.Timestamp(train_end)
+    keep, short = [], []
+    for k in range(1, n + 1):
+        o = t1 - pd.Timedelta(days=int(horizon) * k)
+        (keep if (o - t0).days + 1 >= PRIOR_MIN_HISTORY_DAYS else short).append(o)
+    return {"origins": sorted(keep), "too_short": sorted(short)}
+
+
+def split_origins(origins: Sequence[pd.Timestamp], horizon: Optional[int] = None,
+                  strategy: str = "bloc") -> Dict[str, Any]:
     """Découpe chronologique des origines de validation en blocs SÉLECTION puis ÉTALONNAGE.
 
     Purge (ML-16) : une origine d'étalonnage dont la fenêtre ]o, o + horizon] recouvre celle de la dernière
     origine de sélection est écartée (`purged`), pour qu'aucun jour cible ne serve aux deux blocs (horizon
     supérieur au pas des origines). `horizon` absent : aucune purge (pas ≥ horizon supposé)."""
+    if strategy not in CALIBRATION_STRATEGIES:
+        raise ProtocolError(f"stratégie d'étalonnage inconnue : {strategy!r} (attendu : "
+                            f"{', '.join(CALIBRATION_STRATEGIES)})")
     o = sorted(pd.Timestamp(x) for x in origins)
     if len(o) != len(set(o)):
         raise ProtocolError("origines de validation en double")
@@ -82,6 +109,8 @@ def split_origins(origins: Sequence[pd.Timestamp], horizon: Optional[int] = None
             "sont nécessaires pour comparer les modèles. Modèle non évalué : allongez l'historique ou la "
             "période de validation.")
     k = max(MIN_CALIBRATION_ORIGINS, n // CALIBRATION_SHARE)
+    if strategy == "partage" and k < CALIBRATION_MIN_ORIGINS and n - CALIBRATION_MIN_ORIGINS >= MIN_SELECTION_ORIGINS:
+        k = CALIBRATION_MIN_ORIGINS
     if n - k < MIN_SELECTION_ORIGINS:
         sel, cal = o, []
         status = (f"étalonnage non évalué : {n} origine(s) de validation, toutes réservées à la sélection "
@@ -97,7 +126,8 @@ def split_origins(origins: Sequence[pd.Timestamp], horizon: Optional[int] = None
         if not cal:
             status = (f"étalonnage non évalué : les {len(purged)} origine(s) d'étalonnage recouvrent les jours "
                       f"cibles de la sélection (horizon {horizon} jours) et sont écartées")
-    return {"selection": sel, "calibration": cal, "purged": purged, "calibration_status": status}
+    return {"selection": sel, "calibration": cal, "purged": purged, "calibration_status": status,
+            "strategy": strategy, "calibration_prior": []}
 
 
 def describe(blocks: Dict[str, Any], boundaries: Dict[str, Any], horizon: int, step_days: int,
@@ -111,6 +141,8 @@ def describe(blocks: Dict[str, Any], boundaries: Dict[str, Any], horizon: int, s
         "selection_origins": [_d(o) for o in blocks["selection"]],
         "calibration_origins": [_d(o) for o in blocks["calibration"]],
         "purged_origins": [_d(o) for o in blocks.get("purged", [])],
+        "calibration_strategy": blocks.get("strategy", "bloc"),
+        "calibration_prior_origins": [_d(o) for o in blocks.get("calibration_prior", [])],
         "calibration_status": blocks["calibration_status"],
         "inner_holdout_days": int(inner_holdout_days),
         "inner_holdout": "derniers jours du train (arrêt anticipé, choix internes du modèle global)",
