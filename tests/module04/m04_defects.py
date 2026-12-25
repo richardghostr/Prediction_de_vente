@@ -33,12 +33,6 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # M04-L12 : constaté à l'audit de fallback.py (démarrage à froid), xfail strict dans test_m04_l12_defects.py.
-    KnownDefect("ML-49", "P2", "Repli « même produit, autres magasins » sans contrôle des unités",
-                "fallback.resolve prend la médiane des niveaux récents du même produit dans tous les autres "
-                "magasins, quelle que soit leur unité (kg, pièce) ; unité inconnue empruntée à une unité déclarée",
-                "test", "emprunt limité aux séries de même unité déclarée ; unité inconnue → abstention motivée "
-                "quand l'espace déclare des unités ; espace sans unités inchangé", "L12"),
     # M04-L11 : constatés par la validation finale (jeu scellé, ouverture unique, e898445) ; preuve = banc
     # benchmark/l11_validation_finale.json. Toute correction exige un NOUVEAU jeu final (D-M04-80).
     KnownDefect("ML-45", "P1", "Intervalles en abstention sur historique court (critère 5 non satisfait)",
@@ -55,6 +49,12 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L12 : constaté à l'audit de fallback.py (démarrage à froid), xfail strict au 8e250c1, réussi ensuite.
+    KnownDefect("ML-49", "P2", "Repli « même produit, autres magasins » sans contrôle des unités",
+                "fallback.resolve prend la médiane des niveaux récents du même produit dans tous les autres "
+                "magasins, quelle que soit leur unité (kg, pièce) ; unité inconnue empruntée à une unité déclarée",
+                "test", "emprunt limité aux séries de même unité déclarée ; unité inconnue → abstention motivée "
+                "quand l'espace déclare des unités ; espace sans unités inchangé", "L12"),
     # M04-L11-BIS : constatés à l'audit (68266a0), xfail stricts au 71e5252, réussis ensuite.
     KnownDefect("ML-47", "P3", "Statut d'étalonnage « évalué » alors qu'aucun niveau n'est disponible",
                 "train.calibration_tables pose status « évalué » dès qu'un bloc existe ; une seule origine → tous "

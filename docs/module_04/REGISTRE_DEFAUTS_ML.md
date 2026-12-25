@@ -173,8 +173,8 @@ commit `71e5252`), corrigés ensuite : `train.calibration_status` (statut dériv
 
 ## Défauts constatés en L12 (robustesse métier)
 
-Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit de reproduction).
+Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit `8e250c1`), corrigés ensuite.
 
 | ID | Gravité | Constat | Preuve | Effet | Lot |
 |---|---|---|---|---|---|
-| ML-49 | P2 — **OUVERT** | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |
+| ML-49 | P2 — **RÉSOLU L12** (production ; la validation reste sans unités, voir RAPPORT_L12) | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |

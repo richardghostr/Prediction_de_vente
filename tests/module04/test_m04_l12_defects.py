@@ -1,11 +1,9 @@
 """M04-L12 : défauts constatés à l'audit de robustesse (démarrage à froid), reproduits sur le code avant correction.
 
-Xfail stricts au commit de reproduction, réussis après correction : non-régressions.
+Xfail stricts au commit 8e250c1 (reproduction), réussis après correction : non-régressions.
 """
 import numpy as np
 import pandas as pd
-
-from tests.module04.m04_defects import known_defect
 
 COLS = ["store_id", "product_id"]
 
@@ -30,14 +28,12 @@ def _resolve(hist, fut):
 
 
 # --- ML-49 : repli « même produit » sans contrôle des unités ---------------------------------------------------
-@known_defect("ML-49", "médiane de 2 kg et 40 pièces publiée pour un produit vendu en kg")
 def test_ml49_same_product_fallback_only_borrows_the_same_unit():
     pred, trace = _resolve(_hist(("kg", "pièce")), _future("kg"))
     assert np.allclose(pred.to_numpy(float), 2.0)                       # seule la série en kg est empruntée
     assert "1 série" in trace["fallback_source"].iloc[0]
 
 
-@known_defect("ML-49", "unité du nouveau produit inconnue alors que l'espace déclare des unités")
 def test_ml49_unknown_unit_never_borrows_a_declared_unit():
     from src.forecasting import fallback as fb
     pred, trace = _resolve(_hist(("kg", "pièce")), _future("inconnue"))

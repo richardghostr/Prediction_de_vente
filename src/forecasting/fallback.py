@@ -18,7 +18,10 @@ Règles :
   observés entrent dans les moyennes ;
 - un zéro justifié (une série observée qui ne vend pas) reste un zéro ;
 - les ventes d'un magasin ne sont jamais réparties entre des produits nouveaux : le niveau d'un autre produit
-  n'est jamais emprunté. Le contrat canonique ne porte pas de hiérarchie produit (famille, rayon) : aucun niveau
+  n'est jamais emprunté ;
+- (M04-L12, ML-49) quand l'historique porte les unités (colonne `unit`, `units.attach`), le même produit n'est
+  emprunté qu'aux séries de MÊME unité déclarée ; une unité inconnue n'emprunte jamais une unité déclarée
+  (abstention motivée). Un espace sans unités garde la règle précédente. Le contrat canonique ne porte pas de hiérarchie produit (famille, rayon) : aucun niveau
   supérieur compatible n'est disponible, d'où l'abstention (décision D-M04-41).
 """
 from __future__ import annotations
@@ -29,6 +32,9 @@ import numpy as np
 import pandas as pd
 
 from src.data.keys import join_key
+
+UNIT_COL = "unit"
+UNKNOWN_UNIT = "inconnue"            # = src.forecasting.units.UNKNOWN (sans dépendance circulaire)
 
 MODEL = "modele"
 OWN = "historique_serie"
@@ -64,8 +70,12 @@ def recent_levels(history: pd.DataFrame, series_cols: Sequence[str], date_col: s
         return pd.DataFrame(columns=["key", *series_cols, "n_obs", "level"])
     g = h.assign(key=join_key(h, series_cols)).groupby("key", sort=True)
     out = g[target].agg(n_obs="count", level="mean").reset_index()
-    first = g[list(series_cols)].first().reset_index()
+    first = g[[*series_cols, *([UNIT_COL] if UNIT_COL in h.columns else [])]].first().reset_index()
     return out.merge(first, on="key")
+
+
+def _known(u) -> bool:
+    return u is not None and not (isinstance(u, float) and np.isnan(u)) and str(u) not in ("", UNKNOWN_UNIT)
 
 
 def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, series_cols: Sequence[str],
@@ -89,6 +99,9 @@ def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, serie
     product_col = series_cols[-1]
     sub = future.loc[rows]
     keys = join_key(sub, series_cols)
+    with_units = UNIT_COL in history.columns and history[UNIT_COL].map(_known).any()
+    hist_unit = (history.assign(_k=join_key(history, series_cols)).groupby("_k")[UNIT_COL].first()
+                 if with_units else None)
     for key, idx in keys.groupby(keys, sort=False).groups.items():
         if key in own.index:
             pred.loc[idx] = float(own[key])
@@ -96,16 +109,31 @@ def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, serie
                                              f"observé(s) sur les {WINDOW_DAYS} derniers jours de la série", motif]
             continue
         others = pd.Series(dtype=float)
+        unit_motif = None
         if len(series_cols) > 1:
             prod = sub.loc[idx[0], product_col]
-            others = ok[(ok[product_col] == prod) & (ok["key"] != key)]["level"]
+            cand = ok[(ok[product_col] == prod) & (ok["key"] != key)]
+            if with_units:
+                u = sub.loc[idx[0], UNIT_COL] if UNIT_COL in sub.columns else None
+                if not _known(u):
+                    u = hist_unit.get(key) if hist_unit is not None else None
+                if not _known(u):
+                    cand = cand.iloc[0:0]
+                    unit_motif = "unité du produit inconnue : aucun emprunt à une série d'unité déclarée"
+                else:
+                    n_all = len(cand)
+                    cand = cand[cand[UNIT_COL].astype(str) == str(u)] if UNIT_COL in cand.columns else cand.iloc[0:0]
+                    if n_all and not len(cand):
+                        unit_motif = f"même produit vendu dans une autre unité que « {u} » : jamais emprunté"
+            others = cand["level"]
         if len(others):
             pred.loc[idx] = float(np.median(others.to_numpy(float)))
             trace.loc[idx, list(COLUMNS)] = [SAME_PRODUCT, f"médiane des niveaux récents de {len(others)} série(s) du "
                                              "même produit dans d'autres magasins", motif]
             continue
-        trace.loc[idx, list(COLUMNS)] = [ABSTAIN, None, motif + " ; aucune série du même produit avec au moins "
-                                         f"{MIN_OBSERVED} jours observés sur les {WINDOW_DAYS} derniers jours"]
+        trace.loc[idx, list(COLUMNS)] = [ABSTAIN, None, motif + " ; " + (unit_motif or (
+            f"aucune série du même produit avec au moins {MIN_OBSERVED} jours observés sur les {WINDOW_DAYS} "
+            "derniers jours"))]
     return pred, trace
 
 
