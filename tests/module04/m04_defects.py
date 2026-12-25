@@ -39,7 +39,7 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé", "L02"),
     KnownDefect("ML-02", "P1", "Validation et sélection avec les promotions futures réelles",
                 "on_promo est known_future (non reporté) : le backtest lit la promotion réelle, la production "
-                "suppose 0 sans plan (backtest.ProductionDefaults n'est pas utilisé pour sélectionner)", "banc",
+                "suppose 0 sans plan (backtest.ProductionDefaults n'est pas utilisé pour sélectionner)", "test",
                 "sélection et métriques publiées dans le scénario d'information réellement disponible", "L02"),
     KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
                 "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
@@ -68,6 +68,12 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
                 "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
                 "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
+    KnownDefect("ML-13", "P2", "Retours inconnus ou invalides comptés comme zéro en cible nette",
+                "target.prepare : quantity_returned.fillna(0.0) ; un retour négatif n'est pas refusé", "test",
+                "retour inconnu ou invalide → jour non admissible (motif publié) en cible nette", "L02"),
+    KnownDefect("ML-14", "P3", "Politique de cible relue sans contrôle d'intégrité",
+                "target.policy_of_run reconstruit la politique sans recalculer l'empreinte ni vérifier la version",
+                "test", "empreinte recalculée et version connue, sinon refus explicite", "L02"),
 )}
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
