@@ -129,3 +129,11 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
   prévision, jours manquants contre zéros vrais, séries courtes / inconnues / intermittentes / nulles, agrégats,
   divisions, identifiants composites, indépendance des espaces, contrat des caractéristiques, anciens modèles
   sérialisés (prévisions identiques), apprentissage de bout en bout à l'horizon 14.
+- `tests/module04/test_m04_l05_baselines.py` : baselines aux horizons 7 à 90 (semaines observables k ≥ ⌈h/7⌉), aucune
+  lecture après l'origine (même si transmise), zéro justifié, jour inconnu ≠ zéro, replis tracés (série, même
+  produit, abstention ; jamais d'emprunt à un autre produit), ETS (jours observés minimaux, échec tracé, horizons,
+  fuite), LightGBM sans `fillna(0)`, ensemble en abstention, backtest et `summarize` comptant les abstentions,
+  population commune, bornage RAM des processus ETS, différentiel `eval_set` / `eval_X`, production (série en
+  abstention retirée et signalée, découpage d'horizon cohérent).
+- `tests/module04/test_m04_l05_intermittent.py` : Croston, SBA, TSB sur exemples calculés à la main (constante,
+  intermittente, nulle, long intervalle, jours inconnus, taux changeant), historiques courts, aucune fuite.

@@ -41,6 +41,13 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
   `docs/module_04/CONTRAT_CARACTERISTIQUES.md`). `global_gbm` : modèles sans `feature_version` = v1, recalcul
   identique (fixtures `tests/module04/fixtures`) ; caractéristiques bornées à l'origine pour h = 1 … 90, agrégats par
   série-jour observée, aucun epsilon ; clés composites ambiguës refusées (`src/data/keys.ambiguous_keys`). D-M04-32 à 38.
+- `src/forecasting/fallback.py` (M04-L05) : repli explicable (série, même produit dans d'autres magasins, abstention ;
+  jamais 0 silencieux ni part des ventes d'un magasin) ; chaque modèle publie `last_fallback` (méthode, source,
+  motif). Backtest : abstentions comptées (`attrs["fallback"]`), sélection et test sur la population commune ;
+  production : série en abstention retirée et signalée (`model_info`). Baselines k ≥ ⌈h/7⌉ ; ETS ≥ 56 jours
+  observés, échecs tracés, processus bornés par la RAM (`src/utils/memory.py`) ; `src/models/lgb_compat.py`
+  (`eval_X`) ; Croston/SBA/TSB (`src/models/intermittent.py`) évalués et rejetés, non enregistrés. Catalogue :
+  `docs/module_04/CATALOGUE_MODELES.md`. D-M04-39 à 46.
 - `src/web/` : SPA en JS natif, sans étape de build.
 - Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
   `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
@@ -176,7 +183,9 @@ Règles Docker (propriétaire, 17/12/2026) :
   `tests/performance/benchmark_incremental.py [paliers…] [--save]` (imports incrémentaux L07, idem).
   M04 : `tests/performance/benchmark_m04_reference.py [--quick] [--models …] [--companies long,court] [--save f.json]`,
   `tests/performance/benchmark_profile.py [séries…] [--save]` (profilage L03, un palier par processus),
-  `tests/performance/benchmark_features.py [--label x] [--horizons 7,14] [séries…] [--save]` (caractéristiques L04)
+  `tests/performance/benchmark_features.py [--label x] [--horizons 7,14] [séries…] [--save]` (caractéristiques L04),
+  `tests/performance/probe_m04_l05_models.py [--horizon 7] [--models …] [--save f.json]` (candidats L05, bloc de
+  sélection, par profil, population commune, un modèle par processus)
   (banc de référence du moteur, un modèle par processus, séquentiel, garde-fou RAM 1 Gio ; ~6 min complet).
   Générateur `tests/performance/m04_synth.py` : `DEV_SEED` libre, `FINAL_SEEDS` **scellées jusqu'à L11**
   (jamais citées dans un script de réglage ; contrôle `test_final_seeds_sealed`).
@@ -245,7 +254,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
-| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; L02 validé conditionnellement ; L03 validé ; **L04 livré (caractéristiques ; ML-20 à 24 résolus, ML-04 volet caractéristiques ; ML-01 partiel)**, en attente de validation ; L05 non autorisé. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L04.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
+| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; L02 validé conditionnellement ; L03 validé ; L04 validé (D-M04-37 conditionnelle) ; **L05 livré (baselines, replis, ETS, LightGBM ; ML-05, 07, 25, 26, 27 résolus ; Croston/SBA/TSB rejetés)**, en attente de validation ; L06 non autorisé. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L05.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
 | 05-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales
