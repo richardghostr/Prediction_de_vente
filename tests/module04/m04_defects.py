@@ -68,12 +68,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
                 "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
                 "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
-    KnownDefect("ML-13", "P2", "Retours inconnus ou invalides comptés comme zéro en cible nette",
-                "target.prepare : quantity_returned.fillna(0.0) ; un retour négatif n'est pas refusé", "test",
-                "retour inconnu ou invalide → jour non admissible (motif publié) en cible nette", "L02"),
-    KnownDefect("ML-14", "P3", "Politique de cible relue sans contrôle d'intégrité",
-                "target.policy_of_run reconstruit la politique sans recalculer l'empreinte ni vérifier la version",
-                "test", "empreinte recalculée et version connue, sinon refus explicite", "L02"),
 )}
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
@@ -85,6 +79,17 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-10", "P3", "MASE ignore en silence les séries d'échelle nulle",
                 "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "test",
                 "nombre de séries exclues publié avec la MASE", "L01"),
+    # M04-L02 (consolidation L01) : preuves dans tests/module04/test_m04_l02_protocol.py.
+    KnownDefect("ML-13", "P2", "Retours inconnus ou invalides comptés comme zéro en cible nette",
+                "target.prepare : quantity_returned.fillna(0.0) ; un retour négatif n'est pas refusé", "test",
+                "retour inconnu ou invalide → jour non admissible (motif publié) en cible nette", "L02"),
+    KnownDefect("ML-14", "P3", "Politique de cible relue sans contrôle d'intégrité",
+                "target.policy_of_run reconstruit la politique sans recalculer l'empreinte ni vérifier la version",
+                "test", "empreinte recalculée et version connue, sinon refus explicite", "L02"),
+    KnownDefect("ML-15", "P3", "Provenance de prix reportée comptée comme inconnue",
+                "target.prepare compare price_source à « carried » ; M03 publie « carried_forward » → rapport "
+                "L01 : 490 jours « sans prix connu » au lieu de 4 (comptage seul, entrées du modèle inchangées)",
+                "test", "valeurs du contrat M03 reconnues, comptage exact", "L02"),
 )}
 
 

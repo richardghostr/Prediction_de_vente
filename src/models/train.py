@@ -223,12 +223,12 @@ def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None, b
     if "dataset_version_id" in run:                 # M03-L06 ; run antérieur : historique, empreintes seules
         from src.workspace.versions import require_run_version
         require_run_version(cfg.source_file, run)
-    data = load_sales(cfg)
+    from src.forecasting.target import policy_of_run, require_same_policy
+    data = load_sales(cfg, policy=policy_of_run(run))      # M04-L02 : politique du run, jamais celle du jour
     changed = [k for k, v in run["data_checksums"].items() if data.checksums.get(k) != v]
     if changed:
         raise RuntimeError(f"Données sources modifiées depuis l'entraînement de ce run : {changed}")
-    from src.forecasting.target import require_same_policy
-    require_same_policy(run, data.target_report)
+    require_same_policy(run, cfg)
     model = load_model(run_dir / "candidates" / f"{run['selected']}.pkl").refit(data.df)
     if before_publish is not None:
         before_publish()

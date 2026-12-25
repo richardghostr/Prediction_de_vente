@@ -108,7 +108,7 @@ def test_panel_seed_changes_data():
     assert not make_panel(0)["quantity"].equals(make_panel(1)["quantity"])
 
 
-# --- Consolidation L01 : avant correction (xfail strict) ---------------------------------------------------
+# --- Consolidation L01 : ML-13 et ML-14 résolus en L02 (non-régressions) ---------------------------------------------------
 
 def _net_env(tmp_path, returned):
     from conftest import write_config, write_dataset
@@ -132,19 +132,16 @@ def _net_row(cfg):
     return df.loc[m].iloc[0]
 
 
-@known_defect("ML-13", "retour inconnu : jamais compté comme zéro retour en cible nette")
 def test_net_unknown_returns_not_zero(tmp_path):
     row = _net_row(_net_env(tmp_path, np.nan))
     assert np.isnan(row["quantity"]) and np.isnan(row["_eval_target"])
 
 
-@known_defect("ML-13", "retour négatif (invalide) : non admissible en cible nette")
 def test_net_invalid_returns_not_admitted(tmp_path):
     row = _net_row(_net_env(tmp_path, -2.0))
     assert np.isnan(row["quantity"])
 
 
-@known_defect("ML-14", "politique relue d'un run : empreinte vérifiée")
 def test_tampered_policy_refused():
     from src.forecasting.target import TargetPolicy, policy_of_run
     good = TargetPolicy(kind="gross", imputed="train_only")
@@ -158,7 +155,6 @@ def test_tampered_policy_refused():
     assert refused
 
 
-@known_defect("ML-14", "version de politique inconnue refusée")
 def test_unknown_policy_version_refused():
     from src.forecasting.target import TargetPolicy, policy_of_run
     pol = TargetPolicy().to_dict()

@@ -19,8 +19,9 @@ résultats dans `benchmark/reference_l00.json` ; **code** = citation ligne à li
 | ML-10 | P3 — **RÉSOLU L01** | `mase_scales` exclut en silence les séries d'échelle nulle. | test : `test_mase_exclusions_counted`, `test_mase_unavailable_reason`, `test_run_json_is_strict` (xfail au commit `3c71e6a`) | MASE moyenne calculée sur un sous-ensemble non déclaré. | L01 |
 | ML-11 | P2 | Instabilité de LightGBM selon la graine sur historique court. | banc : `lightgbm_seed_stability` (graines 42 et 7), weekly_WAPE test-dev : court 0,117 / 0,106 (écart relatif 9 %) ; long 0,084 / 0,082 (1,5 %) | Résultat et sélection dépendants du hasard sur historique court. | L06 |
 | ML-12 | P2 | La règle de référence (marge 25 %, ML-01) garde LightGBM contre un meilleur candidat de validation, qui est aussi meilleur hors échantillon. | banc, entreprise courte : validation ETS 0,109 contre LightGBM 0,140 (gain 22 % < 25 %) → LightGBM retenu ; test-dev LightGBM 0,117, ETS 0,098, ensemble 0,086, weekday_mean 0,104. Entreprise longue : choix cohérent (LightGBM meilleur sur les deux) | Historique court : modèle retenu moins bon que trois alternatives ; biais test-dev +8 %. | L07 |
-| ML-13 | P2 | Cible nette : un retour inconnu (vide) ou invalide (négatif) est compté comme zéro retour (`target.prepare`, `fillna(0.0)`). Constat de la consolidation L01. | test : `test_net_unknown_returns_not_zero`, `test_net_invalid_returns_not_admitted` (`test_m04_l02_protocol.py`) | Ventes nettes surestimées en silence sur les jours aux retours inconnus. | L02 |
-| ML-14 | P3 | La politique de cible d'un run est relue sans recalcul de son empreinte ni contrôle de version (`target.policy_of_run`). | test : `test_tampered_policy_refused`, `test_unknown_policy_version_refused` | Un `run.json` altéré ou d'une version future serait appliqué en silence. | L02 |
+| ML-13 | P2 — **RÉSOLU L02** | Cible nette : un retour inconnu (vide) ou invalide (négatif) est compté comme zéro retour (`target.prepare`, `fillna(0.0)`). Constat de la consolidation L01. | test : `test_net_unknown_returns_not_zero`, `test_net_invalid_returns_not_admitted` (`test_m04_l02_protocol.py`, xfail strict au commit `7f8ff1d`, réussis ensuite) | Ventes nettes surestimées en silence sur les jours aux retours inconnus. | L02 |
+| ML-14 | P3 — **RÉSOLU L02** | La politique de cible d'un run est relue sans recalcul de son empreinte ni contrôle de version (`target.policy_of_run`). | test : `test_tampered_policy_refused`, `test_unknown_policy_version_refused` (xfail strict au commit `7f8ff1d`) | Un `run.json` altéré ou d'une version future serait appliqué en silence. | L02 |
+| ML-15 | P3 — **RÉSOLU L02** | `target.prepare` reconnaît la provenance de prix « carried » alors que M03 publie « carried_forward » (`PriceSource`, ingest, delta). Constat de la consolidation L01 (concordance M03). | test : `test_price_source_values_match_m03_contract` (`test_m04_l02_consolidation.py`) ; observé avant correction sur le panneau synthétique : 490 jours « appris sans prix connu » publiés pour 4 réels | Rapport de cible faux sur les prix ; entrées du modèle inchangées. | L02 |
 
 Résolution L01 (détail : `RAPPORT_L01.md`) :
 
@@ -29,6 +30,15 @@ Résolution L01 (détail : `RAPPORT_L01.md`) :
   la demande censurée n'est **pas** faite (aucune méthode validée) : les ruptures restent censurées.
 - **ML-10** : `MASE_coverage` (séries évaluées, exclues par motif `echelle_nulle`, `historique_insuffisant`,
   `sans_echelle`), motif `unavailable` des métriques indéfinies, JSON strict (`null`, jamais `NaN`).
+
+Résolution L02, consolidation L01 (détail : `RAPPORT_L02.md`) :
+
+- **ML-13** : en cible nette (politique v2), retour vide → motif `retours_inconnus`, retour négatif → motif
+  `retours_invalides` ; jour ni appris ni évalué ; portée publiée (`target.scope`) : pas une évaluation
+  exhaustive des ventes nettes. La politique v1 (L01) reste relisible telle quelle pour les runs L01.
+- **ML-14** : `policy_of_run` reconstruit la politique, recalcule document et empreinte et refuse toute
+  incohérence ou version inconnue (`DataValidationError`).
+- **ML-15** : provenances connues = valeurs du contrat M03 (`observed`, `carried_forward`).
 
 Défauts écartés après vérification : fuite par lags et fenêtres (aucune, caractéristiques ≤ origine) ;
 fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).

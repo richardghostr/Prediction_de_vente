@@ -66,9 +66,13 @@ def history_frame(cfg) -> pd.DataFrame:
     Partagé par l'API (`src/serve/service.py`, avec son cache) et le worker d'import (M03-L09, ING-23) : le
     worker n'importe plus le service des pages."""
     from src.data.load import load_sales
+    from src.forecasting.target import TargetPolicy
     D = cfg.data
-    df = load_sales(cfg).df
-    cols = [D.date_col, *D.series_cols, D.target, *D.known_future] + ([D.stock_col] if D.stock_col else [])
+    # M04-L02 : zéros imputés conservés avec leur statut ; `forecast` applique ensuite la politique DU RUN
+    # (un modèle antérieur garde l'historique de son entraînement).
+    df = load_sales(cfg, policy=TargetPolicy(kind=TargetPolicy.from_config(cfg).kind, imputed="admit")).df
+    cols = [D.date_col, *D.series_cols, D.target, *D.known_future] + ([D.stock_col] if D.stock_col else []) \
+        + ["day_status"]
     df = df[[c for c in cols if c in df.columns]].copy()
     for c in D.series_cols:
         df[c] = df[c].astype(str)

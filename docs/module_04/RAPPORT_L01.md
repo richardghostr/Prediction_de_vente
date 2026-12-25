@@ -28,7 +28,7 @@ d'apprentissage et le masque d'évaluation sont séparés. La politique est publ
 - **Options des zéros imputés** : `imputed: train_only` (défaut), `admit` (comportement antérieur pour
   l'évaluation), `exclude`.
 - **Chronologie** : une valeur non admissible devient NaN ; aucune ligne supprimée ni date décalée.
-- **Prix** : provenance comptée (`observed`, `carried`, `unknown`) et nombre de jours appris sans prix connu.
+- **Prix** : provenance comptée (`observed`, `carried_forward`, `unknown` ; libellé `carried` corrigé en L02, ML-15) et nombre de jours appris sans prix connu.
   Aucun changement de caractéristiques (L04).
 - **Configuration** : clé facultative `target` de `pipeline.yaml` ; absente = défaut ; clés et valeurs
   inconnues refusées. Aucune configuration existante réécrite.

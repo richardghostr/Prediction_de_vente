@@ -204,12 +204,13 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
         from src.workspace.versions import require_run_version
         require_run_version(cfg.source_file, run)
 
-    data = load_sales(cfg)
+    from src.forecasting.target import policy_of_run, policy_source, require_same_policy
+    data = load_sales(cfg, policy=policy_of_run(run))      # M04-L02 : politique du run, jamais celle du jour
     for name, h in run["data_checksums"].items():
         if data.checksums.get(name) != h:
             raise RuntimeError(f"{name} a changé depuis l'entraînement du run {run_dir.name}.")
-    from src.forecasting.target import require_same_policy
-    require_same_policy(run, data.target_report)
+    require_same_policy(run, cfg)
+    run["target_test_policy_source"] = policy_source(run)
     run["target_test"] = (data.target_report.get("by_split") or {}).get("test")   # M04-L01 : effectifs du test
     t_start, t_end = data.boundaries["test"]
     origins = rolling_origins(t_start, t_end, cfg.step_days)

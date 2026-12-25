@@ -556,7 +556,7 @@ def test_cancel_before_production_save_preserves_previous_model(tmp_path, monkey
     save_model = Mock()
     monkeypatch.setattr(train, "get_run", lambda *_args: run_dir)
     monkeypatch.setattr(train, "load_json", lambda *_args: run.copy())
-    monkeypatch.setattr(train, "load_sales", lambda *_args: dataset)
+    monkeypatch.setattr(train, "load_sales", lambda *_args, **_kw: dataset)
     monkeypatch.setattr(train, "load_model", lambda *_args: model)
     monkeypatch.setattr(train, "save_model", save_model)
     monkeypatch.setattr(train, "save_json", Mock())

@@ -260,12 +260,14 @@ def load_sales(
     splits: Iterable[str] = SPLITS,
     verify: bool = True,
     drop_excluded: bool = True,
+    policy=None,
 ) -> SalesData:
     """Charge les périodes demandées. Pour l'entraînement, ne demandez PAS 'test'
     (`splits=("train", "validation")`) : le test reste scellé jusqu'à l'évaluation finale.
 
     M04-L01 : la cible est préparée par `src.forecasting.target.prepare` (politique de la configuration) :
-    la colonne cible porte la valeur d'apprentissage, `EVAL_TARGET` la valeur d'évaluation."""
+    la colonne cible porte la valeur d'apprentissage, `EVAL_TARGET` la valeur d'évaluation. `policy` : celle
+    d'un run (évaluation, production) ; par défaut celle de la configuration (nouvel entraînement)."""
     from src.forecasting.target import M_STOCKOUT, M_UNRELIABLE, prepare
     cfg = cfg or load_config()
     d = cfg.data
@@ -303,7 +305,7 @@ def load_sales(
         mask = excluded_mask(df, cfg)
         n_excl = int(mask.sum())
         df = df[~mask].reset_index(drop=True)
-    df, report = prepare(df, cfg)
+    df, report = prepare(df, cfg, policy)
     report["excluded_series_rows"] = n_excl
     report["calendar_added_rows"] = int(added)
     excl = report["train"]["excluded"]

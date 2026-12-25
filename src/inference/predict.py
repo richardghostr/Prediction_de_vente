@@ -124,10 +124,11 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
 
     hist, warnings = validate_frame(history, cfg, "historique")
     # M04-L01 : même politique de cible qu'à l'entraînement du run (masque d'apprentissage)
-    from src.forecasting.target import M_STOCKOUT, TargetPolicy, policy_of_run, prepare
+    from src.forecasting.target import M_STOCKOUT, policy_conflict, policy_of_run, prepare
     run_policy = policy_of_run(run)
-    if TargetPolicy.from_config(cfg).fingerprint() != run_policy.fingerprint():
-        warnings.append("La politique de cible de la configuration diffère de celle de ce modèle : "
+    diff = policy_conflict(run, cfg)
+    if diff:
+        warnings.append(f"La politique de cible de la configuration diffère de celle de ce modèle ({diff}) : "
                         "relancez l'entraînement pour des prévisions cohérentes.")
     hist, trep = prepare(hist, cfg, run_policy, split_col=None)
     n_out = trep["train"]["excluded"].get(M_STOCKOUT, 0)

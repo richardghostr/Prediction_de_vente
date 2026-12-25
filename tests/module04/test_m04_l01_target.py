@@ -207,8 +207,8 @@ def test_target_report_counts_and_motifs(env):
     tr, ev = rep["train"]["excluded"], rep["eval"]["excluded"]
     assert tr["jour_ferme"] == ev["jour_ferme"] == 1 and tr["jour_inconnu"] == ev["jour_inconnu"] == 1
     assert tr["rupture_demande_censuree"] == 1 and tr["jour_invalide"] == 1
-    assert "zero_impute" not in tr and ev["zero_impute"] == 2                  # appris, jamais évalué
-    assert rep["train"]["admissible"] - rep["eval"]["admissible"] == 2
+    assert tr["zero_impute"] == ev["zero_impute"] == 2           # L02 : défaut « exclude » (ni appris ni évalué)
+    assert rep["train"]["admissible"] == rep["eval"]["admissible"]
     assert rep["returns"]["days_return_without_sale"] == 1 and rep["returns"]["units_returned"] == 3.0
     assert rep["prices"]["price_source"] == {"observed": rep["rows"]}
     assert rep["excluded_series_rows"] > 0                                     # série exclue (config de test)
