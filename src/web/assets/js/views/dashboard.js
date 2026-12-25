@@ -58,7 +58,7 @@ export async function render(el, c, alive) {
     <div class="grid g-main" style="margin-bottom:16px">
       <div class="card">
         <div class="card-head">
-          <div><h2>Ventes totales</h2><div class="sub">${Math.round(hist.length / 7)} dernières semaines et ${k.horizon} prochains jours, toutes séries</div></div>
+          <div><h2>Ventes totales</h2><div class="sub">${d.total.units_mixed ? "aucun total commun : plusieurs unités" : `${Math.round(hist.length / 7)} dernières semaines et ${k.horizon} prochains jours, toutes séries`}</div></div>
           <div class="seg" role="group" aria-label="Affichage"><button class="on" data-mode="chart">Graphique</button><button data-mode="table">Tableau</button></div>
         </div>
         <div class="card-body">

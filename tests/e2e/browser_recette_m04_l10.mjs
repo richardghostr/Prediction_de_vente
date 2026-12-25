@@ -140,6 +140,9 @@ async function main() {
   check("Long : stock lu comme des ventes, pas comme la demande", !/demande réelle/i.test(t) || /pas la demande|ventes, pas la demande/i.test(t), "");
   check("Long : aucune valeur « NaN » / « undefined » à l'écran", !/\bNaN\b|undefined/.test(t), t.match(/[^\n]*(NaN|undefined)[^\n]*/)?.[0]);
   check("Long : fiche lecture experte absente en mode simple", !(await has("#explain-expert")), "");
+  const gains = [...t.matchAll(/(\d+) % d'erreur en moins/g)].map((m) => m[1]);
+  check("ML-44 : un seul gain face à la méthode de bon sens sur la page (fiche = lecture simple)",
+    gains.length >= 2 && new Set(gains).size === 1, gains.join(" / "));
   await a11y("Fiabilité (simple)");
 
   // ------------------------------------------------ Fiabilité (expert) : fiche technique
@@ -164,6 +167,8 @@ async function main() {
   check("Tableau de bord : fourchette étalonnée ou « non étalonnée » (jamais vide ni 0 – 0)", !/\b0 – 0\b/.test(t)
     && await evaluate("[...document.querySelectorAll('#tot-table tbody tr td:nth-child(4)')].every((c) => c.innerText.trim() !== '')"), "");
   check("Tableau de bord : aucune valeur « NaN » / « undefined »", !/\bNaN\b|undefined/.test(t), "");
+  check("ML-43 : plusieurs unités, aucun graphique total ni « 0 dernières semaines »",
+    !/0 dernières semaines/.test(t) && await evaluate("document.querySelector('#tot-chart').classList.contains('hidden')"), "");
   await a11y("Tableau de bord");
 
   // ------------------------------------------------ Prévisions : totaux par unité (ML-41)
