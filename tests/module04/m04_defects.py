@@ -33,17 +33,22 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # M04-L10 : ML-41 constaté par lecture du code (forecasts.js au 1849e8a) ; corrigé, retrait après preuve en
-    # recette navigateur (espace à unités mixtes).
-    KnownDefect("ML-41", "P2", "Synthèse de la page Prévisions : unités et devises additionnées (reste de ML-32)",
-                "forecasts.js l. 115-120 : somme de r.forecast et de r.revenue sur toutes les lignes filtrées, sans "
-                "tenir compte de r.unit ni de la devise", "code",
-                "synthèse par unité et par devise, jamais additionnées ; vérifié en recette navigateur", "L10"),
+    # M04-L10 : ML-44 constaté en recette navigateur (page Fiabilité de l'espace synthétique « long »).
+    KnownDefect("ML-44", "P3", "Deux gains contradictoires face à la méthode « de bon sens » sur la page Fiabilité",
+                "explain.performance calcule le gain sur la WAPE hebdomadaire (44 %) ; la lecture simple existante "
+                "sur la WAPE jour (34 %) ; même libellé, chiffres différents", "test",
+                "gain jour par jour aligné sur la lecture simple, gain hebdomadaire publié à part et nommé", "L10"),
 )}
 
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L10 : ML-41 constaté par lecture du code (forecasts.js au 1849e8a), corrigé au 1889c9f ; preuve : recette
+    # navigateur L10 (espace synthétique à unités kg et pièce, totaux séparés, « jamais additionnées »).
+    KnownDefect("ML-41", "P2", "Synthèse de la page Prévisions : unités et devises additionnées (reste de ML-32)",
+                "forecasts.js l. 115-120 : somme de r.forecast et de r.revenue sur toutes les lignes filtrées, sans "
+                "tenir compte de r.unit ni de la devise", "code",
+                "synthèse par unité et par devise, jamais additionnées ; vérifié en recette navigateur", "L10"),
     # M04-L10 : ML-42 et ML-43 constatés en recette (HTTP et navigateur) ; xfail stricts au b81eebc, réussis ensuite.
     KnownDefect("ML-42", "P3", "Sentinelle « inconnue » publiée comme code de devise",
                 "units.UNKNOWN (« inconnue ») remplace une devise inconnue ou mêlée dans l'historique ; service la "

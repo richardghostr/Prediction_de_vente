@@ -13,6 +13,8 @@ import pytest
 from src.models.registry import load_json
 from src.serve import explain as ex
 
+from m04_defects import known_defect
+
 JARGON = ("WAPE", "MASE", "pinball", "quantile", "bias_pct", "NaN", "None", "null")
 
 
@@ -181,3 +183,41 @@ def test_units_are_described_without_claiming_homogeneity(trained_run, units, ne
     run = {**load_json(trained_run / "run.json"), "units": units}
     what = next(b for b in _build(trained_run, run)["business"] if b["id"] == "what")
     assert needle in what["text"]
+
+
+def test_interrupted_training_never_replaces_the_active_model(client, trained_run):
+    """Partie D (L10) : un entraînement interrompu (dossier de run sans modèle de production) laisse le modèle en
+    service intact ; la fiche le distingue, sans rien recalculer ni réécrire."""
+    from src.serve import service
+    run = load_json(trained_run / "run.json")
+    broken = trained_run.parent / "29991231-235959"
+    broken.mkdir()
+    try:
+        (broken / "run.json").write_text(json.dumps({**run, "run_id": broken.name, "stage": "running"}),
+                                         encoding="utf-8")
+        service.invalidate()
+        doc = client.get("/api/spaces/demo/explain").json()
+        assert doc["run"]["id"] == run["run_id"] and doc["run"]["is_active"] is True
+        assert doc["run"]["newer_not_active"] == {"id": broken.name, "stage": "running"}
+        other = client.get(f"/api/spaces/demo/explain?run={broken.name}")
+        assert other.status_code == 200 and other.json()["run"]["is_active"] is False
+        assert other.json()["business"][0]["id"] == "active"
+        assert client.get("/api/spaces/demo/dashboard").status_code == 200
+    finally:
+        shutil.rmtree(broken)
+        service.invalidate()
+
+
+@known_defect("ML-44", "gain de la fiche calculé sur la semaine, lecture simple sur le jour")
+def test_ml44_business_gain_matches_the_simple_view(trained_run, report):
+    """La lecture simple (models.js) compare la WAPE jour du modèle retenu à celle de seasonal_naive : la fiche doit
+    annoncer le même gain sous le même libellé, et nommer à part le gain par semaine."""
+    run = load_json(trained_run / "run.json")
+    res = report["results"]
+    sel, ref = res[run["selected"]]["overall"], res["seasonal_naive"]["overall"]
+    day = 1 - sel["WAPE"] / ref["WAPE"]
+    doc = _build(trained_run, run, test=report)
+    assert doc["performance"].get("gain_vs_seasonal_naive_day") == pytest.approx(day)
+    perf = next(b for b in doc["business"] if b["id"] == "perf")
+    if day > 0:
+        assert ex._pct(day) in perf["text"] and "jour par jour" in perf["text"]
