@@ -138,15 +138,14 @@ def test_dashboard_partial_alert():
 
 def test_l06_settings_requalified_on_development_only():
     """ML-01 (volet L06) : SCALING, calendrier et paramètres LightGBM re-décidés sur la validation de
-    développement ; la marge de sélection reste à re-décider en L07 (ML-01 reste partiel)."""
+    développement ; la marge de sélection, re-décidée en L07, est vérifiée par test_m04_l07_selection."""
     from src.evaluation.protocol import SETTINGS_PROVENANCE
     for key in ("global_gbm.SCALING", "calendar_events", "lightgbm.params"):
         prov = SETTINGS_PROVENANCE[key]["provenance"]
         assert "validation de développement" in prov and "M04-L06" in prov, key
         assert "test" not in prov and "externe" not in prov, key
         assert SETTINGS_PROVENANCE[key]["history"], key      # l'origine historique reste publiée
-    margin = SETTINGS_PROVENANCE["selection.reference_margin"]
-    assert "test" in margin["provenance"] and margin["lot"].startswith("L07")
+    assert SETTINGS_PROVENANCE["selection.reference_margin"]["lot"] == "L07"
 
 
 def test_l06_lightgbm_defaults_match_pipeline_config():

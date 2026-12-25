@@ -3,8 +3,8 @@
 État au lot L05 (25/12/2026). Pour chaque modèle : définition, information lue, cas difficiles, repli et
 statut. Les chiffres viennent de `benchmark/probe_l05_models.json`. Ce sont des données de développement
 synthétiques, mesurées sur le bloc de **sélection** de la validation, en scénario « sans plan », sur la
-population commune. Le test-dev n'est pas lu et le jeu final n'est pas ouvert. La sélection adaptative par
-profil appartient à L07.
+population commune. Le test-dev n'est pas lu et le jeu final n'est pas ouvert. Sélection (L07) : voir la section
+« Sélection après L07 ».
 
 ## Règles communes
 
@@ -85,6 +85,24 @@ développement synthétiques).
 
 Sur l'historique court, LightGBM reste moins bon qu'ETS et biaisé vers le bas (−10 %) : la sélection L07 tranche.
 Détail : `RAPPORT_L06.md`.
+
+## Sélection après L07
+
+Moteur `src/forecasting/selection.py` (D-M04-54) : validité des scores, admissibilité par la couverture,
+population commune des admissibles, weekly_WAPE (MAE si indéfini pour tous), tolérance de 1 % puis le plus
+simple. **Aucun modèle de référence privilégié** (D-M04-55). Un seul modèle par run, le même pour toutes les
+séries : la sélection par profil ou par série n'a pas démontré de gain (D-M04-57).
+
+Simulation imbriquée (origines évaluées avec une décision apprise avant elles), weekly_WAPE réalisé :
+
+| Entreprise | Choix global | toujours `ets` | toujours `ensemble` | par profil | par série |
+|---|---|---|---|---|---|
+| longue (40 séries) | 0,1017 (`lightgbm`) | 0,1039 | 0,1029 | 0,1013 | 0,1099 |
+| large (80 séries) | 0,0968 (`lightgbm`) | 0,0975 | 0,0961 | 0,0965 | 0,1026 |
+| courte (indicatif) | 0,1181 (`ets`) | 0,1181 | 0,1352 | 0,1208 | 0,1208 |
+
+ETS reste le meilleur modèle fixe sur l'intermittence (0,640 contre 0,727 pour le choix global, entreprise
+longue). Détail : `RAPPORT_L07.md`.
 
 ## Coûts mesurés (bloc de sélection, entreprise longue, 40 séries, h 1-7)
 

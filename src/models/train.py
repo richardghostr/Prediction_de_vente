@@ -244,6 +244,9 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         # M04-L02 : protocole temporel (blocs, scénario d'information, ré-entraînement, provenance des réglages)
         "protocol": protocol,
         "feature_contract": {"version": feature_contract.CONTRACT_VERSION, "sha256": feature_contract.fingerprint()},
+        # M04-L07 : moteur de sélection (règle, statut, candidats exclus et alternatives dans selection.json)
+        "selection_engine": {"version": selmod.SELECTION_VERSION, "level": selmod.GLOBAL,
+                             "status": selection.get("status")},
         "availability": next((p.attrs["availability"] for p in preds_all if p.attrs.get("availability")), None),
         "mase_scales": scales,
         "data_checksums": data.checksums,

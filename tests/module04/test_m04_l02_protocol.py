@@ -11,7 +11,6 @@ import pandas as pd
 import pytest
 
 from conftest import make_panel
-from m04_defects import known_defect
 
 ORIGIN = pd.Timestamp("2023-09-10")
 
@@ -474,7 +473,7 @@ def test_final_seeds_unreachable_from_dev_scripts():
         assert not [s for s in m04_synth.FINAL_SEEDS if str(s) in src], p.name
 
 
-@known_defect("ML-01", "réglages hérités décidés sur le test ou un jeu externe (provenance publiée, re-décision L06/L07)")
 def test_no_inherited_setting_decided_on_test():
+    """ML-01 résolu en L07 (xfail strict jusqu'au 19428a0) : aucun réglage hérité du test ou d'un jeu externe."""
     from src.evaluation.protocol import SETTINGS_PROVENANCE
     assert not [k for k, v in SETTINGS_PROVENANCE.items() if "test" in v["provenance"] or "externe" in v["provenance"]]

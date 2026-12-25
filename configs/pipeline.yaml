@@ -62,13 +62,13 @@ selection:
   # absolue ne convient pas à toutes les entreprises : 0,01 vaut 2 % d'un score de 0,46 mais
   # 12 % d'un score de 0,08.
   relative_tolerance: 0.01
-  # Modèle de référence : gardé sauf si un autre fait au moins 25 % mieux en validation.
-  # Mesuré sur 4 entreprises (5 runs) : la validation sur une seule période a deux fois préféré
-  # un modèle simple que LightGBM battait nettement au test (e-commerce : saison calme en
-  # validation, fêtes au test). Un modèle simple reste retenu quand LightGBM est vraiment mauvais
-  # (historique court : 0,17 contre 0,32 mesuré). Décision de l'utilisateur, 13/12/2026.
-  reference: lightgbm
-  reference_margin: 0.25
+  # Aucun modèle de référence privilégié (M04-L07, D-M04-55). L'ancienne règle (LightGBM gardé sauf s'il est
+  # battu de 25 %, décidée le 13/12/2026 sur des mesures du test) a été re-décidée par simulation de la décision
+  # sur des origines distinctes (validation de développement, docs/module_04/RAPPORT_L07.md) : une marge de 5, 10
+  # ou 25 % n'apporte rien sur les historiques longs et garde LightGBM quand il est nettement moins bon (court).
+  # Une entreprise peut encore fixer une référence et une marge : la règle reste prise en charge.
+  reference: null
+  reference_margin: 0.0
   complexity_order: [naive, seasonal_naive, weekday_mean, ets, lightgbm, ensemble]
 
 models:

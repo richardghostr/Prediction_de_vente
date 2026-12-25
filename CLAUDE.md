@@ -51,6 +51,9 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 - M04-L06 : réglages d'apprentissage de `global_gbm` (`scaling`, `promo_training`, `early_stopping_rounds`, calendrier)
   publiés dans `describe()["training"]` ; banc `tests/performance/experiment_m04_l06.py` (un processus par
   configuration, graines 42 et 7) ; totaux partiels (`predict.totals_scope`, alerte du tableau de bord). D-M04-47 à 52.
+- M04-L07 : `src/forecasting/selection.py` (validité des scores, couverture, population commune des admissibles,
+  départage explicable, routage par profil / série scellé, simulation imbriquée `nested`) ; `train.select_model`
+  délègue au moteur ; aucune référence privilégiée par défaut. D-M04-53 à 58.
 - `src/web/` : SPA en JS natif, sans étape de build.
 - Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
   `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
@@ -257,7 +260,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
-| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; L02 validé conditionnellement ; L03 validé ; L04 validé (D-M04-37 conditionnelle) ; L05 validé ; **L06 livré (protocole pré-enregistré `PROTOCOLE_L06.md` ; `min_child_samples` 300 ; SCALING, calendrier, promotions `realise` conservés ; ML-11 résolu en développement ; ML-01 partiel jusqu'à L07 ; totaux partiels signalés)**, en attente de validation ; L07 non autorisé. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L06.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
+| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; L02 validé conditionnellement ; L03 validé ; L04 validé (D-M04-37 conditionnelle) ; L05 validé ; L06 validé ; **L07 livré (protocole `PROTOCOLE_L07.md` ; moteur `src/forecasting/selection.py` ; ML-01, ML-03, ML-12 résolus ; référence de sélection supprimée ; sélection adaptative non adoptée, stratégie globale conservée)**, en attente de validation ; L08 non autorisé. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L07.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
 | 05-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

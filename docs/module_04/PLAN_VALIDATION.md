@@ -144,3 +144,10 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
   re-qualifiés en L06 (marge toujours L07), paramètres LightGBM identiques entre code et configuration livrée,
   ancienne valeur par défaut suivie / choix de l'utilisateur conservé. Banc L06 (hors pytest) :
   `tests/performance/experiment_m04_l06.py` et `probe_m04_l06_coldstart.py`, protocole `PROTOCOLE_L06.md`.
+- `tests/module04/test_m04_l07_selection.py` : moteur de sélection (candidat et référence parfaits, scores invalides,
+  métrique absolue de repli, `non_evalue` explicite, égalités et ordre, tolérance, référence facultative ou inactive),
+  couverture (abstention sur les cas difficiles non récompensée, abstentions partielles, replis, vérité nulle),
+  routage par profil et par série (effectifs, changement de profil, sérialisation scellée et reproductible),
+  simulation imbriquée sans fuite et purge d'horizon, repli entre magasins limité à l'espace, règle par défaut
+  re-décidée et migration des espaces. Banc L07 (hors pytest) : `tests/performance/experiment_m04_l07.py`,
+  `probe_m04_l07_thresholds.py`, protocole `PROTOCOLE_L07.md`.

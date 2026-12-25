@@ -36,8 +36,12 @@ CALIBRATION_SHARE = 3              # bloc d'étalonnage = dernier tiers des orig
 # Réglages hérités dont la provenance n'est pas la validation de ce protocole (ML-01, volet réglages) :
 # publiés dans chaque run, re-décidés aux lots indiqués. Aucun n'est ajusté en L02.
 SETTINGS_PROVENANCE = {
-    "selection.reference_margin": {"value_from": "configuration", "provenance": "décidée sur le test (audit L00)",
-                                   "status": "à re-décider sur la validation", "lot": "L07 (ML-12)"},
+    "selection.reference_margin": {"value_from": "configuration",
+                                   "provenance": "re-décidée sur la validation de développement par simulation de la "
+                                                 "décision sur des origines distinctes (M04-L07, D-M04-55)",
+                                   "history": "marge de 25 % en faveur de LightGBM, décidée sur des mesures du test "
+                                              "(audit L00)",
+                                   "status": "supprimée : aucune référence privilégiée", "lot": "L07"},
     # Re-qualifiés en M04-L06 sur le bloc de sélection des données de DÉVELOPPEMENT (protocole pré-enregistré
     # docs/module_04/PROTOCOLE_L06.md) ; l'origine historique reste publiée dans `history`.
     "global_gbm.SCALING": {"provenance": "re-décidé sur la validation de développement (M04-L06, D-M04-48)",

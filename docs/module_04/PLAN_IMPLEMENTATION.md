@@ -22,7 +22,11 @@ précédent par le propriétaire.
 Ordre ajusté par rapport à la consigne : la validation temporelle (L02) précède profilage et modèles, car
 toute mesure ultérieure en dépend.
 
-Transmis à L07 par L05-L06 (D-M04-47, D-M04-52) : re-décider la marge de sélection (ML-01, ML-12) sur la validation de
+Traité en L07 (D-M04-53 à 58, `RAPPORT_L07.md`) — transmis à L07 par L05-L06 (D-M04-47, D-M04-52) : re-décider la marge de sélection (ML-01, ML-12) sur la validation de
 développement ; pondérer couverture, abstentions et replis de chaque candidat (y compris l'abstention partielle au
 sein d'une série) ; re-qualifier les seuils du repli (7 jours observés sur 56) et d'ETS (56 jours observés, ≤ 50 %
 interpolés) ; tenir compte du constat L06 : LightGBM moins bon qu'ETS sur l'historique court, avance faible sur le long.
+
+Transmis par L07 : la sélection adaptative (moteur `selection.py`, routage scellé) peut être ré-évaluée par la même
+simulation imbriquée si de nouvelles données de développement le justifient ; garde-fou de couverture non éprouvé
+(aucune abstention en développement) ; ETS 28 jours à réexaminer si d'autres jeux de développement sont ajoutés.

@@ -36,11 +36,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # L02 : volet protocole résolu (blocs, garde-fous, scénario) ; volet réglages hérités ouvert (provenance
     # publiée dans chaque run, `protocol.SETTINGS_PROVENANCE`), re-décidés en L06 (SCALING, calendrier,
     # paramètres) et L07 (marge, ML-12).
-    KnownDefect("ML-01", "P1", "Règle de sélection et choix de conception réglés sur le test",
-                "configs/pipeline.yaml : reference_margin 0.25 « mesuré … test », calendar_events ajouté après "
-                "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "test",
-                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé",
-                "L07 (marge de sélection ; SCALING, calendrier et paramètres LightGBM re-qualifiés en L06)"),
     # L04 : volet caractéristiques résolu (horizons 7, 14, 28, 90 construits sans fuite, test_m04_l04_features.py) ;
     # reste la mesure de la précision au-delà de 7 jours (banc, L08).
     KnownDefect("ML-04", "P1", "Horizons > 7 : précision non mesurée",
@@ -53,15 +48,24 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
-    KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
-                "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
-                "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
-                "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
 )}
 
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L07 : règle de sélection re-décidée par simulation imbriquée sur la validation de DÉVELOPPEMENT
+    # (tests/performance/experiment_m04_l07.py, PROTOCOLE_L07.md) ; ML-01 : xfail strict
+    # test_no_inherited_setting_decided_on_test jusqu'au 19428a0, réussi ensuite.
+    KnownDefect("ML-01", "P1", "Règle de sélection et choix de conception réglés sur le test",
+                "configs/pipeline.yaml : reference_margin 0.25 « mesuré … test », calendar_events ajouté après "
+                "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "test",
+                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé",
+                "L02 (protocole), L06 (SCALING, calendrier, paramètres), L07 (marge supprimée)"),
+    KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
+                "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
+                "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
+                "sélection évaluée par simulation de la décision sur plusieurs origines : marges 5, 10, 25 % sans "
+                "gain (long, large), 25 % garde LightGBM à +48 % d'erreur (court) → référence supprimée", "L07"),
     # M04-L07 : moteur de sélection (src/forecasting/selection.py) ; preuve : xfail strict de
     # test_m04_l00_defects.py au 31e1631, réussi ensuite ; tests test_m04_l07_selection.py.
     KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",

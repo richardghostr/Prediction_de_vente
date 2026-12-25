@@ -244,3 +244,27 @@ def test_train_select_model_keeps_legacy_keys():
     assert {"metric", "tolerance", "relative", "scores", "reference", "reference_margin", "best_score_model",
             "selected", "reason"} <= set(s)
     assert s["selected"] == "ets" and "lightgbm" in s["excluded"]         # couverture 40 % : non admissible
+
+
+# --------------------------------------------------------------------------- règle par défaut re-décidée (ML-01, ML-12)
+def test_default_rule_has_no_preferred_model_and_is_requalified_on_development():
+    from pathlib import Path
+    import yaml
+    from src.evaluation.protocol import SETTINGS_PROVENANCE
+    shipped = yaml.safe_load((Path(__file__).resolve().parents[2] / "configs" / "pipeline.yaml")
+                             .read_text(encoding="utf-8"))["selection"]
+    assert shipped["reference"] is None and shipped["reference_margin"] == 0.0
+    assert shipped["relative_tolerance"] == 0.01 and shipped["metric"] == "weekly_WAPE"
+    m = SETTINGS_PROVENANCE["selection.reference_margin"]
+    assert "validation de développement" in m["provenance"] and "test" not in m["provenance"] and m["history"]
+
+
+def test_old_reference_rule_follows_new_default_but_user_rule_is_kept():
+    import copy
+    from src.workspace import config_migrations as cm
+    old = copy.deepcopy(cm.current_defaults())
+    old["selection"].update(reference="lightgbm", reference_margin=0.25)
+    assert cm.capture_overrides(old) == {}                       # ancienne valeur par défaut : rien de choisi
+    mine = copy.deepcopy(cm.current_defaults())
+    mine["selection"].update(reference="ets", reference_margin=0.4)
+    assert cm.capture_overrides(mine) == {"selection": {"reference": "ets", "reference_margin": 0.4}}

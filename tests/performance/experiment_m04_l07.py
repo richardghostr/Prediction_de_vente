@@ -72,7 +72,8 @@ def produce_child(company: str, out: str) -> int:
     tr1, v1 = sp["train"][1], sp["validation"][1]
     train = df[df["date"] <= tr1]
     origins = selection_origins(sp)
-    keep = ["series_key", "origin", "date", "h", "y_true", "y_pred", "fallback_method"]
+    keep = ["series_key", "origin", "date", "h", "y_true", "y_pred",
+            "fallback_method", "fallback_source", "fallback_motif"]
     preds, cost = {}, {}
     for name in CANDIDATES:
         seeds = LGB_SEEDS if name == "lightgbm" else (42,)
