@@ -119,12 +119,19 @@ def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str
     if abstained:
         warns.append(f"Aucune prévision pour {len(abstained)} série(s) sans historique observé ni référence "
                      f"comparable (même produit dans un autre magasin) : {abstained[:20]}"
-                     f"{' …' if len(abstained) > 20 else ''}.")
+                     f"{' …' if len(abstained) > 20 else ''}. Les totaux (par jour, magasin, produit et "
+                     "entreprise) sont PARTIELS : ils n'incluent pas ces séries.")
     used = {k: v for k, v in counts.items() if k not in (fb.MODEL, fb.ABSTAIN)}
     if used:
         warns.append("Prévision de repli (historique récent de la série ou même produit dans d'autres "
                      f"magasins) pour {sum(used.values())} jour(s)-série : {used}.")
     return counts, warns
+
+
+def totals_scope(abstained: List[str]) -> Dict[str, Any]:
+    """Portée des agrégats d'une prévision : partiels si des séries sont en abstention (M04-L06)."""
+    return {"partial": bool(abstained), "series_excluded": len(abstained),
+            "detail": (f"{len(abstained)} série(s) sans prévision exclue(s) des totaux" if abstained else None)}
 
 
 def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame] = None,
@@ -213,7 +220,9 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     info = {"run_id": run["run_id"], "model": run["selected"], "stage": run.get("stage"),
             "trained_through": run.get("production_trained_through") or run["periods"]["validation"][1],
             "evaluated_horizon": H, "test_evaluated": run.get("test_evaluated", False),
-            "fallback": fallback_counts, "abstained_series": abstained, "fallback_warnings": fallback_warnings}
+            "fallback": fallback_counts, "abstained_series": abstained, "fallback_warnings": fallback_warnings,
+            # M04-L06 (décision L05) : un total qui omet des séries en abstention est déclaré partiel
+            "totals": totals_scope(abstained)}
     for w in warnings:
         logger.warning(w)
     return ForecastResult(per_series=out, total=total, model_info=info, warnings=warnings)

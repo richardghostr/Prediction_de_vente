@@ -61,6 +61,12 @@ FEATURE_VERSION = 2
 # Favorita 0,0677 -> 0,0670 (validation 0,0847 -> 0,0808). "auto" (choix sur la réserve de fin
 # de train) s'est trompé pour teeka : 8 semaines de réserve ne suffisent pas à trancher.
 SCALING = True                # True, False ou "auto"
+# M04-L06 : lignes d'apprentissage — variables planifiables des jours prévus lues comme réalisées (« realise »,
+# plan parfait rétrospectif, D-M04-37), toutes à 0 déclaré (« sans_plan ») ou une origine sur deux (« mixte »).
+# La réserve d'arrêt anticipé est toujours « sans plan » (ML-24).
+PROMO_STRATEGIES = ("realise", "sans_plan", "mixte")
+PROMO_TRAINING = "realise"
+EARLY_STOPPING_ROUNDS = 100
 MIN_LEVEL = 0.1               # niveau plancher (ventes / jour) pour la mise à l'échelle
 # variables exprimées en ventes de la série : divisées par son niveau récent quand on met à l'échelle
 LEVEL_COLS = (["l%d" % k for k in range(7)] + ["m%d" % w for w in WINDOWS]
@@ -243,6 +249,11 @@ class GlobalGBMForecaster(Forecaster):
         self.scaled = False           # cible relative au niveau récent de la série (décidé à l'apprentissage)
         self.carried = carried_columns(spec)   # M04-L02 : variables lues à l'origine seulement
         self.feature_version = FEATURE_VERSION  # M04-L04 : contrat des caractéristiques (absent = version 1)
+        # M04-L06 : stratégie d'apprentissage des variables planifiables (promotions) et patience de l'arrêt anticipé
+        self.promo_training = str(params.get("promo_training", PROMO_TRAINING))
+        if self.promo_training not in PROMO_STRATEGIES:
+            raise ValueError(f"promo_training inconnu : {self.promo_training} (attendu : {PROMO_STRATEGIES})")
+        self.early_stopping_rounds = int(params.get("early_stopping_rounds", EARLY_STOPPING_ROUNDS))
 
     def _fv(self) -> int:
         return int(getattr(self, "feature_version", 1))
@@ -449,7 +460,7 @@ class GlobalGBMForecaster(Forecaster):
         return [c for c in self.spec.known_future if c != "price" and c not in self._carried_cols()]
 
     def _design(self, P: _Panel, origins: List[int], last_target: int, groups: bool = False,
-                sans_plan: bool = False):
+                sans_plan: bool = False, training: bool = False):
         """Lignes (origine, série, h) et cibles ; `groups` : identifiant (origine, série) de chaque
         ligne, pour mesurer l'erreur sur le total de la semaine prévue.
         `sans_plan` (réserve interne, ML-24) : variables planifiables des jours prévus = 0 déclaré, comme la
@@ -474,7 +485,9 @@ class GlobalGBMForecaster(Forecaster):
             return (*out, np.array([], int)) if groups else out
         cols: Optional[Dict[str, np.ndarray]] = None
         pos = 0
-        for o, keep, _, _ in plan:
+        strategy = getattr(self, "promo_training", "realise") if training else "realise"
+        planned = [f"{c}_{x}" for c in self._planned_cols() for x in ("t", "next")]
+        for i, (o, keep, _, _) in enumerate(plan):
             agg = P.aggregates(o, H)
             f = self._feature_arrays(P, o, hs, agg)
             if cols is None:
@@ -482,6 +495,10 @@ class GlobalGBMForecaster(Forecaster):
             k = int(keep.sum())
             for name, a in f.items():
                 cols[name][pos:pos + k] = a[keep]
+            if strategy == "sans_plan" or (strategy == "mixte" and i % 2 == 1):
+                for name in planned:
+                    if name in cols:
+                        cols[name][pos:pos + k] = 0.0
             pos += k
         if sans_plan:
             for c in self._planned_cols():
@@ -526,7 +543,8 @@ class GlobalGBMForecaster(Forecaster):
         from src.models.lgb_compat import eval_kwargs
         est = self._estimator(self.lgb_params["n_estimators"])
         est.fit(Xtr, ytr, sample_weight=wtr, **eval_kwargs(est, Xho, yho_fit, who if scaled else None),
-                categorical_feature=self.categorical, callbacks=[lgb.early_stopping(100, verbose=False)])
+                categorical_feature=self.categorical,
+                callbacks=[lgb.early_stopping(int(getattr(self, "early_stopping_rounds", 100)), verbose=False)])
         best = max(int(est.best_iteration_ or self.lgb_params["n_estimators"]), 1)
         pred = np.clip(est.predict(Xho, num_iteration=best), 0, None) * lho
         _, g = np.unique(gho, return_inverse=True)
@@ -552,7 +570,7 @@ class GlobalGBMForecaster(Forecaster):
             cut = end - (self.inner_holdout_days if v < 2 else max(self.inner_holdout_days, H))
             tr = list(range(warm, cut - H + 1, step))
             ho = list(range(cut, end - H + 1, step))
-            Xtr, ytr = self._design(P, tr, cut)
+            Xtr, ytr = self._design(P, tr, cut, training=True)
             Xho, yho, gho = self._design(P, ho, end, groups=True, sans_plan=v >= 2)
             mode = self.params.get("scaling", SCALING)
             if len(Xtr) and len(Xho) and yho.sum() > 0:
@@ -570,7 +588,7 @@ class GlobalGBMForecaster(Forecaster):
             else:   # historique trop court pour une réserve : nombre d'arbres prudent, sans mise à l'échelle
                 self.scaled = mode is True
                 self.best_iteration = min(300, int(self.lgb_params["n_estimators"]))
-        X, y = self._design(P, list(range(warm, end - H + 1, step)), end)
+        X, y = self._design(P, list(range(warm, end - H + 1, step)), end, training=True)
         w = None
         if getattr(self, "scaled", False):       # absent des modèles enregistrés avant
             X, lvl = self._to_relative(X, inplace=True)
@@ -676,4 +694,12 @@ class GlobalGBMForecaster(Forecaster):
                 "best_iteration": self.best_iteration, "n_features": len(self.columns),
                 "feature_importance": imp, "carried_forward": self._carried_cols(),
                 "feature_contract": {"version": fv, "sha256": contract.fingerprint() if fv >= 2 else None},
+                # M04-L06 : réglages d'apprentissage publiés (absents des modèles d'avant : valeurs d'alors)
+                "training": {"seed": self.seed, "scaling": self.params.get("scaling", SCALING),
+                             "scaled": getattr(self, "scaled", False),
+                             "promo_training": getattr(self, "promo_training", "realise"),
+                             "early_stopping_rounds": int(getattr(self, "early_stopping_rounds", 100)),
+                             "calendar_events": bool(getattr(self.spec, "calendar_events", False)),
+                             "holiday_country": getattr(self.spec, "holiday_country", None),
+                             "inner_holdout_days": self.inner_holdout_days},
                 "trained_through": getattr(self, "trained_through", None), **self.info}

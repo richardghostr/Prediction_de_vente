@@ -488,7 +488,9 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     kpi = {"horizon": H, "start": str(first.date()), "end": str((first + span).date()),
            "units": fut_units, "units_prev": float(prev.sum()) if len(prev) else None,
            "units_ly": float(ly.sum()) if len(ly) else None,
-           "revenue": float(per["revenue_pred"].sum()) if "revenue_pred" in per else None}
+           "revenue": float(per["revenue_pred"].sum()) if "revenue_pred" in per else None,
+           # M04-L06 : totaux partiels si des séries sont en abstention (jamais présentés comme complets)
+           "totals": info.get("totals") or {"partial": False, "series_excluded": 0, "detail": None}}
     if "price" in h:
         wprev = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
         kpi["revenue_prev"] = float((wprev[D.target] * wprev["price"]).sum())
@@ -499,7 +501,8 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     lo_r, hi_r = b["total"]
     total = {"history": [[str(d.date()), _f(v)] for d, v in past.items()],
              "forecast": [[str(d.date()), _f(v), _f(v * lo_r), _f(v * hi_r)] for d, v in tot.items()],
-             "band_source": b["source"], "evaluated_horizon": info.get("evaluated_horizon")}
+             "band_source": b["source"], "evaluated_horizon": info.get("evaluated_horizon"),
+             "partial": bool((info.get("totals") or {}).get("partial"))}
 
     # Répartition par produit et par magasin
     def breakdown(col: str, n: int = 12):
@@ -531,7 +534,21 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "by_product": breakdown(D.series_cols[-1]), "by_store": breakdown(D.series_cols[0]),
             "movers_up": movers(mv.sort_values("delta", ascending=False).head(6)),
             "movers_down": movers(mv.sort_values("delta").head(6)),
-            "alerts": alerts(ctx, warns), "data_end": str(last.date())}
+            "alerts": _with_partial_alert(alerts(ctx, warns), info), "data_end": str(last.date())}
+
+
+def _with_partial_alert(out: List[Dict[str, str]], info: Dict[str, Any]) -> List[Dict[str, str]]:
+    """M04-L06 : des séries sans prévision (abstention) rendent les totaux partiels ; on le dit."""
+    t = info.get("totals") or {}
+    if not t.get("partial"):
+        return out
+    n = int(t.get("series_excluded") or 0)
+    extra = {"level": "warning", "title": "Totaux partiels",
+             "detail": f"{_int_fr(n)} produit(s) ou magasin(s) n'ont pas assez d'historique, ni de référence "
+                       "comparable, pour être prévus : ils ne sont pas comptés dans les totaux affichés.",
+             "expert": "Séries en abstention : " + ", ".join(map(str, (info.get("abstained_series") or [])[:20]))}
+    rank = {"critical": 0, "warning": 1, "info": 2}
+    return sorted([extra, *out], key=lambda a: rank.get(a["level"], 3))
 
 
 def _plan_alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
