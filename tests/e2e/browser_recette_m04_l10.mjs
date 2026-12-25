@@ -140,7 +140,7 @@ async function main() {
   check("Long : stock lu comme des ventes, pas comme la demande", !/demande réelle/i.test(t) || /pas la demande|ventes, pas la demande/i.test(t), "");
   check("Long : aucune valeur « NaN » / « undefined » à l'écran", !/\bNaN\b|undefined/.test(t), t.match(/[^\n]*(NaN|undefined)[^\n]*/)?.[0]);
   check("Long : fiche lecture experte absente en mode simple", !(await has("#explain-expert")), "");
-  const gains = [...t.matchAll(/(\d+) % d'erreur en moins/g)].map((m) => m[1]);
+  const gains = [...t.matchAll(/(\d+)\s%\sd'erreur en moins/g)].map((m) => m[1]);
   check("ML-44 : un seul gain face à la méthode de bon sens sur la page (fiche = lecture simple)",
     gains.length >= 2 && new Set(gains).size === 1, gains.join(" / "));
   await a11y("Fiabilité (simple)");
