@@ -5,7 +5,8 @@
 3. Versions successives d'un plan : résultat déterministe, indépendant de l'ordre des lignes.
 4. Configuration abusive des covariables : aucune observation future transmise.
 
-Données synthétiques (`conftest.make_panel`), dossier temporaire.
+Les quatre points ont été reproduits (ML-16 à ML-19, xfail stricts au commit `7c192a4`) puis corrigés : ces
+tests sont devenus des non-régressions. Données synthétiques (`conftest.make_panel`), dossier temporaire.
 """
 from __future__ import annotations
 
@@ -14,7 +15,6 @@ import pandas as pd
 import pytest
 
 from conftest import make_panel, write_config, write_dataset
-from m04_defects import known_defect
 from test_m04_l02_protocol import ORIGIN, _Spy, _bt, setup  # noqa: F401  (fixture réutilisée)
 
 
@@ -29,7 +29,6 @@ def _env(root, **overrides):
     return cfg
 
 
-@known_defect("ML-16", "horizon 14, pas 7 : jours cibles communs aux blocs de sélection et d'étalonnage")
 def test_selection_and_calibration_targets_disjoint_long_horizon(tmp_path):
     """horizon 14 > pas 7 : les jours cibles du bloc d'étalonnage ne doivent pas avoir servi à la sélection."""
     from src.models.train import run_training
@@ -57,7 +56,6 @@ def _with_new_series(panel, first_day):
     return pd.concat([panel, new], ignore_index=True)
 
 
-@known_defect("ML-17", "série apparue après l'origine prévue à cette origine")
 def test_series_unknown_at_origin_not_forecast(setup):
     data, spec, _ = setup
     panel = _with_new_series(data.df, ORIGIN + pd.Timedelta(days=3))
@@ -84,11 +82,7 @@ def _versions(fut0):
     return pd.concat([v1, v2, v3], ignore_index=True)
 
 
-@pytest.mark.parametrize("order", [
-    "as_is",
-    pytest.param("reversed", marks=known_defect("ML-18", "versions de plan : dernière ligne gagnante (ordre inversé)")),
-    pytest.param("shuffled", marks=known_defect("ML-18", "versions de plan : dernière ligne gagnante (ordre mélangé)")),
-])
+@pytest.mark.parametrize("order", ["as_is", "reversed", "shuffled"])
 def test_latest_plan_version_at_origin_wins_any_order(setup, order):
     data, spec, _ = setup
     spy0 = _Spy()
@@ -101,7 +95,6 @@ def test_latest_plan_version_at_origin_wins_any_order(setup, order):
     assert (spy.futures[0]["on_promo"] == 0.0).all()
 
 
-@known_defect("ML-18", "deux versions contradictoires de même date de disponibilité acceptées")
 def test_contradictory_plan_versions_refused(setup):
     data, spec, _ = setup
     spy0 = _Spy()
@@ -119,8 +112,7 @@ def test_contradictory_plan_versions_refused(setup):
 
 # --- 4. Configuration abusive des covariables -------------------------------------------------------------
 
-@pytest.mark.parametrize("col", [pytest.param(c, marks=known_defect("ML-19", f"`{c}` accepté comme connu d'avance"))
-                                 for c in ("stock", "quantity", "quantity_returned", "day_status")])
+@pytest.mark.parametrize("col", ["stock", "quantity", "quantity_returned", "day_status"])
 def test_observed_columns_refused_as_known_future(tmp_path, col):
     from src.config import load_config
     from conftest import write_config as wc
@@ -138,7 +130,6 @@ def test_observed_columns_refused_as_known_future(tmp_path, col):
     assert refused
 
 
-@known_defect("ML-19", "stock futur réel transmis par une spécification abusive (scénario oracle)")
 def test_observed_columns_never_transmitted_even_by_spec(setup):
     """Spécification construite à la main (bancs) : une colonne observée déclarée « connue d'avance » n'est
     jamais transmise avec ses valeurs futures, même dans le scénario oracle."""

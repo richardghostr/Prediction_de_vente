@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Dict, List, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 import pandas as pd
 
@@ -55,8 +55,12 @@ def _d(o) -> str:
     return str(pd.Timestamp(o).date())
 
 
-def split_origins(origins: Sequence[pd.Timestamp]) -> Dict[str, Any]:
-    """Découpe chronologique des origines de validation en blocs SÉLECTION puis ÉTALONNAGE."""
+def split_origins(origins: Sequence[pd.Timestamp], horizon: Optional[int] = None) -> Dict[str, Any]:
+    """Découpe chronologique des origines de validation en blocs SÉLECTION puis ÉTALONNAGE.
+
+    Purge (ML-16) : une origine d'étalonnage dont la fenêtre ]o, o + horizon] recouvre celle de la dernière
+    origine de sélection est écartée (`purged`), pour qu'aucun jour cible ne serve aux deux blocs (horizon
+    supérieur au pas des origines). `horizon` absent : aucune purge (pas ≥ horizon supposé)."""
     o = sorted(pd.Timestamp(x) for x in origins)
     if len(o) != len(set(o)):
         raise ProtocolError("origines de validation en double")
@@ -74,7 +78,15 @@ def split_origins(origins: Sequence[pd.Timestamp]) -> Dict[str, Any]:
     else:
         sel, cal = o[:n - k], o[n - k:]
         status = "évalué"
-    return {"selection": sel, "calibration": cal, "calibration_status": status}
+    purged = []
+    if horizon and cal:
+        limit = max(sel) + pd.Timedelta(days=int(horizon))
+        purged = [x for x in cal if x < limit]
+        cal = [x for x in cal if x >= limit]
+        if not cal:
+            status = (f"étalonnage non évalué : les {len(purged)} origine(s) d'étalonnage recouvrent les jours "
+                      f"cibles de la sélection (horizon {horizon} jours) et sont écartées")
+    return {"selection": sel, "calibration": cal, "purged": purged, "calibration_status": status}
 
 
 def describe(blocks: Dict[str, Any], boundaries: Dict[str, Any], horizon: int, step_days: int,
@@ -87,6 +99,7 @@ def describe(blocks: Dict[str, Any], boundaries: Dict[str, Any], horizon: int, s
         "horizon": int(horizon), "step_days": int(step_days),
         "selection_origins": [_d(o) for o in blocks["selection"]],
         "calibration_origins": [_d(o) for o in blocks["calibration"]],
+        "purged_origins": [_d(o) for o in blocks.get("purged", [])],
         "calibration_status": blocks["calibration_status"],
         "inner_holdout_days": int(inner_holdout_days),
         "inner_holdout": "derniers jours du train (arrêt anticipé, choix internes du modèle global)",
@@ -109,6 +122,8 @@ def check_disjoint(protocol: Dict[str, Any], test_origins: List[pd.Timestamp], h
         raise ProtocolError("origines communes aux blocs de sélection et d'étalonnage")
     if sel and cal and max(sel) >= min(cal):
         raise ProtocolError("bloc d'étalonnage antérieur à la sélection")
+    if sel and cal and max(sel) + pd.Timedelta(days=int(horizon)) > min(cal):
+        raise ProtocolError("jours cibles communs aux blocs de sélection et d'étalonnage")
     v_end = pd.Timestamp(protocol["periods"]["validation"][1])
     if test_origins and min(pd.Timestamp(o) for o in test_origins) < v_end:
         raise ProtocolError("origine de test antérieure à la fin de la validation")

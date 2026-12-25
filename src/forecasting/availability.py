@@ -41,8 +41,27 @@ SCENARIO_LABELS = {
 }
 
 
+# Colonnes OBSERVÉES (connues seulement après coup) : jamais « connues d'avance » (ML-19). La cible, la date et
+# les identifiants sont ajoutés par `check_known_future`.
+OBSERVED_ONLY = ("stock", "quantity_returned", "day_status", "price_source", "_eval_target", "split")
+
+
 class LeakError(RuntimeError):
     """Une information postérieure à l'origine atteindrait le modèle."""
+
+
+def forbidden_known_future(known_future, target: str, date_col: str, series_cols, stock_col=None) -> List[str]:
+    """Colonnes déclarées connues d'avance alors qu'elles ne sont observées qu'après coup (ML-19)."""
+    banned = {*OBSERVED_ONLY, target, date_col, *series_cols} | ({stock_col} if stock_col else set())
+    return sorted(c for c in known_future if c in banned)
+
+
+def check_known_future(spec) -> None:
+    bad = forbidden_known_future(spec.known_future, spec.target, spec.date_col, spec.series_cols,
+                                 getattr(spec, "stock_col", None))
+    if bad:
+        raise ValueError(f"Variables observées déclarées connues d'avance : {bad}. Leurs valeurs futures ne sont "
+                         "pas connues au moment de prévoir (fuite) : retirez-les de `known_future`.")
 
 
 def carried_columns(spec) -> List[str]:
@@ -77,13 +96,29 @@ def last_known(history: pd.DataFrame, keys: pd.DataFrame, spec, col: str) -> np.
 
 
 def _merge_plan(fut: pd.DataFrame, plan: pd.DataFrame, spec, cols: List[str]) -> Tuple[pd.DataFrame, Dict[str, int]]:
+    """Fusion déterministe (ML-18) : par jour et série, la version la plus récente disponible (`known_since`
+    maximal) ; deux versions de même date de disponibilité aux valeurs différentes sont refusées ; doublons
+    identiques ignorés. Sans `known_since` (plan saisi maintenant) : doublons contradictoires refusés."""
     d = spec.date_col
     given = plan.copy()
     given[d] = pd.to_datetime(given[d]).dt.normalize()
     for c in spec.series_cols:
         given[c] = given[c].astype(str)
     keep = [c for c in cols if c in given.columns]
-    given = given.drop_duplicates([d, *spec.series_cols], keep="last")
+    key = [d, *spec.series_cols]
+    version = [KNOWN_SINCE] if KNOWN_SINCE in given.columns else []
+    if version:
+        given[KNOWN_SINCE] = pd.to_datetime(given[KNOWN_SINCE]).dt.normalize()
+    for c in keep:
+        given[c] = pd.to_numeric(given[c], errors="coerce")
+    if keep:
+        distinct = given.drop_duplicates([*key, *version, *keep])
+        clash = distinct.duplicated([*key, *version], keep=False)
+        if clash.any():
+            raise ValueError(f"Plan contradictoire : {int(clash.sum())} ligne(s) donnent des valeurs différentes pour "
+                             "un même jour, une même série" + (" et une même date de disponibilité" if version else "")
+                             + " : impossible de choisir sans dépendre de l'ordre du fichier.")
+    given = given.sort_values([*key, *version], kind="stable").drop_duplicates(key, keep="last")
     merged = fut.merge(given[[d, *spec.series_cols, *keep]], how="left", on=[d, *spec.series_cols],
                        suffixes=("", "_plan"), validate="many_to_one")
     filled = {}
@@ -105,6 +140,7 @@ def future_frame(history: pd.DataFrame, keys: pd.DataFrame, spec, origin, scenar
     planifiables pour les mêmes lignes, exigées par le scénario `oracle` et refusées ailleurs."""
     if scenario not in SCENARIOS:
         raise ValueError(f"scénario d'information inconnu : {scenario!r} (connus : {list(SCENARIOS)})")
+    check_known_future(spec)
     s, origin = spec, pd.Timestamp(origin)
     if len(history) and pd.Timestamp(history[s.date_col].max()) > origin:
         raise LeakError(f"historique postérieur à l'origine {origin.date()} transmis au scénario d'information")
@@ -161,7 +197,7 @@ def merge_info(infos: List[Dict[str, Any]]) -> Dict[str, Any]:
             for c, n in i.get(k, {}).items():
                 acc[c] = acc.get(c, 0) + int(n)
         out[k] = acc
-    for k in ("plan_rows_after_origin", "plan_rows_without_date"):
+    for k in ("plan_rows_after_origin", "plan_rows_without_date", "series_unknown_at_origin_rows"):
         if any(k in i for i in infos):
             out[k] = sum(int(i.get(k, 0)) for i in infos)
     return out

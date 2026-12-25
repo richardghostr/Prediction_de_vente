@@ -69,8 +69,18 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
 )}
 
-# M04-L03 (vérifications ciblées du protocole L02) : à résoudre dans le lot L03.
-_L03 = (
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    KnownDefect("ML-08", "P2", "Cible et statuts de jour non exploités",
+                "cible = quantité brute ; retours ignorés ; jours « imputed » traités comme observés ; ruptures "
+                "seulement censurées ; day_status et price_source non lus par l'entraînement", "test",
+                "cible et statuts documentés, utilisés et testés", "L01"),
+    KnownDefect("ML-10", "P3", "MASE ignore en silence les séries d'échelle nulle",
+                "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "test",
+                "nombre de séries exclues publié avec la MASE", "L01"),
+    # M04-L02 : preuves dans tests/module04/test_m04_l02_protocol.py (et _consolidation.py pour ML-15).
+    # M04-L03 : vérifications ciblées du protocole L02 (preuves : test_m04_l03_checks.py).
     KnownDefect("ML-16", "P2", "Jours cibles communs aux blocs de sélection et d'étalonnage",
                 "protocol.split_origins coupe les origines sans tenir compte de l'horizon : horizon 14, pas 7 → "
                 "fenêtres de la fin de sélection et du début d'étalonnage chevauchantes", "test",
@@ -87,19 +97,6 @@ _L03 = (
                 "config : known_future non contrôlé (stock, cible, retours, statut) ; le scénario oracle transmet "
                 "alors leurs valeurs futures réelles", "test",
                 "configuration refusée ; colonnes observées jamais transmises comme futur", "L03"),
-)
-KNOWN_DEFECTS.update({d.ident: d for d in _L03})
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    KnownDefect("ML-08", "P2", "Cible et statuts de jour non exploités",
-                "cible = quantité brute ; retours ignorés ; jours « imputed » traités comme observés ; ruptures "
-                "seulement censurées ; day_status et price_source non lus par l'entraînement", "test",
-                "cible et statuts documentés, utilisés et testés", "L01"),
-    KnownDefect("ML-10", "P3", "MASE ignore en silence les séries d'échelle nulle",
-                "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "test",
-                "nombre de séries exclues publié avec la MASE", "L01"),
-    # M04-L02 : preuves dans tests/module04/test_m04_l02_protocol.py (et _consolidation.py pour ML-15).
     KnownDefect("ML-02", "P1", "Validation et sélection avec les promotions futures réelles",
                 "on_promo est known_future (non reporté) : le backtest lit la promotion réelle, la production "
                 "suppose 0 sans plan (backtest.ProductionDefaults n'est pas utilisé pour sélectionner)", "test",

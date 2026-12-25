@@ -121,7 +121,8 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     origins = rolling_origins(v_start, v_end, cfg.step_days)
     # M04-L02 : protocole unique — bloc de sélection puis bloc d'étalonnage, disjoints et chronologiques ;
     # historique insuffisant → ProtocolError (modèle non évalué), jamais d'évaluation de façade.
-    blocks = proto.split_origins(origins)
+    blocks = proto.split_origins(origins, cfg.horizon)
+    origins = [*blocks["selection"], *blocks["calibration"]]      # origines purgées : ni sélection ni étalonnage
     sel_origins = set(blocks["selection"])
     protocol = proto.describe(blocks, data.boundaries, cfg.horizon, cfg.step_days, cfg.inner_holdout_days, SANS_PLAN)
     scales = mase_scales(train, spec.series_cols, spec.date_col, spec.target)

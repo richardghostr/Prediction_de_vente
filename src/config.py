@@ -124,6 +124,11 @@ def load_config(path: Optional[os.PathLike] = None) -> Config:
         unreliable_periods=list(d.get("unreliable_periods") or []),
         carried_forward=[c for c in (d.get("carried_forward") or []) if c in (d.get("known_future") or [])],
     )
+    from src.forecasting.availability import forbidden_known_future
+    bad = forbidden_known_future(data.known_future, data.target, data.date_col, data.series_cols, data.stock_col)
+    if bad:
+        raise ValueError(f"data.known_future : variables observées déclarées connues d'avance {bad} ; leurs valeurs "
+                         "futures ne sont pas connues au moment de prévoir (M04-L03, ML-19).")
     horizon = int(raw["forecast"]["horizon"])
     lags = sorted(int(x) for x in raw["features"]["lags"])
     if min(lags) < horizon:

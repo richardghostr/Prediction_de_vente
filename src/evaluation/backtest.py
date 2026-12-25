@@ -41,17 +41,23 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
     truth_col = EVAL_TARGET if EVAL_TARGET in panel.columns else s.target
     hidden = {"split", EVAL_TARGET}
     out, infos = [], []
+    # ML-17 : une série n'est prévue à l'origine o que si elle existe dans les données au plus tard à o
+    first_seen = panel.groupby(join_key(panel, s.series_cols), sort=False)[s.date_col].min()
     for o in origins:
         first, last = forecast_window(o, horizon, period_end)
         history = panel[panel[s.date_col] <= o]
         mask = (panel[s.date_col] >= first) & (panel[s.date_col] <= last)
         truth = panel.loc[mask]
+        known = join_key(truth, s.series_cols).map(first_seen) <= o
+        unknown_rows = int((~known).sum())
+        truth = truth[known.to_numpy()]
         if truth.empty:
             continue
         oracle = truth[[c for c in planned_columns(s) if c in truth.columns]] if scenario == ORACLE else None
         future, info = future_frame(history, truth[[s.date_col, *s.series_cols]], s, o, scenario,
                                     plan=plan, oracle=oracle)
         future = future[cols]
+        info["series_unknown_at_origin_rows"] = unknown_rows
         infos.append(info)
         yhat = model.predict(history[[c for c in panel.columns if c not in hidden]], future)
         res = truth[[s.date_col, *s.series_cols, *s.known_future]].copy()
