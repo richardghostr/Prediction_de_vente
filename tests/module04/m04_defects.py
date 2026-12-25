@@ -33,7 +33,20 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # Après L09 : aucun défaut ML ouvert (ML-06 résolu en L09, banc experiment_m04_l09.py).
+    # M04-L10 : constatés pendant l'intégration de bout en bout (code de 1849e8a), reproduits par
+    # tests/module04/test_m04_l10_defects.py avant correction.
+    KnownDefect("ML-38", "P2", "Devise inconnue ou non euro affichée en euros",
+                "service._revenue_kpi ne publie pas la devise d'un chiffre d'affaires mono-devise ; ui.money impose "
+                "currency: \"EUR\" à tout montant", "test",
+                "devise publiée avec le chiffre d'affaires ; devise inconnue déclarée et affichée sans symbole", "L10"),
+    KnownDefect("ML-39", "P3", "Méthode non déclarée annoncée comme un repli",
+                "predict.fallback_report et selection.coverage comptent fallback_method = non_declare (modèle sans "
+                "trace, ex. XGBoost) parmi les replis ; l'avertissement de production l'annonce à l'utilisateur",
+                "test", "non déclaré publié à part, jamais présenté comme un repli constaté", "L10"),
+    KnownDefect("ML-40", "P2", "Changement de version des données à date égale non signalé",
+                "service.alerts ne compare que la date des dernières ventes à production_trained_through ; une "
+                "correction ou un retour arrière publiés sans nouvelle date laissent croire le modèle à jour",
+                "test", "alerte de désalignement quand la version publiée diffère de celle du modèle", "L10"),
 )}
 
 

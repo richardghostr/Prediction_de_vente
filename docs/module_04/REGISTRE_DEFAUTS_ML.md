@@ -133,3 +133,14 @@ inconnue » déclarée pour les anciens runs et imports ; ML-33 à ML-36 — `sr
 (abstention = NaN comptée à part, effectif minimal par niveau et 2 origines, continuité en zéro, niveaux 2,5 à
 97,5 % et intervalles centraux) ; ML-37 — `service.day_band` et la fourchette du total ne lisent plus jamais le
 test (`null` + motif).
+
+## Défauts constatés en L10 (intégration de bout en bout)
+
+Constatés au commit `1849e8a`, reproduits par `tests/module04/test_m04_l10_defects.py` (xfail stricts au commit
+de reproduction, avant toute correction).
+
+| ID | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-38 | P2 — ouvert | Devise inconnue ou non euro affichée en euros : `service._revenue_kpi` ne publie pas la devise d'un chiffre d'affaires mono-devise ; `ui.money` impose `currency: "EUR"`. | test : `test_ml38_single_currency_is_published_with_revenue`, `test_ml38_unknown_currency_is_declared_unknown`, `test_ml38_ui_money_format_does_not_force_euro` | Un espace en USD, ou sans devise déclarée, voit son chiffre d'affaires affiché en « € ». | L10 |
+| ML-39 | P3 — ouvert | Méthode non déclarée annoncée comme un repli : `predict.fallback_report` et `selection.coverage` comptent `fallback_method = non_declare` (modèle sans trace, par exemple XGBoost d'une ancienne configuration) parmi les replis. | test : `test_ml39_undeclared_method_is_not_announced_as_fallback`, `test_ml39_selection_coverage_does_not_count_undeclared_as_fallback` | Avertissement « prévision de repli pour N jour(s)-série » sans repli constaté ; décompte publié faux. | L10 |
+| ML-40 | P2 — ouvert | Changement de version des données à date égale non signalé : `service.alerts` ne compare que la date des dernières ventes à `production_trained_through`. | test : `test_ml40_version_change_without_new_dates_is_flagged` | Après une correction ou un retour arrière, le modèle paraît à jour alors qu'il a appris une autre version. | L10 |
