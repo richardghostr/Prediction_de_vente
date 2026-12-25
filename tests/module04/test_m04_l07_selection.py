@@ -268,3 +268,19 @@ def test_old_reference_rule_follows_new_default_but_user_rule_is_kept():
     mine = copy.deepcopy(cm.current_defaults())
     mine["selection"].update(reference="ets", reference_margin=0.4)
     assert cm.capture_overrides(mine) == {"selection": {"reference": "ets", "reference_margin": 0.4}}
+
+
+def test_models_declare_whether_they_read_planned_variables():
+    """Simulation d'un plan : seuls les modèles qui lisent les variables planifiées peuvent en montrer l'effet."""
+    from src.features.build import FeatureSpec
+    from src.models.ensemble import EnsembleForecaster
+    from src.models.registry import MODEL_CLASSES
+    spec = FeatureSpec("date", ["store_id", "product_id"], "quantity", ["price", "on_promo"], 7, [7], [7, 28],
+                       False, "FR", ["price"])
+    uses = {n: MODEL_CLASSES[n](spec, {}).uses_planned_variables for n in ("naive", "seasonal_naive",
+                                                                           "weekday_mean", "ets", "lightgbm")}
+    assert uses == {"naive": False, "seasonal_naive": False, "weekday_mean": False, "ets": False, "lightgbm": True}
+    stat = EnsembleForecaster(spec, {}, members={"ets": MODEL_CLASSES["ets"](spec, {})})
+    mixed = EnsembleForecaster(spec, {}, members={"ets": MODEL_CLASSES["ets"](spec, {}),
+                                                  "lightgbm": MODEL_CLASSES["lightgbm"](spec, {})})
+    assert stat.uses_planned_variables is False and mixed.uses_planned_variables is True

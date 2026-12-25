@@ -168,6 +168,31 @@ Lecture :
 - Effectifs par profil : 196 lignes (long), 392 (large), 28 (court). Détail complet, y compris « large » et
   « court » : `benchmark/experiment_l07_selection.json`.
 
+### 4.4 Conséquence produit : simulation de promotions (D-M04-59)
+
+La CI de `0a352db` a révélé une conséquence de la suppression de la référence
+(`test_series_detail_and_simulation`). Sur le panel de test, ETS est désormais retenu, parce qu'il est meilleur.
+
+**Le problème.** ETS ne lit pas les variables planifiées : un plan promotionnel simulé ne changeait pas la
+prévision, et rien ne le signalait.
+
+**La correction.**
+
+- Chaque modèle déclare `uses_planned_variables`.
+- La simulation publie `plan_used`.
+- Si le modèle retenu ignore le plan, un avertissement explicite s'affiche dans l'API et dans l'interface.
+- Aucun modèle n'est imposé pour rendre la simulation possible.
+
+**Tests.**
+
+- `test_models_declare_whether_they_read_planned_variables` ;
+- `test_series_detail_and_simulation` : effet du plan si `plan_used`, sinon prévision inchangée **et**
+  avertissement.
+
+**Limite.** Une entreprise dont le modèle retenu est statistique ne peut plus simuler l'effet d'une promotion
+tant qu'un modèle qui lit le plan n'est pas retenu. C'est le prix d'une sélection sans préférence, à arbitrer par
+le propriétaire (par exemple, un réglage explicite par espace).
+
 ## 5. Requalification ciblée des seuils (partie E)
 
 Sonde : `probe_m04_l07_thresholds.py`, journal 251, `benchmark/probe_l07_thresholds.json`.
@@ -206,7 +231,7 @@ Sonde : `probe_m04_l07_thresholds.py`, journal 251, `benchmark/probe_l07_thresho
 
 ## 7. Preuves (tests)
 
-**`tests/module04/test_m04_l07_selection.py` (28 tests)** :
+**`tests/module04/test_m04_l07_selection.py` (29 tests)** :
 
 - candidat parfait et référence parfaite ;
 - scores invalides : NaN, infini, négatif, absent, texte, booléen ;
@@ -222,7 +247,8 @@ Sonde : `probe_m04_l07_thresholds.py`, journal 251, `benchmark/probe_l07_thresho
 - repli entre magasins limité à l'espace ;
 - clés historiques de `selection.json` ;
 - règle par défaut re-décidée ;
-- ancienne règle suivie par les espaces non modifiés, règle de l'utilisateur conservée.
+- ancienne règle suivie par les espaces non modifiés, règle de l'utilisateur conservée ;
+- déclaration de l'usage des variables planifiées par modèle (D-M04-59).
 
 **Registre.**
 

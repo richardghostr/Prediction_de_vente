@@ -57,6 +57,10 @@ class EnsembleForecaster(Forecaster):
         self.last_fallback = member_trace(traces, out.isna().to_numpy(), future.index)
         return out
 
+    @property
+    def uses_planned_variables(self) -> bool:          # type: ignore[override]
+        return any(getattr(m, "uses_planned_variables", False) for m in self.members.values())
+
     def describe(self) -> Dict[str, Any]:
         return {"name": self.name, "members": self.member_names}
 

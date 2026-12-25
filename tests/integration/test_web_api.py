@@ -189,8 +189,16 @@ def test_series_detail_and_simulation(client, company):
     plan = [{"date": r["date"], "price": r["price"], "on_promo": 1} for r in s["forecast"]]
     sim = client.post(f"/api/spaces/{sid}/simulate", json={"store": "S1", "product": "P1", "horizon": 7, "plan": plan})
     assert sim.status_code == 200, sim.text
-    base, promo = sum(r["y"] for r in s["forecast"]), sum(r["y"] for r in sim.json()["forecast"])
-    assert promo > base                               # effet promo appris sur le panel synthétique
+    body = sim.json()
+    base, promo = sum(r["y"] for r in s["forecast"]), sum(r["y"] for r in body["forecast"])
+    # M04-L07 : aucun modèle privilégié ; l'effet d'un plan n'existe que si le modèle retenu lit les variables
+    # planifiées — sinon la prévision est inchangée et l'application le dit (jamais un « effet nul » muet).
+    selected = client.get(f"/api/spaces/{sid}/performance").json()["run"]["selected"]
+    assert body["plan_used"] is (selected in ("lightgbm", "xgboost", "ensemble")) and s["plan_used"] is None
+    if body["plan_used"]:
+        assert promo > base                           # effet promo appris sur le panel synthétique
+    else:
+        assert promo == base and any("n'utilise pas les promotions" in w for w in body["warnings"])
     bad = client.post(f"/api/spaces/{sid}/simulate",
                       json={"store": "S1", "product": "P1", "plan": [{"date": "x", "price": -1}]})
     assert bad.status_code == 422

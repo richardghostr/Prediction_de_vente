@@ -189,7 +189,9 @@ function render(panel, c, d) {
       $("[data-gap-total]", panel).innerHTML = total > 0 ? delta((st - total) / total) : "—";
       const sRev = scenario.every((x) => x.revenue == null) ? null : scenario.reduce((a, x) => a + (x.revenue || 0), 0);
       $("#sd-note", panel).innerHTML = `Scénario : <b class="num">${num(st)}</b> u. (${spct(total > 0 ? (st - total) / total : null)})` +
-        (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "");
+        (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "") +
+        // M04-L07 : modèle retenu sans variables planifiées → le scénario est sans effet, et on le dit
+        (r.plan_used === false ? `<br><span class="muted">Le modèle retenu n'utilise pas les promotions : ce scénario ne change pas la prévision (ce n'est pas une mesure de l'effet de la promotion).</span>` : "");
       draw();
     } catch (err) {
       toastError(err, "simuler ce scénario");

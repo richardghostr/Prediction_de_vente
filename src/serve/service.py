@@ -889,10 +889,19 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
         fut = pd.DataFrame(plan)
         fut[D.date_col] = pd.to_datetime(fut.pop("date"))
         fut[D.series_cols[0]], fut[D.series_cols[-1]] = str(store), str(product)
-        res = forecast(s, int(horizon), fut, cfg=cfg, model=_model(run_dir, run), run=run)
+        model = _model(run_dir, run)
+        res = forecast(s, int(horizon), fut, cfg=cfg, model=model, run=run)
         per = res.per_series.rename(columns={f"{D.target}_pred": "pred"})
-        warns = res.warnings
+        warns = list(res.warnings)
+        # M04-L07 : aucun modèle n'est privilégié ; si le modèle retenu ignore les variables planifiées, le plan
+        # simulé est sans effet — dit explicitement, jamais un « effet nul » présenté comme une mesure.
+        plan_used = bool(getattr(model, "uses_planned_variables", False))
+        if not plan_used:
+            warns.append(f"Le modèle retenu ({run['selected']}) n'utilise pas les promotions ni les autres variables "
+                         "planifiées : le plan simulé ne change pas cette prévision. Ce n'est pas une mesure de "
+                         "l'effet de la promotion.")
     else:
+        plan_used = None
         allp, _, warns = base_forecast(ctx, horizon)
         per = allp[allp["series_key"] == key]
     per = per.sort_values(D.date_col)
@@ -925,6 +934,7 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
                  "reliability_week": reliability(_f(t.get("weekly_WAPE"))) if t.get("weekly_WAPE") is not None
                  else None},
         "warnings": warns,
+        "plan_used": plan_used,
     }
 
 

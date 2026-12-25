@@ -233,6 +233,7 @@ class _Panel:
 
 class GlobalGBMForecaster(Forecaster):
     name = "lightgbm"
+    uses_planned_variables = True
 
     def __init__(self, spec: FeatureSpec, params: Dict[str, Any] | None = None, seed: int = 42,
                  inner_holdout_days: int = 56):

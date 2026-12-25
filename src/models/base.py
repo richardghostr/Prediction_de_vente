@@ -21,6 +21,9 @@ from src.data.keys import join_key
 
 class Forecaster:
     name = "base"
+    # M04-L07 : le modèle lit-il les variables planifiables des jours prévus (promotions…) ? Les modèles
+    # statistiques n'en lisent aucune : un plan simulé n'a alors aucun effet, et l'application le dit.
+    uses_planned_variables = False
 
     def __init__(self, spec: FeatureSpec, params: Dict[str, Any] | None = None, seed: int = 42):
         self.spec = spec
