@@ -53,6 +53,16 @@ logger = get_logger(__name__)
 Progress = Optional[Callable[[str], None]]
 
 
+def _common_rows(preds: Dict[str, pd.DataFrame]) -> Dict[str, "pd.Series"]:
+    """Masque, par candidat, des lignes de la population commune (vérité connue, prévues par tous)."""
+    keys = ["origin", "series_key", "h"]
+    ok = None
+    for p in preds.values():
+        k = pd.MultiIndex.from_frame(p.loc[p["y_true"].notna() & p["y_pred"].notna(), keys])
+        ok = k if ok is None else ok.intersection(k)
+    return {n: pd.Series(pd.MultiIndex.from_frame(p[keys]).isin(ok), index=p.index) for n, p in preds.items()}
+
+
 def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
     """Règle fixée à l'avance : meilleure métrique, puis le plus simple à `tolerance` près
     (relative au meilleur score si `selection_relative`, absolue pour les anciennes configurations)."""
@@ -132,7 +142,7 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
                 train.groupby(spec.series_cols).ngroups)
 
     # 2. Validation de chaque candidat dans les mêmes conditions
-    results, preds_all, fitted, by_name = {}, [], {}, {}
+    results, preds_all, fitted, by_name, seconds = {}, [], {}, {}, {}
     for i, name in enumerate(names, 1):
         if progress:
             progress(f"validation {i}/{len(names)} : {name}")
@@ -154,17 +164,30 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         by_name[name] = preds
         preds_all.append(preds)
         fitted[name] = model
-        ps = preds[preds["block"] == "selection"]          # la sélection ne lit que son bloc
+        seconds[name] = round(time.time() - t0, 1)
+
+    # M04-L05 (ML-05) : comparaison sur la POPULATION COMMUNE du bloc de sélection — lignes à vérité connue que
+    # tous les candidats ont prévues. Une abstention retire la ligne pour tous (aucun candidat n'est noté sur des
+    # cas plus faciles qu'un autre) et reste comptée pour le candidat qui s'abstient.
+    common = _common_rows({n: p[p["block"] == "selection"] for n, p in by_name.items()})
+    for name, preds in by_name.items():
+        sel = preds[preds["block"] == "selection"]
+        ps = sel[common[name]]
+        truth = sel[sel["y_true"].notna()]
         results[name] = {
             "overall": summarize(ps, scales),
             "by_horizon": by_group(ps, ["h"]).to_dict("records"),
             "by_series": by_group(ps, ["series_key"]).to_dict("records"),
-            "model": model.describe(),
-            "seconds": round(time.time() - t0, 1),
+            "coverage": {"rows_with_truth": int(len(truth)), "common_rows": int(len(ps)),
+                         "abstentions": int(truth["y_pred"].isna().sum()),
+                         "methods": ({str(k): int(v) for k, v in truth["fallback_method"].value_counts().items()}
+                                     if "fallback_method" in truth.columns else None)},
+            "model": fitted[name].describe(),
+            "seconds": seconds[name],
         }
         o = results[name]["overall"]
-        logger.info("%-15s WAPE=%.4f  MAE=%.2f  biais=%+.1f%%  MASE=%.3f  (%.1fs)", name, o["WAPE"], o["MAE"],
-                    100 * o["bias_pct"], o.get("MASE", float("nan")), results[name]["seconds"])
+        logger.info("%-15s WAPE=%s  MAE=%s  biais=%s  MASE=%s  abstentions=%d  (%.1fs)", name, o["WAPE"], o["MAE"],
+                    o["bias_pct"], o.get("MASE"), results[name]["coverage"]["abstentions"], seconds[name])
 
     # 3. Sélection
     selection = select_model(results, cfg)
@@ -201,7 +224,7 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     from src.features import contract as feature_contract
     save_json(run_dir / "feature_contract.json", {**feature_contract.document(), "sha256": feature_contract.fingerprint()})
     chosen = by_name[selection["selected"]]
-    calib = chosen[chosen["block"] == "etalonnage"]
+    calib = chosen[chosen["block"] == "etalonnage"].dropna(subset=["y_pred"])   # abstentions : pas d'erreur
     if len(blocks["calibration"]):
         tables = uncertainty.fit_tables(calib, source="validation — bloc d'étalonnage (origines "
                                         f"{protocol['calibration_origins'][0]} à {protocol['calibration_origins'][-1]}),"

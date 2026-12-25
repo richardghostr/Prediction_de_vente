@@ -39,6 +39,7 @@ import pandas as pd
 
 from src.features.build import FeatureSpec
 from src.models.base import Forecaster
+from src.forecasting import fallback as fb
 from src.data.keys import ambiguity_message, ambiguous_keys, join_key
 from src.features import contract
 from src.forecasting.availability import carried_columns
@@ -522,8 +523,9 @@ class GlobalGBMForecaster(Forecaster):
             ytr, yho_fit, who = ytr / wtr, yho / lho, lho
         else:
             yho_fit = yho
+        from src.models.lgb_compat import eval_kwargs
         est = self._estimator(self.lgb_params["n_estimators"])
-        est.fit(Xtr, ytr, sample_weight=wtr, eval_set=[(Xho, yho_fit)], eval_sample_weight=[who] if scaled else None,
+        est.fit(Xtr, ytr, sample_weight=wtr, **eval_kwargs(est, Xho, yho_fit, who if scaled else None),
                 categorical_feature=self.categorical, callbacks=[lgb.early_stopping(100, verbose=False)])
         best = max(int(est.best_iteration_ or self.lgb_params["n_estimators"]), 1)
         pred = np.clip(est.predict(Xho, num_iteration=best), 0, None) * lho
@@ -644,7 +646,24 @@ class GlobalGBMForecaster(Forecaster):
         out = pd.Series(pred, index=pd.MultiIndex.from_arrays([np.array(keys)[si], P.dates[t]]))
         fkey = join_key(future, s.series_cols)
         idx = pd.MultiIndex.from_arrays([fkey, future[s.date_col]])
-        return pd.Series(out.reindex(idx).to_numpy(float), index=future.index).fillna(0.0)
+        res = pd.Series(out.reindex(idx).to_numpy(float), index=future.index)
+        # M04-L05 (ML-05) : une série sans aucun jour observé avant l'origine n'a ni niveau ni historique propre ;
+        # sa prévision vient d'un repli explicable (ou d'une abstention), jamais d'un 0 de complément.
+        o_date = fb.origin_of(future, s.date_col)
+        past = history[(history[s.date_col] <= o_date) & history[s.target].notna()]
+        cold = ~fkey.isin(set(join_key(past, s.series_cols))).to_numpy()
+        trace = fb.frame(future.index)
+        if cold.any():
+            rp, rt = fb.resolve(history[history[s.date_col] <= o_date], future, cold, s.series_cols, s.date_col,
+                                s.target, "aucun jour observé pour cette série avant l'origine (modèle global sans "
+                                "niveau propre)")
+            res = res.where(~cold, rp)
+            trace.loc[cold] = rt.loc[cold].to_numpy()
+        undeclared = res.isna().to_numpy() & (trace["fallback_method"] != fb.ABSTAIN).to_numpy()
+        if undeclared.any():
+            raise RuntimeError(f"lightgbm : {int(undeclared.sum())} prévision(s) manquante(s) non déclarée(s)")
+        self.last_fallback = trace
+        return res
 
     def describe(self) -> Dict[str, Any]:
         imp = None

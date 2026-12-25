@@ -351,7 +351,15 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
             w_long = horizon_warning(LONGEST, Hev)
             warns = [w for w in warns if w != w_long] if H <= Hev else \
                 [horizon_warning(H, Hev) if w == w_long else w for w in warns]
-            return per[per["h"] <= H].reset_index(drop=True), info, warns
+            cut = per[per["h"] <= H].reset_index(drop=True)
+            if "fallback" in info:          # M04-L05 : décomptes de repli recalculés sur l'horizon découpé
+                from src.inference.predict import fallback_report
+                old = set(info.get("fallback_warnings") or [])
+                ab = info.get("abstained_series") or []
+                counts, fw = fallback_report(cut["fallback_method"], len(ab) * H, ab)
+                warns = [w for w in warns if w not in old] + fw
+                info = {**info, "fallback": counts, "fallback_warnings": fw}
+            return cut, info, warns
 
     def compute():
         res = forecast(history(ctx), horizon, plan_frame(ctx), cfg=cfg, model=_model(run_dir, run), run=run)
@@ -375,7 +383,7 @@ def bands(ctx: Ctx) -> Dict[str, Any]:
         if not p.exists():
             return {"series": {}, "total": (1.0, 1.0), "source": None}
         df = pd.read_csv(p, usecols=["date", "series_key", "origin", "y_true", "y_pred", "model"])
-        df = df[(df["model"] == run["selected"]) & df["y_true"].notna()]
+        df = df[(df["model"] == run["selected"]) & df["y_true"].notna() & df["y_pred"].notna()]
         res = df["y_true"] - df["y_pred"]
         q = res.groupby(df["series_key"]).quantile([0.1, 0.9]).unstack()
         tot = df.groupby(["origin", "date"])[["y_true", "y_pred"]].sum()

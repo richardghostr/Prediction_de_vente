@@ -31,6 +31,7 @@ from src.config import Config, load_config
 from src.data.load import (complete_calendar, excluded_mask, series_key,
                            validate_frame)
 from src.features.build import FeatureSpec
+from src.forecasting import fallback as fb
 from src.models.registry import get_run, library_versions, load_json, load_model
 from src.utils.logging import get_logger
 
@@ -108,6 +109,24 @@ def horizon_warning(horizon: int, H: int) -> str:
             "récursive, conservée à titre indicatif, et sa précision n'a pas été mesurée.")
 
 
+def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str]):
+    """(décompte des méthodes par jour-série, avertissements) d'une prévision (M04-L05, ML-05). Partagé avec le
+    découpage d'une prévision longue en horizons courts (`src.serve.service.base_forecast`)."""
+    counts = {str(k): int(v) for k, v in methods.value_counts().items()}
+    if abstained_rows:
+        counts[fb.ABSTAIN] = int(abstained_rows)
+    warns = []
+    if abstained:
+        warns.append(f"Aucune prévision pour {len(abstained)} série(s) sans historique observé ni référence "
+                     f"comparable (même produit dans un autre magasin) : {abstained[:20]}"
+                     f"{' …' if len(abstained) > 20 else ''}.")
+    used = {k: v for k, v in counts.items() if k not in (fb.MODEL, fb.ABSTAIN)}
+    if used:
+        warns.append("Prévision de repli (historique récent de la série ou même produit dans d'autres "
+                     f"magasins) pour {sum(used.values())} jour(s)-série : {used}.")
+    return counts, warns
+
+
 def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame] = None,
              run_id: Optional[str] = None, cfg: Optional[Config] = None,
              model=None, run: Optional[Dict[str, Any]] = None) -> ForecastResult:
@@ -163,11 +182,24 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
         block = fut[(fut[d.date_col] >= lo) & (fut[d.date_col] < lo + pd.Timedelta(days=H))].copy()
         block[d.target] = np.nan
         p = model.predict(work, block)
-        block["prediction"] = np.clip(p.values.astype(float), 0, None)
+        block["prediction"] = np.clip(p.reindex(block.index).values.astype(float), 0, None)
+        trace = getattr(model, "last_fallback", None)
+        block["fallback_method"] = (trace.reindex(block.index)["fallback_method"].to_numpy(object)
+                                    if trace is not None else "non_declare")
+        undeclared = block["prediction"].isna() & (block["fallback_method"] != fb.ABSTAIN)
+        if undeclared.any():
+            raise RuntimeError(f"{int(undeclared.sum())} prévision(s) manquante(s) non déclarée(s)")
         preds.append(block)
-        filled = block.drop(columns="prediction").assign(**{d.target: block["prediction"].values})
+        # une abstention reste inconnue (NaN) dans l'historique des blocs suivants, jamais un 0
+        filled = block.drop(columns=["prediction", "fallback_method"]).assign(**{d.target: block["prediction"].values})
         work = pd.concat([work, filled], ignore_index=True)
     out = pd.concat(preds, ignore_index=True)
+    # M04-L05 (ML-05) : replis comptés ; séries en abstention retirées du résultat (aucun 0 inventé) et signalées
+    abst = out["prediction"].isna()
+    abstained = sorted(set(series_key(out[abst], cfg))) if abst.any() else []
+    out = out[~abst]
+    fallback_counts, fallback_warnings = fallback_report(out["fallback_method"], int(abst.sum()), abstained)
+    warnings.extend(fallback_warnings)
     out = out.rename(columns={"prediction": f"{d.target}_pred"})
     if "price" in out.columns:
         out["revenue_pred"] = out[f"{d.target}_pred"] * out["price"]
@@ -180,7 +212,8 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
 
     info = {"run_id": run["run_id"], "model": run["selected"], "stage": run.get("stage"),
             "trained_through": run.get("production_trained_through") or run["periods"]["validation"][1],
-            "evaluated_horizon": H, "test_evaluated": run.get("test_evaluated", False)}
+            "evaluated_horizon": H, "test_evaluated": run.get("test_evaluated", False),
+            "fallback": fallback_counts, "abstained_series": abstained, "fallback_warnings": fallback_warnings}
     for w in warnings:
         logger.warning(w)
     return ForecastResult(per_series=out, total=total, model_info=info, warnings=warnings)

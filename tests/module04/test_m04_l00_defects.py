@@ -100,14 +100,12 @@ def test_ml04_gbm_horizon_7_trains():
 
 # --- ML-05 -------------------------------------------------------------------------------------------------
 
-@known_defect("ML-05", "seasonal_naive : série inconnue → zéro silencieux")
 def test_ml05_seasonal_naive_unknown_series_not_silent_zero():
     df = _panel()
     p = SeasonalNaiveForecaster(_spec(7)).predict(df, _unknown_future(df))
     assert not (p.fillna(-1) == 0).all()
 
 
-@known_defect("ML-05", "weekday_mean : série inconnue → zéro silencieux")
 def test_ml05_weekday_mean_unknown_series_not_silent_zero():
     df = _panel()
     p = WeekdayMeanForecaster(_spec(7)).fit(df).predict(df, _unknown_future(df))
@@ -116,7 +114,6 @@ def test_ml05_weekday_mean_unknown_series_not_silent_zero():
 
 # --- ML-07 -------------------------------------------------------------------------------------------------
 
-@known_defect("ML-07", "LightGBM : eval_set déprécié")
 def test_ml07_no_lightgbm_deprecation_warning():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

@@ -49,30 +49,10 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "global_gbm entraînable aux horizons 14, 28, 90 depuis L04, mais aucune précision mesurée au-delà de "
                 "7 jours ; inference.predict récursif jusqu'à 90 j", "banc",
                 "horizon h entraîné ou refusé explicitement, et chaque horizon publié mesuré", "L08"),
-    KnownDefect("ML-05", "P2", "Prévision nulle silencieuse pour une série inconnue",
-                "baselines : .fillna(0.0) (baselines.py l. 46, 54, 64) ; global_gbm.predict .fillna(0.0) "
-                "(l. 460) masque une prévision manquante", "test",
-                "série inconnue → repli déclaré (profil nouveau produit) ou absence explicite", "L05"),
     KnownDefect("ML-06", "P2", "Quantiles calibrés sur les prévisions qui ont servi à sélectionner",
                 "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
                 "modèle de production réentraîné", "code",
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
-    KnownDefect("ML-07", "P2", "Paramètre LightGBM eval_set déprécié",
-                "global_gbm.py l. 363 : est.fit(..., eval_set=...) → LGBMDeprecationWarning", "test",
-                "aucun avertissement de dépréciation, même arrêt anticipé (vérifié par différentiel)", "L05"),
-    # M04-L05 : audit des baselines et d'ETS (preuves : test_m04_l05_baselines.py).
-    KnownDefect("ML-25", "P2", "Baselines saisonnières dégradées en silence aux horizons > 7",
-                "baselines._lookup(t − 7k) avec k ≥ 1 : pour h > 7 le jour est après l'origine, absent de "
-                "l'historique → repli silencieux sur la dernière vente ; même jour de semaine inconnu → idem", "test",
-                "semaines observables k ≥ ⌈h/7⌉ ; jour inconnu → semaine observée précédente ; repli tracé", "L05"),
-    KnownDefect("ML-26", "P2", "ETS ajusté sur des valeurs surtout interpolées ; échecs remplacés en silence",
-                "baselines._ets_forecast : len(y) < 28 compte les jours calendaires (inconnus compris) puis "
-                "interpolate() ; toute exception → None → seasonal_naive sans trace", "test",
-                "nombre minimal de jours OBSERVÉS ; échec, non-convergence et repli comptés et tracés", "L05"),
-    KnownDefect("ML-27", "P3", "Processus ETS parallèles non bornés par la mémoire",
-                "baselines._pool : max_workers = os.cpu_count() quel que soit la RAM libre (machine de 16 Go, "
-                "souvent < 2 Go libres)", "code",
-                "nombre de processus borné par la mémoire libre mesurée et publié", "L05"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
     KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
@@ -87,6 +67,27 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L05 : baselines, replis, ETS, LightGBM (preuves : test_m04_l05_baselines.py et test_m04_l00_defects.py,
+    # xfail strict au 83e6e7a ; ML-27 : lecture du code et test de la borne).
+    KnownDefect("ML-05", "P2", "Prévision nulle silencieuse pour une série inconnue",
+                "baselines : .fillna(0.0) (baselines.py l. 46, 54, 64) ; global_gbm.predict .fillna(0.0) "
+                "(l. 460) masque une prévision manquante", "test",
+                "série inconnue → repli déclaré (profil nouveau produit) ou absence explicite", "L05"),
+    KnownDefect("ML-07", "P2", "Paramètre LightGBM eval_set déprécié",
+                "global_gbm.py l. 363 : est.fit(..., eval_set=...) → LGBMDeprecationWarning", "test",
+                "aucun avertissement de dépréciation, même arrêt anticipé (vérifié par différentiel)", "L05"),
+    KnownDefect("ML-25", "P2", "Baselines saisonnières dégradées en silence aux horizons > 7",
+                "baselines._lookup(t − 7k) avec k ≥ 1 : pour h > 7 le jour est après l'origine, absent de "
+                "l'historique → repli silencieux sur la dernière vente ; même jour de semaine inconnu → idem", "test",
+                "semaines observables k ≥ ⌈h/7⌉ ; jour inconnu → semaine observée précédente ; repli tracé", "L05"),
+    KnownDefect("ML-26", "P2", "ETS ajusté sur des valeurs surtout interpolées ; échecs remplacés en silence",
+                "baselines._ets_forecast : len(y) < 28 compte les jours calendaires (inconnus compris) puis "
+                "interpolate() ; toute exception → None → seasonal_naive sans trace", "test",
+                "nombre minimal de jours OBSERVÉS ; échec, non-convergence et repli comptés et tracés", "L05"),
+    KnownDefect("ML-27", "P3", "Processus ETS parallèles non bornés par la mémoire",
+                "baselines._pool : max_workers = os.cpu_count() quel que soit la RAM libre (machine de 16 Go, "
+                "souvent < 2 Go libres)", "code",
+                "nombre de processus borné par la mémoire libre mesurée et publié", "L05"),
     # M04-L04 : caractéristiques du modèle global (preuves : test_m04_l04_features.py, xfail au 4904fe9).
     KnownDefect("ML-20", "P1", "Lags « même jour de semaine » lus après l'origine quand h > 7",
                 "global_gbm._features : wd_k = Y[:, t - 7k] avec k ≥ 1 ; pour h > 7, t - 7 > o (vente future à "

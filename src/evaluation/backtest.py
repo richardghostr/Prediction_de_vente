@@ -10,17 +10,24 @@ de `src.forecasting.availability`, le même qu'en production : prix et variables
 valeur connue à l'origine ; promotions = plan disponible à l'origine, sinon aucune (scénario par
 défaut « sans_plan »). Les valeurs réellement observées après l'origine ne sont transmises que dans le
 scénario « oracle », réservé à la mesure (jamais à la sélection).
+
+M04-L05 (ML-05) : chaque ligne porte la méthode déclarée par le modèle (`fallback_method`, `fallback_source`,
+`fallback_motif`, voir `src.forecasting.fallback`) ; une abstention garde sa ligne (prévision NaN, vérité
+conservée) et est comptée dans `résultat.attrs["fallback"]`. Une prévision manquante NON déclarée comme
+abstention reste une erreur : aucune ligne difficile n'est retirée en silence.
 """
 from __future__ import annotations
 
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 
 from src.data.split import forecast_window
 from src.features.build import FeatureSpec
 from src.models.base import Forecaster
 from src.data.keys import join_key
+from src.forecasting import fallback as fb
 from src.forecasting.availability import ORACLE, SANS_PLAN, future_frame, merge_info, planned_columns
 from src.forecasting.target import EVAL_TARGET
 
@@ -66,11 +73,23 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
         res["h"] = (truth[s.date_col] - o).dt.days
         res["y_true"] = truth[truth_col].to_numpy(float)
         res["y_pred"] = yhat.reindex(truth.index).to_numpy(float)
+        trace = getattr(model, "last_fallback", None)
+        if trace is not None:
+            trace = trace.reindex(future.index).reindex(truth.index)
+            for c in fb.COLUMNS:
+                res[c] = trace[c].to_numpy(object)
+        else:                                    # modèle qui ne déclare pas de repli (ex. XGBoost historique)
+            res["fallback_method"], res["fallback_source"], res["fallback_motif"] = "non_declare", None, None
         out.append(res)
     df = pd.concat(out, ignore_index=True)
-    if df["y_pred"].isna().any():
-        raise RuntimeError(f"{model.name} : {int(df['y_pred'].isna().sum())} prévision(s) manquante(s)")
+    undeclared = df["y_pred"].isna() & (df["fallback_method"] != fb.ABSTAIN)
+    if undeclared.any():
+        raise RuntimeError(f"{model.name} : {int(undeclared.sum())} prévision(s) manquante(s) non déclarée(s)")
+    bad = df["y_pred"].notna() & ~np.isfinite(df["y_pred"].to_numpy(float))
+    if bad.any() or (df["y_pred"] < 0).any():
+        raise RuntimeError(f"{model.name} : prévision(s) non finie(s) ou négative(s)")
     df.attrs["availability"] = merge_info(infos)
+    df.attrs["fallback"] = {**fb.counts(df), "non_declare": int((df["fallback_method"] == "non_declare").sum())}
     return df
 
 
@@ -86,6 +105,10 @@ class ProductionDefaults:
     def __init__(self, model: Forecaster, spec: FeatureSpec):
         self.model, self.spec = model, spec
         self.name = getattr(model, "name", "modèle") + " (sans plan)"
+
+    @property
+    def last_fallback(self):
+        return getattr(self.model, "last_fallback", None)
 
     def predict(self, history: pd.DataFrame, future: pd.DataFrame) -> pd.Series:
         s, f = self.spec, future.copy()

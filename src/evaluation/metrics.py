@@ -92,8 +92,13 @@ def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, se
 
 
 def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
-    """`pred` : colonnes series_key, origin, y_true, y_pred (lignes sans vérité ignorées)."""
-    p = pred.dropna(subset=["y_true"])
+    """`pred` : colonnes series_key, origin, y_true, y_pred (lignes sans vérité ignorées).
+
+    M04-L05 : une ligne sans prévision (abstention déclarée) n'entre pas dans les erreurs ; elle est COMPTÉE
+    (`abstentions`). Comparer des modèles exige la même population : voir `common_rows`."""
+    truth = pred.dropna(subset=["y_true"])
+    p = truth.dropna(subset=["y_pred"])
+    abstentions = int(len(truth) - len(p))
     y, f = p["y_true"].to_numpy(float), p["y_pred"].to_numpy(float)
     e = f - y
     actual_volume = None
@@ -102,6 +107,7 @@ def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> 
         actual_volume = volume if math.isfinite(volume) else None
     out = {
         "n": int(len(p)),
+        "abstentions": abstentions,
         "actual_volume": actual_volume,
         "WAPE": wape(y, f),
         "MAE": float(np.mean(np.abs(e))) if len(p) else float("nan"),
@@ -150,7 +156,7 @@ def _unavailable(out: Dict[str, Any]) -> Dict[str, str]:
 def by_group(pred: pd.DataFrame, keys: Iterable[str]) -> pd.DataFrame:
     """WAPE, MAE, biais et volume par groupe."""
     rows = []
-    for k, g in pred.dropna(subset=["y_true"]).groupby(list(keys)):
+    for k, g in pred.dropna(subset=["y_true", "y_pred"]).groupby(list(keys)):
         y, f = g["y_true"].to_numpy(float), g["y_pred"].to_numpy(float)
         rows.append({
             **dict(zip(keys, k if isinstance(k, tuple) else (k,))),

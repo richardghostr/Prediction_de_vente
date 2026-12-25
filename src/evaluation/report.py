@@ -129,7 +129,7 @@ def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
         vp = vp[vp["model"] == run["selected"]]
         if "block" in vp:                       # M04-L02 : bloc d'étalonnage seulement
             vp = vp[vp["block"] == "etalonnage"]
-        save_json(run_dir / "quantiles.json", uncertainty.fit_tables(vp))
+        save_json(run_dir / "quantiles.json", uncertainty.fit_tables(vp.dropna(subset=["y_pred"])))
     mpath = cfg.reports_dir / run_dir.name / "metrics_test.json"
     if mpath.exists():
         metrics = load_json(mpath)
@@ -244,8 +244,13 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
         p["model"] = name
         by_name[name] = p
         preds.append(p)
-        results[name] = {"overall": summarize(p, scales)}
-        logger.info("test %-15s WAPE=%.4f", name, results[name]["overall"]["WAPE"])
+    # M04-L05 : même population pour tous les candidats (abstentions comptées, jamais retirées pour un seul)
+    from src.models.train import _common_rows
+    common = _common_rows(by_name)
+    for name, p in by_name.items():
+        results[name] = {"overall": summarize(p[common[name]], scales),
+                         "abstentions": int((p["y_true"].notna() & p["y_pred"].isna()).sum())}
+        logger.info("test %-15s WAPE=%s", name, results[name]["overall"]["WAPE"])
     pred = pd.concat(preds, ignore_index=True)
     pred["dayofweek"] = pred[spec.date_col].dt.dayofweek
     sel = pred[pred["model"] == selected]
