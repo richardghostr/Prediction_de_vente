@@ -364,6 +364,16 @@ LONGEST = 28            # plus long horizon proposé par l'interface
 CURRENCY_UNKNOWN = "devise non précisée à l'import : montant affiché sans symbole monétaire"
 
 
+def currency_code(value: Any) -> Optional[str]:
+    """Code de devise publiable, ou None (M04-L10, ML-42) : la sentinelle `units.UNKNOWN` (devise inconnue ou mêlée
+    dans l'historique de la série) n'est jamais publiée comme un code."""
+    from src.forecasting.units import UNKNOWN
+    if value is None or (pd.api.types.is_scalar(value) and pd.isna(value)):
+        return None
+    text = str(value).strip()
+    return None if not text or text == UNKNOWN else text
+
+
 def _revenue_kpi(per: pd.DataFrame) -> Dict[str, Any]:
     if "revenue_pred" not in per:
         return {"revenue": None}
@@ -379,7 +389,7 @@ def _revenue_kpi(per: pd.DataFrame) -> Dict[str, Any]:
     cur = None
     if "currency" in per and per["currency"].notna().all():
         vals = per["currency"].astype(str).unique()
-        cur = str(vals[0]) if len(vals) == 1 else None
+        cur = currency_code(vals[0]) if len(vals) == 1 else None
     return {"revenue": r["total"], "revenue_known": r["known"], "revenue_rows_without_price": r["rows_without_price"],
             "revenue_currency": cur,
             "revenue_currency_motif": None if cur else CURRENCY_UNKNOWN}
@@ -942,8 +952,8 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
             "stock_90": _f(float(stock90[k])) if qw else None,
             "unit": (str(first.at[k, "unit"]) if "unit" in first.columns else None),       # M04-L09 (ML-32)
-            "currency": (str(first.at[k, "currency"]) if "currency" in first.columns
-                         and pd.notna(first.at[k, "currency"]) else None),                  # M04-L10 (ML-38)
+            "currency": (currency_code(first.at[k, "currency"]) if "currency" in first.columns
+                         else None),                                          # M04-L10 (ML-38, ML-42)
             "plan_promo_days": int(planned.get("promo", {}).get(k, 0)) if planned else 0,
             "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
@@ -1062,8 +1072,8 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     return {
         "key": key, "store": str(store), "product": str(product), "horizon": int(horizon),
         # M04-L10 (ML-38) : devise de la série (None = non précisée, affichée sans symbole)
-        "currency": (str(per["currency"].dropna().iloc[0]) if "currency" in per and per["currency"].notna().any()
-                     else None),
+        "currency": (currency_code(per["currency"].dropna().iloc[0])
+                     if "currency" in per and per["currency"].notna().any() else None),
         # simulateur : seulement les variables planifiables ; le prix est toujours reporté (M04-L02, D-M04-21)
         "known_future": planned_columns(D), "carried_forward": carried_columns(D),
         "evaluated_horizon": run["spec"]["horizon"],

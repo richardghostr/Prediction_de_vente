@@ -84,14 +84,15 @@ const row = (color, label, value, band = false) =>
 export function forecastChart(el, { history, forecast, scenario = null, unit = "unités", markToday = true }) {
   const dates = [...history.map((d) => d.date), ...forecast.map((d) => d.date)];
   const nH = history.length;
-  const pad = (arr, off) => [...Array(off).fill(null), ...arr];
+  // la prévision part du dernier point réel pour une lecture continue ; sans historique (M04-L10, ML-43 : unités
+  // mêlées, aucun total commun), elle commence à son premier jour — jamais Array(-1)
+  const pad = (arr) => (nH > 0 ? [...Array(nH - 1).fill(null), ...arr] : arr.slice(1));
   const hist = history.map((d) => d.y);
-  // la prévision part du dernier point réel pour une lecture continue
   const lastY = hist.length ? hist[hist.length - 1] : null;
-  const fc = pad([lastY, ...forecast.map((d) => d.y)], nH - 1);
-  const lo = pad([lastY, ...forecast.map((d) => d.lo)], nH - 1);
-  const hiMinusLo = pad([0, ...forecast.map((d) => (d.hi ?? d.y) - (d.lo ?? d.y))], nH - 1);
-  const sc = scenario ? pad([lastY, ...scenario.map((d) => d.y)], nH - 1) : null;
+  const fc = pad([lastY, ...forecast.map((d) => d.y)]);
+  const lo = pad([lastY, ...forecast.map((d) => d.lo)]);
+  const hiMinusLo = pad([0, ...forecast.map((d) => (d.hi ?? d.y) - (d.lo ?? d.y))]);
+  const sc = scenario ? pad([lastY, ...scenario.map((d) => d.y)]) : null;
   const byDate = Object.fromEntries(forecast.map((d) => [d.date, d]));
   const scBy = scenario ? Object.fromEntries(scenario.map((d) => [d.date, d])) : {};
 

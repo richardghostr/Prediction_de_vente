@@ -39,23 +39,22 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "forecasts.js l. 115-120 : somme de r.forecast et de r.revenue sur toutes les lignes filtrées, sans "
                 "tenir compte de r.unit ni de la devise", "code",
                 "synthèse par unité et par devise, jamais additionnées ; vérifié en recette navigateur", "L10"),
-    # M04-L10 : ML-42 constaté en recette HTTP (espace synthétique « intermittent », série B3 en devises mêlées).
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L10 : ML-42 et ML-43 constatés en recette (HTTP et navigateur) ; xfail stricts au b81eebc, réussis ensuite.
     KnownDefect("ML-42", "P3", "Sentinelle « inconnue » publiée comme code de devise",
                 "units.UNKNOWN (« inconnue ») remplace une devise inconnue ou mêlée dans l'historique ; service la "
                 "recopie dans revenue_currency, currency des lignes et du détail de série, au lieu de null + motif",
                 "test", "devise null + motif dès qu'elle n'est pas un code connu et unique", "L10"),
-    # M04-L10 : ML-43 constaté en recette navigateur (espace synthétique à unités kg et pièce), introduit en L09.
     KnownDefect("ML-43", "P1", "Tableau de bord inutilisable quand les produits ont plusieurs unités",
                 "le serveur publie une série totale vide (units_mixed, aucun total commun, 8b1cda5) ; "
                 "charts.forecastChart calcule Array(nH - 1) avec nH = 0 : RangeError, « Impossible d'afficher "
                 "cette vue »", "test",
                 "aucun graphique total tracé sans historique ; tableau de bord affiché avec les totaux par unité",
                 "L10"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L10 : constatés pendant l'intégration (code de 1849e8a) ; preuves : tests/module04/test_m04_l10_defects.py
     # (xfail stricts aux fe6bf18 / 020058b, vérifiés en XFAIL sur le code de base, réussis ensuite).
     KnownDefect("ML-38", "P2", "Devise inconnue ou non euro affichée en euros",

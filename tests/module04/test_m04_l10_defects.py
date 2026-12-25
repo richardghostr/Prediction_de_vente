@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from m04_defects import known_defect
 
 
 
@@ -70,7 +69,6 @@ def test_ml40_version_change_without_new_dates_is_flagged(cfg, trained_run, monk
 
 
 # --- ML-42 : sentinelle « inconnue » publiée comme code de devise (recette HTTP L10) ------------------------------
-@known_defect("ML-42", "revenue_currency vaut « inconnue » au lieu de null")
 def test_ml42_unknown_currency_sentinel_is_never_published_as_a_code():
     from src.forecasting import units
     from src.serve.service import _revenue_kpi
@@ -101,7 +99,6 @@ def _run_charts(tmp_path, script):
     return (r.stdout.strip() or r.stderr.strip()[-300:])
 
 
-@known_defect("ML-43", "forecastChart lève RangeError sans historique (unités mêlées)")
 def test_ml43_total_chart_without_history_does_not_crash(tmp_path):
     out = _run_charts(tmp_path, """const { forecastChart } = await import("./charts.js");
 try {
@@ -111,3 +108,19 @@ try {
 } catch (e) { console.log("crash " + e.name); }
 """)
     assert out == "ok", out
+
+
+def test_ml42_currency_code_helper_rejects_sentinel_and_missing_values():
+    from src.forecasting import units
+    from src.serve.service import currency_code
+    assert currency_code("XOF") == "XOF"
+    for v in (None, float("nan"), pd.NA, "", "  ", units.UNKNOWN):
+        assert currency_code(v) is None, v
+
+
+def test_ml43_dashboard_draws_no_common_total_for_mixed_units():
+    src = (Path(__file__).resolve().parents[2] / "src" / "web" / "assets" / "js" / "views" / "dashboard.js") \
+        .read_text(encoding="utf-8")
+    lines = src.splitlines()
+    i = next(n for n, x in enumerate(lines) if "forecastChart(" in x and "tot-chart" in x)
+    assert "units_mixed" in lines[i - 1] + lines[i] and "else forecastChart(" in lines[i]

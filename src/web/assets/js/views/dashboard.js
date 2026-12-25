@@ -89,13 +89,15 @@ export async function render(el, c, alive) {
       ${moversCard("Plus fortes baisses attendues", d.movers_down.filter((r) => r.delta < 0), "down")}
     </div>`;
 
-  forecastChart($("#tot-chart", el), { history: hist, forecast: fc });
+  // M04-L10 (ML-43) : plusieurs unités → aucun total commun, donc aucun graphique total (les totaux par unité restent)
+  if (d.total.units_mixed) $("#tot-chart", el).classList.add("hidden");
+  else forecastChart($("#tot-chart", el), { history: hist, forecast: fc });
   $("#tot-table", el).innerHTML = `<table class="t"><thead><tr><th>Jour</th><th class="r">Réel</th><th class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th><th class="r" title="Fourchette étalonnée directement sur le total ; « non étalonnée » sinon (jamais une somme de fourchettes)">Fourchette 80 %</th></tr></thead><tbody>
     ${[...hist.slice(-14).map((r) => `<tr><td>${dateWeek(r.date)}</td><td class="r">${num(r.y)}</td><td></td><td></td></tr>`),
       ...fc.map((r) => `<tr><td>${dateWeek(r.date)}</td><td></td><td class="r strong">${num(r.y)}</td><td class="r muted">${r.lo == null || r.hi == null ? "non étalonnée" : `${num(r.lo)} – ${num(r.hi)}`}</td></tr>`)].join("")}</tbody></table>`;
   $$("[data-mode]", el).forEach((b) => b.addEventListener("click", () => {
     $$("[data-mode]", el).forEach((x) => x.classList.toggle("on", x === b));
-    $("#tot-chart", el).classList.toggle("hidden", b.dataset.mode !== "chart");
+    $("#tot-chart", el).classList.toggle("hidden", b.dataset.mode !== "chart" || !!d.total.units_mixed);
     $("#tot-table", el).classList.toggle("hidden", b.dataset.mode !== "table");
   }));
 
