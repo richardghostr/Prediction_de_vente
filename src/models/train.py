@@ -191,6 +191,12 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     pd.concat(preds_all, ignore_index=True).to_csv(run_dir / "validation_predictions.csv", index=False)
     profiles = demand.classify(train, spec.series_cols, spec.date_col, spec.target)
     save_json(run_dir / "demand.json", demand.to_json(profiles))
+    # M04-L03 : profil multidimensionnel de chaque série à l'origine de production (fin de validation),
+    # descriptif seulement (aucune sélection de modèle n'en découle avant L07)
+    from src.forecasting.profile import profile_panel
+    save_json(run_dir / "series_profiles.json",
+              profile_panel(panel, spec.date_col, spec.series_cols, spec.target, v_end,
+                            excluded=cfg.data.excluded_keys(), target_report=data.target_report))
     chosen = by_name[selection["selected"]]
     calib = chosen[chosen["block"] == "etalonnage"]
     if len(blocks["calibration"]):
