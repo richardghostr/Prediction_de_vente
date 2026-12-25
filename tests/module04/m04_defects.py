@@ -47,6 +47,10 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "service.alerts ne compare que la date des dernières ventes à production_trained_through ; une "
                 "correction ou un retour arrière publiés sans nouvelle date laissent croire le modèle à jour",
                 "test", "alerte de désalignement quand la version publiée diffère de celle du modèle", "L10"),
+    KnownDefect("ML-41", "P2", "Synthèse de la page Prévisions : unités et devises additionnées (reste de ML-32)",
+                "forecasts.js l. 115-120 : somme de r.forecast et de r.revenue sur toutes les lignes filtrées, sans "
+                "tenir compte de r.unit ni de la devise", "code",
+                "synthèse par unité et par devise, jamais additionnées ; vérifié en recette navigateur", "L10"),
 )}
 
 
