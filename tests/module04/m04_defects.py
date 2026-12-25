@@ -48,6 +48,22 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
+    # M04-L08 : défauts reproduits par l'audit de src/inference/predict.py et des métriques (774abf2)
+    KnownDefect("ML-28", "P1", "Prévisions réinjectées lues comme des ventes observées",
+                "predict.forecast l. 197-200 : chaque bloc de H jours est réinjecté comme cible ; ETS, les replis "
+                "(recent_levels) et la détection des séries sans historique les comptent comme jours observés",
+                "test", "aucun modèle ni repli ne compte une prévision comme une vente observée", "L08"),
+    KnownDefect("ML-29", "P1", "Séries dont le dernier jour diffère : horizons et blocs désalignés",
+                "predict._future_frame part du dernier jour de chaque série, les blocs du premier jour futur global "
+                "et h du dernier jour global : h <= 0 et jours finaux jamais prévus", "test",
+                "origine commune, h de 1 à l'horizon pour chaque série, aucun jour omis", "L08"),
+    KnownDefect("ML-30", "P2", "Prix inconnu compté comme un chiffre d'affaires nul dans les totaux",
+                "predict.forecast l. 215-218 et service.dashboard : somme pandas qui ignore les NaN", "test",
+                "total de chiffre d'affaires inconnu ou déclaré partiel dès qu'un prix manque", "L08"),
+    KnownDefect("ML-31", "P2", "« weekly_WAPE » calculé sur tout l'horizon au-delà de 7 jours",
+                "selection._weekly_wape et metrics.summarize : somme par série × origine, sans découpage en "
+                "semaines (un bloc de 28 jours est appelé semaine)", "test",
+                "erreur hebdomadaire calculée sur des semaines de 7 jours complètes", "L08"),
 )}
 
 
