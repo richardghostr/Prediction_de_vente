@@ -69,6 +69,27 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
 )}
 
+# M04-L03 (vérifications ciblées du protocole L02) : à résoudre dans le lot L03.
+_L03 = (
+    KnownDefect("ML-16", "P2", "Jours cibles communs aux blocs de sélection et d'étalonnage",
+                "protocol.split_origins coupe les origines sans tenir compte de l'horizon : horizon 14, pas 7 → "
+                "fenêtres de la fin de sélection et du début d'étalonnage chevauchantes", "test",
+                "purge : aucune date cible commune aux deux blocs, quel que soit l'horizon", "L03"),
+    KnownDefect("ML-17", "P2", "Série inconnue à l'origine prévue par le backtest",
+                "backtest prévoit toute série présente dans la fenêtre, y compris un produit ou magasin apparu après "
+                "l'origine (connaissance anticipée de son existence)", "test",
+                "seules les séries observées au plus tard à l'origine sont prévues ; exclusions comptées", "L03"),
+    KnownDefect("ML-18", "P3", "Versions de plan dépendantes de l'ordre des lignes",
+                "availability._merge_plan : drop_duplicates(keep='last') après filtrage par known_since ; versions "
+                "contradictoires de même date acceptées", "test",
+                "dernière version disponible à l'origine retenue ; contradiction refusée", "L03"),
+    KnownDefect("ML-19", "P2", "Colonnes observées acceptées comme connues d'avance",
+                "config : known_future non contrôlé (stock, cible, retours, statut) ; le scénario oracle transmet "
+                "alors leurs valeurs futures réelles", "test",
+                "configuration refusée ; colonnes observées jamais transmises comme futur", "L03"),
+)
+KNOWN_DEFECTS.update({d.ident: d for d in _L03})
+
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-08", "P2", "Cible et statuts de jour non exploités",
