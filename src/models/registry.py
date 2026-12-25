@@ -56,11 +56,16 @@ def uses_known_future(model) -> bool:
 
 
 def make_model(name: str, cfg: Config) -> Forecaster:
+    from src.forecasting import zero_rule
     cls = MODEL_CLASSES[name]
     spec = FeatureSpec.from_config(cfg)
     if name in ("lightgbm", "xgboost"):
-        return cls(spec, cfg.models[name], seed=cfg.seed, inner_holdout_days=cfg.inner_holdout_days)
-    return cls(spec, cfg.models.get(name), seed=cfg.seed)
+        m = cls(spec, cfg.models[name], seed=cfg.seed, inner_holdout_days=cfg.inner_holdout_days)
+    else:
+        m = cls(spec, cfg.models.get(name), seed=cfg.seed)
+    # M04-L12 (D-M04-83) : règle Z1 portée par le modèle ; un modèle antérieur ne la porte pas
+    m.zero_rule = zero_rule.from_config(cfg)
+    return m
 
 
 def library_versions() -> Dict[str, str]:

@@ -70,6 +70,15 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
         info["series_unknown_at_origin_rows"] = unknown_rows
         infos.append(info)
         yhat = (predictor or model.predict)(history[[c for c in panel.columns if c not in hidden]], future)
+        rule = getattr(model, "zero_rule", None)            # M04-L12 (Z1) : même règle qu'en production
+        if rule:
+            from src.forecasting import zero_rule
+            tr0 = getattr(model, "last_fallback", None)
+            tr0 = tr0.reindex(future.index) if tr0 is not None else None
+            yhat, tr0, _ = zero_rule.apply(rule, history, future, yhat.reindex(future.index).astype(float), tr0,
+                                           s.series_cols, s.date_col, s.target, origin=o)
+            if tr0 is not None:
+                model.last_fallback = tr0
         res = truth[[s.date_col, *s.series_cols, *s.known_future]].copy()
         res["series_key"] = join_key(truth, s.series_cols)
         res["origin"] = o

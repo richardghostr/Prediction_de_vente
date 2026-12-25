@@ -331,6 +331,8 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "stage": "validated",
         "selected": selection["selected"],
+        # M04-L12 (D-M04-83) : règle Z1 déclarée dans le run (absente = run antérieur, jamais appliquée)
+        "zero_rule": getattr(fitted.get(selection["selected"]), "zero_rule", None),
         "uncertainty": uncertainty.summary(tables),
         "units": units_mod.describe(series_units),
         "candidates": list(results),

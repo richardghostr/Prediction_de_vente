@@ -235,7 +235,12 @@ def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str
                      f"comparable (même produit dans un autre magasin) : {abstained[:20]}"
                      f"{' …' if len(abstained) > 20 else ''}. Les totaux (par jour, magasin, produit et "
                      "entreprise) sont PARTIELS : ils n'incluent pas ces séries.")
-    used = {k: v for k, v in counts.items() if k not in fb.NOT_FALLBACK}     # ML-39 : non déclaré ≠ repli
+    from src.forecasting import zero_rule
+    used = {k: v for k, v in counts.items() if k not in fb.NOT_FALLBACK and k != zero_rule.METHOD}   # ML-39
+    if counts.get(zero_rule.METHOD):
+        warns.append(f"Prévision nulle pour {counts[zero_rule.METHOD]} jour(s)-série : ces séries n'ont rien vendu "
+                     f"sur les {zero_rule.DAYS} derniers jours, tous observés (règle Z1). Une vente observée la "
+                     "lève à la prévision suivante.")
     if used:
         warns.append("Prévision de repli (historique récent de la série ou même produit dans d'autres "
                      f"magasins) pour {sum(used.values())} jour(s)-série : {used}.")
@@ -309,6 +314,9 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     fut = fut.sort_values([d.date_col, *d.series_cols]).reset_index(drop=True)
     fut[d.target] = np.nan
     p, trace = predict_path(model, hist, fut, H)
+    from src.forecasting import zero_rule        # M04-L12 (Z1) : seulement si le modèle porte la règle
+    p, trace, n_zero = zero_rule.apply(getattr(model, "zero_rule", None), hist, fut, p, trace, d.series_cols,
+                                       d.date_col, d.target, origin=origin)
     out = fut.copy()
     out["prediction"] = np.clip(p.to_numpy(float), 0, None)
     out["fallback_method"] = trace["fallback_method"].to_numpy(object)
