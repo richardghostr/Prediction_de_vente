@@ -82,10 +82,11 @@ def history_frame(cfg) -> pd.DataFrame:
 def plannable_columns(cfg, history: pd.DataFrame) -> List[str]:
     """Variables que l'entreprise peut décider à l'avance ET dont le modèle a pu apprendre l'effet :
     connues à l'avance, non reconstituées des tickets, et présentes (non nulles) dans l'historique."""
+    from src.forecasting.availability import planned_columns
     D = cfg.data
     out = []
-    for c in D.known_future:
-        if c in D.carried_forward or c not in history:
+    for c in planned_columns(D):          # M04-L02 : le prix est toujours reporté, jamais planifié
+        if c not in history:
             continue
         if c == "on_promo" and not (history[c].fillna(0) > 0).any():
             continue

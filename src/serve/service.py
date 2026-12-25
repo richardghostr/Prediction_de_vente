@@ -35,6 +35,7 @@ from src.inference.predict import MAX_HORIZON as MAX_FILL_DAYS, forecast, horizo
 from src.data.demand import DAILY_OK
 from src.evaluation import tracking as trk
 from src.features.build import FeatureSpec
+from src.forecasting.availability import carried_columns, planned_columns
 from src.models import uncertainty
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
@@ -558,7 +559,7 @@ def _plan_alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
             and m["without_plan"]["weekly_WAPE"] > 1.1 * m["with_plan"]["weekly_WAPE"]:
         return [{"level": "warning", "title": "Sans vos promotions à venir, les prévisions sont moins justes",
                  "detail": f"Vérifié sur vos derniers mois : l'écart sur une semaine est de ± "
-                           f"{_pct_fr(m['with_plan']['weekly_WAPE'], 0)} quand vos promotions sont connues, mais de ± "
+                           f"{_pct_fr(m['with_plan']['weekly_WAPE'], 0)} au mieux quand vos promotions sont connues à l'avance, mais de ± "
                            f"{_pct_fr(m['without_plan']['weekly_WAPE'], 0)} sans elles (prévisions trop basses). "
                            + (f"Déposez {what} à venir (menu Données, « Promotions et prix à venir »)."
                               if ps["editable"] else "Créez un espace pour déposer vos promotions à venir."),
@@ -880,9 +881,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     promo_pos = s.loc[s["on_promo"] > 0, "on_promo"] if "on_promo" in s else pd.Series(dtype=float)
     return {
         "key": key, "store": str(store), "product": str(product), "horizon": int(horizon),
-        # simulateur : seulement les variables planifiables (un prix tiré des tickets ne l'est pas)
-        "known_future": [c for c in D.known_future if c not in D.carried_forward],
-        "carried_forward": D.carried_forward, "evaluated_horizon": run["spec"]["horizon"],
+        # simulateur : seulement les variables planifiables ; le prix est toujours reporté (M04-L02, D-M04-21)
+        "known_future": planned_columns(D), "carried_forward": carried_columns(D),
+        "evaluated_horizon": run["spec"]["horizon"],
         "promo_level": 1.0 if promo_pos.empty or promo_pos.max() <= 1 else _f(promo_pos.median()),
         "history": [{"date": str(r[D.date_col].date()), "y": _f(r[D.target]),
                      "price": _f(r.get("price")), "promo": _f(r.get("on_promo"))} for _, r in past.iterrows()],

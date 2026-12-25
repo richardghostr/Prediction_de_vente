@@ -33,14 +33,13 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # L02 : volet protocole résolu (blocs, garde-fous, scénario) ; volet réglages hérités ouvert (provenance
+    # publiée dans chaque run, `protocol.SETTINGS_PROVENANCE`), re-décidés en L06 (SCALING, calendrier,
+    # paramètres) et L07 (marge, ML-12).
     KnownDefect("ML-01", "P1", "Règle de sélection et choix de conception réglés sur le test",
                 "configs/pipeline.yaml : reference_margin 0.25 « mesuré … test », calendar_events ajouté après "
-                "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "code",
-                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé", "L02"),
-    KnownDefect("ML-02", "P1", "Validation et sélection avec les promotions futures réelles",
-                "on_promo est known_future (non reporté) : le backtest lit la promotion réelle, la production "
-                "suppose 0 sans plan (backtest.ProductionDefaults n'est pas utilisé pour sélectionner)", "test",
-                "sélection et métriques publiées dans le scénario d'information réellement disponible", "L02"),
+                "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "test",
+                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé", "L06"),
     KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
                 "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
                 "un NaN n'est jamais classé ; aucun score défini → refus explicite", "L07"),
@@ -79,7 +78,11 @@ RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-10", "P3", "MASE ignore en silence les séries d'échelle nulle",
                 "metrics.mase_scales : séries dont l'échelle naïve est 0 exclues sans compte publié", "test",
                 "nombre de séries exclues publié avec la MASE", "L01"),
-    # M04-L02 (consolidation L01) : preuves dans tests/module04/test_m04_l02_protocol.py.
+    # M04-L02 : preuves dans tests/module04/test_m04_l02_protocol.py (et _consolidation.py pour ML-15).
+    KnownDefect("ML-02", "P1", "Validation et sélection avec les promotions futures réelles",
+                "on_promo est known_future (non reporté) : le backtest lit la promotion réelle, la production "
+                "suppose 0 sans plan (backtest.ProductionDefaults n'est pas utilisé pour sélectionner)", "test",
+                "sélection et métriques publiées dans le scénario d'information réellement disponible", "L02"),
     KnownDefect("ML-13", "P2", "Retours inconnus ou invalides comptés comme zéro en cible nette",
                 "target.prepare : quantity_returned.fillna(0.0) ; un retour négatif n'est pas refusé", "test",
                 "retour inconnu ou invalide → jour non admissible (motif publié) en cible nette", "L02"),

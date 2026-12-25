@@ -1,0 +1,114 @@
+"""Protocole temporel unique de validation (M04-L02, défaut ML-01, volet protocole).
+
+Un seul découpage, chronologique et reproductible, utilisé par le moteur (`src.models.train`) :
+
+    train  ──────────────┤ validation : bloc SÉLECTION │ bloc ÉTALONNAGE ├── test (scellé)
+    apprentissage,         origines glissantes          origines suivantes    évaluation finale,
+    réglages internes      → choix du modèle            → quantiles           jamais relue pour décider
+
+- **Apprentissage** des candidats sur le train seul. Arrêt anticipé et choix internes du modèle
+  global (cible relative, variables « an dernier ») sur les `inner_holdout_days` derniers jours du
+  TRAIN : aucun accès à la validation ni au test.
+- **Sélection** sur les origines du bloc de sélection seulement.
+- **Étalonnage** des quantiles sur les prévisions du modèle retenu aux origines du bloc d'étalonnage,
+  postérieures et disjointes : les prévisions qui ont servi à choisir ne servent pas à étalonner.
+  Trop peu d'origines → étalonnage non évalué (abstention), jamais emprunté à la sélection.
+- **Ré-entraînement final** des candidats sur train + validation (documenté dans le run), puis test
+  scellé (`src.evaluation.report.evaluate_test`), évalué une fois, jamais relu pour décider.
+- **Information** des jours prévus : scénario `sans_plan` (`src.forecasting.availability`) partout où
+  l'on décide ; `oracle` n'est qu'une mesure.
+
+Aucun tirage aléatoire de dates : origines = `rolling_origins` (pas fixe), découpage par position.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Dict, List, Sequence
+
+import pandas as pd
+
+PROTOCOL_VERSION = 1
+MIN_SELECTION_ORIGINS = 2          # en dessous : sélection non évaluée (abstention)
+MIN_CALIBRATION_ORIGINS = 1
+CALIBRATION_SHARE = 3              # bloc d'étalonnage = dernier tiers des origines (au moins 1)
+
+# Réglages hérités dont la provenance n'est pas la validation de ce protocole (ML-01, volet réglages) :
+# publiés dans chaque run, re-décidés aux lots indiqués. Aucun n'est ajusté en L02.
+SETTINGS_PROVENANCE = {
+    "selection.reference_margin": {"value_from": "configuration", "provenance": "décidée sur le test (audit L00)",
+                                   "status": "à re-décider sur la validation", "lot": "L07 (ML-12)"},
+    "global_gbm.SCALING": {"provenance": "décidée sur le test (audit L00)",
+                           "status": "à re-qualifier sur la validation", "lot": "L06"},
+    "calendar_events": {"provenance": "décidés sur le test (audit L00)",
+                        "status": "à re-qualifier sur la validation", "lot": "L06"},
+    "lightgbm.params": {"provenance": "réglés sur un jeu externe (Favorita)",
+                        "status": "à re-qualifier sur la validation", "lot": "L06"},
+}
+
+
+class ProtocolError(RuntimeError):
+    """Historique insuffisant pour une évaluation fiable : le modèle n'est pas évalué."""
+
+
+def _d(o) -> str:
+    return str(pd.Timestamp(o).date())
+
+
+def split_origins(origins: Sequence[pd.Timestamp]) -> Dict[str, Any]:
+    """Découpe chronologique des origines de validation en blocs SÉLECTION puis ÉTALONNAGE."""
+    o = sorted(pd.Timestamp(x) for x in origins)
+    if len(o) != len(set(o)):
+        raise ProtocolError("origines de validation en double")
+    n = len(o)
+    if n < MIN_SELECTION_ORIGINS:
+        raise ProtocolError(
+            f"Historique insuffisant : {n} origine(s) de validation, au moins {MIN_SELECTION_ORIGINS} "
+            "sont nécessaires pour comparer les modèles. Modèle non évalué : allongez l'historique ou la "
+            "période de validation.")
+    k = max(MIN_CALIBRATION_ORIGINS, n // CALIBRATION_SHARE)
+    if n - k < MIN_SELECTION_ORIGINS:
+        sel, cal = o, []
+        status = (f"étalonnage non évalué : {n} origine(s) de validation, toutes réservées à la sélection "
+                  "(fourchettes non publiées plutôt qu'étalonnées sur les prévisions de sélection)")
+    else:
+        sel, cal = o[:n - k], o[n - k:]
+        status = "évalué"
+    return {"selection": sel, "calibration": cal, "calibration_status": status}
+
+
+def describe(blocks: Dict[str, Any], boundaries: Dict[str, Any], horizon: int, step_days: int,
+             inner_holdout_days: int, scenario: str) -> Dict[str, Any]:
+    """Document publié dans `run.json` (`protocol`), avec son empreinte."""
+    doc = {
+        "version": PROTOCOL_VERSION,
+        "split": "chronologique (train → validation → test), aucun tirage de dates",
+        "periods": {k: [_d(a), _d(b)] for k, (a, b) in boundaries.items()},
+        "horizon": int(horizon), "step_days": int(step_days),
+        "selection_origins": [_d(o) for o in blocks["selection"]],
+        "calibration_origins": [_d(o) for o in blocks["calibration"]],
+        "calibration_status": blocks["calibration_status"],
+        "inner_holdout_days": int(inner_holdout_days),
+        "inner_holdout": "derniers jours du train (arrêt anticipé, choix internes du modèle global)",
+        "information_scenario": scenario,
+        "final_refit": "candidats ré-entraînés sur train + validation après la sélection ; quantiles du bloc "
+                       "d'étalonnage appliqués au modèle ré-entraîné (couverture mesurée au test)",
+        "test": "scellé pendant l'entraînement ; évalué une fois, jamais relu pour décider",
+        "settings_provenance": SETTINGS_PROVENANCE,
+    }
+    raw = json.dumps(doc, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    doc["sha256"] = hashlib.sha256(raw.encode("ascii")).hexdigest()
+    return doc
+
+
+def check_disjoint(protocol: Dict[str, Any], test_origins: List[pd.Timestamp], horizon: int) -> None:
+    """Garde-fou : aucune prévision de sélection ou d'étalonnage ne touche le test, et inversement."""
+    sel = [pd.Timestamp(o) for o in protocol.get("selection_origins", [])]
+    cal = [pd.Timestamp(o) for o in protocol.get("calibration_origins", [])]
+    if set(sel) & set(cal):
+        raise ProtocolError("origines communes aux blocs de sélection et d'étalonnage")
+    if sel and cal and max(sel) >= min(cal):
+        raise ProtocolError("bloc d'étalonnage antérieur à la sélection")
+    v_end = pd.Timestamp(protocol["periods"]["validation"][1])
+    if test_origins and min(pd.Timestamp(o) for o in test_origins) < v_end:
+        raise ProtocolError("origine de test antérieure à la fin de la validation")

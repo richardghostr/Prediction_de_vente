@@ -13,6 +13,11 @@ avec les composants de production, sur les entreprises synthétiques de `m04_syn
   plan de l'entreprise ;
 - stabilité : LightGBM réappris avec une autre graine.
 
+M04-L02 : le backtest du moteur est désormais « sans plan » par défaut (ML-02). Pour que ce banc reproduise la
+référence L00 publiée, ses backtests demandent explicitement le scénario `oracle` (promotions réelles des
+jours prévus, comportement L00) ; la mesure « sans plan » reste `ProductionDefaults`. Ce banc décrit L00 ; il
+ne sert ni à sélectionner ni aux critères (`PLAN_VALIDATION.md` §4.2).
+
 Un modèle par sous-processus, l'un après l'autre (pic de mémoire propre à chaque modèle) ; refus de démarrer
 un modèle si moins de 1 Gio de RAM est libre (« non mesuré »).
 
@@ -44,6 +49,7 @@ COMPANIES = {"long": dict(days=730, series_per_profile=4),
              "court": dict(days=160, series_per_profile=4, profiles=m04_synth.SHORT_PROFILES)}
 MIN_FREE_GIB = 1.0            # > 3 fois le pic mesuré le plus haut (LightGBM, 317 Mio, banc complet L00)
 RECURSIVE_HORIZONS = (14, 28, 90)
+L00_SCENARIO = "oracle"       # comportement du backtest L00 (voir l'en-tête)
 
 
 # --------------------------------------------------------------------------- mémoire
@@ -173,13 +179,13 @@ def run_one(name: str, company: str, out: Path, quick: bool) -> dict:
     m = make(name, spec, sp).fit(train)
     rec["fit_s"] = round(time.perf_counter() - t, 2)
     t = time.perf_counter()
-    pv = backtest(m, trval, rolling_origins(v0, v1, 7), 7, v1, spec)
+    pv = backtest(m, trval, rolling_origins(v0, v1, 7), 7, v1, spec, scenario=L00_SCENARIO)
     rec["val_predict_s"] = round(time.perf_counter() - t, 2)
     t = time.perf_counter()
     m2 = m.refit(trval)
     rec["refit_s"] = round(time.perf_counter() - t, 2)
     t = time.perf_counter()
-    pt = backtest(m2, df, rolling_origins(t0, t1, 7), 7, t1, spec)
+    pt = backtest(m2, df, rolling_origins(t0, t1, 7), 7, t1, spec, scenario=L00_SCENARIO)
     rec["test_predict_s"] = round(time.perf_counter() - t, 2)
     pv.to_csv(out / f"{company}_{name}_val.csv", index=False)
     pt.to_csv(out / f"{company}_{name}_test.csv", index=False)
@@ -195,12 +201,12 @@ def run_one(name: str, company: str, out: Path, quick: bool) -> dict:
             r.to_csv(out / f"{company}_{name}_rec{h}.csv", index=False)
             rec["recursive"][str(h)] = {"origins": len(origins)}
     if name == "lightgbm":
-        pn = backtest(ProductionDefaults(m2, spec), df, rolling_origins(t0, t1, 7), 7, t1, spec)
+        pn = backtest(ProductionDefaults(m2, spec), df, rolling_origins(t0, t1, 7), 7, t1, spec, scenario=L00_SCENARIO)
         pn.to_csv(out / f"{company}_{name}_test_noplan.csv", index=False)
         t = time.perf_counter()
         m3 = make(name, spec, sp, seed=7).fit(trval)
         rec["refit_seed7_s"] = round(time.perf_counter() - t, 2)
-        backtest(m3, df, rolling_origins(t0, t1, 7), 7, t1, spec).to_csv(out / f"{company}_{name}_test_seed7.csv", index=False)
+        backtest(m3, df, rolling_origins(t0, t1, 7), 7, t1, spec, scenario=L00_SCENARIO).to_csv(out / f"{company}_{name}_test_seed7.csv", index=False)
         rec["describe"] = {k: v for k, v in m2.describe().items() if k in ("best_iteration", "n_features", "rows",
                                                                            "scaled", "yearly", "holdout_weekly_WAPE")}
     rec["peak_rss_mib"] = peak_rss_mib()

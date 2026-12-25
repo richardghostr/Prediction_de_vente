@@ -95,7 +95,9 @@ def test_forecast_uses_future_plan(trained_run, cfg, history):
     fut = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=7), "store_id": "S1", "product_id": "P1",
                         "price": 7.5, "on_promo": 1.0})
     res = forecast(s, 7, future=fut, cfg=cfg, run_id=trained_run.name)
-    assert (res.per_series["price"] == 7.5).all() and (res.per_series["on_promo"] == 1).all()
+    # M04-L02 (D-M04-21) : promotion planifiée lue ; prix reporté (dernier connu), jamais pris du plan
+    last_price = s.dropna(subset=["price"]).sort_values("date")["price"].iloc[-1]
+    assert (res.per_series["price"] == last_price).all() and (res.per_series["on_promo"] == 1).all()
     assert not any("plan futur" in w.lower() for w in res.warnings)
 
 

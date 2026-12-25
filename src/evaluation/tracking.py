@@ -62,6 +62,7 @@ def per_origin(preds: pd.DataFrame, tables: Optional[Dict[str, Any]] = None) -> 
              "actual": float(y.sum()), "forecast": float(p.sum()),
              "WAPE": wape(y, p), "weekly_WAPE": wape(w["y_true"], w["y_pred"]),
              "bias_pct": float((p.sum() - y.sum()) / y.sum()) if y.sum() > 0 else None}
+        r["stock_coverage"] = None          # explicite : quantiles hebdomadaires absents (abstention)
         if tables and tables.get("week"):
             q90 = uncertainty.quantile(tables["week"], w["y_pred"], 0.9)
             r["stock_coverage"] = float((w["y_true"].to_numpy(float) <= q90).mean())

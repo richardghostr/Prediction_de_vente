@@ -12,6 +12,8 @@ décrit ce que l'on sait au soir du jour o, et la cible est la vente du jour t =
 - variables connues à l'avance (`known_future`) : valeur au jour t SEULEMENT si elle est
   planifiée ; une variable « reportée » (`carried_forward`, ex. prix tiré des tickets de
   caisse) n'est lue qu'au jour o — sa valeur future n'est pas connue au moment de prévoir.
+  M04-L02 (ML-02) : le prix est toujours reporté (`availability.carried_columns`), comme au
+  backtest et en production ; un modèle antérieur garde la règle de son entraînement.
 
 Toute variable d'historique n'utilise que les ventes <= o : aucune fuite possible, quel que
 soit h. Contrairement à l'ancien modèle (`gbm.py`, ventes <= t - 7 pour tous les jours), la
@@ -35,6 +37,7 @@ import pandas as pd
 from src.features.build import FeatureSpec
 from src.models.base import Forecaster
 from src.data.keys import join_key
+from src.forecasting.availability import carried_columns
 
 DEFAULT_PARAMS: Dict[str, Any] = {
     "objective": "tweedie", "tweedie_variance_power": 1.2, "n_estimators": 3000, "learning_rate": 0.05,
@@ -57,6 +60,7 @@ LEVEL_COLS = (["l%d" % k for k in range(7)] + ["m%d" % w for w in WINDOWS]
 
 
 def _carried(spec: FeatureSpec) -> List[str]:
+    """Règle antérieure à L02 (modèles enregistrés sans `carried`) : seules les colonnes déclarées."""
     return [c for c in getattr(spec, "carried_forward", []) if c in spec.known_future]
 
 
@@ -165,6 +169,11 @@ class GlobalGBMForecaster(Forecaster):
         self.yearly = False           # variables « an dernier » (décidé à l'apprentissage)
         self.ly_ref: Optional[Dict[str, Any]] = None
         self.scaled = False           # cible relative au niveau récent de la série (décidé à l'apprentissage)
+        self.carried = carried_columns(spec)   # M04-L02 : variables lues à l'origine seulement
+
+    def _carried_cols(self) -> List[str]:
+        c = getattr(self, "carried", None)    # absent des modèles d'avant L02
+        return list(c) if c is not None else _carried(self.spec)
 
     # ------------------------------------------------------------------ variables
     @staticmethod
@@ -225,7 +234,7 @@ class GlobalGBMForecaster(Forecaster):
         sid = pd.Series([k.split(" / ")[0] for k in P.keys]).map(self.stores).fillna(-1).to_numpy()
         pid = pd.Series([k.split(" / ", 1)[-1] for k in P.keys]).map(self.products).fillna(-1).to_numpy()
         base["store"], base["product"] = sid, pid
-        carried = _carried(s)
+        carried = self._carried_cols()
         for c, a in P.cov.items():
             if c == "price":
                 with np.errstate(invalid="ignore", divide="ignore"), warnings.catch_warnings():
@@ -467,5 +476,5 @@ class GlobalGBMForecaster(Forecaster):
             imp = sorted(((n, round(100 * float(g) / tot, 2)) for n, g in zip(self.columns, gain)), key=lambda t: -t[1])
         return {"name": self.name, "design": "origine (direct multi-horizon)", "params": self.lgb_params,
                 "best_iteration": self.best_iteration, "n_features": len(self.columns),
-                "feature_importance": imp, "carried_forward": _carried(self.spec),
+                "feature_importance": imp, "carried_forward": self._carried_cols(),
                 "trained_through": getattr(self, "trained_through", None), **self.info}

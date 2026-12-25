@@ -36,7 +36,9 @@ from src.data import demand
 from src.data.load import load_sales, series_key
 from src.data.quality import quality_report
 from src.data.split import rolling_origins
+from src.evaluation import protocol as proto
 from src.evaluation.backtest import backtest
+from src.forecasting.availability import SANS_PLAN
 from src.evaluation.metrics import by_group, mase_scales, relative_wape_gain, summarize
 from src.features.build import FeatureSpec
 from src.models import uncertainty
@@ -117,10 +119,16 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     train, panel = data.period("train"), data.df
     v_start, v_end = data.boundaries["validation"]
     origins = rolling_origins(v_start, v_end, cfg.step_days)
+    # M04-L02 : protocole unique — bloc de sélection puis bloc d'étalonnage, disjoints et chronologiques ;
+    # historique insuffisant → ProtocolError (modèle non évalué), jamais d'évaluation de façade.
+    blocks = proto.split_origins(origins)
+    sel_origins = set(blocks["selection"])
+    protocol = proto.describe(blocks, data.boundaries, cfg.horizon, cfg.step_days, cfg.inner_holdout_days, SANS_PLAN)
     scales = mase_scales(train, spec.series_cols, spec.date_col, spec.target)
-    logger.info("train %s -> %s | validation %s -> %s | %d origines | %d séries",
+    logger.info("train %s -> %s | validation %s -> %s | %d origines (sélection %d, étalonnage %d) | %d séries",
                 *[x.date() for x in data.boundaries["train"]], v_start.date(), v_end.date(),
-                len(origins), train.groupby(spec.series_cols).ngroups)
+                len(origins), len(blocks["selection"]), len(blocks["calibration"]),
+                train.groupby(spec.series_cols).ngroups)
 
     # 2. Validation de chaque candidat dans les mêmes conditions
     results, preds_all, fitted, by_name = {}, [], {}, {}
@@ -139,15 +147,17 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
             preds = combine([by_name[m] for m in model.member_names])
         else:
             model = model.fit(train)
-            preds = backtest(model, panel, origins, cfg.horizon, v_end, spec)
+            preds = backtest(model, panel, origins, cfg.horizon, v_end, spec, scenario=SANS_PLAN)
         preds["model"] = name
+        preds["block"] = preds["origin"].map(lambda o: "selection" if o in sel_origins else "etalonnage")
         by_name[name] = preds
         preds_all.append(preds)
         fitted[name] = model
+        ps = preds[preds["block"] == "selection"]          # la sélection ne lit que son bloc
         results[name] = {
-            "overall": summarize(preds, scales),
-            "by_horizon": by_group(preds, ["h"]).to_dict("records"),
-            "by_series": by_group(preds, ["series_key"]).to_dict("records"),
+            "overall": summarize(ps, scales),
+            "by_horizon": by_group(ps, ["h"]).to_dict("records"),
+            "by_series": by_group(ps, ["series_key"]).to_dict("records"),
             "model": model.describe(),
             "seconds": round(time.time() - t0, 1),
         }
@@ -180,7 +190,19 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     pd.concat(preds_all, ignore_index=True).to_csv(run_dir / "validation_predictions.csv", index=False)
     profiles = demand.classify(train, spec.series_cols, spec.date_col, spec.target)
     save_json(run_dir / "demand.json", demand.to_json(profiles))
-    save_json(run_dir / "quantiles.json", uncertainty.fit_tables(by_name[selection["selected"]]))
+    chosen = by_name[selection["selected"]]
+    calib = chosen[chosen["block"] == "etalonnage"]
+    if len(blocks["calibration"]):
+        tables = uncertainty.fit_tables(calib, source="validation — bloc d'étalonnage (origines "
+                                        f"{protocol['calibration_origins'][0]} à {protocol['calibration_origins'][-1]}),"
+                                        " distinct du bloc de sélection")
+    else:                                   # abstention : jamais étalonné sur les prévisions de sélection
+        tables = {"levels": list(uncertainty.LEVELS), "source": None, "status": blocks["calibration_status"],
+                  "method": "rapport réel/prévu par tranche de niveau", "day": None, "week": None}
+    tables["abstention"] = {lvl: (f"moins de {uncertainty.MIN_ROWS} cas (ou de {uncertainty.MIN_PER_BIN} "
+                                  "prévisions positives) dans le bloc d'étalonnage : fourchette non publiée")
+                            for lvl in ("day", "week") if not tables.get(lvl)}
+    save_json(run_dir / "quantiles.json", tables)
     save_json(run_dir / "run.json", {
         "run_id": run_dir.name,
         "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -191,6 +213,9 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         "series": sorted(set(series_key(data.df, cfg))),
         "periods": {k: [str(a.date()), str(b.date())] for k, (a, b) in data.boundaries.items()},
         "validation_origins": [str(o.date()) for o in origins],
+        # M04-L02 : protocole temporel (blocs, scénario d'information, ré-entraînement, provenance des réglages)
+        "protocol": protocol,
+        "availability": next((p.attrs["availability"] for p in preds_all if p.attrs.get("availability")), None),
         "mase_scales": scales,
         "data_checksums": data.checksums,
         **_same_lineage(cfg, lineage),

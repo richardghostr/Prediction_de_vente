@@ -7,12 +7,12 @@ résultats dans `benchmark/reference_l00.json` ; **code** = citation ligne à li
 
 | Id | Prio. | Défaut | Preuve reproductible | Impact | Lot |
 |---|---|---|---|---|---|
-| ML-01 | P1 | Règle de sélection et choix de conception réglés sur le test : `reference_margin: 0.25` justifiée par des mesures test (`configs/pipeline.yaml` l. 70), `calendar_events` ajouté après consommation du test (l. 48, `docs/audit.md`), `SCALING` choisi sur « validation ET test » (`global_gbm.py` l. 52), paramètres LightGBM « validés sur Favorita » (l. 82). | code | Les performances test historiques ne sont plus des estimations indépendantes ; risque d'optimisme. | L02 |
-| ML-02 | P1 | Validation et sélection lisent la promotion future réelle (`on_promo` `known_future`, non reporté) alors que la production suppose 0 sans plan. | test : `test_m04_l02_protocol.py` (promotions et prix futurs transmis) ; banc : `promotions_plan_vs_noplan` (LightGBM, test-dev, plan réel vs `ProductionDefaults`) : entreprise longue, séries promotionnelles weekly_WAPE 0,089 avec plan contre 0,116 sans plan (global 0,084 / 0,086) ; entreprise courte : pas d'écart (0,100 / 0,095) | Erreur publiée optimiste d'environ un quart sur les séries promotionnelles quand aucun plan n'est saisi ; sélection biaisée vers les modèles qui exploitent la promotion. | L02 |
+| ML-01 | P1 — **PARTIEL L02** (protocole résolu ; réglages hérités ouverts) | Règle de sélection et choix de conception réglés sur le test : `reference_margin: 0.25` justifiée par des mesures test (`configs/pipeline.yaml` l. 70), `calendar_events` ajouté après consommation du test (l. 48, `docs/audit.md`), `SCALING` choisi sur « validation ET test » (`global_gbm.py` l. 52), paramètres LightGBM « validés sur Favorita » (l. 82). | code ; L02 : `test_no_inherited_setting_decided_on_test` (xfail strict, provenance publiée par `protocol.SETTINGS_PROVENANCE`) | Les performances test historiques ne sont plus des estimations indépendantes ; risque d'optimisme. | L02 (protocole) ; L06 (SCALING, calendrier, paramètres), L07 (marge, ML-12) |
+| ML-02 | P1 — **RÉSOLU L02** | Validation et sélection lisent la promotion future réelle (`on_promo` `known_future`, non reporté) alors que la production suppose 0 sans plan. | test : `test_m04_l02_protocol.py` (promotions et prix futurs transmis) ; banc : `promotions_plan_vs_noplan` (LightGBM, test-dev, plan réel vs `ProductionDefaults`) : entreprise longue, séries promotionnelles weekly_WAPE 0,089 avec plan contre 0,116 sans plan (global 0,084 / 0,086) ; entreprise courte : pas d'écart (0,100 / 0,095) | Erreur publiée optimiste d'environ un quart sur les séries promotionnelles quand aucun plan n'est saisi ; sélection biaisée vers les modèles qui exploitent la promotion. | L02 |
 | ML-03 | P2 | `select_model` classe des scores NaN : `min()` sur NaN renvoie le premier candidat (« la plus faible : naive (nan) ») ; dans le cas mixte, un NaN en tête bat des scores définis. | test : `test_ml03_nan_score_never_wins`, `test_ml03_all_undefined_reason_is_explicit` | Cas « tout NaN » atteignable (volume de validation nul) : choix arbitraire, raison trompeuse. Cas mixte non atteignable aujourd'hui (le backtest refuse les prévisions NaN). | L07 |
 | ML-04 | P1 | Horizons > 7 : l'entraînement direct échoue (`KeyError: 'store_dow_8'`, `_Panel.aggregates` l. 138) ; l'inférence récursive va jusqu'à 90 j (`predict.py` l. 38, API 56) sans précision mesurée. | test : `test_ml04_gbm_horizon_14_trains` ; banc : `recursive_test_dev` | Les prévisions 8-90 j sont affichées sans mesure en production. Banc synthétique long : WAPE jour 0,209 (1-7) → 0,243 (29-90), une origine ; court : 90 j non mesurable (test de 28 j). | L08 |
 | ML-05 | P2 | Série inconnue : 0 silencieux pour `naive`, `seasonal_naive`, `weekday_mean` (`baselines.py` l. 46, 54, 64) ; `GlobalGBMForecaster.predict` termine par `.fillna(0.0)` (l. 460), ce qui masque une prévision manquante au garde-fou du backtest. | test : `test_ml05_*` | Nouveau produit prévu à 0 sans repli déclaré ; erreurs silencieuses possibles. | L05 |
-| ML-06 | P2 | Quantiles calibrés sur les prévisions de validation qui ont servi à sélectionner, avec le modèle train seul, appliqués au modèle réentraîné (`train.py` l. 183). | code | Couverture des intervalles probablement surestimée ; non mesurée. | L09 |
+| ML-06 | P2 — bloc distinct en place L02 (couverture au test : L09) | Quantiles calibrés sur les prévisions de validation qui ont servi à sélectionner, avec le modèle train seul, appliqués au modèle réentraîné (`train.py` l. 183). | code | Couverture des intervalles probablement surestimée ; non mesurée. | L09 |
 | ML-07 | P2 | `eval_set` déprécié dans LightGBM 4.7 (`global_gbm.py` l. 363) : `LGBMDeprecationWarning` à chaque ajustement. | test : `test_ml07_no_lightgbm_deprecation_warning` | Rupture future à la montée de version ; journaux bruyants. | L05 |
 | ML-08 | P2 — **RÉSOLU L01** | Cible = quantité brute ; retours ignorés ; jours imputés à 0 (option `missing_days="zero"`) appris comme observés ; ruptures seulement censurées ; `day_status`, `price_source` non lus. | test : `test_m04_l01_target.py` (4 tests xfail stricts au commit `3c71e6a`, réussis ensuite) | Demande sous-estimée après rupture ; décision brut / net implicite. | L01 |
 | ML-09 | P3 | Aucune cohérence hiérarchique (série / magasin / total). | code | Totaux magasin non garantis cohérents ; non mesurés. | L08 |
@@ -39,6 +39,18 @@ Résolution L02, consolidation L01 (détail : `RAPPORT_L02.md`) :
 - **ML-14** : `policy_of_run` reconstruit la politique, recalcule document et empreinte et refuse toute
   incohérence ou version inconnue (`DataValidationError`).
 - **ML-15** : provenances connues = valeurs du contrat M03 (`observed`, `carried_forward`).
+
+Résolution L02, protocole et scénario d'information (détail : `RAPPORT_L02.md`) :
+
+- **ML-02** : scénario d'information unique (`src/forecasting/availability.py`) partagé par le backtest et
+  l'inférence ; validation, sélection et métriques du test en scénario `sans_plan` ; `oracle` réservé à la
+  mesure. Preuves : 3 tests xfail stricts au commit `7f8ff1d`, réussis ensuite, plus invariance aux prix
+  futurs, plan daté, parité, test négatif.
+- **ML-01 (partiel)** : protocole temporel unique (`src/evaluation/protocol.py`, blocs de sélection et
+  d'étalonnage, garde-fous, publication dans `run.json`). Les réglages hérités décidés sur le test restent à
+  re-décider (L06, L07) : ML-01 reste ouvert.
+- **ML-06 (partiel)** : quantiles étalonnés sur le bloc d'étalonnage, distinct de la sélection ; couverture
+  mesurée au test en L09.
 
 Défauts écartés après vérification : fuite par lags et fenêtres (aucune, caractéristiques ≤ origine) ;
 fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).

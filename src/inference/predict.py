@@ -30,6 +30,7 @@ import pandas as pd
 from src.config import Config, load_config
 from src.data.load import (complete_calendar, excluded_mask, series_key,
                            validate_frame)
+from src.features.build import FeatureSpec
 from src.models.registry import get_run, library_versions, load_json, load_model
 from src.utils.logging import get_logger
 
@@ -66,35 +67,32 @@ def load_forecaster(cfg: Optional[Config] = None, run_id: Optional[str] = None):
 def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame],
                   cfg: Config, warnings: List[str]) -> pd.DataFrame:
     d = cfg.data
+    # M04-L02 (ML-02) : même scénario d'information que le backtest (`src.forecasting.availability`) :
+    # prix et variables reportées = dernière valeur connue ; variables planifiables = plan fourni, sinon 0.
+    from src.forecasting.availability import PLAN, SANS_PLAN, future_frame, planned_columns
+    spec = FeatureSpec.from_config(cfg)
     # une ligne par série (dernier jour observé), puis `horizon` jours à la suite — vectorisé
-    g = hist.groupby(d.series_cols, sort=True)
-    last = g.tail(1).set_index(d.series_cols)[[d.date_col]]
+    last = hist.groupby(d.series_cols, sort=True).tail(1).set_index(d.series_cols)[[d.date_col]]
     last = last.loc[~last.index.duplicated(keep="last")].sort_index()
-    for c in d.known_future:
-        # prix et variables « reportées » : dernière valeur connue ; promotion : aucune supposée
-        last[c] = g[c].last() if (c == "price" or c in d.carried_forward) else 0.0
     rep = last.loc[last.index.repeat(horizon)].reset_index()
     step = np.tile(np.arange(1, horizon + 1), len(last))
     rep[d.date_col] = rep[d.date_col] + pd.to_timedelta(step, unit="D")
-    fut = rep[[d.date_col, *d.series_cols]].copy()
-    fut[d.target] = np.nan
-    for c in d.known_future:
-        fut[c] = rep[c].values
+    keys = rep[[d.date_col, *d.series_cols]]
+    origin = hist[d.date_col].max()
+    plannable = planned_columns(spec)
+    given = future if future is not None and len(future) else None
+    # le plan est fourni maintenant : il est disponible à l'origine (aucune date `known_since` exigée)
+    fut, info = future_frame(hist, keys, spec, origin, PLAN if given is not None else SANS_PLAN,
+                             plan=given, require_known_since=False)
+    unknown = {c: n for c, n in info["carried_unknown"].items() if n}
+    if unknown:
+        warnings.append("Aucune valeur connue à prolonger pour " + ", ".join(
+            f"{c} ({n} jour(s))" for c, n in unknown.items()) + " : laissée inconnue, jamais inventée.")
 
-    if future is not None and len(future):
-        given = future.copy()
-        given[d.date_col] = pd.to_datetime(given[d.date_col]).dt.normalize()
-        for c in d.series_cols:
-            given[c] = given[c].astype(str)
+    if given is not None:
         # une variable reportée (prix tiré des tickets) n'est pas planifiable : valeur saisie ignorée
-        cols = [c for c in d.known_future if c in given.columns and c not in d.carried_forward]
-        merged = fut.merge(given[[d.date_col, *d.series_cols, *cols]], how="left",
-                           on=[d.date_col, *d.series_cols], suffixes=("", "_given"))
-        for c in cols:
-            merged[c] = pd.to_numeric(merged[f"{c}_given"], errors="coerce").fillna(merged[c])
-            merged = merged.drop(columns=f"{c}_given")
-        fut = merged
-        missing = [c for c in d.known_future if c not in cols and c not in d.carried_forward]
+        cols = [c for c in plannable if c in given.columns]
+        missing = [c for c in d.known_future if c not in cols and c in plannable]
         if missing:
             defaults = {"price": "dernier prix connu prolongé", "on_promo": "aucune promotion supposée"}
             warnings.append("Plan futur incomplet : " + " ; ".join(

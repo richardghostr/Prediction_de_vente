@@ -76,7 +76,11 @@ def test_tracking_weeks_and_steady_level(tracked, trained_run):
     assert tr["trained_through"] == "2023-12-31" and tr["data_end"] == "2024-03-03"
     assert [w["origin"] for w in tr["weeks"]] == [str(d.date()) for d in
                                                   pd.date_range("2023-12-31", periods=9, freq="7D")]
-    assert all(w["n_series"] >= 3 and w["stock_coverage"] is not None for w in tr["weeks"])
+    # M04-L02 : couverture du stock publiée si les quantiles hebdomadaires existent, sinon null explicite
+    # (étalonnage en abstention sur ce petit jeu : 4 séries, bloc d'étalonnage de 3 origines)
+    q = load_json(trained_run / "quantiles.json")
+    assert all(w["n_series"] >= 3 and "stock_coverage" in w for w in tr["weeks"])
+    assert all((w["stock_coverage"] is None) == (not q.get("week")) for w in tr["weeks"])
     assert tr["status"] == "stable" and tr["reasons"] == [] and tr["reference"]["n_weeks"] >= 4
     saved = load_json(ctx.cfg.runs_dir / trained_run.name / "tracking.json")
     assert saved["key"] == tr["key"]                            # résultat enregistré, pas recalculé

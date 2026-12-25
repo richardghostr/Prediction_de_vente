@@ -32,7 +32,8 @@ from src.config import Config, load_config  # noqa: E402
 from src.data import demand  # noqa: E402
 from src.data.load import load_sales  # noqa: E402
 from src.data.split import rolling_origins  # noqa: E402
-from src.evaluation.backtest import ProductionDefaults, backtest  # noqa: E402
+from src.evaluation.backtest import backtest  # noqa: E402
+from src.forecasting.availability import ORACLE, SANS_PLAN, SCENARIO_LABELS, planned_columns  # noqa: E402
 from src.evaluation import tracking  # noqa: E402
 from src.evaluation.metrics import by_group, noise_floor, relative_wape_gain, summarize, wape  # noqa: E402
 from src.features.build import FeatureSpec  # noqa: E402
@@ -125,7 +126,10 @@ def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
                   demand.to_json(demand.classify(train, spec.series_cols, spec.date_col, spec.target)))
     if not (run_dir / "quantiles.json").exists():
         vp = pd.read_csv(run_dir / "validation_predictions.csv", parse_dates=[spec.date_col, "origin"])
-        save_json(run_dir / "quantiles.json", uncertainty.fit_tables(vp[vp["model"] == run["selected"]]))
+        vp = vp[vp["model"] == run["selected"]]
+        if "block" in vp:                       # M04-L02 : bloc d'étalonnage seulement
+            vp = vp[vp["block"] == "etalonnage"]
+        save_json(run_dir / "quantiles.json", uncertainty.fit_tables(vp))
     mpath = cfg.reports_dir / run_dir.name / "metrics_test.json"
     if mpath.exists():
         metrics = load_json(mpath)
@@ -140,7 +144,8 @@ def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
             data = load_sales(cfg)
             wp = without_plan(load_model(run_dir / "candidates" / f"{run['selected']}.pkl"), data.df,
                               [pd.Timestamp(o) for o in run["test_origins"]], data.boundaries["test"][1], spec,
-                              sel.drop(columns=["model", "dayofweek"], errors="ignore"), cfg.horizon)
+                              sel.drop(columns=["model", "dayofweek"], errors="ignore"), cfg.horizon,
+                              sel_scenario=metrics.get("information_scenario", ORACLE))
             if wp:
                 metrics["analysis"]["without_plan"] = wp
             _save_metrics_json(mpath, metrics)
@@ -168,25 +173,33 @@ def _percentage_point_delta(current, previous) -> str:
 
 
 def without_plan(model, panel: pd.DataFrame, origins, t_end, spec: FeatureSpec, sel: pd.DataFrame,
-                 horizon: int) -> Optional[dict]:
-    """Ce que coûte l'absence de plan : le test rejoué par le MÊME modèle, mêmes origines et mêmes
-    lignes, mais avec les valeurs que la production suppose sans plan (dernier prix connu, aucune
-    promotion). Les métriques du test, elles, utilisent les vraies valeurs des jours prévus (comme
-    si l'entreprise avait fourni son plan). None si le modèle n'utilise ni prix ni promotion, ou si
-    aucune variable n'est planifiable."""
-    plannable = [c for c in spec.known_future if c not in set(getattr(spec, "carried_forward", []))]
+                 horizon: int, sel_scenario: str = SANS_PLAN) -> Optional[dict]:
+    """Ce que vaut un plan des promotions : le test rejoué par le MÊME modèle, mêmes origines et mêmes
+    lignes, dans l'autre scénario d'information.
+
+    Depuis M04-L02, les métriques du test sont « sans plan » (ce que fait la production sans plan) ;
+    `with_plan` est le rejeu « oracle » (promotions réellement observées des jours prévus) : un plan
+    parfait, borne OPTIMISTE, mesure seulement. Pour un rapport antérieur à L02 (`sel_scenario` oracle),
+    `without_plan` est le rejeu sans plan. None si le modèle n'utilise aucune variable planifiable."""
+    plannable = planned_columns(spec)
     if not plannable or not uses_known_future(model):
         return None
-    p = backtest(ProductionDefaults(model, spec), panel, origins, horizon, t_end, spec)
-    out = {"variables": plannable, "with_plan": summarize(sel), "without_plan": summarize(p)}
+    other = ORACLE if sel_scenario == SANS_PLAN else SANS_PLAN
+    p = backtest(model, panel, origins, horizon, t_end, spec, scenario=other)
+    with_p, without_p = (p, sel) if other == ORACLE else (sel, p)
+    out = {"variables": plannable, "with_plan": summarize(with_p), "without_plan": summarize(without_p),
+           "scenarios": {"with_plan": SCENARIO_LABELS[ORACLE], "without_plan": SCENARIO_LABELS[SANS_PLAN],
+                         "test_metrics": sel_scenario}}
     if "on_promo" in plannable and "on_promo" in sel:
-        on = (sel["on_promo"].fillna(0) > 0).to_numpy()
+        key = [spec.date_col, "series_key", "origin"]
+        on = (sel["on_promo"].fillna(0) > 0).to_numpy()   # promotion réellement observée (colonne de résultat)
         if on.any():
-            key = [spec.date_col, "series_key", "origin"]
-            q = sel[on][key].merge(p, on=key, how="left")
+            a = sel[on][key].merge(with_p, on=key, how="left")
+            b = sel[on][key].merge(without_p, on=key, how="left")
+            tot = float(sel["y_true"].sum())
             out["promo_days"] = {"share_rows": float(on.mean()),
-                                 "share_volume": float(sel.loc[on, "y_true"].sum() / max(sel["y_true"].sum(), 1e-9)),
-                                 "with_plan": summarize(sel[on]), "without_plan": summarize(q)}
+                                 "share_volume": float(sel.loc[on, "y_true"].sum() / tot) if tot > 0 else None,
+                                 "with_plan": summarize(a), "without_plan": summarize(b)}
     return out
 
 
@@ -204,6 +217,7 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
         from src.workspace.versions import require_run_version
         require_run_version(cfg.source_file, run)
 
+    from src.evaluation.protocol import check_disjoint
     from src.forecasting.target import policy_of_run, policy_source, require_same_policy
     data = load_sales(cfg, policy=policy_of_run(run))      # M04-L02 : politique du run, jamais celle du jour
     for name, h in run["data_checksums"].items():
@@ -214,6 +228,8 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     run["target_test"] = (data.target_report.get("by_split") or {}).get("test")   # M04-L01 : effectifs du test
     t_start, t_end = data.boundaries["test"]
     origins = rolling_origins(t_start, t_end, cfg.step_days)
+    if run.get("protocol"):                 # M04-L02 : aucune origine de test dans les blocs de validation
+        check_disjoint(run["protocol"], origins, cfg.horizon)
     scales = run["mase_scales"]
 
     preds, results, by_name = [], {}, {}
@@ -224,7 +240,7 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
         if isinstance(model, EnsembleForecaster) and all(m in by_name for m in model.member_names):
             p = combine([by_name[m] for m in model.member_names])   # mêmes lignes, rien n'est refait
         else:
-            p = backtest(model, data.df, origins, cfg.horizon, t_end, spec)
+            p = backtest(model, data.df, origins, cfg.horizon, t_end, spec, scenario=SANS_PLAN)
         p["model"] = name
         by_name[name] = p
         preds.append(p)
@@ -264,6 +280,7 @@ def evaluate_test(cfg: Optional[Config] = None, run_id: Optional[str] = None,
     _save_metrics_json(out_dir / "metrics_test.json", {
         "selected": selected, "results": results, "analysis": analysis,
         "dataset_version_id": run.get("dataset_version_id"),
+        "information_scenario": SANS_PLAN,       # M04-L02 : métriques du test = production sans plan
     })
     _write_markdown(out_dir / "evaluation.md", run, val, results, analysis, selected, data, cfg)
 
