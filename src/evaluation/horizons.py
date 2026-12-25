@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from src.evaluation.metrics import partial_weeks, weekly_sums
+from src.forecasting import fallback as fb
 
 BANDS = (("J1-7", 1, 7), ("J8-14", 8, 14), ("J15-28", 15, 28), ("J29-90", 29, 90))
 HORIZONS = (7, 14, 28, 90)
@@ -90,7 +91,8 @@ def evaluate(p: pd.DataFrame, horizon: int, date_col: str = "date") -> Dict[str,
     out: Dict[str, Any] = {
         "horizon": int(horizon), "origins": int(truth["origin"].nunique()), "rows_with_truth": int(len(truth)),
         "predicted": int(len(pred)), "abstentions": int(len(truth) - len(pred)),
-        "fallback_rows": (int((pred["fallback_method"] != "modele").sum()) if "fallback_method" in pred else None)}
+        "fallback_rows": (int((~pred["fallback_method"].isin(fb.NOT_FALLBACK)).sum())       # ML-39
+                          if "fallback_method" in pred else None)}
     bands = []
     for name, lo, hi in BANDS:
         if lo > horizon:

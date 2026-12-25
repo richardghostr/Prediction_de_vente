@@ -34,6 +34,10 @@ MODEL = "modele"
 OWN = "historique_serie"
 SAME_PRODUCT = "meme_produit_autres_magasins"
 ABSTAIN = "abstention"
+# Modèle qui ne publie pas sa trace (`last_fallback` absent, ex. XGBoost) : méthode NON DÉCLARÉE, jamais comptée
+# ni annoncée comme un repli constaté (M04-L10, ML-39).
+UNDECLARED = "non_declare"
+NOT_FALLBACK = (MODEL, ABSTAIN, UNDECLARED)
 METHODS = (MODEL, OWN, SAME_PRODUCT, ABSTAIN)
 COLUMNS = ("fallback_method", "fallback_source", "fallback_motif")
 

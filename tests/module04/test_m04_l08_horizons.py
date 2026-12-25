@@ -345,7 +345,10 @@ def test_unknown_price_makes_revenue_unknown_at_every_level():
 def test_service_revenue_kpi_never_counts_unknown_price_as_zero():
     from src.serve.service import _revenue_kpi
     per = pd.DataFrame({"revenue_pred": [10.0, np.nan, 5.0]})
-    assert _revenue_kpi(per) == {"revenue": None, "revenue_known": 15.0, "revenue_rows_without_price": 1}
+    k = _revenue_kpi(per)
+    assert {x: k[x] for x in ("revenue", "revenue_known", "revenue_rows_without_price")} == \
+        {"revenue": None, "revenue_known": 15.0, "revenue_rows_without_price": 1}
+    assert k["revenue_currency"] is None and k["revenue_currency_motif"]      # M04-L10 (ML-38) : devise non supposée
     assert _revenue_kpi(per.fillna(1.0))["revenue"] == 16.0
 
 

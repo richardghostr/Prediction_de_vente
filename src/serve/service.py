@@ -5,12 +5,12 @@ Toutes les prévisions passent par `src.inference.predict.forecast` (chemin
 unique). Rien n'est réentraîné ici ; aucune métrique n'est recalculée : elles
 sont lues dans les runs et rapports produits par le pipeline.
 
-Fourchette de prévision (80 %) et stock conseillé : quantiles étalonnés sur la VALIDATION
-(src/models/uncertainty.py, rapport réel/prévu par tranche de niveau, au jour et à la semaine)
-et vérifiés sur le test (couverture affichée dans Fiabilité). Pour un run plus ancien sans
-quantiles.json : ancienne méthode, quantiles 10 % / 90 % de l'erreur observée au test.
-Pour le total : quantiles du rapport réel / prévu des totaux journaliers.
-Au-delà de l'horizon évalué (prévision récursive), la fourchette est indicative.
+Fourchette de prévision (80 %) et stock conseillé : quantiles étalonnés sur le bloc d'étalonnage de la
+VALIDATION (src/models/uncertainty.py, au jour et à la semaine) et vérifiés sur le test (couverture affichée
+dans Fiabilité). Run sans table étalonnée, ou horizon au-delà de la fenêtre d'étalonnage : aucune fourchette
+(« non étalonnée »), jamais de bande tirée des erreurs du test (M04-L09, ML-37). Total de l'entreprise :
+quantiles étalonnés directement sur les totaux (jamais de somme de quantiles), sinon abstention.
+Fiche explicative d'un modèle : `src/serve/explain.py` (M04-L10).
 """
 from __future__ import annotations
 
@@ -361,6 +361,9 @@ def cached_page(name: str, ctx: Ctx, fn):
 LONGEST = 28            # plus long horizon proposé par l'interface
 
 
+CURRENCY_UNKNOWN = "devise non précisée à l'import : montant affiché sans symbole monétaire"
+
+
 def _revenue_kpi(per: pd.DataFrame) -> Dict[str, Any]:
     if "revenue_pred" not in per:
         return {"revenue": None}
@@ -372,7 +375,14 @@ def _revenue_kpi(per: pd.DataFrame) -> Dict[str, Any]:
                 "revenue_by_currency": {c: r["total"] for c, r in by.items()},
                 "revenue_motif": "plusieurs devises : chiffre d'affaires donné par devise, jamais additionné"}
     r = revenue_sum(per["revenue_pred"])
-    return {"revenue": r["total"], "revenue_known": r["known"], "revenue_rows_without_price": r["rows_without_price"]}
+    # M04-L10 (ML-38) : la devise accompagne le montant ; inconnue → déclarée, jamais supposée en euros
+    cur = None
+    if "currency" in per and per["currency"].notna().all():
+        vals = per["currency"].astype(str).unique()
+        cur = str(vals[0]) if len(vals) == 1 else None
+    return {"revenue": r["total"], "revenue_known": r["known"], "revenue_rows_without_price": r["rows_without_price"],
+            "revenue_currency": cur,
+            "revenue_currency_motif": None if cur else CURRENCY_UNKNOWN}
 
 
 def _units_split(per: pd.DataFrame, info: Dict[str, Any]) -> bool:
@@ -721,6 +731,17 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     if run and run.get("trained_through") and run["trained_through"] < s["data_end"]:
         out.append({"level": "warning", "title": "De nouvelles ventes n'ont pas encore été prises en compte",
                     "detail": "Mettez à jour les prévisions (menu Fiabilité) pour qu'elles en tiennent compte."})
+    elif run:
+        # M04-L10 : correction ou retour à une autre version à date égale — le modèle n'a pas vu les données publiées
+        cur, st = dataset_pointer(ctx)
+        rv = (get_run(ctx) or (None, {}))[1].get("dataset_version_id")
+        if st == "illisible" or (cur and rv and cur != rv):
+            out.append({"level": "warning", "title": "Vos données ont changé depuis la préparation des prévisions",
+                        "detail": "Une correction ou un retour à une autre version des données a été publié : les "
+                                  "prévisions affichées viennent d'un modèle appris sur l'ancienne version. Mettez-les "
+                                  "à jour (menu Fiabilité).",
+                        "expert": f"Version du modèle : {rv or 'inconnue'} ; version publiée : "
+                                  f"{cur or 'pointeur illisible'}."})
     if run and run.get("test"):
         w = run["test"]["WAPE"]
         wk = run["test"].get("weekly_WAPE")
@@ -921,6 +942,8 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
             "stock_90": _f(float(stock90[k])) if qw else None,
             "unit": (str(first.at[k, "unit"]) if "unit" in first.columns else None),       # M04-L09 (ML-32)
+            "currency": (str(first.at[k, "currency"]) if "currency" in first.columns
+                         and pd.notna(first.at[k, "currency"]) else None),                  # M04-L10 (ML-38)
             "plan_promo_days": int(planned.get("promo", {}).get(k, 0)) if planned else 0,
             "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
@@ -1038,6 +1061,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     promo_pos = s.loc[s["on_promo"] > 0, "on_promo"] if "on_promo" in s else pd.Series(dtype=float)
     return {
         "key": key, "store": str(store), "product": str(product), "horizon": int(horizon),
+        # M04-L10 (ML-38) : devise de la série (None = non précisée, affichée sans symbole)
+        "currency": (str(per["currency"].dropna().iloc[0]) if "currency" in per and per["currency"].notna().any()
+                     else None),
         # simulateur : seulement les variables planifiables ; le prix est toujours reporté (M04-L02, D-M04-21)
         "known_future": planned_columns(D), "carried_forward": carried_columns(D),
         "evaluated_horizon": run["spec"]["horizon"],
@@ -1127,6 +1153,55 @@ def tracking(ctx: Ctx, wait: bool = False) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Performance des modèles
 # ---------------------------------------------------------------------------
+def dataset_pointer(ctx: Ctx) -> Tuple[Optional[str], str]:
+    """Version de données publiée de l'espace : (identifiant ou None, "ok" | "non_versionne" | "illisible")."""
+    if ctx.ws is None:
+        return None, "non_versionne"
+    from src.workspace import versions
+    try:
+        doc = versions.read_current(ctx.ws.path)
+    except versions.VersionError:
+        return None, "illisible"
+    return (doc or {}).get("dataset_version_id"), ("ok" if doc else "non_versionne")
+
+
+def explain(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
+    return _cached(("explain", ctx.id, _state(ctx), run_id), lambda: _explain(ctx, run_id))
+
+
+def _explain(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
+    """M04-L10 : fiche explicative d'un run, lue dans ses artefacts (rien n'est recalculé)."""
+    from src.serve import explain as ex
+    r = get_run(ctx, run_id)
+    if not r:
+        raise KeyError("Aucun run")
+    run_dir, run = r
+    active = get_run(ctx)
+    active_id = active[1].get("run_id") if active and (active[0] / "model_production.pkl").exists() else None
+    rs = runs(ctx)
+    latest = {"id": rs[-1].name, "stage": _json(rs[-1] / "run.json").get("stage")} if rs else None
+    cur, status = dataset_pointer(ctx)
+    try:
+        ukf = uses_known_future(_model(run_dir, run))
+    except Exception:                       # noqa: BLE001 — modèle illisible : usage des promotions inconnu, dit tel quel
+        ukf = None
+    info = None
+    if active_id and run.get("run_id") == active_id:
+        try:
+            info = base_forecast(ctx, int(run["spec"]["horizon"]))[1]
+        except Exception:                   # noqa: BLE001 — prévision indisponible : replis de production non publiés
+            info = None
+    plan = None
+    try:
+        ps = plan_summary(ctx)
+        plan = {"applied": bool(ps.get("applied")), "model_uses_plan": ps.get("model_uses_plan")}
+    except Exception:                       # noqa: BLE001 — pas de plan lisible : non publié
+        plan = None
+    return clean(ex.build(run_dir, run, test=test_report(ctx, run["run_id"]), active_id=active_id, latest=latest,
+                          current_version=cur, current_status=status, data_end=summary(ctx).get("data_end"),
+                          uses_known_future=ukf, plan=plan, forecast_info=info))
+
+
 def performance(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
     return _cached(("performance", ctx.id, _state(ctx), run_id), lambda: _performance(ctx, run_id))
 

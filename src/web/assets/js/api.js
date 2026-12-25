@@ -127,6 +127,7 @@ export const api = {
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),
   performance: (id, run, opt) => request("GET", sp(id) + "/performance" + q({ run }), undefined, opt),
   tracking: (id) => request("GET", sp(id) + "/tracking"),
+  explain: (id, run, opt) => request("GET", sp(id) + "/explain" + q({ run }), undefined, opt),
   plan: (id, opt) => request("GET", sp(id) + "/plan", undefined, opt),
   removePlan: (id, sourceId) => request("DELETE", sp(id) + "/plan" + (sourceId ? "/" + encodeURIComponent(sourceId) : "")),
   planTemplateUrl: (id) => "/api" + sp(id) + "/plan/modele.csv",

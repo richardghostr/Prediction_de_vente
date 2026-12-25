@@ -1641,6 +1641,15 @@ def performance(space: str, run: Optional[str] = None):
         raise HTTPException(404, str(e))
 
 
+@router.get("/spaces/{space}/explain", dependencies=[Depends(_require_workspace_read)])
+def explain_model(space: str, run: Optional[str] = Query(None, max_length=40, pattern=r"^[0-9A-Za-z_-]+$")):
+    """M04-L10 : fiche explicative du modèle (lecture métier et lecture experte), lue dans les artefacts du run."""
+    try:
+        return _json_response(svc.explain(ctx_or_404(space, need_run=True), run))
+    except KeyError:
+        raise HTTPException(404, "Aucun modèle entraîné pour cet espace.")
+
+
 @router.get("/spaces/{space}/tracking", dependencies=[Depends(_require_workspace_read)])
 def tracking(space: str):
     """Suivi des prévisions depuis la mise en service (calcul en arrière-plan : « computing »)."""

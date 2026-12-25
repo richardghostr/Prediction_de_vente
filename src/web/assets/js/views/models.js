@@ -26,10 +26,11 @@ export async function render(el, c, alive) {
       action: `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` })}</div>`;
     return;
   }
-  let perf = null;
+  let perf = null, xp = null;
   if (s.run) {
     el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:160px"></div></div>`;
-    perf = await api.performance(c.space, c.params.run).catch(() => null);
+    [perf, xp] = await Promise.all([api.performance(c.space, c.params.run).catch(() => null),
+      api.explain(c.space, c.params.run).catch(() => null)]);       // M04-L10 : fiche explicative (artefacts du run)
     if (!alive()) return;
   }
   const job = s.job && Object.keys(s.job).length ? s.job : null;
@@ -47,7 +48,8 @@ export async function render(el, c, alive) {
     </div>
     <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex, c.space) : ""}</div>
     ${s.run ? '<div id="track-card"></div>' : ""}
-    ${perf ? (ex ? perfBody(perf, s) : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
+    ${xp ? explainCard(xp, ex) : ""}
+    ${perf ? (ex ? perfBody(perf, s) + (xp ? explainExpert(xp) : "") : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
       : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
       text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}. La préparation prend de quelques minutes à plus d'une heure selon le volume ; elle tourne en arrière-plan.` })}</div>` : ""}`;
@@ -79,7 +81,7 @@ export async function render(el, c, alive) {
     wireSimple(el, c, perf);
     $("#tech", el).addEventListener("toggle", (e) => {
       if (!e.target.open || $("#tech-body", el).childElementCount) return;
-      $("#tech-body", el).innerHTML = perfBody(perf, s);
+      $("#tech-body", el).innerHTML = perfBody(perf, s) + (xp ? explainExpert(xp) : "");
       wirePerf($("#tech-body", el), c, perf);
     });
   }
@@ -194,7 +196,7 @@ function simpleBody(p, s) {
             <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Appuyez-vous sur le « stock conseillé » plutôt que sur la prévision moyenne pour éviter les ruptures." : "Commandez un peu moins que la prévision pour limiter le surstock."}</div></div></div>` : ""}
           ${cov != null ? `<div class="alert ${Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning"}"><span class="ic">${icon(Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning")}</span><div>
             <div class="t">Le stock conseillé a suffi ${num(cov * 10, 1)} semaines sur 10</div>
-            <div class="d">Il est calculé pour couvrir la demande d'une semaine 9 fois sur 10. Vérifié sur les mois de contrôle, jamais utilisés pour le calculer${Math.abs(cov - 0.9) > 0.05 ? (cov < 0.9 ? " : un peu juste, gardez une petite marge." : " : un peu large, vous pouvez commander légèrement moins.") : "."}</div></div></div>` : ""}
+            <div class="d">Il est calculé pour couvrir les ventes d'une semaine 9 fois sur 10 (des ventes enregistrées, pas la demande : un jour de rupture, elles sous-estiment ce que les clients auraient acheté). Vérifié sur les mois de contrôle, jamais utilisés pour le calculer${Math.abs(cov - 0.9) > 0.05 ? (cov < 0.9 ? " : un peu juste, gardez une petite marge." : " : un peu large, vous pouvez commander légèrement moins.") : "."}</div></div></div>` : ""}
         </div>
       </div></div>
       <div class="card"><div class="card-head"><div><h2>Selon le jour de la semaine</h2><div class="sub">Écart moyen jour par jour</div></div></div>
@@ -325,7 +327,7 @@ function perfBody(p, s) {
         ${ta.by_promo?.length > 1 ? `<div class="card"><div class="card-head"><div><h2>Promotion</h2><div class="sub">Jours avec et sans promotion</div></div></div>
           <div class="card-body flush"><table class="t"><thead><tr><th>Jours</th><th class="r">Volume</th><th class="r">Erreur</th><th class="r">Biais</th></tr></thead>
           <tbody>${ta.by_promo.map((r) => `<tr><td>${r.on_promo > 0 ? `En promotion${r.on_promo !== 1 ? ` (${num(r.on_promo)})` : ""}` : "Sans promotion"}</td><td class="r">${num(r.volume)}</td><td class="r">${pct(r.WAPE)}</td><td class="r">${spct(r.bias_pct)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
-        ${fi.length ? `<div class="card"><div class="card-head"><div><h2>Ce qui pèse le plus</h2><div class="sub">Importance des variables · ${esc(label(run.selected))}</div></div></div>
+        ${fi.length ? `<div class="card"><div class="card-head"><div><h2>Ce qui pèse le plus</h2><div class="sub">Importance des variables · ${esc(label(run.selected))} · association apprise, pas une cause</div></div></div>
           <div class="card-body flush"><table class="t"><tbody>${fi.map(([n, v]) => `<tr><td class="mono">${esc(n)}</td>
             <td class="bar-cell" style="width:55%"><div class="minibar"><span style="width:${(v / fiMax) * 100}%"></span></div></td></tr>`).join("")}</tbody></table></div></div>` : ""}
       </div>
@@ -381,4 +383,74 @@ function wirePerf(el, c, p) {
     const [st, pr] = n.dataset.series.split(" / ");
     c.openSeries(st, pr);
   }));
+}
+
+// ---------------------------------------------------------------- M04-L10 : fiche explicative
+// Tout vient de GET /explain (artefacts du run, rien n'est recalculé ici) ; une pièce absente est affichée
+// avec son motif, jamais remplacée par une valeur.
+const ALIGN = {
+  aligne: ["good", "good", "Appris sur les données actuelles"],
+  desaligne: ["warning", "warning", "Données plus récentes que le modèle"],
+  non_versionne: ["info", "info", "Version des données non suivie"],
+  inconnu: ["critical", "critical", "Alignement non vérifiable"],
+};
+const METH = { m04: ["good", "Méthode actuelle"], partielle: ["warning", "Méthode partielle"], ancienne: ["warning", "Ancienne méthode"] };
+
+function explainCard(x, ex) {
+  const a = ALIGN[x.alignment.status] || ALIGN.inconnu;
+  const m = METH[x.methodology.status] || METH.ancienne;
+  const items = ex ? x.business.filter((b) => b.level === "warning") : x.business;
+  if (ex && !items.length) return "";
+  return `<div class="card" id="explain-card" style="margin-bottom:16px">
+    <div class="card-head"><div><h2>${ex ? "Points d'attention sur ce modèle" : "Comprendre ces prévisions"}</h2>
+      <div class="sub">${x.run.is_active ? "Modèle en service" : "Entraînement consulté (pas en service)"} · ${esc(label(x.selection.selected))}</div></div>
+      <div class="row wrap" style="gap:6px"><span class="badge ${a[0]}" data-alignment="${esc(x.alignment.status)}">${icon(a[1])}${a[2]}</span>
+        <span class="badge ${m[0]}" data-methodology="${esc(x.methodology.status)}">${m[1]}</span></div></div>
+    <div class="card-body"><div class="alerts">${items.map((b) => `<div class="alert ${b.level === "warning" ? "warning" : "info"}" data-explain="${esc(b.id)}">
+      <span class="ic">${icon(b.level === "warning" ? "warning" : "info")}</span><div><div class="t">${esc(b.title)}</div><div class="d">${esc(b.text)}</div></div></div>`).join("")}</div></div>
+  </div>`;
+}
+
+const na = (v, f = (z) => z) => (v == null ? "—" : f(v));
+const yesno = (v) => (v == null ? "—" : v ? "oui" : "non");
+
+function explainExpert(x) {
+  const r = x.run, al = x.alignment, tg = x.target, d = x.data, iv = x.intervals, pr = x.promotions, fb = x.fallbacks.validation;
+  const day = iv.day || {}, week = iv.week || {};
+  const lvRows = (t) => Object.entries(t?.motifs || {}).map(([k, v]) => `<li><span class="mono">${esc(k)}</span> : ${esc(v)}</li>`).join("");
+  const proto = x.protocol || {};
+  return `<h2 style="margin:24px 0 12px">Fiche du modèle (lecture experte)</h2>
+  <div class="grid g-2" style="margin-bottom:16px;align-items:start" id="explain-expert">
+    <div class="card"><div class="card-head"><div><h2>Identité et données</h2><div class="sub">Sources : ${x.sources.map(esc).join(", ")}</div></div></div>
+      <div class="card-body"><dl class="dl">
+        <dt>Entraînement</dt><dd class="mono">${esc(r.id)} · ${esc(r.stage || "—")}</dd>
+        <dt>En service</dt><dd>${yesno(r.is_active)}${r.active_id && !r.is_active ? ` (en service : <span class="mono">${esc(r.active_id)}</span>)` : ""}${r.newer_not_active ? ` · plus récent non mis en service : <span class="mono">${esc(r.newer_not_active.id)}</span> (${esc(r.newer_not_active.stage || "—")})` : ""}</dd>
+        <dt>Version des données</dt><dd><span class="mono">${esc(al.run_version || "—")}</span> · actuelle <span class="mono">${esc(al.current_version || "—")}</span> · <b>${esc(al.status)}</b>${al.motif ? ` — ${esc(al.motif)}` : ""}</dd>
+        <dt>Appris jusqu'au</dt><dd>${al.trained_through ? date(al.trained_through) : "—"} · ventes publiées jusqu'au ${al.data_end ? date(al.data_end) : "—"}</dd>
+        <dt>Méthodologie</dt><dd>${esc(x.methodology.label)}${x.methodology.missing.length ? `<ul class="xs">${x.methodology.missing.map((mm) => `<li>${esc(mm.motif)}</li>`).join("")}</ul>` : ""}</dd>
+        <dt>Cible</dt><dd>${esc(tg.column || "—")} · ${esc(tg.meaning || tg.motif || "—")}</dd>
+        <dt>Lignes</dt><dd>${na(tg.rows, num)} lignes train + validation ; exclues de l'évaluation : ${tg.eval_excluded ? esc(JSON.stringify(tg.eval_excluded)) : "—"}</dd>
+        <dt>Unités</dt><dd>${esc(x.units.status)}${x.units.units?.length ? ` (${x.units.units.map(esc).join(", ")})` : ""}${x.units.currencies?.length ? ` · devises ${x.units.currencies.map(esc).join(", ")}` : ""}${x.units.motif ? ` — ${esc(x.units.motif)}` : ""}</dd>
+        <dt>Séries</dt><dd>${num(d.n_series, 0)} · exclues : ${d.excluded_series.length ? d.excluded_series.map(esc).join(", ") : "aucune"}${d.corrupted?.length ? ` · suspectes : ${d.corrupted.map(esc).join(", ")}` : ""}${d.inactive?.length ? ` · inactives : ${d.inactive.map(esc).join(", ")}` : ""}</dd>
+        <dt>Protocole</dt><dd>${proto.selection_origins ? `${proto.selection_origins.length} origine(s) de sélection, ${(proto.calibration_origins || []).length} d'étalonnage, ${(proto.purged_origins || []).length} purgée(s) · scénario ${esc(proto.information_scenario || "—")}` : "non enregistré (run ancien)"}</dd>
+      </dl></div></div>
+    <div class="stack">
+      <div class="card"><div class="card-head"><div><h2>Horizons</h2><div class="sub">Qualification mesurée sur la validation (L08)</div></div></div>
+        <div class="card-body flush">${x.horizons.items.length ? `<table class="t"><thead><tr><th>Horizon</th><th>Statut</th><th class="r">WAPE hebdo</th><th class="r">Abstentions</th></tr></thead>
+          <tbody>${x.horizons.items.map((h) => `<tr data-horizon="${h.horizon}"><td>${h.horizon} j</td><td>${esc(h.status)}${h.status !== "évalué" ? `<div class="xs muted">${esc(h.motif || h.bands.filter((b) => b.motif).map((b) => `${b.band} : ${b.motif}`).join(" ; "))}</div>` : ""}</td>
+            <td class="r">${pct(h.weekly_WAPE)}</td><td class="r">${na(h.abstentions, (v) => num(v, 0))}</td></tr>`).join("")}</tbody></table>`
+          : `<p class="small muted" style="padding:12px 14px">${esc(x.horizons.motif)}</p>`}</div></div>
+      <div class="card"><div class="card-head"><div><h2>Intervalles</h2><div class="sub">${esc(iv.method || "—")}</div></div></div>
+        <div class="card-body"><p class="small">${iv.motif ? esc(iv.motif) : `Jour : ${esc(day.status || "—")} (${na(day.n, (v) => num(v, 0))} lignes, ${na(day.origins, (v) => num(v, 0))} origines) · semaine : ${esc(week.status || "—")}`}</p>
+          ${lvRows(day) ? `<details style="margin-top:6px"><summary class="xs muted" style="cursor:pointer">Niveaux non étalonnés au jour</summary><ul class="xs">${lvRows(day)}</ul></details>` : ""}
+          ${iv.criterion_95 ? `<p class="xs muted" style="margin-top:6px">Critère 95 % : ${esc(iv.criterion_95)}. ${esc(iv.note)}.</p>` : ""}</div></div>
+      <div class="card"><div class="card-head"><div><h2>Replis, abstentions, promotions</h2></div></div>
+        <div class="card-body"><dl class="dl">
+          <dt>Validation</dt><dd>${na(fb.rows_with_truth, (v) => num(v, 0))} lignes · ${na(fb.abstentions, (v) => num(v, 0))} abstention(s)${fb.methods?.length ? ` · ${fb.methods.map((mm) => `${esc(mm.label)} : ${num(mm.rows, 0)}`).join(" ; ")}` : ""}</dd>
+          <dt>Promotions</dt><dd>${esc({ utilisees: "utilisées par le modèle", ignorees: "ignorées par le modèle", inconnu: "usage inconnu" }[pr.status] || pr.status)}${pr.motif ? ` — ${esc(pr.motif)}` : ""}</dd>
+          <dt>Scénario</dt><dd>${esc(pr.scenario || "—")}</dd>
+        </dl><p class="xs muted" style="margin-top:6px">${esc(pr.note)}</p>
+        ${x.features.causality_note ? `<p class="xs muted" style="margin-top:6px">${esc(x.features.causality_note)}</p>` : ""}</div></div>
+    </div>
+  </div>`;
 }

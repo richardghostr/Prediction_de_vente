@@ -33,8 +33,19 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # M04-L10 : constatés pendant l'intégration de bout en bout (code de 1849e8a), reproduits par
-    # tests/module04/test_m04_l10_defects.py avant correction.
+    # M04-L10 : ML-41 constaté par lecture du code (forecasts.js au 1849e8a) ; corrigé, retrait après preuve en
+    # recette navigateur (espace à unités mixtes).
+    KnownDefect("ML-41", "P2", "Synthèse de la page Prévisions : unités et devises additionnées (reste de ML-32)",
+                "forecasts.js l. 115-120 : somme de r.forecast et de r.revenue sur toutes les lignes filtrées, sans "
+                "tenir compte de r.unit ni de la devise", "code",
+                "synthèse par unité et par devise, jamais additionnées ; vérifié en recette navigateur", "L10"),
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L10 : constatés pendant l'intégration (code de 1849e8a) ; preuves : tests/module04/test_m04_l10_defects.py
+    # (xfail stricts aux fe6bf18 / 020058b, vérifiés en XFAIL sur le code de base, réussis ensuite).
     KnownDefect("ML-38", "P2", "Devise inconnue ou non euro affichée en euros",
                 "service._revenue_kpi ne publie pas la devise d'un chiffre d'affaires mono-devise ; ui.money impose "
                 "currency: \"EUR\" à tout montant", "test",
@@ -47,15 +58,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "service.alerts ne compare que la date des dernières ventes à production_trained_through ; une "
                 "correction ou un retour arrière publiés sans nouvelle date laissent croire le modèle à jour",
                 "test", "alerte de désalignement quand la version publiée diffère de celle du modèle", "L10"),
-    KnownDefect("ML-41", "P2", "Synthèse de la page Prévisions : unités et devises additionnées (reste de ML-32)",
-                "forecasts.js l. 115-120 : somme de r.forecast et de r.revenue sur toutes les lignes filtrées, sans "
-                "tenir compte de r.unit ni de la devise", "code",
-                "synthèse par unité et par devise, jamais additionnées ; vérifié en recette navigateur", "L10"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L09 : ML-06 résolu (bloc d'étalonnage distinct depuis L02, couverture mesurée au test-dev du banc L09
     # et publiée au test de chaque run ; ancien run sans bloc distinct → abstention, jamais la sélection).
     KnownDefect("ML-06", "P2", "Quantiles calibrés sur les prévisions qui ont servi à sélectionner",

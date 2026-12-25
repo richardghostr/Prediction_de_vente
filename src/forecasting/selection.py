@@ -222,10 +222,11 @@ def coverage(p: pd.DataFrame) -> Dict[str, Any]:
     partial = int(((so["sum"] > 0) & (so["sum"] < so["count"])).sum())
     methods = ({str(k): int(v) for k, v in t["fallback_method"].value_counts().items()}
                if "fallback_method" in t.columns else {})
-    replis = sum(v for k, v in methods.items() if k not in ("modele", "abstention"))
+    from src.forecasting import fallback as fb
+    replis = sum(v for k, v in methods.items() if k not in fb.NOT_FALLBACK)      # ML-39 : non déclaré ≠ repli
     return {"rows": n, "predicted": int(pred.sum()), "share": (float(pred.mean()) if n else None),
             "abstentions": int((~pred).sum()), "partial_series_origins": partial,
-            "fallback_rows": int(replis), "methods": methods}
+            "fallback_rows": int(replis), "undeclared_rows": int(methods.get(fb.UNDECLARED, 0)), "methods": methods}
 
 
 def common_population(preds: Mapping[str, pd.DataFrame], names: Optional[Iterable[str]] = None) -> pd.MultiIndex:

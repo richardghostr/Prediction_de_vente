@@ -131,6 +131,7 @@ def test_known_cross_tenant_workspace_ids_are_hidden_on_all_resource_routes(secu
             "store": "store", "product": "product", "horizon": 7, "plan": [],
         }),
         ("GET", f"/api/spaces/{space}/performance", None),
+        ("GET", f"/api/spaces/{space}/explain", None),
         ("GET", f"/api/spaces/{space}/tracking", None),
         ("GET", f"/api/spaces/{space}/plan", None),
         ("POST", f"/api/spaces/{space}/plan", None),

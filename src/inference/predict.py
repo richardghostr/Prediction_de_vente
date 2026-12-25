@@ -235,7 +235,7 @@ def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str
                      f"comparable (même produit dans un autre magasin) : {abstained[:20]}"
                      f"{' …' if len(abstained) > 20 else ''}. Les totaux (par jour, magasin, produit et "
                      "entreprise) sont PARTIELS : ils n'incluent pas ces séries.")
-    used = {k: v for k, v in counts.items() if k not in (fb.MODEL, fb.ABSTAIN)}
+    used = {k: v for k, v in counts.items() if k not in fb.NOT_FALLBACK}     # ML-39 : non déclaré ≠ repli
     if used:
         warns.append("Prévision de repli (historique récent de la série ou même produit dans d'autres "
                      f"magasins) pour {sum(used.values())} jour(s)-série : {used}.")
