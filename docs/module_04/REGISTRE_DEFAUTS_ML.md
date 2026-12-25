@@ -170,3 +170,11 @@ commit `71e5252`), corrigés ensuite : `train.calibration_status` (statut dériv
 |---|---|---|---|---|---|
 | ML-47 | P3 — **RÉSOLU L11-BIS** | Statut d'étalonnage « évalué » publié alors qu'aucun niveau n'est étalonné : `train.calibration_tables` pose `status: "évalué"` dès qu'un bloc d'étalonnage existe ; avec une seule origine, tous les niveaux sont `null` ; la fiche explicative reprend ce statut. | test : `test_ml47_calibration_status_reflects_available_levels` | L'utilisateur lit « évalué » à côté de fourchettes absentes. | L11-BIS |
 | ML-48 | P3 — **RÉSOLU L11-BIS** | Pinball du runner calculée sur des lignes différentes selon le niveau : `interval_summary` ne contrôle la population que sur le niveau 0,1 ; les niveaux 0,5 et 0,9 sont moyennés sur leurs propres lignes ; effectifs par niveau non publiés. **Sans effet sur L11** : les quantiles L00 (`3b1f1b7`) sont finis dès que la prévision l'est, et chaque niveau M04 est présent ou absent pour toute la table ; L11 publiait 18 131 lignes complètes. | test : `test_ml48_pinball_requires_the_same_rows_for_every_level_and_engine` | Un moteur peut être comparé sur des lignes plus faciles à un niveau donné. | L11-BIS |
+
+## Défauts constatés en L12 (robustesse métier)
+
+Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit de reproduction).
+
+| ID | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-49 | P2 — **OUVERT** | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |

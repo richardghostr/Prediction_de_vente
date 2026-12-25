@@ -33,6 +33,12 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L12 : constaté à l'audit de fallback.py (démarrage à froid), xfail strict dans test_m04_l12_defects.py.
+    KnownDefect("ML-49", "P2", "Repli « même produit, autres magasins » sans contrôle des unités",
+                "fallback.resolve prend la médiane des niveaux récents du même produit dans tous les autres "
+                "magasins, quelle que soit leur unité (kg, pièce) ; unité inconnue empruntée à une unité déclarée",
+                "test", "emprunt limité aux séries de même unité déclarée ; unité inconnue → abstention motivée "
+                "quand l'espace déclare des unités ; espace sans unités inchangé", "L12"),
     # M04-L11 : constatés par la validation finale (jeu scellé, ouverture unique, e898445) ; preuve = banc
     # benchmark/l11_validation_finale.json. Toute correction exige un NOUVEAU jeu final (D-M04-80).
     KnownDefect("ML-45", "P1", "Intervalles en abstention sur historique court (critère 5 non satisfait)",
