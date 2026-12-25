@@ -107,20 +107,28 @@ def _seed(m04=0.10, l00=0.12, wm=0.13, bias=0.01, prof_m04=0.20, prof_best=0.20,
         m.pop("0.025")
         m.pop("0.975")
     eng = lambda w, b=bias: {"weekly_WAPE": w, "bias_pct": b, "motif": None}  # noqa: E731
+    res = {"peak_rss_mib": rss, "peak_rss_tree_mib": rss}
+    proof = {"status": "évalué", "ok": True, "motif": None}
     return {"status": "mesuré",
             "engines": {"m04": eng(m04), "l00": eng(l00), "weekday_mean": eng(wm)},
+            "coverage": {"extra_abstentions_vs_l00": 0,
+                         "coverage": {"m04": {"admissible": 300, "predicted": 300, "coverage": 1.0}}},
             "profiles": {"stable": {"m04": eng(prof_m04), "naive": eng(prof_best + 0.1),
-                                    "seasonal_naive": eng(prof_best), "weekday_mean": eng(prof_best + 0.2)},
+                                    "seasonal_naive": eng(prof_best), "weekday_mean": eng(prof_best + 0.2),
+                                    "extra_abstentions_vs_l00": 0},
                          "toujours_nul": {"m04": {"weekly_WAPE": None, "bias_pct": None, "motif": "volume_nul"},
-                                          "share_positive_forecasts": 0.1}},
-            "fallback_profiles": {"stable": False, "toujours_nul": False},
+                                          "share_positive_forecasts": 0.1, "extra_abstentions_vs_l00": 0}},
+            "selected_baseline": None,
             "interval_rows": {"levels": [], "rows": len(y), "m04": m,
                               "l00": {"0.1": (y - 3).tolist(), "0.5": (y + 1).tolist(), "0.9": (y + 3).tolist()}},
             "stability": {"m04_seed42": m04, "m04_seed7": m7},
-            "resources": {42: {"train_s": secs, "test_s": 10.0, "peak_rss_mib": rss},
-                          7: {"train_s": secs, "test_s": 10.0, "peak_rss_mib": rss}},
+            "resources": {42: {"train_s": secs, "test_s": 10.0, **res}, 7: {"train_s": secs, "test_s": 10.0, **res},
+                          "l00": {"train_s": 120.0, "test_s": 5.0, **res}},
             "scenario": {"run_protocol": scenario, "metrics_test": scenario},
-            "horizon_motifs_ok": True, "horizons": {}}
+            "horizon_motifs_ok": True, "horizons": {42: {"7": proof}, 7: {"7": proof}}}
+
+
+CI_OK, SHA = "abcdef1:51844237520:success", "abcdef1234567890"
 
 
 def _status(crit, key, company=None):
@@ -129,7 +137,7 @@ def _status(crit, key, company=None):
 
 
 def test_criteria_all_satisfied_on_a_clean_synthetic_case():
-    crit = rn.criteria({"long": [_seed(), _seed()], "court": [_seed()]}, "sha:1:success")
+    crit = rn.criteria({"long": [_seed(), _seed()], "court": [_seed()]}, CI_OK, SHA)
     json.dumps(crit, allow_nan=False)
     for k in ("1_non_regression", "2_par_profil", "3_biais", "4_horizons", "5_intervalles", "6_stabilite",
               "7_ressources", "8_scenario", "9_non_regression_suite"):
@@ -150,7 +158,7 @@ def test_criteria_all_satisfied_on_a_clean_synthetic_case():
     (dict(scenario="oracle"), "8_scenario"),
 ])
 def test_each_frozen_threshold_fails_when_crossed(kw, key):
-    crit = rn.criteria({"long": [_seed(**kw)], "court": [_seed()]}, "sha:1:success")
+    crit = rn.criteria({"long": [_seed(**kw)], "court": [_seed()]}, CI_OK, SHA)
     assert crit[key]["status"] == "non satisfait", crit[key]
 
 
@@ -165,9 +173,147 @@ def test_unverifiable_seed_makes_the_company_criterion_unverifiable():
 
 def test_fallback_on_baseline_satisfies_profile_criterion():
     s = _seed(prof_m04=0.30, prof_best=0.20)
-    s["fallback_profiles"]["stable"] = True                                # baseline retenue sur la validation
+    s["selected_baseline"] = "seasonal_naive"           # retenue sur la validation ET meilleure baseline du profil
     crit = rn.criteria({"long": [s], "court": [_seed()]}, None)
-    assert crit["2_par_profil"]["by_company"]["long"]["profiles"]["stable"]["status"] == "satisfait"
+    p = crit["2_par_profil"]["by_company"]["long"]["profiles"]["stable"]
+    assert p["status"] == "satisfait" and p["fallback"] and p["best_baseline"] == "seasonal_naive"
+
+
+# --- arbitrages L11 (25/12/2026) -------------------------------------------------------------------------------
+def test_arbitration_c_global_baseline_is_not_an_automatic_fallback_for_a_profile():
+    s = _seed(prof_m04=0.30, prof_best=0.20)
+    s["selected_baseline"] = "naive"                    # baseline retenue globalement, pas la meilleure du profil
+    p = rn.criteria({"long": [s], "court": [_seed()]}, None)["2_par_profil"]["by_company"]["long"]["profiles"]["stable"]
+    assert p["status"] == "non satisfait" and not p["fallback"]
+    a, b = _seed(prof_m04=0.30, prof_best=0.20), _seed(prof_m04=0.30, prof_best=0.20)
+    a["selected_baseline"], b["selected_baseline"] = "seasonal_naive", None      # une graine sans repli
+    p = rn.criteria({"long": [a, b], "court": [_seed()]}, None)["2_par_profil"]["by_company"]["long"]["profiles"]
+    assert p["stable"]["status"] == "non satisfait"
+
+
+def test_arbitration_b_extra_abstention_breaks_non_regression_and_profile():
+    s = _seed()                                         # M04 meilleur que L00 sur la population commune…
+    s["coverage"]["extra_abstentions_vs_l00"] = 3       # … mais s'abstient sur 3 lignes prévues par L00
+    s["profiles"]["stable"]["extra_abstentions_vs_l00"] = 3
+    crit = rn.criteria({"long": [s, _seed()], "court": [_seed()]}, CI_OK, SHA)
+    c1 = crit["1_non_regression"]["by_company"]["long"]
+    assert c1["status"] == "non satisfait" and "3 abstention" in c1["motif"]
+    assert c1["m04"] == pytest.approx(0.10)             # erreurs inchangées : jamais de zéro ni de pénalité
+    assert c1["extra_abstentions_vs_l00"] == [3, 0] and c1["coverage"][0] is not None   # couverture publiée
+    assert crit["2_par_profil"]["by_company"]["long"]["profiles"]["stable"]["status"] == "non satisfait"
+    assert crit["1_non_regression"]["by_company"]["court"]["status"] == "satisfait"
+    s2 = _seed()
+    s2["profiles"]["stable"]["extra_abstentions_vs_l00"] = 2   # incidence par profil, même avec un repli valide
+    s2["selected_baseline"] = "seasonal_naive"
+    p = rn.criteria({"long": [s2], "court": [_seed()]}, None)["2_par_profil"]["by_company"]["long"]["profiles"]
+    assert p["stable"]["status"] == "non satisfait"
+    s3 = _seed()
+    del s3["coverage"]["extra_abstentions_vs_l00"]      # mesure indisponible → non vérifiable, jamais satisfait
+    assert rn.criteria({"long": [s3], "court": [_seed()]}, None)["1_non_regression"]["status"] == "non vérifiable"
+
+
+def test_coverage_vs_l00_counts_only_rows_predicted_by_l00():
+    import numpy as np
+    l00, m04, base = _frame(), _frame(), _frame()
+    m04.loc[[0, 1], "y_pred"] = np.nan                  # 2 abstentions de M04 sur des lignes prévues par L00
+    l00.loc[2, "y_pred"] = np.nan                       # L00 s'abstient : pas une abstention supplémentaire de M04
+    m04.loc[2, "y_pred"] = np.nan
+    m04 = m04.drop(index=[5])                           # ligne manquante côté M04 = abstention
+    l00.loc[6, "y_true"] = np.nan                       # vérité inconnue : hors admissible
+    m04.loc[6, "y_true"] = np.nan
+    cv = rn.coverage_vs_l00({"m04": m04, "l00": l00, "naive": base})
+    assert cv["extra_abstentions_vs_l00"] == 3
+    assert {tuple(k) for k in cv["extra_keys"]} == set(rn._key(_frame().loc[[0, 1, 5]]))
+    assert cv["coverage"]["m04"]["admissible"] == len(base) - 2 and cv["coverage"]["m04"]["predicted"] == len(base) - 5
+    assert cv["coverage"]["naive"]["coverage"] == 1.0
+
+
+def test_arbitration_g_evaluated_horizon_requires_a_computed_measure():
+    band = {"status": "évalué", "n": 56, "WAPE": 0.3, "origins": 4}
+    assert rn.horizon_proof({"status": "évalué", "bands": [band]})["ok"]
+    assert not rn.horizon_proof({"status": "évalué", "bands": []})["ok"]                  # statut seul
+    assert not rn.horizon_proof({"status": "évalué", "bands": [{**band, "WAPE": None}]})["ok"]
+    assert not rn.horizon_proof({"status": "évalué", "bands": [{**band, "n": 0}]})["ok"]
+    assert rn.horizon_proof({"status": "non évalué", "motif": "historique trop court"})["ok"]
+    assert not rn.horizon_proof({"status": "non évalué"})["ok"]                           # sans motif
+    assert not rn.horizon_proof({})["ok"]
+    s = _seed()
+    s["horizon_motifs_ok"] = False
+    assert rn.criteria({"long": [s], "court": [_seed()]}, None)["4_horizons"]["status"] == "non satisfait"
+
+
+def test_arbitration_i_ci_evidence_must_match_the_executed_sha():
+    assert rn.ci_check(CI_OK, SHA)["status"] == "satisfait"
+    assert rn.ci_check("1234567:1:success", SHA)["status"] == "non vérifiable"            # autre SHA
+    assert rn.ci_check("abc:1:success", SHA)["status"] == "non vérifiable"                # préfixe trop court
+    assert rn.ci_check("abcdef1:1:failure", SHA)["status"] == "non satisfait"
+    assert rn.ci_check("abcdef1-1-success", SHA)["status"] == "non vérifiable"
+    assert rn.ci_check(None, SHA)["status"] == "non vérifiable"
+    assert rn.ci_check(CI_OK, None)["status"] == "non vérifiable"
+
+
+def test_arbitration_e_stability_publishes_individual_gaps():
+    a, b = _seed(m04=0.10, m7=0.10), _seed(m04=0.10, m7=0.104)
+    c6 = rn.criteria({"long": [a, b], "court": [_seed()]}, None)["6_stabilite"]
+    g = c6["by_company"]["long"]
+    assert g["seed_gaps"] == [pytest.approx(0.0), pytest.approx(0.04)]
+    assert g["gap"] == pytest.approx(0.002 / 0.10)                     # formule gelée sur les moyennes
+    assert c6["status"] == "satisfait"
+
+
+def test_arbitration_a_unfavourable_seed_is_never_excluded():
+    good, bad = _seed(m04=0.10), _seed(m04=0.20)                       # moyenne 0,15 > L00 0,12
+    c1 = rn.criteria({"long": [good, bad], "court": [_seed()]}, None)["1_non_regression"]["by_company"]["long"]
+    assert c1["m04"] == pytest.approx(0.15) and c1["status"] == "non satisfait"
+    assert c1["seeds_weekly_WAPE"]["m04"] == [0.10, 0.20]
+
+
+def test_arbitration_f_tree_memory_is_used_for_resources():
+    s = _seed(rss=400.0)
+    s["resources"][7]["peak_rss_tree_mib"] = 1100.0                    # un processus fils au-delà de 1 Gio
+    assert rn.criteria({"long": [s], "court": [_seed()]}, None)["7_ressources"]["status"] == "non satisfait"
+    s = _seed()
+    s["resources"][42]["peak_rss_tree_mib"] = None                     # mesure indisponible
+    assert rn.criteria({"long": [s], "court": [_seed()]}, None)["7_ressources"]["status"] == "non vérifiable"
+
+
+def test_tree_sampler_sees_children_and_grandchildren():
+    import subprocess
+    import time
+    code = ("import subprocess, sys, time; "
+            "p = subprocess.Popen([sys.executable, '-c', 'b = bytearray(60 * 2**20); import time; time.sleep(3)']); "
+            "time.sleep(3.2); p.wait()")
+    proc = subprocess.Popen([sys.executable, "-c", code])
+    sampler = rn.TreeSampler(proc.pid, period=0.1).start()
+    time.sleep(2.0)
+    rep = sampler.stop()
+    proc.wait(timeout=30)
+    assert rep["samples"] > 3 and rep["processes"] >= 2, rep          # lanceur éventuel + enfant + petit-enfant
+    assert rep["sum_of_peaks_mib"] >= 60, rep                          # tampon de 60 Mio du petit-enfant compté
+
+
+def test_l00_reference_is_checked_against_commit_3b1f1b7():
+    import subprocess
+    full = subprocess.run(["git", "rev-parse", rn.L00_COMMIT], cwd=ROOT, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    assert rn.verify_l00_source({"commit": full, "archive_sha256": "x"})
+    assert rn.verify_l00_source({"commit": full, "archive_sha256": "x"}, "x")
+    assert not rn.verify_l00_source({"commit": full, "archive_sha256": "x"}, "y")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    assert not rn.verify_l00_source({"commit": head})
+
+
+def test_checkpoint_keeps_partial_evidence(tmp_path):
+    s = _seed()
+    out = tmp_path / "res.json"
+    rn.checkpoint(tmp_path, out, {"jeu": "dev"}, {"long": [s]}, "long graine 1/5 analysée")
+    full = json.loads((tmp_path / "partiel.json").read_text(encoding="utf-8"))
+    light = json.loads((tmp_path / "res.partiel.json").read_text(encoding="utf-8"))
+    assert full["progress"].startswith("long graine 1/5") and "PARTIEL" in full["status"]
+    assert len(full["per_company_seed"]["long"][0]["interval_rows"]["m04"]["y"]) == 300
+    assert "m04" not in light["per_company_seed"]["long"][0]["interval_rows"]
+    assert "m04" in s["interval_rows"]                                 # l'état en mémoire n'est pas altéré
 
 
 def test_reference_time_is_read_from_the_frozen_l00_benchmark():

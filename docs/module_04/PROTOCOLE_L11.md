@@ -54,22 +54,29 @@ conclusion ».
 4. Tests : `tests/module04/test_m04_l10_runner.py` vérifie le refus sans autorisation sans aucune génération, le
    refus après ouverture, et l'absence des graines dans le runner.
 
-## 4. Application des règles gelées (précisions à valider par le propriétaire avant L11)
+## 4. Application des règles gelées (arbitrages du propriétaire, 25/12/2026, avant ouverture)
 
-Les règles du §4.2 ne tranchent pas certains détails d'application. Le runner les applique comme ci-dessous ; une
-modification exige une décision datée avant L11.
+Les règles du §4.2 ne tranchaient pas certains détails d'application. Le propriétaire les a arbitrés dans son
+message « Mission M04-L11 » du 25/12/2026, **avant l'ouverture du jeu final** (D-M04-79). Le runner les applique
+comme ci-dessous ; les tests `tests/module04/test_m04_l10_runner.py` (`test_arbitration_*`) les vérifient sur des
+résultats fabriqués à la main.
 
-| # | Point | Application dans le runner |
-|---|---|---|
-| a | Métrique d'entreprise | Moyenne des 5 graines de la métrique calculée graine par graine. Une seule graine non vérifiable (effectif minimal, volume nul) rend la métrique de l'entreprise non vérifiable, donc le critère non satisfait. |
-| b | Population commune | Lignes (série × origine × h ≤ 7) à vérité connue **et** prévues par tous les moteurs comparés. Les abstentions de chaque moteur sur les lignes à vérité connue sont publiées (`abstentions`). **Question ouverte** : faut-il qu'une abstention de M04 sur une ligne prévue par L00 compte contre M04 au-delà de sa publication ? |
-| c | Critère 2, repli | M04 sélectionne au niveau global. Le repli ne compte que si le modèle retenu sur la validation est une baseline (`selection.json`) ; il s'applique alors à tous les profils. |
-| d | Critère 5 | Couverture comptée sur l'union des lignes des 5 graines, au jour : 80 % = part de y dans [q10, q90], 95 % = part de y dans [q2,5, q97,5]. Il faut au moins 200 lignes. Un niveau non étalonné pour une graine (abstention) rend le critère non satisfait pour l'entreprise. Pinball moyenne des niveaux 0,1, 0,5 et 0,9 (médiane, pas la prévision ponctuelle), M04 ≤ L00 sur les mêmes lignes. Largeur moyenne et relative publiées pour les deux moteurs. |
-| e | Critère 6 | m₄₂ et m₇ = weekly_WAPE moyenne des graines, sur la population commune aux deux entraînements. Écart = \|m₄₂ − m₇\| / min. Le critère porte sur le maximum des écarts entre entreprises. |
-| f | Critère 7 | Temps M04 = `run_training` + `evaluate_test` de l'entreprise longue, moyenne des graines, comparé à 2 × la référence L00 : somme des temps d'apprentissage et de prévision de validation et de test de `reference_l00.json`, soit 254,3 s, mesurée sur la même machine. Pic RSS : maximum de tous les sous-processus M04, au plus 1 024 Mio. |
-| g | Critère 4 | Satisfait si, dans chaque run M04, chacun des horizons 7, 14, 28 et 90 a le statut « évalué », ou « non évalué » avec un motif. |
-| h | Critère 8 | `run.json` → `protocol.information_scenario` et `metrics_test.json` → `information_scenario` valent `sans_plan` pour chaque run. |
-| i | Critère 9 | Hors runner : CI Linux et Windows verte sur le SHA du runner, et tests de sécurité M02. Sans preuve fournie (`--ci-evidence`), le critère est « non vérifiable ». |
+| # | Point | Arbitrage | Application dans le runner |
+|---|---|---|---|
+| a | Métrique d'entreprise | Validé | Moyenne des 5 graines de la métrique calculée graine par graine ; aucune graine défavorable exclue (valeurs individuelles publiées, `seeds_weekly_WAPE`). Une métrique requise indisponible sur une graine rend le critère non satisfait (statut « non vérifiable », compté comme non satisfait au verdict). |
+| b | Population commune et abstentions | Validé avec renforcement | Les erreurs sont comparées sur la population commune (série × origine × h ≤ 7, vérité connue, prévue par tous les moteurs). La **couverture** de chaque moteur est publiée à part (`coverage` : lignes admissibles, prévues, part). Toute **abstention supplémentaire de M04** sur une ligne admissible prévue par L00 (prévision absente ou ligne manquante) rend le critère 1 non satisfait pour l'entreprise ; elle n'est **jamais** remplacée par zéro ni par une pénalité numérique. Même règle **par profil** pour le critère 2 (`extra_abstentions_vs_l00` du profil). |
+| c | Critère 2, repli | Validé avec précision | M04 sélectionne au niveau global. Le repli ne compte pour un profil que si la baseline retenue par la règle de sélection sur la **validation** (graine d'apprentissage 42, celle des métriques) est, pour **chaque** graine de données, la meilleure baseline de ce profil sur la population commune. Une baseline retenue globalement ne satisfait donc pas d'office C2 pour chaque profil. Aucune sélection rétrospective. |
+| d | Critère 5 | Validé | Intervalles **centraux** ; 95 % = P2,5-P97,5. Couverture sur l'union des lignes des 5 graines, population commune, au jour, au moins 200 lignes ; un niveau en abstention rend le critère non satisfait. Pinball moyenne des niveaux 0,1, 0,5 et 0,9, M04 ≤ L00 sur les mêmes lignes. Largeurs publiées pour les deux moteurs. |
+| e | Critère 6 | Validé | m₄₂ et m₇ = weekly_WAPE moyenne des graines, sur la population commune aux deux entraînements ; écart = \|m₄₂ − m₇\| / min (formule gelée), maximum entre entreprises. Les écarts **par graine** sont publiés en plus (`seed_gaps`). |
+| f | Critère 7 | Validé | Seuils pré-enregistrés inchangés : temps M04 (`run_training` + `evaluate_test`, entreprise longue, moyenne des graines) ≤ 2 × 254,3 s (`reference_l00.json`, même machine). Le temps de L00 rejoué sur les mêmes données est publié pour juger la comparabilité (`l00_replay_seconds`). Pic RSS mesuré sur **tout l'arbre** du sous-processus (lanceur du venv, interpréteur, éventuels processus ETS) : la plus prudente de trois mesures (pic propre de l'interpréteur, pic de la somme instantanée, somme des pics propres), ≤ 1 024 Mio ; une mesure indisponible rend le critère non vérifiable. |
+| g | Critère 4 | Validé | Chaque horizon 7, 14, 28 et 90 de chaque run M04 doit porter une **mesure effectivement calculée** (tranches « évaluées » avec effectif > 0, WAPE finie et au moins une origine) ou le statut « non évalué » avec un motif. Un statut « évalué » sans chiffres échoue (`horizon_proof`). |
+| h | Critère 8 | Validé | `run.json` → `protocol.information_scenario` et `metrics_test.json` → `information_scenario` valent `sans_plan` pour chaque run : aucun plan, aucune information future. |
+| i | Critère 9 | Validé | Preuve `<sha>:<run-id>:success` de la CI Linux et Windows (suite complète, dont les tests de sécurité M02) sur le **SHA exact exécuté** : un SHA différent ou abrégé à moins de 7 caractères rend le critère non vérifiable, une conclusion autre que `success` le rend non satisfait. |
+
+Preuves conservées en cas d'interruption : après chaque graine, `partiel.json` (état complet, lignes d'intervalles
+comprises) dans le dossier de travail et `l11_validation_finale.partiel.json` à côté du résultat ; le sceau
+d'ouverture n'est jamais supprimé ; aucune reprise automatique. Une analyse impossible est publiée « non mesurée »
+avec son motif, jamais écartée. La référence L00 est vérifiée : commit complet `3b1f1b7…` et empreinte de l'archive.
 
 Aucun moteur n'est réglé, aucun repli n'est choisi et aucun seuil n'est fixé après lecture du jeu final. Aucune
 graine ni aucun profil n'est retiré.

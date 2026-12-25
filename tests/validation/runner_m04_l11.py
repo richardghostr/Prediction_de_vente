@@ -92,6 +92,141 @@ def _peak_rss_mib() -> Optional[float]:
         return None
 
 
+def _pmc_mib(pid: int) -> Optional[Dict[str, float]]:
+    """Mémoire d'un autre processus (Windows : working set courant et pic ; Linux : VmRSS / VmHWM)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("a", ctypes.c_size_t), ("b", ctypes.c_size_t), ("c", ctypes.c_size_t),
+                            ("d", ctypes.c_size_t), ("e", ctypes.c_size_t), ("f", ctypes.c_size_t)]
+            k = ctypes.windll.kernel32
+            k.OpenProcess.restype = wintypes.HANDLE
+            k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            h = k.OpenProcess(0x1000 | 0x0010, False, int(pid))      # QUERY_LIMITED_INFORMATION | VM_READ
+            if not h:
+                return None
+            try:
+                c = PMC()
+                c.cb = ctypes.sizeof(PMC)
+                g = ctypes.windll.psapi.GetProcessMemoryInfo
+                g.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+                g.restype = wintypes.BOOL
+                if not g(h, ctypes.byref(c), c.cb):
+                    return None
+                return {"rss": c.WorkingSetSize / 2 ** 20, "peak": c.PeakWorkingSetSize / 2 ** 20}
+            finally:
+                k.CloseHandle(h)
+        vals = {}
+        for line in Path(f"/proc/{int(pid)}/status").read_text().splitlines():
+            if line.startswith(("VmRSS:", "VmHWM:")):
+                vals[line.split(":")[0]] = float(line.split()[1]) / 1024
+        return {"rss": vals["VmRSS"], "peak": vals["VmHWM"]} if len(vals) == 2 else None
+    except Exception:                                   # noqa: BLE001 — processus terminé entre-temps
+        return None
+
+
+def _parent_map() -> Dict[int, int]:
+    """pid -> pid parent de tous les processus (Windows : Toolhelp32 ; Linux : /proc)."""
+    out: Dict[int, int] = {}
+    try:
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+
+            class PE(ctypes.Structure):
+                _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                            ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                            ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                            ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                            ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+            k = ctypes.windll.kernel32
+            k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+            k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+            k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PE)]
+            k.CloseHandle.argtypes = [wintypes.HANDLE]
+            snap = k.CreateToolhelp32Snapshot(0x2, 0)
+            try:
+                e = PE()
+                e.dwSize = ctypes.sizeof(PE)
+                ok = k.Process32FirstW(snap, ctypes.byref(e))
+                while ok:
+                    out[int(e.th32ProcessID)] = int(e.th32ParentProcessID)
+                    ok = k.Process32NextW(snap, ctypes.byref(e))
+            finally:
+                k.CloseHandle(snap)
+            return out
+        for d in Path("/proc").iterdir():
+            if d.name.isdigit():
+                try:
+                    out[int(d.name)] = int((d / "stat").read_text().rsplit(")", 1)[1].split()[1])
+                except (OSError, IndexError, ValueError):
+                    pass
+    except Exception:                                   # noqa: BLE001
+        pass
+    return out
+
+
+def _descendants(root: int, parents: Dict[int, int]) -> List[int]:
+    kids: Dict[int, List[int]] = {}
+    for p, pp in parents.items():
+        if p != pp:
+            kids.setdefault(pp, []).append(p)
+    out, todo = [], list(kids.get(root, []))
+    while todo:
+        p = todo.pop()
+        out.append(p)
+        todo += kids.get(p, [])
+    return out
+
+
+class TreeSampler:
+    """Arbitrage f (L11) : mémoire de TOUT l'arbre du sous-processus (lanceur du venv, interpréteur, éventuels
+    processus ETS), échantillonnée toutes les 0,2 s. Publie le pic de la somme instantanée et, par processus, son
+    pic propre ; borne prudente = somme des pics propres (jamais sous-estimée par l'échantillonnage)."""
+
+    def __init__(self, pid: int, period: float = 0.2):
+        import threading
+        self.pid, self.period = pid, period
+        self.peaks: Dict[int, float] = {}
+        self.max_sum = 0.0
+        self.samples = 0
+        self._stop = threading.Event()
+        self._t = threading.Thread(target=self._run, daemon=True)
+
+    def _sample(self) -> None:
+        tree = [self.pid, *_descendants(self.pid, _parent_map())]
+        tot = 0.0
+        for p in tree:
+            m = _pmc_mib(p)
+            if m:
+                tot += m["rss"]
+                self.peaks[p] = max(self.peaks.get(p, 0.0), m["peak"])
+        self.max_sum = max(self.max_sum, tot)
+        self.samples += 1
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self._sample()
+            self._stop.wait(self.period)
+
+    def start(self) -> "TreeSampler":
+        self._t.start()
+        return self
+
+    def stop(self) -> Dict[str, Any]:
+        self._stop.set()
+        self._t.join(timeout=5)
+        return {"processes": len(self.peaks), "samples": self.samples, "max_sum_mib": round(self.max_sum, 1),
+                "sum_of_peaks_mib": round(sum(self.peaks.values()), 1),
+                "peaks_mib": {str(k): round(v, 1) for k, v in self.peaks.items()}}
+
+
 def _free_gib() -> Optional[float]:
     try:
         if os.name == "nt":
@@ -197,15 +332,18 @@ def prepare_data(company: str, seed: int, data_dir: Path) -> Dict[str, Any]:
 
 def extract_l00(work: Path) -> Path:
     """Code L00 exact (`git archive 3b1f1b7 src configs`), extrait une fois ; empreinte de l'archive publiée."""
-    dest = work / "l00_src"
-    stamp = dest / "l00_source.json"
-    if stamp.exists():
-        return dest
     import hashlib
     import io
     import tarfile
+    dest = work / "l00_src"
+    stamp = dest / "l00_source.json"
     blob = subprocess.run(["git", "archive", "--format=tar", L00_COMMIT, "src", "configs"], cwd=ROOT,
                           capture_output=True, check=True).stdout
+    if stamp.exists():
+        # extraction déjà présente : réutilisée seulement si elle provient bien de 3b1f1b7 (même archive)
+        if verify_l00_source(json.loads(stamp.read_text(encoding="utf-8")), hashlib.sha256(blob).hexdigest()):
+            return dest
+        raise RuntimeError(f"extraction L00 de {dest} étrangère à {L00_COMMIT} : dossier de travail à renouveler")
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(blob)) as t:
         t.extractall(dest, filter="data")
@@ -213,6 +351,14 @@ def extract_l00(work: Path) -> Path:
     stamp.write_text(json.dumps({"commit": full.stdout.strip(), "archive_sha256": hashlib.sha256(blob).hexdigest()}),
                      encoding="utf-8")
     return dest
+
+
+def verify_l00_source(stamp: Dict[str, Any], archive_sha256: Optional[str] = None) -> bool:
+    """La référence L00 provient-elle de `3b1f1b7` (commit complet et, si fourni, empreinte de l'archive) ?"""
+    full = subprocess.run(["git", "rev-parse", L00_COMMIT], cwd=ROOT, capture_output=True, text=True,
+                          check=True).stdout.strip()
+    ok = stamp.get("commit") == full and full.startswith(L00_COMMIT)
+    return ok and (archive_sha256 is None or stamp.get("archive_sha256") == archive_sha256)
 
 
 def child_env(work: Path) -> Dict[str, str]:
@@ -233,13 +379,25 @@ def run_child(kind: str, run_dir: Path, work: Path, code_root: Path) -> Dict[str
     cmd = [sys.executable, "-X", "utf8", str(Path(__file__).resolve()), "--child", kind, "--dir", str(run_dir),
            "--code", str(code_root)]
     t = time.perf_counter()
-    p = subprocess.run(cmd, cwd=code_root, env=child_env(work), capture_output=True, text=True)
-    (run_dir / "child.log").write_text(p.stdout[-20000:] + "\n--- stderr ---\n" + p.stderr[-20000:], encoding="utf-8")
-    if p.returncode != 0:
-        return {"status": "échec", "motif": (p.stderr.strip().splitlines() or ["?"])[-1][:400],
-                "wall_s": round(time.perf_counter() - t, 1)}
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(run_dir / "child.out", "w", encoding="utf-8") as fo, open(run_dir / "child.err", "w",
+                                                                         encoding="utf-8") as fe:
+        proc = subprocess.Popen(cmd, cwd=code_root, env=child_env(work), stdout=fo, stderr=fe, text=True)
+        sampler = TreeSampler(proc.pid).start()
+        rc = proc.wait()
+        tree = sampler.stop()
+    err = (run_dir / "child.err").read_text(encoding="utf-8", errors="strict")
+    if rc != 0:
+        return {"status": "échec", "motif": (err.strip().splitlines() or ["?"])[-1][:400],
+                "wall_s": round(time.perf_counter() - t, 1), "process_tree": tree}
     res = json.loads((run_dir / "result.json").read_text(encoding="utf-8"))
     res["wall_s"] = round(time.perf_counter() - t, 1)
+    res["process_tree"] = tree
+    # mesure retenue (critère 7) : la plus prudente des trois — pic propre de l'interpréteur, pic de la somme
+    # instantanée de l'arbre, somme des pics propres de l'arbre ; aucune mesure → None (non vérifiable)
+    cands = [x for x in (res.get("peak_rss_mib"), tree["max_sum_mib"] or None, tree["sum_of_peaks_mib"] or None)
+             if x is not None]
+    res["peak_rss_tree_mib"] = max(cands) if cands and tree["samples"] else None
     return res
 
 
@@ -322,6 +480,43 @@ def common_rows(frames: Dict[str, "Any"]):
     return keys or set()
 
 
+def coverage_vs_l00(frames: Dict[str, "Any"]) -> Dict[str, Any]:
+    """Arbitrage b (L11) : lignes (série, origine, h ≤ 7) à vérité connue et PRÉVUES par L00 que M04 ne prévoit
+    pas (prévision absente ou ligne manquante) = abstentions supplémentaires de M04, publiées à part de la
+    comparaison d'erreurs ; jamais remplacées par 0 ni par une pénalité. Couverture de chaque moteur publiée."""
+    def pred_keys(df):
+        d = df[(df["h"] <= 7) & df["y_true"].notna() & df["y_pred"].notna()]
+        return set(_key(d))
+
+    def truth_keys(df):
+        d = df[(df["h"] <= 7) & df["y_true"].notna()]
+        return set(_key(d))
+    l00 = pred_keys(frames["l00"])
+    m04 = pred_keys(frames["m04"])
+    extra = sorted(l00 - m04)
+    cov = {}
+    for k, v in frames.items():
+        t = truth_keys(v)
+        cov[k] = {"admissible": len(t), "predicted": len(pred_keys(v)),
+                  "coverage": (len(pred_keys(v)) / len(t)) if t else None}
+    return {"extra_abstentions_vs_l00": len(extra), "extra_keys": extra, "coverage": cov}
+
+
+def horizon_proof(q: Dict[str, Any]) -> Dict[str, Any]:
+    """Arbitrage g (L11) : « évalué » exige une mesure réellement calculée (chaque tranche évaluée porte des
+    effectifs et une WAPE finie) ; « non évalué » exige un motif. Un statut seul ne suffit pas."""
+    st = q.get("status")
+    bands = q.get("bands") or []
+    if st == "évalué":
+        ok = bool(bands) and all(b.get("status") == "évalué" and (b.get("n") or 0) > 0
+                                 and _f(b.get("WAPE")) is not None and (b.get("origins") or 0) >= 1 for b in bands)
+        return {"status": st, "ok": ok, "motif": None if ok else "statut « évalué » sans mesure chiffrée"}
+    if st == "non évalué":
+        motif = q.get("motif") or "; ".join(b.get("motif") for b in bands if b.get("motif"))
+        return {"status": st, "ok": bool(motif), "motif": motif or "« non évalué » sans motif"}
+    return {"status": st, "ok": False, "motif": "horizon absent du run"}
+
+
 def restrict(df, keys):
     import pandas as pd
     d = df[df["h"] <= 7]
@@ -391,7 +586,10 @@ def analyse_seed(company: str, seed: int, d: Dict[str, Any]) -> Dict[str, Any]:
     frames_7 = frames_7.assign(origin=frames_7["origin"].astype(str))
     keys = common_rows(frames)
     abst = {k: int((v[(v["h"] <= 7)]["y_true"].notna() & v[(v["h"] <= 7)]["y_pred"].isna()).sum()) for k, v in frames.items()}
-    res: Dict[str, Any] = {"status": "mesuré", "common_rows": len(keys), "abstentions": abst,
+    cv = coverage_vs_l00(frames)
+    extra_keys = cv.pop("extra_keys")
+    cv["extra_keys_sample"] = [list(k) for k in extra_keys[:20]]       # preuve : premières lignes concernées
+    res: Dict[str, Any] = {"status": "mesuré", "common_rows": len(keys), "abstentions": abst, "coverage": cv,
                            "selected": {"m04_seed42": sel, "m04_seed7": sel7, "l00": d["l00"].get("selected")},
                            "engines": {k: unit_metrics(restrict(v, keys)) for k, v in frames.items()}}
     keys7 = keys & common_rows({"a": frames["m04"], "b": frames_7})
@@ -402,6 +600,7 @@ def analyse_seed(company: str, seed: int, d: Dict[str, Any]) -> Dict[str, Any]:
     for prof in sorted(set(prof_map.values())):
         ks = {k for k in keys if prof_map.get(k[0]) == prof}
         res["profiles"][prof] = {e: unit_metrics(restrict(v, ks)) for e, v in frames.items()}
+        res["profiles"][prof]["extra_abstentions_vs_l00"] = sum(1 for k in extra_keys if prof_map.get(k[0]) == prof)
         if prof == "toujours_nul":
             mm = restrict(frames["m04"], ks)
             res["profiles"][prof]["share_positive_forecasts"] = _f((mm["y_pred"] > 0).mean()) if len(mm) else None
@@ -422,20 +621,18 @@ def analyse_seed(company: str, seed: int, d: Dict[str, Any]) -> Dict[str, Any]:
     res["interval_rows"] = iv
     # critères 4 et 8 : lus dans les artefacts de chaque run M04
     rep42 = load_json(reps[42] / "metrics_test.json")
-    res["horizons"] = {s: {h: (load_json(runs[s] / "run.json").get("horizons") or {}).get(h, {}).get("status")
+    res["horizons"] = {s: {h: horizon_proof((load_json(runs[s] / "run.json").get("horizons") or {}).get(h) or {})
                            for h in HORIZONS_OFFERED} for s in TRAINING_SEEDS}
-    res["horizon_motifs_ok"] = all(
-        (q_.get("status") == "évalué") or (q_.get("status") == "non évalué" and (
-            q_.get("motif") or any(b.get("motif") for b in q_.get("bands") or [])))
-        for s in TRAINING_SEEDS for h, q_ in ((h, (load_json(runs[s] / "run.json").get("horizons") or {}).get(h) or {})
-                                             for h in HORIZONS_OFFERED))
+    res["horizon_motifs_ok"] = all(v["ok"] for s in TRAINING_SEEDS for v in res["horizons"][s].values())
     res["scenario"] = {"run_protocol": (run42.get("protocol") or {}).get("information_scenario"),
                        "metrics_test": rep42.get("information_scenario"),
                        "availability": (run42.get("availability") or {}).get("scenario")}
-    res["resources"] = {s: {k: m[s].get(k) for k in ("train_s", "test_s", "peak_rss_mib", "wall_s")}
-                        for s in TRAINING_SEEDS} | {"l00": {k: d["l00"].get(k) for k in ("train_s", "test_s",
-                                                                                         "peak_rss_mib", "wall_s")}}
-    res["fallback_profiles"] = {p: (sel in BASELINES) for p in res["profiles"]}
+    rk = ("train_s", "test_s", "peak_rss_mib", "peak_rss_tree_mib", "process_tree", "wall_s")
+    res["resources"] = {s: {k: m[s].get(k) for k in rk} for s in TRAINING_SEEDS} | {
+        "l00": {k: d["l00"].get(k) for k in rk}}
+    # arbitrage c (L11) : repli = baseline retenue par la règle de sélection sur la VALIDATION (seed 42, celle des
+    # métriques) ; le critère 2 vérifie ensuite qu'il s'agit bien de la meilleure baseline du profil
+    res["selected_baseline"] = sel if sel in BASELINES else None
     return res
 
 
@@ -505,8 +702,26 @@ def reference_seconds_l00() -> Optional[float]:
     return round(tot, 2)
 
 
-def criteria(per: Dict[str, List[Dict[str, Any]]], ci_evidence: Optional[str]) -> Dict[str, Any]:
-    """Verdict automatique des neuf critères gelés, entreprise par entreprise (§4)."""
+def ci_check(evidence: Optional[str], sha: Optional[str]) -> Dict[str, Any]:
+    """Arbitrage i (L11) : preuve « <sha>:<run-id>:success » d'une CI Linux + Windows (suite complète, dont les
+    tests de sécurité M02) sur le SHA EXACT exécuté ; sinon non vérifiable."""
+    if not evidence:
+        return {"status": "non vérifiable", "evidence": None, "motif": "aucune preuve CI fournie (--ci-evidence)"}
+    parts = evidence.split(":")
+    if len(parts) != 3 or not parts[0] or not parts[1]:
+        return {"status": "non vérifiable", "evidence": evidence, "motif": "format attendu <sha>:<run-id>:<conclusion>"}
+    ev_sha, run_id, concl = parts
+    if not sha or len(ev_sha) < 7 or not sha.startswith(ev_sha):
+        return {"status": "non vérifiable", "evidence": evidence, "motif": f"SHA de la preuve ({ev_sha}) différent "
+                f"du SHA exécuté ({sha})"}
+    ok = concl == "success"
+    return {"status": "satisfait" if ok else "non satisfait", "evidence": evidence, "run_id": run_id,
+            "motif": None if ok else f"CI : {concl}"}
+
+
+def criteria(per: Dict[str, List[Dict[str, Any]]], ci_evidence: Optional[str],
+             sha: Optional[str] = None) -> Dict[str, Any]:
+    """Verdict automatique des neuf critères gelés, entreprise par entreprise (§4 ; arbitrages L11 a-i)."""
     out: Dict[str, Any] = {}
 
     def comp(company, engine, metric="weekly_WAPE"):
@@ -516,7 +731,22 @@ def criteria(per: Dict[str, List[Dict[str, Any]]], ci_evidence: Optional[str]) -
     for c, rs in per.items():
         m, l0, wm = comp(c, "m04"), comp(c, "l00"), comp(c, "weekday_mean")
         ok = None if None in (m, l0, wm) else (m <= l0 and m <= wm)
-        c1[c] = {"status": _status(ok), "m04": m, "l00": l0, "weekday_mean": wm}
+        # arbitrage b : toute abstention supplémentaire de M04 sur une ligne admissible prévue par L00 compromet
+        # la non-régression (jamais compensée par une pénalité numérique)
+        extra = [(r.get("coverage") or {}).get("extra_abstentions_vs_l00") if r.get("status") == "mesuré" else None
+                 for r in rs]
+        if any(e is None for e in extra):
+            ok = None
+        elif sum(extra) > 0:
+            ok = False
+        c1[c] = {"status": _status(ok), "m04": m, "l00": l0, "weekday_mean": wm,
+                 "seeds_weekly_WAPE": {e: [(r.get("engines") or {}).get(e, {}).get("weekly_WAPE")
+                                           if r.get("status") == "mesuré" else None for r in rs]
+                                       for e in ("m04", "l00", "weekday_mean")},
+                 "extra_abstentions_vs_l00": extra,
+                 "coverage": [r.get("coverage") for r in rs],
+                 "motif": (f"{sum(extra)} abstention(s) supplémentaire(s) de M04 sur des lignes prévues par L00"
+                           if all(e is not None for e in extra) and sum(extra) > 0 else None)}
         profs: Dict[str, Any] = {}
         measured = [r for r in rs if r.get("status") == "mesuré"]
         names = sorted({p for r in measured for p in r["profiles"]}) if len(measured) == len(rs) else []
@@ -528,12 +758,22 @@ def criteria(per: Dict[str, List[Dict[str, Any]]], ci_evidence: Optional[str]) -
             pm = mean_over_seeds([r["profiles"].get(p, {}).get("m04", {}).get("weekly_WAPE") for r in rs])
             bb = {b: mean_over_seeds([r["profiles"].get(p, {}).get(b, {}).get("weekly_WAPE") for r in rs])
                   for b in BASELINES}
-            fb = all(r["fallback_profiles"].get(p) for r in rs)
             best = min((v for v in bb.values() if v is not None), default=None)
+            best_name = min((b for b, v in bb.items() if v is not None), key=lambda b: bb[b], default=None)
+            # arbitrage c : repli valable seulement si la baseline retenue sur la VALIDATION est, pour chaque
+            # graine, la meilleure baseline du profil ; une baseline retenue globalement ne suffit pas d'office
+            chosen = [r.get("selected_baseline") for r in rs]
+            fb = best_name is not None and all(x == best_name for x in chosen)
             ok_p = True if fb else (None if pm is None or None in bb.values() else pm <= PROFILE_TOLERANCE * best)
+            ex_p = [r["profiles"].get(p, {}).get("extra_abstentions_vs_l00") for r in rs]
+            if ok_p is not False and any(e is None for e in ex_p):
+                ok_p = None
+            elif any((e or 0) > 0 for e in ex_p):
+                ok_p = False
             bias = mean_over_seeds([r["profiles"].get(p, {}).get("m04", {}).get("bias_pct") for r in rs])
             vol0 = all((r["profiles"].get(p, {}).get("m04", {}).get("motif") == "volume_nul") for r in rs)
-            profs[p] = {"status": _status(ok_p), "m04": pm, "baselines": bb, "fallback": fb,
+            profs[p] = {"status": _status(ok_p), "m04": pm, "baselines": bb, "best_baseline": best_name,
+                        "fallback": fb, "selected_baselines": chosen, "extra_abstentions_vs_l00": ex_p,
                         "bias_pct": bias, "bias_status": "inapplicable" if vol0 else _status(
                             None if bias is None else abs(bias) <= BIAS_PROFILE)}
         st2 = [v["status"] for v in profs.values() if v["status"] != "inapplicable"]
@@ -555,18 +795,32 @@ def criteria(per: Dict[str, List[Dict[str, Any]]], ci_evidence: Optional[str]) -
                            else None)}
         m42 = mean_over_seeds([r.get("stability", {}).get("m04_seed42") if r.get("status") == "mesuré" else None for r in rs])
         m7 = mean_over_seeds([r.get("stability", {}).get("m04_seed7") if r.get("status") == "mesuré" else None for r in rs])
+        # arbitrage e : formule gelée sur les moyennes des graines ; écarts individuels publiés en plus
+        indiv = []
+        for r in rs:
+            st = r.get("stability") or {}
+            a_, b_ = st.get("m04_seed42"), st.get("m04_seed7")
+            indiv.append(None if a_ is None or b_ is None or min(a_, b_) == 0 else abs(a_ - b_) / min(a_, b_))
+        rows7 = [(r.get("stability") or {}).get("rows") for r in rs]
         if m42 is None or m7 is None:
-            c6[c] = {"status": "non vérifiable", "gap": None}
+            c6[c] = {"status": "non vérifiable", "gap": None, "seed_gaps": indiv, "rows": rows7}
         elif min(m42, m7) == 0:
-            c6[c] = {"status": "inapplicable", "gap": None, "motif": "min(m42, m7) = 0"}
+            c6[c] = {"status": "inapplicable", "gap": None, "motif": "min(m42, m7) = 0", "seed_gaps": indiv}
         else:
-            c6[c] = {"status": "mesuré", "gap": abs(m42 - m7) / min(m42, m7), "m42": m42, "m7": m7}
+            c6[c] = {"status": "mesuré", "gap": abs(m42 - m7) / min(m42, m7), "m42": m42, "m7": m7,
+                     "seed_gaps": indiv, "rows": rows7}
         secs = [None if r.get("status") != "mesuré" else (_f(r["resources"][42]["train_s"]) or 0) + (_f(r["resources"][42]["test_s"]) or 0)
                 for r in rs]
-        rss = [r["resources"][s].get("peak_rss_mib") for r in rs if r.get("status") == "mesuré" for s in TRAINING_SEEDS]
+        # arbitrage f : pic mémoire de tout l'arbre du sous-processus (mesure la plus prudente) ; temps L00 rejoué
+        # sur la même graine publié pour juger la comparabilité (la référence gelée reste reference_l00.json)
+        rss = [r["resources"][s].get("peak_rss_tree_mib") for r in rs if r.get("status") == "mesuré"
+               for s in TRAINING_SEEDS]
+        l00s = [None if r.get("status") != "mesuré" else (_f(r["resources"]["l00"]["train_s"]) or 0)
+                + (_f(r["resources"]["l00"]["test_s"]) or 0) for r in rs]
         c7[c] = {"m04_seconds_mean": mean_over_seeds(secs), "m04_seconds": secs,
                  "peak_rss_mib_max": max([x for x in rss if x is not None], default=None),
-                 "rss_unmeasured": sum(1 for x in rss if x is None)}
+                 "rss_unmeasured": sum(1 for x in rss if x is None) + sum(1 for r in rs if r.get("status") != "mesuré"),
+                 "l00_replay_seconds": l00s, "measure": "run_training + evaluate_test (graine 42) ; RSS = arbre"}
         c8[c] = {"status": _status(None if any(r.get("status") != "mesuré" for r in rs) else all(
             r["scenario"]["run_protocol"] == "sans_plan" and r["scenario"]["metrics_test"] == "sans_plan" for r in rs)),
                  "scenarios": [r.get("scenario") for r in rs]}
@@ -589,16 +843,33 @@ def criteria(per: Dict[str, List[Dict[str, Any]]], ci_evidence: Optional[str]) -
     out["7_ressources"] = {"status": _status(ok7), "by_company": c7, "l00_reference_s": ref,
                            "limit_s": TIME_FACTOR * ref, "rss_limit_mib": RSS_MAX_MIB}
     out["8_scenario"] = {"by_company": c8}
-    out["9_non_regression_suite"] = {"status": "satisfait" if ci_evidence else "non vérifiable",
-                                     "evidence": ci_evidence,
-                                     "motif": None if ci_evidence else "à établir hors runner : CI Linux + Windows "
-                                     "verte sur le SHA du runner et protections M02 (tests de sécurité)"}
+    out["9_non_regression_suite"] = ci_check(ci_evidence, sha)
     for k, v in out.items():
         if "by_company" in v and "status" not in v:
             sts = [x["status"] for x in v["by_company"].values()]
             v["status"] = ("satisfait" if all(s in ("satisfait", "inapplicable") for s in sts)
                            else "non vérifiable" if "non vérifiable" in sts else "non satisfait")
     return out
+
+
+def write_json_atomic(path: Path, doc: Any) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1, allow_nan=False, default=str), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def checkpoint(work: Path, out: Path, header: Dict[str, Any], per: Dict[str, List[Dict[str, Any]]],
+               progress: str) -> None:
+    """Preuve en cas d'interruption (L11 §2) : après chaque graine, état complet (lignes d'intervalles comprises)
+    dans le dossier de travail, et copie sans lignes brutes à côté du résultat. Aucune reprise automatique : un
+    jeu final interrompu n'est jamais relancé sans décision explicite (sceau et partiels conservés)."""
+    import copy
+    doc = {**header, "status": "PARTIEL — campagne en cours ou interrompue", "progress": progress,
+           "written_at": datetime.datetime.now().isoformat(timespec="seconds"), "per_company_seed": per}
+    write_json_atomic(work / "partiel.json", doc)
+    light = copy.deepcopy(per)
+    strip_rows(light)
+    write_json_atomic(out.with_name(out.stem + ".partiel.json"), {**doc, "per_company_seed": light})
 
 
 def strip_rows(per: Dict[str, List[Dict[str, Any]]]) -> None:
@@ -641,6 +912,11 @@ def main(argv=None) -> int:
     if a.jeu == "final":
         write_seal(a.autorisation, state["sha"], sys.argv)
     l00 = extract_l00(work)
+    l00_src = json.loads((l00 / "l00_source.json").read_text(encoding="utf-8"))
+    if not verify_l00_source(l00_src):
+        raise RuntimeError(f"référence L00 étrangère à {L00_COMMIT}")
+    out = Path(a.out)
+    header = {"runner": "tests/validation/runner_m04_l11.py", "jeu": a.jeu, "git": state, "l00_source": l00_src}
     started = time.perf_counter()
     per: Dict[str, List[Dict[str, Any]]] = {}
     for c in companies:
@@ -661,16 +937,20 @@ def main(argv=None) -> int:
             d["l00_dir"] = str(rd)
             print(f"{c} graine {seeds[c].index(s) + 1} L00 : {d['l00'].get('status')} ({d['l00'].get('wall_s')} s)",
                   flush=True)
-            r = analyse_seed(c, s, d)
+            try:
+                r = analyse_seed(c, s, d)
+            except Exception as exc:                      # publié tel quel : jamais d'exclusion silencieuse
+                r = {"status": "non mesuré", "motif": f"analyse impossible : {type(exc).__name__}: {exc}"[:400],
+                     "children": {"m04": d["m04"], "l00": d["l00"]}}
             r["data"] = {k: v for k, v in info.items() if k != "profiles"}
             r["seed_label"] = s if a.jeu == "dev" else f"graine finale {seeds[c].index(s) + 1}"
             per[c].append(r)
-    crit = criteria(per, a.ci_evidence)
+            checkpoint(work, out, header, per, f"{c} graine {seeds[c].index(s) + 1}/{len(seeds[c])} analysée")
+    crit = criteria(per, a.ci_evidence, state["sha"])
     strip_rows(per)
-    doc = {"runner": "tests/validation/runner_m04_l11.py", "jeu": a.jeu,
+    doc = {**header,
            "label": ("ESSAI TECHNIQUE sur les données de DÉVELOPPEMENT : aucune conclusion sur les critères"
                      if a.jeu == "dev" else "VALIDATION FINALE L11 — résultat publié tel quel"),
-           "git": state, "l00_source": json.loads((l00 / "l00_source.json").read_text(encoding="utf-8")),
            "python": sys.version.split()[0], "elapsed_s": round(time.perf_counter() - started, 1),
            "criteria": crit, "per_company_seed": per,
            "thresholds": {"min_origins": MIN_ORIGINS, "min_rows": MIN_ROWS, "min_weeks": MIN_WEEKS,
@@ -678,10 +958,8 @@ def main(argv=None) -> int:
                           "bias_global": BIAS_GLOBAL, "bias_profile": BIAS_PROFILE, "coverage_80": COVERAGE_80,
                           "coverage_95_min": COVERAGE_95_MIN, "stability_max": STABILITY_MAX,
                           "time_factor": TIME_FACTOR, "rss_max_mib": RSS_MAX_MIB}}
-    out = Path(a.out)
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1, allow_nan=False, default=str), encoding="utf-8")
-    os.replace(tmp, out)
+    write_json_atomic(out, doc)
+    out.with_name(out.stem + ".partiel.json").unlink(missing_ok=True)   # remplacé par le résultat complet
     print(json.dumps({k: v.get("status") for k, v in crit.items()}, ensure_ascii=False))
     return 0
 
