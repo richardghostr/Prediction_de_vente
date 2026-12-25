@@ -1,0 +1,475 @@
+{
+  "probe": "M04-L02 scénario d'information et protocole",
+  "seed": "DEV_SEED (développement)",
+  "quick": false,
+  "companies": {
+    "long": {
+      "profile": "long (≥ 2 ans)",
+      "validation_origins": 13,
+      "selection_origins": 9,
+      "calibration_origins": 4,
+      "test_origins": 13,
+      "models": {
+        "naive": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 3625,
+              "WAPE": 0.3364,
+              "weekly_WAPE": 0.2198,
+              "bias_pct": -0.073,
+              "MASE": 1.1729
+            },
+            "sans_plan_selection_block": {
+              "n": 2513,
+              "WAPE": 0.3329,
+              "weekly_WAPE": 0.2154,
+              "bias_pct": -0.0714,
+              "MASE": 1.1335
+            },
+            "sans_plan_all_origins": {
+              "n": 3625,
+              "WAPE": 0.3364,
+              "weekly_WAPE": 0.2198,
+              "bias_pct": -0.073,
+              "MASE": 1.1729
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 3635,
+              "WAPE": 0.3296,
+              "weekly_WAPE": 0.2154,
+              "bias_pct": -0.0765,
+              "MASE": 1.221
+            }
+          },
+          "seconds": 1.6
+        },
+        "seasonal_naive": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 3625,
+              "WAPE": 0.3096,
+              "weekly_WAPE": 0.1408,
+              "bias_pct": -0.0058,
+              "MASE": 1.1051
+            },
+            "sans_plan_selection_block": {
+              "n": 2513,
+              "WAPE": 0.309,
+              "weekly_WAPE": 0.1349,
+              "bias_pct": -0.0025,
+              "MASE": 1.0875
+            },
+            "sans_plan_all_origins": {
+              "n": 3625,
+              "WAPE": 0.3096,
+              "weekly_WAPE": 0.1408,
+              "bias_pct": -0.0058,
+              "MASE": 1.1051
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 3635,
+              "WAPE": 0.2819,
+              "weekly_WAPE": 0.1133,
+              "bias_pct": -0.0013,
+              "MASE": 1.0852
+            }
+          },
+          "seconds": 1.4
+        },
+        "weekday_mean": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 3625,
+              "WAPE": 0.2557,
+              "weekly_WAPE": 0.1171,
+              "bias_pct": -0.0048,
+              "MASE": 0.9325
+            },
+            "sans_plan_selection_block": {
+              "n": 2513,
+              "WAPE": 0.2541,
+              "weekly_WAPE": 0.1135,
+              "bias_pct": 0.0045,
+              "MASE": 0.9168
+            },
+            "sans_plan_all_origins": {
+              "n": 3625,
+              "WAPE": 0.2557,
+              "weekly_WAPE": 0.1171,
+              "bias_pct": -0.0048,
+              "MASE": 0.9325
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 3635,
+              "WAPE": 0.2254,
+              "weekly_WAPE": 0.0937,
+              "bias_pct": -0.0095,
+              "MASE": 0.8894
+            }
+          },
+          "seconds": 2.1
+        },
+        "ets": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 3625,
+              "WAPE": 0.2289,
+              "weekly_WAPE": 0.1047,
+              "bias_pct": -0.0059,
+              "MASE": 0.8481
+            },
+            "sans_plan_selection_block": {
+              "n": 2513,
+              "WAPE": 0.2291,
+              "weekly_WAPE": 0.1049,
+              "bias_pct": 0.0042,
+              "MASE": 0.8398
+            },
+            "sans_plan_all_origins": {
+              "n": 3625,
+              "WAPE": 0.2289,
+              "weekly_WAPE": 0.1047,
+              "bias_pct": -0.0059,
+              "MASE": 0.8481
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 3635,
+              "WAPE": 0.2075,
+              "weekly_WAPE": 0.0865,
+              "bias_pct": -0.0013,
+              "MASE": 0.826
+            }
+          },
+          "seconds": 168.5
+        },
+        "lightgbm": {
+          "uses_known_future": true,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 3625,
+              "WAPE": 0.2352,
+              "weekly_WAPE": 0.1054,
+              "bias_pct": 0.014,
+              "MASE": 0.8684
+            },
+            "sans_plan_selection_block": {
+              "n": 2513,
+              "WAPE": 0.2382,
+              "weekly_WAPE": 0.1052,
+              "bias_pct": 0.0183,
+              "MASE": 0.8672
+            },
+            "sans_plan_all_origins": {
+              "n": 3625,
+              "WAPE": 0.2389,
+              "weekly_WAPE": 0.1079,
+              "bias_pct": 0.0097,
+              "MASE": 0.8797
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 3635,
+              "WAPE": 0.2115,
+              "weekly_WAPE": 0.0859,
+              "bias_pct": -0.0124,
+              "MASE": 0.835
+            },
+            "oracle": {
+              "n": 3635,
+              "WAPE": 0.2078,
+              "weekly_WAPE": 0.0835,
+              "bias_pct": -0.0081,
+              "MASE": 0.8233
+            },
+            "plan_exact_connu_a_l_origine": {
+              "n": 3635,
+              "WAPE": 0.2078,
+              "weekly_WAPE": 0.0835,
+              "bias_pct": -0.0081,
+              "MASE": 0.8233
+            },
+            "promo_days": {
+              "share_rows": 0.0077,
+              "sans_plan": {
+                "n": 28,
+                "WAPE": 0.5086,
+                "weekly_WAPE": 0.5086,
+                "bias_pct": -0.5086,
+                "MASE": 2.5327
+              },
+              "oracle": {
+                "n": 28,
+                "WAPE": 0.2439,
+                "weekly_WAPE": 0.2175,
+                "bias_pct": -0.2101,
+                "MASE": 1.2696
+              }
+            }
+          },
+          "plan_equals_oracle": true,
+          "reproducible_fit_and_predictions": true,
+          "seconds": 35.9
+        }
+      },
+      "selection": {
+        "avant_L02 (oracle, toutes origines)": {
+          "selected": "lightgbm",
+          "reason": "lightgbm est le modèle de référence (weekly_WAPE de validation 0.1054) : il n'est remplacé que si un autre fait au moins 25 % mieux. Le gain relatif de ets est +1 %, insuffisant : référence retenue."
+        },
+        "apres_L02 (sans plan, bloc de sélection)": {
+          "selected": "lightgbm",
+          "reason": "lightgbm est le modèle de référence (weekly_WAPE de validation 0.1052) : il n'est remplacé que si un autre fait au moins 25 % mieux. Le gain relatif de ets est +0 %, insuffisant : référence retenue."
+        }
+      },
+      "protocol_reproducible": true
+    },
+    "court": {
+      "profile": "court (< 1 an)",
+      "validation_origins": 4,
+      "selection_origins": 3,
+      "calibration_origins": 1,
+      "test_origins": 4,
+      "models": {
+        "naive": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 448,
+              "WAPE": 0.3884,
+              "weekly_WAPE": 0.2863,
+              "bias_pct": -0.0085,
+              "MASE": 1.1526
+            },
+            "sans_plan_selection_block": {
+              "n": 336,
+              "WAPE": 0.4067,
+              "weekly_WAPE": 0.304,
+              "bias_pct": 0.009,
+              "MASE": 1.1915
+            },
+            "sans_plan_all_origins": {
+              "n": 448,
+              "WAPE": 0.3884,
+              "weekly_WAPE": 0.2863,
+              "bias_pct": -0.0085,
+              "MASE": 1.1526
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 448,
+              "WAPE": 0.317,
+              "weekly_WAPE": 0.2026,
+              "bias_pct": -0.1104,
+              "MASE": 0.891
+            }
+          },
+          "seconds": 0.3
+        },
+        "seasonal_naive": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 448,
+              "WAPE": 0.3318,
+              "weekly_WAPE": 0.1321,
+              "bias_pct": -0.018,
+              "MASE": 1.0449
+            },
+            "sans_plan_selection_block": {
+              "n": 336,
+              "WAPE": 0.3343,
+              "weekly_WAPE": 0.1161,
+              "bias_pct": -0.0374,
+              "MASE": 1.0571
+            },
+            "sans_plan_all_origins": {
+              "n": 448,
+              "WAPE": 0.3318,
+              "weekly_WAPE": 0.1321,
+              "bias_pct": -0.018,
+              "MASE": 1.0449
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 448,
+              "WAPE": 0.3101,
+              "weekly_WAPE": 0.1212,
+              "bias_pct": -0.025,
+              "MASE": 0.9002
+            }
+          },
+          "seconds": 0.3
+        },
+        "weekday_mean": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 448,
+              "WAPE": 0.283,
+              "weekly_WAPE": 0.1333,
+              "bias_pct": -0.0721,
+              "MASE": 0.9248
+            },
+            "sans_plan_selection_block": {
+              "n": 336,
+              "WAPE": 0.2923,
+              "weekly_WAPE": 0.1351,
+              "bias_pct": -0.0901,
+              "MASE": 0.9392
+            },
+            "sans_plan_all_origins": {
+              "n": 448,
+              "WAPE": 0.283,
+              "weekly_WAPE": 0.1333,
+              "bias_pct": -0.0721,
+              "MASE": 0.9248
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 448,
+              "WAPE": 0.2657,
+              "weekly_WAPE": 0.104,
+              "bias_pct": -0.0157,
+              "MASE": 0.8212
+            }
+          },
+          "seconds": 0.3
+        },
+        "ets": {
+          "uses_known_future": false,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 448,
+              "WAPE": 0.253,
+              "weekly_WAPE": 0.1093,
+              "bias_pct": -0.0244,
+              "MASE": 0.8558
+            },
+            "sans_plan_selection_block": {
+              "n": 336,
+              "WAPE": 0.2617,
+              "weekly_WAPE": 0.1032,
+              "bias_pct": -0.0397,
+              "MASE": 0.8653
+            },
+            "sans_plan_all_origins": {
+              "n": 448,
+              "WAPE": 0.253,
+              "weekly_WAPE": 0.1093,
+              "bias_pct": -0.0244,
+              "MASE": 0.8558
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 448,
+              "WAPE": 0.2612,
+              "weekly_WAPE": 0.0983,
+              "bias_pct": 0.0314,
+              "MASE": 0.8247
+            }
+          },
+          "seconds": 16.5
+        },
+        "lightgbm": {
+          "uses_known_future": true,
+          "validation": {
+            "oracle_all_origins": {
+              "n": 448,
+              "WAPE": 0.2444,
+              "weekly_WAPE": 0.14,
+              "bias_pct": -0.0973,
+              "MASE": 0.8045
+            },
+            "sans_plan_selection_block": {
+              "n": 336,
+              "WAPE": 0.2719,
+              "weekly_WAPE": 0.1523,
+              "bias_pct": -0.119,
+              "MASE": 0.8519
+            },
+            "sans_plan_all_origins": {
+              "n": 448,
+              "WAPE": 0.2597,
+              "weekly_WAPE": 0.1534,
+              "bias_pct": -0.113,
+              "MASE": 0.8332
+            }
+          },
+          "test_dev": {
+            "sans_plan": {
+              "n": 448,
+              "WAPE": 0.2754,
+              "weekly_WAPE": 0.1152,
+              "bias_pct": 0.063,
+              "MASE": 0.8487
+            },
+            "oracle": {
+              "n": 448,
+              "WAPE": 0.2655,
+              "weekly_WAPE": 0.1168,
+              "bias_pct": 0.0828,
+              "MASE": 0.8303
+            },
+            "plan_exact_connu_a_l_origine": {
+              "n": 448,
+              "WAPE": 0.2655,
+              "weekly_WAPE": 0.1168,
+              "bias_pct": 0.0828,
+              "MASE": 0.8303
+            },
+            "promo_days": {
+              "share_rows": 0.0201,
+              "sans_plan": {
+                "n": 9,
+                "WAPE": 0.4297,
+                "weekly_WAPE": 0.4297,
+                "bias_pct": -0.4297,
+                "MASE": 2.749
+              },
+              "oracle": {
+                "n": 9,
+                "WAPE": 0.2097,
+                "weekly_WAPE": 0.2097,
+                "bias_pct": 0.002,
+                "MASE": 1.3344
+              }
+            }
+          },
+          "plan_equals_oracle": true,
+          "reproducible_fit_and_predictions": true,
+          "seconds": 6.7
+        }
+      },
+      "selection": {
+        "avant_L02 (oracle, toutes origines)": {
+          "selected": "lightgbm",
+          "reason": "lightgbm est le modèle de référence (weekly_WAPE de validation 0.1400) : il n'est remplacé que si un autre fait au moins 25 % mieux. Le gain relatif de ets est +22 %, insuffisant : référence retenue."
+        },
+        "apres_L02 (sans plan, bloc de sélection)": {
+          "selected": "ets",
+          "reason": "weekly_WAPE de validation la plus faible : ets (0.1032). Aucun modèle plus simple à moins de la tolérance : retenu. Gain relatif de ets : +32 % par rapport à la référence lightgbm (0.1523), au-delà des 25 % exigés."
+        }
+      },
+      "protocol_reproducible": true
+    }
+  },
+  "seconds": 233.8,
+  "peak_rss_mib": 332.1
+}

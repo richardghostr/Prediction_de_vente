@@ -26,7 +26,12 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
 - `src/forecasting/target.py` (M04-L01) : politique de cible (clé facultative `target` de `pipeline.yaml`),
   appliquée par `load_sales` ; colonne cible = valeur d'apprentissage, `_eval_target` = valeur d'évaluation
   (lue par `backtest`, jamais vue par un modèle) ; effectifs et empreinte dans `run.json` → `target`. JSON des
-  runs strict (`src/utils/jsonsafe.py` : `null`, jamais `NaN`). Décisions D-M04-13 à 17.
+  runs strict (`src/utils/jsonsafe.py` : `null`, jamais `NaN`). Décisions D-M04-13 à 17. L02 : défaut
+  `imputed: exclude`, runs relus avec LEUR politique (vérifiée : version, empreinte), D-M04-18 à 20.
+- `src/forecasting/availability.py` (M04-L02) : scénario d'information unique du backtest ET de l'inférence
+  (prix reporté ; promotions d'un plan connu à l'origine sinon 0 ; `oracle` = mesure seulement).
+  `src/evaluation/protocol.py` : blocs de validation sélection / étalonnage, abstention, `run.json` →
+  `protocol`. Métriques du test « sans plan » (`information_scenario`). Décisions D-M04-21 à 24.
 - `src/web/` : SPA en JS natif, sans étape de build.
 - Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
   `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
@@ -229,7 +234,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
-| 04 Data Science et ML | L00 validé ; **L01 livré (cible et préparation scientifique, ML-08 et ML-10 résolus)**, en attente de validation ; L02 non autorisé. Branche `feature/module-04-data-science`, `docs/module_04/` (`RAPPORT_L00.md`). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
+| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; **L02 livré (protocole temporel, scénario d'information ; ML-02, ML-13/14/15 résolus, ML-01 partiel)**, en attente de validation ; L03 non autorisé. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L02.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
 | 05-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales
