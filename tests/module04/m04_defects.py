@@ -43,9 +43,11 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
                 "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
                 "un NaN n'est jamais classé ; aucun score défini → refus explicite", "L07"),
-    KnownDefect("ML-04", "P1", "Horizons > 7 non entraînables ni évalués",
-                "global_gbm._Panel.aggregates ne crée store_dow_h que pour h ≤ 7 (KeyError store_dow_8) ; "
-                "inference.predict récursif jusqu'à 90 j sans précision mesurée", "test",
+    # L04 : volet caractéristiques résolu (horizons 7, 14, 28, 90 construits sans fuite, test_m04_l04_features.py) ;
+    # reste la mesure de la précision au-delà de 7 jours (banc, L08).
+    KnownDefect("ML-04", "P1", "Horizons > 7 : précision non mesurée",
+                "global_gbm entraînable aux horizons 14, 28, 90 depuis L04, mais aucune précision mesurée au-delà de "
+                "7 jours ; inference.predict récursif jusqu'à 90 j", "banc",
                 "horizon h entraîné ou refusé explicitement, et chaque horizon publié mesuré", "L08"),
     KnownDefect("ML-05", "P2", "Prévision nulle silencieuse pour une série inconnue",
                 "baselines : .fillna(0.0) (baselines.py l. 46, 54, 64) ; global_gbm.predict .fillna(0.0) "
@@ -63,7 +65,16 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
                 "banc L00 : weekly_WAPE test-dev de l'entreprise courte 0,117 / 0,106 selon la graine (9 %)", "banc",
                 "écart entre graines borné et publié", "L06"),
-    # M04-L04 : audit des caractéristiques du modèle global (preuves : test_m04_l04_features.py).
+    KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
+                "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
+                "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
+                "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L04 : caractéristiques du modèle global (preuves : test_m04_l04_features.py, xfail au 4904fe9).
     KnownDefect("ML-20", "P1", "Lags « même jour de semaine » lus après l'origine quand h > 7",
                 "global_gbm._features : wd_k = Y[:, t - 7k] avec k ≥ 1 ; pour h > 7, t - 7 > o (vente future à "
                 "l'apprentissage, NaN en prévision) ; idem store_dow / tot_dow s'ils étaient étendus", "test",
@@ -83,15 +94,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "global_gbm.fit : la réserve interne lit on_promo réel des jours prévus (oracle) alors que la "
                 "sélection et la production sont « sans plan »", "test",
                 "réserve interne dans le scénario de sélection (sans plan)", "L04"),
-    KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
-                "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
-                "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
-                "sélection évaluée par simulation de la décision sur plusieurs origines", "L07"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-08", "P2", "Cible et statuts de jour non exploités",
                 "cible = quantité brute ; retours ignorés ; jours « imputed » traités comme observés ; ruptures "
                 "seulement censurées ; day_status et price_source non lus par l'entraînement", "test",

@@ -25,7 +25,7 @@ import pandas as pd
 
 from src.config import SPLITS, Config, load_config
 from src.utils.logging import get_logger
-from src.data.keys import join_key
+from src.data.keys import ambiguity_message, ambiguous_keys, join_key
 
 logger = get_logger(__name__)
 CHECKSUMS_FILE = "checksums.json"
@@ -120,6 +120,9 @@ def validate_frame(df: pd.DataFrame, cfg: Config, name: str = "données") -> Tup
         if df[c].isna().any():
             raise DataValidationError(f"{name} : identifiant manquant dans {c}")
         df[c] = df[c].astype(str)
+    amb = ambiguous_keys(df, d.series_cols)
+    if amb:     # M04-L04 (ML-23)
+        raise DataValidationError(f"{name} : " + ambiguity_message(amb, d.series_cols))
     dup = df.duplicated([*d.series_cols, d.date_col])
     if dup.any():
         raise DataValidationError(f"{name} : {int(dup.sum())} doublon(s) (série, date)")
@@ -291,6 +294,9 @@ def load_sales(
             warnings.append(f"Trou entre {s1} et {s2} : {end1.date()} -> {start2.date()}")
 
     df = pd.concat(frames, ignore_index=True)
+    amb = ambiguous_keys(df, d.series_cols)
+    if amb:     # M04-L04 (ML-23) : combinaisons réparties entre fichiers de découpage
+        raise DataValidationError(ambiguity_message(amb, d.series_cols))
     dup = df.duplicated([*d.series_cols, d.date_col])
     if dup.any():
         raise DataValidationError(f"{int(dup.sum())} (série, date) présentes dans plusieurs périodes")

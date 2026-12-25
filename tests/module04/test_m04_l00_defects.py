@@ -82,8 +82,8 @@ def test_ml03_defined_scores_unchanged():
 
 # --- ML-04 -------------------------------------------------------------------------------------------------
 
-@known_defect("ML-04", "le modèle global doit s'entraîner à l'horizon 14 ou le refuser explicitement")
 def test_ml04_gbm_horizon_14_trains():
+    """Volet caractéristiques de ML-04 résolu en L04 (non-régression) ; précision au-delà de 7 jours : L08."""
     try:
         _gbm(14).fit(_panel())
         ok = True

@@ -197,6 +197,9 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     save_json(run_dir / "series_profiles.json",
               profile_panel(panel, spec.date_col, spec.series_cols, spec.target, v_end,
                             excluded=cfg.data.excluded_keys(), target_report=data.target_report))
+    # M04-L04 : contrat versionné des caractéristiques du modèle global (définition, provenance, disponibilité)
+    from src.features import contract as feature_contract
+    save_json(run_dir / "feature_contract.json", {**feature_contract.document(), "sha256": feature_contract.fingerprint()})
     chosen = by_name[selection["selected"]]
     calib = chosen[chosen["block"] == "etalonnage"]
     if len(blocks["calibration"]):
@@ -222,6 +225,7 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         "validation_origins": [str(o.date()) for o in origins],
         # M04-L02 : protocole temporel (blocs, scénario d'information, ré-entraînement, provenance des réglages)
         "protocol": protocol,
+        "feature_contract": {"version": feature_contract.CONTRACT_VERSION, "sha256": feature_contract.fingerprint()},
         "availability": next((p.attrs["availability"] for p in preds_all if p.attrs.get("availability")), None),
         "mase_scales": scales,
         "data_checksums": data.checksums,
