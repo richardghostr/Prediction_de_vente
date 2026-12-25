@@ -72,6 +72,7 @@ def per_origin(preds: pd.DataFrame, tables: Optional[Dict[str, Any]] = None) -> 
                 q90 = np.full(len(wk), np.nan)
             ok = ~np.isnan(q90)
             r["stock_coverage"] = float((wk["y_true"].to_numpy(float)[ok] <= q90[ok]).mean()) if ok.any() else None
+            r["stock_coverage_n"] = int(ok.sum())          # M04-L13 (ML-51) : effectif publié
         rows.append(r)
     return rows
 
@@ -93,6 +94,16 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
         return {"status": "none", "reasons": []}
     if not ref:
         return {"status": "unknown", "reasons": ["Pas de référence de test pour comparer."]}
+    # M04-L13 (ML-51) : une semaine à erreur indéfinie (aucune vente, aucune prévision) n'est pas une mesure ;
+    # elle est exclue de la règle et comptée, jamais lue comme une erreur nulle ou infinie
+    defined = [x for x in weeks if _measured(x.get("weekly_WAPE"))]
+    undefined = len(weeks) - len(defined)
+    not_eval = ([f"{undefined} semaine(s) sans vente ou sans prévision : erreur indéfinie, non comptée"]
+                if undefined else [])
+    if not defined:
+        return {"status": "unknown", "reasons": ["Aucune semaine mesurable depuis la mise en service."],
+                "undefined_weeks": undefined, "not_evaluated": not_eval, "recent_weekly_WAPE": None}
+    weeks = defined
     w = [x["weekly_WAPE"] for x in weeks]
     last = weeks[-RECENT:]
     reasons, level = [], "stable"
@@ -116,11 +127,27 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
                 level = "watch"
                 reasons.append("les prévisions sont devenues " + ("trop basses" if b < ref["bias_pct"]
                                                                   else "trop hautes"))
-            cov = [x["stock_coverage"] for x in last if x.get("stock_coverage") is not None]
-            if cov and float(np.mean(cov)) < MIN_COVERAGE:
-                level = "watch"
-                reasons.append("le stock conseillé suffit moins souvent que promis")
-    return {"status": level, "reasons": reasons, "recent_weekly_WAPE": mean_recent}
+            # M04-L13 (ML-51) : couverture pondérée par l'effectif ; pas d'alerte sous n_min(0,9) valeurs
+            cov = [(x["stock_coverage"], int(x.get("stock_coverage_n") or 0)) for x in last
+                   if x.get("stock_coverage") is not None]
+            n_cov = sum(n for _, n in cov)
+            need = uncertainty.n_min(0.9)
+            if cov and n_cov >= need:
+                if sum(c * n for c, n in cov) / n_cov < MIN_COVERAGE:
+                    level = "watch"
+                    reasons.append("le stock conseillé suffit moins souvent que promis")
+            elif cov:
+                not_eval.append(f"couverture du stock conseillé non évaluée : effectif insuffisant ({n_cov} "
+                                f"valeur(s), au moins {need})")
+    return {"status": level, "reasons": reasons, "recent_weekly_WAPE": mean_recent, "undefined_weeks": undefined,
+            "not_evaluated": not_eval}
+
+
+def _measured(v) -> bool:
+    try:
+        return v is not None and bool(np.isfinite(float(v)))
+    except (TypeError, ValueError):
+        return False
 
 
 def track(model, panel: pd.DataFrame, spec, trained_through, data_end, tables=None) -> Dict[str, Any]:
@@ -130,3 +157,53 @@ def track(model, panel: pd.DataFrame, spec, trained_through, data_end, tables=No
         return {"weeks": [], "predictions": None}
     preds = backtest(model, panel, origins, spec.horizon, pd.Timestamp(data_end), spec)
     return {"weeks": per_origin(preds, tables), "predictions": preds}
+
+
+def journal_weeks(run_dir, history: pd.DataFrame, target: str, data_end, dataset_version_id=None,
+                  tables=None) -> Dict[str, Any]:
+    """M04-L13 (ML-50) : semaines des prévisions ÉMISES (journal), comparées aux réels INITIAUX.
+
+    Une émission compte dès que ses 7 premiers jours sont passés (origine + 7 ≤ fin des données). Les réels
+    corrigés après coup sont publiés à part (`corrected_rows`, `weekly_WAPE_corrected`), jamais à la place.
+    """
+    from src.data.keys import join_key
+    from src.evaluation import journal
+    end = pd.Timestamp(data_end)
+    out, unreadable = [], 0
+    for meta in journal.issues(run_dir):
+        o = pd.Timestamp(meta["origin"])
+        if o + pd.Timedelta(days=7) > end:
+            continue
+        try:
+            a = journal.actuals(run_dir, meta, history, target, dataset_version_id)
+        except (OSError, ValueError, KeyError):
+            unreadable += 1
+            continue
+        a = a[a["h"] <= 7]
+        D, S = meta["date_col"], meta["series_cols"]
+        key = join_key(a, S)
+        base = pd.DataFrame({"series_key": key, "origin": o, "h": a["h"].to_numpy(), "date": a[D].to_numpy(),
+                             "y_pred": a["pred"].to_numpy(float)})
+        first = per_origin(base.assign(y_true=a["y_initial"].to_numpy(float)), tables)
+        if not first:
+            continue
+        w = first[0]
+        cur = per_origin(base.assign(y_true=a["y_current"].to_numpy(float)))
+        n_corr = int(a["corrected"].sum())
+        w.update({"source": "journal", "issue_id": meta["issue_id"], "issued_at": meta["issued_at"],
+                  "dataset_version_id": meta["dataset_version_id"], "scenario": meta["scenario"],
+                  "model": meta["model"], "abstained_series": len(meta.get("abstained_series") or []),
+                  "corrected_rows": n_corr,
+                  "weekly_WAPE_corrected": (cur[0]["weekly_WAPE"] if (cur and n_corr) else None)})
+        out.append(w)
+    return {"weeks": out, "unreadable": unreadable}
+
+
+def merge_weeks(replayed: List[Dict[str, Any]], issued: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Semaine d'origine o : la PREMIÈRE prévision émise pour o si elle existe (ce que l'utilisateur a vu),
+    sinon le rejeu (marqué `source: "rejeu"`). Les origines restent celles du rejeu (semaines disjointes) : une
+    émission à une autre date est publiée dans la liste des émissions, jamais mêlée à la règle d'alerte."""
+    by_origin: Dict[str, Dict[str, Any]] = {}
+    for w in sorted(issued, key=lambda x: x["issued_at"]):
+        by_origin.setdefault(w["origin"], w)
+    return [by_origin.get(r["origin"]) or {**r, "source": "rejeu"} for r in replayed]

@@ -181,9 +181,9 @@ Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit
 
 ## Défauts constatés en L13 (surveillance des prévisions)
 
-Reproduits par `tests/module04/test_m04_l13_monitoring.py` (xfail stricts au commit de reproduction), corrigés ensuite.
+Reproduits par `tests/module04/test_m04_l13_monitoring.py` (xfail stricts au commit `ec9adc7`), corrigés ensuite.
 
 | ID | Gravité | Constat | Preuve | Effet | Lot |
 |---|---|---|---|---|---|
-| ML-50 | P2 — **OUVERT** | Le suivi (`tracking.track`) rejoue le modèle en service sur le panel ACTUEL ; aucune prévision émise n'est conservée. Une vente corrigée avant l'origine change la « prévision passée » comparée au réel. | test : `test_ml50_tracking_keeps_the_issued_forecast_after_a_correction` | Le suivi peut juger une prévision que l'utilisateur n'a jamais vue. | L13 |
-| ML-51 | P2 — **OUVERT** | `tracking.status` lit une semaine sans vente (WAPE indéfinie) comme une mesure et déclenche l'alerte « stock conseillé » sur quelques valeurs (n_min(0,9) = 50 non contrôlé). | test : `test_ml51_undefined_week_is_excluded_and_counted_not_read_as_a_measure`, `test_ml51_no_coverage_alert_on_an_insufficient_count` | Alerte manquée ou fausse alerte sur de petits effectifs. | L13 |
+| ML-50 | P2 — **RÉSOLU L13** (journal des prévisions émises ; semaines antérieures au journal : rejeu marqué) | Le suivi (`tracking.track`) rejoue le modèle en service sur le panel ACTUEL ; aucune prévision émise n'est conservée. Une vente corrigée avant l'origine change la « prévision passée » comparée au réel. | test : `test_ml50_tracking_keeps_the_issued_forecast_after_a_correction` | Le suivi peut juger une prévision que l'utilisateur n'a jamais vue. | L13 |
+| ML-51 | P2 — **RÉSOLU L13** | `tracking.status` lit une semaine sans vente (WAPE indéfinie) comme une mesure et déclenche l'alerte « stock conseillé » sur quelques valeurs (n_min(0,9) = 50 non contrôlé). | test : `test_ml51_undefined_week_is_excluded_and_counted_not_read_as_a_measure`, `test_ml51_no_coverage_alert_on_an_insufficient_count` | Alerte manquée ou fausse alerte sur de petits effectifs. | L13 |

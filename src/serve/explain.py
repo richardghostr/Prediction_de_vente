@@ -41,6 +41,7 @@ METHODOLOGY = (
 )
 FALLBACK_METHODS = {
     "modele": "prévision du modèle", "non_declare": "méthode non déclarée par le modèle (pas un repli constaté)",
+    "zero_observe": "prévision nulle : 56 derniers jours observés sans vente (règle Z1)",
 }
 CAUSALITY_NOTE = ("Importance = part des décisions de l'arbre qui utilisent la variable pendant l'apprentissage. "
                   "C'est une association apprise sur l'historique, pas une cause : modifier cette variable dans la "
@@ -277,6 +278,26 @@ def features(val: Dict[str, Any], chosen: Optional[str]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------------------------------------------
 # Lecture métier (phrases construites uniquement à partir des éléments ci-dessus)
 # ---------------------------------------------------------------------------------------------------------------
+def monitoring(run_dir: Path, run: Dict[str, Any]) -> Dict[str, Any]:
+    """M04-L13 : suivi lu tel quel (`tracking.json`, journal des prévisions émises) ; rien n'est recalculé."""
+    from src.evaluation import journal
+    tr = _read(run_dir / "tracking.json")
+    n_issued = len(journal.issues(run_dir))
+    out = {"issued_forecasts": n_issued, "zero_rule": run.get("zero_rule"),
+           "status": None, "weeks": 0, "sources": None, "undefined_weeks": None, "not_evaluated": [],
+           "motif": None}
+    if not tr:
+        out["motif"] = ("suivi pas encore calculé : il commence avec les premières ventes postérieures à la mise en "
+                        "service")
+        return out
+    out.update(status=tr.get("status"), weeks=len(tr.get("weeks") or []), sources=tr.get("sources"),
+               undefined_weeks=tr.get("undefined_weeks"), not_evaluated=list(tr.get("not_evaluated") or []),
+               computed_at=tr.get("computed_at"))
+    if tr.get("sources") is None:
+        out["motif"] = "suivi calculé avant M04-L13 : semaines toutes rejouées, sans journal des prévisions émises"
+    return out
+
+
 def business(doc: Dict[str, Any]) -> List[Dict[str, str]]:
     out: List[Dict[str, str]] = []
     run, sel, tg, al = doc["run"], doc["selection"], doc["target"], doc["alignment"]
@@ -369,6 +390,15 @@ def business(doc: Dict[str, Any]) -> List[Dict[str, str]]:
     if al["status"] in ("desaligne", "inconnu") or al.get("newer_sales"):
         out.append({"id": "alignment", "level": "warning", "title": "Données plus récentes que le modèle",
                     "text": (al["motif"] or "") + ". Mettez à jour les prévisions pour qu'elles en tiennent compte."})
+    mo = doc.get("monitoring") or {}
+    if mo.get("weeks"):
+        src = mo.get("sources") or {}
+        txt = (f"{mo['weeks']} semaine(s) comparée(s) à vos ventes depuis la mise en service, dont "
+               f"{src.get('journal', 0)} sur la prévision réellement émise et {src.get('rejeu', 0)} reconstituée(s). "
+               if src else f"{mo['weeks']} semaine(s) reconstituée(s) par rejeu du modèle. ")
+        txt += " ".join(mo.get("not_evaluated") or [])
+        out.append({"id": "monitoring", "level": "warning" if mo.get("status") in ("degraded", "watch") else "info",
+                    "title": "Suivi depuis la mise en service", "text": txt.strip()})
     meth = doc["methodology"]
     if meth["status"] != "m04":
         out.append({"id": "methodology", "level": "warning", "title": "Ancienne méthode de vérification",
@@ -411,6 +441,7 @@ def build(run_dir: Path, run: Dict[str, Any], *, test: Optional[Dict[str, Any]],
         "intervals": intervals(run, test),
         "promotions": promotions(run, test, uses_known_future, plan),
         "fallbacks": fallbacks(run, val, forecast_info),
+        "monitoring": monitoring(run_dir, run),
         "features": features(val, run.get("selected")),
         "protocol": run.get("protocol"),
         "library_versions": run.get("versions"),

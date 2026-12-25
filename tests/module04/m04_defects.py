@@ -44,7 +44,12 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
-    # M04-L13 : constatés à l'audit de la surveillance (3b5319f), reproduits en xfail strict avant correction.
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L13 : constatés à l'audit de la surveillance (3b5319f), xfail stricts au ec9adc7, réussis ensuite.
     KnownDefect("ML-50", "P2", "Prévision passée reconstruite avec des données corrigées après coup",
                 "tracking.track rejoue le modèle sur le panel ACTUEL ; aucune prévision émise n'est conservée : une "
                 "vente corrigée avant l'origine change la « prévision » comparée au réel", "test",
@@ -55,11 +60,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "l'alerte de couverture du stock conseillé sur quelques valeurs (n_min(0,9) = 50 non contrôlé)",
                 "test", "semaines indéfinies exclues et comptées ; alerte de couverture seulement si l'effectif "
                 "atteint n_min(0,9), sinon « non évalué » avec motif", "L13"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L12 : constaté à l'audit de fallback.py (démarrage à froid), xfail strict au 8e250c1, réussi ensuite.
     KnownDefect("ML-49", "P2", "Repli « même produit, autres magasins » sans contrôle des unités",
                 "fallback.resolve prend la médiane des niveaux récents du même produit dans tous les autres "

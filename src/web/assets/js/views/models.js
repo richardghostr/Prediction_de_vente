@@ -135,11 +135,18 @@ function trackingCard(tr, ex) {
     watch: "Un signal à surveiller : " + (tr.reasons || []).join(" ; ") + ".",
     degraded: "Nos prévisions se trompent nettement plus qu'annoncé : " + (tr.reasons || []).join(" ; ") + ". Mettez-les à jour." }[tr.status];
   const hasCov = w.some((x) => x.stock_coverage != null);
+  // M04-L13 (ML-50, ML-51) : semaine émise (journal, réels initiaux) ou rejouée ; mesures non évaluées motivées
+  const src = tr.sources || {};
+  const srcNote = (src.journal || src.rejeu)
+    ? `${src.journal || 0} semaine(s) comparée(s) à la prévision réellement émise, ${src.rejeu || 0} reconstituée(s) par rejeu du modèle (aucune prévision conservée pour ces semaines).`
+    : "";
+  const notes = [srcNote, ...(tr.not_evaluated || [])].filter(Boolean);
   return `<div class="card" style="margin-bottom:16px">
     ${head(`${w.length} semaine(s) de ventes depuis le ${date(tr.trained_through)}, jamais vues par le modèle en service`,
       `<span class="badge ${st.cls}">${icon(st.icon)}${st.label}</span>`)}
     <div class="card-body">
       <p style="margin-bottom:12px">${esc(verdict)}${tr.status === "stable" && w.length >= tr.refresh_weeks ? " Une mise à jour intégrerait ces semaines récentes." : ""}</p>
+      ${notes.length ? `<p class="small muted" style="margin-bottom:12px">${notes.map(esc).join("<br>")}</p>` : ""}
       <div id="track-chart" class="chart short"></div>
       <div class="legend" style="margin-top:8px">
         <span><i class="swatch" style="background:var(--series-1)"></i>${ex ? "WAPE hebdo de chaque semaine" : "Écart de chaque semaine"}</span>
@@ -148,8 +155,9 @@ function trackingCard(tr, ex) {
       </div>
     </div>
     <div class="card-body flush"><div class="table-wrap"><table class="t">
-      <thead><tr><th>Semaine</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">${ex ? "Couverture q90" : "Stock conseillé suffisant"}</th>` : ""}</tr></thead>
+      <thead><tr><th>Semaine</th><th>Prévision</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">${ex ? "Couverture q90" : "Stock conseillé suffisant"}</th>` : ""}</tr></thead>
       <tbody>${[...w].reverse().map((x) => `<tr><td class="nowrap">${dateWeek(x.start)} → ${dateWeek(x.end)}</td>
+        <td class="small">${x.source === "journal" ? "émise" + (x.corrected_rows ? ` <span class="muted">(${x.corrected_rows} vente(s) corrigée(s) depuis${ex && x.weekly_WAPE_corrected != null ? ` ; ${pct(x.weekly_WAPE_corrected, 0)} sur les ventes corrigées` : ""})</span>` : "") : (x.source === "rejeu" ? "rejouée" : "—")}</td>
         <td class="r num">${num(x.actual)}</td><td class="r num">${num(x.forecast)}</td>
         <td class="r num ${ref.weekly_WAPE_max != null && x.weekly_WAPE > ref.weekly_WAPE_max ? "strong" : ""}">${pct(x.weekly_WAPE, 0)}</td>
         ${ex ? `<td class="r num">${pct(x.WAPE, 0)}</td><td class="r num">${spct(x.bias_pct)}</td>` : ""}

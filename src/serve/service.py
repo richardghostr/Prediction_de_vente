@@ -442,8 +442,31 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
         for c in cfg.data.series_cols:
             per[c] = per[c].astype(str)
         per["series_key"] = _key(per, cfg)
-        return per, res.model_info, res.warnings
+        info = {**res.model_info, "journal": _journal_record(ctx, run_dir, run, per, res.model_info, H)}
+        return per, info, res.warnings
     return _cached(key + (H,), compute)
+
+
+def _journal_record(ctx: Ctx, run_dir: Path, run: Dict[str, Any], per: pd.DataFrame, info: Dict[str, Any],
+                    H: int) -> Dict[str, Any]:
+    """M04-L13 (ML-50) : conserve la prévision ÉMISE (jamais réécrite). L'espace Démo de référence n'est pas
+    journalisé (ses runs sont des artefacts du dépôt). Un échec d'écriture ne bloque jamais la prévision : il
+    est journalisé dans le log et publié avec son motif."""
+    from src.evaluation import journal
+    if ctx.id == DEMO:
+        return {"status": "non journalisé", "motif": "espace de démonstration de référence"}
+    try:
+        version, vstatus = dataset_pointer(ctx)
+        pl = plan_frame(ctx)
+        scenario = journal.SANS_PLAN if pl is None or not len(pl) else f"plan:{_plan_stamp(ctx)}"
+        q = day_quantiles(ctx, per["pred"].to_numpy(float), per["h"].to_numpy(float))
+        r = journal.record(run_dir, per, run=run, info=info, date_col=ctx.cfg.data.date_col,
+                           series_cols=ctx.cfg.data.series_cols, horizon=H, dataset_version_id=version,
+                           dataset_status=vstatus, scenario=scenario, quantiles=q)
+        return {"status": "journalisé", **r}
+    except Exception as e:                                  # jamais bloquant, jamais silencieux
+        logger.warning("journal des prévisions : écriture impossible (%s)", e)
+        return {"status": "non journalisé", "motif": f"écriture impossible : {e}"}
 
 
 def bands(ctx: Ctx) -> Dict[str, Any]:
@@ -1103,18 +1126,30 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
 _tracking_jobs: Dict[str, threading.Thread] = {}
 
 
-def _data_key(ctx: Ctx, data_end: str) -> str:
+def _data_key(ctx: Ctx, data_end: str, run_dir: Optional[Path] = None) -> str:
     files = [ctx.cfg.data.source_path(s) for s in ("train", "validation", "test")]
-    return f"{data_end}|" + "|".join(str(p.stat().st_mtime_ns) if p.exists() else "0" for p in files)
+    key = f"{data_end}|" + "|".join(str(p.stat().st_mtime_ns) if p.exists() else "0" for p in files)
+    if run_dir is not None:                 # M04-L13 : une nouvelle émission journalisée relance le suivi
+        from src.evaluation import journal
+        key += f"|j{len(journal.issues(run_dir))}"
+    return key
 
 
 def _compute_tracking(ctx: Ctx, run_dir: Path, run: Dict[str, Any], key: str, base: Dict[str, Any]) -> None:
     try:
         spec = FeatureSpec(**run["spec"])
         q = run_dir / "quantiles.json"
-        res = trk.track(_model(run_dir, run), load_sales(ctx.cfg).df, spec, base["trained_through"],
-                        base["data_end"], load_json(q) if q.exists() else None)
-        out = {**base, "weeks": res["weeks"], **trk.status(res["weeks"], base["reference"]), "key": key,
+        tables = load_json(q) if q.exists() else None
+        panel = load_sales(ctx.cfg).df
+        res = trk.track(_model(run_dir, run), panel, spec, base["trained_through"], base["data_end"], tables)
+        # M04-L13 (ML-50) : une semaine dont la prévision a été ÉMISE est lue dans le journal (réels initiaux),
+        # jamais reconstruite sur des données corrigées depuis ; les autres restent des rejeux, marqués
+        version, _ = dataset_pointer(ctx)
+        issued = trk.journal_weeks(run_dir, panel, ctx.cfg.data.target, base["data_end"], version, tables)
+        weeks = trk.merge_weeks(res["weeks"], issued["weeks"])
+        sources = {s: sum(1 for w in weeks if w.get("source") == s) for s in ("journal", "rejeu")}
+        out = {**base, "weeks": weeks, **trk.status(weeks, base["reference"]), "key": key,
+               "sources": sources, "issued": issued["weeks"], "journal_unreadable": issued["unreadable"],
                "computed_at": datetime.datetime.now().isoformat(timespec="seconds")}
     except Exception as e:                      # le suivi ne doit jamais casser l'application
         out = {**base, "status": "error", "error": str(e), "weeks": [], "key": key}
@@ -1141,7 +1176,7 @@ def tracking(ctx: Ctx, wait: bool = False) -> Dict[str, Any]:
     if not trk.origins_after(T, data_end, run["spec"]["horizon"]):
         nxt = pd.Timestamp(T) + pd.Timedelta(days=run["spec"]["horizon"])
         return {**base, "status": "none", "weeks": [], "first_week_complete_on": str(nxt.date())}
-    key = _data_key(ctx, data_end)
+    key = _data_key(ctx, data_end, run_dir)
     path = run_dir / "tracking.json"
     if path.exists():
         saved = load_json(path)
