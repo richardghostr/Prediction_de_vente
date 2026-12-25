@@ -23,6 +23,7 @@ Jeux séparés (protocole, voir docs/module_04/PLAN_VALIDATION.md) :
 """
 from __future__ import annotations
 
+import os
 from typing import Dict, Tuple
 
 import numpy as np
@@ -33,6 +34,15 @@ FINAL_SEEDS = (91001, 91002, 91003, 91004, 91005)     # ne pas utiliser avant M0
 PROFILES = ("saison_tendance", "stable", "intermittent", "faible_volume", "rupture_regime", "ruptures_stock",
             "promotions", "nouveau_produit", "toujours_nul", "aberrations")
 SHORT_PROFILES = ("saison_tendance", "intermittent", "faible_volume", "promotions")
+L11_AUTH_ENV = "HORIZON_M04_L11_AUTORISE"
+
+
+def sealed_seeds(authorization: str) -> Tuple[int, ...]:
+    """Seule porte vers les graines du jeu final, pour le runner L11 (`tests/validation/runner_m04_l11.py`) :
+    refus sans référence d'autorisation écrite ET sans `HORIZON_M04_L11_AUTORISE=1` (M04-L10)."""
+    if not authorization or not str(authorization).strip() or os.environ.get(L11_AUTH_ENV) != "1":
+        raise PermissionError("jeu final scellé jusqu'à l'autorisation M04-L11 du propriétaire")
+    return FINAL_SEEDS
 STORES = ("S1", "S2", "S3", "S4")
 
 
