@@ -159,3 +159,13 @@ jeu final (D-M04-80).
 |---|---|---|---|---|---|
 | ML-45 | P1 — **OUVERT** | Intervalles en abstention sur historique court : entreprise « court » (160 jours), une seule origine d'étalonnage (112 lignes) pour un minimum de 2 ; les niveaux 2,5 à 97,5 % sont `null` sur les 5 graines finales. | banc : `criteria.5_intervalles.by_company.court` (`abstained_levels`, motif « étalonnage en abstention ») | Aucune fourchette pour une entreprise à historique court ; critère gelé 5 non satisfait. | plan de correction `RAPPORT_L11.md` §9 |
 | ML-46 | P2 — **OUVERT** | Profil `saison_tendance` (entreprise « long ») : weekly_WAPE M04 0,0832 contre 0,0790 pour `weekday_mean`, ratio 1,053 > 1,05 ; aucune baseline retenue sur la validation, donc aucun repli. Graine 3 : 0,0969 contre 0,0785. | banc : `criteria.2_par_profil.by_company.long.profiles.saison_tendance` | Sur les séries saisonnières à tendance, M04 fait légèrement moins bien que la moyenne par jour de semaine ; critère gelé 2 non satisfait. | plan de correction `RAPPORT_L11.md` §9 |
+
+## Défauts constatés en L11-BIS (audit avant consolidation)
+
+Constatés au commit `68266a0`, reproduits par `tests/module04/test_m04_l11bis_defects.py` (xfail stricts au
+commit de reproduction, avant toute correction).
+
+| ID | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-47 | P3 — **OUVERT** | Statut d'étalonnage « évalué » publié alors qu'aucun niveau n'est étalonné : `train.calibration_tables` pose `status: "évalué"` dès qu'un bloc d'étalonnage existe ; avec une seule origine, tous les niveaux sont `null` ; la fiche explicative reprend ce statut. | test : `test_ml47_calibration_status_reflects_available_levels` | L'utilisateur lit « évalué » à côté de fourchettes absentes. | L11-BIS |
+| ML-48 | P3 — **OUVERT** | Pinball du runner calculée sur des lignes différentes selon le niveau : `interval_summary` ne contrôle la population que sur le niveau 0,1 ; les niveaux 0,5 et 0,9 sont moyennés sur leurs propres lignes ; effectifs par niveau non publiés. **Sans effet sur L11** : les quantiles L00 (`3b1f1b7`) sont finis dès que la prévision l'est, et chaque niveau M04 est présent ou absent pour toute la table ; L11 publiait 18 131 lignes complètes. | test : `test_ml48_pinball_requires_the_same_rows_for_every_level_and_engine` | Un moteur peut être comparé sur des lignes plus faciles à un niveau donné. | L11-BIS |
