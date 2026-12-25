@@ -224,8 +224,9 @@ def ml46_variants(rd: Path, report_dir: Path, hist: int, seed: int) -> Dict[str,
             continue
         ks = cl_v[(cl_v["classe"] == c) & cl_v["origin"].isin(set(cb["origin"]))]
         idx_c = set(zip(ks["origin"], ks["series_key"]))
-        sc = {m: rn.unit_metrics(cb[(cb["model"] == m) & [x in idx_c for x in zip(cb["origin"], cb["series_key"])]
-                                    & cb["y_pred"].notna() & cb["y_true"].notna()])["weekly_WAPE"]
+        in_c = np.array([x in idx_c for x in zip(cb["origin"], cb["series_key"])], bool)
+        sc = {m: rn.unit_metrics(cb[(cb["model"] == m) & in_c & cb["y_pred"].notna()
+                                    & cb["y_true"].notna()])["weekly_WAPE"]
               for m in (d["model"], doc["global"]["model"])}
         if None not in sc.values() and sc[d["model"]] < sc[doc["global"]["model"]]:
             kept[c] = d["model"]
@@ -290,9 +291,72 @@ def analyse(work: Path, save: Optional[Path]) -> None:
     print(f"{len(doc['ml45'])} runs, {len(doc['ml46'])} analyses ML-46")
 
 
+BASELINES = ("weekday_mean", "seasonal_naive", "naive")
+VARIANTS = ("C1", "C2", "B1")
+
+
+def _mean_wape(rows: List[Dict[str, Any]], prof: Optional[str], name: str) -> Optional[float]:
+    vals = []
+    for m in rows:
+        src = m["global"] if prof is None else m["profiles"].get(prof, {})
+        v = (src.get(name) or {}).get("weekly_WAPE")
+        if v is None:
+            return None
+        vals.append(v)
+    return float(np.mean(vals)) if vals else None
+
+
+def ml46_decision(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """Règle pré-enregistrée (PROTOCOLE_L11_BIS §2) : graines A (moyenne), puis confirmation 1-3 sur B."""
+    out: Dict[str, Any] = {}
+    for grp in ("A", "B"):
+        rows = [m for m in doc["ml46"] if m["group"] == grp]
+        profs = sorted({p for m in rows for p in m["profiles"]})
+        g_act = _mean_wape(rows, None, "actuel")
+        best_b = min(x for x in (_mean_wape(rows, "saison_tendance", b) for b in BASELINES) if x is not None)
+        res = {}
+        for v in VARIANTS + ("actuel",):
+            st = _mean_wape(rows, "saison_tendance", v)
+            others = {p: (_mean_wape(rows, p, v) / _mean_wape(rows, p, "actuel") - 1)
+                      for p in profs if p != "saison_tendance" and _mean_wape(rows, p, "actuel")}
+            g = _mean_wape(rows, None, v)
+            per_seed = [m["global"][v]["weekly_WAPE"] < m["global"]["actuel"]["weekly_WAPE"] for m in rows]
+            r1 = st / best_b <= 1.05
+            r2 = all(x <= 0.02 for x in others.values())
+            r3 = g <= g_act
+            gain = 1 - g / g_act
+            r4_reject = gain < 0.01 and not all(per_seed)
+            res[v] = {"saison_tendance_ratio": st / best_b, "other_profiles_rel": others,
+                      "worst_other": max(others, key=others.get) if others else None,
+                      "global": g, "global_gain": gain, "seeds_better": int(sum(per_seed)),
+                      "r1": r1, "r2": r2, "r3": r3, "r4_reject": r4_reject,
+                      "passes": bool(r1 and r2 and r3 and not r4_reject) if v != "actuel" else None}
+        out[grp] = {"seeds": [m["seed"] for m in rows], "best_baseline_saison_tendance": best_b, "variants": res}
+    adopted = [v for v in VARIANTS if out["A"]["variants"][v]["passes"]]
+    confirmed = [v for v in adopted if all(out["B"]["variants"][v][k] for k in ("r1", "r2", "r3"))]
+    out["adopted_on_A"], out["confirmed_on_B"] = adopted, confirmed
+    return out
+
+
+def decide(save: Path) -> None:
+    doc = _load(save)
+    doc["ml46_decision"] = ml46_decision(doc)
+    txt = json.dumps(doc, ensure_ascii=False, indent=1, allow_nan=False, default=str)
+    tmp = save.with_name(save.name + ".tmp")
+    tmp.write_text(txt, encoding="utf-8")
+    os.replace(tmp, save)
+    d = doc["ml46_decision"]
+    for grp in ("A", "B"):
+        for v, r in d[grp]["variants"].items():
+            print(grp, v, f"ST {r['saison_tendance_ratio']:.3f} gain {r['global_gain']:+.4f} "
+                  f"pire {r['worst_other']} {r['other_profiles_rel'].get(r['worst_other'], 0):+.3f} "
+                  f"r1={r['r1']} r2={r['r2']} r3={r['r3']} rejet4={r['r4_reject']} -> {r['passes']}")
+    print("adoptées A :", d["adopted_on_A"], "confirmées B :", d["confirmed_on_B"])
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("phase", choices=("produce", "analyse"))
+    ap.add_argument("phase", choices=("produce", "analyse", "decide"))
     ap.add_argument("--work", required=True)
     ap.add_argument("--save")
     ap.add_argument("--hist", help="historiques à produire, ex. 160,180 (défaut : tous)")
@@ -300,7 +364,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     work = Path(a.work).resolve()
     if work.is_relative_to(ROOT):
         ap.error("--work doit être hors du dépôt")
-    if a.phase == "produce":
+    if a.phase == "decide":
+        decide(Path(a.save))
+    elif a.phase == "produce":
         produce(work, [int(x) for x in a.hist.split(",")] if a.hist else None)
     else:
         analyse(work, Path(a.save) if a.save else None)

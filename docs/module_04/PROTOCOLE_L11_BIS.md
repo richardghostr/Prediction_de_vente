@@ -1,6 +1,6 @@
 # Module 04 — Protocole L11-BIS (pré-enregistré avant toute mesure)
 
-Date : 26/12/2026. Départ : `68266a0`. Autorisation : mission « Consolidation finale du module 04 » du propriétaire.
+Date : 25/12/2026. Départ : `68266a0`. Autorisation : mission « Consolidation finale du module 04 » du propriétaire.
 Ce protocole est commité **avant** l'exécution du banc ; toute modification ultérieure est datée et motivée.
 
 ## 0. Règles communes

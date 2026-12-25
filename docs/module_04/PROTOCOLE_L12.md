@@ -1,6 +1,6 @@
 # Module 04 — Protocole L12 : robustesse et adaptation métier (pré-enregistré avant mesure)
 
-Date : 26/12/2026. Règles communes de `PROTOCOLE_L11_BIS.md` §0 (données de développement seulement, profil du
+Date : 25/12/2026. Règles communes de `PROTOCOLE_L11_BIS.md` §0 (données de développement seulement, profil du
 générateur jamais transmis au moteur, un traitement lourd à la fois, threads bornés).
 
 ## 1. Campagne multi-scénarios (§4.7 de la mission)
