@@ -134,3 +134,45 @@ def test_dashboard_partial_alert():
     out = _with_partial_alert([{"level": "info", "title": "x", "detail": "y"}], info)
     assert out[0]["title"] == "Totaux partiels" and out[0]["level"] == "warning"
     assert _with_partial_alert([], {"totals": {"partial": False}}) == []
+
+
+def test_l06_settings_requalified_on_development_only():
+    """ML-01 (volet L06) : SCALING, calendrier et paramètres LightGBM re-décidés sur la validation de
+    développement ; la marge de sélection reste à re-décider en L07 (ML-01 reste partiel)."""
+    from src.evaluation.protocol import SETTINGS_PROVENANCE
+    for key in ("global_gbm.SCALING", "calendar_events", "lightgbm.params"):
+        prov = SETTINGS_PROVENANCE[key]["provenance"]
+        assert "validation de développement" in prov and "M04-L06" in prov, key
+        assert "test" not in prov and "externe" not in prov, key
+        assert SETTINGS_PROVENANCE[key]["history"], key      # l'origine historique reste publiée
+    margin = SETTINGS_PROVENANCE["selection.reference_margin"]
+    assert "test" in margin["provenance"] and margin["lot"].startswith("L07")
+
+
+def test_l06_lightgbm_defaults_match_pipeline_config():
+    """Le paramètre re-qualifié (min_child_samples 300) est le même dans le code et dans la configuration livrée,
+    et les autres paramètres hérités ne divergent pas."""
+    from pathlib import Path
+    import yaml
+    from src.models import global_gbm
+    # fichier livré (tests/conftest.py redirige la configuration active vers une copie de test allégée)
+    shipped = Path(__file__).resolve().parents[2] / "configs" / "pipeline.yaml"
+    cfg = yaml.safe_load(shipped.read_text(encoding="utf-8"))
+    assert cfg["models"]["lightgbm"]["params"] == global_gbm.DEFAULT_PARAMS
+    assert global_gbm.DEFAULT_PARAMS["min_child_samples"] == 300
+    assert global_gbm.SCALING is True and global_gbm.PROMO_TRAINING == "realise"
+    assert cfg["features"]["calendar_events"] is True
+
+
+def test_l06_old_default_follows_new_default_but_user_choice_is_kept():
+    """Un espace resté sur l'ancienne valeur par défaut (100) n'a rien choisi : il suit la nouvelle valeur ; une
+    valeur choisie par l'utilisateur (50) est capturée et réappliquée (ING-06, jamais écrasée)."""
+    import copy
+    from src.workspace import config_migrations as cm
+    cur = cm.current_defaults()
+    old = copy.deepcopy(cur)
+    old["models"]["lightgbm"]["params"]["min_child_samples"] = 100
+    assert cm.capture_overrides(old) == {}
+    mine = copy.deepcopy(cur)
+    mine["models"]["lightgbm"]["params"]["min_child_samples"] = 50
+    assert cm.capture_overrides(mine) == {"models": {"lightgbm": {"params": {"min_child_samples": 50}}}}

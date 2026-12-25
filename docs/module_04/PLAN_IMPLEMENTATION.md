@@ -21,3 +21,8 @@ précédent par le propriétaire.
 
 Ordre ajusté par rapport à la consigne : la validation temporelle (L02) précède profilage et modèles, car
 toute mesure ultérieure en dépend.
+
+Transmis à L07 par L05-L06 (D-M04-47, D-M04-52) : re-décider la marge de sélection (ML-01, ML-12) sur la validation de
+développement ; pondérer couverture, abstentions et replis de chaque candidat (y compris l'abstention partielle au
+sein d'une série) ; re-qualifier les seuils du repli (7 jours observés sur 56) et d'ETS (56 jours observés, ≤ 50 %
+interpolés) ; tenir compte du constat L06 : LightGBM moins bon qu'ETS sur l'historique court, avance faible sur le long.

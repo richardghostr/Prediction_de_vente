@@ -38,7 +38,7 @@ profil appartient à L07.
 | `seasonal_naive` | Même jour de semaine de la semaine k = ⌈h/7⌉, la plus récente antérieure ou égale à l'origine. Si ce jour est inconnu, la semaine observée précédente est prise, jusqu'à 4 semaines. | 1-90 | Aucun même jour observé : repli. | Référence, corrigée en L05 (ML-25). |
 | `weekday_mean` | Moyenne des N = 4 semaines k₀ … k₀ + 3 (k₀ = ⌈h/7⌉), sur les jours observés. | 1-90 | Aucun jour observé : repli. | Référence, corrigée en L05 (ML-25). |
 | `ets` | Holt-Winters par série, sur 365 jours avant l'origine : tendance additive amortie, saison hebdomadaire additive. | 1-90 | Il faut au moins 56 jours observés et au plus 50 % de jours interpolés. Sinon, ou en cas d'exception, de non-convergence ou de prévision non finie, ETS se replie sur la naïve saisonnière de la série, avec un motif (D-M04-44). Les processus parallèles sont bornés par la RAM (ML-27). | Candidat par défaut. |
-| `lightgbm` | Modèle global « à l'origine », direct multi-horizon, contrat de caractéristiques v2 (L04). | 1-90 (précision au-delà de 7 jours non mesurée, ML-04) | Une série sans aucun jour observé avant l'origine passe par le repli explicable : le `fillna(0)` final est supprimé. La réserve passe par `eval_X`/`eval_y` (ML-07). | Candidat par défaut. |
+| `lightgbm` | Modèle global « à l'origine », direct multi-horizon, contrat de caractéristiques v2 (L04). | 1-90 (précision au-delà de 7 jours non mesurée, ML-04) | Une série sans aucun jour observé avant l'origine passe par le repli explicable : le `fillna(0)` final est supprimé. La réserve passe par `eval_X`/`eval_y` (ML-07). Paramètres re-qualifiés en L06 sur la validation de développement : `min_child_samples` 300, cible relative, apprentissage des promotions `realise` (D-M04-48 à 51) ; graine et réglages publiés dans `describe()["training"]`. | Candidat par défaut. |
 | `ensemble` | Moyenne simple des membres (par défaut `weekday_mean`, `ets`, `lightgbm`). | comme les membres | S'abstient si un membre s'abstient. `repli_membre` si un membre a utilisé un repli. | Candidat par défaut. |
 | `xgboost` | Modèle historique par série (`src/models/gbm.py`). | 1-7 | Ne déclare pas de repli : `non_declare` dans le backtest. | Hors candidats par défaut, conservé pour compatibilité. |
 
@@ -66,13 +66,25 @@ Résultats sur le bloc de sélection (weekly_WAPE, population commune) :
 | intermittent, long, h 1-28 | 0,628 (`weekday_mean`) | **0,345** | 0,481 | 0,481 | 0,562 |
 | intermittent, court, h 1-7 (indicatif) | 0,773 (`weekday_mean`) | 0,636 | 0,637 | 0,637 | 0,837 |
 
-**Décision : Croston, SBA et TSB sont rejetés.**
+**Décision : Croston, SBA et TSB sont rejetés** (décision du propriétaire confirmée en L06, D-M04-47 : hors du
+catalogue actif, **sans conclure à leur infériorité universelle** ; la mesure ne porte que sur les données de
+développement synthétiques).
 - Aucun ne bat ETS sur le profil intermittent, ni à l'horizon 7 ni à l'horizon 28.
 - SBA est biaisé vers le bas sur les profils réguliers, comme attendu de sa correction (1 − α/2). Par exemple,
   son biais vaut −13 % sur `saison_tendance` à l'horizon 28 de l'entreprise longue.
 - Ces modèles ne sont **pas enregistrés** dans `MODEL_CLASSES`. Le module reste dans le dépôt, testé, pour
   rendre la mesure reproductible et pour L07.
 - Ils pourront être réévalués si L07 introduit une sélection par profil sur d'autres données de développement.
+
+## LightGBM après L06 (bloc de sélection, développement, sans plan, moyenne des graines 42 et 7)
+
+| Entreprise | ETS | Paramètres hérités | `min_child_samples` 300 | Écart entre graines (hérités → 300) |
+|---|---|---|---|---|
+| longue (40 séries, 2 513 lignes) | 0,1047 | 0,1061 | **0,1011** | 5,1 % → 0,2 % |
+| courte (16 séries, 336 lignes, indicatif) | **0,1032** | 0,1517 | 0,1389 | 0,9 % → 3,4 % |
+
+Sur l'historique court, LightGBM reste moins bon qu'ETS et biaisé vers le bas (−10 %) : la sélection L07 tranche.
+Détail : `RAPPORT_L06.md`.
 
 ## Coûts mesurés (bloc de sélection, entreprise longue, 40 séries, h 1-7)
 

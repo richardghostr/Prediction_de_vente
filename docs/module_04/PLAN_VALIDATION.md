@@ -137,3 +137,10 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
   abstention retirée et signalée, découpage d'horizon cohérent).
 - `tests/module04/test_m04_l05_intermittent.py` : Croston, SBA, TSB sur exemples calculés à la main (constante,
   intermittente, nulle, long intervalle, jours inconnus, taux changeant), historiques courts, aucune fuite.
+- `tests/module04/test_m04_l06_ml.py` : stratégies d'apprentissage des promotions (`realise` inchangée, `sans_plan`
+  et `mixte` ne touchent que les colonnes planifiables des lignes d'apprentissage ; inconnue refusée), réglages
+  publiés (`describe()["training"]`, valeurs par défaut des anciens modèles), patience d'arrêt anticipé, graine sans
+  effet sans sous-échantillonnage, totaux partiels (`forecast()`, alerte du tableau de bord), provenance des réglages
+  re-qualifiés en L06 (marge toujours L07), paramètres LightGBM identiques entre code et configuration livrée,
+  ancienne valeur par défaut suivie / choix de l'utilisateur conservé. Banc L06 (hors pytest) :
+  `tests/performance/experiment_m04_l06.py` et `probe_m04_l06_coldstart.py`, protocole `PROTOCOLE_L06.md`.

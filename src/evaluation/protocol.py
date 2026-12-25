@@ -38,12 +38,19 @@ CALIBRATION_SHARE = 3              # bloc d'étalonnage = dernier tiers des orig
 SETTINGS_PROVENANCE = {
     "selection.reference_margin": {"value_from": "configuration", "provenance": "décidée sur le test (audit L00)",
                                    "status": "à re-décider sur la validation", "lot": "L07 (ML-12)"},
-    "global_gbm.SCALING": {"provenance": "décidée sur le test (audit L00)",
-                           "status": "à re-qualifier sur la validation", "lot": "L06"},
-    "calendar_events": {"provenance": "décidés sur le test (audit L00)",
-                        "status": "à re-qualifier sur la validation", "lot": "L06"},
-    "lightgbm.params": {"provenance": "réglés sur un jeu externe (Favorita)",
-                        "status": "à re-qualifier sur la validation", "lot": "L06"},
+    # Re-qualifiés en M04-L06 sur le bloc de sélection des données de DÉVELOPPEMENT (protocole pré-enregistré
+    # docs/module_04/PROTOCOLE_L06.md) ; l'origine historique reste publiée dans `history`.
+    "global_gbm.SCALING": {"provenance": "re-décidé sur la validation de développement (M04-L06, D-M04-48)",
+                           "history": "choisi à l'origine sur « validation ET test » (audit L00)",
+                           "status": "conservé : l'alternative (cible absolue, ou « auto ») est moins bonne",
+                           "lot": "L06"},
+    "calendar_events": {"provenance": "re-décidé sur la validation de développement (M04-L06, D-M04-49)",
+                        "history": "ajoutés après consommation du test (audit L00)",
+                        "status": "choix explicite de l'entreprise ; neutre en développement, bénéfice non démontré",
+                        "lot": "L06"},
+    "lightgbm.params": {"provenance": "re-décidés sur la validation de développement (M04-L06, D-M04-50)",
+                        "history": "réglés sur un jeu public de grande distribution (Favorita)",
+                        "status": "min_child_samples 100 → 300 ; autres valeurs non inférieures", "lot": "L06"},
 }
 
 

@@ -42,9 +42,10 @@ features:
   # Stratégie directe : toute feature d'un jour t n'utilise que des ventes <= t - horizon.
   lags: [7, 14, 21, 28]
   windows: [7, 28]
-  # Jours fériés français + Black Friday, Fête de la musique, 31 décembre.
-  # Ajouté au run 2 après l'EDA du train (effondrements le 1/5, 14/7, 25/12, 1/1 ;
-  # pics Black Friday et 21/6). Voir docs/audit.md (section « test consommé »).
+  # Jours fériés + Black Friday, Fête de la musique, 31 décembre (pays choisi par l'espace à l'import).
+  # Origine : ajouté au run 2 après consommation du test (docs/audit.md). Re-qualifié en M04-L06 sur la
+  # validation de développement (D-M04-49) : neutre (écart < 2 %), bénéfice NON démontré (données de
+  # développement sans effet calendaire) ; reste un choix explicite de l'entreprise, désactivable.
   calendar_events: true
 
 validation:
@@ -79,14 +80,15 @@ models:
     fit_window_days: 365
   lightgbm:
     # Modèle global « à l'origine » (src/models/global_gbm.py) : variables calculées au dernier
-    # jour connu, un modèle pour les horizons 1 à 7. Paramètres validés sur Favorita.
+    # jour connu, un modèle pour les horizons 1 à 7. Hérités d'un réglage sur Favorita (jeu externe),
+    # re-qualifiés en M04-L06 sur la validation de développement (D-M04-50) : min_child_samples 100 → 300.
     params:
       objective: tweedie        # comptages >= 0 avec beaucoup de zéros
       tweedie_variance_power: 1.2
       n_estimators: 3000        # plafond ; le nombre réel vient de l'early stopping (fin du train)
       learning_rate: 0.05
       num_leaves: 127
-      min_child_samples: 100
+      min_child_samples: 300
       subsample: 0.8
       subsample_freq: 1
       colsample_bytree: 0.8

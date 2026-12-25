@@ -39,7 +39,8 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-01", "P1", "Règle de sélection et choix de conception réglés sur le test",
                 "configs/pipeline.yaml : reference_margin 0.25 « mesuré … test », calendar_events ajouté après "
                 "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "test",
-                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé", "L06"),
+                "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé",
+                "L07 (marge de sélection ; SCALING, calendrier et paramètres LightGBM re-qualifiés en L06)"),
     KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
                 "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
                 "un NaN n'est jamais classé ; aucun score défini → refus explicite", "L07"),
@@ -55,9 +56,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
-    KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
-                "banc L00 : weekly_WAPE test-dev de l'entreprise courte 0,117 / 0,106 selon la graine (9 %)", "banc",
-                "écart entre graines borné et publié", "L06"),
     KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
                 "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
                 "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
@@ -67,6 +65,13 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L06 : stabilité selon la graine, mesurée sur la validation de DÉVELOPPEMENT (banc
+    # tests/performance/experiment_m04_l06.py ; critère gelé de 5 % appliqué en développement seulement).
+    KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
+                "banc L00 : weekly_WAPE test-dev de l'entreprise courte 0,117 / 0,106 selon la graine (9 %) ; "
+                "L06, paramètres hérités, bloc de sélection : entreprise longue 0,1035 / 0,1088 (5,1 %)", "banc",
+                "écart entre graines borné et publié : min_child_samples 300 → 0,2 % (longue) et 3,4 % (courte) "
+                "en développement ; graine publiée dans describe()['training']", "L06"),
     # M04-L05 : baselines, replis, ETS, LightGBM (preuves : test_m04_l05_baselines.py et test_m04_l00_defects.py,
     # xfail strict au 83e6e7a ; ML-27 : lecture du code et test de la borne).
     KnownDefect("ML-05", "P2", "Prévision nulle silencieuse pour une série inconnue",

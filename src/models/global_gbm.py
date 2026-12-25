@@ -44,9 +44,13 @@ from src.data.keys import ambiguity_message, ambiguous_keys, join_key
 from src.features import contract
 from src.forecasting.availability import carried_columns
 
+# Paramètres re-qualifiés en M04-L06 sur la validation de DÉVELOPPEMENT (bloc de sélection, D-M04-50) : seul
+# `min_child_samples` change (100 → 300 : meilleur sur chaque graine, écart entre graines 5,1 % → 0,2 %) ; les autres
+# valeurs héritées sont déclarées « non inférieures » ou leurs alternatives « moins bonnes »
+# (docs/module_04/RAPPORT_L06.md). Aucune mesure sur test-dev ni sur le jeu final.
 DEFAULT_PARAMS: Dict[str, Any] = {
     "objective": "tweedie", "tweedie_variance_power": 1.2, "n_estimators": 3000, "learning_rate": 0.05,
-    "num_leaves": 127, "min_child_samples": 100, "subsample": 0.8, "subsample_freq": 1,
+    "num_leaves": 127, "min_child_samples": 300, "subsample": 0.8, "subsample_freq": 1,
     "colsample_bytree": 0.8, "reg_lambda": 1.0,
 }
 MAX_ROWS = 2_500_000          # lignes d'apprentissage visées (le pas entre origines s'adapte)
@@ -56,14 +60,16 @@ YEARLY_MIN_DAYS = 2 * 365     # « an dernier » : seulement avec au moins 2 ans
 # Version du contrat de caractéristiques des NOUVEAUX modèles (M04-L04). Un modèle sérialisé sans `feature_version`
 # est un modèle de la version 1 : ses caractéristiques sont recalculées exactement comme à son entraînement.
 FEATURE_VERSION = 2
-# Cible relative au niveau récent de chaque série. Mesuré sur 3 entreprises (validation ET test,
-# mêmes conditions) : mieux partout — semaine : RICHARD 0,2080 -> 0,2050, teeka 0,6150 -> 0,6012,
-# Favorita 0,0677 -> 0,0670 (validation 0,0847 -> 0,0808). "auto" (choix sur la réserve de fin
-# de train) s'est trompé pour teeka : 8 semaines de réserve ne suffisent pas à trancher.
+# Cible relative au niveau récent de chaque série. Choisie à l'origine sur « validation ET test » (ML-01) ;
+# re-décidée en M04-L06 sur la seule validation de développement (D-M04-48) : la cible absolue (False) et
+# "auto" (qui choisit l'absolue sur la réserve) sont moins bonnes (weekly_WAPE moyen des 2 graines 0,1138 contre
+# 0,1061, nouveaux produits +67 %) → True conservé.
 SCALING = True                # True, False ou "auto"
 # M04-L06 : lignes d'apprentissage — variables planifiables des jours prévus lues comme réalisées (« realise »,
 # plan parfait rétrospectif, D-M04-37), toutes à 0 déclaré (« sans_plan ») ou une origine sur deux (« mixte »).
-# La réserve d'arrêt anticipé est toujours « sans plan » (ML-24).
+# La réserve d'arrêt anticipé est toujours « sans plan » (ML-24). M04-L06 (D-M04-51) : les trois stratégies sont
+# équivalentes à ±2 % sans plan ; « realise » est conservé car c'est la seule qui exploite pleinement un plan connu
+# (promotions, scénario oracle : −20 % d'erreur contre 0 % pour « sans_plan »).
 PROMO_STRATEGIES = ("realise", "sans_plan", "mixte")
 PROMO_TRAINING = "realise"
 EARLY_STOPPING_ROUNDS = 100
