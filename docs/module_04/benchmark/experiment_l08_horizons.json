@@ -1,0 +1,6682 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_L08.md",
+ "companies": {
+  "long": {
+   "origins": [
+    "2025-11-19",
+    "2025-12-03",
+    "2025-12-17",
+    "2025-12-31"
+   ],
+   "series": 40,
+   "cost": {
+    "naive": {
+     "fit_s": 0.0,
+     "predict_s": 0.14
+    },
+    "seasonal_naive": {
+     "fit_s": 0.0,
+     "predict_s": 0.16
+    },
+    "weekday_mean": {
+     "fit_s": 0.0,
+     "predict_s": 0.16
+    },
+    "ets": {
+     "fit_s": 0.0,
+     "predict_s": 13.98
+    },
+    "ets_recursif_ancien": {
+     "fit_s": 0.0,
+     "predict_s": 163.95
+    },
+    "gbm_recursif": {
+     "fit_s": 13.66,
+     "predict_s": 2.09
+    },
+    "gbm_direct_14": {
+     "fit_s": 23.23,
+     "predict_s": 0.24
+    },
+    "gbm_direct_28": {
+     "fit_s": 33.34,
+     "predict_s": 0.26
+    },
+    "gbm_direct_90": {
+     "fit_s": 73.46,
+     "predict_s": 0.33
+    },
+    "ensemble": {
+     "fit_s": 0.0,
+     "predict_s": 0.16
+    }
+   },
+   "peak_rss_mib": 779.2,
+   "horizons": {
+    "7": {
+     "common_rows": 1072,
+     "strategies": {
+      "naive": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 1072,
+       "predicted": 1072,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 4.542910447761194,
+         "WAPE": 0.36327017753244817,
+         "bias_pct": -0.08190362524242877,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.26107712964344326,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 154,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.26107712964344326,
+       "blocks": 154,
+       "cumulative_WAPE": 0.26107712964344326,
+       "months": 0,
+       "partial_months": 154,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1076,
+        "predicted": 1076,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "seasonal_naive": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 1072,
+       "predicted": 1072,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.75,
+         "WAPE": 0.2998657317618977,
+         "bias_pct": -0.027748769207817395,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13188124720274505,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 154,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.13188124720274505,
+       "blocks": 154,
+       "cumulative_WAPE": 0.13188124720274505,
+       "months": 0,
+       "partial_months": 154,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1076,
+        "predicted": 1072,
+        "abstentions": 4,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "weekday_mean": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 1072,
+       "predicted": 1072,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.1845460199004982,
+         "WAPE": 0.2546496593565071,
+         "bias_pct": -0.015838679198368892,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12399920433636681,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 154,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.12399920433636681,
+       "blocks": 154,
+       "cumulative_WAPE": 0.1239992043363668,
+       "months": 0,
+       "partial_months": 154,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1076,
+        "predicted": 1072,
+        "abstentions": 4,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "ets": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 1072,
+       "predicted": 1072,
+       "abstentions": 0,
+       "fallback_rows": 66,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9658829758696696,
+         "WAPE": 0.2371644450344835,
+         "bias_pct": -0.012447592398362649,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11303133286449744,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 154,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11303133286449744,
+       "blocks": 154,
+       "cumulative_WAPE": 0.11303133286449744,
+       "months": 0,
+       "partial_months": 154,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1076,
+        "predicted": 1072,
+        "abstentions": 4,
+        "fallback_rows": 66
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "gbm_recursif": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 1072,
+       "predicted": 1072,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.985720072719682,
+         "WAPE": 0.23875070251793964,
+         "bias_pct": -0.011680673805249165,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11796466154687502,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 154,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11796466154687502,
+       "blocks": 154,
+       "cumulative_WAPE": 0.11796466154687503,
+       "months": 0,
+       "partial_months": 154,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1076,
+        "predicted": 1076,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "ensemble": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 1072,
+       "predicted": 1072,
+       "abstentions": 0,
+       "fallback_rows": 66,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9506168220552795,
+         "WAPE": 0.2359436993318857,
+         "bias_pct": -0.013322315133993571,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11465235499254725,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 154,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11465235499254725,
+       "blocks": 154,
+       "cumulative_WAPE": 0.11465235499254724,
+       "months": 0,
+       "partial_months": 154,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1076,
+        "predicted": 1072,
+        "abstentions": 4,
+        "fallback_rows": 66
+       },
+       "weekly_WAPE_J8plus": null
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.12399920433636681,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      }
+     },
+     "D3": {
+      "ets_direct": 0.11303133286449744,
+      "ets_recursif_ancien": 0.11303133286449744,
+      "ecart_relatif": 0.0,
+      "lignes_differentes": 0,
+      "methodes_ancien": {
+       "modele": 1008,
+       "historique_serie": 66,
+       "abstention": 4
+      },
+      "methodes_direct": {
+       "modele": 1008,
+       "historique_serie": 66,
+       "abstention": 4
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 10,
+         "partiels": 6,
+         "WAPE": 0.07673519791615177
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 2,
+         "partiels": 2,
+         "WAPE": 0.08140492323056059
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 10,
+         "partiels": 6,
+         "WAPE": 0.08018509338609082
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 2,
+         "partiels": 2,
+         "WAPE": 0.07082362609388922
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 10,
+         "partiels": 6,
+         "WAPE": 0.07695434745985354
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 2,
+         "partiels": 2,
+         "WAPE": 0.07425353536752562
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "14": {
+     "common_rows": 2146,
+     "strategies": {
+      "naive": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 4.542910447761194,
+         "WAPE": 0.36327017753244817,
+         "bias_pct": -0.08190362524242877,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.26107712964344326,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 4.219739292364991,
+         "WAPE": 0.34569031273836764,
+         "bias_pct": -0.058581235697940506,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.24286803966437834,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.2520742193392669,
+       "blocks": 154,
+       "cumulative_WAPE": 0.2403077387237894,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2154,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.24286803966437834
+      },
+      "seasonal_naive": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.75,
+         "WAPE": 0.2998657317618977,
+         "bias_pct": -0.027748769207817395,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13188124720274505,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 3.631284916201117,
+         "WAPE": 0.2974828375286041,
+         "bias_pct": -0.002440884820747521,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.101906941266209,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1170613968924423,
+       "blocks": 154,
+       "cumulative_WAPE": 0.10054306833609895,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2146,
+        "abstentions": 8,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.101906941266209
+      },
+      "weekday_mean": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.1845460199004982,
+         "WAPE": 0.2546496593565071,
+         "bias_pct": -0.015838679198368892,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12399920433636681,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.970360024829299,
+         "WAPE": 0.24333841851004326,
+         "bias_pct": 0.009127892194253752,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08529112636664123,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1048612158696636,
+       "blocks": 154,
+       "cumulative_WAPE": 0.08140996630964951,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2146,
+        "abstentions": 8,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.08529112636664123
+      },
+      "ets": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 132,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9658829758696696,
+         "WAPE": 0.2371644450344835,
+         "bias_pct": -0.012447592398362649,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11303133286449744,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.835446306779029,
+         "WAPE": 0.2322859903494033,
+         "bias_pct": 0.012333829133115365,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.0925114216189925,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10288590985844188,
+       "blocks": 154,
+       "cumulative_WAPE": 0.078343612691634,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2146,
+        "abstentions": 8,
+        "fallback_rows": 132
+       },
+       "weekly_WAPE_J8plus": 0.0925114216189925
+      },
+      "gbm_recursif": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.985720072719682,
+         "WAPE": 0.23875070251793964,
+         "bias_pct": -0.011680673805249165,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11796466154687502,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.770729696808402,
+         "WAPE": 0.2269842634913977,
+         "bias_pct": 0.01086324937769828,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08678598819352536,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10254934974787011,
+       "blocks": 154,
+       "cumulative_WAPE": 0.07584746405998609,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2154,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.08678598819352536
+      },
+      "ensemble": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 132,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9506168220552795,
+         "WAPE": 0.2359436993318857,
+         "bias_pct": -0.013322315133993571,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11465235499254725,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.7690501815203046,
+         "WAPE": 0.2268466739094437,
+         "bias_pct": 0.010774990235022463,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08410547581457495,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09954941389950091,
+       "blocks": 154,
+       "cumulative_WAPE": 0.07405518856445151,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2146,
+        "abstentions": 8,
+        "fallback_rows": 132
+       },
+       "weekly_WAPE_J8plus": 0.08410547581457495
+      },
+      "gbm_direct_14": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 2146,
+       "predicted": 2146,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.029660910984172,
+         "WAPE": 0.242264396283383,
+         "bias_pct": -0.01410747899872381,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11883411568545565,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.83240140588867,
+         "WAPE": 0.23203654537943796,
+         "bias_pct": 0.011680606464023014,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09416487668177229,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 308,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10663718842122691,
+       "blocks": 154,
+       "cumulative_WAPE": 0.08330687655625274,
+       "months": 0,
+       "partial_months": 190,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2154,
+        "predicted": 2154,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.09416487668177229
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.12399920433636681,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "weekday_mean",
+       "value": 0.08529112636664123,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "ets",
+        "gbm_direct_14"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.08678598819352536,
+      "direct_J8plus": 0.09416487668177229,
+      "gain_relatif_direct": -0.08502396114673069,
+      "J1_7_recursif": 0.11796466154687502,
+      "J1_7_direct": 0.11883411568545565,
+      "J1_7_ecart": 0.007370462706199078
+     },
+     "D3": {
+      "ets_direct": 0.10288590985844188,
+      "ets_recursif_ancien": 0.10233237693864486,
+      "ecart_relatif": -0.005380065361317381,
+      "lignes_differentes": 896,
+      "methodes_ancien": {
+       "modele": 2016,
+       "historique_serie": 132,
+       "abstention": 8
+      },
+      "methodes_direct": {
+       "modele": 2016,
+       "historique_serie": 132,
+       "abstention": 8
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 20,
+         "partiels": 12,
+         "WAPE": 0.053152715048565155
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 20,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 4,
+         "partiels": 4,
+         "WAPE": 0.049667934064124154
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 5,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 20,
+         "partiels": 12,
+         "WAPE": 0.05630725576043796
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 20,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 4,
+         "partiels": 4,
+         "WAPE": 0.044009368984634346
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 5,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 20,
+         "partiels": 12,
+         "WAPE": 0.05350784599659223
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 20,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 4,
+         "partiels": 4,
+         "WAPE": 0.04635069978045282
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 5,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "28": {
+     "common_rows": 4289,
+     "strategies": {
+      "naive": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 4.542910447761194,
+         "WAPE": 0.36327017753244817,
+         "bias_pct": -0.08190362524242877,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.26107712964344326,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 4.219739292364991,
+         "WAPE": 0.34569031273836764,
+         "bias_pct": -0.058581235697940506,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.24286803966437834,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 4.480167988800747,
+         "WAPE": 0.3596957890004496,
+         "bias_pct": -0.07878765173085568,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.25224786452869774,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.2521613291234401,
+       "blocks": 154,
+       "cumulative_WAPE": 0.23678770109757932,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4305,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.24915833375207275
+      },
+      "seasonal_naive": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.75,
+         "WAPE": 0.2998657317618977,
+         "bias_pct": -0.027748769207817395,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13188124720274505,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 3.631284916201117,
+         "WAPE": 0.2974828375286041,
+         "bias_pct": -0.002440884820747521,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.101906941266209,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.8007466168922073,
+         "WAPE": 0.3051476097707178,
+         "bias_pct": -0.022516109695789,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11835006743593586,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11770786347917607,
+       "blocks": 154,
+       "cumulative_WAPE": 0.09421515561569689,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4289,
+        "abstentions": 16,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11293402341590875
+      },
+      "weekday_mean": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.1845460199004982,
+         "WAPE": 0.2546496593565071,
+         "bias_pct": -0.015838679198368892,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12399920433636681,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.970360024829299,
+         "WAPE": 0.24333841851004326,
+         "bias_pct": 0.009127892194253752,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08529112636664123,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.1639057396173587,
+         "WAPE": 0.2540180578450472,
+         "bias_pct": -0.011573380288725711,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11075415854937809,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10781743346865133,
+       "blocks": 154,
+       "cumulative_WAPE": 0.07868960807898562,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4289,
+        "abstentions": 16,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.102367133979867
+      },
+      "ets": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 264,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9658829758696696,
+         "WAPE": 0.2371644450344835,
+         "bias_pct": -0.012447592398362649,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11303133286449744,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.835446306779029,
+         "WAPE": 0.2322859903494033,
+         "bias_pct": 0.012333829133115365,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.0925114216189925,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.033134566400995,
+         "WAPE": 0.24351893360547477,
+         "bias_pct": -0.008788999516701037,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1074589698969278,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10518000320055709,
+       "blocks": 154,
+       "cumulative_WAPE": 0.07146828663611428,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4289,
+        "abstentions": 16,
+        "fallback_rows": 264
+       },
+       "weekly_WAPE_J8plus": 0.10253553997069967
+      },
+      "gbm_recursif": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.985720072719682,
+         "WAPE": 0.23875070251793964,
+         "bias_pct": -0.011680673805249165,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11796466154687502,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.770729696808402,
+         "WAPE": 0.2269842634913977,
+         "bias_pct": 0.01086324937769828,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08678598819352536,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 2.995339927689148,
+         "WAPE": 0.2404845446215287,
+         "bias_pct": -0.003433433615454443,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10247294637008776,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10251102169645368,
+       "blocks": 154,
+       "cumulative_WAPE": 0.06617100140739848,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4305,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.09730596929117884
+      },
+      "ensemble": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 264,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9506168220552795,
+         "WAPE": 0.2359436993318857,
+         "bias_pct": -0.013322315133993571,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11465235499254725,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.7690501815203046,
+         "WAPE": 0.2268466739094437,
+         "bias_pct": 0.010774990235022463,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08410547581457495,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 2.960890435004397,
+         "WAPE": 0.23771872479448608,
+         "bias_pct": -0.007931937806960391,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10213764715800278,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10084781117314269,
+       "blocks": 154,
+       "cumulative_WAPE": 0.06760297275030765,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4289,
+        "abstentions": 16,
+        "fallback_rows": 264
+       },
+       "weekly_WAPE_J8plus": 0.09619820275037655
+      },
+      "gbm_direct_28": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 4289,
+       "predicted": 4289,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.186714689626639,
+         "WAPE": 0.2548230752856748,
+         "bias_pct": -0.035679944445013476,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13778124464378944,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 3.042991757696028,
+         "WAPE": 0.2492885696236105,
+         "bias_pct": -0.009910159573050125,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11108724598726685,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.198608347270227,
+         "WAPE": 0.25680419931815135,
+         "bias_pct": -0.02973343951983164,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12197268599597803,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 616,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.12327364485025477,
+       "blocks": 154,
+       "cumulative_WAPE": 0.09357052120694423,
+       "months": 0,
+       "partial_months": 230,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4305,
+        "predicted": 4305,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11838723505094502
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.12399920433636681,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_28"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "weekday_mean",
+       "value": 0.08529112636664123,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "ets",
+        "gbm_direct_28"
+       ]
+      },
+      "J15-28": {
+       "best_reference": "weekday_mean",
+       "value": 0.11075415854937809,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_28"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.09730596929117884,
+      "direct_J8plus": 0.11838723505094502,
+      "gain_relatif_direct": -0.2166492550593942,
+      "J1_7_recursif": 0.11796466154687502,
+      "J1_7_direct": 0.13778124464378944,
+      "J1_7_ecart": 0.16798745350564165
+     },
+     "D3": {
+      "ets_direct": 0.10518000320055709,
+      "ets_recursif_ancien": 0.10518468419264639,
+      "ecart_relatif": 4.4504582114975925e-05,
+      "lignes_differentes": 2697,
+      "methodes_ancien": {
+       "modele": 4046,
+       "historique_serie": 258,
+       "abstention": 8
+      },
+      "methodes_direct": {
+       "modele": 4032,
+       "historique_serie": 264,
+       "abstention": 16
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 40,
+         "partiels": 24,
+         "WAPE": 0.04437579829234446
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 8,
+         "partiels": 8,
+         "WAPE": 0.036090237403857424
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 40,
+         "partiels": 24,
+         "WAPE": 0.0467304404425803
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 8,
+         "partiels": 8,
+         "WAPE": 0.0327768187061662
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 40,
+         "partiels": 24,
+         "WAPE": 0.0437724093909511
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 8,
+         "partiels": 8,
+         "WAPE": 0.03452234467490533
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "90": {
+     "common_rows": 13766,
+     "strategies": {
+      "naive": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 4.542910447761194,
+         "WAPE": 0.36327017753244817,
+         "bias_pct": -0.08190362524242877,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.26107712964344326,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 4.219739292364991,
+         "WAPE": 0.34569031273836764,
+         "bias_pct": -0.058581235697940506,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.24286803966437834,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 4.480167988800747,
+         "WAPE": 0.3596957890004496,
+         "bias_pct": -0.07878765173085568,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.25224786452869774,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 4.548907882241216,
+         "WAPE": 0.3611732475431674,
+         "bias_pct": -0.08738197568720102,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.2619253958047953,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.25868889428797476,
+       "blocks": 154,
+       "cumulative_WAPE": 0.23768463629041137,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.2476156019306119,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13818,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.25847126397716075
+      },
+      "seasonal_naive": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.75,
+         "WAPE": 0.2998657317618977,
+         "bias_pct": -0.027748769207817395,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13188124720274505,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 3.631284916201117,
+         "WAPE": 0.2974828375286041,
+         "bias_pct": -0.002440884820747521,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.101906941266209,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.8007466168922073,
+         "WAPE": 0.3051476097707178,
+         "bias_pct": -0.022516109695789,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11835006743593586,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 3.7732404769441805,
+         "WAPE": 0.2995869672673654,
+         "bias_pct": -0.033587185093958666,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.12881011620213767,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.12513004529002436,
+       "blocks": 154,
+       "cumulative_WAPE": 0.08743169398907104,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.0967153425142602,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13766,
+        "abstentions": 52,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12451483533290283
+      },
+      "weekday_mean": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.1845460199004982,
+         "WAPE": 0.2546496593565071,
+         "bias_pct": -0.015838679198368892,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12399920433636681,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.970360024829299,
+         "WAPE": 0.24333841851004326,
+         "bias_pct": 0.009127892194253752,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08529112636664123,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.1639057396173587,
+         "WAPE": 0.2540180578450472,
+         "bias_pct": -0.011573380288725711,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11075415854937809,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 3.1283897857971934,
+         "WAPE": 0.2483872454151691,
+         "bias_pct": -0.022242748189665526,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.11930365690394765,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.11549631097073489,
+       "blocks": 154,
+       "cumulative_WAPE": 0.0699420714805865,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.0811869260316996,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13766,
+        "abstentions": 52,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11472147639601672
+      },
+      "ets": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 848,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9658829758696696,
+         "WAPE": 0.2371644450344835,
+         "bias_pct": -0.012447592398362649,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11303133286449744,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.835446306779029,
+         "WAPE": 0.2322859903494033,
+         "bias_pct": 0.012333829133115365,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.0925114216189925,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.033134566400995,
+         "WAPE": 0.24351893360547477,
+         "bias_pct": -0.008788999516701037,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1074589698969278,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 3.032130330185147,
+         "WAPE": 0.24074445706021766,
+         "bias_pct": -0.019393646301333185,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.12243165705844496,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.11671324016302007,
+       "blocks": 154,
+       "cumulative_WAPE": 0.06516143981215339,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.08026027773253958,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13766,
+        "abstentions": 52,
+        "fallback_rows": 848
+       },
+       "weekly_WAPE_J8plus": 0.11704875761021441
+      },
+      "gbm_recursif": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.985720072719682,
+         "WAPE": 0.23875070251793964,
+         "bias_pct": -0.011680673805249165,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11796466154687502,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.770729696808402,
+         "WAPE": 0.2269842634913977,
+         "bias_pct": 0.01086324937769828,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08678598819352536,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 2.995339927689148,
+         "WAPE": 0.2404845446215287,
+         "bias_pct": -0.003433433615454443,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10247294637008776,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 2.9564238532932317,
+         "WAPE": 0.23473352986033927,
+         "bias_pct": -0.020804297497228095,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.11057316159458537,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.10790079885264013,
+       "blocks": 154,
+       "cumulative_WAPE": 0.054982409983895066,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.06907541445034002,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13818,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.1069837194026934
+      },
+      "ensemble": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 848,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 2.9506168220552795,
+         "WAPE": 0.2359436993318857,
+         "bias_pct": -0.013322315133993571,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11465235499254725,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 2.7690501815203046,
+         "WAPE": 0.2268466739094437,
+         "bias_pct": 0.010774990235022463,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.08410547581457495,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 2.960890435004397,
+         "WAPE": 0.23771872479448608,
+         "bias_pct": -0.007931937806960391,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10213764715800278,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 2.9131842259573664,
+         "WAPE": 0.2313003988689602,
+         "bias_pct": -0.0208135639960756,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.11140786547050827,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.10790751742225149,
+       "blocks": 154,
+       "cumulative_WAPE": 0.05626553898236625,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.068917142367354,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13766,
+        "abstentions": 52,
+        "fallback_rows": 848
+       },
+       "weekly_WAPE_J8plus": 0.1072928874221333
+      },
+      "gbm_direct_90": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 13766,
+       "predicted": 13766,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 1072,
+         "MAE": 3.1966342217380332,
+         "WAPE": 0.25561628268709324,
+         "bias_pct": -0.03916581540778516,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.15233924441697255,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 1074,
+         "MAE": 3.074891121579805,
+         "WAPE": 0.25190183558937534,
+         "bias_pct": -0.014705863129411799,
+         "weeks": 154,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12225384268158415,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 2143,
+         "MAE": 3.1776103952529233,
+         "WAPE": 0.2551183529532075,
+         "bias_pct": -0.04589922027248716,
+         "weeks": 308,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13123884047790685,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 9477,
+         "MAE": 3.0090467024441243,
+         "WAPE": 0.23891166795739785,
+         "bias_pct": -0.03835690686655664,
+         "weeks": 1232,
+         "partial_weeks": 154,
+         "weekly_WAPE": 0.12934686103639279,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1848,
+       "partial_weeks": 154,
+       "weekly_WAPE": 0.13100238982216786,
+       "blocks": 154,
+       "cumulative_WAPE": 0.07873071327563051,
+       "months": 348,
+       "partial_months": 228,
+       "monthly_WAPE": 0.08599677333978091,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 13818,
+        "predicted": 13818,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12905804782646418
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.12399920433636681,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "weekday_mean",
+       "value": 0.08529112636664123,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "ets",
+        "gbm_direct_90"
+       ]
+      },
+      "J15-28": {
+       "best_reference": "weekday_mean",
+       "value": 0.11075415854937809,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      },
+      "J29-90": {
+       "best_reference": "weekday_mean",
+       "value": 0.11930365690394765,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.1069837194026934,
+      "direct_J8plus": 0.12905804782646418,
+      "gain_relatif_direct": -0.2063335295035092,
+      "J1_7_recursif": 0.11796466154687502,
+      "J1_7_direct": 0.15233924441697255,
+      "J1_7_ecart": 0.2913972915222436
+     },
+     "D3": {
+      "ets_direct": 0.11671324016302007,
+      "ets_recursif_ancien": 0.11685216355234553,
+      "ecart_relatif": 0.001190296740381962,
+      "lignes_differentes": 11069,
+      "methodes_ancien": {
+       "modele": 13461,
+       "historique_serie": 391,
+       "abstention": 8
+      },
+      "methodes_direct": {
+       "modele": 12960,
+       "historique_serie": 848,
+       "abstention": 52
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 120,
+         "partiels": 88,
+         "WAPE": 0.045864138406564635
+        },
+        "magasin/mois": {
+         "agregats": 24,
+         "partiels": 36,
+         "WAPE": 0.032161256443256445
+        },
+        "entreprise/semaine": {
+         "agregats": 24,
+         "partiels": 28,
+         "WAPE": 0.03783886619570796
+        },
+        "entreprise/mois": {
+         "agregats": 5,
+         "partiels": 10,
+         "WAPE": 0.021709034379470905
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 120,
+         "partiels": 88,
+         "WAPE": 0.0491399753210196
+        },
+        "magasin/mois": {
+         "agregats": 24,
+         "partiels": 36,
+         "WAPE": 0.036566913151004216
+        },
+        "entreprise/semaine": {
+         "agregats": 24,
+         "partiels": 28,
+         "WAPE": 0.03274179049255393
+        },
+        "entreprise/mois": {
+         "agregats": 5,
+         "partiels": 10,
+         "WAPE": 0.015896084988546232
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 120,
+         "partiels": 88,
+         "WAPE": 0.045151405766735625
+        },
+        "magasin/mois": {
+         "agregats": 24,
+         "partiels": 36,
+         "WAPE": 0.03315204349319161
+        },
+        "entreprise/semaine": {
+         "agregats": 24,
+         "partiels": 28,
+         "WAPE": 0.03382431660238811
+        },
+        "entreprise/mois": {
+         "agregats": 5,
+         "partiels": 10,
+         "WAPE": 0.01736871596967607
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "large": {
+   "origins": [
+    "2025-11-19",
+    "2025-12-03",
+    "2025-12-17",
+    "2025-12-31"
+   ],
+   "series": 80,
+   "cost": {
+    "naive": {
+     "fit_s": 0.0,
+     "predict_s": 0.16
+    },
+    "seasonal_naive": {
+     "fit_s": 0.0,
+     "predict_s": 0.25
+    },
+    "weekday_mean": {
+     "fit_s": 0.0,
+     "predict_s": 0.25
+    },
+    "ets": {
+     "fit_s": 0.0,
+     "predict_s": 6.44
+    },
+    "ets_recursif_ancien": {
+     "fit_s": 0.0,
+     "predict_s": 58.02
+    },
+    "gbm_recursif": {
+     "fit_s": 19.37,
+     "predict_s": 3.13
+    },
+    "gbm_direct_14": {
+     "fit_s": 30.22,
+     "predict_s": 0.35
+    },
+    "gbm_direct_28": {
+     "fit_s": 48.37,
+     "predict_s": 0.38
+    },
+    "gbm_direct_90": {
+     "fit_s": 138.73,
+     "predict_s": 0.5
+    },
+    "ensemble": {
+     "fit_s": 0.0,
+     "predict_s": 0.27
+    }
+   },
+   "peak_rss_mib": 1257.4,
+   "horizons": {
+    "7": {
+     "common_rows": 2162,
+     "strategies": {
+      "naive": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 2162,
+       "predicted": 2162,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 4.003237742830712,
+         "WAPE": 0.3289748755178836,
+         "bias_pct": -0.047930366034436886,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.2255121821429929,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 311,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.2255121821429929,
+       "blocks": 311,
+       "cumulative_WAPE": 0.2255121821429929,
+       "months": 0,
+       "partial_months": 311,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2168,
+        "predicted": 2168,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "seasonal_naive": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 2162,
+       "predicted": 2162,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 3.685013876040703,
+         "WAPE": 0.3028241286251853,
+         "bias_pct": 0.004143068911779239,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1256984301949903,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 311,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1256984301949903,
+       "blocks": 311,
+       "cumulative_WAPE": 0.1256984301949903,
+       "months": 0,
+       "partial_months": 311,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2168,
+        "predicted": 2162,
+        "abstentions": 6,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "weekday_mean": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 2162,
+       "predicted": 2162,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.851796176379895,
+         "WAPE": 0.2343526296451151,
+         "bias_pct": 0.0021253816818072426,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09906305826903342,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 311,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09906305826903342,
+       "blocks": 311,
+       "cumulative_WAPE": 0.09906305826903342,
+       "months": 0,
+       "partial_months": 311,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2168,
+        "predicted": 2162,
+        "abstentions": 6,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "ets": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 2162,
+       "predicted": 2162,
+       "abstentions": 0,
+       "fallback_rows": 155,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6742736642895677,
+         "WAPE": 0.2197643263595745,
+         "bias_pct": 0.0012984166123174092,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09252543288694474,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 311,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09252543288694474,
+       "blocks": 311,
+       "cumulative_WAPE": 0.09252543288694473,
+       "months": 0,
+       "partial_months": 311,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2168,
+        "predicted": 2162,
+        "abstentions": 6,
+        "fallback_rows": 155
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "gbm_recursif": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 2162,
+       "predicted": 2162,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.582644292106554,
+         "WAPE": 0.21223448095839334,
+         "bias_pct": 0.002759128221677141,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09396894306410007,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 311,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09396894306410007,
+       "blocks": 311,
+       "cumulative_WAPE": 0.09396894306410004,
+       "months": 0,
+       "partial_months": 311,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2168,
+        "predicted": 2168,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "ensemble": {
+       "horizon": 7,
+       "origins": 4,
+       "rows_with_truth": 2162,
+       "predicted": 2162,
+       "abstentions": 0,
+       "fallback_rows": 155,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6071632301983705,
+         "WAPE": 0.21424937867987673,
+         "bias_pct": 0.002060975505267264,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09160057345519663,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 311,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09160057345519663,
+       "blocks": 311,
+       "cumulative_WAPE": 0.09160057345519663,
+       "months": 0,
+       "partial_months": 311,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 2168,
+        "predicted": 2162,
+        "abstentions": 6,
+        "fallback_rows": 155
+       },
+       "weekly_WAPE_J8plus": null
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.09906305826903342,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      }
+     },
+     "D3": {
+      "ets_direct": 0.09252543288694474,
+      "ets_recursif_ancien": 0.09252543288694474,
+      "ecart_relatif": 0.0,
+      "lignes_differentes": 0,
+      "methodes_ancien": {
+       "modele": 2016,
+       "historique_serie": 155,
+       "abstention": 6
+      },
+      "methodes_direct": {
+       "modele": 2016,
+       "historique_serie": 155,
+       "abstention": 6
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 11,
+         "partiels": 5,
+         "WAPE": 0.027242819630723527
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 2,
+         "partiels": 2,
+         "WAPE": 0.015552613334150252
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 11,
+         "partiels": 5,
+         "WAPE": 0.02625029230346834
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 2,
+         "partiels": 2,
+         "WAPE": 0.007106262442327563
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 11,
+         "partiels": 5,
+         "WAPE": 0.026795783337663685
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 2,
+         "partiels": 2,
+         "WAPE": 0.012324448937346754
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "14": {
+     "common_rows": 4327,
+     "strategies": {
+      "naive": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 4.003237742830712,
+         "WAPE": 0.3289748755178836,
+         "bias_pct": -0.047930366034436886,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.2255121821429929,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 4.2069284064665124,
+         "WAPE": 0.3448824264455299,
+         "bias_pct": -0.04952856980574804,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.23855503805520845,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.23204598050001896,
+       "blocks": 311,
+       "cumulative_WAPE": 0.22256155392844948,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4339,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.23855503805520845
+      },
+      "seasonal_naive": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 3.685013876040703,
+         "WAPE": 0.3028241286251853,
+         "bias_pct": 0.004143068911779239,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1256984301949903,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 3.7884526558891456,
+         "WAPE": 0.3105759400204476,
+         "bias_pct": 0.0034079291150744062,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14972168578893558,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.13773284267233202,
+       "blocks": 311,
+       "cumulative_WAPE": 0.1209264387875109,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4327,
+        "abstentions": 12,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.14972168578893558
+      },
+      "weekday_mean": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.851796176379895,
+         "WAPE": 0.2343526296451151,
+         "bias_pct": 0.0021253816818072426,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09906305826903342,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 3.02963818321786,
+         "WAPE": 0.24836861171065416,
+         "bias_pct": 0.0008772261981395238,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11402678379845253,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10655911326934508,
+       "blocks": 311,
+       "cumulative_WAPE": 0.0843940083715872,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4327,
+        "abstentions": 12,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11402678379845253
+      },
+      "ets": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 310,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6742736642895677,
+         "WAPE": 0.2197643263595745,
+         "bias_pct": 0.0012984166123174092,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09252543288694474,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.8479155284144277,
+         "WAPE": 0.23347105604215368,
+         "bias_pct": -0.0006329930936964512,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10867854130111321,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10061730739109466,
+       "blocks": 311,
+       "cumulative_WAPE": 0.07791521341728712,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4327,
+        "abstentions": 12,
+        "fallback_rows": 310
+       },
+       "weekly_WAPE_J8plus": 0.10867854130111321
+      },
+      "gbm_recursif": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.582644292106554,
+         "WAPE": 0.21223448095839334,
+         "bias_pct": 0.002759128221677141,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09396894306410007,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7717490871948303,
+         "WAPE": 0.2272269595129239,
+         "bias_pct": -0.004241848996865726,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11076625017091585,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1023835279000934,
+       "blocks": 311,
+       "cumulative_WAPE": 0.07798255377922722,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4339,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11076625017091585
+      },
+      "ensemble": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 310,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6071632301983705,
+         "WAPE": 0.21424937867987673,
+         "bias_pct": 0.002060975505267264,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09160057345519663,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7939604020964826,
+         "WAPE": 0.2290478348494409,
+         "bias_pct": -0.0013325386308075577,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10775509513207598,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09969315593110062,
+       "blocks": 311,
+       "cumulative_WAPE": 0.07656272154275696,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4327,
+        "abstentions": 12,
+        "fallback_rows": 310
+       },
+       "weekly_WAPE_J8plus": 0.10775509513207598
+      },
+      "gbm_direct_14": {
+       "horizon": 14,
+       "origins": 4,
+       "rows_with_truth": 4327,
+       "predicted": 4327,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.627256022853637,
+         "WAPE": 0.21590054815498738,
+         "bias_pct": -0.001229079773391823,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09955285972611508,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7937010180112547,
+         "WAPE": 0.22902657063858406,
+         "bias_pct": -0.005047529038785553,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11293755508572818,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 622,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10625790202195373,
+       "blocks": 311,
+       "cumulative_WAPE": 0.08271488650085604,
+       "months": 0,
+       "partial_months": 384,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 4339,
+        "predicted": 4339,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11293755508572818
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.09906305826903342,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "weekday_mean",
+       "value": 0.11402678379845253,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.11076625017091585,
+      "direct_J8plus": 0.11293755508572818,
+      "gain_relatif_direct": -0.019602585728612672,
+      "J1_7_recursif": 0.09396894306410007,
+      "J1_7_direct": 0.09955285972611508,
+      "J1_7_ecart": 0.059423001684779916
+     },
+     "D3": {
+      "ets_direct": 0.10061730739109466,
+      "ets_recursif_ancien": 0.10058269633471786,
+      "ecart_relatif": -0.00034398710593858806,
+      "lignes_differentes": 1786,
+      "methodes_ancien": {
+       "modele": 4032,
+       "historique_serie": 311,
+       "abstention": 11
+      },
+      "methodes_direct": {
+       "modele": 4032,
+       "historique_serie": 310,
+       "abstention": 12
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 22,
+         "partiels": 10,
+         "WAPE": 0.032176811649781416
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 20,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 4,
+         "partiels": 4,
+         "WAPE": 0.019748366978652256
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 5,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 22,
+         "partiels": 10,
+         "WAPE": 0.027365243808607657
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 20,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 4,
+         "partiels": 4,
+         "WAPE": 0.011957877966930014
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 5,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 22,
+         "partiels": 10,
+         "WAPE": 0.02977454690052183
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 20,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 4,
+         "partiels": 4,
+         "WAPE": 0.01644788353109439
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 5,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "28": {
+     "common_rows": 8655,
+     "strategies": {
+      "naive": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 4.003237742830712,
+         "WAPE": 0.3289748755178836,
+         "bias_pct": -0.047930366034436886,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.2255121821429929,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 4.2069284064665124,
+         "WAPE": 0.3448824264455299,
+         "bias_pct": -0.04952856980574804,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.23855503805520845,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 4.021719038817006,
+         "WAPE": 0.3303661244709321,
+         "bias_pct": -0.04927211646136618,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.22483724637956232,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.22844267349746217,
+       "blocks": 311,
+       "cumulative_WAPE": 0.2157298040889901,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8679,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.22941741680995245
+      },
+      "seasonal_naive": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 3.685013876040703,
+         "WAPE": 0.3028241286251853,
+         "bias_pct": 0.004143068911779239,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1256984301949903,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 3.7884526558891456,
+         "WAPE": 0.3105759400204476,
+         "bias_pct": 0.0034079291150744062,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14972168578893558,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 3.5621534195933457,
+         "WAPE": 0.2926148765350086,
+         "bias_pct": 0.004498263328714863,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1318541575720766,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.13479436459370997,
+       "blocks": 311,
+       "cumulative_WAPE": 0.11193017409041317,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8655,
+        "abstentions": 24,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.13781986446849398
+      },
+      "weekday_mean": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.851796176379895,
+         "WAPE": 0.2343526296451151,
+         "bias_pct": 0.0021253816818072426,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09906305826903342,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 3.02963818321786,
+         "WAPE": 0.24836861171065416,
+         "bias_pct": 0.0008772261981395238,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11402678379845253,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.8948513555144793,
+         "WAPE": 0.2377990143046039,
+         "bias_pct": 0.0024025534445562156,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10345531155693055,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10500766883291432,
+       "blocks": 311,
+       "cumulative_WAPE": 0.07190360988567905,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8655,
+        "abstentions": 24,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.10698497184855535
+      },
+      "ets": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 620,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6742736642895677,
+         "WAPE": 0.2197643263595745,
+         "bias_pct": 0.0012984166123174092,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09252543288694474,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.8479155284144277,
+         "WAPE": 0.23347105604215368,
+         "bias_pct": -0.0006329930936964512,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10867854130111321,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.7436745594265144,
+         "WAPE": 0.2253805206824825,
+         "bias_pct": 0.0004657090709075135,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09625057516264665,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09843458341291297,
+       "blocks": 311,
+       "cumulative_WAPE": 0.06363452634002267,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8655,
+        "abstentions": 24,
+        "fallback_rows": 620
+       },
+       "weekly_WAPE_J8plus": 0.10040009167107646
+      },
+      "gbm_recursif": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.582644292106554,
+         "WAPE": 0.21223448095839334,
+         "bias_pct": 0.002759128221677141,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09396894306410007,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7717490871948303,
+         "WAPE": 0.2272269595129239,
+         "bias_pct": -0.004241848996865726,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11076625017091585,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.662713356293212,
+         "WAPE": 0.218729922106725,
+         "bias_pct": -0.00020975281990844944,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10117326383418926,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10177857383870836,
+       "blocks": 311,
+       "cumulative_WAPE": 0.06495611639296112,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8679,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.10437622196312893
+      },
+      "ensemble": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 620,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6071632301983705,
+         "WAPE": 0.21424937867987673,
+         "bias_pct": 0.002060975505267264,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09160057345519663,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7939604020964826,
+         "WAPE": 0.2290478348494409,
+         "bias_pct": -0.0013325386308075577,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10775509513207598,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.67634658297146,
+         "WAPE": 0.21984983033956154,
+         "bias_pct": 0.000886169898518429,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09659430684703238,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09814418708054988,
+       "blocks": 311,
+       "cumulative_WAPE": 0.062252820407668365,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8655,
+        "abstentions": 24,
+        "fallback_rows": 620
+       },
+       "weekly_WAPE_J8plus": 0.10032073116456698
+      },
+      "gbm_direct_28": {
+       "horizon": 28,
+       "origins": 4,
+       "rows_with_truth": 8655,
+       "predicted": 8655,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.7180780573938876,
+         "WAPE": 0.22336404880784466,
+         "bias_pct": -0.016181624717930408,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10903944679086343,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.9084486805888052,
+         "WAPE": 0.2384335413485843,
+         "bias_pct": -0.016739609592719046,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12645992307057294,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.7781304249095546,
+         "WAPE": 0.22821091500765944,
+         "bias_pct": -0.011577367178424095,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11228733263983583,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 1244,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11502757562531774,
+       "blocks": 311,
+       "cumulative_WAPE": 0.08124017602026161,
+       "months": 0,
+       "partial_months": 464,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 8679,
+        "predicted": 8679,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11701935373679821
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.09906305826903342,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_28"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "weekday_mean",
+       "value": 0.11402678379845253,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_28"
+       ]
+      },
+      "J15-28": {
+       "best_reference": "weekday_mean",
+       "value": 0.10345531155693055,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_28"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.10437622196312893,
+      "direct_J8plus": 0.11701935373679821,
+      "gain_relatif_direct": -0.12113038329875066,
+      "J1_7_recursif": 0.09396894306410007,
+      "J1_7_direct": 0.10903944679086343,
+      "J1_7_ecart": 0.1603774953229297
+     },
+     "D3": {
+      "ets_direct": 0.09843458341291297,
+      "ets_recursif_ancien": 0.09871456559481115,
+      "ecart_relatif": 0.002844347709825794,
+      "lignes_differentes": 5405,
+      "methodes_ancien": {
+       "modele": 8113,
+       "historique_serie": 579,
+       "abstention": 16
+      },
+      "methodes_direct": {
+       "modele": 8064,
+       "historique_serie": 620,
+       "abstention": 24
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 44,
+         "partiels": 20,
+         "WAPE": 0.02672424392167221
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 8,
+         "partiels": 8,
+         "WAPE": 0.015508004114768542
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 44,
+         "partiels": 20,
+         "WAPE": 0.024229873410788114
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 8,
+         "partiels": 8,
+         "WAPE": 0.010003673532934016
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 44,
+         "partiels": 20,
+         "WAPE": 0.024640270042968017
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 8,
+         "partiels": 8,
+         "WAPE": 0.013750514156928195
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "90": {
+     "common_rows": 27833,
+     "strategies": {
+      "naive": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 4.003237742830712,
+         "WAPE": 0.3289748755178836,
+         "bias_pct": -0.047930366034436886,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.2255121821429929,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 4.2069284064665124,
+         "WAPE": 0.3448824264455299,
+         "bias_pct": -0.04952856980574804,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.23855503805520845,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 4.021719038817006,
+         "WAPE": 0.3303661244709321,
+         "bias_pct": -0.04927211646136618,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.22483724637956232,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 4.1805193450829075,
+         "WAPE": 0.3348466180800635,
+         "bias_pct": -0.07196942802848372,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.23166446162059282,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.23060594726014588,
+       "blocks": 311,
+       "cumulative_WAPE": 0.2120606658160306,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.218832855624494,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27911,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.23106097904662304
+      },
+      "seasonal_naive": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 3.685013876040703,
+         "WAPE": 0.3028241286251853,
+         "bias_pct": 0.004143068911779239,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1256984301949903,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 3.7884526558891456,
+         "WAPE": 0.3105759400204476,
+         "bias_pct": 0.0034079291150744062,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14972168578893558,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 3.5621534195933457,
+         "WAPE": 0.2926148765350086,
+         "bias_pct": 0.004498263328714863,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1318541575720766,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 3.7243195327979977,
+         "WAPE": 0.29830642971996574,
+         "bias_pct": -0.01902395222085326,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.13794768238052132,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.13691166386135528,
+       "blocks": 311,
+       "cumulative_WAPE": 0.10414975060897808,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.11231721401739704,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27833,
+        "abstentions": 78,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.1379133546794517
+      },
+      "weekday_mean": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.851796176379895,
+         "WAPE": 0.2343526296451151,
+         "bias_pct": 0.0021253816818072426,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09906305826903342,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 3.02963818321786,
+         "WAPE": 0.24836861171065416,
+         "bias_pct": 0.0008772261981395238,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11402678379845253,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.8948513555144793,
+         "WAPE": 0.2377990143046039,
+         "bias_pct": 0.0024025534445562156,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10345531155693055,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 2.9849697570132445,
+         "WAPE": 0.23908680852841063,
+         "bias_pct": -0.021233668149323755,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.11263955620546387,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.1101321093863641,
+       "blocks": 311,
+       "cumulative_WAPE": 0.06672877276418049,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.07915162235549467,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27833,
+        "abstentions": 78,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11112092021463828
+      },
+      "ets": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 1992,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6742736642895677,
+         "WAPE": 0.2197643263595745,
+         "bias_pct": 0.0012984166123174092,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09252543288694474,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.8479155284144277,
+         "WAPE": 0.23347105604215368,
+         "bias_pct": -0.0006329930936964512,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10867854130111321,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.7436745594265144,
+         "WAPE": 0.2253805206824825,
+         "bias_pct": 0.0004657090709075135,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09625057516264665,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 2.8792702200063465,
+         "WAPE": 0.2306206038352025,
+         "bias_pct": -0.025258792398611295,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.11095204330524289,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.10683944789363814,
+       "blocks": 311,
+       "cumulative_WAPE": 0.059241311059112824,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.07618915632429778,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27833,
+        "abstentions": 78,
+        "fallback_rows": 1992
+       },
+       "weekly_WAPE_J8plus": 0.1081181350082488
+      },
+      "gbm_recursif": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.582644292106554,
+         "WAPE": 0.21223448095839334,
+         "bias_pct": 0.002759128221677141,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09396894306410007,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7717490871948303,
+         "WAPE": 0.2272269595129239,
+         "bias_pct": -0.004241848996865726,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11076625017091585,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.662713356293212,
+         "WAPE": 0.218729922106725,
+         "bias_pct": -0.00020975281990844944,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10117326383418926,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 2.7676859302416896,
+         "WAPE": 0.22168304871959038,
+         "bias_pct": -0.031191540760265445,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.10569158377488552,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.10440596937328103,
+       "blocks": 311,
+       "cumulative_WAPE": 0.05460861284998892,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.06997279220370856,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27911,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.10533832071217242
+      },
+      "ensemble": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 1992,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.6071632301983705,
+         "WAPE": 0.21424937867987673,
+         "bias_pct": 0.002060975505267264,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09160057345519663,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.7939604020964826,
+         "WAPE": 0.2290478348494409,
+         "bias_pct": -0.0013325386308075577,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10775509513207598,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.67634658297146,
+         "WAPE": 0.21984983033956154,
+         "bias_pct": 0.000886169898518429,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09659430684703238,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 2.766864401508215,
+         "WAPE": 0.2216172468190722,
+         "bias_pct": -0.0258946671027335,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.10491267423301362,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.10268889645012776,
+       "blocks": 311,
+       "cumulative_WAPE": 0.05452013495705922,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.06970814792251723,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27833,
+        "abstentions": 78,
+        "fallback_rows": 1992
+       },
+       "weekly_WAPE_J8plus": 0.10367942885697722
+      },
+      "gbm_direct_90": {
+       "horizon": 90,
+       "origins": 4,
+       "rows_with_truth": 27833,
+       "predicted": 27833,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 4,
+         "n": 2162,
+         "MAE": 2.773463604266589,
+         "WAPE": 0.2279154780654668,
+         "bias_pct": -0.016736890889252128,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11892618125930403,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 4,
+         "n": 2165,
+         "MAE": 2.9449064456054503,
+         "WAPE": 0.24142233536808663,
+         "bias_pct": -0.023281497246335926,
+         "weeks": 311,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.136743236862807,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 4,
+         "n": 4328,
+         "MAE": 2.828751464056479,
+         "WAPE": 0.2323692056187758,
+         "bias_pct": -0.021574151547758803,
+         "weeks": 622,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12113960257920901,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J29-90",
+         "h": [
+          29,
+          90
+         ],
+         "origins": 4,
+         "n": 19178,
+         "MAE": 2.8880802663901326,
+         "WAPE": 0.23132626119335087,
+         "bias_pct": -0.035994620115741865,
+         "weeks": 2488,
+         "partial_weeks": 311,
+         "weekly_WAPE": 0.12447725630847489,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 3732,
+       "partial_weeks": 311,
+       "weekly_WAPE": 0.12448360904507763,
+       "blocks": 311,
+       "cumulative_WAPE": 0.07669252999568196,
+       "months": 702,
+       "partial_months": 462,
+       "monthly_WAPE": 0.09012456121649046,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 27911,
+        "predicted": 27911,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12498006034100859
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.09906305826903342,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "weekday_mean",
+       "value": 0.11402678379845253,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      },
+      "J15-28": {
+       "best_reference": "weekday_mean",
+       "value": 0.10345531155693055,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      },
+      "J29-90": {
+       "best_reference": "weekday_mean",
+       "value": 0.11263955620546387,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_90"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.10533832071217242,
+      "direct_J8plus": 0.12498006034100859,
+      "gain_relatif_direct": -0.18646338289847503,
+      "J1_7_recursif": 0.09396894306410007,
+      "J1_7_direct": 0.11892618125930403,
+      "J1_7_ecart": 0.26559028314471517
+     },
+     "D3": {
+      "ets_direct": 0.10683944789363814,
+      "ets_recursif_ancien": 0.10774778503831545,
+      "ecart_relatif": 0.008501889167207077,
+      "lignes_differentes": 22311,
+      "methodes_ancien": {
+       "modele": 27143,
+       "historique_serie": 831,
+       "abstention": 16
+      },
+      "methodes_direct": {
+       "modele": 25920,
+       "historique_serie": 1992,
+       "abstention": 78
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 132,
+         "partiels": 76,
+         "WAPE": 0.03952189548654245
+        },
+        "magasin/mois": {
+         "agregats": 26,
+         "partiels": 34,
+         "WAPE": 0.03279458179057487
+        },
+        "entreprise/semaine": {
+         "agregats": 24,
+         "partiels": 28,
+         "WAPE": 0.034669625321286604
+        },
+        "entreprise/mois": {
+         "agregats": 5,
+         "partiels": 10,
+         "WAPE": 0.030795438871616926
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 132,
+         "partiels": 76,
+         "WAPE": 0.034396437404850315
+        },
+        "magasin/mois": {
+         "agregats": 26,
+         "partiels": 34,
+         "WAPE": 0.0288941013437752
+        },
+        "entreprise/semaine": {
+         "agregats": 24,
+         "partiels": 28,
+         "WAPE": 0.026285619468292835
+        },
+        "entreprise/mois": {
+         "agregats": 5,
+         "partiels": 10,
+         "WAPE": 0.026074730510294585
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 4,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 132,
+         "partiels": 76,
+         "WAPE": 0.034921021290348964
+        },
+        "magasin/mois": {
+         "agregats": 26,
+         "partiels": 34,
+         "WAPE": 0.029071019408584187
+        },
+        "entreprise/semaine": {
+         "agregats": 24,
+         "partiels": 28,
+         "WAPE": 0.02757247650323082
+        },
+        "entreprise/mois": {
+         "agregats": 5,
+         "partiels": 10,
+         "WAPE": 0.026247714210405386
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "court": {
+   "origins": [
+    "2026-04-07",
+    "2026-04-21",
+    "2026-05-05"
+   ],
+   "series": 16,
+   "cost": {
+    "naive": {
+     "fit_s": 0.0,
+     "predict_s": 0.05
+    },
+    "seasonal_naive": {
+     "fit_s": 0.0,
+     "predict_s": 0.07
+    },
+    "weekday_mean": {
+     "fit_s": 0.0,
+     "predict_s": 0.06
+    },
+    "ets": {
+     "fit_s": 0.0,
+     "predict_s": 4.01
+    },
+    "ets_recursif_ancien": {
+     "fit_s": 0.0,
+     "predict_s": 12.28
+    },
+    "gbm_recursif": {
+     "fit_s": 1.17,
+     "predict_s": 0.27
+    },
+    "gbm_direct_14": {
+     "fit_s": 1.23,
+     "predict_s": 0.1
+    },
+    "gbm_direct_28": {
+     "fit_s": 1.23,
+     "predict_s": 0.11
+    },
+    "ensemble": {
+     "fit_s": 0.0,
+     "predict_s": 0.05
+    }
+   },
+   "peak_rss_mib": 201.3,
+   "horizons": {
+    "7": {
+     "common_rows": 336,
+     "strategies": {
+      "naive": {
+       "horizon": 7,
+       "origins": 3,
+       "rows_with_truth": 336,
+       "predicted": 336,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.4047619047619047,
+         "WAPE": 0.4257536285820618,
+         "bias_pct": -0.012653516933382954,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.29028656494231486,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 48,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.29028656494231486,
+       "blocks": 48,
+       "cumulative_WAPE": 0.29028656494231486,
+       "months": 0,
+       "partial_months": 48,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 336,
+        "predicted": 336,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "seasonal_naive": {
+       "horizon": 7,
+       "origins": 3,
+       "rows_with_truth": 336,
+       "predicted": 336,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.1904761904761907,
+         "WAPE": 0.39895794566430964,
+         "bias_pct": -0.002232973576479345,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14291030889467807,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 48,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.14291030889467807,
+       "blocks": 48,
+       "cumulative_WAPE": 0.14291030889467807,
+       "months": 0,
+       "partial_months": 48,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 336,
+        "predicted": 336,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "weekday_mean": {
+       "horizon": 7,
+       "origins": 3,
+       "rows_with_truth": 336,
+       "predicted": 336,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.587797619047619,
+         "WAPE": 0.32359508745813176,
+         "bias_pct": -0.0385187941942687,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11760327502791217,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 48,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11760327502791217,
+       "blocks": 48,
+       "cumulative_WAPE": 0.11760327502791217,
+       "months": 0,
+       "partial_months": 48,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 336,
+        "predicted": 336,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "ets": {
+       "horizon": 7,
+       "origins": 3,
+       "rows_with_truth": 336,
+       "predicted": 336,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4000006187887832,
+         "WAPE": 0.3001117260562081,
+         "bias_pct": 0.012541465140532582,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09881386956349991,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 48,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.09881386956349991,
+       "blocks": 48,
+       "cumulative_WAPE": 0.09881386956349991,
+       "months": 0,
+       "partial_months": 48,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 336,
+        "predicted": 336,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "gbm_recursif": {
+       "horizon": 7,
+       "origins": 3,
+       "rows_with_truth": 336,
+       "predicted": 336,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.351407179809952,
+         "WAPE": 0.2940352856033286,
+         "bias_pct": 0.007927374489130602,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10503602386515512,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 48,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10503602386515512,
+       "blocks": 48,
+       "cumulative_WAPE": 0.10503602386515509,
+       "months": 0,
+       "partial_months": 48,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 336,
+        "predicted": 336,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      },
+      "ensemble": {
+       "horizon": 7,
+       "origins": 3,
+       "rows_with_truth": 336,
+       "predicted": 336,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.382131363965331,
+         "WAPE": 0.297877237920488,
+         "bias_pct": -0.006016651521535174,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1019133555230486,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 48,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1019133555230486,
+       "blocks": 48,
+       "cumulative_WAPE": 0.1019133555230486,
+       "months": 0,
+       "partial_months": 48,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 336,
+        "predicted": 336,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": null
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.11760327502791217,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      }
+     },
+     "D3": {
+      "ets_direct": 0.09881386956349991,
+      "ets_recursif_ancien": 0.09881386956349991,
+      "ecart_relatif": 0.0,
+      "lignes_differentes": 0,
+      "methodes_ancien": {
+       "modele": 336
+      },
+      "methodes_direct": {
+       "modele": 336
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 12,
+         "partiels": 0,
+         "WAPE": 0.0636327676100833
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 12,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 3,
+         "partiels": 0,
+         "WAPE": 0.060487903202565745
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 3,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 12,
+         "partiels": 0,
+         "WAPE": 0.051075185796029585
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 12,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 3,
+         "partiels": 0,
+         "WAPE": 0.03504403508033419
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 3,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 12,
+         "partiels": 0,
+         "WAPE": 0.04789447917766004
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 12,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 3,
+         "partiels": 0,
+         "WAPE": 0.04274245746812934
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 3,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "14": {
+     "common_rows": 672,
+     "strategies": {
+      "naive": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.4047619047619047,
+         "WAPE": 0.4257536285820618,
+         "bias_pct": -0.012653516933382954,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.29028656494231486,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.3273809523809526,
+         "WAPE": 0.39659453706988296,
+         "bias_pct": -0.05888612983327421,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.28946434905995033,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.2898656011623683,
+       "blocks": 48,
+       "cumulative_WAPE": 0.28732292045041774,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.28946434905995033
+      },
+      "seasonal_naive": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.1904761904761907,
+         "WAPE": 0.39895794566430964,
+         "bias_pct": -0.002232973576479345,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14291030889467807,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.011904761904762,
+         "WAPE": 0.35899255054984036,
+         "bias_pct": -0.04895352962043278,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14402270308620077,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.14347984017435525,
+       "blocks": 48,
+       "cumulative_WAPE": 0.12604431529240828,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.14402270308620077
+      },
+      "weekday_mean": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.587797619047619,
+         "WAPE": 0.32359508745813176,
+         "bias_pct": -0.0385187941942687,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11760327502791217,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.638392857142857,
+         "WAPE": 0.3144732174529975,
+         "bias_pct": -0.08354026250443419,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.15892160340546294,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1387577188521613,
+       "blocks": 48,
+       "cumulative_WAPE": 0.1211405739193607,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.15892160340546294
+      },
+      "ets": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4000006187887832,
+         "WAPE": 0.3001117260562081,
+         "bias_pct": 0.012541465140532582,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09881386956349991,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4372079850962782,
+         "WAPE": 0.29049375061807364,
+         "bias_pct": -0.019935788171190117,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11753400705508589,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.10839833516262465,
+       "blocks": 48,
+       "cumulative_WAPE": 0.08651350246057832,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.11753400705508589
+      },
+      "gbm_recursif": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.351407179809952,
+         "WAPE": 0.2940352856033286,
+         "bias_pct": 0.007927374489130602,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10503602386515512,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.3747344749446775,
+         "WAPE": 0.2830474578153287,
+         "bias_pct": -0.016464075660113212,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12653059047573847,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11604096089298559,
+       "blocks": 48,
+       "cumulative_WAPE": 0.0965701178132706,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12653059047573847
+      },
+      "ensemble": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.382131363965331,
+         "WAPE": 0.297877237920488,
+         "bias_pct": -0.006016651521535174,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1019133555230486,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4180078172415804,
+         "WAPE": 0.28820525952223164,
+         "bias_pct": -0.03998004211191251,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12412466985439122,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11328525801125325,
+       "blocks": 48,
+       "cumulative_WAPE": 0.09104337712834004,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12412466985439122
+      },
+      "gbm_direct_14": {
+       "horizon": 14,
+       "origins": 3,
+       "rows_with_truth": 672,
+       "predicted": 672,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.3815234910370764,
+         "WAPE": 0.2978012255260356,
+         "bias_pct": 0.04003188521765683,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11281866166300454,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.45349833476898,
+         "WAPE": 0.29243541698558967,
+         "bias_pct": -0.010640116912143319,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12695377382902198,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 96,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.12005565425218055,
+       "blocks": 48,
+       "cumulative_WAPE": 0.09776946429340701,
+       "months": 0,
+       "partial_months": 64,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 672,
+        "predicted": 672,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12695377382902198
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.11760327502791217,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "seasonal_naive",
+       "value": 0.14402270308620077,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.12653059047573847,
+      "direct_J8plus": 0.12695377382902198,
+      "gain_relatif_direct": -0.0033445141739431796,
+      "J1_7_recursif": 0.10503602386515512,
+      "J1_7_direct": 0.11281866166300454,
+      "J1_7_ecart": 0.07409493915954724
+     },
+     "D3": {
+      "ets_direct": 0.10839833516262465,
+      "ets_recursif_ancien": 0.10888101121699648,
+      "ecart_relatif": 0.004452799516225898,
+      "lignes_differentes": 336,
+      "methodes_ancien": {
+       "modele": 672
+      },
+      "methodes_direct": {
+       "modele": 672
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 24,
+         "partiels": 0,
+         "WAPE": 0.06925846119811126
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 6,
+         "partiels": 0,
+         "WAPE": 0.05201627632225077
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 24,
+         "partiels": 0,
+         "WAPE": 0.057976209341234874
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 6,
+         "partiels": 0,
+         "WAPE": 0.02739808916060605
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 24,
+         "partiels": 0,
+         "WAPE": 0.058833517453719876
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 16,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 6,
+         "partiels": 0,
+         "WAPE": 0.04132813692886758
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 4,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "28": {
+     "common_rows": 1344,
+     "strategies": {
+      "naive": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.4047619047619047,
+         "WAPE": 0.4257536285820618,
+         "bias_pct": -0.012653516933382954,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.29028656494231486,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.3273809523809526,
+         "WAPE": 0.39659453706988296,
+         "bias_pct": -0.05888612983327421,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.28946434905995033,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 3.450892857142857,
+         "WAPE": 0.4018367700571825,
+         "bias_pct": -0.08057529024432507,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.31485011263212614,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.30265141438325793,
+       "blocks": 48,
+       "cumulative_WAPE": 0.3010552451893234,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.3065192083818393
+      },
+      "seasonal_naive": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.1904761904761907,
+         "WAPE": 0.39895794566430964,
+         "bias_pct": -0.002232973576479345,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14291030889467807,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 3.011904761904762,
+         "WAPE": 0.35899255054984036,
+         "bias_pct": -0.04895352962043278,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14402270308620077,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 3.03125,
+         "WAPE": 0.35297175532836594,
+         "bias_pct": -0.07087159937619131,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.18246404435972968,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1634299902456327,
+       "blocks": 48,
+       "cumulative_WAPE": 0.13682717034672343,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.169848661233993
+      },
+      "weekday_mean": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.587797619047619,
+         "WAPE": 0.32359508745813176,
+         "bias_pct": -0.0385187941942687,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11760327502791217,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.638392857142857,
+         "WAPE": 0.3144732174529975,
+         "bias_pct": -0.08354026250443419,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.15892160340546294,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 2.7180059523809526,
+         "WAPE": 0.3164962744758274,
+         "bias_pct": -0.10466123722058569,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.18315716513602495,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.16147911678637936,
+       "blocks": 48,
+       "cumulative_WAPE": 0.13469894475481067,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.17520372526193248
+      },
+      "ets": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4000006187887832,
+         "WAPE": 0.3001117260562081,
+         "bias_pct": 0.012541465140532582,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.09881386956349991,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4372079850962782,
+         "WAPE": 0.29049375061807364,
+         "bias_pct": -0.019935788171190117,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.11753400705508589,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 2.3814715156226662,
+         "WAPE": 0.27730876078642036,
+         "bias_pct": -0.021901870996030443,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12677173904207015,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.11780091685884526,
+       "blocks": 48,
+       "cumulative_WAPE": 0.08300153086695,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12374017135041607
+      },
+      "gbm_recursif": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.351407179809952,
+         "WAPE": 0.2940352856033286,
+         "bias_pct": 0.007927374489130602,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.10503602386515512,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.3747344749446775,
+         "WAPE": 0.2830474578153287,
+         "bias_pct": -0.016464075660113212,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12653059047573847,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 2.3062341850502253,
+         "WAPE": 0.2685478032149976,
+         "bias_pct": -0.012501216863625144,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.14212908719428072,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.12939154853905938,
+       "blocks": 48,
+       "cumulative_WAPE": 0.09569555010989955,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.13701009275311998
+      },
+      "ensemble": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.382131363965331,
+         "WAPE": 0.297877237920488,
+         "bias_pct": -0.006016651521535174,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1019133555230486,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4180078172415804,
+         "WAPE": 0.28820525952223164,
+         "bias_pct": -0.03998004211191251,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12412466985439122,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 2.344459447947069,
+         "WAPE": 0.27299891682904703,
+         "bias_pct": -0.046354775026747085,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.13717874151655293,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.1255127381308848,
+       "blocks": 48,
+       "cumulative_WAPE": 0.09537666221055212,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.1328947568814384
+      },
+      "gbm_direct_28": {
+       "horizon": 28,
+       "origins": 3,
+       "rows_with_truth": 1344,
+       "predicted": 1344,
+       "abstentions": 0,
+       "fallback_rows": 0,
+       "bands": [
+        {
+         "band": "J1-7",
+         "h": [
+          1,
+          7
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.4649619428970517,
+         "WAPE": 0.30823491358891303,
+         "bias_pct": 0.06077984869177751,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.1339170149874258,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J8-14",
+         "h": [
+          8,
+          14
+         ],
+         "origins": 3,
+         "n": 336,
+         "MAE": 2.3954638103158947,
+         "WAPE": 0.28551821222637125,
+         "bias_pct": -0.0002875084321627301,
+         "weeks": 48,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12388084109819425,
+         "status": "évalué",
+         "motif": null
+        },
+        {
+         "band": "J15-28",
+         "h": [
+          15,
+          28
+         ],
+         "origins": 3,
+         "n": 672,
+         "MAE": 2.3851092072703874,
+         "WAPE": 0.2777323492090973,
+         "bias_pct": 0.011149229593261306,
+         "weeks": 96,
+         "partial_weeks": 0,
+         "weekly_WAPE": 0.12973875576185842,
+         "status": "évalué",
+         "motif": null
+        }
+       ],
+       "weeks": 192,
+       "partial_weeks": 0,
+       "weekly_WAPE": 0.12926997160846923,
+       "blocks": 48,
+       "cumulative_WAPE": 0.0879507146967155,
+       "months": 0,
+       "partial_months": 96,
+       "monthly_WAPE": null,
+       "status": "évalué",
+       "motif": null,
+       "coverage": {
+        "rows_with_truth": 1344,
+        "predicted": 1344,
+        "abstentions": 0,
+        "fallback_rows": 0
+       },
+       "weekly_WAPE_J8plus": 0.12781635047235093
+      }
+     },
+     "references": {
+      "J1-7": {
+       "best_reference": "weekday_mean",
+       "value": 0.11760327502791217,
+       "worse_than_reference_by_5pct": [
+        "naive",
+        "gbm_direct_28"
+       ]
+      },
+      "J8-14": {
+       "best_reference": "seasonal_naive",
+       "value": 0.14402270308620077,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      },
+      "J15-28": {
+       "best_reference": "seasonal_naive",
+       "value": 0.18246404435972968,
+       "worse_than_reference_by_5pct": [
+        "naive"
+       ]
+      }
+     },
+     "D2": {
+      "recursif_J8plus": 0.13701009275311998,
+      "direct_J8plus": 0.12781635047235093,
+      "gain_relatif_direct": 0.06710266445359875,
+      "J1_7_recursif": 0.10503602386515512,
+      "J1_7_direct": 0.1339170149874258,
+      "J1_7_ecart": 0.27496272287827656
+     },
+     "D3": {
+      "ets_direct": 0.11780091685884526,
+      "ets_recursif_ancien": 0.11894974723391571,
+      "ecart_relatif": 0.00975230419001776,
+      "lignes_differentes": 1008,
+      "methodes_ancien": {
+       "modele": 1344
+      },
+      "methodes_direct": {
+       "modele": 1344
+      }
+     },
+     "hierarchie": {
+      "gbm_recursif": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 48,
+         "partiels": 0,
+         "WAPE": 0.08388914280730159
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 12,
+         "partiels": 0,
+         "WAPE": 0.06067897885077401
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      },
+      "ets": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 48,
+         "partiels": 0,
+         "WAPE": 0.06170911396323635
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 12,
+         "partiels": 0,
+         "WAPE": 0.03263482631951395
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      },
+      "ensemble": {
+       "coherence": {
+        "origines_controlees": 3,
+        "toutes_coherentes": true
+       },
+       "precision": {
+        "magasin/semaine": {
+         "agregats": 48,
+         "partiels": 0,
+         "WAPE": 0.06702176307323174
+        },
+        "magasin/mois": {
+         "agregats": 0,
+         "partiels": 24,
+         "WAPE": null
+        },
+        "entreprise/semaine": {
+         "agregats": 12,
+         "partiels": 0,
+         "WAPE": 0.05150266323809864
+        },
+        "entreprise/mois": {
+         "agregats": 0,
+         "partiels": 6,
+         "WAPE": null
+        }
+       }
+      }
+     }
+    },
+    "90": {
+     "status": "non évalué",
+     "motif": "aucune origine avec 90 jours de vérité avant la fin de validation et au moins 56 jours d'historique (protocole §3)"
+    }
+   }
+  }
+ },
+ "decision_D2": {
+  "par_entreprise": {
+   "long": {
+    "recursif_J8plus": 0.1069837194026934,
+    "direct_J8plus": 0.12905804782646418,
+    "gain_relatif_direct": -0.2063335295035092,
+    "J1_7_recursif": 0.11796466154687502,
+    "J1_7_direct": 0.15233924441697255,
+    "J1_7_ecart": 0.2913972915222436
+   },
+   "large": {
+    "recursif_J8plus": 0.10533832071217242,
+    "direct_J8plus": 0.12498006034100859,
+    "gain_relatif_direct": -0.18646338289847503,
+    "J1_7_recursif": 0.09396894306410007,
+    "J1_7_direct": 0.11892618125930403,
+    "J1_7_ecart": 0.26559028314471517
+   }
+  },
+  "adopter_direct": false,
+  "regle": "gain >= 5% sur J8-90 (long ET large) et J1-7 dégradé <= 1%"
+ },
+ "seconds": 12.1
+}

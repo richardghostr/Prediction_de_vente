@@ -25,6 +25,27 @@ def test_run_artifacts(trained_run, cfg):
     assert (report / "evaluation.md").exists() and len(list((report / "figures").glob("*.png"))) == 5
 
 
+def test_run_publishes_measured_horizon_qualification(trained_run):
+    """M04-L08 (ML-04, D-M04-66) : chaque horizon 7/14/28/90 est mesuré sur la validation ou déclaré
+    « non évalué » avec un motif ; jamais déduit de l'horizon d'entraînement."""
+    run = load_json(trained_run / "run.json")
+    q = run["horizons"]
+    assert set(q) == {"7", "14", "28", "90"}
+    v0, v1 = (pd.Timestamp(x) for x in run["periods"]["validation"])
+    for h, e in q.items():
+        assert e["status"] in ("évalué", "non évalué")
+        if e["status"] == "non évalué":
+            assert e["motif"]
+        complete = [o for o in run["validation_origins"] if pd.Timestamp(o) + pd.Timedelta(days=int(h)) <= v1]
+        if len(complete) < 3:
+            assert e["status"] == "non évalué" and "origine" in e["motif"]
+        else:
+            assert e["origins"] == len(complete)
+            assert [b["band"] for b in e["bands"]][-1] == {"7": "J1-7", "14": "J8-14", "28": "J15-28",
+                                                           "90": "J29-90"}[h]
+    json.dumps(q, allow_nan=False)
+
+
 def test_validation_never_touches_test_period(trained_run):
     preds = pd.read_csv(trained_run / "validation_predictions.csv", parse_dates=["date"])
     assert preds["date"].min() == pd.Timestamp("2023-09-01")

@@ -151,3 +151,9 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
   simulation imbriquée sans fuite et purge d'horizon, repli entre magasins limité à l'espace, règle par défaut
   re-décidée et migration des espaces. Banc L07 (hors pytest) : `tests/performance/experiment_m04_l07.py`,
   `probe_m04_l07_thresholds.py`, protocole `PROTOCOLE_L07.md`.
+- **L08** (`test_m04_l08_horizons.py`, `test_run_publishes_measured_horizon_qualification`,
+  `test_hierarchical_totals_stay_within_each_space`) : ML-28 à ML-31 (xfail stricts au `31aee5e`), stratégies × horizons
+  7/14/28/90 et préfixes, futur sans effet, nouveaux produits, abstention jamais 0, mois de longueurs différentes et
+  périodes partielles, qualification (3 origines, 200 lignes par tranche), cohérence bottom-up, unités et devises,
+  prix inconnu, anciens runs, isolation entre espaces, sonde d'abstention. Banc (hors pytest) :
+  `tests/performance/experiment_m04_l08.py` (`produce`, `analyse`, `probe`), protocole `PROTOCOLE_L08.md`.

@@ -33,26 +33,25 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # L02 : volet protocole résolu (blocs, garde-fous, scénario) ; volet réglages hérités ouvert (provenance
-    # publiée dans chaque run, `protocol.SETTINGS_PROVENANCE`), re-décidés en L06 (SCALING, calendrier,
-    # paramètres) et L07 (marge, ML-12).
-    # L04 : volet caractéristiques résolu (horizons 7, 14, 28, 90 construits sans fuite, test_m04_l04_features.py) ;
-    # reste la mesure de la précision au-delà de 7 jours (banc, L08).
-    KnownDefect("ML-04", "P1", "Horizons > 7 : précision non mesurée",
-                "global_gbm entraînable aux horizons 14, 28, 90 depuis L04, mais aucune précision mesurée au-delà de "
-                "7 jours ; inference.predict récursif jusqu'à 90 j", "banc",
-                "horizon h entraîné ou refusé explicitement, et chaque horizon publié mesuré", "L08"),
+    # Après L08 : seul ML-06 reste ouvert (étalonnage des quantiles, L09).
     KnownDefect("ML-06", "P2", "Quantiles calibrés sur les prévisions qui ont servi à sélectionner",
                 "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
                 "modèle de production réentraîné", "code",
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
-    KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
-                "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
 )}
 
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L08 : ML-04 résolu par la mesure (banc experiment_m04_l08.py, protocole PROTOCOLE_L08.md) et par la
+    # qualification mesurée publiée par chaque run (horizons.qualify) ; ML-09 par la hiérarchie bottom-up
+    # (src/forecasting/hierarchy.py) et ses contrôles, mesurés au banc et testés (test_m04_l08_horizons.py).
+    KnownDefect("ML-04", "P1", "Horizons > 7 : précision non mesurée",
+                "global_gbm entraînable aux horizons 14, 28, 90 depuis L04, mais aucune précision mesurée au-delà de "
+                "7 jours ; inference.predict récursif jusqu'à 90 j", "banc",
+                "horizon h entraîné ou refusé explicitement, et chaque horizon publié mesuré", "L08"),
+    KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
+                "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
     # M04-L08 : défauts reproduits par l'audit de src/inference/predict.py et des métriques (774abf2), xfail stricts
     # au commit 31aee5e (protocole L08), corrigés ensuite (tests/module04/test_m04_l08_horizons.py).
     KnownDefect("ML-28", "P1", "Prévisions réinjectées lues comme des ventes observées",

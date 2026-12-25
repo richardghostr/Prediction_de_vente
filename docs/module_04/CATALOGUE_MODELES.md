@@ -118,3 +118,17 @@ Processus ETS parallèles, mesurés sur 120 séries pour une origine :
 - avec 4,15 Gio libres, 12 processus (le nombre de cœurs) totalisent 1 805 Mio et prennent 3,8 s, contre 7,7 s
   avec 2 processus ;
 - avec 2 Gio libres, la borne `ets_workers` en autoriserait 6.
+
+## Horizons après L08
+
+- **Stratégie par nature du modèle** (D-M04-61) :
+  - `naive`, `seasonal_naive`, `weekday_mean`, `ets` et les intermittents prévoient tout l'horizon en un appel,
+    depuis la vraie origine ;
+  - `lightgbm` (appris à H = 7) avance par blocs de 7 jours, les prévisions réinjectées servant de décalages
+    seulement ;
+  - l'ensemble prévoit chaque membre selon sa stratégie.
+- **Modèle direct par horizon** (`lightgbm` appris à H = 14, 28, 90) : évalué et **rejeté** (D-M04-67), moins bon
+  que la récursion sur « long » et « large » (−2 à −22 % sur J8+).
+- **Précision par tranche** (`RAPPORT_L08.md` §4, `benchmark/experiment_l08_horizons.json`) : sur « long », la
+  WAPE hebdomadaire de `lightgbm` va de 0,118 (J1-7) à 0,111 (J29-90). Chaque run publie sa propre
+  qualification (`run.json` → `horizons`).
