@@ -185,11 +185,14 @@ def performance(run: Dict[str, Any], test: Optional[Dict[str, Any]]) -> Dict[str
     sel = _overall(res.get(chosen))
     base = {m: _overall(res[m]) for m in BASELINES if m in res}
     ref = base.get("seasonal_naive") or {}
-    gain = None
-    if sel and sel.get("weekly_WAPE") is not None and ref.get("weekly_WAPE"):
-        gain = 1 - sel["weekly_WAPE"] / ref["weekly_WAPE"]
+    # M04-L10 (ML-44) : deux gains nommés. Le gain jour par jour est celui de la lecture simple (models.js, même
+    # libellé) ; le gain par semaine est publié à part. Référence nulle → gain non publié (jamais d'epsilon).
+    def _gain(k):
+        return 1 - sel[k] / ref[k] if sel and sel.get(k) is not None and ref.get(k) else None
+    gain, gain_day = _gain("weekly_WAPE"), _gain("WAPE")
     an = test.get("analysis") or {}
     return {"status": "mesuré", "selected": sel, "baselines": base, "gain_vs_seasonal_naive": gain,
+            "gain_vs_seasonal_naive_day": gain_day,
             "population": "mêmes lignes pour toutes les méthodes (population commune, abstentions comptées)",
             "scenario": test.get("information_scenario") or "oracle (rapport antérieur à M04-L02)",
             "noise_floor": an.get("noise_floor"), "by_profile": an.get("by_profile"),
@@ -312,12 +315,14 @@ def business(doc: Dict[str, Any]) -> List[Dict[str, str]]:
     perf = doc["performance"]
     if perf["status"] == "mesuré" and perf["selected"]:
         s = perf["selected"]
-        g = perf.get("gain_vs_seasonal_naive")
+        g, gw = perf.get("gain_vs_seasonal_naive_day"), perf.get("gain_vs_seasonal_naive")
         txt = (f"Sur une période de contrôle jamais utilisée pour choisir, l'écart sur une semaine est de "
                f"± {_pct(s.get('weekly_WAPE'))} et de ± {_pct(s.get('WAPE'))} jour par jour.")
         if g is not None:
-            txt += (f" C'est {_pct(g)} d'erreur en moins que « même jour de la semaine précédente »." if g > 0 else
-                    " Ce n'est pas mieux que « même jour de la semaine précédente ».")
+            # même chiffre et même libellé que la lecture simple de la page (ML-44) ; le gain par semaine est nommé
+            txt += (f" Jour par jour, c'est {_pct(g)} d'erreur en moins que « même jour de la semaine précédente »"
+                    if g > 0 else " Jour par jour, ce n'est pas mieux que « même jour de la semaine précédente »")
+            txt += (f" ({_pct(gw)} de moins sur les totaux de la semaine)." if gw is not None and gw > 0 else ".")
         out.append({"id": "perf", "level": "info" if g is None or g > 0 else "warning", "title": "Fiabilité mesurée",
                     "text": txt})
     else:

@@ -36,7 +36,7 @@ les prévisions elles-mêmes.
 | `alignment` | `run.json` → `dataset_version_id`, pointeur `datasets/current.json`, dates | `aligne`, `desaligne` (autre version, ou ventes plus récentes), `non_versionne`, `inconnu` (pointeur illisible) |
 | `selection` | `selection.json`, `validation_metrics.json`, `metrics_test.json` | méthode retenue, raison enregistrée, méthodes comparées (validation, test, couverture, abstentions, replis) |
 | `data` | `data_quality.json`, `series_profiles.json`, `demand.json` | version des données, périodes, séries exclues, suspectes, inactives, profils |
-| `performance` | `metrics_test.json` | erreur au test (population commune), gain par rapport à « même jour de la semaine précédente », scénario d'information |
+| `performance` | `metrics_test.json` | erreur au test (population commune), gain par rapport à « même jour de la semaine précédente » **jour par jour** (`gain_vs_seasonal_naive_day`, même chiffre que la lecture simple de la page, ML-44) et **par semaine** (`gain_vs_seasonal_naive`, nommé à part), scénario d'information |
 | `horizons` | `run.json` → `horizons` (L08) | statut mesuré de 7, 14, 28 et 90 jours, avec motif ; sinon « non qualifié » |
 | `intervals` | `run.json` → `uncertainty`, couverture au test | statut par niveau, motifs d'abstention, couverture empirique ; critère 95 % = intervalle central P2,5-P97,5 |
 | `promotions` | modèle du run, `availability`, `without_plan` | promotions utilisées ou ignorées (avertissement L07 conservé), effet mesuré |

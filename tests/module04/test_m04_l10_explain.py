@@ -13,8 +13,6 @@ import pytest
 from src.models.registry import load_json
 from src.serve import explain as ex
 
-from m04_defects import known_defect
-
 JARGON = ("WAPE", "MASE", "pinball", "quantile", "bias_pct", "NaN", "None", "null")
 
 
@@ -208,7 +206,6 @@ def test_interrupted_training_never_replaces_the_active_model(client, trained_ru
         service.invalidate()
 
 
-@known_defect("ML-44", "gain de la fiche calculé sur la semaine, lecture simple sur le jour")
 def test_ml44_business_gain_matches_the_simple_view(trained_run, report):
     """La lecture simple (models.js) compare la WAPE jour du modèle retenu à celle de seasonal_naive : la fiche doit
     annoncer le même gain sous le même libellé, et nommer à part le gain par semaine."""
