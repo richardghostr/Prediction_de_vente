@@ -39,7 +39,7 @@ from src.data.split import rolling_origins
 from src.evaluation import protocol as proto
 from src.evaluation.backtest import backtest
 from src.forecasting.availability import SANS_PLAN
-from src.evaluation.metrics import by_group, mase_scales, relative_wape_gain, summarize
+from src.evaluation.metrics import by_group, mase_scales, summarize
 from src.features.build import FeatureSpec
 from src.models import uncertainty
 from src.models.ensemble import EnsembleForecaster, combine
@@ -64,50 +64,31 @@ def _common_rows(preds: Dict[str, pd.DataFrame]) -> Dict[str, "pd.Series"]:
 
 
 def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
-    """Règle fixée à l'avance : meilleure métrique, puis le plus simple à `tolerance` près
-    (relative au meilleur score si `selection_relative`, absolue pour les anciennes configurations)."""
-    metric = cfg.selection_metric
-    scores = {name: r["overall"][metric] for name, r in results.items()}
-    best_name = min(scores, key=scores.get)
-    best = scores[best_name]
-    tol = cfg.selection_tolerance
-    limit = best * (1 + tol) if cfg.selection_relative else best + tol
-    eligible = [m for m in cfg.complexity_order if m in scores and scores[m] <= limit]
-    chosen = eligible[0] if eligible else best_name
-    tol_txt = f"{100 * tol:.0f} % du meilleur score" if cfg.selection_relative else f"{tol:.2f}"
-    reason = (
-        f"{metric} de validation la plus faible : {best_name} ({best:.4f}). "
-        + (f"{chosen} ({scores[chosen]:.4f}) est à moins de {tol_txt} et plus simple : retenu."
-           if chosen != best_name else "Aucun modèle plus simple à moins de la tolérance : retenu.")
-    )
-    ref, margin = cfg.selection_reference, cfg.selection_reference_margin
-    if ref and ref in scores and chosen != ref:
-        reference_score = scores[ref]
-        gain = relative_wape_gain(scores[chosen], reference_score)
-        if gain is None:
-            if reference_score == 0:
-                reason = (f"{ref} est une référence parfaite ({metric} de validation = 0) : le gain relatif "
-                          "n'est pas défini, la référence est conservée.")
-                chosen = ref
-            else:
-                reason += (f" Comparaison relative avec la référence {ref} indisponible : métriques absentes, "
-                           "non finies ou invalides ; la sélection précédente est conservée.")
-        elif gain < margin:
-            reason = (f"{ref} est le modèle de référence ({metric} de validation {reference_score:.4f}) : il n'est "
-                      f"remplacé que si un autre fait au moins {100 * margin:.0f} % mieux. Le gain relatif de "
-                      f"{chosen} est {100 * gain:+.0f} %, insuffisant : référence retenue.")
-            chosen = ref
-        else:
-            reason += (f" Gain relatif de {chosen} : {100 * gain:+.0f} % par rapport à la référence {ref} "
-                       f"({reference_score:.4f}), au-delà des {100 * margin:.0f} % exigés.")
-    if metric == "WAPE" and best >= 1:
+    """Décision du moteur de sélection (`src.forecasting.selection`, M04-L07) à partir des métriques de
+    validation déjà calculées sur la population commune. Scores absents, NaN, infinis ou négatifs exclus du
+    classement (ML-03) ; aucun score défini → statut « non_evalue », modèle le plus simple retenu par prudence ;
+    départage explicable (tolérance, simplicité, référence facultative)."""
+    from src.forecasting import selection as sel
+    policy = sel.policy_from_config(cfg)
+    stats = {}
+    for name, r in results.items():
+        o = r.get("overall") or {}
+        cov = r.get("coverage") or {}
+        rows = cov.get("rows_with_truth")
+        share = (cov.get("predicted", rows - cov.get("abstentions", 0)) / rows) if rows else None
+        stats[name] = {policy.metric: o.get(policy.metric), policy.fallback_metric: o.get(policy.fallback_metric),
+                       "coverage": share}
+    d = sel.decide(stats, policy)
+    best = d["best_score_model"]
+    bscore = d["scores"].get(best) if best else None
+    reason = d["reason"]
+    if bscore is not None and d["metric"] == "WAPE" and bscore >= 1:
         reason += (" Attention : aucun modèle ne fait mieux qu'une prévision nulle (WAPE 1,00) au niveau "
                    "jour × série ; les totaux hebdomadaires sont plus fiables.")
-    elif metric == "weekly_WAPE" and best >= 1:
+    elif bscore is not None and d["metric"] == "weekly_WAPE" and bscore >= 1:
         reason += " Attention : même à la semaine, aucun modèle ne fait mieux qu'une prévision nulle."
-    return {"metric": metric, "tolerance": tol, "relative": cfg.selection_relative, "scores": scores,
-            "reference": ref, "reference_margin": margin,
-            "best_score_model": best_name, "selected": chosen, "reason": reason}
+    return {**d, "tolerance": policy.tolerance, "relative": policy.relative,
+            "reference": policy.reference, "reference_margin": policy.reference_margin, "reason": reason}
 
 
 def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = None,
@@ -169,17 +150,31 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     # M04-L05 (ML-05) : comparaison sur la POPULATION COMMUNE du bloc de sélection — lignes à vérité connue que
     # tous les candidats ont prévues. Une abstention retire la ligne pour tous (aucun candidat n'est noté sur des
     # cas plus faciles qu'un autre) et reste comptée pour le candidat qui s'abstient.
-    common = _common_rows({n: p[p["block"] == "selection"] for n, p in by_name.items()})
+    # M04-L07 : la population commune est celle des candidats ADMISSIBLES (couverture suffisante) : un candidat
+    # qui s'abstient beaucoup ne réduit pas la population des autres et ne peut pas gagner sur les cas faciles.
+    from src.forecasting import selection as selmod
+    policy = selmod.policy_from_config(cfg)
+    sel_preds = {n: p[p["block"] == "selection"] for n, p in by_name.items()}
+    covs = {n: selmod.coverage(p) for n, p in sel_preds.items()}
+    top = max((c["share"] for c in covs.values() if c["share"] is not None), default=None)
+    admissible = [n for n in sel_preds if top is None or covs[n]["share"] is None
+                  or covs[n]["share"] >= top - policy.coverage_gap]
+    common_idx = selmod.common_population(sel_preds, admissible)
     for name, preds in by_name.items():
-        sel = preds[preds["block"] == "selection"]
-        ps = sel[common[name]]
+        sel = sel_preds[name]
+        ps = sel[pd.MultiIndex.from_frame(sel[["origin", "series_key", "h"]]).isin(common_idx)
+                 & sel["y_pred"].notna()]
         truth = sel[sel["y_true"].notna()]
         results[name] = {
             "overall": summarize(ps, scales),
             "by_horizon": by_group(ps, ["h"]).to_dict("records"),
             "by_series": by_group(ps, ["series_key"]).to_dict("records"),
             "coverage": {"rows_with_truth": int(len(truth)), "common_rows": int(len(ps)),
+                         "predicted": covs[name]["predicted"],
                          "abstentions": int(truth["y_pred"].isna().sum()),
+                         "partial_series_origins": covs[name]["partial_series_origins"],
+                         "fallback_rows": covs[name]["fallback_rows"],
+                         "admissible": name in admissible,
                          "methods": ({str(k): int(v) for k, v in truth["fallback_method"].value_counts().items()}
                                      if "fallback_method" in truth.columns else None)},
             "model": fitted[name].describe(),

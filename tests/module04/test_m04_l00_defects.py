@@ -17,7 +17,7 @@ from src.features.build import FeatureSpec
 from src.models.baselines import SeasonalNaiveForecaster, WeekdayMeanForecaster
 from src.models.global_gbm import GlobalGBMForecaster
 from src.models.train import select_model
-from m04_defects import KNOWN_DEFECTS, RESOLVED_DEFECTS, known_defect
+from m04_defects import KNOWN_DEFECTS, RESOLVED_DEFECTS
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "performance"))
@@ -62,14 +62,14 @@ def _scores(**kw):
 
 # --- ML-03 -------------------------------------------------------------------------------------------------
 
-@known_defect("ML-03", "un score NaN ne doit jamais gagner la sélection")
 def test_ml03_nan_score_never_wins():
+    """ML-03 résolu en L07 (xfail strict jusqu'au 31e1631)."""
     s = select_model(_scores(naive=float("nan"), seasonal_naive=0.5, lightgbm=0.4), _CFG)
     assert s["best_score_model"] == "lightgbm"
 
 
-@known_defect("ML-03", "aucun score défini : la raison ne doit pas annoncer « nan » comme meilleur score")
 def test_ml03_all_undefined_reason_is_explicit():
+    """ML-03 résolu en L07 : statut « non_evalue », raison explicite, aucun « meilleur score nan »."""
     s = select_model(_scores(naive=float("nan"), seasonal_naive=float("nan"), lightgbm=float("nan")), _CFG)
     assert "(nan)" not in s["reason"]
 

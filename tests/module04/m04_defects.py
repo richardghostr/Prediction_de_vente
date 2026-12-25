@@ -41,9 +41,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "consommation du test ; global_gbm.SCALING choisi sur « validation ET test »", "test",
                 "toute règle et tout hyperparamètre fixés sur le seul jeu de développement ; jeu final scellé",
                 "L07 (marge de sélection ; SCALING, calendrier et paramètres LightGBM re-qualifiés en L06)"),
-    KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
-                "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
-                "un NaN n'est jamais classé ; aucun score défini → refus explicite", "L07"),
     # L04 : volet caractéristiques résolu (horizons 7, 14, 28, 90 construits sans fuite, test_m04_l04_features.py) ;
     # reste la mesure de la précision au-delà de 7 jours (banc, L08).
     KnownDefect("ML-04", "P1", "Horizons > 7 : précision non mesurée",
@@ -65,6 +62,11 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L07 : moteur de sélection (src/forecasting/selection.py) ; preuve : xfail strict de
+    # test_m04_l00_defects.py au 31e1631, réussi ensuite ; tests test_m04_l07_selection.py.
+    KnownDefect("ML-03", "P2", "Sélection sur métrique indéfinie (NaN) arbitraire",
+                "train.select_model : min() sur des scores NaN ; raison « la plus faible : naive (nan) »", "test",
+                "un NaN n'est jamais classé ; aucun score défini → refus explicite", "L07"),
     # M04-L06 : stabilité selon la graine, mesurée sur la validation de DÉVELOPPEMENT (banc
     # tests/performance/experiment_m04_l06.py ; critère gelé de 5 % appliqué en développement seulement).
     KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
