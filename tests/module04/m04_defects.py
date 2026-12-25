@@ -60,6 +60,19 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-07", "P2", "Paramètre LightGBM eval_set déprécié",
                 "global_gbm.py l. 363 : est.fit(..., eval_set=...) → LGBMDeprecationWarning", "test",
                 "aucun avertissement de dépréciation, même arrêt anticipé (vérifié par différentiel)", "L05"),
+    # M04-L05 : audit des baselines et d'ETS (preuves : test_m04_l05_baselines.py).
+    KnownDefect("ML-25", "P2", "Baselines saisonnières dégradées en silence aux horizons > 7",
+                "baselines._lookup(t − 7k) avec k ≥ 1 : pour h > 7 le jour est après l'origine, absent de "
+                "l'historique → repli silencieux sur la dernière vente ; même jour de semaine inconnu → idem", "test",
+                "semaines observables k ≥ ⌈h/7⌉ ; jour inconnu → semaine observée précédente ; repli tracé", "L05"),
+    KnownDefect("ML-26", "P2", "ETS ajusté sur des valeurs surtout interpolées ; échecs remplacés en silence",
+                "baselines._ets_forecast : len(y) < 28 compte les jours calendaires (inconnus compris) puis "
+                "interpolate() ; toute exception → None → seasonal_naive sans trace", "test",
+                "nombre minimal de jours OBSERVÉS ; échec, non-convergence et repli comptés et tracés", "L05"),
+    KnownDefect("ML-27", "P3", "Processus ETS parallèles non bornés par la mémoire",
+                "baselines._pool : max_workers = os.cpu_count() quel que soit la RAM libre (machine de 16 Go, "
+                "souvent < 2 Go libres)", "code",
+                "nombre de processus borné par la mémoire libre mesurée et publié", "L05"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
     KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
