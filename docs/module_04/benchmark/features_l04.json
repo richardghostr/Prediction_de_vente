@@ -54,10 +54,11 @@
      "peak_rss_mib": 978.6,
      "free_gib_before": 4.29
     }
-   ]
+   ],
+   "code": "src identique à 4b62d92 (avant L04) ; journal QA 230"
   },
   "apres": {
-   "commit": "4904fe9",
+   "commit": "1c4dfdb",
    "python": "3.14.1",
    "pandas": "2.3.3",
    "numpy": "2.4.6",
@@ -243,7 +244,8 @@
      "peak_rss_mib": 757.9,
      "free_gib_before": 4.09
     }
-   ]
+   ],
+   "code": "mesuré sur l'arbre de travail avant le commit 1c4dfdb (HEAD 4904fe9 + correctifs) ; la construction mesurée est celle de 1c4dfdb (ajouts ultérieurs : contrôle d'ambiguïté des clés, publication du contrat) ; journal QA 231"
   }
  }
 }

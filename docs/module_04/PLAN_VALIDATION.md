@@ -124,3 +124,8 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
 - `tests/module04/test_m04_l03_profile.py` : profils synthétiques attendus, invariance au futur et à l'ordre,
   série entièrement nulle sans division invalide, intermittente distincte d'incomplète, séries jeunes et
   insuffisantes, politique L01 et exclusions, identifiants préservés, aucun mélange, `series_profiles.json`.
+- `tests/module04/test_m04_l04_features.py` : caractéristiques inchangées par les ventes futures (h = 7, 14, 28, 90,
+  contrôle négatif de fuite), promotions futures sans plan, plan disponible à l'origine, parité apprentissage /
+  prévision, jours manquants contre zéros vrais, séries courtes / inconnues / intermittentes / nulles, agrégats,
+  divisions, identifiants composites, indépendance des espaces, contrat des caractéristiques, anciens modèles
+  sérialisés (prévisions identiques), apprentissage de bout en bout à l'horizon 14.

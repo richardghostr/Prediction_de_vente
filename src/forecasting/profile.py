@@ -432,4 +432,12 @@ def profile_panel(df: pd.DataFrame, date_col: str, series_cols: Iterable[str], t
             "thresholds": THRESHOLDS,
             "target_policy_sha256": (target_report or {}).get("policy_sha256"),
             "n_series": len(series), "series": series, "excluded": excl, "summary": summary,
-            "note": "profil descriptif à l'origine ; aucune sélection de modèle n'en découle (L07)"}
+            "note": "profil descriptif à l'origine ; aucune sélection de modèle n'en découle (L07)",
+            # décisions de validation L03 (D-M04-32)
+            "interpretation": {
+                "profil": "description à cette origine, pas une preuve définitive ; toute décision qui l'utilise "
+                          "le recalcule à sa propre origine",
+                "seuils": "seuils marqués « convention » à requalifier sur la validation (L07)",
+                "tendance": "mk_z est une statistique descriptive : significativité non confirmée (autocorrélation "
+                            "des moyennes hebdomadaires non corrigée)",
+                "anomalies": "observations à examiner, jamais supprimées ni corrigées automatiquement"}}

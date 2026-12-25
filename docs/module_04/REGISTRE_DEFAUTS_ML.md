@@ -67,6 +67,14 @@ Résolution L02, protocole et scénario d'information (détail : `RAPPORT_L02.md
   versions de plan déterministes (D-M04-27), variables observées refusées comme connues d'avance (D-M04-28).
   Le scénario oracle ne peut plus transmettre une observation future par configuration.
 
+- **ML-20 à ML-24 et volet caractéristiques de ML-04 (L04)** : 9 tests xfail stricts au commit `4904fe9` (avant
+  correction), résolus au `1c4dfdb` (contrat de caractéristiques v2, D-M04-33 à 38). ML-04 reste ouvert pour la
+  mesure de la précision au-delà de 7 jours (L08, preuve « banc »).
+- Vérifications L04 sans défaut : lags `l0…l6`, moyennes glissantes et écart-type (jours ≤ o, absences NaN) ;
+  calendrier (connu d'avance) ; prix lu à l'origine, reporté du passé, catalogue jamais recopié (M03) ; parité des
+  vecteurs apprentissage / prévision (h = 7, 14, 28) ; `src/features/build.py` (xgboost) : invariance aux ventes
+  futures pour h = 7, 14, 28 (lags ≥ horizon imposés par la configuration).
+
 Défauts écartés après vérification : fuite par lags et fenêtres (aucune, caractéristiques ≤ origine) ;
 fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).
 

@@ -75,8 +75,8 @@ FEATURES: List[FeatureDef] = [
     _f("prod_m28", "vente moyenne par série-jour observée du produit sur 28 jours", PRODUIT, PASSE, NAN_OBS),
     _f("store_m28", "vente moyenne par série-jour observée du magasin sur 28 jours", MAGASIN, PASSE, NAN_OBS),
     _f("prod_trend", "niveau du produit sur 7 jours / sur 28 jours (par série-jour observée)", PRODUIT, PASSE, NAN_DEN),
-    _f("store", "code du magasin appris à l'entraînement", IDENT, PASSE, "−1 si magasin inconnu", "category"),
-    _f("product", "code du produit appris à l'entraînement", IDENT, PASSE, "−1 si produit inconnu", "category"),
+    _f("store", "code du magasin appris à l'entraînement", IDENT, PASSE, "−1 si magasin inconnu", "code (float32), catégoriel si ≤ 200 magasins"),
+    _f("product", "code du produit appris à l'entraînement", IDENT, PASSE, "−1 si produit inconnu", "code (float32), catégoriel si ≤ 200 produits"),
     _f("price_o_rel", "prix au jour o / médiane des prix connus sur [o − 55, o]", REPORT, ORIGINE,
        "NaN sans prix connu ; " + NAN_DEN),
     _f("{c}_hist28", "moyenne de la variable sur [o − 27, o] (jours renseignés)", SERIE, PASSE, NAN_OBS),
@@ -148,3 +148,24 @@ def document() -> Dict:
 
 def fingerprint() -> str:
     return hashlib.sha256(json.dumps(document(), sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def markdown() -> str:
+    """Document lisible du contrat (`docs/module_04/CONTRAT_CARACTERISTIQUES.md`, contrôlé par les tests)."""
+    head = [
+        "# Module 04 — Contrat des caractéristiques du modèle global",
+        "",
+        f"Version **{CONTRACT_VERSION}** — empreinte SHA-256 `{fingerprint()}`.",
+        "",
+        "Document généré depuis `src/features/contract.py` (`contract.markdown()`) ; un test vérifie qu'il est à jour.",
+        "o = origine (dernier jour connu), t = o + h le jour prévu. « Observé » = jour admissible pour l'apprentissage",
+        "(masque L01) : un jour inconnu, fermé, en rupture, invalide ou exclu n'est jamais une vente nulle.",
+        "`{c}` = variable connue d'avance de la configuration (ex. `on_promo`) ; `{event}` = drapeau de calendrier.",
+        "Les modèles entraînés avant L04 gardent la version 1 (même noms ; agrégats et ratios d'avant L04).",
+        "",
+        "| Nom | Définition | Type | Provenance | Disponibilité | Absence |",
+        "|---|---|---|---|---|---|",
+    ]
+    rows = [f"| `{f.name}` | {f.definition} | {f.dtype} | {f.provenance} | {f.availability} | {f.missing} |"
+            for f in FEATURES]
+    return "\n".join(head + rows) + "\n"

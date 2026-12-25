@@ -396,3 +396,20 @@ def test_run_training_horizon_14_publishes_feature_contract(tmp_path):
     assert doc["sha256"] == contract.fingerprint() and doc["version"] == 2
     vm = json.loads((run_dir / "validation_metrics.json").read_text(encoding="utf-8"))
     assert vm["lightgbm"]["model"]["feature_contract"]["version"] == 2
+
+
+def test_contract_document_is_up_to_date():
+    from src.features import contract
+    doc = Path(__file__).resolve().parents[2] / "docs" / "module_04" / "CONTRAT_CARACTERISTIQUES.md"
+    assert doc.read_text(encoding="utf-8").replace("\r\n", "\n") == contract.markdown()
+
+
+def test_l03_decisions_published_in_profiles():
+    """Décisions de validation L03 (D-M04-32) : profil descriptif, Mann-Kendall non présenté comme significatif,
+    anomalies jamais supprimées."""
+    from src.forecasting.profile import profile_panel
+    df = _panel(n_series=2, days=120)
+    doc = profile_panel(df, "date", ["store_id", "product_id"], "quantity", df["date"].max())
+    it = doc["interpretation"]
+    assert "non confirmée" in it["tendance"] and "jamais supprimées" in it["anomalies"] and "L07" in it["seuils"]
+    assert len(doc["series"]) == 2
