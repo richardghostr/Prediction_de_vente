@@ -99,3 +99,15 @@ def test_prior_calibration_is_out_of_sample_and_published(prior_run):
     assert "antérieure" in q["source"] and q["day"]["origins"] == len(pr["calibration_origins"]) + 2
     vp = pd.read_csv(run_dir / "validation_predictions.csv")
     assert "etalonnage_anterieur" not in set(vp["block"])                    # la sélection n'en voit rien
+
+
+def test_bench_seeds_are_new_development_seeds():
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "tests" / "performance"))
+    import experiment_m04_l11bis as ex
+    import m04_synth
+    seeds = set(ex.SEEDS["A"]) | set(ex.SEEDS["B"])
+    assert len(seeds) == 6 and not set(ex.SEEDS["A"]) & set(ex.SEEDS["B"])
+    assert m04_synth.DEV_SEED not in seeds and not seeds & set(m04_synth.FINAL_SEEDS)

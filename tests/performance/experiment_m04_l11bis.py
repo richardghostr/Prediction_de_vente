@@ -41,7 +41,8 @@ PLAN = [(160, ("partage", "anterieur"), ("A", "B")),
         (730, ("bloc",), ("A", "B"))]
 THREADS = "4"
 OWNER = '{"owner": "horizon", "project": "prediction-de-vente", "kind": "qa-run"}'
-assert not set(sum(SEEDS.values(), ())) & set(m04_synth.FINAL_SEEDS) and m04_synth.DEV_SEED not in sum(SEEDS.values(), ())
+# graines distinctes de la graine de développement historique et du premier jeu final (vérifié par
+# tests/module04/test_m04_l11bis_calibration.py::test_bench_seeds_are_new_development_seeds)
 
 
 def _sha() -> str:
