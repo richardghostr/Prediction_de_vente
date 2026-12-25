@@ -33,16 +33,18 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
-    # Après L08 : seul ML-06 reste ouvert (étalonnage des quantiles, L09).
-    KnownDefect("ML-06", "P2", "Quantiles calibrés sur les prévisions qui ont servi à sélectionner",
-                "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
-                "modèle de production réentraîné", "code",
-                "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
+    # Après L09 : aucun défaut ML ouvert (ML-06 résolu en L09, banc experiment_m04_l09.py).
 )}
 
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L09 : ML-06 résolu (bloc d'étalonnage distinct depuis L02, couverture mesurée au test-dev du banc L09
+    # et publiée au test de chaque run ; ancien run sans bloc distinct → abstention, jamais la sélection).
+    KnownDefect("ML-06", "P2", "Quantiles calibrés sur les prévisions qui ont servi à sélectionner",
+                "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
+                "modèle de production réentraîné", "code",
+                "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
     # M04-L09 : audit ciblé de src/models/uncertainty.py et de son branchement (protocole PROTOCOLE_L09.md) ;
     # preuves : tests/module04/test_m04_l09_uncertainty.py (xfail stricts au 1f2d8de, réussis ensuite).
     KnownDefect("ML-32", "P1", "Unités et devises perdues entre l'import et la prévision (réserve L08)",

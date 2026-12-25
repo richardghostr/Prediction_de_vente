@@ -625,7 +625,7 @@ def _total_chart(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, A
     motif = None
     if not q:
         motif = "fourchette non étalonnée pour ce modèle"
-    elif q.get("method") != uncertainty.ADDITIVE or "aggregates" not in q:
+    elif q.get("method") not in uncertainty.CALIBRATED or "aggregates" not in q:
         motif = "fourchette du total non étalonnée pour ce modèle (entraîné avant M04-L09)"
     elif not table:
         motif = "fourchette du total non étalonnée (étalonnage du total en abstention)"

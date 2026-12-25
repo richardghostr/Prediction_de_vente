@@ -149,4 +149,28 @@ rejouée).
 
 ## Addendum
 
-(vide au commit du protocole)
+Toutes les entrées ci-dessous sont postérieures au commit du protocole (`1f2d8de`).
+
+1. **Test ML-34 « prévision nulle » (avant toute mesure).** L'assertion d'origine, quantile `NaN` pour une
+   prévision nulle estimée sur une ligne, supposait une classe « prévision nulle » séparée. Les méthodes L09 n'en
+   ont pas : c'est la correction de ML-35, la continuité en zéro. L'exigence de fond est désormais vérifiée
+   directement : la tranche qui sert une prévision nulle compte au moins n_min(τ) lignes, et la table n'a pas de
+   clé `zero`. Ce test échouait sur le code de départ (`7422106`), qui avait une clé `zero`.
+2. **Décision (§7).** Elle a été appliquée telle quelle au bloc C de la validation. La méthode additive gagne
+   pour « court » seulement. Pour « long » et « large », sa pinball est égale à 1,0202 et 1,0216 × la référence,
+   au-dessus du seuil de 1,02. **Méthode publiée : multiplicative corrigée.** La méthode complémentaire par
+   tranche d'horizon n'est pas évaluée : les écarts de couverture 80 % entre h 1-3 et h 4-7 valent 2,6, 0,1 et
+   1,5 points, sous le seuil de 5 points.
+3. **Nombre de tranches de la méthode multiplicative corrigée (écart déclaré, constaté APRÈS lecture des
+   résultats de validation et du test-dev).** Le §7 ne fixait pas ce nombre. La première implémentation
+   reprenait la règle de la méthode additive (au plus 5 tranches, ⌊n / (4·n_min)⌋) : une seule tranche à la
+   semaine, ce qui supprime l'adaptation à l'échelle d'une méthode à rapports. Au bloc C, la pinball était de
+   1,0187 au lieu de 0,9857 pour « long » ; au test-dev, la largeur 80 % hebdomadaire était ×4,6.
+   - **Correction** : la règle de tranches de la référence multiplicative (au plus 10 tranches, ⌊n / n_min(τ)⌋),
+     avec l'effectif minimal n_min(τ) par tranche. ML-34 ne réapparaît donc pas.
+   - **Motif** : rapprocher la méthode publiée de la référence que la règle a retenue. Le choix de la famille
+     multiplicative n'est pas modifié.
+   - **Preuves** : les deux variantes sont publiées, `benchmark/experiment_l09_intervals_v1_tranches_additives.json`
+     (première) et `benchmark/experiment_l09_intervals.json` (retenue).
+   - Les graines finales et le jeu final n'ont pas été lus.
+4. **Agrégats.** Ils sont additifs comme prévu au §5, et inchangés.

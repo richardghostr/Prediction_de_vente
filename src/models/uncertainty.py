@@ -1,8 +1,10 @@
 """Quantiles et intervalles de prévision (M04-L09, protocole `docs/module_04/PROTOCOLE_L09.md`).
 
-Méthode publiée depuis L09 (`ADDITIVE`) : résidus additifs e = réel − prévu, étalonnés par tranche de niveau
-prévu, sur les prévisions du BLOC D'ÉTALONNAGE de la validation (modèle appris sur le train seul), puis appliqués
-au modèle ré-entraîné. q_τ(ŷ) = max(ŷ + r_τ(tranche(ŷ)), 0).
+Méthode publiée depuis L09 (`METHOD` = `RATIO_V2`, choisie par la règle pré-enregistrée du protocole §7 au banc
+L09 : la méthode additive n'a gagné que pour 1 entreprise sur 3) : rapport réel / prévu par tranche de niveau
+prévu, CORRIGÉ, étalonné sur les prévisions du BLOC D'ÉTALONNAGE de la validation (modèle appris sur le train
+seul), puis appliqué au modèle ré-entraîné. La méthode additive (q = ŷ + r_τ) reste comparée et sert aux
+niveaux agrégés (protocole §5).
 
 - Niveaux 2,5 / 10 / 25 / 50 / 75 / 90 / 97,5 % ; intervalles CENTRAUX 50 % [q25, q75], 80 % [q10, q90],
   95 % [q2,5, q97,5] (ML-36). La médiane q50 est publiée à côté de la prévision ponctuelle, jamais à sa place.
@@ -11,7 +13,8 @@ au modèle ré-entraîné. q_τ(ŷ) = max(ŷ + r_τ(tranche(ŷ)), 0).
 - Statistique d'ordre prudente (rang ⌈(n+1)τ⌉ au-dessus de la médiane, ⌊(n+1)τ⌋ en dessous) ; quantiles
   réarrangés par ligne (jamais croisés), finis, positifs.
 - Une prévision absente (abstention) n'a pas de quantile (NaN) et n'entre jamais dans la couverture : elle est
-  comptée à part (ML-33). Continu en zéro : pas de classe « prévision nulle » séparée (ML-35).
+  comptée à part (ML-33). Continu en zéro : pas de classe « prévision nulle » séparée (ML-35) ; sous la plus
+  petite prévision positive étalonnée, q = ŷ + p_min · (r_τ − 1).
 - Niveaux agrégés (produit, magasin, entreprise au jour, entreprise sur 7 jours cumulés) : étalonnage DIRECT
   des erreurs de l'agrégat, jamais une somme de quantiles marginaux ; une unité par groupe.
 
@@ -36,6 +39,8 @@ MAX_BINS = 5
 MIN_ORIGINS = 2         # les lignes d'une même origine sont dépendantes
 ADDITIVE = "résidus additifs par tranche de niveau prévu"
 RATIO = "rapport réel/prévu par tranche de niveau"
+RATIO_V2 = "rapport réel/prévu par tranche de niveau prévu, corrigé (L09)"
+CALIBRATED = (ADDITIVE, RATIO_V2)          # tables L09 : niveaux, effectifs et motifs publiés
 VERSION = 2
 
 # Référence multiplicative (méthode antérieure à L09), conservée pour les anciens runs et la comparaison
@@ -52,7 +57,7 @@ def n_min(level: float) -> int:
 def weekly(preds: pd.DataFrame) -> pd.DataFrame:
     """Somme par série et par origine des 7 jours h 1-7, semaine complète (réel ET prévu connus) seulement."""
     p = preds.dropna(subset=["y_true", "y_pred"])
-    p = p[p["h"].isin(range(1, 8))]
+    p = p[p["h"].isin(range(1, 8))].sort_values(["series_key", "origin", "h"], kind="stable")   # sommes reproductibles
     groups = p.groupby(["series_key", "origin"])
     complete = groups.filter(lambda g: len(g) == 7 and g["h"].nunique() == 7)
     return complete.groupby(["series_key", "origin"], as_index=False)[["y_true", "y_pred"]].sum()
@@ -72,9 +77,12 @@ def _order_stat(e_sorted: np.ndarray, level: float) -> float:
     return float(e_sorted[k - 1])
 
 
-def _bins(p: np.ndarray, need: int) -> np.ndarray:
-    """Bornes intérieures de tranches à effectifs égaux, chaque tranche comptant au moins `need` lignes."""
-    k = min(MAX_BINS, max(1, len(p) // (4 * need)))
+def _bins(p: np.ndarray, need: int, max_bins: int = MAX_BINS, factor: int = 4) -> np.ndarray:
+    """Bornes intérieures de tranches à effectifs égaux, chaque tranche comptant au moins `need` lignes.
+
+    Additive (§4) : au plus 5 tranches, ⌊n / (4·n_min)⌋. Multiplicative corrigée : règle de la référence (au plus
+    10 tranches, ⌊n / effectif minimal⌋), l'effectif minimal par tranche étant n_min(τ) (addendum L09)."""
+    k = min(max_bins, max(1, len(p) // (factor * need)))
     while k > 1:
         edges = np.unique(np.quantile(p, np.linspace(0, 1, k + 1))[1:-1])
         counts = np.bincount(np.digitize(p, edges), minlength=len(edges) + 1)
@@ -123,6 +131,58 @@ def fit_additive(df: pd.DataFrame, levels: Iterable[float] = LEVELS, horizon: Op
     return table
 
 
+def fit_ratio_corrected(df: pd.DataFrame, levels: Iterable[float] = LEVELS, horizon: Optional[int] = None
+                        ) -> Dict[str, Any]:
+    """Méthode retenue en L09 (règle pré-enregistrée, PROTOCOLE_L09.md §7) : rapport réel / prévu par tranche de
+    niveau prévu, corrigé. Mêmes effectifs minimaux, origines, statistique d'ordre et abstentions que la méthode
+    additive ; tranches sur les prévisions positives. Sous la plus petite prévision positive p_min (prévision
+    nulle comprise) : q = ŷ + p_min · (r_τ − 1), continu en p_min et en 0 (ML-35), sans classe « zéro ».
+    Les lignes à prévision nulle ne servent pas à estimer un rapport : elles sont comptées (`zeros`)."""
+    levels = tuple(levels)
+    n_all = int(len(df))
+    abst = int(df["y_pred"].isna().sum())
+    d = df.dropna(subset=["y_true", "y_pred"])
+    pos = d[d["y_pred"] > 0]
+    n = int(len(pos))
+    n_orig = int(d["origin"].nunique()) if "origin" in d else None
+    p = pos["y_pred"].to_numpy(float)
+    r = pos["y_true"].to_numpy(float) / p if n else np.asarray([], float)
+    table: Dict[str, Any] = {"method": RATIO_V2, "version": VERSION, "n": n, "rows": n_all, "abstentions": abst,
+                             "zeros": int(len(d) - n), "origins": n_orig, "horizon": horizon,
+                             "p_min": float(p.min()) if n else None, "levels": {}, "motifs": {}}
+    for a in levels:
+        k = str(a)
+        need = n_min(a)
+        if n_orig is not None and n_orig < MIN_ORIGINS:
+            table["levels"][k] = None
+            table["motifs"][k] = (f"{n_orig} origine(s) d'étalonnage, au moins {MIN_ORIGINS} nécessaires (les "
+                                  "jours d'une même origine ne sont pas indépendants)")
+            continue
+        if n < need:
+            table["levels"][k] = None
+            table["motifs"][k] = f"{n} prévisions positives étalonnables, au moins {need} nécessaires au niveau {a:g}"
+            continue
+        edges = _bins(p, need, max_bins=N_BINS, factor=1)
+        b = np.digitize(p, edges)
+        ratios, counts = [], []
+        for i in range(len(edges) + 1):
+            ri = np.sort(r[b == i])
+            ratios.append(_order_stat(ri, a))
+            counts.append(int(len(ri)))
+        table["levels"][k] = {"edges": [float(x) for x in edges], "ratios": ratios, "counts": counts}
+    return table
+
+
+def _raw_ratio_v2(table: Dict[str, Any], entry: Optional[Dict[str, Any]], p: np.ndarray) -> np.ndarray:
+    if not entry:
+        return np.full_like(p, np.nan)
+    pz = np.nan_to_num(p)
+    f = np.asarray(entry["ratios"], float)[np.digitize(pz, np.asarray(entry["edges"], float))]
+    pm = float(table["p_min"])
+    q = np.where(pz >= pm, pz * f, pz + pm * (f - 1.0))
+    return np.where(np.isnan(p), np.nan, np.maximum(q, 0.0))
+
+
 def _raw_additive(entry: Optional[Dict[str, Any]], p: np.ndarray) -> np.ndarray:
     if not entry:
         return np.full_like(p, np.nan)
@@ -145,7 +205,7 @@ def _raw_ratio(table: Dict[str, Any], p: np.ndarray, level: float) -> np.ndarray
 def table_levels(table: Optional[Dict[str, Any]]) -> List[float]:
     if not table:
         return []
-    if table.get("method") == ADDITIVE:
+    if table.get("method") in CALIBRATED:
         return sorted(float(k) for k in table["levels"])
     return sorted(float(k) for k in table["zero"])
 
@@ -153,6 +213,8 @@ def table_levels(table: Optional[Dict[str, Any]]) -> List[float]:
 def _raw(table: Dict[str, Any], p: np.ndarray, lv: List[float]) -> np.ndarray:
     if table.get("method") == ADDITIVE:
         return np.vstack([_raw_additive(table["levels"][str(a)], p) for a in lv])
+    if table.get("method") == RATIO_V2:
+        return np.vstack([_raw_ratio_v2(table, table["levels"][str(a)], p) for a in lv])
     return np.vstack([_raw_ratio(table, p, a) for a in lv])
 
 
@@ -196,16 +258,21 @@ def crossings(table: Optional[Dict[str, Any]], pred) -> int:
     return int(bad.sum())
 
 
+METHOD = RATIO_V2       # méthode publiée, décidée par la règle pré-enregistrée (PROTOCOLE_L09.md §7, banc L09)
+FITTERS = {ADDITIVE: fit_additive, RATIO_V2: fit_ratio_corrected}
+
+
 def fit_tables(preds: pd.DataFrame, levels: Iterable[float] = LEVELS, n_bins: Optional[int] = None,
-               source: str = "validation", horizon: Optional[int] = None) -> Dict[str, Any]:
+               source: str = "validation", horizon: Optional[int] = None, method: str = METHOD) -> Dict[str, Any]:
     """Tables jour et semaine (série × 7 jours) d'UN modèle (`preds` : series_key, origin, h, y_true, y_pred).
 
     `n_bins` : ignoré (compatibilité d'appel), le nombre de tranches suit l'effectif (protocole L09 §4)."""
     levels = tuple(levels)
+    fit = FITTERS[method]
     h = horizon if horizon is not None else (int(preds["h"].max()) if len(preds) and "h" in preds else None)
     return {"version": VERSION, "levels": list(levels), "intervals": {k: list(v) for k, v in INTERVALS.items()},
-            "source": source, "method": ADDITIVE,
-            "day": fit_additive(preds, levels, horizon=h), "week": fit_additive(weekly(preds), levels, horizon=7)}
+            "source": source, "method": method,
+            "day": fit(preds, levels, horizon=h), "week": fit(weekly(preds), levels, horizon=7)}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -307,7 +374,7 @@ def coverage(tables: Dict[str, Any], preds: pd.DataFrame) -> Dict[str, Any]:
 def _one(t: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not t:
         return {"status": "non étalonné"}
-    if t.get("method") != ADDITIVE:
+    if t.get("method") not in CALIBRATED:
         return {"status": "méthode antérieure à L09", "levels": table_levels(t)}
     cal = [float(k) for k, v in t["levels"].items() if v]
     return {"status": "étalonné" if cal else "non étalonné", "levels": cal, "n": t["n"],

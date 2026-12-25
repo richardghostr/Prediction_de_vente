@@ -104,7 +104,7 @@ def calibration_tables(chosen: pd.DataFrame, protocol: Dict[str, Any], horizon: 
     if not cal or "block" not in chosen:
         return {"version": uncertainty.VERSION, "levels": list(uncertainty.LEVELS), "source": None,
                 "status": protocol.get("calibration_status") or "étalonnage non évalué : aucun bloc d'étalonnage",
-                "method": uncertainty.ADDITIVE, "day": None, "week": None, "aggregates": None,
+                "method": uncertainty.METHOD, "day": None, "week": None, "aggregates": None,
                 "coverage_note": COVERAGE_NOTE}
     calib = chosen[chosen["block"] == "etalonnage"]
     tables = uncertainty.fit_tables(calib, source=f"validation — bloc d'étalonnage (origines {cal[0]} à {cal[-1]}),"

@@ -15,7 +15,7 @@ précédent par le propriétaire.
 | L06 | ML et réglage | ML-11 | réglage sur développement seul, stabilité multi-graines | écart entre graines borné |
 | L07 | Sélection adaptative et replis | ML-03, ML-12 | `selection.py` | NaN jamais classé ; regret de sélection mesuré |
 | L08 | Horizons et hiérarchies | ML-04, ML-09 | entraînement direct ou récursif mesuré à 7/14/28/90 ; agrégats | chaque horizon publié a une mesure ; sinon « non évalué » — **livré** (`RAPPORT_L08.md` : récursion corrigée retenue, direct rejeté, hiérarchie bottom-up, ML-28 à ML-31 résolus) |
-| L09 | Incertitude et calibration | ML-06 | calibration sur bloc dédié | couverture empirique dans la tolérance |
+| L09 | Incertitude et calibration | ML-06 (+ ML-32 à ML-37) | calibration sur bloc dédié | couverture empirique dans la tolérance — **livré** (`RAPPORT_L09.md`) : couverture 80 % jour au test-dev 86,3 % « long », 84,4 % « large », abstention « court » |
 | L10 | Explicabilité et intégration | — | rapports, API, SPA, migrations de configuration, compatibilité des anciens runs | recette e2e synthétique, aucune régression M01-M03 |
 | L11 | Validation finale | — | ouverture unique du jeu scellé | critères fixés en L00-L02, résultat publié tel quel |
 

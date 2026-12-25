@@ -1,4 +1,4 @@
-# Module 04 — Contrat de prévision (après L08)
+# Module 04 — Contrat de prévision (après L09)
 
 Ce document décrit ce que publie une prévision : `src.inference.predict.forecast`, l'API `/predict` et le service
 de l'interface. Toute évolution de ce contrat est une décision datée (`DECISIONS_ARCHITECTURE.md`).
@@ -89,3 +89,49 @@ dans `model_info.fallback`. Ce n'est jamais un 0.
 - Population : lignes à vérité admissible ; abstentions comptées à part.
 - Une comparaison entre modèles se fait sur la population commune.
 - Indéfini : `null` avec un motif.
+
+## 6. Intervalles de prévision (L09, D-M04-68 à D-M04-70, D-M04-72)
+
+Source : `quantiles.json` du run (`version` 2). Les tables sont étalonnées sur le **bloc d'étalonnage** de la
+validation, avec le modèle appris sur le train seul, puis appliquées au modèle ré-entraîné. `run.json` →
+`uncertainty` en publie le résumé : méthode, niveaux étalonnés, effectifs, origines, motifs.
+
+| Champ | Sens |
+|---|---|
+| `method` | `rapport réel/prévu par tranche de niveau prévu, corrigé (L09)` au jour et à la semaine ; agrégats : `résidus additifs par tranche de niveau prévu` |
+| `day`, `week` | table série × jour et série × 7 jours (h 1-7, semaine complète) ; `levels` : {niveau : tranches ou `null`}, `motifs` : {niveau : motif d'abstention}, `n`, `origins`, `abstentions`, `zeros`, `horizon` |
+| `aggregates` | `produit_jour`, `magasin_jour`, `entreprise_jour`, `entreprise_7j` → {unité : table} ou `null` |
+| `status` | `évalué` ou motif d'abstention du bloc (aucune origine d'étalonnage) |
+| `coverage_note` | couverture **empirique** (aucune garantie théorique après ré-entraînement) |
+
+Lecture côté utilisateur :
+
+- **Prévision ponctuelle** : `quantity_pred` (pred). **Médiane** (`mediane`, q50) : publiée à côté, jamais à sa
+  place.
+- **Intervalle de prévision** : 80 % = [q10, q90], 95 % = [q2,5, q97,5], 50 % = [q25, q75]. La couverture d'un
+  intervalle est la part des réels qui y tombent.
+- **Intervalle non étalonné** : `null`, affiché « non étalonnée », avec un motif (effectif insuffisant, une seule
+  origine, ancien run, etc.). Aucun intervalle n'est inventé et aucun n'est tiré des erreurs du test.
+- **Horizon non évalué** : au-delà de la fenêtre d'étalonnage (J > H), intervalles `null` ; la prévision est
+  conservée et marquée « non évalué ».
+- **Agrégat partiel** : il est déclaré comme en L08. La fourchette d'un total provient de l'étalonnage direct
+  de ce total, jamais d'une somme de quantiles.
+- **Ventes, pas demande** : une prévision porte sur les ventes enregistrées. Une rupture passée limite ce qui a
+  été vendu.
+- **Stock conseillé** (`stock_90`, existant) : quantile 90 % de la semaine, `null` si ce niveau n'est pas
+  étalonné ou si la semaine est incomplète. Aucune recommandation nouvelle.
+
+Export CSV (`forecasts.csv`) : `quantite_prevue`, `mediane`, `bas_80`, `haut_80`, `bas_95`, `haut_95`,
+`fourchette` (« étalonnée (validation) » ou « non étalonnée »), `unite`, `devise` si connues, `evaluation`.
+
+## 7. Unités et devises (L09, D-M04-71)
+
+- Chemin : `labels.json` de la version de données (`units` : colonne d'unité, colonne de devise, une ligne par
+  série), puis `units.json` du run, puis colonnes `unit` et `currency` des lignes prévues et des totaux.
+- `model_info.units` : `status` (`unique`, `plusieurs` ou `inconnue`), `units`, `currencies`, `motif`.
+- Avec plusieurs unités, un total est publié par jour **et** par unité ; le tableau de bord donne les ventes
+  prévues par unité et ne trace aucun total commun ; la répartition par magasin est faite par magasin et par
+  unité.
+- Avec plusieurs devises, le chiffre d'affaires est publié par devise (`revenue_by_currency`), sans conversion.
+- Avec une unité inconnue (ancien run, import antérieur à L09 ou fichier sans colonne d'unité), les totaux
+  restent calculés et le motif est publié.
