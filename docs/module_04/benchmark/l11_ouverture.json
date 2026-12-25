@@ -1,0 +1,19 @@
+{
+  "opened_at": "2026-12-25T22:20:28",
+  "authorization": "Mission M04-L11 — Validation scientifique finale d'Horizon (message du propriétaire, 25/12/2026)",
+  "git_sha": "e89844524267d74d395b76ac4ca16939958da18a",
+  "command": [
+    "tests/validation/runner_m04_l11.py",
+    "--jeu",
+    "final",
+    "--autorisation",
+    "Mission M04-L11 — Validation scientifique finale d'Horizon (message du propriétaire, 25/12/2026)",
+    "--work",
+    "C:\\Users\\richa\\AppData\\Local\\Temp/horizon-qa-l11",
+    "--out",
+    "docs/module_04/benchmark/l11_validation_finale.json",
+    "--ci-evidence",
+    "e89844524267d74d395b76ac4ca16939958da18a:51848245003:success"
+  ],
+  "policy": "ouverture unique ; en cas d'échec, l'échec est publié tel quel, aucun seuil n'est modifié et le jeu final n'est jamais rejoué (PLAN_VALIDATION.md §4, D-M04-24)"
+}

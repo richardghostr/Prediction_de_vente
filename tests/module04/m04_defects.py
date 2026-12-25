@@ -33,6 +33,17 @@ class KnownDefect:
 
 
 KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L11 : constatés par la validation finale (jeu scellé, ouverture unique, e898445) ; preuve = banc
+    # benchmark/l11_validation_finale.json. Toute correction exige un NOUVEAU jeu final (D-M04-80).
+    KnownDefect("ML-45", "P1", "Intervalles en abstention sur historique court (critère 5 non satisfait)",
+                "entreprise « court » (160 jours) : une seule origine dans le bloc d'étalonnage (112 lignes), la "
+                "méthode L09 exige 2 origines ; tous les niveaux sont null", "banc",
+                "étalonnage qualifié sur historique court, ou règle de validation dédiée décidée par le "
+                "propriétaire, puis nouveau jeu final", "après M04 (plan de correction RAPPORT_L11 §9)"),
+    KnownDefect("ML-46", "P2", "Profil saison_tendance au-delà de 1,05 × la meilleure baseline (critère 2)",
+                "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
+                "baseline retenue sur la validation, donc aucun repli", "banc",
+                "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
 )}
 
 
