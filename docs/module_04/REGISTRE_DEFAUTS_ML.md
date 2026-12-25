@@ -111,3 +111,17 @@ Défauts écartés après vérification : fuite par lags et fenêtres (aucune, c
 fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).
 
 Hors registre ML (rappel) : SEC-06, SEC-07 ouverts (aucune exposition publique) ; ING-16, ING-24 partiels.
+
+## Défauts ouverts en L09 (audit ciblé de l'incertitude et réserve L08 sur les unités)
+
+Constatés au commit `7422106`, reproduits par `tests/module04/test_m04_l09_uncertainty.py` (xfail stricts au
+commit du protocole `PROTOCOLE_L09.md`, avant toute correction).
+
+| ID | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-32 | P1 | Unités et devises perdues entre l'import et la prévision (réserve L08) : `ingest.normalize` détecte la colonne d'unité et de devise (anomalies `units.several`, `prices.several_currencies`) puis ne la publie pas ; `hierarchy.aggregate` sait séparer les unités, mais ne les reçoit jamais. | test : `test_ml32_import_keeps_each_series_unit_and_currency`, `test_ml32_forecast_total_never_adds_different_units` | Total entreprise, tableau de bord et répartition par magasin additionnent des kg, des pièces et des litres. | L09 |
+| ML-33 | P1 | Prévision manquante traitée comme une prévision nulle : `uncertainty.quantile` envoie une prévision NaN (abstention) vers le quantile des prévisions nulles ; `coverage` compte ces lignes. | test : `test_ml33_missing_forecast_gets_no_quantile`, `test_ml33_coverage_counts_abstentions_apart` | Fourchette inventée pour une série sans prévision ; couverture biaisée par les abstentions. | L09 |
+| ML-34 | P2 | Quantiles publiés sur des effectifs insuffisants : quantile des prévisions nulles sans effectif minimal (une ligne suffit) ; quantile 90 % ou 95 % sur 20 lignes par tranche. | test : `test_ml34_zero_forecast_quantile_needs_enough_rows`, `test_ml34_tail_quantile_needs_enough_rows` | Bornes de queue estimées sur deux ou trois dépassements. | L09 |
+| ML-35 | P2 | Rapports multiplicatifs instables près de zéro : q = p × rapport pour p > 0, quantile des zéros pour p = 0 ; le quantile saute en 0. | test : `test_ml35_quantile_is_continuous_near_zero` | Fourchette nulle pour une prévision de 0,001 et de plusieurs unités pour 0. | L09 |
+| ML-36 | P2 | P95 unilatéral confondu avec un intervalle central à 95 % : niveaux 0,1 / 0,5 / 0,9 / 0,95 seulement ; couverture publiée = part y ≤ q. | test : `test_ml36_central_95_interval_is_calibrated`, `test_ml36_coverage_is_published_for_central_intervals` | Critère « 95 % ≥ 90 % » invérifiable ; lecture fausse d'un quantile unilatéral. | L09 |
+| ML-37 | P1 | Fourchette tirée des erreurs du test quand l'étalonnage s'abstient : `service.day_band` retombe sur `service.bands` (résidus de `test_predictions.csv`) ; la fourchette du total du tableau de bord aussi. | test : `test_ml37_no_band_from_test_when_calibration_abstains` | Le test sert à étalonner ; fourchette affichée alors que l'étalonnage est insuffisant. | L09 |

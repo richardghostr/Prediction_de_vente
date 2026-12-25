@@ -38,6 +38,30 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
                 "modèle de production réentraîné", "code",
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
+    # M04-L09 : audit ciblé de src/models/uncertainty.py et de son branchement (protocole PROTOCOLE_L09.md) ;
+    # preuves : tests/module04/test_m04_l09_uncertainty.py (xfail stricts au commit du protocole).
+    KnownDefect("ML-32", "P1", "Unités et devises perdues entre l'import et la prévision (réserve L08)",
+                "ingest.normalize détecte la colonne d'unité / de devise puis ne la publie pas ; les totaux de "
+                "predict.forecast et du service additionnent toutes les séries", "test",
+                "unité et devise de chaque série tracées jusqu'aux prévisions ; totaux par unité ; « unité "
+                "inconnue » déclarée sinon", "L09"),
+    KnownDefect("ML-33", "P1", "Prévision manquante traitée comme une prévision nulle",
+                "uncertainty.quantile : np.where(p > 0, …, zero) envoie NaN vers le quantile des zéros ; "
+                "coverage compte ces lignes", "test",
+                "aucun quantile pour une abstention ; abstentions comptées à part", "L09"),
+    KnownDefect("ML-34", "P2", "Quantiles publiés sur des effectifs insuffisants",
+                "uncertainty._fit : quantile des zéros sans effectif minimal ; quantiles de queue sur 20 lignes "
+                "par tranche", "test", "effectif minimal par niveau, null + motif sinon", "L09"),
+    KnownDefect("ML-35", "P2", "Rapports multiplicatifs instables près de zéro",
+                "uncertainty.quantile : q = p × rapport pour p > 0, quantile des zéros pour p = 0 (discontinu)",
+                "test", "quantile continu au voisinage de zéro", "L09"),
+    KnownDefect("ML-36", "P2", "P95 unilatéral confondu avec un intervalle central à 95 %",
+                "LEVELS = (0,1 ; 0,5 ; 0,9 ; 0,95) ; coverage publie la part y ≤ q", "test",
+                "niveaux 2,5 % et 97,5 % étalonnés ; couverture des intervalles centraux publiée", "L09"),
+    KnownDefect("ML-37", "P1", "Fourchette tirée des erreurs du test quand l'étalonnage s'abstient",
+                "service.day_band retombe sur service.bands (quantiles des résidus de test_predictions.csv) ; "
+                "la fourchette du total du tableau de bord aussi", "test",
+                "null + motif quand l'étalonnage est insuffisant ; le test ne sert jamais à étalonner", "L09"),
 )}
 
 
