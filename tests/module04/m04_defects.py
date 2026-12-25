@@ -63,6 +63,26 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     KnownDefect("ML-11", "P2", "Instabilité de LightGBM selon la graine sur historique court",
                 "banc L00 : weekly_WAPE test-dev de l'entreprise courte 0,117 / 0,106 selon la graine (9 %)", "banc",
                 "écart entre graines borné et publié", "L06"),
+    # M04-L04 : audit des caractéristiques du modèle global (preuves : test_m04_l04_features.py).
+    KnownDefect("ML-20", "P1", "Lags « même jour de semaine » lus après l'origine quand h > 7",
+                "global_gbm._features : wd_k = Y[:, t - 7k] avec k ≥ 1 ; pour h > 7, t - 7 > o (vente future à "
+                "l'apprentissage, NaN en prévision) ; idem store_dow / tot_dow s'ils étaient étendus", "test",
+                "toute caractéristique d'une origine o ne lit que des jours ≤ o, pour h = 1 … 90", "L04"),
+    KnownDefect("ML-21", "P2", "Jour inconnu compté comme vente nulle dans les agrégats",
+                "global_gbm._Panel : np.nan_to_num(Y) puis sommes divisées par 28 jours calendaires (prod_m28, "
+                "store_m28, store_dow, tot_dow, an dernier)", "test",
+                "agrégats rapportés aux seuls jours observés ; aucun jour observé → indéfini (NaN)", "L04"),
+    KnownDefect("ML-22", "P2", "Divisions par epsilon dans les caractéristiques",
+                "global_gbm : max(sm28, 1e-6), max(tot56, 1e-6), max(nz, 1e-3) → ratios arbitraires (10^6)", "test",
+                "dénominateur nul → valeur indéfinie (NaN), jamais un epsilon ni un infini", "L04"),
+    KnownDefect("ML-23", "P2", "Identifiants composites ambigus ou découpés sur le séparateur",
+                "global_gbm : magasin retrouvé par k.split(' / ') ; join_key confond (« A / B », « C ») et "
+                "(« A », « B / C ») : deux séries fusionnées en silence", "test",
+                "identifiants pris dans les colonnes ; clé ambiguë refusée explicitement", "L04"),
+    KnownDefect("ML-24", "P3", "Arrêt anticipé mesuré avec les promotions réelles futures",
+                "global_gbm.fit : la réserve interne lit on_promo réel des jours prévus (oracle) alors que la "
+                "sélection et la production sont « sans plan »", "test",
+                "réserve interne dans le scénario de sélection (sans plan)", "L04"),
     KnownDefect("ML-12", "P2", "Marge de référence qui garde LightGBM contre un meilleur candidat",
                 "banc L00, entreprise courte : ETS 22 % meilleur en validation, sous la marge de 25 % → "
                 "lightgbm retenu, pire modèle non naïf sur test-dev", "banc",
