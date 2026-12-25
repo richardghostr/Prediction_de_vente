@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from m04_defects import known_defect
+
 
 
 # --- ML-38 : devise inconnue ou non euro affichée en euros -------------------------------------------------------
@@ -65,3 +67,47 @@ def test_ml40_version_change_without_new_dates_is_flagged(cfg, trained_run, monk
     titles = [a["title"] for a in service.alerts(ctx, [])]
     service.invalidate()
     assert any("données ont changé" in t for t in titles), titles
+
+
+# --- ML-42 : sentinelle « inconnue » publiée comme code de devise (recette HTTP L10) ------------------------------
+@known_defect("ML-42", "revenue_currency vaut « inconnue » au lieu de null")
+def test_ml42_unknown_currency_sentinel_is_never_published_as_a_code():
+    from src.forecasting import units
+    from src.serve.service import _revenue_kpi
+    per = pd.DataFrame({"revenue_pred": [10.0, 20.0], "currency": [units.UNKNOWN, units.UNKNOWN]})
+    k = _revenue_kpi(per)
+    assert k["revenue_currency"] is None
+    assert "devise" in (k.get("revenue_currency_motif") or "")
+
+
+# --- ML-43 : tableau de bord inutilisable avec plusieurs unités (recette navigateur L10) ---------------------------
+def _run_charts(tmp_path, script):
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js absent : vérifié par la recette navigateur")
+    js = Path(__file__).resolve().parents[2] / "src" / "web" / "assets" / "js"
+    for name in ("charts.js", "ui.js"):
+        shutil.copy(js / name, tmp_path / name)
+    (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+    # bouchon minimal : ui.js s'abonne à des événements de document au chargement ; aucun graphique n'est monté
+    stub = ("globalThis.document = { addEventListener() {}, querySelector() { return null; }, "
+            "querySelectorAll() { return []; }, documentElement: { dataset: {} } };\n"
+            "globalThis.window = globalThis;\n"
+            "globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });\n")
+    (tmp_path / "probe.js").write_text(stub + script, encoding="utf-8")
+    r = subprocess.run([node, str(tmp_path / "probe.js")], capture_output=True, text=True, timeout=60)
+    return (r.stdout.strip() or r.stderr.strip()[-300:])
+
+
+@known_defect("ML-43", "forecastChart lève RangeError sans historique (unités mêlées)")
+def test_ml43_total_chart_without_history_does_not_crash(tmp_path):
+    out = _run_charts(tmp_path, """const { forecastChart } = await import("./charts.js");
+try {
+  forecastChart(null, { history: [], forecast: [{ date: "2024-07-01", y: 3, lo: null, hi: null }] });
+  forecastChart(null, { history: [], forecast: [] });
+  console.log("ok");
+} catch (e) { console.log("crash " + e.name); }
+""")
+    assert out == "ok", out
