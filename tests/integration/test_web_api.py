@@ -163,7 +163,9 @@ def test_dashboard_and_forecasts(client, company, space):
     assert d.status_code == 200, d.text
     d = d.json()
     assert _no_nan(d) and d["kpi"]["units"] > 0 and len(d["total"]["forecast"]) == 7
-    assert all(lo <= y <= hi for _, y, lo, hi in d["total"]["forecast"])
+    # M04-L09 (ML-37) : fourchette du total étalonnée sur l'agrégat, ou null + motif (jamais tirée du test)
+    assert all(lo <= y <= hi if lo is not None and hi is not None else d["total"]["band_motif"]
+               for _, y, lo, hi in d["total"]["forecast"])
     f = client.get(f"/api/spaces/{sid}/forecasts?horizon=14").json()
     assert _no_nan(f) and f["horizon"] == 14 and all(len(r["spark_fc"]) == 14 for r in f["rows"])
     assert {r["reliability"] for r in f["rows"]} <= {"bonne", "moyenne", "faible", "inconnue"}
@@ -193,7 +195,8 @@ def test_csv_export_is_french_excel_friendly(client, company):
     r = client.get(f"/api/spaces/{sid}/forecasts.csv?horizon=7")
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
     lines = r.content.decode("utf-8-sig").splitlines()
-    assert lines[0].startswith("date;store_id;product_id;h;quantite_prevue;bas_80;haut_80")
+    assert lines[0].startswith("date;store_id;product_id;h;quantite_prevue;mediane;bas_80;haut_80;bas_95;haut_95;"
+                               "fourchette")
     assert len(lines) == 1 + 7 * 4                 # S2 / P2 en quarantaine : non prévue
 
 

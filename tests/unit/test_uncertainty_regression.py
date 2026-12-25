@@ -26,5 +26,7 @@ def test_sparse_positive_predictions_abstain():
         for i in range(40)
     ])
     tables = fit_tables(preds)
-    assert tables["day"] is None
-    assert tables["week"] is None
+    # M04-L09 : une seule origine (lignes dépendantes) : aucun niveau étalonné, motif publié pour chacun
+    for lvl in ("day", "week"):
+        t = tables[lvl]
+        assert t is None or (all(v is None for v in t["levels"].values()) and set(t["motifs"]) == set(t["levels"]))

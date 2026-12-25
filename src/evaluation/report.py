@@ -127,9 +127,15 @@ def enrich_run(cfg: Config, run_id: Optional[str] = None) -> Path:
     if not (run_dir / "quantiles.json").exists():
         vp = pd.read_csv(run_dir / "validation_predictions.csv", parse_dates=[spec.date_col, "origin"])
         vp = vp[vp["model"] == run["selected"]]
-        if "block" in vp:                       # M04-L02 : bloc d'étalonnage seulement
-            vp = vp[vp["block"] == "etalonnage"]
-        save_json(run_dir / "quantiles.json", uncertainty.fit_tables(vp.dropna(subset=["y_pred"])))
+        # M04-L09 : mêmes tables que l'entraînement (bloc d'étalonnage seul ; run antérieur à M04-L02 sans bloc
+        # distinct de la sélection → abstention motivée, ML-06)
+        from src.forecasting import units as units_mod
+        from src.models.train import calibration_tables
+        proto = run.get("protocol") or {"calibration_status": "étalonnage non évalué : run antérieur à M04-L02, "
+                                                              "aucun bloc d'étalonnage distinct de la sélection"}
+        save_json(run_dir / "quantiles.json",
+                  calibration_tables(vp, proto, int(run["spec"]["horizon"]), spec.series_cols,
+                                     units_mod.for_run(run_dir)))
     mpath = cfg.reports_dir / run_dir.name / "metrics_test.json"
     if mpath.exists():
         metrics = load_json(mpath)
@@ -482,12 +488,24 @@ def _write_markdown(path: Path, run, val, results, analysis, selected, data, cfg
               f"{_pct(st['weekly_WAPE'])}, biais {_pct(st['bias_pct'])}.", ""]
     if analysis.get("quantile_coverage"):
         L += ["### Quantiles (étalonnés sur la validation, vérifiés ici)", "",
-              "Couverture = part des cas où le réel est ≤ au quantile ; elle doit être proche du niveau.", "",
+              "Couverture unilatérale = part des cas où le réel est ≤ au quantile ; elle doit être proche du niveau. "
+              "Couverture empirique, prévisions en abstention exclues et comptées (M04-L09).", "",
               "| Niveau | Couverture jour | Couverture semaine |", "|---|---|---|"]
         qc = analysis["quantile_coverage"]
-        for a in qc.get("day", {}):
-            L.append(f"| {float(a):.0%} | {_pct(qc['day'][a]['coverage'])} "
-                     f"| {_pct(qc.get('week', {}).get(a, {}).get('coverage'))} |")
+        day, week = qc.get("day") or {}, qc.get("week") or {}
+
+        def _cov(d, a):
+            return _pct((d.get(a) or {}).get("coverage")) if isinstance(d.get(a), dict) or d.get(a) is None else "—"
+        for a in [k for k in day if k.replace(".", "", 1).isdigit()]:
+            L.append(f"| {float(a):.1%} | {_cov(day, a)} | {_cov(week, a)} |")
+        iv = day.get("intervals") or {}
+        if any(iv.get(k) for k in ("50", "80", "95")):
+            L += ["", "| Intervalle central | Couverture jour | Largeur moyenne | Lignes |", "|---|---|---|---|"]
+            for k in ("50", "80", "95"):
+                r = iv.get(k)
+                L.append(f"| {k} % | {_pct(r['coverage'])} | {_num(r['width'])} | {r['n']} |" if r
+                         else f"| {k} % | non étalonné | — | — |")
+            L.append(f"\nPrévisions en abstention (sans quantile) : {iv.get('abstentions', 0)}.")
         L.append("")
     L += ["## 4. Lecture", "",
           "- **WAPE** : part du volume vendu mal prévue (jour par jour). **WAPE hebdo** : même mesure sur le total "

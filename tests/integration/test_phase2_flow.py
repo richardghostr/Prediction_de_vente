@@ -18,16 +18,22 @@ def test_run_has_profiles_and_quantiles_verified_on_test(cfg, trained_run):
     q = load_json(trained_run / "quantiles.json")
     # M04-L02 : étalonnage sur le bloc d'étalonnage seul ; niveau sans assez de cas = abstention motivée
     assert q["source"].startswith("validation — bloc d'étalonnage") and q["day"]
-    assert all((not q.get(lvl)) == (lvl in q["abstention"]) for lvl in ("day", "week"))
+    # M04-L09 : abstention motivée PAR NIVEAU (effectif minimal, origines), jamais un niveau vide sans motif
+    for lvl in ("day", "week"):
+        assert all((v is None) == (k in q[lvl]["motifs"]) for k, v in q[lvl]["levels"].items())
     d = load_json(trained_run / "demand.json")
     run = load_json(trained_run / "run.json")
     assert set(d["series"]) <= set(run["series"]) and d["summary"]
     a = load_json(cfg.reports_dir / trained_run.name / "metrics_test.json")["analysis"]
     for lvl in [x for x in ("day", "week") if q.get(x)]:
-        for lv in ("0.1", "0.5", "0.9", "0.95"):
-            c = a["quantile_coverage"][lvl][lv]["coverage"]
-            assert 0 <= c <= 1
-    assert a["quantile_coverage"]["day"]["0.95"]["coverage"] >= a["quantile_coverage"]["day"]["0.1"]["coverage"]
+        for lv, t in q[lvl]["levels"].items():
+            c = a["quantile_coverage"][lvl][lv]
+            assert (c is None) == (t is None) and (c is None or 0 <= c["coverage"] <= 1)
+    cal = [lv for lv, t in q["day"]["levels"].items() if t]
+    assert "0.1" in cal and "0.9" in cal
+    hi = max(cal, key=float)
+    assert a["quantile_coverage"]["day"][hi]["coverage"] >= a["quantile_coverage"]["day"]["0.1"]["coverage"]
+    assert a["quantile_coverage"]["day"]["intervals"]["80"]["n"] > 0
     assert a["by_profile"] and a["store_total"]["WAPE"] >= 0
     assert all("weekly_WAPE" in r for r in a["by_series"])
 
@@ -50,8 +56,11 @@ def week_tables(trained_run, monkeypatch):
     from src.serve import service
     vp = pd.read_csv(trained_run / "validation_predictions.csv", parse_dates=["date", "origin"])
     run = load_json(trained_run / "run.json")
+    # table injectée seulement : effectif minimal abaissé (36 semaines) pour exercer le chemin du stock conseillé
+    monkeypatch.setattr(uncertainty, "MIN_TAIL", 1)
     tables = uncertainty.fit_tables(vp[vp["model"] == run["selected"]], source="validation")
-    assert tables["week"], "jeu de test trop petit même pour la table injectée"
+    monkeypatch.setattr(uncertainty, "MIN_TAIL", 5)
+    assert tables["week"]["levels"]["0.9"], "jeu de test trop petit même pour la table injectée"
     real = service.extras
     monkeypatch.setattr(service, "extras", lambda ctx: {**real(ctx), "quantiles": tables})
     service.invalidate()
@@ -68,7 +77,10 @@ def test_api_exposes_profiles_stock_and_weekly_reliability(client, week_tables):
     store, product = r0["store"], r0["product"]
     sd = client.get(f"/api/spaces/demo/series?store={store}&product={product}&horizon=7").json()
     assert sd["profile"] == r0["profile"]
-    assert sd["week"]["q95"] >= sd["week"]["q90"] >= sd["week"]["q50"] >= 0
+    assert sd["week"]["q90"] >= sd["week"]["q50"] >= 0
+    # M04-L09 (ML-34, ML-36) : 97,5 % publié seulement si étalonné (40 semaines au moins ici), jamais inventé
+    assert (sd["week"].get("q975") is None) == (week_tables["week"]["levels"]["0.975"] is None)
+    assert sd["week"].get("q975") is None or sd["week"]["q975"] >= sd["week"]["q90"]
     assert all(f["lo"] <= f["hi"] for f in sd["forecast"])
     dash = client.get("/api/spaces/demo/dashboard?horizon=7").json()
     assert dash["profiles"] and dash["store_total"]["WAPE"] >= 0

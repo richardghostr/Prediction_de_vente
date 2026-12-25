@@ -160,6 +160,7 @@ def metrics():
 def predict(req: ForecastRequest):
     c = _loaded()
     hist = pd.DataFrame([r.model_dump() for r in req.records])
+    hist = hist.drop(columns=[c for c in ("unit", "currency") if c in hist and hist[c].isna().all()])
     fut = pd.DataFrame([r.model_dump() for r in req.future]) if req.future else None
     if fut is not None:
         fut = fut.dropna(axis=1, how="all")

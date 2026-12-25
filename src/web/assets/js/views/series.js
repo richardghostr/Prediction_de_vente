@@ -66,7 +66,7 @@ function render(panel, c, d) {
         <div class="foot">${perWeek ? `sur le total de la semaine (par jour : ${pct(d.test.wape, 0)})` : "par jour"}, mesuré sur des mois jamais vus${c.expert ? (perWeek ? " (WAPE hebdo test)" : " (WAPE test)") : ""}</div></div>
       ${wk.q90 != null ? `<div class="card kpi"><div class="label">${icon("box")}Stock conseillé (7 j)</div>
         <div class="value num">${num(wk.q90)}<span class="unit">u.</span></div>
-        <div class="foot">${c.expert ? `quantile 90 % de la demande sur 7 jours (médiane ${num(wk.q50)}, 95 % : ${num(wk.q95)})` : "couvre la demande de la semaine 9 fois sur 10"}</div></div>` : ""}
+        <div class="foot">${c.expert ? `quantile 90 % de la demande sur 7 jours (médiane ${num(wk.q50)}${wk.q975 != null ? `, 97,5 % : ${num(wk.q975)}` : wk.q95 != null ? `, 95 % : ${num(wk.q95)}` : ""} · couverture empirique)` : "couvre la demande de la semaine 9 fois sur 10"}</div></div>` : ""}
       <div class="card kpi"><div class="label">${icon("shield")}Tendance</div>
         <div class="value num">${spct(d.test.bias)}</div>
         <div class="foot">${d.test.bias == null ? "" : d.test.bias < -0.03 ? "nos prévisions sont plutôt basses" : d.test.bias > 0.03 ? "nos prévisions sont plutôt hautes" : "ni trop hautes, ni trop basses"}${c.expert ? " (biais test)" : ""}</div></div>
@@ -117,7 +117,7 @@ function render(panel, c, d) {
               ? `<label class="check"><input type="checkbox" name="promo" ${r.promo > 0 ? "checked" : ""}><span class="small">${r.promo > 0 ? "Oui" : "Non"}</span></label>`
               : `<input class="input" type="number" step="1" min="0" name="promo" value="${r.promo ?? 0}" aria-label="Articles en promotion le ${dateWeek(r.date)}">`}</td>` : ""}
             <td class="r strong">${num(r.y)}</td>
-            <td class="r muted">${num(r.lo)} – ${num(r.hi)}</td>
+            <td class="r muted">${r.lo == null || r.hi == null ? "non étalonnée" : `${num(r.lo)} – ${num(r.hi)}`}</td>
             <td class="r sc hidden" data-sc></td><td class="r sc hidden" data-gap></td></tr>`).join("")}
           </tbody>
           <tfoot><tr><td class="strong">Total</td>${hasPrice ? "<td></td>" : ""}${hasPromo ? "<td></td>" : ""}

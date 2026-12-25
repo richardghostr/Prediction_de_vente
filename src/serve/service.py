@@ -229,23 +229,50 @@ def profile_of(ctx: Ctx, key: str) -> Optional[str]:
     return (p["series"].get(key) or "new") if p else None
 
 
-def day_band(ctx: Ctx, key: str, pred) -> Tuple[np.ndarray, np.ndarray]:
-    """Fourchette 80 % au jour (quantiles 10 % et 90 %)."""
-    p = np.asarray(pred, float)
-    q = extras(ctx)["quantiles"]
-    if q and q.get("day"):
-        return uncertainty.quantile(q["day"], p, 0.1), uncertainty.quantile(q["day"], p, 0.9)
-    lo, hi = bands(ctx)["series"].get(key, (0.0, 0.0))
-    return np.maximum(p + lo, 0.0), np.maximum(p + hi, 0.0)
+def _calibrated_horizon(ctx: Ctx, table: Dict[str, Any]) -> Optional[int]:
+    h = table.get("horizon")
+    if h:
+        return int(h)
+    try:                                    # table antérieure à L09 : étalonnée sur la fenêtre d'entraînement
+        return int(get_run(ctx)[1]["spec"]["horizon"])
+    except Exception:                       # noqa: BLE001 — sans run lisible, aucune borne supplémentaire
+        return None
+
+
+def day_quantiles(ctx: Ctx, pred, h=None) -> Dict[float, np.ndarray]:
+    """Quantiles au jour du run (réarrangés, jamais croisés) ; NaN si non étalonnés ou au-delà de la fenêtre
+    d'étalonnage (« horizon non évalué »). M04-L09 (ML-37) : jamais de fourchette tirée des erreurs du test."""
+    p = np.atleast_1d(np.asarray(pred, float))
+    t = (extras(ctx)["quantiles"] or {}).get("day")
+    if not t:
+        return {}
+    q = uncertainty.quantiles(t, p)
+    hz = _calibrated_horizon(ctx, t) if h is not None else None
+    if hz:
+        beyond = np.asarray(h, float) > hz
+        q = {a: np.where(beyond, np.nan, v) for a, v in q.items()}
+    return q
+
+
+def day_band(ctx: Ctx, key: str, pred, h=None) -> Tuple[np.ndarray, np.ndarray]:
+    """Fourchette 80 % au jour [q10, q90] ; NaN (affiché « non étalonnée ») si l'étalonnage s'est abstenu."""
+    p = np.atleast_1d(np.asarray(pred, float))
+    q = day_quantiles(ctx, p, h)
+    nan = np.full_like(p, np.nan)
+    return q.get(0.1, nan), q.get(0.9, nan)
 
 
 def week_quantiles(ctx: Ctx, total) -> Optional[Dict[str, float]]:
-    """Demande des 7 prochains jours : médiane, 90 % et 95 % (« stock qui suffit 9 fois sur 10 »)."""
+    """Demande des 7 prochains jours d'une série : médiane et quantile 90 % (« stock qui suffit 9 fois sur
+    10 »), et le plus haut quantile étalonné (97,5 % depuis L09, 95 % avant) ; None si non étalonnée."""
     q = extras(ctx)["quantiles"]
-    if not q or not q.get("week"):
+    if not q or not q.get("week") or total is None or not np.isfinite(total):
         return None
-    t = np.asarray([total], float)
-    return {f"q{int(round(a * 100))}": float(uncertainty.quantile(q["week"], t, a)[0]) for a in (0.5, 0.9, 0.95)}
+    t = q["week"]
+    got = uncertainty.quantiles(t, np.asarray([total], float))
+    out = {f"q{str(round(a * 100, 1)).replace('.0', '').replace('.', '')}": float(v[0])
+           for a, v in got.items() if a in (0.5, 0.9, 0.95, 0.975) and np.isfinite(v[0])}
+    return out or None
 
 
 def test_report(ctx: Ctx, run_id: str) -> Optional[Dict[str, Any]]:
@@ -338,8 +365,19 @@ def _revenue_kpi(per: pd.DataFrame) -> Dict[str, Any]:
     if "revenue_pred" not in per:
         return {"revenue": None}
     from src.forecasting.hierarchy import revenue_sum
+    if "currency" in per and per["currency"].nunique(dropna=False) > 1:
+        # M04-L09 (ML-32) : jamais de somme de devises différentes ; un total par devise
+        by = {str(c): revenue_sum(g["revenue_pred"]) for c, g in per.groupby(per["currency"].fillna("inconnue"))}
+        return {"revenue": None, "revenue_known": None, "revenue_rows_without_price": None,
+                "revenue_by_currency": {c: r["total"] for c, r in by.items()},
+                "revenue_motif": "plusieurs devises : chiffre d'affaires donné par devise, jamais additionné"}
     r = revenue_sum(per["revenue_pred"])
     return {"revenue": r["total"], "revenue_known": r["known"], "revenue_rows_without_price": r["rows_without_price"]}
+
+
+def _units_split(per: pd.DataFrame, info: Dict[str, Any]) -> bool:
+    """Vrai si les quantités prévues sont dans plusieurs unités (aucun total commun publiable)."""
+    return (info.get("units") or {}).get("status") == "plusieurs" and "unit" in per
 
 
 def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, Any], List[str]]:
@@ -377,7 +415,9 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
             return cut, info, warns
 
     def compute():
-        res = forecast(history(ctx), horizon, plan_frame(ctx), cfg=cfg, model=_model(run_dir, run), run=run)
+        from src.forecasting import units as units_mod
+        hist = units_mod.attach(history(ctx), units_mod.for_run(run_dir), cfg.data.series_cols)   # ML-32
+        res = forecast(hist, horizon, plan_frame(ctx), cfg=cfg, model=_model(run_dir, run), run=run)
         per = res.per_series.rename(columns={f"{cfg.data.target}_pred": "pred"})
         for c in cfg.data.series_cols:
             per[c] = per[c].astype(str)
@@ -490,19 +530,20 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     D = cfg.data
     h = history(ctx)
     per, info, warns = base_forecast(ctx, horizon)
-    b = bands(ctx)
     last = h[D.date_col].max()
     first = last + pd.Timedelta(days=1)
     H = int(horizon)
     span = pd.Timedelta(days=H - 1)
 
-    # KPIs
-    fut_units = float(per["pred"].sum())
+    # KPIs — M04-L09 (ML-32) : jamais de total qui additionne des unités différentes
+    mixed = _units_split(per, info)
+    fut_units = None if mixed else float(per["pred"].sum())
     prev = _window_sum(h, cfg, last - span, last)
     ly = _window_sum(h, cfg, first - pd.Timedelta(days=364), first - pd.Timedelta(days=364) + span)
     kpi = {"horizon": H, "start": str(first.date()), "end": str((first + span).date()),
-           "units": fut_units, "units_prev": float(prev.sum()) if len(prev) else None,
-           "units_ly": float(ly.sum()) if len(ly) else None,
+           "units": fut_units, "units_prev": float(prev.sum()) if len(prev) and not mixed else None,
+           "units_ly": float(ly.sum()) if len(ly) and not mixed else None,
+           "units_info": info.get("units"),
            # M04-L08 (ML-30) : un prix inconnu ne compte jamais pour 0 : total inconnu, somme connue publiée
            **_revenue_kpi(per),
            # M04-L06 : totaux partiels si des séries sont en abstention (jamais présentés comme complets)
@@ -513,19 +554,35 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         kpi["revenue_prev"] = (None if sold["price"].isna().any()
                                else float((sold[D.target] * sold["price"]).sum()))
 
-    # Série totale : 8 semaines de réel + prévision avec fourchette
-    past = h[h[D.date_col] > last - pd.Timedelta(days=56)].groupby(D.date_col)[D.target].sum(min_count=1)
-    tot = per.groupby(D.date_col)["pred"].sum()
-    lo_r, hi_r = b["total"]
-    total = {"history": [[str(d.date()), _f(v)] for d, v in past.items()],
-             "forecast": [[str(d.date()), _f(v), _f(v * lo_r), _f(v * hi_r)] for d, v in tot.items()],
-             "band_source": b["source"], "evaluated_horizon": info.get("evaluated_horizon"),
-             "partial": bool((info.get("totals") or {}).get("partial"))}
+    if mixed:
+        kpi["units_by_unit"] = {
+            str(u): {"forecast": _f(g["pred"].sum()),
+                     "previous": _f(prev[prev.index.isin(set(g["series_key"]))].sum()) if len(prev) else None,
+                     "last_year": _f(ly[ly.index.isin(set(g["series_key"]))].sum()) if len(ly) else None}
+            for u, g in per.groupby("unit")}
+        kpi["units_motif"] = (info.get("units") or {}).get("motif")
 
-    # Répartition par produit et par magasin
+    # Série totale : 8 semaines de réel + prévision avec fourchette étalonnée DIRECTEMENT sur l'agrégat
+    # (M04-L09, ML-37 : jamais tirée des erreurs du test ; jamais une somme de quantiles de séries)
+    total = _total_chart(ctx, h, per, info, last) if not mixed else {
+        "history": [], "forecast": [], "units_mixed": True, "band_source": None,
+        "band_motif": "plusieurs unités : aucun total commun (voir les totaux par unité)",
+        "evaluated_horizon": info.get("evaluated_horizon"),
+        "partial": bool((info.get("totals") or {}).get("partial"))}
+
+    # Répartition par produit et par magasin (par magasin ET unité si plusieurs unités : ML-32)
     def breakdown(col: str, n: int = 12):
-        f = per.groupby(col)["pred"].sum()
-        p = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)].groupby(col)[D.target].sum()
+        if mixed and col == D.series_cols[0]:
+            hw = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
+            umap = per.drop_duplicates("series_key").set_index("series_key")["unit"]
+            hw = hw.assign(unit=_key(hw, cfg).map(umap).fillna("inconnue"))
+            f = per.groupby([col, "unit"])["pred"].sum()
+            p = hw.groupby([col, "unit"])[D.target].sum()
+            f.index = [f"{a} ({u})" for a, u in f.index]
+            p.index = [f"{a} ({u})" for a, u in p.index]
+        else:
+            f = per.groupby(col)["pred"].sum()
+            p = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)].groupby(col)[D.target].sum()
         df = pd.DataFrame({"forecast": f, "previous": p}).fillna(0).sort_values("forecast", ascending=False)
         rows = [{"name": str(k), "forecast": _f(r.forecast), "previous": _f(r.previous),
                  "delta_pct": _f((r.forecast - r.previous) / r.previous) if r.previous > 0 else None}
@@ -553,6 +610,40 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "movers_up": movers(mv.sort_values("delta", ascending=False).head(6)),
             "movers_down": movers(mv.sort_values("delta").head(6)),
             "alerts": _with_partial_alert(alerts(ctx, warns), info), "data_end": str(last.date())}
+
+
+def _total_chart(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, Any], last) -> Dict[str, Any]:
+    cfg = ctx.cfg
+    D = cfg.data
+    past = h[h[D.date_col] > last - pd.Timedelta(days=56)].groupby(D.date_col)[D.target].sum(min_count=1)
+    day = per.groupby(D.date_col).agg(pred=("pred", "sum"), hmax=("h", "max"))
+    q = extras(ctx)["quantiles"] or {}
+    agg = (q.get("aggregates") or {}).get("entreprise_jour") or {}
+    unit = str(per["unit"].iloc[0]) if "unit" in per and len(per) else "inconnue"
+    table = agg.get(unit) or (agg.get("inconnue") if len(agg) == 1 else None)
+    lo = hi = np.full(len(day), np.nan)
+    motif = None
+    if not q:
+        motif = "fourchette non étalonnée pour ce modèle"
+    elif q.get("method") != uncertainty.ADDITIVE or "aggregates" not in q:
+        motif = "fourchette du total non étalonnée pour ce modèle (entraîné avant M04-L09)"
+    elif not table:
+        motif = "fourchette du total non étalonnée (étalonnage du total en abstention)"
+    else:
+        qq = uncertainty.quantiles(table, day["pred"].to_numpy(float))
+        lo, hi = qq.get(0.1, lo), qq.get(0.9, hi)
+        hz = _calibrated_horizon(ctx, (q.get("day") or {}))
+        if hz:
+            beyond = day["hmax"].to_numpy(float) > hz
+            lo, hi = np.where(beyond, np.nan, lo), np.where(beyond, np.nan, hi)
+        if np.isnan(lo).all():
+            motif = "fourchette du total non étalonnée (effectif d'étalonnage insuffisant au niveau entreprise)"
+    return {"history": [[str(d.date()), _f(v)] for d, v in past.items()],
+            "forecast": [[str(d.date()), _f(r.pred), _f(lo[i]), _f(hi[i])]
+                         for i, (d, r) in enumerate(day.iterrows())],
+            "band_source": "validation (bloc d'étalonnage), erreurs du total" if motif is None else None,
+            "band_motif": motif, "evaluated_horizon": info.get("evaluated_horizon"),
+            "partial": bool((info.get("totals") or {}).get("partial"))}
 
 
 def _with_partial_alert(out: List[Dict[str, str]], info: Dict[str, Any]) -> List[Dict[str, str]]:
@@ -801,7 +892,12 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     stock90 = {}
     if qw:
         keys = list(fsum.index)
-        stock90 = dict(zip(keys, uncertainty.quantile(qw, first7.reindex(keys).fillna(0.0).to_numpy(float), 0.9)))
+        # M04-L09 (ML-33) : une série sans prévision sur les 7 premiers jours n'a pas de stock conseillé
+        w7 = first7.reindex(keys).to_numpy(float)
+        try:
+            stock90 = dict(zip(keys, uncertainty.quantile(qw, w7, 0.9)))
+        except KeyError:
+            stock90 = dict.fromkeys(keys, np.nan)
     pl = plan_frame(ctx)
     planned = {}
     if pl is not None:
@@ -824,6 +920,7 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "weekly_wape": _f(ww), "reliability_week": reliability(_f(ww)) if ww is not None else None,
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
             "stock_90": _f(float(stock90[k])) if qw else None,
+            "unit": (str(first.at[k, "unit"]) if "unit" in first.columns else None),       # M04-L09 (ML-32)
             "plan_promo_days": int(planned.get("promo", {}).get(k, 0)) if planned else 0,
             "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
@@ -837,13 +934,18 @@ def export_csv(ctx: Ctx, horizon: int = 7) -> str:
     per, info, _ = base_forecast(ctx, horizon)
     D = ctx.cfg.data
     out = per.copy()
-    out["bas_80"], out["haut_80"] = 0.0, 0.0
-    for k, idx in out.groupby("series_key").groups.items():
-        lo, hi = day_band(ctx, k, out.loc[idx, "pred"])
-        out.loc[idx, "bas_80"], out.loc[idx, "haut_80"] = lo, hi
-    cols = [D.date_col, *D.series_cols, "h", "pred", "bas_80", "haut_80"] + \
-        [c for c in ("price", "on_promo", "revenue_pred") if c in out]
-    out = out[cols].rename(columns={"pred": "quantite_prevue", "revenue_pred": "ca_prevu"})
+    # M04-L09 : intervalles étalonnés (vides si non étalonnés : jamais 0, jamais tirés du test) ; médiane à côté
+    # de la prévision ponctuelle ; unité de la série
+    q = day_quantiles(ctx, out["pred"].to_numpy(float), out["h"].to_numpy(float))
+    nan = np.full(len(out), np.nan)
+    for name, a in (("bas_95", 0.025), ("bas_80", 0.1), ("mediane", 0.5), ("haut_80", 0.9), ("haut_95", 0.975)):
+        out[name] = q.get(a, nan)
+    out["fourchette"] = np.where(np.isnan(out["bas_80"].to_numpy(float)) | np.isnan(out["haut_80"].to_numpy(float)),
+                                 "non étalonnée", "étalonnée (validation)")
+    cols = [D.date_col, *D.series_cols, "h", "pred", "mediane", "bas_80", "haut_80", "bas_95", "haut_95",
+            "fourchette"] + [c for c in ("unit", "price", "on_promo", "revenue_pred", "currency") if c in out]
+    out = out[cols].rename(columns={"pred": "quantite_prevue", "revenue_pred": "ca_prevu", "unit": "unite",
+                                    "currency": "devise"})
     out[D.date_col] = pd.to_datetime(out[D.date_col]).dt.strftime("%Y-%m-%d")
     Hev = info.get("evaluated_horizon")             # M04-L01 : au-delà, « non évalué » (prévision conservée)
     out["evaluation"] = np.where(out["h"] <= Hev, "évalué", "non évalué") if Hev else "non évalué"
@@ -925,8 +1027,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
         allp, _, warns = base_forecast(ctx, horizon)
         per = allp[allp["series_key"] == key]
     per = per.sort_values(D.date_col)
-    lo, hi = day_band(ctx, key, per["pred"])
-    wq = week_quantiles(ctx, float(per.loc[per["h"] <= 7, "pred"].sum()))
+    lo, hi = day_band(ctx, key, per["pred"], per["h"])
+    w7 = per.loc[per["h"] <= 7, "pred"]
+    wq = week_quantiles(ctx, float(w7.sum()) if len(w7) == 7 and w7.notna().all() else None)
     prof = profile_of(ctx, key)
     last = s[D.date_col].max()
     past = s[s[D.date_col] > last - pd.Timedelta(days=120)]
@@ -1084,7 +1187,7 @@ def warm(space_id: str, horizon: int = 7) -> None:
     if ctx.cfg is None or not get_run(ctx):
         return
     steps = [lambda: dashboard(ctx, horizon), lambda: forecast_table(ctx, horizon),
-             lambda: plan_summary(ctx), lambda: performance(ctx), lambda: tracking(ctx), lambda: bands(ctx),
+             lambda: plan_summary(ctx), lambda: performance(ctx), lambda: tracking(ctx),
              # puis les autres horizons de l'interface (14 et 28 j découpés dans la prévision à 28 j)
              lambda: base_forecast(ctx, LONGEST)]
     for h in (14, LONGEST):

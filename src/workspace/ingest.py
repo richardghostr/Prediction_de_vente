@@ -204,6 +204,32 @@ def _control_values(s: pd.Series) -> List[str]:
     return [repr(v)[1:-1] for v in pd.unique(stripped[hit].to_numpy(dtype=object))[:3]] if hit.any() else []
 
 
+def _series_units(df: pd.DataFrame, raw: pd.DataFrame, alive: pd.Series, unit_col: Optional[str],
+                  cur_col: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Unité et devise par série (magasin, produit), telles qu'écrites dans le fichier ; `None` sans colonne.
+
+    Valeur unique par série (une unité mêlée est bloquante plus haut) ; devise mêlée dans une série → `None`."""
+    if unit_col is None and cur_col is None:
+        return None
+    from src.ingestion.quality.rules import units as r_unit
+    keys = df.loc[alive, ["store_id", "product_id"]].astype(str)
+    out = keys.drop_duplicates().set_index(["store_id", "product_id"])
+    for name, col in (("unit", unit_col), ("currency", cur_col)):
+        if col is None:
+            out[name] = None
+            continue
+        shown = raw.loc[alive, col].astype("string").str.strip()
+        norm = r_unit.values(raw.loc[alive, col])
+        g = pd.DataFrame({"s": keys["store_id"], "p": keys["product_id"], "v": shown, "n": norm}).dropna(
+            subset=["n"]).groupby(["s", "p"])
+        first, distinct = g["v"].first(), g["n"].nunique()
+        val = first.where(distinct == 1)
+        out[name] = [None if pd.isna(x) else str(x) for x in val.reindex(out.index)]
+    rows = [{"store_id": s, "product_id": p, "unit": r["unit"], "currency": r["currency"]}
+            for (s, p), r in out.sort_index().iterrows()]
+    return {"unit_column": unit_col, "currency_column": cur_col, "series": rows}
+
+
 def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
               missing_days: Optional[str] = None, *, number_conventions: Optional[Dict[str, str]] = None,
               date_orders: Optional[Dict[str, str]] = None, decisions: Optional[Dict[str, str]] = None,
@@ -553,6 +579,9 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
                 f"Prix dans plusieurs devises selon les séries ({', '.join(several[:5])}).",
                 "Jamais convertis ni comparés entre séries.", "Aucune.", column=cur_col,
                 examples=tuple(several[:5])))
+    # M04-L09 (ML-32) : unité et devise de chaque série publiées (labels.json, version), pour qu'aucun total ne
+    # les additionne en aval ; devise mêlée dans une série = inconnue (prix déjà laissés inconnus ci-dessus)
+    series_units = _series_units(df, raw, alive(), unit_col, cur_col if "price" in df else None)
     if "on_promo" in df:
         df["on_promo"], promo_notes = clean.to_promo(df["on_promo"], mapping.get("on_promo") or "")
         notes += promo_notes
@@ -845,7 +874,7 @@ def normalize(raw: pd.DataFrame, mapping: Dict[str, Optional[str]],
         "rows_quarantined": len(quarantine), "rows_excluded": len(excluded),
     }
     doc = rep.to_document()
-    result = {"notes": notes, "stats": stats, "data_quality": doc,
+    result = {"notes": notes, "stats": stats, "data_quality": doc, "series_units": series_units,
               "_quarantine": (quarantine, raw.assign(_row=rows.to_numpy()))}
     if require_decisions and not rep.publishable:
         pend = [a for a in rep.anomalies if a.id in doc["pending"]]
@@ -930,6 +959,40 @@ class ImportDecisionRequired(DataValidationError):
         super().__init__(message)
         self.code = code
         self.payload = payload
+
+
+def _merge_units(ws: Workspace, df: pd.DataFrame, deposit: Optional[Dict[str, Any]],
+                 keep_parent: bool) -> Optional[Dict[str, Any]]:
+    """M04-L09 (ML-32) : unités des séries de la version publiée. Ajout ou correction : celles de la version
+    active pour les séries absentes du dépôt ; une série dont l'unité change d'un import à l'autre devient
+    inconnue (jamais d'unité choisie d'office). Remplacement : celles du dépôt seulement."""
+    parent: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    meta: Dict[str, Any] = {}
+    if keep_parent:
+        try:
+            old = (json.loads((ws.path / "labels.json").read_text(encoding="utf-8")) or {}).get("units")
+        except (OSError, ValueError):
+            old = None
+        if old:
+            meta = {k: old.get(k) for k in ("unit_column", "currency_column")}
+            parent = {(r["store_id"], r["product_id"]): r for r in old.get("series", [])}
+    if deposit is None and not parent:
+        return None
+    new = {(r["store_id"], r["product_id"]): r for r in (deposit or {}).get("series", [])}
+    if deposit:
+        meta = {k: deposit.get(k) or meta.get(k) for k in ("unit_column", "currency_column")}
+    rows = []
+    for s, p in df[["store_id", "product_id"]].astype(str).drop_duplicates().itertuples(index=False):
+        a, b = parent.get((s, p)), new.get((s, p))
+        r = {"store_id": s, "product_id": p, "unit": None, "currency": None}
+        for k in ("unit", "currency"):
+            va, vb = (a or {}).get(k), (b or {}).get(k)
+            if va and vb and va.casefold() != vb.casefold():
+                r[k] = None                          # unité changée entre deux imports : inconnue
+            else:
+                r[k] = vb or va
+        rows.append(r)
+    return {**meta, "series": sorted(rows, key=lambda r: (r["store_id"], r["product_id"]))}
 
 
 def _active_table(ws: Workspace) -> Tuple[Optional[Dict[str, Any]], Optional[pd.DataFrame], Dict[str, Any]]:
@@ -1128,6 +1191,7 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
                                 date_orders=date_orders, decisions=decisions, context=ctx,
                                 series_first_sale=first_sales or None)
     quarantine, raw_rows = report.pop("_quarantine")
+    deposit_units = report.pop("series_units", None)
     policy = qpolicy.QualityPolicy(
         decisions=dict(report["data_quality"]["decisions"]), missing_days=missing_days,
         source_fingerprint=ctx.get("source_fingerprint"), mapping_fingerprint=ctx.get("mapping_fingerprint"),
@@ -1295,8 +1359,9 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         (tx.root / "assembly.json").write_text(json.dumps(assembly_doc, ensure_ascii=False, allow_nan=False,
                                                           indent=1), encoding="utf-8")
         (tx.root / "assembly_set_aside.csv").write_text(_set_aside_csv(assembly_set_aside), encoding="utf-8-sig")
-        (tx.root / "labels.json").write_text(json.dumps(labels, ensure_ascii=False, allow_nan=False),
-                                             encoding="utf-8")
+        units_doc = _merge_units(ws, df, deposit_units, keep_parent=parent is not None and chosen != "replace")
+        (tx.root / "labels.json").write_text(json.dumps({**labels, **({"units": units_doc} if units_doc else {})},
+                                                        ensure_ascii=False, allow_nan=False), encoding="utf-8")
 
         upload_kind = "assembled" if assembly else ("file" if (upload_path is not None or upload_bytes is not None)
                                                      else "dataframe")

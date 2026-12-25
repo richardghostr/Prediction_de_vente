@@ -27,7 +27,7 @@ import datetime
 import shutil
 import time
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
 
@@ -89,6 +89,31 @@ def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
         reason += " Attention : même à la semaine, aucun modèle ne fait mieux qu'une prévision nulle."
     return {**d, "tolerance": policy.tolerance, "relative": policy.relative,
             "reference": policy.reference, "reference_margin": policy.reference_margin, "reason": reason}
+
+
+COVERAGE_NOTE = ("couverture empirique : résidus du modèle appris sur le train seul, appliqués au modèle "
+                 "ré-entraîné sur train + validation ; aucune garantie théorique")
+
+
+def calibration_tables(chosen: pd.DataFrame, protocol: Dict[str, Any], horizon: int, series_cols,
+                       series_units: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Tables d'intervalles publiées (`quantiles.json`) à partir des prévisions de validation du modèle retenu
+    (M04-L09). Seul le bloc d'étalonnage sert ; sans bloc, abstention motivée (jamais la sélection)."""
+    from src.forecasting import units as units_mod
+    cal = protocol.get("calibration_origins") or []
+    if not cal or "block" not in chosen:
+        return {"version": uncertainty.VERSION, "levels": list(uncertainty.LEVELS), "source": None,
+                "status": protocol.get("calibration_status") or "étalonnage non évalué : aucun bloc d'étalonnage",
+                "method": uncertainty.ADDITIVE, "day": None, "week": None, "aggregates": None,
+                "coverage_note": COVERAGE_NOTE}
+    calib = chosen[chosen["block"] == "etalonnage"]
+    tables = uncertainty.fit_tables(calib, source=f"validation — bloc d'étalonnage (origines {cal[0]} à {cal[-1]}),"
+                                    " distinct du bloc de sélection", horizon=horizon)
+    tables["aggregates"] = uncertainty.fit_aggregates(calib, series_cols,
+                                                      units_mod.unit_per_row(calib, series_cols, series_units))
+    tables["status"] = "évalué"
+    tables["coverage_note"] = COVERAGE_NOTE
+    return tables
 
 
 def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = None,
@@ -230,23 +255,21 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     from src.features import contract as feature_contract
     save_json(run_dir / "feature_contract.json", {**feature_contract.document(), "sha256": feature_contract.fingerprint()})
     chosen = by_name[selection["selected"]]
-    calib = chosen[chosen["block"] == "etalonnage"].dropna(subset=["y_pred"])   # abstentions : pas d'erreur
-    if len(blocks["calibration"]):
-        tables = uncertainty.fit_tables(calib, source="validation — bloc d'étalonnage (origines "
-                                        f"{protocol['calibration_origins'][0]} à {protocol['calibration_origins'][-1]}),"
-                                        " distinct du bloc de sélection")
-    else:                                   # abstention : jamais étalonné sur les prévisions de sélection
-        tables = {"levels": list(uncertainty.LEVELS), "source": None, "status": blocks["calibration_status"],
-                  "method": "rapport réel/prévu par tranche de niveau", "day": None, "week": None}
-    tables["abstention"] = {lvl: (f"moins de {uncertainty.MIN_ROWS} cas (ou de {uncertainty.MIN_PER_BIN} "
-                                  "prévisions positives) dans le bloc d'étalonnage : fourchette non publiée")
-                            for lvl in ("day", "week") if not tables.get(lvl)}
+    # M04-L09 (ML-06, ML-33 à ML-36) : résidus additifs du bloc d'étalonnage (modèle appris sur le train seul),
+    # appliqués au modèle ré-entraîné ; abstentions comptées, jamais traitées comme des prévisions nulles ;
+    # agrégats étalonnés directement (jamais de somme de quantiles), une unité par groupe (ML-32).
+    from src.forecasting import units as units_mod
+    series_units = units_mod.for_training(cfg)
+    tables = calibration_tables(chosen, protocol, cfg.horizon, spec.series_cols, series_units)
     save_json(run_dir / "quantiles.json", tables)
+    save_json(run_dir / "units.json", series_units)
     save_json(run_dir / "run.json", {
         "run_id": run_dir.name,
         "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "stage": "validated",
         "selected": selection["selected"],
+        "uncertainty": uncertainty.summary(tables),
+        "units": units_mod.describe(series_units),
         "candidates": list(results),
         "spec": spec.to_dict(),
         "series": sorted(set(series_key(data.df, cfg))),

@@ -21,6 +21,9 @@ class Record(BaseModel):
     quantity: Optional[float] = Field(None, ge=0, description="Unités vendues (vide = inconnu)")
     price: float = Field(..., gt=0)
     on_promo: float = Field(0, ge=0, le=1)
+    # M04-L09 (ML-32) : unité et devise de la série (facultatives) ; jamais additionnées entre elles
+    unit: Optional[str] = Field(None, max_length=32)
+    currency: Optional[str] = Field(None, max_length=8)
 
     @model_validator(mode="before")
     @classmethod
@@ -63,11 +66,15 @@ class ForecastRow(BaseModel):
     price: Optional[float] = None
     on_promo: Optional[float] = None
     revenue_pred: Optional[float] = None
+    unit: Optional[str] = None
+    currency: Optional[str] = None
 
 
 class TotalRow(BaseModel):
     date: dt.date
     quantity_pred: float
+    unit: Optional[str] = None                    # M04-L09 (ML-32) : un total par jour ET par unité
+    currency: Optional[str] = None
     revenue_pred: Optional[float] = None          # null si une contribution n'a pas de prix (M04-L08, ML-30)
     revenue_known: Optional[float] = None
     revenue_rows_without_price: Optional[int] = None

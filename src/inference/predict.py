@@ -260,7 +260,12 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
         model, run, _ = load_forecaster(cfg, run_id)
     H = int(run["spec"]["horizon"])
 
-    hist, warnings = validate_frame(history, cfg, "historique")
+    # M04-L09 (ML-32) : unité / devise de chaque série (colonnes `unit`, `currency` de l'historique, posées par
+    # le service à partir du run) ; jamais transmises au modèle, rattachées aux prévisions et aux agrégats.
+    ucols = [c for c in ("unit", "currency") if c in history.columns]
+    umap = (history[[*d.series_cols, *ucols]].astype({c: str for c in d.series_cols})
+            .drop_duplicates(d.series_cols) if ucols else None)
+    hist, warnings = validate_frame(history.drop(columns=ucols), cfg, "historique")
     # M04-L01 : même politique de cible qu'à l'entraînement du run (masque d'apprentissage)
     from src.forecasting.target import M_STOCKOUT, policy_conflict, policy_of_run, prepare
     run_policy = policy_of_run(run)
@@ -313,12 +318,30 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     out["h"] = (out[d.date_col] - origin).dt.days
     if "price" in out.columns:
         out["revenue_pred"] = out["prediction"] * out["price"]
+    from src.forecasting import units as units_mod
+    if umap is not None:
+        keyed = out[d.series_cols].astype(str).merge(umap, on=d.series_cols, how="left")
+        for c in ucols:
+            out[c] = keyed[c].fillna(units_mod.UNKNOWN).to_numpy(object)
+    units_info = ({"status": units_mod.STATUS_UNKNOWN, "units": [], "motif": units_mod.MOTIF_NO_COLUMN}
+                  if "unit" not in out.columns else
+                  {**(lambda s: {"status": s["status"], "units": s["values"]})(units_mod.status_of(out["unit"])),
+                   "motif": None})
+    if units_info["status"] == units_mod.STATUS_MANY:
+        units_info["motif"] = "plusieurs unités : un total par unité, jamais additionnés"
+        warnings.append(f"Vos produits sont vendus dans plusieurs unités ({', '.join(units_info['units'])}) : "
+                        "les totaux sont donnés par unité, jamais additionnés.")
+    if "currency" in out.columns:
+        units_info["currencies"] = units_mod.status_of(out["currency"])["values"]
     from src.forecasting import hierarchy
     hkw = dict(date_col=d.date_col, series_cols=d.series_cols, qty_col="prediction", origin=origin,
                last=origin + pd.Timedelta(days=horizon))
     # M04-L08 (ML-09, ML-30) : agrégats par somme des séries, abstentions et prix inconnus COMPTÉS
     day = hierarchy.aggregate(out, level="entreprise", period="jour", **hkw)
     total = pd.DataFrame({d.date_col: day["debut"].to_numpy(), f"{d.target}_pred": day["quantite"].to_numpy(float)})
+    for c in ("unit", "currency"):                  # ML-32 : un total par jour ET par unité (ou devise)
+        if c in day.columns:
+            total[c] = day[c].to_numpy(object)
     if "ca" in day.columns:
         total["revenue_pred"] = day["ca"].to_numpy(float)
         total["revenue_known"] = day["ca_connu"].to_numpy(float)
@@ -343,7 +366,7 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
             "fallback": fallback_counts, "abstained_series": abstained, "fallback_warnings": fallback_warnings,
             # M04-L06 (décision L05) : un total qui omet des séries en abstention est déclaré partiel
             "totals": totals_scope(abstained), "hierarchy": hier,
-            "origin": str(origin.date()), "series_ending_early": early}
+            "origin": str(origin.date()), "series_ending_early": early, "units": units_info}
     for w in warnings:
         logger.warning(w)
     return ForecastResult(per_series=out, total=total, model_info=info, warnings=warnings)

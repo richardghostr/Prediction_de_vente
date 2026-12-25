@@ -1280,7 +1280,7 @@ def assembly_report(space: str):
         raise HTTPException(404, "Aucun rapport d'assemblage : l'historique a été importé avant M03-L05.")
     except (OSError, ValueError) as exc:
         raise HTTPException(500, "Rapport d'assemblage illisible.") from exc
-    return {**doc, "labels": {k: len(v) for k, v in (labels or {}).items()}}
+    return {**doc, "labels": {k: len(v) for k, v in (labels or {}).items() if k != "units"}}
 
 
 @router.get("/spaces/{space}/quarantine.csv", dependencies=[Depends(_require_workspace_export)])

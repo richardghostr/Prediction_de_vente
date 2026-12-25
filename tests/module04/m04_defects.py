@@ -38,8 +38,13 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "train.py l. 183 : uncertainty.fit_tables sur la validation du modèle retenu, puis appliqués au "
                 "modèle de production réentraîné", "code",
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L09 : audit ciblé de src/models/uncertainty.py et de son branchement (protocole PROTOCOLE_L09.md) ;
-    # preuves : tests/module04/test_m04_l09_uncertainty.py (xfail stricts au commit du protocole).
+    # preuves : tests/module04/test_m04_l09_uncertainty.py (xfail stricts au 1f2d8de, réussis ensuite).
     KnownDefect("ML-32", "P1", "Unités et devises perdues entre l'import et la prévision (réserve L08)",
                 "ingest.normalize détecte la colonne d'unité / de devise puis ne la publie pas ; les totaux de "
                 "predict.forecast et du service additionnent toutes les séries", "test",
@@ -62,11 +67,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "service.day_band retombe sur service.bands (quantiles des résidus de test_predictions.csv) ; "
                 "la fourchette du total du tableau de bord aussi", "test",
                 "null + motif quand l'étalonnage est insuffisant ; le test ne sert jamais à étalonner", "L09"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L08 : ML-04 résolu par la mesure (banc experiment_m04_l08.py, protocole PROTOCOLE_L08.md) et par la
     # qualification mesurée publiée par chaque run (horizons.qualify) ; ML-09 par la hiérarchie bottom-up
     # (src/forecasting/hierarchy.py) et ses contrôles, mesurés au banc et testés (test_m04_l08_horizons.py).

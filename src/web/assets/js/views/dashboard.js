@@ -38,14 +38,16 @@ export async function render(el, c, alive) {
 
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("box")}Ventes prévues</div>
-        <div class="value num">${num(k.units)}<span class="unit">unités</span></div>
-        <div class="foot">${delta(k.units_prev ? (k.units - k.units_prev) / k.units_prev : null)}<span>vs ${k.horizon} derniers jours (${num(k.units_prev)})</span></div></div>
+        ${k.units_by_unit ? `<div class="value num" style="font-size:18px">${Object.entries(k.units_by_unit).map(([u, v]) => `${num(v.forecast)}<span class="unit">${esc(u)}</span>`).join(" · ")}</div>
+        <div class="foot"><span>${esc(k.units_motif || "plusieurs unités : un total par unité, jamais additionnés")}</span></div>` : `
+        <div class="value num">${num(k.units)}<span class="unit">${esc((k.units_info?.status === "unique" && k.units_info.units?.[0]) || "unités")}</span></div>
+        <div class="foot">${delta(k.units_prev ? (k.units - k.units_prev) / k.units_prev : null)}<span>vs ${k.horizon} derniers jours (${num(k.units_prev)})</span></div>`}</div>
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
-        <div class="value num">${k.revenue == null ? "—" : money(k.revenue, k.revenue > 1e6)}</div>
-        <div class="foot">${k.revenue == null ? (k.revenue_rows_without_price ? `<span>partiel : prix inconnu pour ${num(k.revenue_rows_without_price, 0)} jour(s)-série${k.revenue_known == null ? "" : ` (${money(k.revenue_known)} connus)`}</span>` : "<span>prix absents des données</span>") : `${delta(k.revenue_prev ? (k.revenue - k.revenue_prev) / k.revenue_prev : null)}<span>vs ${k.horizon} derniers jours</span>`}</div></div>
+        <div class="value num">${k.revenue == null ? (k.revenue_by_currency ? `<span style="font-size:18px">${Object.entries(k.revenue_by_currency).map(([cur, v]) => `${v == null ? "—" : num(v)} ${esc(cur)}`).join(" · ")}</span>` : "—") : money(k.revenue, k.revenue > 1e6)}</div>
+        <div class="foot">${k.revenue_motif ? `<span>${esc(k.revenue_motif)}</span>` : k.revenue == null ? (k.revenue_rows_without_price ? `<span>partiel : prix inconnu pour ${num(k.revenue_rows_without_price, 0)} jour(s)-série${k.revenue_known == null ? "" : ` (${money(k.revenue_known)} connus)`}</span>` : "<span>prix absents des données</span>") : `${delta(k.revenue_prev ? (k.revenue - k.revenue_prev) / k.revenue_prev : null)}<span>vs ${k.horizon} derniers jours</span>`}</div></div>
       <div class="card kpi"><div class="label">${icon("calendar")}Même période l'an dernier</div>
         <div class="value num">${k.units_ly == null ? "—" : num(k.units_ly)}${k.units_ly == null ? "" : '<span class="unit">unités</span>'}</div>
-        <div class="foot">${k.units_ly == null ? "<span>historique inférieur à un an</span>" : `${delta((k.units - k.units_ly) / k.units_ly)}<span>prévu vs an dernier</span>`}</div></div>
+        <div class="foot">${k.units_by_unit ? "<span>plusieurs unités : pas de total commun</span>" : k.units_ly == null ? "<span>historique inférieur à un an</span>" : `${delta((k.units - k.units_ly) / k.units_ly)}<span>prévu vs an dernier</span>`}</div></div>
       <div class="card kpi"><div class="label">${icon("target")}Fiabilité des prévisions</div>
         <div class="value" style="display:flex;align-items:center;gap:10px">${reliaBadge(rel)}<span class="num" style="font-size:22px">± ${pct(t.weekly_WAPE, 0)}</span></div>
         <div class="foot"><span>${c.expert ? `WAPE test : ${pct(t.WAPE)} au jour · ${pct(t.weekly_WAPE)} à la semaine`
@@ -65,8 +67,10 @@ export async function render(el, c, alive) {
           <div class="legend" style="margin-top:10px">
             <span><i class="swatch" style="background:var(--series-1)"></i>Réel</span>
             <span><i class="swatch" style="background:var(--series-2)"></i>Prévision</span>
-            <span><i class="swatch band" style="background:var(--series-2)"></i>${c.expert ? `Fourchette 80 %${d.total.band_source ? ` <span class="muted">(erreurs observées en ${d.total.band_source})</span>` : ""}` : `Fourchette probable <span class="muted">(8 jours sur 10)</span>`}</span>
+            ${d.total.band_motif ? `<span class="muted">${esc(d.total.band_motif)}</span>` : `<span><i class="swatch band" style="background:var(--series-2)"></i>${c.expert ? `Fourchette 80 % <span class="muted">(${esc(d.total.band_source || "")}, couverture empirique)</span>` : `Fourchette probable <span class="muted">(8 jours sur 10, constaté sur la validation)</span>`}</span>`}
           </div>
+          ${d.total.units_mixed ? `<p class="small muted">Vos produits sont vendus dans plusieurs unités : aucun total commun n'est tracé. Les totaux par unité figurent dans « Ventes prévues ».</p>` : ""}
+          <p class="xs muted">La prévision porte sur les ventes, pas sur la demande réelle : une rupture de stock passée limite ce qui a été vendu.</p>
         </div>
       </div>
       <div class="card">
@@ -88,7 +92,7 @@ export async function render(el, c, alive) {
   forecastChart($("#tot-chart", el), { history: hist, forecast: fc });
   $("#tot-table", el).innerHTML = `<table class="t"><thead><tr><th>Jour</th><th class="r">Réel</th><th class="r">Prévision</th><th class="r">Fourchette 80 %</th></tr></thead><tbody>
     ${[...hist.slice(-14).map((r) => `<tr><td>${dateWeek(r.date)}</td><td class="r">${num(r.y)}</td><td></td><td></td></tr>`),
-      ...fc.map((r) => `<tr><td>${dateWeek(r.date)}</td><td></td><td class="r strong">${num(r.y)}</td><td class="r muted">${num(r.lo)} – ${num(r.hi)}</td></tr>`)].join("")}</tbody></table>`;
+      ...fc.map((r) => `<tr><td>${dateWeek(r.date)}</td><td></td><td class="r strong">${num(r.y)}</td><td class="r muted">${r.lo == null || r.hi == null ? "non étalonnée" : `${num(r.lo)} – ${num(r.hi)}`}</td></tr>`)].join("")}</tbody></table>`;
   $$("[data-mode]", el).forEach((b) => b.addEventListener("click", () => {
     $$("[data-mode]", el).forEach((x) => x.classList.toggle("on", x === b));
     $("#tot-chart", el).classList.toggle("hidden", b.dataset.mode !== "chart");

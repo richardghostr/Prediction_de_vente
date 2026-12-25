@@ -52,19 +52,26 @@ def origins_after(trained_through, data_end, horizon: int, step: int = 7) -> Lis
 def per_origin(preds: pd.DataFrame, tables: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Une ligne par semaine prévue : réel, prévu, erreur jour et semaine, biais, couverture du stock."""
     rows = []
-    for o, g in preds.dropna(subset=["y_true"]).groupby("origin"):
+    for o, g0 in preds.dropna(subset=["y_true"]).groupby("origin"):
+        # M04-L09 (ML-33) : une abstention n'est jamais une prévision nulle ; comptée à part
+        g = g0[g0["y_pred"].notna()]
         y, p = g["y_true"].to_numpy(float), g["y_pred"].to_numpy(float)
         w = g.groupby("series_key")[["y_true", "y_pred"]].sum()
         r = {"origin": str(pd.Timestamp(o).date()),
              "start": str((pd.Timestamp(o) + pd.Timedelta(days=1)).date()),
              "end": str(pd.Timestamp(g["date"].max()).date()) if "date" in g else None,
-             "n_series": int(g["series_key"].nunique()),
+             "n_series": int(g["series_key"].nunique()), "abstentions": int(len(g0) - len(g)),
              "actual": float(y.sum()), "forecast": float(p.sum()),
              "WAPE": wape(y, p), "weekly_WAPE": wape(w["y_true"], w["y_pred"]),
              "bias_pct": float((p.sum() - y.sum()) / y.sum()) if y.sum() > 0 else None}
         if tables and tables.get("week"):
-            q90 = uncertainty.quantile(tables["week"], w["y_pred"], 0.9)
-            r["stock_coverage"] = float((w["y_true"].to_numpy(float) <= q90).mean())
+            wk = uncertainty.weekly(g.assign(origin=o))
+            try:
+                q90 = uncertainty.quantile(tables["week"], wk["y_pred"], 0.9)
+            except KeyError:
+                q90 = np.full(len(wk), np.nan)
+            ok = ~np.isnan(q90)
+            r["stock_coverage"] = float((wk["y_true"].to_numpy(float)[ok] <= q90[ok]).mean()) if ok.any() else None
         rows.append(r)
     return rows
 

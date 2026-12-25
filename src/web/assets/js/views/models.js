@@ -338,12 +338,16 @@ function quantileProfileCards(ta, p) {
   const qc = ta.quantile_coverage;
   const prof = ta.by_profile || [];
   if (!qc && !prof.length) return "";
-  const lv = qc ? Object.keys(qc.day || qc.week || {}) : [];
+  const lv = qc ? Object.keys(qc.day || qc.week || {}).filter((k) => !isNaN(+k)) : [];
+  const iv = qc?.day?.intervals;            // M04-L09 : intervalles centraux (part de y dans [bas, haut])
   return `<div class="grid g-2" style="margin-bottom:16px;align-items:start">
     ${qc ? `<div class="card"><div class="card-head"><div><h2>Quantiles : promesse tenue ?</h2>
       <div class="sub">${esc(p.quantiles?.method || "")} · étalonnés sur la validation, vérifiés ici sur le test. La couverture doit être proche du niveau.</div></div></div>
       <div class="card-body flush"><table class="t"><thead><tr><th>Niveau</th><th class="r">Couverture jour</th><th class="r">Couverture semaine</th></tr></thead>
-      <tbody>${lv.map((a) => `<tr><td class="strong">${pct(+a, 0)}</td><td class="r">${pct(qc.day?.[a]?.coverage)}</td><td class="r">${pct(qc.week?.[a]?.coverage)}</td></tr>`).join("")}</tbody></table>
+      <tbody>${lv.map((a) => `<tr><td class="strong">${pct(+a, 1)}</td><td class="r">${qc.day?.[a] ? pct(qc.day[a].coverage) : "non étalonné"}</td><td class="r">${qc.week?.[a] ? pct(qc.week[a].coverage) : "non étalonné"}</td></tr>`).join("")}</tbody></table>
+      ${iv ? `<table class="t"><thead><tr><th>Intervalle central</th><th class="r">Couverture jour</th><th class="r">Largeur moyenne</th></tr></thead>
+      <tbody>${["50", "80", "95"].map((k) => `<tr><td class="strong">${k} %</td><td class="r">${iv[k] ? pct(iv[k].coverage) : "non étalonné"}</td><td class="r">${iv[k] ? num(iv[k].width) : "—"}</td></tr>`).join("")}</tbody></table>
+      <p class="xs muted" style="padding:8px 14px">Couverture empirique, mesurée sur le test : les résidus viennent du modèle appris avant le ré-entraînement final, aucune garantie théorique. Prévisions sans fourchette (abstention) : ${num(iv.abstentions || 0, 0)}.</p>` : ""}
       <p class="xs muted" style="padding:8px 14px">Beaucoup de jours sans vente font dépasser la couverture des petits niveaux : un quantile nul « couvre » une vente nulle.</p></div></div>` : "<div></div>"}
     ${prof.length ? `<div class="card"><div class="card-head"><div><h2>Par profil de demande</h2><div class="sub">Classement Syntetos-Boylan sur le train · erreur au test</div></div></div>
       <div class="card-body flush"><table class="t"><thead><tr><th>Profil</th><th class="r">Séries</th><th class="r">Volume</th><th class="r">WAPE jour</th><th class="r">WAPE semaine</th><th class="r">Biais</th></tr></thead>
