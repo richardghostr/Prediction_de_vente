@@ -1,0 +1,199 @@
+{
+ "protocol": "Règle d'évaluation fixée AVANT exécution (RAPPORT_L13 §3) : 200 tirages par scénario et par taille, graine\n31301 + tirage ; 4 séries (taille de la simulation d'origine, methodology.md §11) et 30 séries.\n- « stable » : mêmes lois qu'à la référence → toute alerte est fausse ;\n- « erratique » : ventes × U(0,3 ; 1,7) ; « hausse » : ventes × 1,5 à partir de la semaine 1 ; « baisse » × 0,6.\nPrévision = moyenne par jour de semaine des 8 semaines précédant l'origine (`weekday_mean`), quantile 90 % de la\nsemaine = prévision × quantile 0,9 du rapport réel / prévu des semaines de référence (même règle pour les deux\nversions). Aucune donnée réelle ; aucune graine des jeux finaux.",
+ "draws": 200,
+ "seed0": 31301,
+ "results": {
+  "4_series/stable": {
+   "avant": {
+    "alert_rate": 0.13,
+    "degraded_rate": 0.06,
+    "coverage_alerts": 0.065,
+    "counts": {
+     "stable": 174,
+     "watch": 14,
+     "degraded": 12,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.065,
+    "degraded_rate": 0.06,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 187,
+     "watch": 1,
+     "degraded": 12,
+     "unknown": 0
+    }
+   }
+  },
+  "4_series/erratique": {
+   "avant": {
+    "alert_rate": 0.575,
+    "degraded_rate": 0.395,
+    "coverage_alerts": 0.14,
+    "counts": {
+     "stable": 85,
+     "watch": 36,
+     "degraded": 79,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.46,
+    "degraded_rate": 0.395,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 108,
+     "watch": 13,
+     "degraded": 79,
+     "unknown": 0
+    }
+   }
+  },
+  "4_series/hausse": {
+   "avant": {
+    "alert_rate": 0.305,
+    "degraded_rate": 0.015,
+    "coverage_alerts": 0.235,
+    "counts": {
+     "stable": 139,
+     "watch": 58,
+     "degraded": 3,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.145,
+    "degraded_rate": 0.015,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 171,
+     "watch": 26,
+     "degraded": 3,
+     "unknown": 0
+    }
+   }
+  },
+  "4_series/baisse": {
+   "avant": {
+    "alert_rate": 0.83,
+    "degraded_rate": 0.61,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 34,
+     "watch": 44,
+     "degraded": 122,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.83,
+    "degraded_rate": 0.61,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 34,
+     "watch": 44,
+     "degraded": 122,
+     "unknown": 0
+    }
+   }
+  },
+  "30_series/stable": {
+   "avant": {
+    "alert_rate": 0.035,
+    "degraded_rate": 0.005,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 193,
+     "watch": 6,
+     "degraded": 1,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.035,
+    "degraded_rate": 0.005,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 193,
+     "watch": 6,
+     "degraded": 1,
+     "unknown": 0
+    }
+   }
+  },
+  "30_series/erratique": {
+   "avant": {
+    "alert_rate": 0.99,
+    "degraded_rate": 0.985,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 2,
+     "watch": 1,
+     "degraded": 197,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.99,
+    "degraded_rate": 0.985,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 2,
+     "watch": 1,
+     "degraded": 197,
+     "unknown": 0
+    }
+   }
+  },
+  "30_series/hausse": {
+   "avant": {
+    "alert_rate": 0.055,
+    "degraded_rate": 0.0,
+    "coverage_alerts": 0.055,
+    "counts": {
+     "stable": 189,
+     "watch": 11,
+     "degraded": 0,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.055,
+    "degraded_rate": 0.0,
+    "coverage_alerts": 0.055,
+    "counts": {
+     "stable": 189,
+     "watch": 11,
+     "degraded": 0,
+     "unknown": 0
+    }
+   }
+  },
+  "30_series/baisse": {
+   "avant": {
+    "alert_rate": 0.995,
+    "degraded_rate": 0.995,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 1,
+     "watch": 0,
+     "degraded": 199,
+     "unknown": 0
+    }
+   },
+   "apres": {
+    "alert_rate": 0.995,
+    "degraded_rate": 0.995,
+    "coverage_alerts": 0.0,
+    "counts": {
+     "stable": 1,
+     "watch": 0,
+     "degraded": 199,
+     "unknown": 0
+    }
+   }
+  }
+ }
+}
