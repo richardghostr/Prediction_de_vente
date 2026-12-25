@@ -66,7 +66,8 @@ def test_ml40_version_change_without_new_dates_is_flagged(cfg, trained_run, monk
     run = {**run, "dataset_version_id": "dsv_ancienne"}
     monkeypatch.setattr(service, "get_run", lambda ctx, run_id=None: (trained_run, run))
     monkeypatch.setattr(versions, "read_current", lambda path: {"dataset_version_id": "dsv_corrigee"})
-    ctx = service.Ctx("l10-ml40", "Espace synthétique", "workspace", cfg, SimpleNamespace(path=tmp_path, meta={}))
+    ws = SimpleNamespace(path=tmp_path, meta={}, meta_path=tmp_path / "workspace.json", slug="l10-ml40")
+    ctx = service.Ctx("l10-ml40", "Espace synthétique", "workspace", cfg, ws)
     titles = [a["title"] for a in service.alerts(ctx, [])]
     service.invalidate()
     assert any("données ont changé" in t for t in titles), titles
