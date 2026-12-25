@@ -13,9 +13,16 @@ Règles :
 - les variables connues à l'avance (prix, promo) des jours futurs viennent de
   `future` si fourni ; sinon le dernier prix connu est prolongé et aucune promo
   n'est supposée — hypothèse signalée dans `warnings` ;
-- au-delà de l'horizon d'entraînement H, la prévision est faite par blocs de H
-  jours en réinjectant les prévisions comme historique (récursif) : la
-  précision mesurée au test ne s'applique qu'aux H premiers jours.
+- origine COMMUNE (M04-L08, ML-29) : le dernier jour du jeu ; une série arrêtée
+  plus tôt reçoit des jours inconnus jusqu'à l'origine, et chaque série est
+  prévue de h = 1 à l'horizon ;
+- au-delà de l'horizon d'entraînement H (M04-L08, ML-28, `predict_path`) : les
+  modèles directs par nature (références, ETS, intermittents) prévoient tout
+  l'horizon en un appel depuis la vraie origine ; les modèles à décalages
+  avancent par blocs de H jours, les prévisions réinjectées servant de décalages
+  seulement, jamais de ventes observées (replis, séries sans historique) ;
+- totaux et agrégats par somme des séries (`src.forecasting.hierarchy`) : partiels
+  déclarés (abstentions, prix inconnus), jamais complétés par des zéros.
 """
 from __future__ import annotations
 
@@ -46,6 +53,58 @@ class ForecastResult:
     total: pd.DataFrame
     model_info: Dict[str, Any]
     warnings: List[str] = field(default_factory=list)
+
+
+def _trace(model, index) -> pd.DataFrame:
+    t = getattr(model, "last_fallback", None)
+    return t.reindex(index) if t is not None else fb.frame(index, "non_declare")
+
+
+def predict_path(model, history: pd.DataFrame, future: pd.DataFrame, H: int):
+    """Prévision de `future` (jours h = 1 … n depuis l'origine = veille du premier jour) selon la stratégie du
+    modèle (M04-L08, ML-28). Renvoie (prévisions, traçabilité des replis) alignées sur `future.index`.
+
+    - modèle direct (`recursive_beyond_horizon` faux) : un seul appel, historique réel seulement ;
+    - modèle à décalages : blocs de H jours ; chaque bloc prévu est réinjecté comme décalage du suivant, et
+      `model.observed_through` = vraie origine, pour que replis et séries sans historique ne lisent que des
+      ventes observées ;
+    - ensemble : chaque membre selon sa propre stratégie, puis moyenne (abstention si un membre s'abstient)."""
+    s = model.spec
+    members = getattr(model, "members", None)
+    if members and getattr(model, "recursive_beyond_horizon", False):
+        from src.models.ensemble import member_trace
+        preds, traces = [], {}
+        for n, m in members.items():
+            p, traces[n] = predict_path(m, history, future, H)
+            preds.append(p)
+        out = pd.concat(preds, axis=1).mean(axis=1, skipna=False)
+        model.last_fallback = member_trace(traces, out.isna().to_numpy(), future.index)
+        return out, model.last_fallback
+    if not getattr(model, "recursive_beyond_horizon", False):
+        p = model.predict(history, future)
+        return p.reindex(future.index).astype(float), _trace(model, future.index)
+    origin = fb.origin_of(future, s.date_col)
+    n_days = int((future[s.date_col].max() - origin).days)
+    pred = pd.Series(np.nan, index=future.index)
+    trace = fb.frame(future.index)
+    work = history
+    model.observed_through = origin
+    try:
+        for start in range(0, n_days, H):
+            lo = origin + pd.Timedelta(days=start + 1)
+            block = future[(future[s.date_col] >= lo) & (future[s.date_col] < lo + pd.Timedelta(days=H))].copy()
+            if block.empty:
+                continue
+            block[s.target] = np.nan
+            p = np.clip(model.predict(work, block).reindex(block.index).to_numpy(float), 0, None)
+            pred.loc[block.index] = p
+            trace.loc[block.index] = _trace(model, block.index).to_numpy()
+            # une abstention reste inconnue (NaN) dans les décalages des blocs suivants, jamais un 0
+            work = pd.concat([work, block.assign(**{s.target: p})], ignore_index=True)
+    finally:
+        model.observed_through = None
+    model.last_fallback = trace
+    return pred, trace
 
 
 def load_forecaster(cfg: Optional[Config] = None, run_id: Optional[str] = None):
@@ -103,10 +162,65 @@ def _future_frame(hist: pd.DataFrame, horizon: int, future: Optional[pd.DataFram
     return fut
 
 
-def horizon_warning(horizon: int, H: int) -> str:
-    """Avertissement d'un horizon plus long que l'horizon évalué (prévision récursive au-delà)."""
-    return (f"Horizon {horizon} > {H} jours (horizon évalué) : non évalué au-delà de J+{H} ; la prévision y est "
-            "récursive, conservée à titre indicatif, et sa précision n'a pas été mesurée.")
+def horizon_qualification(run: Optional[Dict[str, Any]], horizon: int) -> Optional[Dict[str, Any]]:
+    """Qualification MESURÉE par le run (M04-L08) qui couvre `horizon` : celle du plus petit horizon qualifié
+    >= horizon. None : run d'avant L08 ou horizon non couvert."""
+    q = (run or {}).get("horizons") or {}
+    cover = sorted(int(h) for h in q if int(h) >= int(horizon))
+    return q[str(cover[0])] if cover else None
+
+
+def strategy_of(model, horizon: int, H: int) -> str:
+    """Stratégie de prévision effectivement suivie (M04-L08, `predict_path`)."""
+    if horizon > H and getattr(model, "recursive_beyond_horizon", False):
+        return f"récursive par blocs de {H} jours"
+    return "directe depuis l'origine"
+
+
+def horizon_warning(horizon: int, H: int, run: Optional[Dict[str, Any]] = None,
+                    strategy: Optional[str] = None) -> str:
+    """Avertissement d'un horizon plus long que l'horizon d'entraînement : précision mesurée par le run (M04-L08)
+    ou, à défaut, « non évalué » ; stratégie de prévision suivie au-delà de H."""
+    how = f" Prévision {strategy} au-delà de J+{H}." if strategy else ""
+    return _horizon_text(horizon, H, run) + how
+
+
+def _horizon_text(horizon: int, H: int, run: Optional[Dict[str, Any]]) -> str:
+    q = horizon_qualification(run, horizon)
+    if q and q.get("status") == "évalué":
+        weeks = ", ".join(f"{b['band']} {b['weekly_WAPE']:.0%}" for b in q.get("bands", [])
+                          if b.get("weekly_WAPE") is not None and b["h"][0] > H)
+        return (f"Horizon {horizon} > {H} jours (horizon d'entraînement) : au-delà de J+{H}, précision mesurée "
+                "en validation (chemin de prévision de production) sur "
+                f"{q.get('origins')} origine(s) (erreur hebdomadaire : {weeks or 'non calculable'}).")
+    motif = f" ({q['motif']})" if q and q.get("motif") else ""
+    return (f"Horizon {horizon} > {H} jours (horizon évalué) : non évalué au-delà de J+{H}{motif} ; la prévision y "
+            "est conservée à titre indicatif, et sa précision n'a pas été mesurée.")
+
+
+def hierarchy_info(per: pd.DataFrame, qty_col: str, cfg: Config, origin, horizon: int,
+                   abstained: List[str]) -> Dict[str, Any]:
+    """Résumé hiérarchique (M04-L08, ML-09) des séries prévues ; les séries en abstention n'y figurent pas et
+    rendent TOUS les agrégats partiels (déclaré). Même résultat pour une prévision directe et pour le préfixe
+    d'une prévision plus longue (`service.base_forecast`)."""
+    from src.forecasting import hierarchy
+    origin = pd.Timestamp(origin)
+    s = hierarchy.summary(per, date_col=cfg.data.date_col, series_cols=cfg.data.series_cols, qty_col=qty_col,
+                          origin=origin, last=origin + pd.Timedelta(days=int(horizon)))
+    s["series_excluded"] = len(abstained)
+    s["partial_by_abstention"] = bool(abstained)
+    return s
+
+
+def _qualification_info(run: Dict[str, Any], horizon: int, H: int) -> Dict[str, Any]:
+    q = horizon_qualification(run, horizon)
+    if q is None:
+        if horizon <= H:
+            return {"status": "évalué", "motif": "horizon d'entraînement (run d'avant L08 : tranches non publiées)"}
+        return {"status": "non évalué",
+                "motif": f"au-delà de l'horizon d'entraînement ({H} jours), non mesuré par ce run"}
+    return {k: q.get(k) for k in ("horizon", "status", "motif", "origins", "bands", "weekly_WAPE",
+                                  "cumulative_WAPE", "monthly_WAPE")}
 
 
 def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str]):
@@ -159,7 +273,13 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     if n_out:
         warnings.append(f"{n_out} jour(s) en rupture de stock ignorés dans l'historique (demande inconnue).")
     hist = hist[[d.date_col, *d.series_cols, d.target, *d.known_future]]
-    hist, added = complete_calendar(hist, cfg)
+    origin = hist[d.date_col].max()
+    ends = hist.groupby(d.series_cols)[d.date_col].max()
+    early = int((ends < origin).sum())
+    hist, added = complete_calendar(hist, cfg, end=origin)
+    if early:
+        warnings.append(f"{early} série(s) s'arrêtent avant le dernier jour du jeu ({origin.date()}) : jours suivants "
+                        "inconnus (jamais des ventes nulles) ; prévision depuis l'origine commune.")
     if added:
         warnings.append(f"{added} jour(s) absents ajoutés au calendrier (ventes inconnues, non inventées).")
 
@@ -176,53 +296,54 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     short = sorted(short[short < min_days].index)
     if short:
         warnings.append(f"Historique < {min_days} jours pour {short} : prévision dégradée.")
+    strategy = strategy_of(model, horizon, H)
     if horizon > H:
-        warnings.append(horizon_warning(horizon, H))
+        warnings.append(horizon_warning(horizon, H, run, strategy))
 
     fut = _future_frame(hist, horizon, future, cfg, warnings)
     fut = fut.sort_values([d.date_col, *d.series_cols]).reset_index(drop=True)
-    first_day = hist.groupby(d.series_cols)[d.date_col].transform("max").max()
-    work = hist.copy()
-    preds = []
-    for start in range(0, horizon, H):
-        lo = fut[d.date_col].min() + pd.Timedelta(days=start)
-        block = fut[(fut[d.date_col] >= lo) & (fut[d.date_col] < lo + pd.Timedelta(days=H))].copy()
-        block[d.target] = np.nan
-        p = model.predict(work, block)
-        block["prediction"] = np.clip(p.reindex(block.index).values.astype(float), 0, None)
-        trace = getattr(model, "last_fallback", None)
-        block["fallback_method"] = (trace.reindex(block.index)["fallback_method"].to_numpy(object)
-                                    if trace is not None else "non_declare")
-        undeclared = block["prediction"].isna() & (block["fallback_method"] != fb.ABSTAIN)
-        if undeclared.any():
-            raise RuntimeError(f"{int(undeclared.sum())} prévision(s) manquante(s) non déclarée(s)")
-        preds.append(block)
-        # une abstention reste inconnue (NaN) dans l'historique des blocs suivants, jamais un 0
-        filled = block.drop(columns=["prediction", "fallback_method"]).assign(**{d.target: block["prediction"].values})
-        work = pd.concat([work, filled], ignore_index=True)
-    out = pd.concat(preds, ignore_index=True)
+    fut[d.target] = np.nan
+    p, trace = predict_path(model, hist, fut, H)
+    out = fut.copy()
+    out["prediction"] = np.clip(p.to_numpy(float), 0, None)
+    out["fallback_method"] = trace["fallback_method"].to_numpy(object)
+    undeclared = out["prediction"].isna() & (out["fallback_method"] != fb.ABSTAIN)
+    if undeclared.any():
+        raise RuntimeError(f"{int(undeclared.sum())} prévision(s) manquante(s) non déclarée(s)")
+    out["h"] = (out[d.date_col] - origin).dt.days
+    if "price" in out.columns:
+        out["revenue_pred"] = out["prediction"] * out["price"]
+    from src.forecasting import hierarchy
+    hkw = dict(date_col=d.date_col, series_cols=d.series_cols, qty_col="prediction", origin=origin,
+               last=origin + pd.Timedelta(days=horizon))
+    # M04-L08 (ML-09, ML-30) : agrégats par somme des séries, abstentions et prix inconnus COMPTÉS
+    day = hierarchy.aggregate(out, level="entreprise", period="jour", **hkw)
+    total = pd.DataFrame({d.date_col: day["debut"].to_numpy(), f"{d.target}_pred": day["quantite"].to_numpy(float)})
+    if "ca" in day.columns:
+        total["revenue_pred"] = day["ca"].to_numpy(float)
+        total["revenue_known"] = day["ca_connu"].to_numpy(float)
+        total["revenue_rows_without_price"] = day["ca_sans_prix"].to_numpy(int)
+    total["missing_contributions"] = day["contributions_manquantes"].to_numpy(int)
+    total["partial"] = day["partiel"].to_numpy(bool)
     # M04-L05 (ML-05) : replis comptés ; séries en abstention retirées du résultat (aucun 0 inventé) et signalées
     abst = out["prediction"].isna()
     abstained = sorted(set(series_key(out[abst], cfg))) if abst.any() else []
     out = out[~abst]
+    hier = hierarchy_info(out, "prediction", cfg, origin, horizon, abstained)
     fallback_counts, fallback_warnings = fallback_report(out["fallback_method"], int(abst.sum()), abstained)
     warnings.extend(fallback_warnings)
     out = out.rename(columns={"prediction": f"{d.target}_pred"})
-    if "price" in out.columns:
-        out["revenue_pred"] = out[f"{d.target}_pred"] * out["price"]
-    out["h"] = (out[d.date_col] - first_day).dt.days
-
-    agg = {f"{d.target}_pred": "sum"}
-    if "revenue_pred" in out.columns:
-        agg["revenue_pred"] = "sum"
-    total = out.groupby(d.date_col, as_index=False).agg(agg)
 
     info = {"run_id": run["run_id"], "model": run["selected"], "stage": run.get("stage"),
             "trained_through": run.get("production_trained_through") or run["periods"]["validation"][1],
             "evaluated_horizon": H, "test_evaluated": run.get("test_evaluated", False),
+            # M04-L08 : statut mesuré de l'horizon demandé (jamais déduit de H) et stratégie de prévision
+            "horizon_qualification": _qualification_info(run, horizon, H),
+            "strategy": strategy,
             "fallback": fallback_counts, "abstained_series": abstained, "fallback_warnings": fallback_warnings,
             # M04-L06 (décision L05) : un total qui omet des séries en abstention est déclaré partiel
-            "totals": totals_scope(abstained)}
+            "totals": totals_scope(abstained), "hierarchy": hier,
+            "origin": str(origin.date()), "series_ending_early": early}
     for w in warnings:
         logger.warning(w)
     return ForecastResult(per_series=out, total=total, model_info=info, warnings=warnings)

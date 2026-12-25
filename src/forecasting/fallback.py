@@ -65,14 +65,20 @@ def recent_levels(history: pd.DataFrame, series_cols: Sequence[str], date_col: s
 
 
 def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, series_cols: Sequence[str],
-            date_col: str, target: str, motif: str, levels: Optional[pd.DataFrame] = None):
+            date_col: str, target: str, motif: str, levels: Optional[pd.DataFrame] = None,
+            origin: Optional[pd.Timestamp] = None):
     """Repli pour les lignes `rows` (masque booléen sur `future`) : (prévisions, traçabilité) alignées sur
-    `future.index`, NaN / non renseignées hors de `rows`. `motif` : pourquoi le modèle n'a pas prévu."""
+    `future.index`, NaN / non renseignées hors de `rows`. `motif` : pourquoi le modèle n'a pas prévu.
+
+    `origin` : dernier jour réellement observable (M04-L08, ML-28). En prévision récursive, les blocs suivants
+    commencent après des jours PRÉVUS : le niveau récent reste celui des ventes observées jusqu'à la vraie
+    origine, jamais celui des prévisions réinjectées. Absent : la veille du premier jour prévu."""
     pred = pd.Series(np.nan, index=future.index)
     trace = frame(future.index, method=None)
     if not rows.any():
         return pred, trace
-    origin = origin_of(future, date_col)
+    origin = origin_of(future, date_col) if origin is None else pd.Timestamp(origin)
+    history = history[history[date_col] <= origin]
     lv = recent_levels(history, series_cols, date_col, target, origin) if levels is None else levels
     ok = lv[lv["n_obs"] >= MIN_OBSERVED]
     own = ok.set_index("key")["level"]

@@ -27,6 +27,7 @@ from src.models.base import Forecaster
 
 class GBMForecaster(Forecaster):
     uses_planned_variables = True
+    recursive_beyond_horizon = True
     kind = "lightgbm"
 
     def __init__(self, spec: FeatureSpec, params: Dict[str, Any] | None = None, seed: int = 42,

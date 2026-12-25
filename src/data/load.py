@@ -196,12 +196,18 @@ def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
     return df, int(mask.sum())
 
 
-def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
+def complete_calendar(df: pd.DataFrame, cfg: Config, end: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFrame, int]:
     """Calendrier quotidien continu par série. Les jours ajoutés ont une cible
     vide (NaN) : on ne fabrique pas de ventes. Les variables connues à l'avance
-    sont prolongées (prix) ou mises à 0 (promo)."""
+    sont prolongées (prix) ou mises à 0 (promo).
+
+    `end` (M04-L08, ML-29) : chaque série est prolongée jusqu'à ce jour (origine commune de la prévision) ; une
+    série arrêtée plus tôt reçoit des jours INCONNUS, jamais des ventes nulles."""
     d = cfg.data
-    if len(df) and not df[d.series_cols].isna().any().any():
+    end = pd.Timestamp(end) if end is not None else None
+    extend = bool(end is not None and len(df)
+                  and (df.groupby(d.series_cols, sort=False)[d.date_col].max() < end).any())
+    if not extend and len(df) and not df[d.series_cols].isna().any().any():
         # chemin rapide : aucune série n'a de jour manquant -> seul le tri est nécessaire
         g = df.groupby(d.series_cols, sort=False)[d.date_col]
         span = (g.transform("max") - g.transform("min")).dt.days + 1
@@ -210,7 +216,8 @@ def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]
     parts, added = [], 0
     for key, part in df.groupby(d.series_cols, sort=True):
         key = key if isinstance(key, tuple) else (key,)
-        full = pd.date_range(part[d.date_col].min(), part[d.date_col].max(), freq="D")
+        last = part[d.date_col].max() if end is None else max(part[d.date_col].max(), end)
+        full = pd.date_range(part[d.date_col].min(), last, freq="D")
         if len(full) != len(part):
             added += len(full) - len(part)
             part = part.set_index(d.date_col).reindex(full).rename_axis(d.date_col).reset_index()

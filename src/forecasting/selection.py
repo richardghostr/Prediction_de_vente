@@ -195,7 +195,8 @@ def decide(stats: Mapping[str, Mapping[str, Any]], policy: Policy) -> Dict[str, 
 def _weekly_wape(p: pd.DataFrame) -> Optional[float]:
     if p.empty:
         return None
-    w = p.groupby(["series_key", "origin"], sort=False)[["y_true", "y_pred"]].sum()
+    from src.evaluation.metrics import weekly_sums
+    w = weekly_sums(p)                 # M04-L08 (ML-31) : semaines de 7 jours complètes, jamais tout l'horizon
     d = float(w["y_true"].abs().sum())
     return float((w["y_pred"] - w["y_true"]).abs().sum()) / d if d > 0 else None
 

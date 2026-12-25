@@ -91,6 +91,34 @@ def mase_scales(train: pd.DataFrame, series_cols, date_col: str, target: str, se
     return {k: float(v) for k, v in diff.groupby(key).mean().items()}
 
 
+def weekly_sums(p: pd.DataFrame) -> pd.DataFrame:
+    """Sommes (y_true, y_pred) par série × origine × SEMAINE de 7 jours, h = 7k+1 … 7k+7 (M04-L08, ML-31).
+
+    Une semaine que la fenêtre de son origine ne couvre pas jusqu'à h = 7k+7 est partielle : exclue (un bloc
+    de 14 ou 28 jours n'est jamais appelé semaine, une fin de fenêtre tronquée non plus). Les jours non
+    admissibles d'une semaine couverte (rupture, inconnu) sont absents des lignes, comme avant L08. À h <= 7 sur
+    des fenêtres complètes, résultat identique à la somme par série × origine d'avant L08. Sans colonne `h`
+    (anciennes prévisions) : un bloc par série × origine, comportement d'avant."""
+    if "h" not in p.columns:
+        return p.groupby(["series_key", "origin"], sort=False)[["y_true", "y_pred"]].sum()
+    h = p["h"].to_numpy(int)
+    week = (h - 1) // 7
+    reach = p.groupby("origin", sort=False)["h"].transform("max").to_numpy(int)
+    full = reach >= 7 * week + 7
+    q = p.loc[full].assign(_week=week[full])
+    return q.groupby(["series_key", "origin", "_week"], sort=False)[["y_true", "y_pred"]].sum()
+
+
+def partial_weeks(p: pd.DataFrame) -> int:
+    """Nombre de semaines série × origine écartées parce que partielles (`weekly_sums`)."""
+    if "h" not in p.columns or p.empty:
+        return 0
+    week = (p["h"].to_numpy(int) - 1) // 7
+    reach = p.groupby("origin", sort=False)["h"].transform("max").to_numpy(int)
+    part = p.loc[reach < 7 * week + 7].assign(_week=week[reach < 7 * week + 7])
+    return int(part.groupby(["series_key", "origin", "_week"]).ngroups) if len(part) else 0
+
+
 def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
     """`pred` : colonnes series_key, origin, y_true, y_pred (lignes sans vérité ignorées).
 
@@ -114,7 +142,7 @@ def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> 
         "RMSE": float(np.sqrt(np.mean(e ** 2))) if len(p) else float("nan"),
         "bias_pct": float(e.sum() / y.sum()) if y.sum() > 0 else float("nan"),
     }
-    weekly = p.groupby(["series_key", "origin"])[["y_true", "y_pred"]].sum()
+    weekly = weekly_sums(p)            # M04-L08 (ML-31) : semaines de 7 jours complètes
     out["weekly_WAPE"] = wape(weekly["y_true"], weekly["y_pred"])
     if scales:
         ratios, excluded = [], dict.fromkeys(MASE_EXCLUSIONS, 0)

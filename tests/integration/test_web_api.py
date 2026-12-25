@@ -172,6 +172,22 @@ def test_dashboard_and_forecasts(client, company, space):
     assert set(perf.json()["run"]["periods"]) == {"train", "validation", "test"}
 
 
+def test_hierarchical_totals_stay_within_each_space(client, company):
+    """M04-L08 (ML-09) : dans chaque espace, total entreprise = somme de SES séries (bottom-up) ; deux espaces
+    ne partagent ni séries ni totaux."""
+    units = {}
+    for sid in ("demo", company[0]):
+        d = client.get(f"/api/spaces/{sid}/dashboard?horizon=14").json()
+        f = client.get(f"/api/spaces/{sid}/forecasts?horizon=14").json()
+        assert _no_nan(d) and _no_nan(f)
+        # valeurs publiées arrondies à 3 décimales (`service._f`) : écart borné par l'arrondi de chaque ligne
+        assert d["kpi"]["units"] == pytest.approx(sum(r["forecast"] for r in f["rows"]), abs=5e-4 * len(f["rows"]))
+        days = d["total"]["forecast"]
+        assert sum(x for _, x, *_ in days) == pytest.approx(d["kpi"]["units"], abs=5e-4 * len(days))
+        units[sid] = d["kpi"]["units"]
+    assert units["demo"] != pytest.approx(units[company[0]])
+
+
 def test_csv_export_is_french_excel_friendly(client, company):
     sid, _, _ = company
     r = client.get(f"/api/spaces/{sid}/forecasts.csv?horizon=7")

@@ -87,7 +87,12 @@ def test_forecast_shape_and_values(trained_run, cfg, history):
 def test_forecast_beyond_horizon_is_recursive_and_flagged(trained_run, cfg, history):
     res = forecast(history, 20, cfg=cfg, run_id=trained_run.name)
     assert res.per_series["h"].max() == 20 and res.per_series["quantity_pred"].notna().all()
-    assert any("récursive" in w for w in res.warnings)
+    # M04-L08 : la stratégie annoncée est celle du modèle (récursive pour un modèle à décalages, directe sinon)
+    from src.inference.predict import load_forecaster
+    model = load_forecaster(cfg, trained_run.name)[0]
+    expected = "récursive" if getattr(model, "recursive_beyond_horizon", False) else "directe"
+    assert expected in res.model_info["strategy"]
+    assert any(expected in w and "J+7" in w for w in res.warnings)
 
 
 def test_forecast_uses_future_plan(trained_run, cfg, history):

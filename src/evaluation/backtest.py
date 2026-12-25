@@ -38,9 +38,12 @@ def allowed_future_columns(spec: FeatureSpec) -> list:
 
 def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
              period_end, spec: FeatureSpec, scenario: str = SANS_PLAN,
-             plan: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+             plan: Optional[pd.DataFrame] = None, predictor=None) -> pd.DataFrame:
     """Prévisions par origine. `scenario` : information transmise pour les jours prévus (voir
-    `src.forecasting.availability`) ; décrite, comptée, dans `résultat.attrs["availability"]`."""
+    `src.forecasting.availability`) ; décrite, comptée, dans `résultat.attrs["availability"]`.
+
+    `predictor(history, future)` (M04-L08) : chemin de prévision à évaluer, par défaut `model.predict` ; pour un
+    horizon au-delà de l'horizon d'entraînement, `src.inference.predict.predict_path` (chemin de production)."""
     s = spec
     cols = allowed_future_columns(s)
     # M04-L01 : vérité = valeur d'évaluation (masque d'évaluation) si la cible a été préparée ; le modèle ne
@@ -66,7 +69,7 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
         future = future[cols]
         info["series_unknown_at_origin_rows"] = unknown_rows
         infos.append(info)
-        yhat = model.predict(history[[c for c in panel.columns if c not in hidden]], future)
+        yhat = (predictor or model.predict)(history[[c for c in panel.columns if c not in hidden]], future)
         res = truth[[s.date_col, *s.series_cols, *s.known_future]].copy()
         res["series_key"] = join_key(truth, s.series_cols)
         res["origin"] = o

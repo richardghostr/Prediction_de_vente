@@ -61,6 +61,10 @@ class EnsembleForecaster(Forecaster):
     def uses_planned_variables(self) -> bool:          # type: ignore[override]
         return any(getattr(m, "uses_planned_variables", False) for m in self.members.values())
 
+    @property
+    def recursive_beyond_horizon(self) -> bool:        # type: ignore[override]
+        return any(getattr(m, "recursive_beyond_horizon", False) for m in self.members.values())
+
     def describe(self) -> Dict[str, Any]:
         return {"name": self.name, "members": self.member_names}
 

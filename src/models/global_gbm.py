@@ -234,6 +234,7 @@ class _Panel:
 class GlobalGBMForecaster(Forecaster):
     name = "lightgbm"
     uses_planned_variables = True
+    recursive_beyond_horizon = True
 
     def __init__(self, spec: FeatureSpec, params: Dict[str, Any] | None = None, seed: int = 42,
                  inner_holdout_days: int = 56):
@@ -674,14 +675,18 @@ class GlobalGBMForecaster(Forecaster):
         res = pd.Series(out.reindex(idx).to_numpy(float), index=future.index)
         # M04-L05 (ML-05) : une série sans aucun jour observé avant l'origine n'a ni niveau ni historique propre ;
         # sa prévision vient d'un repli explicable (ou d'une abstention), jamais d'un 0 de complément.
+        # M04-L08 (ML-28) : en prévision récursive, `observed_through` = vraie origine ; les jours prévus
+        # réinjectés ensuite ne font pas d'une série sans historique une série observée.
         o_date = fb.origin_of(future, s.date_col)
-        past = history[(history[s.date_col] <= o_date) & history[s.target].notna()]
+        seen = getattr(self, "observed_through", None)
+        o_obs = min(o_date, pd.Timestamp(seen)) if seen is not None else o_date
+        past = history[(history[s.date_col] <= o_obs) & history[s.target].notna()]
         cold = ~fkey.isin(set(join_key(past, s.series_cols))).to_numpy()
         trace = fb.frame(future.index)
         if cold.any():
-            rp, rt = fb.resolve(history[history[s.date_col] <= o_date], future, cold, s.series_cols, s.date_col,
+            rp, rt = fb.resolve(history, future, cold, s.series_cols, s.date_col,
                                 s.target, "aucun jour observé pour cette série avant l'origine (modèle global sans "
-                                "niveau propre)")
+                                "niveau propre)", origin=o_obs)
             res = res.where(~cold, rp)
             trace.loc[cold] = rt.loc[cold].to_numpy()
         undeclared = res.isna().to_numpy() & (trace["fallback_method"] != fb.ABSTAIN).to_numpy()

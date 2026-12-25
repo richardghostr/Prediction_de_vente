@@ -38,7 +38,8 @@ function render(panel, c, d) {
   const total = d.forecast.reduce((a, r) => a + (r.y || 0), 0);
   const hist = d.history;
   const prevH = hist.slice(-H).reduce((a, r) => a + (r.y || 0), 0);
-  const rev = d.forecast.every((r) => r.revenue == null) ? null : d.forecast.reduce((a, r) => a + (r.revenue || 0), 0);
+  // M04-L08 (ML-30) : un jour sans prix rend le chiffre d'affaires inconnu (jamais compté pour 0)
+  const rev = d.forecast.some((r) => r.revenue == null) ? null : d.forecast.reduce((a, r) => a + r.revenue, 0);
   const kf = d.known_future || [];
   const hasPrice = kf.includes("price"), hasPromo = kf.includes("on_promo");
   // prix tiré des tickets de caisse : connu seulement au passé, pas simulable
@@ -187,7 +188,7 @@ function render(panel, c, d) {
       });
       $("[data-sc-total]", panel).textContent = num(st);
       $("[data-gap-total]", panel).innerHTML = total > 0 ? delta((st - total) / total) : "—";
-      const sRev = scenario.every((x) => x.revenue == null) ? null : scenario.reduce((a, x) => a + (x.revenue || 0), 0);
+      const sRev = scenario.some((x) => x.revenue == null) ? null : scenario.reduce((a, x) => a + x.revenue, 0);
       $("#sd-note", panel).innerHTML = `Scénario : <b class="num">${num(st)}</b> u. (${spct(total > 0 ? (st - total) / total : null)})` +
         (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "") +
         // M04-L07 : modèle retenu sans variables planifiées → le scénario est sans effet, et on le dit

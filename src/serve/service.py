@@ -334,6 +334,14 @@ def cached_page(name: str, ctx: Ctx, fn):
 LONGEST = 28            # plus long horizon proposé par l'interface
 
 
+def _revenue_kpi(per: pd.DataFrame) -> Dict[str, Any]:
+    if "revenue_pred" not in per:
+        return {"revenue": None}
+    from src.forecasting.hierarchy import revenue_sum
+    r = revenue_sum(per["revenue_pred"])
+    return {"revenue": r["total"], "revenue_known": r["known"], "revenue_rows_without_price": r["rows_without_price"]}
+
+
 def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, Any], List[str]]:
     run_dir, run = get_run(ctx)
     cfg = ctx.cfg
@@ -348,9 +356,12 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
         if longer is not None:
             per, info, warns = longer
             Hev = int(run["spec"]["horizon"])
-            w_long = horizon_warning(LONGEST, Hev)
+            from src.inference.predict import _qualification_info, strategy_of
+            strat = strategy_of(_model(run_dir, run), H, Hev)
+            w_long = horizon_warning(LONGEST, Hev, run, info.get("strategy"))
             warns = [w for w in warns if w != w_long] if H <= Hev else \
-                [horizon_warning(H, Hev) if w == w_long else w for w in warns]
+                [horizon_warning(H, Hev, run, strat) if w == w_long else w for w in warns]
+            info = {**info, "horizon_qualification": _qualification_info(run, H, Hev), "strategy": strat}
             cut = per[per["h"] <= H].reset_index(drop=True)
             if "fallback" in info:          # M04-L05 : décomptes de repli recalculés sur l'horizon découpé
                 from src.inference.predict import fallback_report
@@ -359,6 +370,10 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
                 counts, fw = fallback_report(cut["fallback_method"], len(ab) * H, ab)
                 warns = [w for w in warns if w not in old] + fw
                 info = {**info, "fallback": counts, "fallback_warnings": fw}
+            if "hierarchy" in info:         # M04-L08 : résumé hiérarchique recalculé sur l'horizon découpé
+                from src.inference.predict import hierarchy_info
+                info = {**info, "hierarchy": hierarchy_info(cut, "pred", cfg, info["origin"], H,
+                                                            info.get("abstained_series") or [])}
             return cut, info, warns
 
     def compute():
@@ -488,12 +503,15 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     kpi = {"horizon": H, "start": str(first.date()), "end": str((first + span).date()),
            "units": fut_units, "units_prev": float(prev.sum()) if len(prev) else None,
            "units_ly": float(ly.sum()) if len(ly) else None,
-           "revenue": float(per["revenue_pred"].sum()) if "revenue_pred" in per else None,
+           # M04-L08 (ML-30) : un prix inconnu ne compte jamais pour 0 : total inconnu, somme connue publiée
+           **_revenue_kpi(per),
            # M04-L06 : totaux partiels si des séries sont en abstention (jamais présentés comme complets)
            "totals": info.get("totals") or {"partial": False, "series_excluded": 0, "detail": None}}
     if "price" in h:
         wprev = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
-        kpi["revenue_prev"] = float((wprev[D.target] * wprev["price"]).sum())
+        sold = wprev[wprev[D.target].fillna(0) > 0]
+        kpi["revenue_prev"] = (None if sold["price"].isna().any()
+                               else float((sold[D.target] * sold["price"]).sum()))
 
     # Série totale : 8 semaines de réel + prévision avec fourchette
     past = h[h[D.date_col] > last - pd.Timedelta(days=56)].groupby(D.date_col)[D.target].sum(min_count=1)
@@ -770,7 +788,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     spark_hist = recent.pivot_table(index=_key(recent, cfg), columns=D.date_col, values=D.target, aggfunc="sum")
     spark_fc = per.pivot_table(index="series_key", columns=D.date_col, values="pred", aggfunc="sum")
     fsum = per.groupby("series_key")["pred"].sum()
-    rev = per.groupby("series_key")["revenue_pred"].sum() if "revenue_pred" in per else None
+    # M04-L08 (ML-30) : chiffre d'affaires d'une série inconnu (None) si un de ses jours n'a pas de prix
+    rev = (per.groupby("series_key")["revenue_pred"].agg(lambda r: r.sum() if r.notna().all() else np.nan)
+           if "revenue_pred" in per else None)
     first = per.drop_duplicates("series_key").set_index("series_key")
 
     first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()

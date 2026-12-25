@@ -188,6 +188,17 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
     selection = select_model(results, cfg)
     logger.info("sélection : %s", selection["reason"])
 
+    # M04-L08 (ML-04) : qualification de chaque horizon (7, 14, 28, 90) MESURÉE sur les origines de validation à
+    # fenêtre complète, par le chemin de prévision de production, avec le modèle retenu appris sur le train
+    # seul ; « non évalué » + motif sinon. Jamais déduite de l'horizon d'entraînement.
+    if progress:
+        progress("qualification des horizons")
+    from src.evaluation import horizons as hz
+    t0 = time.time()
+    horizon_q = hz.qualify(fitted[selection["selected"]], panel, origins, v_end, spec, cfg.horizon,
+                           chosen_preds=by_name[selection["selected"]])
+    logger.info("horizons : %s (%.1fs)", {h: q["status"] for h, q in horizon_q.items()}, time.time() - t0)
+
     # 4. Ré-entraînement de chaque candidat sur train + validation
     if progress:
         progress("ré-entraînement des candidats sur train + validation")
@@ -247,6 +258,8 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         # M04-L07 : moteur de sélection (règle, statut, candidats exclus et alternatives dans selection.json)
         "selection_engine": {"version": selmod.SELECTION_VERSION, "level": selmod.GLOBAL,
                              "status": selection.get("status")},
+        # M04-L08 : qualification mesurée par horizon (tranches, semaines complètes, cumul, mois, couverture)
+        "horizons": horizon_q,
         "availability": next((p.attrs["availability"] for p in preds_all if p.attrs.get("availability")), None),
         "mase_scales": scales,
         "data_checksums": data.checksums,

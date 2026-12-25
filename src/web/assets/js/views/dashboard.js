@@ -42,7 +42,7 @@ export async function render(el, c, alive) {
         <div class="foot">${delta(k.units_prev ? (k.units - k.units_prev) / k.units_prev : null)}<span>vs ${k.horizon} derniers jours (${num(k.units_prev)})</span></div></div>
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
         <div class="value num">${k.revenue == null ? "—" : money(k.revenue, k.revenue > 1e6)}</div>
-        <div class="foot">${k.revenue == null ? "<span>prix absents des données</span>" : `${delta(k.revenue_prev ? (k.revenue - k.revenue_prev) / k.revenue_prev : null)}<span>vs ${k.horizon} derniers jours</span>`}</div></div>
+        <div class="foot">${k.revenue == null ? (k.revenue_rows_without_price ? `<span>partiel : prix inconnu pour ${num(k.revenue_rows_without_price, 0)} jour(s)-série${k.revenue_known == null ? "" : ` (${money(k.revenue_known)} connus)`}</span>` : "<span>prix absents des données</span>") : `${delta(k.revenue_prev ? (k.revenue - k.revenue_prev) / k.revenue_prev : null)}<span>vs ${k.horizon} derniers jours</span>`}</div></div>
       <div class="card kpi"><div class="label">${icon("calendar")}Même période l'an dernier</div>
         <div class="value num">${k.units_ly == null ? "—" : num(k.units_ly)}${k.units_ly == null ? "" : '<span class="unit">unités</span>'}</div>
         <div class="foot">${k.units_ly == null ? "<span>historique inférieur à un an</span>" : `${delta((k.units - k.units_ly) / k.units_ly)}<span>prévu vs an dernier</span>`}</div></div>

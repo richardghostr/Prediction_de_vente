@@ -48,7 +48,13 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "calibration sur un bloc distinct de la sélection, couverture mesurée sur le test", "L09"),
     KnownDefect("ML-09", "P3", "Aucune cohérence hiérarchique", "prévisions série par série, sommes non "
                 "réconciliées magasin / produit / total", "code", "niveaux agrégés mesurés et cohérents", "L08"),
-    # M04-L08 : défauts reproduits par l'audit de src/inference/predict.py et des métriques (774abf2)
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L08 : défauts reproduits par l'audit de src/inference/predict.py et des métriques (774abf2), xfail stricts
+    # au commit 31aee5e (protocole L08), corrigés ensuite (tests/module04/test_m04_l08_horizons.py).
     KnownDefect("ML-28", "P1", "Prévisions réinjectées lues comme des ventes observées",
                 "predict.forecast l. 197-200 : chaque bloc de H jours est réinjecté comme cible ; ETS, les replis "
                 "(recent_levels) et la détection des séries sans historique les comptent comme jours observés",
@@ -64,11 +70,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "selection._weekly_wape et metrics.summarize : somme par série × origine, sans découpage en "
                 "semaines (un bloc de 28 jours est appelé semaine)", "test",
                 "erreur hebdomadaire calculée sur des semaines de 7 jours complètes", "L08"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L07 : règle de sélection re-décidée par simulation imbriquée sur la validation de DÉVELOPPEMENT
     # (tests/performance/experiment_m04_l07.py, PROTOCOLE_L07.md) ; ML-01 : xfail strict
     # test_no_inherited_setting_decided_on_test jusqu'au 19428a0, réussi ensuite.

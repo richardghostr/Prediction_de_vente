@@ -68,7 +68,11 @@ class ForecastRow(BaseModel):
 class TotalRow(BaseModel):
     date: dt.date
     quantity_pred: float
-    revenue_pred: Optional[float] = None
+    revenue_pred: Optional[float] = None          # null si une contribution n'a pas de prix (M04-L08, ML-30)
+    revenue_known: Optional[float] = None
+    revenue_rows_without_price: Optional[int] = None
+    missing_contributions: Optional[int] = None   # séries en abstention ce jour-là
+    partial: Optional[bool] = None
 
 
 class ForecastResponse(BaseModel):

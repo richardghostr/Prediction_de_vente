@@ -114,8 +114,11 @@ export async function render(el, c, alive) {
     });
     const tot = filtered.reduce((a, r) => a + (r.forecast || 0), 0);
     const prev = filtered.reduce((a, r) => a + (r.previous || 0), 0);
-    const rev = filtered.reduce((a, r) => a + (r.revenue || 0), 0);
-    $("#f-sum", el).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s) · <b class="num">${num(tot)}</b> unités prévues ${delta(prev ? (tot - prev) / prev : null)}${hasRev ? ` · <b class="num">${money(rev)}</b> de CA prévu` : ""}`;
+    // M04-L08 (ML-30) : une série sans prix ne compte pas pour 0 : le total est déclaré partiel
+    const rev = filtered.reduce((a, r) => a + (r.revenue == null ? 0 : r.revenue), 0);
+    const noPrice = filtered.filter((r) => r.revenue == null).length;
+    const revTxt = noPrice ? ` · CA prévu <b>partiel</b> : <b class="num">${money(rev)}</b> connu, ${num(noPrice, 0)} série(s) sans prix` : ` · <b class="num">${money(rev)}</b> de CA prévu`;
+    $("#f-sum", el).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s) · <b class="num">${num(tot)}</b> unités prévues ${delta(prev ? (tot - prev) / prev : null)}${hasRev ? revTxt : ""}`;
     $$("#f-table th", el).forEach((th) => {
       const on = th.dataset.k === st.sort;
       th.classList.toggle("sorted", on);

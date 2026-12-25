@@ -170,6 +170,8 @@ def predict(req: ForecastRequest):
     cfg = c["cfg"]
     rows = res.per_series.rename(columns={f"{cfg.data.target}_pred": "quantity_pred"})
     total = res.total.rename(columns={f"{cfg.data.target}_pred": "quantity_pred"})
+    # M04-L08 (ML-30) : valeur inconnue (prix absent) sérialisée null, jamais NaN ni 0
+    rows, total = (f.astype(object).where(f.notna(), None) for f in (rows, total))
     return {"per_series": rows.to_dict("records"), "total": total.to_dict("records"),
             "warnings": res.warnings, "model_info": res.model_info}
 
