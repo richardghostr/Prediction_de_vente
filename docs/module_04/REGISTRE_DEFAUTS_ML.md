@@ -56,6 +56,12 @@ Résolution L02, protocole et scénario d'information (détail : `RAPPORT_L02.md
 - **ML-06 (partiel)** : quantiles étalonnés sur le bloc d'étalonnage, distinct de la sélection ; couverture
   mesurée au test en L09.
 
+- **ML-16 à ML-19 (L03)** : vérifications ciblées du protocole L02 demandées à l'autorisation L03. Les quatre
+  défauts ont été reproduits par 10 tests xfail stricts au commit `7c192a4` (avant correction), résolus au
+  `7dedc05` : purge des origines d'étalonnage (D-M04-25), séries connues à l'origine seulement (D-M04-26),
+  versions de plan déterministes (D-M04-27), variables observées refusées comme connues d'avance (D-M04-28).
+  Le scénario oracle ne peut plus transmettre une observation future par configuration.
+
 Défauts écartés après vérification : fuite par lags et fenêtres (aucune, caractéristiques ≤ origine) ;
 fuite de normalisation (niveau récent ≤ origine) ; chargement du test pendant l'entraînement (non chargé).
 

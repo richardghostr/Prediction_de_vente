@@ -118,3 +118,9 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
   test jamais chargé à l'entraînement, test disjoint de la validation), reproductibilité.
 - `tests/module04/test_m04_l02_consolidation.py` : politique de cible par défaut `exclude`, runs anciens,
   intégrité de l'empreinte, concordance des provenances de prix avec M03.
+- `tests/module04/test_m04_l03_checks.py` : dates cibles de sélection et d'étalonnage disjointes (horizon >
+  pas), série apparue après l'origine non évaluée, versions de plan indépendantes de l'ordre, variables
+  observées refusées dans `known_future` (configuration et spécification).
+- `tests/module04/test_m04_l03_profile.py` : profils synthétiques attendus, invariance au futur et à l'ordre,
+  série entièrement nulle sans division invalide, intermittente distincte d'incomplète, séries jeunes et
+  insuffisantes, politique L01 et exclusions, identifiants préservés, aucun mélange, `series_profiles.json`.
