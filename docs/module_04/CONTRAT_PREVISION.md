@@ -1,4 +1,4 @@
-# Module 04 — Contrat de prévision (après L09)
+# Module 04 — Contrat de prévision (après L10)
 
 Ce document décrit ce que publie une prévision : `src.inference.predict.forecast`, l'API `/predict` et le service
 de l'interface. Toute évolution de ce contrat est une décision datée (`DECISIONS_ARCHITECTURE.md`).
@@ -45,6 +45,8 @@ Colonnes :
 - `price`, `on_promo` : scénario connu à l'origine, voir `availability` ;
 - `revenue_pred` = quantité × prix, **inconnu (null)** si le prix est inconnu ;
 - `fallback_method` : `modele`, `historique_serie`, `meme_produit_autres_magasins`, `repli_membre`.
+  Une ligne `non_declare` (méthode qui ne déclare pas son origine, D-M04-76) n'est **pas** un repli : elle
+  est exclue des décomptes de repli et comptée à part (`undeclared_rows`).
 
 Une série en **abstention** est retirée des lignes. Elle est listée dans `model_info.abstained_series` et comptée
 dans `model_info.fallback`. Ce n'est jamais un 0.
@@ -135,3 +137,8 @@ Export CSV (`forecasts.csv`) : `quantite_prevue`, `mediane`, `bas_80`, `haut_80`
 - Avec plusieurs devises, le chiffre d'affaires est publié par devise (`revenue_by_currency`), sans conversion.
 - Avec une unité inconnue (ancien run, import antérieur à L09 ou fichier sans colonne d'unité), les totaux
   restent calculés et le motif est publié.
+- **L10 (D-M04-75)** : aucune devise par défaut. Le tableau de bord publie `revenue_currency` (code de la devise
+  unique) ou `null` avec `revenue_currency_motif`. Chaque ligne de `forecast_table` et le détail de série
+  portent `currency` (`null` si inconnue ou mêlée dans la série). L'interface affiche « ¤ » et « devise non
+  précisée » plutôt qu'un symbole supposé. L'écran Prévisions résume les quantités par unité et le chiffre
+  d'affaires par devise, sans jamais les additionner entre eux.

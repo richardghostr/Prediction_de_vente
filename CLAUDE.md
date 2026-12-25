@@ -59,6 +59,14 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
   (agrégats bottom-up, partiels déclarés, prix inconnu = `null`), `src/evaluation/horizons.py` (tranches, semaines
   complètes, cumul, mois ; `run.json` → `horizons` mesurés), weekly_WAPE sur semaines de 7 jours. Contrat :
   `docs/module_04/CONTRAT_PREVISION.md`. D-M04-60 à 67.
+- M04-L09 : `src/models/uncertainty.py` (intervalles centraux 50/80/95 %, bloc d'étalonnage dédié, agrégats étalonnés
+  directement, jamais de fourchette tirée du test), `src/forecasting/units.py` (unités et devises tracées). D-M04-68 à 72.
+- M04-L10 : `src/serve/explain.py` + `GET /api/spaces/{space}/explain` (fiche explicative lue dans les artefacts du run,
+  lecture métier / experte, importance ≠ cause, modèle actif ≠ entraîné, alignement sur la version des données ;
+  `docs/module_04/CONTRAT_EXPLICABILITE.md`) ; devise jamais supposée (`service.currency_code`, `ui.money`) ; runner
+  de validation finale `tests/validation/runner_m04_l11.py` (préparé, **graines finales scellées**,
+  `docs/module_04/PROTOCOLE_L11.md`) ; recettes `tests/e2e/recette_m04_l10.py` et `browser_recette_m04_l10.mjs`
+  (API + worker persistant isolés). D-M04-73 à 78.
 - `src/web/` : SPA en JS natif, sans étape de build.
 - Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
   `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
@@ -265,7 +273,7 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
-| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; L02 validé conditionnellement ; L03 validé ; L04 validé (D-M04-37 conditionnelle) ; L05 validé ; L06 validé ; L07 validé ; L08 validé (réserve unités → ML-32) ; **L09 livré (protocole `PROTOCOLE_L09.md` ; ML-06, ML-32 à ML-37 résolus ; intervalles centraux 50/80/95 %, méthode multiplicative corrigée choisie par la règle pré-enregistrée, agrégats étalonnés directement, jamais de fourchette tirée du test ; unités et devises tracées de l'import aux totaux)**, en attente de validation ; L10 non autorisé. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L09.md`, `CONTRAT_PREVISION.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
+| 04 Data Science et ML | L00 validé ; L01 validé avec réserves ; L02 validé conditionnellement ; L03 validé ; L04 validé (D-M04-37 conditionnelle) ; L05 validé ; L06 validé ; L07 validé ; L08 validé (réserve unités → ML-32) ; L09 validé conditionnellement (critère 95 % = intervalle central, résultats de tranches exploratoires) ; **L10 livré (fiche explicative, ML-38 à ML-43 résolus, runner L11 préparé et essayé sur les seules données de développement ; `RAPPORT_L10.md`)**, en attente de validation ; **L11 non autorisé (graines finales jamais ouvertes)**. Branche `feature/module-04-data-science`, PR #28, `docs/module_04/` (`RAPPORT_L09.md`, `CONTRAT_PREVISION.md`, critères gelés `PLAN_VALIDATION.md` §4.2). Défauts connus : `tests/module04/m04_defects.py` (xfail strict, même mécanique que M03) |
 | 05-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales

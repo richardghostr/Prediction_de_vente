@@ -157,3 +157,18 @@ Toute modification de ces critères : décision datée dans `DECISIONS_ARCHITECT
   périodes partielles, qualification (3 origines, 200 lignes par tranche), cohérence bottom-up, unités et devises,
   prix inconnu, anciens runs, isolation entre espaces, sonde d'abstention. Banc (hors pytest) :
   `tests/performance/experiment_m04_l08.py` (`produce`, `analyse`, `probe`), protocole `PROTOCOLE_L08.md`.
+- **L09** (`test_m04_l09_uncertainty.py`) : quantiles et intervalles centraux 50 / 80 / 95 %, abstention sans
+  effectif (`null` et motif), intervalles au-delà de la fenêtre d'étalonnage à `null`, agrégats étalonnés
+  directement (jamais une somme de quantiles), unités et devises tracées, test jamais utilisé pour étalonner
+  (ML-37), anciennes tables lisibles. Banc (hors pytest) : `tests/performance/experiment_m04_l09.py`, protocole
+  `PROTOCOLE_L09.md`.
+- **L10** :
+  - `test_m04_l10_explain.py` : fiche explicative en JSON strict, lue dans les artefacts, lecture métier sans
+    jargon, anciens runs expliqués sans recalcul, alignement sur la version des données, modèle entraîné ≠ modèle
+    actif, entraînement interrompu jamais promu, promotions ignorées signalées, importance ≠ cause, abstentions
+    et méthodes non déclarées qui ne sont pas des replis, intervalles non étalonnés jamais présentés, unités.
+  - `test_m04_l10_defects.py` : non-régression de ML-38 à ML-40.
+  - `test_m04_l10_runner.py` : runner L11 (graines finales scellées, refus sans autorisation, aucun rejeu, dossier
+    de travail hors du dépôt, population commune, seuils gelés franchis un à un, mesure réelle du pic mémoire).
+  - Recettes hors pytest : `tests/e2e/recette_m04_l10.py` (HTTP, API + worker persistant) et
+    `tests/e2e/browser_recette_m04_l10.mjs` (Edge headless).
