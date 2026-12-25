@@ -44,6 +44,17 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
+    # M04-L13 : constatés à l'audit de la surveillance (3b5319f), reproduits en xfail strict avant correction.
+    KnownDefect("ML-50", "P2", "Prévision passée reconstruite avec des données corrigées après coup",
+                "tracking.track rejoue le modèle sur le panel ACTUEL ; aucune prévision émise n'est conservée : une "
+                "vente corrigée avant l'origine change la « prévision » comparée au réel", "test",
+                "semaine d'une origine émise lue dans un journal immuable des prévisions émises, réels initiaux et "
+                "corrigés distingués ; rejeu marqué comme tel", "L13"),
+    KnownDefect("ML-51", "P2", "Règle d'alerte du suivi appliquée sur des effectifs insuffisants ou indéfinis",
+                "tracking.status lit une semaine sans vente (WAPE indéfinie, NaN) comme une mesure et déclenche "
+                "l'alerte de couverture du stock conseillé sur quelques valeurs (n_min(0,9) = 50 non contrôlé)",
+                "test", "semaines indéfinies exclues et comptées ; alerte de couverture seulement si l'effectif "
+                "atteint n_min(0,9), sinon « non évalué » avec motif", "L13"),
 )}
 
 

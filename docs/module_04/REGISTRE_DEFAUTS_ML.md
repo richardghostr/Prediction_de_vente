@@ -178,3 +178,12 @@ Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit
 | ID | Gravité | Constat | Preuve | Effet | Lot |
 |---|---|---|---|---|---|
 | ML-49 | P2 — **RÉSOLU L12** (production ; la validation reste sans unités, voir RAPPORT_L12) | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |
+
+## Défauts constatés en L13 (surveillance des prévisions)
+
+Reproduits par `tests/module04/test_m04_l13_monitoring.py` (xfail stricts au commit de reproduction), corrigés ensuite.
+
+| ID | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-50 | P2 — **OUVERT** | Le suivi (`tracking.track`) rejoue le modèle en service sur le panel ACTUEL ; aucune prévision émise n'est conservée. Une vente corrigée avant l'origine change la « prévision passée » comparée au réel. | test : `test_ml50_tracking_keeps_the_issued_forecast_after_a_correction` | Le suivi peut juger une prévision que l'utilisateur n'a jamais vue. | L13 |
+| ML-51 | P2 — **OUVERT** | `tracking.status` lit une semaine sans vente (WAPE indéfinie) comme une mesure et déclenche l'alerte « stock conseillé » sur quelques valeurs (n_min(0,9) = 50 non contrôlé). | test : `test_ml51_undefined_week_is_excluded_and_counted_not_read_as_a_measure`, `test_ml51_no_coverage_alert_on_an_insufficient_count` | Alerte manquée ou fausse alerte sur de petits effectifs. | L13 |
