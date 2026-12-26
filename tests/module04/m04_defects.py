@@ -44,6 +44,11 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
+    # M04-L14 : constaté à l'audit de résilience du journal (107291d).
+    KnownDefect("ML-52", "P3", "Métadonnée d'émission illisible ou d'un autre schéma ignorée sans être comptée",
+                "journal.issues saute un JSON illisible ou de schéma inconnu ; journal_weeks ne compte que les "
+                "réels illisibles : `journal_unreadable` reste à 0", "test",
+                "toute émission illisible comptée dans `unreadable` et publiée", "L14"),
 )}
 
 

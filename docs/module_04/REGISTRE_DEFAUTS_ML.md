@@ -179,6 +179,14 @@ Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit
 |---|---|---|---|---|---|
 | ML-49 | P2 — **RÉSOLU L12** (production ; la validation reste sans unités, voir RAPPORT_L12) | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |
 
+## Défauts constatés en L14 (résilience et compatibilité)
+
+Reproduits par `tests/module04/test_m04_l14_resilience.py` (xfail strict), corrigés ensuite.
+
+| ID | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-52 | P3 | `journal.issues` saute une métadonnée d'émission illisible (écriture tronquée, disque) ou d'un autre schéma ; `tracking.journal_weeks` ne compte que les réels illisibles, donc `journal_unreadable` reste à 0. | test : `test_ml52_unreadable_journal_metadata_is_counted_not_silently_ignored` | Une émission perdue disparaît du suivi sans être signalée (la semaine retombe en rejeu). | L14 |
+
 ## Défauts constatés en L13 (surveillance des prévisions)
 
 Reproduits par `tests/module04/test_m04_l13_monitoring.py` (xfail stricts au commit `ec9adc7`), corrigés ensuite.
