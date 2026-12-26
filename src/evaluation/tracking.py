@@ -169,8 +169,9 @@ def journal_weeks(run_dir, history: pd.DataFrame, target: str, data_end, dataset
     from src.data.keys import join_key
     from src.evaluation import journal
     end = pd.Timestamp(data_end)
-    out, unreadable = [], 0
-    for meta in journal.issues(run_dir):
+    metas, unreadable = journal.scan(run_dir)          # M04-L14 (ML-52) : métadonnées illisibles comptées
+    out = []
+    for meta in metas:
         o = pd.Timestamp(meta["origin"])
         if o + pd.Timedelta(days=7) > end:
             continue

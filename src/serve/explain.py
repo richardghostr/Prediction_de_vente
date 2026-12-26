@@ -282,8 +282,8 @@ def monitoring(run_dir: Path, run: Dict[str, Any]) -> Dict[str, Any]:
     """M04-L13 : suivi lu tel quel (`tracking.json`, journal des prévisions émises) ; rien n'est recalculé."""
     from src.evaluation import journal
     tr = _read(run_dir / "tracking.json")
-    n_issued = len(journal.issues(run_dir))
-    out = {"issued_forecasts": n_issued, "zero_rule": run.get("zero_rule"),
+    metas, bad = journal.scan(run_dir)
+    out = {"issued_forecasts": len(metas), "journal_unreadable": bad, "zero_rule": run.get("zero_rule"),
            "status": None, "weeks": 0, "sources": None, "undefined_weeks": None, "not_evaluated": [],
            "motif": None}
     if not tr:

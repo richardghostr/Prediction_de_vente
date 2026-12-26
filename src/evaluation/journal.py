@@ -23,7 +23,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -32,6 +32,7 @@ SCHEMA = 1
 DIRNAME = "journal"
 SANS_PLAN = "sans_plan"
 INTERVAL_COLS = ("mediane", "bas_80", "haut_80", "bas_95", "haut_95")
+_REQUIRED = ("issue_id", "origin", "issued_at", "date_col", "series_cols", "scenario", "dataset_version_id", "model")
 
 
 def issue_id(run_id: str, dataset_version_id: Optional[str], origin: str, horizon: int, scenario: str) -> str:
@@ -93,19 +94,33 @@ def record(run_dir: Path, per: pd.DataFrame, *, run: Dict[str, Any], info: Dict[
     return {"issue_id": iid, "written": True}
 
 
-def issues(run_dir: Path) -> List[Dict[str, Any]]:
+def scan(run_dir: Path) -> Tuple[List[Dict[str, Any]], int]:
+    """Émissions lisibles, triées, et nombre de métadonnées illisibles (M04-L14, ML-52).
+
+    Illisible = JSON invalide (écriture tronquée, disque), schéma inconnu, champs obligatoires absents ou lignes
+    absentes. Une telle émission n'est jamais interprétée : elle est comptée, et la semaine retombe en rejeu.
+    Les temporaires (`*.json.<pid>.tmp`) ne sont pas des métadonnées.
+    """
     d = journal_dir(run_dir)
     if not d.exists():
-        return []
-    out = []
+        return [], 0
+    out, bad = [], 0
     for p in sorted(d.glob("*.json")):
         try:
             m = json.loads(p.read_text(encoding="utf-8"))
+            ok = (isinstance(m, dict) and m.get("schema") == SCHEMA and all(k in m for k in _REQUIRED)
+                  and m["issue_id"] == p.stem and (d / f"{m['issue_id']}.csv").exists())
         except (OSError, ValueError):
-            continue                                  # illisible : ignoré et compté par l'appelant
-        if m.get("schema") == SCHEMA and (d / f"{m['issue_id']}.csv").exists():
+            ok = False
+        if ok:
             out.append(m)
-    return sorted(out, key=lambda m: (m["origin"], m["issued_at"], m["issue_id"]))
+        else:
+            bad += 1
+    return sorted(out, key=lambda m: (m["origin"], m["issued_at"], m["issue_id"])), bad
+
+
+def issues(run_dir: Path) -> List[Dict[str, Any]]:
+    return scan(run_dir)[0]
 
 
 def load_rows(run_dir: Path, meta: Dict[str, Any]) -> pd.DataFrame:

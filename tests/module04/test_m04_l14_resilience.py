@@ -1,15 +1,13 @@
 """M04-L14 : résilience du journal des prévisions émises et compatibilité des artefacts antérieurs.
 
 Données synthétiques construites dans un dossier temporaire ; aucun run de la session n'est modifié.
-ML-52 reproduit en xfail strict sur le code d'avant correction, puis non-régression.
+ML-52 reproduit en xfail strict au commit `35fa2cd` (code d'avant correction), puis non-régression.
 """
 import json
 
 import numpy as np
 import pandas as pd
 import pytest
-
-from m04_defects import known_defect
 
 ORIGIN = "2024-01-07"
 
@@ -42,7 +40,6 @@ def _weeks(run_dir, per):
     return tracking.journal_weeks(run_dir, _history(per), "quantity", "2024-01-31", "v1")
 
 
-@known_defect("ML-52", "métadonnée illisible ignorée en silence")
 @pytest.mark.parametrize("damage", ["corrompu", "autre_schema"])
 def test_ml52_unreadable_journal_metadata_is_counted_not_silently_ignored(tmp_path, damage):
     from src.evaluation import journal

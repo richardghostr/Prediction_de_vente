@@ -44,16 +44,16 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
-    # M04-L14 : constaté à l'audit de résilience du journal (107291d).
-    KnownDefect("ML-52", "P3", "Métadonnée d'émission illisible ou d'un autre schéma ignorée sans être comptée",
-                "journal.issues saute un JSON illisible ou de schéma inconnu ; journal_weeks ne compte que les "
-                "réels illisibles : `journal_unreadable` reste à 0", "test",
-                "toute émission illisible comptée dans `unreadable` et publiée", "L14"),
 )}
 
 
 # M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
 RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # M04-L14 : constaté à l'audit de résilience du journal (107291d), xfail strict au 35fa2cd, réussi ensuite.
+    KnownDefect("ML-52", "P3", "Métadonnée d'émission illisible ou d'un autre schéma ignorée sans être comptée",
+                "journal.issues saute un JSON illisible ou de schéma inconnu ; journal_weeks ne compte que les "
+                "réels illisibles : `journal_unreadable` reste à 0", "test",
+                "toute émission illisible comptée dans `unreadable` et publiée", "L14"),
     # M04-L13 : constatés à l'audit de la surveillance (3b5319f), xfail stricts au ec9adc7, réussis ensuite.
     KnownDefect("ML-50", "P2", "Prévision passée reconstruite avec des données corrigées après coup",
                 "tracking.track rejoue le modèle sur le panel ACTUEL ; aucune prévision émise n'est conservée : une "

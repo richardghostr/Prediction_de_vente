@@ -181,11 +181,11 @@ Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit
 
 ## Défauts constatés en L14 (résilience et compatibilité)
 
-Reproduits par `tests/module04/test_m04_l14_resilience.py` (xfail strict), corrigés ensuite.
+Reproduits par `tests/module04/test_m04_l14_resilience.py` (xfail strict au commit `35fa2cd`), corrigés ensuite.
 
 | ID | Gravité | Constat | Preuve | Effet | Lot |
 |---|---|---|---|---|---|
-| ML-52 | P3 | `journal.issues` saute une métadonnée d'émission illisible (écriture tronquée, disque) ou d'un autre schéma ; `tracking.journal_weeks` ne compte que les réels illisibles, donc `journal_unreadable` reste à 0. | test : `test_ml52_unreadable_journal_metadata_is_counted_not_silently_ignored` | Une émission perdue disparaît du suivi sans être signalée (la semaine retombe en rejeu). | L14 |
+| ML-52 | P3 — **RÉSOLU L14** (`journal.scan` compte les métadonnées illisibles ; fiche et page les signalent) | `journal.issues` saute une métadonnée d'émission illisible (écriture tronquée, disque) ou d'un autre schéma ; `tracking.journal_weeks` ne compte que les réels illisibles, donc `journal_unreadable` reste à 0. | test : `test_ml52_unreadable_journal_metadata_is_counted_not_silently_ignored` | Une émission perdue disparaît du suivi sans être signalée (la semaine retombe en rejeu). | L14 |
 
 ## Défauts constatés en L13 (surveillance des prévisions)
 

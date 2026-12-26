@@ -140,7 +140,8 @@ function trackingCard(tr, ex) {
   const srcNote = (src.journal || src.rejeu)
     ? `${src.journal || 0} semaine(s) comparée(s) à la prévision réellement émise, ${src.rejeu || 0} reconstituée(s) par rejeu du modèle (aucune prévision conservée pour ces semaines).`
     : "";
-  const notes = [srcNote, ...(tr.not_evaluated || [])].filter(Boolean);
+  const unread = tr.journal_unreadable ? `${tr.journal_unreadable} prévision(s) émise(s) illisible(s) : semaines correspondantes reconstituées par rejeu.` : "";
+  const notes = [srcNote, unread, ...(tr.not_evaluated || [])].filter(Boolean);
   return `<div class="card" style="margin-bottom:16px">
     ${head(`${w.length} semaine(s) de ventes depuis le ${date(tr.trained_through)}, jamais vues par le modèle en service`,
       `<span class="badge ${st.cls}">${icon(st.icon)}${st.label}</span>`)}
