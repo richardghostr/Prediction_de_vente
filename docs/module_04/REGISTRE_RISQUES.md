@@ -29,6 +29,7 @@ Gravité :
 | PROTO-L09 | Écart de protocole L09 | P2 | documenté (D-M04-73) | — | — |
 | PROTO-L11BIS | R1 corrigé dans `runner_m04_l11.py` (48188e4), et non dans un runner séparé | P3 | déclaré (`RAPPORT_L11_BIS` §5) ; JSON et sceau L11 inchangés | L15 utilise son propre runner | — |
 | RESS | Ressources mesurées sur une seule machine (Windows, 16 Go) | P3 | remesuré en L14 (`benchmark/l14_performance.json`) | Remesurer sur la cible de production | — |
+| CI-TEMPS-M03 | `test_m03_l08_queue.py::test_async_wait_does_not_hold_api_threads` dépend du temps d'exécution : échec ponctuel sur la CI Linux (7732dfa, 12 échantillons sur 40 à 8 jetons, au plus 10 admis) | P3 | constaté (L14), test non modifié | Rendre la mesure indépendante de la charge de l'exécuteur, sans relâcher la propriété | — |
 | GAIN-NA, PASSWORD-RESET | Hérités de M02 | P3 | ouverts, inchangés | — | — |
 
 ## Risques traités pendant la consolidation

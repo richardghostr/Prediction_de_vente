@@ -68,7 +68,25 @@ entier, sans affaiblir l'assertion (`RECETTE_E2E_L14.md` §4).
 
 ## 5. Tests
 
-La suite complète locale (journal 294) et la CI sont rapportées dans l'addendum ci-dessous.
+Suite complète locale sur `9c9adae` (code et tests figés) :
+
+```
+PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=2 python -X utf8 -m pytest -o addopts="" -q -rxXfs -p no:cacheprovider tests
+1879 passed, 10 skipped, 2 warnings in 889.53s (0:14:49)   (journal 294)
+```
+
+- Défauts connus : 0 xfail, 0 XPASS, 0 échec.
+- Comparaison avec la référence d'avant L13 (journal 285, 1 850 réussis, 10 ignorés) : 29 tests de plus
+  (L13, L14, L15).
+- Lint bloquant (`flake8 --select=E9,F63,F7,F82`) : 0.
+
+CI GitHub (Linux 3.11 et Windows) :
+- **succès** sur `43fc3d1`, `69cc1dc`, `35fa2cd` et `9c9adae` ;
+- **échec** sur `7732dfa`, au premier passage, sur un test M03 sensible au temps
+  (`test_m03_l08_queue.py::test_async_wait_does_not_hold_api_threads`, `assert 12 <= 40 // 4`, job Linux).
+  Ce commit ne touche qu'un script de banc et son JSON ; le commit suivant (`9c9adae`), avec le même `src`,
+  passe. La relance du job est rapportée dans `RAPPORT_CONSOLIDATION_FINALE.md` (addendum). Le test n'a pas
+  été modifié. Le risque est inscrit au registre (CI-TEMPS-M03).
 
 ## 6. Ce qui n'a pas été fait
 

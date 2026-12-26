@@ -141,9 +141,9 @@ est marquée « non évalué ».
 |---|---|---|
 | Ciblés M04, suivi, web (L13) | 481 réussis | 288 |
 | Résilience et registre (L14) | 35 réussis après correction ; 2 xfail avant | — |
-| Runner L15 | 12 réussis | — |
+| Runner L15 | 12 réussis ; essai `--jeu dev` (« court ») de bout en bout | 295 |
 | Recette E2E | HTTP 81/81, navigateur 35/35 | 293 |
-| Suite complète (9c9adae) | voir l'addendum | 294 |
+| Suite complète (9c9adae) | **1 879 réussis, 10 ignorés, 0 échec, 0 xfail** (14 min 49 s) | 294 |
 | Lint bloquant | 0 | — |
 
 CI GitHub (Linux 3.11 et Windows), succès sur `5bf93a6`, `26e323a`, `55de8cc`, `3b5319f`, `43fc3d1`,
@@ -187,7 +187,11 @@ L15 est **prête, non exécutée**. Aucune donnée finale n'a été générée.
   - Rapport automatique JSON et Markdown, avec un verdict mécanique.
 - **Tests** : `test_m04_l15_runner.py`, 12 tests (refus, empreinte, graines, sceau avant génération, absence
   des graines finales, seuils gelés, rapport).
-- **Essai technique `--jeu dev`** : voir l'addendum.
+- **Essai technique `--jeu dev`**, entreprise « court », graine de développement 20261225, SHA `5dc26fe`,
+  journal 295. Il a tourné de bout en bout en 64 s : trois moteurs, sous-processus, analyse, indicateurs
+  complémentaires, JSON et rapport Markdown. Verdict mécanique : « aucune conclusion ». Les statuts des
+  critères n'ont pas de sens sur une seule graine et une seule entreprise ; C7 n'est pas vérifiable sans
+  « long ». Preuves : `benchmark/l15_essai_technique_dev_court.json` et `.md`.
 - **Durée estimée de L15** : environ 50 min. Commande : `PROTOCOLE_L15.md` §7.
 
 ## 15. Décisions attendues du propriétaire
@@ -207,6 +211,23 @@ L15 est **prête, non exécutée**. Aucune donnée finale n'a été générée.
 7. Inchangé : fusion de la PR #28, exposition publique (bloquée par SEC-06 et SEC-07) et module 05 restent
    non autorisés.
 
-## Addendum (tests finaux)
+## Addendum (tests finaux et CI)
 
-À compléter à la fin de la suite complète et de la CI.
+- **SHA final** : le commit de cet addendum, qui suit `5dc26fe`. Seule la documentation change après
+  `9c9adae`.
+- **Suite complète locale** à `9c9adae` : 1 879 réussis, 10 ignorés, 0 échec, 0 xfail, en 14 min 49 s
+  (journal 294).
+- **CI GitHub**, Linux 3.11 et Windows :
+
+| Commit | Run | Résultat |
+|---|---|---|
+| `9c9adae` | 51870491788 | **succès** |
+| `5dc26fe` | 51872387847 | **succès** |
+| `7732dfa` | 51869669012, 1er passage | échec, test M03 sensible au temps |
+| `7732dfa` | 51869669012, relance du job | **succès** : test instable confirmé, non modifié, risque CI-TEMPS-M03 |
+
+- **Nettoyage** : `horizon-clean.bat -Mode Execute` a libéré 240,1 Mo de dossiers QA et de caches dont
+  l'appartenance est prouvée. L'outil a conservé deux dossiers, `%TEMP%\horizon-qa-l14-e2e` et
+  `%TEMP%\horizon-qa-l14-e2e2`, parce qu'ils contiennent une base SQLite de sécurité synthétique. Aucune
+  suppression manuelle n'a été faite.
+- **Processus** : aucun processus Horizon, Edge ou de QA actif à la fin.
