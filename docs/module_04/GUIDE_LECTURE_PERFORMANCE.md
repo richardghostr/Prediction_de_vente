@@ -55,9 +55,17 @@ signale avec la mention « non évalué : effectif insuffisant ».
 
 ## 6. Ce que le suivi ne détecte pas bien
 
-- **Une hausse durable des ventes.** La prévision relit les ventes récentes et se rattrape en partie. Une
-  hausse de 50 % n'a déclenché une alerte que dans 5,5 % des tirages simulés avec 30 produits
-  (`benchmark/l13_alertes.json`).
+- **Une hausse durable sur très peu de produits à ventes rares.** Le suivi est relu chaque semaine : une
+  hausse ou une baisse de 50 % est signalée dans tous les tirages simulés, en 2 semaines en général
+  (`benchmark/k2_hk2b_verification.json`). Le chiffre de 5,5 % publié en L13 venait d'une lecture unique et ne
+  décrit pas l'usage réel. En revanche, avec 4 produits seulement, tous à ventes rares, une hausse se confond
+  avec le bruit : elle n'est signalée qu'une fois sur quatre environ.
+- **L'alerte « prévisions trop hautes ou trop basses »** tient compte du bruit normal : l'écart toléré est de
+  10 % au moins, et davantage quand les volumes sont faibles et irréguliers. Sans cela, un petit commerce à
+  ventes rares recevait cette alerte presque chaque semaine sans aucun changement réel.
+- **Un jour de fermeture hebdomadaire.** Si votre magasin ferme un jour par semaine, ce jour est aujourd'hui
+  prévu comme un jour ouvert : le total de la semaine est trop haut, et la fourchette à la semaine n'est pas
+  disponible (défaut connu ML-55, en cours de traitement).
 - **Une dérive sur un seul produit d'un grand catalogue.** Le statut est global. Pour voir ce produit, il
   faut consulter son détail.
 

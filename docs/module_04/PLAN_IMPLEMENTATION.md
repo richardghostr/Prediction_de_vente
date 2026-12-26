@@ -19,6 +19,9 @@ précédent par le propriétaire.
 | L10 | Explicabilité et intégration | — | rapports, API, SPA, migrations de configuration, compatibilité des anciens runs | recette e2e synthétique, aucune régression M01-M03 — **livré** (`RAPPORT_L10.md`) : fiche explicative, ML-38 à ML-41 résolus, runner L11 préparé (essai sur données de développement seulement) |
 | L11 | Validation finale | — | ouverture unique du jeu scellé | critères fixés en L00-L02, résultat publié tel quel — **exécuté** (`RAPPORT_L11.md`, 25/12/2026, `e898445`) : 7/9 critères satisfaits, C2 et C5 non satisfaits, **validation scientifique NO GO** ; ML-45, ML-46 ouverts |
 
+Consolidation complémentaire (26/12/2026, `PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md`, lots K1 à K6) : bilan dans
+`RAPPORT_CONSOLIDATION_COMPLEMENTAIRE.md` (D-M04-92 à 97) ; aucune validation finale ouverte.
+
 Ordre ajusté par rapport à la consigne : la validation temporelle (L02) précède profilage et modèles, car
 toute mesure ultérieure en dépend.
 

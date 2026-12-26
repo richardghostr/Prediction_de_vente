@@ -29,6 +29,7 @@ Fichiers, dans `<run>/journal/` :
 | `<issue_id>.csv` | une ligne par série × jour : date cible, colonnes de série (produit, magasin…), `h` (horizon en jours), `pred`, `unit` si tracée, `fallback_method` si présente, `mediane`, `bas_80`, `haut_80`, `bas_95`, `haut_95` (vides si non étalonnés, jamais 0) |
 | `<issue_id>.json` | voir le tableau des métadonnées ci-dessous |
 | `<issue_id>.actuals.csv` | réels initiaux figés (§3) |
+| `archive/<AAAA-MM>[-k].zip` | K1 (D-M04-92) : émissions d'origine antérieure à une date, archivées par `journal.archive(run_dir, before, execute=True)` (simulation par défaut) ; manifeste `manifest.json` (schéma, SHA-256 et taille de chaque membre) ; jamais réécrite ; lue de façon transparente et vérifiée ; les réels figés restent libres |
 
 Métadonnées enregistrées dans `<issue_id>.json` :
 
@@ -84,13 +85,14 @@ Règles :
 
 ## 5. Règle de dégradation
 
-Les seuils sont inchangés depuis le module 01 (`tracking.py`) :
+Seuils du module 01 (`tracking.py`), inchangés sauf le seuil de biais, qualifié par le bruit depuis K2 (D-M04-93) :
 
 | Constante | Valeur | Rôle |
 |---|---|---|
 | `RECENT` | 4 | semaines prises en compte |
 | `DEGRADED_RATIO` | 1,25 | écart toléré à la moyenne du test |
-| `BIAS_GAP` | 10 points | écart de biais toléré |
+| `BIAS_GAP` | 10 points | écart de biais toléré, plancher |
+| `BIAS_Z` | 2,5 | K2 (ML-54, D-M04-93) : seuil de biais = max(`BIAS_GAP` ; `BIAS_Z`·√(φ̂/F₄)), φ̂ = `reference.bias_dispersion` (dispersion de Pearson des totaux hebdomadaires de la référence, plancher 1), F₄ = prévision des 4 semaines ; référence sans totaux : `BIAS_GAP` seul |
 | `MIN_COVERAGE` | 0,75 | couverture minimale du stock conseillé |
 
 Garde-fous L13 (ML-51), sans modification de seuil :
