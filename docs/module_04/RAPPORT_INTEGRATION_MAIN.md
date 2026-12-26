@@ -79,3 +79,24 @@ modifier ce rapport : ils figurent dans la réponse de clôture et dans la PR de
 4. vérifier les empreintes contre `backup-manifest.json`.
 
 Un espace dont les réglages auraient été réécrits au schéma 1.2 doit être restauré depuis la sauvegarde.
+
+## 6. Résultat de l'intégration (26/12/2026)
+
+- **PR #29 fusionnée par commit de fusion** : `0c9d785` (tête `4ad68be`, CI 6/6 verte, run 51921188500).
+  Branches conservées.
+- **PR #28 marquée fusionnée par GitHub**, sa tête `d239c39` étant contenue dans #29. Un commentaire précise
+  « intégrée par #29 ».
+- **CI de `main` sur `0c9d785`** : run 51922433020, **succès** (test Linux 3.11, windows-training,
+  windows-import-worker 3.11 et 3.14, windows-qa-script).
+- **Checkout principal** : `git merge --ff-only origin/main` de `3b1f1b7` à `0c9d785`. `reports/20261215-235024/` est
+  préservé.
+- **Statut** : « Environnement à jour » ; aucune réinstallation nécessaire.
+- **Démarrage natif léger** (`horizon-start.bat -Light`) : API live/ready **200/200**, worker prêt, file inchangée
+  (cancelled 2, done 14, failed 8). Arrêt propre ensuite (`horizon-stop.bat`) : aucun processus Horizon actif, port 8000
+  libre.
+- **Comparaison au manifeste de la sauvegarde** : 1 272 fichiers comparés, aucun manquant, aucun ajouté.
+  - Seuls diffèrent `.horizon-security.sqlite` et `.training-queue.sqlite`, attendus au démarrage.
+  - `configs/pipeline.yaml` diffère aussi. C'est la configuration par défaut **suivie par Git**, révisée par M04
+    (D-M04-49, 50 et 55 : commentaires, `reference: null`, `min_child_samples` 300). Ce changement vient de la fusion,
+    pas d'une donnée de l'utilisateur. Les réglages personnalisés des espaces sont capturés par `config_migrations` (L07).
+  - Le verrou `.training-queue.sqlite.dispatcher.lock` n'était pas lisible pendant que le worker tournait.
