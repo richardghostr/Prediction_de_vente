@@ -134,12 +134,18 @@ def prepare_online_retail() -> Dict[str, Any]:
     df["StockCode"] = df["StockCode"].astype(str).str.strip().str.upper()
     df["Invoice"] = df["Invoice"].astype(str).str.strip()
     df["date"] = pd.to_datetime(df["InvoiceDate"]).dt.normalize()
-    # les deux feuilles se recouvrent (décembre 2010) : une ligne identique dans les deux n'est comptée qu'une fois
+    # les deux feuilles se recouvrent (décembre 2010). Soustraction exacte de multiensembles : une ligne de la
+    # 2e feuille n'est retirée que si la même ligne, au même rang d'occurrence, existe dans la 1re ; un doublon
+    # interne à une feuille est gardé (il relève de la règle de doublons du module 03).
     key = ["Invoice", "StockCode", "Quantity", "InvoiceDate", "Price"]
-    dup_cross = df.duplicated(key, keep="first") & (df["_sheet"] != df["_sheet"].iloc[0])
+    first_sheet = sorted(df["_sheet"].unique())[0]
+    df["_occ"] = df.groupby(["_sheet"] + key, dropna=False).cumcount()
+    in_first = pd.MultiIndex.from_frame(df.loc[df["_sheet"] == first_sheet, key + ["_occ"]])
+    dup_cross = (df["_sheet"] != first_sheet) & pd.MultiIndex.from_frame(df[key + ["_occ"]]).isin(in_first)
     sheet_ranges = df.groupby("_sheet")["date"].agg(["min", "max"]).astype(str).to_dict("index")
-    audit.update(sheet_ranges=sheet_ranges, overlap_duplicates_removed=int(dup_cross.sum()))
-    df = df[~dup_cross]
+    audit.update(sheet_ranges=sheet_ranges, overlap_duplicates_removed=int(dup_cross.sum()),
+                 overlap_rule="soustraction exacte (ligne, rang d'occurrence) de la 2e feuille par la 1re")
+    df = df[~dup_cross].drop(columns=["_occ"])
     cancel = df["Invoice"].str.startswith("C")
     audit.update(cancellation_lines=int(cancel.sum()), negative_quantity_lines=int((df["Quantity"] < 0).sum()),
                  zero_or_negative_price_lines=int((df["Price"] <= 0).sum()),
