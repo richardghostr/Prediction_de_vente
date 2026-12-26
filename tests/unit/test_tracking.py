@@ -45,7 +45,8 @@ def test_reference_from_test_weeks():
     ref = trk.reference([{"weekly_WAPE": 0.1}, {"weekly_WAPE": 0.3}, {"weekly_WAPE": float("nan")}],
                         {"bias_pct": -0.05})
     assert ref == {"weekly_WAPE_mean": pytest.approx(0.2), "weekly_WAPE_min": 0.1, "weekly_WAPE_max": 0.3,
-                   "bias_pct": -0.05, "n_weeks": 2}
+                   "bias_pct": -0.05, "n_weeks": 2,
+                   "bias_dispersion": None}        # K2 (H-K2b) : semaines sans totaux -> dispersion inconnue
     assert trk.reference([], {}) is None
 
 

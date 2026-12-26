@@ -41,6 +41,7 @@ DATASETS: Dict[str, Dict[str, Any]] = {
     "online_retail_ii": {
         "files": {"online_retail_ii.zip": "https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip"},
         "licence": "CC BY 4.0",
+        "licence_check": "CC BY 4.0 lue le 2026-12-26 sur archive.ics.uci.edu/dataset/502/online+retail+ii",
         "attribution": ("Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository. "
                         "https://doi.org/10.24432/C5CG6D"),
         "final_start": "2011-09-10", "n_products": 60},
@@ -48,7 +49,10 @@ DATASETS: Dict[str, Dict[str, Any]] = {
         "files": {"iowa_2024_1261.zip": "https://idh-be.iowa.gov/api/v1/datasets/1261/rows.csv",
                   "iowa_2025_1262.zip": "https://idh-be.iowa.gov/api/v1/datasets/1262/rows.csv"},
         "licence": "CC BY 4.0",
-        "attribution": "State of Iowa, Alcoholic Beverages Division — Iowa Liquor Sales (Iowa Data Hub)",
+        "attribution": "State of Iowa, Department of Revenue — Iowa Liquor Sales 2024 et 2025 (Iowa Data Hub)",
+        "licence_check": ("CC BY 4.0 lue le 2026-12-26 sur catalog.data.gov/dataset/iowa-liquor-sales-2024 et -2025 "
+                          "(creativecommons.org/licenses/by/4.0) ; métadonnées du Data Hub sans licence "
+                          "(termsOfUseId vide) ; l'entrée parente du catalogue indique CC0, plus permissive"),
         "start": "2024-01-01", "end": "2025-12-31", "final_start": "2025-10-01", "n_stores": 16, "n_dev": 12,
         "n_products": 10},
 }
@@ -87,7 +91,8 @@ def download(jeu: str) -> Dict[str, Any]:
     raw.mkdir(parents=True, exist_ok=True)
     man_path = BASE / jeu / "manifest.json"
     man = json.loads(man_path.read_text(encoding="utf-8")) if man_path.exists() else {}
-    man.update(jeu=jeu, licence=spec["licence"], attribution=spec["attribution"], files=man.get("files", {}))
+    man.update(jeu=jeu, licence=spec["licence"], licence_check=spec["licence_check"],
+               attribution=spec["attribution"], files=man.get("files", {}))
     for name, url in spec["files"].items():
         dest = raw / name
         if not dest.exists():
