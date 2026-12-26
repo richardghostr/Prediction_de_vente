@@ -120,6 +120,8 @@ def test_known_cross_tenant_workspace_ids_are_hidden_on_all_resource_routes(secu
         ("GET", f"/api/spaces/{space}/quality", None),
         ("PUT", f"/api/spaces/{space}/exclusions", {"keys": []}),
         ("PUT", f"/api/spaces/{space}/unreliable", {"apply": False}),
+        ("GET", f"/api/spaces/{space}/calendar", None),
+        ("PUT", f"/api/spaces/{space}/calendar", {"calendar": None}),
         ("POST", f"/api/spaces/{space}/train", None),
         ("GET", f"/api/spaces/{space}/job", None),
         ("POST", f"/api/spaces/{space}/job/cancel", None),

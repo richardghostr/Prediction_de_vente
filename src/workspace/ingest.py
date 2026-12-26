@@ -1051,8 +1051,10 @@ def _settings_state(ws: Workspace) -> Tuple[Dict[str, Any], str]:
         captured = config_migrations.capture_overrides(config_migrations.read_strict(ws.config_path))
         values[user_settings.MODEL] = config_migrations.merge_overrides(values.get(user_settings.MODEL) or {},
                                                                         captured)
+    # le calendrier n'entre dans l'empreinte que s'il est déclaré : révision des espaces antérieurs inchangée
     revision = versions.sha256_bytes(versions.canonical_json(
-        {k: values.get(k) for k in (*user_settings.FIELDS, user_settings.MODEL)}))
+        {k: values.get(k) for k in (*user_settings.FIELDS, user_settings.MODEL,
+                                    *((user_settings.CALENDAR,) if values.get(user_settings.CALENDAR) else ()))}))
     return values, revision
 
 
@@ -1313,6 +1315,7 @@ def ingest(ws: Workspace, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], 
         carried, carried_notes = settings_guard.carry_over(ws, df, labels, identity_links=identity_links,
                                                            keep_absent=keep_absent_settings)
         carried[user_settings.MODEL] = values.get(user_settings.MODEL) or {}
+        carried[user_settings.CALENDAR] = values.get(user_settings.CALENDAR)    # ML-55 : calendrier déclaré conservé
         notes = list(report["notes"]) + carried_notes + _mode_notes(chosen, stats, summary)
         stats_doc = _stats(df, report["stats"])
 

@@ -195,19 +195,22 @@ def decide(stats: Mapping[str, Mapping[str, Any]], policy: Policy) -> Dict[str, 
 def _weekly_wape(p: pd.DataFrame) -> Optional[float]:
     if p.empty:
         return None
-    from src.evaluation.metrics import weekly_sums
-    w = weekly_sums(p)                 # M04-L08 (ML-31) : semaines de 7 jours complètes, jamais tout l'horizon
+    from src.evaluation.metrics import weekly_sums, with_closed_truth
+    # M04-L08 (ML-31) : semaines de 7 jours complètes, jamais tout l'horizon ; ML-55 : jour fermé = réel nul
+    w = weekly_sums(with_closed_truth(p).dropna(subset=["y_true", "y_pred"]))
     d = float(w["y_true"].abs().sum())
     return float((w["y_pred"] - w["y_true"]).abs().sum()) / d if d > 0 else None
 
 
 def metrics(p: pd.DataFrame) -> Dict[str, Any]:
     """Métriques d'un ensemble de lignes prévues (indéfini → None, jamais NaN ni epsilon)."""
+    weekly_wape = _weekly_wape(p)
+    p = p[p["y_true"].notna()]          # ML-55 : un jour fermé n'entre jamais dans une erreur quotidienne
     if p.empty:
-        return {"n": 0, "weekly_WAPE": None, "WAPE": None, "MAE": None, "bias_pct": None}
+        return {"n": 0, "weekly_WAPE": weekly_wape, "WAPE": None, "MAE": None, "bias_pct": None}
     y, f = p["y_true"].to_numpy(float), p["y_pred"].to_numpy(float)
     s = float(np.abs(y).sum())
-    return {"n": int(len(p)), "weekly_WAPE": _weekly_wape(p),
+    return {"n": int(len(p)), "weekly_WAPE": weekly_wape,
             "WAPE": float(np.abs(f - y).sum()) / s if s > 0 else None,
             "MAE": float(np.mean(np.abs(f - y))),
             "bias_pct": float((f - y).sum()) / float(y.sum()) if y.sum() > 0 else None}
@@ -234,7 +237,8 @@ def common_population(preds: Mapping[str, pd.DataFrame], names: Optional[Iterabl
     ok = None
     for n in (names if names is not None else preds):
         p = preds[n]
-        k = pd.MultiIndex.from_frame(p.loc[p["y_true"].notna() & p["y_pred"].notna(), list(KEYS)])
+        from src.evaluation.metrics import measurable      # ML-55 : jour fermé confirmé compris (semaines)
+        k = pd.MultiIndex.from_frame(p.loc[measurable(p) & p["y_pred"].notna(), list(KEYS)])
         ok = k if ok is None else ok.intersection(k)
     return ok if ok is not None else pd.MultiIndex.from_tuples([], names=list(KEYS))
 

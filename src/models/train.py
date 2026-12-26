@@ -39,7 +39,7 @@ from src.data.split import rolling_origins
 from src.evaluation import protocol as proto
 from src.evaluation.backtest import backtest
 from src.forecasting.availability import SANS_PLAN
-from src.evaluation.metrics import by_group, mase_scales, summarize
+from src.evaluation.metrics import by_group, mase_scales, measurable, summarize
 from src.features.build import FeatureSpec
 from src.models import uncertainty
 from src.models.ensemble import EnsembleForecaster, combine
@@ -58,9 +58,14 @@ def _common_rows(preds: Dict[str, pd.DataFrame]) -> Dict[str, "pd.Series"]:
     keys = ["origin", "series_key", "h"]
     ok = None
     for p in preds.values():
-        k = pd.MultiIndex.from_frame(p.loc[p["y_true"].notna() & p["y_pred"].notna(), keys])
+        k = pd.MultiIndex.from_frame(p.loc[measurable(p) & p["y_pred"].notna(), keys])   # ML-55 : jours fermés
         ok = k if ok is None else ok.intersection(k)
     return {n: pd.Series(pd.MultiIndex.from_frame(p[keys]).isin(ok), index=p.index) for n, p in preds.items()}
+
+
+def _calendar_record(cfg: Config) -> Optional[Dict[str, Any]]:
+    from src.forecasting import calendar as cal_mod
+    return cal_mod.record(cal_mod.from_config(cfg))
 
 
 def select_model(results: Dict[str, Dict], cfg: Config) -> Dict:
@@ -333,6 +338,8 @@ def run_training(cfg: Optional[Config] = None, models: Optional[List[str]] = Non
         "selected": selection["selected"],
         # M04-L12 (D-M04-83) : règle Z1 déclarée dans le run (absente = run antérieur, jamais appliquée)
         "zero_rule": getattr(fitted.get(selection["selected"]), "zero_rule", None),
+        # Consolidation métier (ML-55) : calendrier d'activité de l'entraînement (document et empreinte ; None sans)
+        "calendar": _calendar_record(cfg),
         "uncertainty": uncertainty.summary(tables),
         "units": units_mod.describe(series_units),
         "candidates": list(results),

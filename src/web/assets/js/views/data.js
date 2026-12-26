@@ -260,6 +260,7 @@ function health(el, c, q) {
         ${summaryCard(s, st)}
       </div>
       ${c.readOnly || viewer ? "" : planSlot()}
+      ${c.readOnly ? "" : `<div id="calendar" style="margin-bottom:16px"></div>`}
       ${c.readOnly ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
         : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
@@ -267,9 +268,71 @@ function health(el, c, q) {
     wireDecisions(el, c, q);
     wireQuality(el, c, q);
     wirePlan(el, c);
+    if (!c.readOnly) calendarCard($("#calendar", el), c, viewer, running);
     if (!c.readOnly) versionsCard($("#versions", el), c, viewer, running);
   }
   $("#prep", el)?.addEventListener("click", (e) => prepare(c, e.currentTarget));
+}
+
+// ======================================================================
+// Jours de fermeture (consolidation métier M04, ML-55) : déclarés par vous, jamais devinés
+// ======================================================================
+const WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+function calendarEntry(e, cols) {
+  const where = cols.filter((k) => e[k] != null).map((k) => `${k === "store_id" ? "magasin" : esc(k)} ${esc(e[k])}`).join(", ") || "tous les magasins";
+  const what = e.kind === "weekly_closed" ? `Fermé chaque ${e.weekdays.map((d) => WEEKDAYS[d]).join(", ")}`
+    : e.kind === "closed" ? `Fermeture du ${date(e.start)} au ${date(e.end)}` : `Ouverture exceptionnelle du ${date(e.start)} au ${date(e.end)}`;
+  const period = e.kind === "weekly_closed" && (e.start || e.end) ? ` (${e.start ? `depuis le ${date(e.start)}` : ""}${e.end ? ` jusqu'au ${date(e.end)}` : ""})` : "";
+  return `${what}${period} · ${where} · connue depuis le ${date(e.known_since)} · ${esc(e.source)}`;
+}
+
+async function calendarCard(slot, c, viewer, running) {
+  if (!slot) return;
+  let v;
+  try { v = await api.calendar(c.space); } catch (e) {
+    slot.innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Jours de fermeture indisponibles : ${esc(e.message)}</div></div>`;
+    return;
+  }
+  const entries = v.calendar?.entries || [];
+  const props = v.proposals || [];
+  const edit = v.editable && !viewer && !running;
+  const cols = v.scope_columns || [];
+  const list = entries.length ? `<ul class="small" style="margin:0;padding-left:18px">${entries.map((e, i) => `<li data-cal="${i}">${calendarEntry(e, cols)}
+      ${edit ? ` <button class="btn small" data-cal-remove="${i}">Retirer</button>` : ""}</li>`).join("")}</ul>`
+    : `<p class="small muted" style="margin:0">Aucun jour de fermeture déclaré : tous les jours sont prévus comme des jours ouverts.</p>`;
+  const prop = props.length ? `<div style="margin-top:12px"><div class="strong small">À confirmer</div>
+      <ul class="small" style="margin:4px 0 0;padding-left:18px">${props.map((p, i) => `<li>${p.store_id ? `Magasin ${esc(p.store_id)} : ` : ""}aucune vente le ${esc(p.weekday_label)}
+        sur ${num(p.weeks, 0)} semaines (${date(p.first)} → ${date(p.last)}). <span class="muted">${esc(p.evidence)}.</span>
+        ${edit ? `<label class="xs">connue depuis <input type="date" data-prop-date="${i}" value="${todayIso()}"></label>
+        <button class="btn small" data-prop="${i}">Confirmer cette fermeture</button>` : ""}</li>`).join("")}</ul></div>` : "";
+  slot.innerHTML = `<div class="card"><div class="card-head"><div><h2>Jours de fermeture</h2>
+      <div class="sub">Un jour sans vente n'est pas forcément un jour fermé : Horizon ne décide jamais seul d'une fermeture. Les fermetures que vous confirmez sont prévues à zéro.</div></div></div>
+    <div class="card-body">${list}${prop}
+      ${running ? `<p class="small muted">${icon("clock")} Modification indisponible pendant une préparation des prévisions.</p>` : ""}
+      ${entries.length || props.length ? `<p class="xs muted" style="margin:10px 0 0">« Connue depuis » : date à partir de laquelle vous saviez que le magasin serait fermé. Les vérifications passées n'en tiennent compte qu'à partir de cette date.</p>` : ""}</div></div>`;
+  const save = async (next, btn, done) => {
+    btn.disabled = true;
+    try {
+      await api.setCalendar(c.space, next.length ? { version: 1, entries: next } : null);
+      toast("Jours de fermeture enregistrés", done, 6000, "good");
+      c.refresh();
+    } catch (e) { btn.disabled = false; toastError(e, "l'enregistrement des jours de fermeture"); }
+  };
+  slot.querySelectorAll("button[data-cal-remove]").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.calRemove);
+    save(entries.filter((_, k) => k !== i), b, "Relancez la préparation des prévisions pour que les vérifications en tiennent compte.");
+  }));
+  slot.querySelectorAll("button[data-prop]").forEach((b) => b.addEventListener("click", () => {
+    const i = Number(b.dataset.prop);
+    const p = props[i];
+    const since = slot.querySelector(`input[data-prop-date="${i}"]`)?.value || todayIso();
+    const scope = Object.fromEntries(cols.filter((k) => p[k] != null).map((k) => [k, p[k]]));
+    const entry = { kind: "weekly_closed", weekdays: p.weekdays, ...scope, known_since: since,
+      source: "fermeture confirmée par l'utilisateur (proposition Horizon)" };
+    save([...entries, entry], b, "Ces jours seront prévus à zéro. Relancez la préparation des prévisions pour que les vérifications en tiennent compte.");
+  }));
 }
 
 // ======================================================================

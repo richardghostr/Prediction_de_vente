@@ -154,6 +154,19 @@ def prepare(df: pd.DataFrame, cfg, policy: Optional[TargetPolicy] = None,
     status, source = _statuses(out, d.target, d.stock_col)
 
     gross = pd.to_numeric(out[d.target], errors="coerce").astype(float)
+    # Consolidation métier (ML-55) : jour fermé selon le calendrier DÉCLARÉ (jamais deviné). Un jour inconnu,
+    # imputé ou à zéro devient « closed » ; une vente observée ce jour-là est conservée et comptée.
+    from src.forecasting import calendar as cal_mod
+    cal = cal_mod.from_config(cfg)
+    cal_info = None
+    if cal:
+        on = pd.Series(cal_mod.truth(cal, out, d.date_col, d.series_cols), index=out.index)
+        conv = on & (status.isin([UNKNOWN, IMPUTED, EXPLICIT_ZERO]) | ((status == OBSERVED) & (gross == 0)))
+        sales = on & (status == OBSERVED) & (gross > 0)
+        cal_info = {"sha256": cal_mod.fingerprint(cal), "entries": len(cal["entries"]),
+                    "calendar_days": int(on.sum()), "converted": _counts(status[conv]),
+                    "sales_on_closed_days": int(sales.sum())}
+        status = status.where(~conv, CLOSED)
     has_returns = "quantity_returned" in out.columns
     raw_ret = pd.to_numeric(out["quantity_returned"], errors="coerce") if has_returns \
         else pd.Series(0.0, index=out.index)
@@ -180,6 +193,9 @@ def prepare(df: pd.DataFrame, cfg, policy: Optional[TargetPolicy] = None,
 
     out[d.target] = value.where(train_ok)
     out[EVAL_TARGET] = value.where(eval_ok)
+    closed = status == CLOSED
+    if closed.any():                    # colonne cachée, posée seulement s'il y a des jours fermés confirmés
+        out[cal_mod.CLOSED_COL] = closed.to_numpy(bool)
 
     def side(ok: pd.Series) -> Dict[str, Any]:
         return {"admissible": int(ok.sum()), "volume": float(value[ok].sum()),
@@ -215,6 +231,8 @@ def prepare(df: pd.DataFrame, cfg, policy: Optional[TargetPolicy] = None,
                     "la quantité publiée est donc déjà nette (import en net) ou sans retour"},
         "prices": prices,
     }
+    if cal_info is not None or closed.any():
+        report["closed_days"] = {"confirmed": int(closed.sum()), "calendar": cal_info}
     if split_col and split_col in out.columns:
         report["by_split"] = {
             str(s): {"rows": int(g.sum()), "train_admissible": int((train_ok & g).sum()),

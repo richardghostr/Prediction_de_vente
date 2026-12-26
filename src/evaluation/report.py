@@ -35,7 +35,8 @@ from src.data.split import rolling_origins  # noqa: E402
 from src.evaluation.backtest import backtest  # noqa: E402
 from src.forecasting.availability import ORACLE, SANS_PLAN, SCENARIO_LABELS, planned_columns  # noqa: E402
 from src.evaluation import tracking  # noqa: E402
-from src.evaluation.metrics import by_group, noise_floor, relative_wape_gain, summarize, wape  # noqa: E402
+from src.evaluation.metrics import (by_group, noise_floor, relative_wape_gain, summarize, wape,  # noqa: E402
+                                    with_closed_truth)
 from src.features.build import FeatureSpec  # noqa: E402
 from src.models import uncertainty  # noqa: E402
 from src.models.ensemble import EnsembleForecaster, combine  # noqa: E402
@@ -102,7 +103,7 @@ def extra_analysis(run_dir: Path, sel: pd.DataFrame, spec: FeatureSpec) -> dict:
     store = spec.series_cols[0]
     if store in sel:
         day = sel.dropna(subset=["y_true"]).groupby([store, "origin", spec.date_col])[["y_true", "y_pred"]].sum()
-        wk = sel.dropna(subset=["y_true"]).groupby([store, "origin"])[["y_true", "y_pred"]].sum()
+        wk = with_closed_truth(sel).dropna(subset=["y_true"]).groupby([store, "origin"])[["y_true", "y_pred"]].sum()
         out["store_total"] = {
             "WAPE": wape(day["y_true"].to_numpy(float), day["y_pred"].to_numpy(float)),
             "weekly_WAPE": wape(wk["y_true"].to_numpy(float), wk["y_pred"].to_numpy(float)),

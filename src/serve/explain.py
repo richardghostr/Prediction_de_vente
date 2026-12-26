@@ -42,6 +42,7 @@ METHODOLOGY = (
 FALLBACK_METHODS = {
     "modele": "prévision du modèle", "non_declare": "méthode non déclarée par le modèle (pas un repli constaté)",
     "zero_observe": "prévision nulle : 56 derniers jours observés sans vente (règle Z1)",
+    "fermeture": "prévision nulle : magasin fermé ce jour-là selon votre calendrier d'activité",
 }
 CAUSALITY_NOTE = ("Importance = part des décisions de l'arbre qui utilisent la variable pendant l'apprentissage. "
                   "C'est une association apprise sur l'historique, pas une cause : modifier cette variable dans la "

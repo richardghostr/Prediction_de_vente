@@ -19,7 +19,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
-from src.evaluation.metrics import partial_weeks, weekly_sums
+from src.evaluation.metrics import partial_weeks, weekly_sums, with_closed_truth
 from src.forecasting import fallback as fb
 
 BANDS = (("J1-7", 1, 7), ("J8-14", 8, 14), ("J15-28", 15, 28), ("J29-90", 29, 90))
@@ -42,7 +42,7 @@ def daily(p: pd.DataFrame) -> Dict[str, Any]:
 
 
 def weekly(p: pd.DataFrame) -> Dict[str, Any]:
-    q = p.dropna(subset=["y_true", "y_pred"])
+    q = with_closed_truth(p).dropna(subset=["y_true", "y_pred"])        # ML-55 : jour fermé = réel nul
     w = weekly_sums(q) if len(q) else pd.DataFrame(columns=["y_true", "y_pred"])
     return {"weeks": int(len(w)), "partial_weeks": partial_weeks(q),
             "weekly_WAPE": _ratio((w["y_pred"] - w["y_true"]).abs().sum(), w["y_true"].abs().sum())}
@@ -50,7 +50,7 @@ def weekly(p: pd.DataFrame) -> Dict[str, Any]:
 
 def cumulative(p: pd.DataFrame, horizon: int) -> Dict[str, Any]:
     """Erreur cumulée j1 … horizon par série × origine dont la fenêtre atteint `horizon`."""
-    q = p.dropna(subset=["y_true", "y_pred"])
+    q = with_closed_truth(p).dropna(subset=["y_true", "y_pred"])
     q = q[q["h"] <= horizon]
     reach = q.groupby("origin")["h"].transform("max")
     q = q[reach >= horizon]
@@ -61,7 +61,7 @@ def cumulative(p: pd.DataFrame, horizon: int) -> Dict[str, Any]:
 
 def monthly(p: pd.DataFrame, date_col: str = "date") -> Dict[str, Any]:
     """WAPE des mois civils entièrement couverts par la fenêtre de chaque origine ; mois partiels comptés."""
-    q = p.dropna(subset=["y_true", "y_pred"])
+    q = with_closed_truth(p).dropna(subset=["y_true", "y_pred"])
     if q.empty or date_col not in q.columns:
         return {"months": 0, "partial_months": 0, "monthly_WAPE": None}
     o = pd.to_datetime(q["origin"])

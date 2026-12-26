@@ -488,6 +488,12 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   .stepper .step span.lbl { display: none; }
   .drawer-body { padding: 16px; }
 }
+/* Consolidation métier M04 (défaut mobile RECETTE_E2E_L14 §4) : sur écran étroit, le titre d'une carte prend toute
+   la largeur et ses badges passent dessous, au lieu de couper le titre mot à mot. */
+@media (max-width: 600px) {
+  .card-head { flex-wrap: wrap; align-items: flex-start; }
+  .card-head > div:first-child { flex: 1 1 100%; min-width: 0; }
+}
 @media (max-width: 520px) {
   .topbar { gap: 8px; padding: 0 12px; }
   .topbar .seg { padding: 2px; gap: 1px; }

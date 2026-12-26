@@ -25,6 +25,48 @@ import pandas as pd
 from src.data.keys import join_key
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Jours fermés confirmés (consolidation métier, ML-55) : colonne `closed` des prévisions de backtest
+# ---------------------------------------------------------------------------------------------------------------
+def closed_rows(p: pd.DataFrame) -> np.ndarray:
+    """Lignes d'un jour fermé confirmé (vérité) ; aucune sans colonne `closed`."""
+    if "closed" not in p.columns:
+        return np.zeros(len(p), bool)
+    return p["closed"].fillna(False).astype(bool).to_numpy()
+
+
+def with_closed_truth(p: pd.DataFrame) -> pd.DataFrame:
+    """Pour les SOMMES (semaine, cumul, agrégats) : un jour fermé confirmé compte pour un réel nul, avec sa
+    prévision effective. Les erreurs quotidiennes n'utilisent jamais ce cadre (jour fermé exclu)."""
+    m = closed_rows(p)
+    if not m.any():
+        return p
+    m &= p["y_true"].isna().to_numpy()
+    if not m.any():
+        return p
+    q = p.copy()
+    q.loc[m, "y_true"] = 0.0
+    return q
+
+
+def measurable(p: pd.DataFrame) -> pd.Series:
+    """Lignes qui entrent dans une mesure : vérité connue, ou jour fermé confirmé (réel nul dans les sommes)."""
+    return p["y_true"].notna() | pd.Series(closed_rows(p), index=p.index)
+
+
+def closed_days(p: pd.DataFrame) -> Optional[Dict[str, Any]]:
+    """Volume prévu sur les jours fermés confirmés (None sans colonne `closed`) : une prévision > 0 un jour
+    fermé est une erreur, visible ici et dans les semaines, jamais dans les erreurs quotidiennes."""
+    if "closed" not in p.columns:
+        return None
+    m = closed_rows(p) & p["y_pred"].notna().to_numpy()
+    f = p["y_pred"].to_numpy(float)
+    total = float(np.nansum(f))
+    vol = float(f[m].sum()) if m.any() else 0.0
+    return {"rows": int(m.sum()), "forecast_positive": int((f[m] > 0).sum()), "forecast_volume": vol,
+            "share_of_forecast_volume": (vol / total) if total > 0 else None}
+
+
 def wape(y: np.ndarray, p: np.ndarray) -> float:
     y, p = np.asarray(y, float), np.asarray(p, float)
     denom = np.abs(y).sum()
@@ -142,7 +184,8 @@ def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> 
         "RMSE": float(np.sqrt(np.mean(e ** 2))) if len(p) else float("nan"),
         "bias_pct": float(e.sum() / y.sum()) if y.sum() > 0 else float("nan"),
     }
-    weekly = weekly_sums(p)            # M04-L08 (ML-31) : semaines de 7 jours complètes
+    # M04-L08 (ML-31) : semaines de 7 jours complètes ; ML-55 : un jour fermé confirmé y compte pour un réel nul
+    weekly = weekly_sums(with_closed_truth(pred).dropna(subset=["y_true", "y_pred"]))
     out["weekly_WAPE"] = wape(weekly["y_true"], weekly["y_pred"])
     if scales:
         ratios, excluded = [], dict.fromkeys(MASE_EXCLUSIONS, 0)
@@ -163,6 +206,9 @@ def summarize(pred: pd.DataFrame, scales: Optional[Dict[str, float]] = None) -> 
     pos = y > 0
     out["MAPE_info_pos"] = float(np.mean(np.abs(e[pos]) / y[pos])) if pos.any() else float("nan")
     out["unavailable"] = _unavailable(out)
+    cd = closed_days(pred)
+    if cd is not None:
+        out["closed_days"] = cd
     return out
 
 

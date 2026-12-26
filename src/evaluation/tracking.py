@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from src.evaluation.backtest import backtest
-from src.evaluation.metrics import wape
+from src.evaluation.metrics import closed_days, closed_rows, measurable, wape, with_closed_truth
 from src.models import uncertainty
 
 RECENT = 4               # semaines prises en compte pour la moyenne, le biais et la couverture
@@ -53,9 +53,12 @@ def origins_after(trained_through, data_end, horizon: int, step: int = 7) -> Lis
 def per_origin(preds: pd.DataFrame, tables: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Une ligne par semaine prévue : réel, prévu, erreur jour et semaine, biais, couverture du stock."""
     rows = []
-    for o, g0 in preds.dropna(subset=["y_true"]).groupby("origin"):
+    # ML-55 : un jour fermé confirmé (colonne `closed`) compte pour un réel nul dans les totaux et la semaine, avec
+    # sa prévision effective ; il n'entre jamais dans l'erreur quotidienne (WAPE). Sans colonne : inchangé.
+    for o, g0 in preds[measurable(preds)].groupby("origin"):
         # M04-L09 (ML-33) : une abstention n'est jamais une prévision nulle ; comptée à part
-        g = g0[g0["y_pred"].notna()]
+        g = with_closed_truth(g0[g0["y_pred"].notna()])
+        gd = g[~closed_rows(g)] if "closed" in g.columns else g
         y, p = g["y_true"].to_numpy(float), g["y_pred"].to_numpy(float)
         w = g.groupby("series_key")[["y_true", "y_pred"]].sum()
         r = {"origin": str(pd.Timestamp(o).date()),
@@ -63,8 +66,11 @@ def per_origin(preds: pd.DataFrame, tables: Optional[Dict[str, Any]] = None) -> 
              "end": str(pd.Timestamp(g["date"].max()).date()) if "date" in g else None,
              "n_series": int(g["series_key"].nunique()), "abstentions": int(len(g0) - len(g)),
              "actual": float(y.sum()), "forecast": float(p.sum()),
-             "WAPE": wape(y, p), "weekly_WAPE": wape(w["y_true"], w["y_pred"]),
+             "WAPE": wape(gd["y_true"].to_numpy(float), gd["y_pred"].to_numpy(float)),
+             "weekly_WAPE": wape(w["y_true"], w["y_pred"]),
              "bias_pct": float((p.sum() - y.sum()) / y.sum()) if y.sum() > 0 else None}
+        if "closed" in g0.columns:
+            r["closed_days"] = closed_days(g0)
         if tables and tables.get("week"):
             wk = uncertainty.weekly(g.assign(origin=o))
             try:
@@ -172,12 +178,13 @@ def _measured(v) -> bool:
         return False
 
 
-def track(model, panel: pd.DataFrame, spec, trained_through, data_end, tables=None) -> Dict[str, Any]:
-    """Rejoue le modèle en service sur les semaines arrivées après son entraînement."""
+def track(model, panel: pd.DataFrame, spec, trained_through, data_end, tables=None, calendar=None) -> Dict[str, Any]:
+    """Rejoue le modèle en service sur les semaines arrivées après son entraînement. `calendar` : calendrier
+    d'activité COURANT de l'espace (ML-55), comme en production ; par défaut celui du modèle."""
     origins = origins_after(trained_through, data_end, spec.horizon)
     if not origins:
         return {"weeks": [], "predictions": None}
-    preds = backtest(model, panel, origins, spec.horizon, pd.Timestamp(data_end), spec)
+    preds = backtest(model, panel, origins, spec.horizon, pd.Timestamp(data_end), spec, calendar=calendar)
     return {"weeks": per_origin(preds, tables), "predictions": preds}
 
 
@@ -207,6 +214,12 @@ def journal_weeks(run_dir, history: pd.DataFrame, target: str, data_end, dataset
         key = join_key(a, S)
         base = pd.DataFrame({"series_key": key, "origin": o, "h": a["h"].to_numpy(), "date": a[D].to_numpy(),
                              "y_pred": a["pred"].to_numpy(float)})
+        from src.forecasting.calendar import CLOSED_COL
+        if CLOSED_COL in history.columns:     # ML-55 : jours fermés confirmés de l'historique (vérité courante)
+            hc = history.loc[history[CLOSED_COL].fillna(False).astype(bool), [D, *S]]
+            closed = set(zip(pd.to_datetime(hc[D]), *(hc[c].astype(str) for c in S)))
+            base["closed"] = [(pd.Timestamp(d), *(str(v) for v in vals)) in closed
+                              for d, *vals in zip(a[D], *(a[c] for c in S))]
         first = per_origin(base.assign(y_true=a["y_initial"].to_numpy(float)), tables)
         if not first:
             continue

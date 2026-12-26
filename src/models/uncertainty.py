@@ -55,8 +55,12 @@ def n_min(level: float) -> int:
 
 
 def weekly(preds: pd.DataFrame) -> pd.DataFrame:
-    """Somme par série et par origine des 7 jours h 1-7, semaine complète (réel ET prévu connus) seulement."""
-    p = preds.dropna(subset=["y_true", "y_pred"])
+    """Somme par série et par origine des 7 jours h 1-7, semaine complète (réel ET prévu connus) seulement.
+
+    ML-55 : un jour fermé confirmé (colonne `closed`) compte pour un réel nul et sa prévision effective ; un
+    jour inconnu rend toujours la semaine incomplète."""
+    from src.evaluation.metrics import with_closed_truth
+    p = with_closed_truth(preds).dropna(subset=["y_true", "y_pred"])
     p = p[p["h"].isin(range(1, 8))].sort_values(["series_key", "origin", "h"], kind="stable")   # sommes reproductibles
     groups = p.groupby(["series_key", "origin"])
     complete = groups.filter(lambda g: len(g) == 7 and g["h"].nunique() == 7)
@@ -293,7 +297,8 @@ def aggregate_errors(preds: pd.DataFrame, level: str, series_cols: Sequence[str]
     who, period = AGG_LEVELS[level]
     series_cols = list(series_cols)
     cols = {"produit": [series_cols[-1]], "magasin": [series_cols[0]], "entreprise": []}[who]
-    d = preds[preds["y_pred"].notna()].copy()
+    from src.evaluation.metrics import with_closed_truth          # ML-55 : jour fermé = réel nul dans l'agrégat
+    d = with_closed_truth(preds[preds["y_pred"].notna()]).copy()
     d["unit"] = (units.reindex(d.index).fillna(UNKNOWN_UNIT).astype(str) if units is not None else UNKNOWN_UNIT)
     if period == "7j":
         d = d[d["h"].between(1, 7)]

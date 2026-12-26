@@ -164,6 +164,9 @@ export const api = {
   quality: (id, opt) => request("GET", sp(id) + "/quality", undefined, opt),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),
+  // Consolidation métier M04 (ML-55) : calendrier d'activité déclaré (fermetures jamais devinées)
+  calendar: (id) => request("GET", sp(id) + "/calendar", undefined, { quiet: true }),
+  setCalendar: (id, calendar) => request("PUT", sp(id) + "/calendar", { calendar }),
   train: (id) => request("POST", sp(id) + "/train"),
   cancelJob: (id) => request("POST", sp(id) + "/job/cancel"),
   job: (id) => request("GET", sp(id) + "/job", undefined, { quiet: true }),

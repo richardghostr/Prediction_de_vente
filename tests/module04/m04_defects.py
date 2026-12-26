@@ -44,10 +44,14 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
-    # Consolidation complémentaire K5 : constaté sur données réelles (Online Retail II, journal 318), xfail
-    # stricts de test_m04_k5_closed_days.py.
-    # Reformulé par la consolidation métier (PROTOCOLE_CONSOLIDATION_METIER.md §1.4) : l'absence de transactions
-    # n'est pas une preuve de fermeture ; le défaut porte sur une fermeture CONFIRMÉE.
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # Consolidation complémentaire K5 : constaté sur données réelles (Online Retail II, journal 318) ; reformulé par
+    # la consolidation métier (fermeture CONFIRMÉE, PROTOCOLE_CONSOLIDATION_METIER.md §1.4), xfail strict au
+    # f76bd20, réussi ensuite (calendrier d'activité déclaré, `src.forecasting.calendar`).
     KnownDefect("ML-55", "P2", "Fermeture hebdomadaire d'un magasin prévue comme un jour ouvert ; semaine "
                 "jamais mesurable", "aucun calendrier d'activité : une fermeture confirmée (statut « closed » du "
                 "module 03, ou déclarée) est vide comme un jour inconnu ; les modèles la prévoient comme un jour "
@@ -56,11 +60,6 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "fermeture confirmée et connue à l'origine prévue à 0 avec un motif ; semaine dont seuls les jours "
                 "fermés confirmés sont sans valeur mesurable ; jour inconnu jamais transformé en fermeture",
                 "consolidation métier, lot A"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # Consolidation complémentaire K2 : constaté par le banc semaine par semaine (32501 + tirage),
     # xfail strict au 46ae8b0 ; H-K2b adoptée (ajustement et vérification), réussi ensuite.
     KnownDefect("ML-54", "P2", "Règle de biais de la surveillance déclenchée par le bruit sur faibles volumes",

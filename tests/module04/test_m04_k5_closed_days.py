@@ -6,7 +6,7 @@ confirmée :
 - calendrier déclaré (`calendar`, `weekly_closed`) pour la prévision ;
 - statut `closed` publié par le module 03 (décision `temporal.closed_weekday`) pour la vérité.
 
-Comportement attendu (xfail strict tant que le défaut est présent) :
+Comportement attendu (xfail strict au f76bd20, RÉSOLU par le calendrier d'activité, lot A) :
 - un jour fermé confirmé, connu à l'origine, est prévu à 0 avec le motif « fermeture » ;
 - une semaine dont les seuls jours sans valeur sont des jours fermés confirmés reste mesurable.
 
@@ -29,7 +29,6 @@ from src.features.build import FeatureSpec
 from src.forecasting.target import prepare
 from src.models import uncertainty
 from src.models.registry import make_model
-from m04_defects import known_defect
 
 START = pd.Timestamp("2024-01-01")          # lundi
 SATURDAY = 5
@@ -87,7 +86,6 @@ def _preds(closed_all: bool) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-@known_defect("ML-55", "la fermeture hebdomadaire confirmée par le calendrier est prévue comme un jour ouvert")
 def test_confirmed_weekly_closure_is_forecast_as_zero():
     p = _backtest(_cfg(CALENDAR), _saturdays_without_sales())
     sat = p["date"].dt.dayofweek == SATURDAY
@@ -96,7 +94,6 @@ def test_confirmed_weekly_closure_is_forecast_as_zero():
     assert set(p.loc[sat, "fallback_method"]) == {"fermeture"}
 
 
-@known_defect("ML-55", "aucune semaine mesurable quand le magasin ferme un jour par semaine (fermeture confirmée)")
 def test_week_with_confirmed_store_closure_stays_measurable():
     wk = uncertainty.weekly(_preds(closed_all=True))
     assert len(wk) == 8                                   # 4 origines x 2 séries

@@ -38,18 +38,25 @@ def allowed_future_columns(spec: FeatureSpec) -> list:
 
 def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
              period_end, spec: FeatureSpec, scenario: str = SANS_PLAN,
-             plan: Optional[pd.DataFrame] = None, predictor=None) -> pd.DataFrame:
+             plan: Optional[pd.DataFrame] = None, predictor=None, calendar=None) -> pd.DataFrame:
     """Prévisions par origine. `scenario` : information transmise pour les jours prévus (voir
     `src.forecasting.availability`) ; décrite, comptée, dans `résultat.attrs["availability"]`.
 
     `predictor(history, future)` (M04-L08) : chemin de prévision à évaluer, par défaut `model.predict` ; pour un
-    horizon au-delà de l'horizon d'entraînement, `src.inference.predict.predict_path` (chemin de production)."""
+    horizon au-delà de l'horizon d'entraînement, `src.inference.predict.predict_path` (chemin de production).
+
+    `calendar` (consolidation métier, ML-55) : calendrier d'activité déclaré ; par défaut celui que porte le modèle
+    (`model.calendar`, posé par `make_model`). À chaque origine, seules les entrées connues à cette date mettent
+    une prévision à 0 (`fermeture`). La colonne `closed` des résultats signale les jours fermés confirmés (vérité),
+    exclus des erreurs quotidiennes et comptés pour un réel nul dans les semaines."""
+    from src.forecasting import calendar as cal_mod
+    cal = calendar if calendar is not None else getattr(model, "calendar", None)
     s = spec
     cols = allowed_future_columns(s)
     # M04-L01 : vérité = valeur d'évaluation (masque d'évaluation) si la cible a été préparée ; le modèle ne
     # voit jamais cette colonne.
     truth_col = EVAL_TARGET if EVAL_TARGET in panel.columns else s.target
-    hidden = {"split", EVAL_TARGET}
+    hidden = {"split", EVAL_TARGET, cal_mod.CLOSED_COL}
     out, infos = [], []
     # ML-17 : une série n'est prévue à l'origine o que si elle existe dans les données au plus tard à o
     first_seen = panel.groupby(join_key(panel, s.series_cols), sort=False)[s.date_col].min()
@@ -71,12 +78,16 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
         infos.append(info)
         yhat = (predictor or model.predict)(history[[c for c in panel.columns if c not in hidden]], future)
         rule = getattr(model, "zero_rule", None)            # M04-L12 (Z1) : même règle qu'en production
-        if rule:
+        if rule or cal:
             from src.forecasting import zero_rule
             tr0 = getattr(model, "last_fallback", None)
             tr0 = tr0.reindex(future.index) if tr0 is not None else None
-            yhat, tr0, _ = zero_rule.apply(rule, history, future, yhat.reindex(future.index).astype(float), tr0,
-                                           s.series_cols, s.date_col, s.target, origin=o)
+            yhat = yhat.reindex(future.index).astype(float)
+            if rule:
+                yhat, tr0, _ = zero_rule.apply(rule, history, future, yhat, tr0, s.series_cols, s.date_col,
+                                               s.target, origin=o)
+            # ML-55 : fermeture déclarée et connue à l'origine → 0, après Z1, pour tout modèle et tout repli
+            yhat, tr0, _ = cal_mod.apply(cal, future, yhat, tr0, s.date_col, s.series_cols, origin=o)
             if tr0 is not None:
                 model.last_fallback = tr0
         res = truth[[s.date_col, *s.series_cols, *s.known_future]].copy()
@@ -85,6 +96,8 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
         res["h"] = (truth[s.date_col] - o).dt.days
         res["y_true"] = truth[truth_col].to_numpy(float)
         res["y_pred"] = yhat.reindex(truth.index).to_numpy(float)
+        if cal_mod.CLOSED_COL in truth.columns:
+            res["closed"] = truth[cal_mod.CLOSED_COL].fillna(False).to_numpy(bool)
         trace = getattr(model, "last_fallback", None)
         if trace is not None:
             trace = trace.reindex(future.index).reindex(truth.index)
@@ -92,6 +105,9 @@ def backtest(model: Forecaster, panel: pd.DataFrame, origins, horizon: int,
                 res[c] = trace[c].to_numpy(object)
         else:                                    # modèle qui ne déclare pas de repli (ex. XGBoost historique)
             res["fallback_method"], res["fallback_source"], res["fallback_motif"] = "non_declare", None, None
+            cm = cal_mod.closed_mask(cal, truth, s.date_col, s.series_cols, as_of=o)
+            if cm.any():                         # ML-55 : la fermeture reste tracée même sans trace du modèle
+                res.loc[cm, list(fb.COLUMNS)] = [cal_mod.METHOD, "calendrier d'activité", cal_mod.MOTIF]
         out.append(res)
     df = pd.concat(out, ignore_index=True)
     undeclared = df["y_pred"].isna() & (df["fallback_method"] != fb.ABSTAIN)

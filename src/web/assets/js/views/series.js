@@ -111,7 +111,7 @@ function render(panel, c, d) {
           <thead><tr><th>Jour</th>${hasPrice ? '<th class="r">Prix</th>' : ""}${hasPromo ? `<th>${binaryPromo ? "Promotion" : "Articles en promo"}</th>` : ""}
             <th class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th><th class="r" title="Quantiles 10 % et 90 % étalonnés ; « non étalonnée » si l'historique ne suffit pas">Fourchette 80 %</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
           <tbody>${d.forecast.map((r, i) => `<tr data-i="${i}">
-            <td class="nowrap">${dateWeek(r.date)}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué : erreur non mesurée">non évalué</span>` : ""}</td>
+            <td class="nowrap">${dateWeek(r.date)}${r.closed ? ` <span class="badge" title="Magasin fermé ce jour-là selon vos jours de fermeture : prévision nulle">fermé</span>` : ""}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué : erreur non mesurée">non évalué</span>` : ""}</td>
             ${hasPrice ? `<td class="r"><input class="input" type="number" step="0.01" min="0.01" name="price" value="${r.price ?? ""}" aria-label="Prix du ${dateWeek(r.date)}"></td>` : ""}
             ${hasPromo ? `<td>${binaryPromo
               ? `<label class="check"><input type="checkbox" name="promo" ${r.promo > 0 ? "checked" : ""}><span class="small">${r.promo > 0 ? "Oui" : "Non"}</span></label>`

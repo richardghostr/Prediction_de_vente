@@ -236,7 +236,12 @@ def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str
                      f"{' …' if len(abstained) > 20 else ''}. Les totaux (par jour, magasin, produit et "
                      "entreprise) sont PARTIELS : ils n'incluent pas ces séries.")
     from src.forecasting import zero_rule
-    used = {k: v for k, v in counts.items() if k not in fb.NOT_FALLBACK and k != zero_rule.METHOD}   # ML-39
+    from src.forecasting import calendar as cal_mod
+    used = {k: v for k, v in counts.items()
+            if k not in fb.NOT_FALLBACK and k not in (zero_rule.METHOD, cal_mod.METHOD)}   # ML-39, ML-55
+    if counts.get(cal_mod.METHOD):
+        warns.append(f"Prévision nulle pour {counts[cal_mod.METHOD]} jour(s)-série : magasin fermé selon votre "
+                     "calendrier d'activité.")
     if counts.get(zero_rule.METHOD):
         warns.append(f"Prévision nulle pour {counts[zero_rule.METHOD]} jour(s)-série : ces séries n'ont rien vendu "
                      f"sur les {zero_rule.DAYS} derniers jours, tous observés (règle Z1). Une vente observée la "
@@ -317,6 +322,16 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
     from src.forecasting import zero_rule        # M04-L12 (Z1) : seulement si le modèle porte la règle
     p, trace, n_zero = zero_rule.apply(getattr(model, "zero_rule", None), hist, fut, p, trace, d.series_cols,
                                        d.date_col, d.target, origin=origin)
+    # Consolidation métier (ML-55) : calendrier COURANT de l'espace, connu à l'origine, pour tout modèle (y compris
+    # entraîné avant) : jour fermé déclaré → 0, tracé « fermeture » ; écart au calendrier d'entraînement signalé
+    from src.forecasting import calendar as cal_mod
+    cal = cal_mod.from_config(cfg)
+    p, trace, n_closed = cal_mod.apply(cal, fut, p, trace, d.date_col, d.series_cols, origin=origin)
+    cal_run = (run.get("calendar") or {}).get("sha256")
+    cal_now = cal_mod.fingerprint(cal)
+    if cal_now != cal_run and (cal_now or "calendar" in run):
+        warnings.append("Le calendrier d'activité a changé depuis l'entraînement de ce modèle : la prévision applique "
+                        "le calendrier actuel ; les mesures de validation ont été faites avec l'ancien.")
     out = fut.copy()
     out["prediction"] = np.clip(p.to_numpy(float), 0, None)
     out["fallback_method"] = trace["fallback_method"].to_numpy(object)
@@ -374,7 +389,10 @@ def forecast(history: pd.DataFrame, horizon: int, future: Optional[pd.DataFrame]
             "fallback": fallback_counts, "abstained_series": abstained, "fallback_warnings": fallback_warnings,
             # M04-L06 (décision L05) : un total qui omet des séries en abstention est déclaré partiel
             "totals": totals_scope(abstained), "hierarchy": hier,
-            "origin": str(origin.date()), "series_ending_early": early, "units": units_info}
+            "origin": str(origin.date()), "series_ending_early": early, "units": units_info,
+            "calendar": {"sha256": cal_now, "closed_rows": int(n_closed),
+                         "trained_with": cal_run, "changed_since_training": bool(cal_now != cal_run
+                                                                                 and (cal_now or "calendar" in run))}}
     for w in warnings:
         logger.warning(w)
     return ForecastResult(per_series=out, total=total, model_info=info, warnings=warnings)

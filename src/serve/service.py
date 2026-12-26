@@ -239,9 +239,19 @@ def _calibrated_horizon(ctx: Ctx, table: Dict[str, Any]) -> Optional[int]:
         return None
 
 
-def day_quantiles(ctx: Ctx, pred, h=None) -> Dict[float, np.ndarray]:
+def closed_of(per: pd.DataFrame) -> Optional[np.ndarray]:
+    """ML-55 : lignes prévues à 0 parce que le magasin est fermé selon le calendrier (méthode « fermeture »)."""
+    from src.forecasting import calendar as cal_mod
+    if "fallback_method" not in per.columns:
+        return None
+    m = (per["fallback_method"] == cal_mod.METHOD).to_numpy(bool)
+    return m if m.any() else None
+
+
+def day_quantiles(ctx: Ctx, pred, h=None, closed=None) -> Dict[float, np.ndarray]:
     """Quantiles au jour du run (réarrangés, jamais croisés) ; NaN si non étalonnés ou au-delà de la fenêtre
-    d'étalonnage (« horizon non évalué »). M04-L09 (ML-37) : jamais de fourchette tirée des erreurs du test."""
+    d'étalonnage (« horizon non évalué »). M04-L09 (ML-37) : jamais de fourchette tirée des erreurs du test.
+    ML-55 : un jour fermé déclaré (`closed`) a tous ses quantiles nuls (vente certaine : aucune)."""
     p = np.atleast_1d(np.asarray(pred, float))
     t = (extras(ctx)["quantiles"] or {}).get("day")
     if not t:
@@ -251,13 +261,16 @@ def day_quantiles(ctx: Ctx, pred, h=None) -> Dict[float, np.ndarray]:
     if hz:
         beyond = np.asarray(h, float) > hz
         q = {a: np.where(beyond, np.nan, v) for a, v in q.items()}
+    if closed is not None:
+        c = np.asarray(closed, bool)
+        q = {a: np.where(c, 0.0, v) for a, v in q.items()}
     return q
 
 
-def day_band(ctx: Ctx, key: str, pred, h=None) -> Tuple[np.ndarray, np.ndarray]:
+def day_band(ctx: Ctx, key: str, pred, h=None, closed=None) -> Tuple[np.ndarray, np.ndarray]:
     """Fourchette 80 % au jour [q10, q90] ; NaN (affiché « non étalonnée ») si l'étalonnage s'est abstenu."""
     p = np.atleast_1d(np.asarray(pred, float))
-    q = day_quantiles(ctx, p, h)
+    q = day_quantiles(ctx, p, h, closed)
     nan = np.full_like(p, np.nan)
     return q.get(0.1, nan), q.get(0.9, nan)
 
@@ -459,7 +472,7 @@ def _journal_record(ctx: Ctx, run_dir: Path, run: Dict[str, Any], per: pd.DataFr
         version, vstatus = dataset_pointer(ctx)
         pl = plan_frame(ctx)
         scenario = journal.SANS_PLAN if pl is None or not len(pl) else f"plan:{_plan_stamp(ctx)}"
-        q = day_quantiles(ctx, per["pred"].to_numpy(float), per["h"].to_numpy(float))
+        q = day_quantiles(ctx, per["pred"].to_numpy(float), per["h"].to_numpy(float), closed_of(per))
         r = journal.record(run_dir, per, run=run, info=info, date_col=ctx.cfg.data.date_col,
                            series_cols=ctx.cfg.data.series_cols, horizon=H, dataset_version_id=version,
                            dataset_status=vstatus, scenario=scenario, quantiles=q)
@@ -660,6 +673,9 @@ def _total_chart(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, A
     D = cfg.data
     past = h[h[D.date_col] > last - pd.Timedelta(days=56)].groupby(D.date_col)[D.target].sum(min_count=1)
     day = per.groupby(D.date_col).agg(pred=("pred", "sum"), hmax=("h", "max"))
+    cm = closed_of(per)                    # ML-55 : jour où tous les magasins prévus sont fermés → total certain 0
+    day_closed = (per.assign(_c=cm).groupby(D.date_col)["_c"].all().reindex(day.index).to_numpy(bool)
+                  if cm is not None else np.zeros(len(day), bool))
     q = extras(ctx)["quantiles"] or {}
     agg = (q.get("aggregates") or {}).get("entreprise_jour") or {}
     unit = str(per["unit"].iloc[0]) if "unit" in per and len(per) else "inconnue"
@@ -679,6 +695,7 @@ def _total_chart(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, A
         if hz:
             beyond = day["hmax"].to_numpy(float) > hz
             lo, hi = np.where(beyond, np.nan, lo), np.where(beyond, np.nan, hi)
+        lo, hi = np.where(day_closed, 0.0, lo), np.where(day_closed, 0.0, hi)
         if np.isnan(lo).all():
             motif = "fourchette du total non étalonnée (effectif d'étalonnage insuffisant au niveau entreprise)"
     return {"history": [[str(d.date()), _f(v)] for d, v in past.items()],
@@ -992,7 +1009,7 @@ def export_csv(ctx: Ctx, horizon: int = 7) -> str:
     out = per.copy()
     # M04-L09 : intervalles étalonnés (vides si non étalonnés : jamais 0, jamais tirés du test) ; médiane à côté
     # de la prévision ponctuelle ; unité de la série
-    q = day_quantiles(ctx, out["pred"].to_numpy(float), out["h"].to_numpy(float))
+    q = day_quantiles(ctx, out["pred"].to_numpy(float), out["h"].to_numpy(float), closed_of(out))
     nan = np.full(len(out), np.nan)
     for name, a in (("bas_95", 0.025), ("bas_80", 0.1), ("mediane", 0.5), ("haut_80", 0.9), ("haut_95", 0.975)):
         out[name] = q.get(a, nan)
@@ -1083,7 +1100,7 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
         allp, _, warns = base_forecast(ctx, horizon)
         per = allp[allp["series_key"] == key]
     per = per.sort_values(D.date_col)
-    lo, hi = day_band(ctx, key, per["pred"], per["h"])
+    lo, hi = day_band(ctx, key, per["pred"], per["h"], closed_of(per))
     w7 = per.loc[per["h"] <= 7, "pred"]
     wq = week_quantiles(ctx, float(w7.sum()) if len(w7) == 7 and w7.notna().all() else None)
     prof = profile_of(ctx, key)
@@ -1106,7 +1123,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
         "forecast": [{"date": str(pd.Timestamp(r[D.date_col]).date()), "h": int(r["h"]), "y": _f(r["pred"]),
                       "lo": _f(lo[i]), "hi": _f(hi[i]),
                       "price": _f(r.get("price")), "promo": _f(r.get("on_promo")),
-                      "revenue": _f(r.get("revenue_pred"))} for i, (_, r) in enumerate(per.iterrows())],
+                      "revenue": _f(r.get("revenue_pred")),
+                      # ML-55 : jour fermé déclaré (prévision nulle, motif « fermeture »)
+                      "closed": r.get("fallback_method") == "fermeture"} for i, (_, r) in enumerate(per.iterrows())],
         "week": {"pred": _f(per.loc[per["h"] <= 7, "pred"].sum()), **({k: _f(v) for k, v in wq.items()} if wq else {})},
         "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
         "plan_days": _plan_days(ctx, str(store), str(product), last),
@@ -1141,7 +1160,9 @@ def _compute_tracking(ctx: Ctx, run_dir: Path, run: Dict[str, Any], key: str, ba
         q = run_dir / "quantiles.json"
         tables = load_json(q) if q.exists() else None
         panel = load_sales(ctx.cfg).df
-        res = trk.track(_model(run_dir, run), panel, spec, base["trained_through"], base["data_end"], tables)
+        from src.forecasting import calendar as cal_mod     # ML-55 : calendrier courant, comme en production
+        res = trk.track(_model(run_dir, run), panel, spec, base["trained_through"], base["data_end"], tables,
+                        calendar=cal_mod.from_config(ctx.cfg))
         # M04-L13 (ML-50) : une semaine dont la prévision a été ÉMISE est lue dans le journal (réels initiaux),
         # jamais reconstruite sur des données corrigées depuis ; les autres restent des rejeux, marqués
         version, _ = dataset_pointer(ctx)

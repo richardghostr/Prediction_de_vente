@@ -65,6 +65,10 @@ def make_model(name: str, cfg: Config) -> Forecaster:
         m = cls(spec, cfg.models.get(name), seed=cfg.seed)
     # M04-L12 (D-M04-83) : règle Z1 portée par le modèle ; un modèle antérieur ne la porte pas
     m.zero_rule = zero_rule.from_config(cfg)
+    # Consolidation métier (ML-55) : calendrier d'activité déclaré, appliqué en validation à chaque origine selon
+    # sa date de disponibilité ; la production applique le calendrier COURANT de l'espace
+    from src.forecasting import calendar as cal_mod
+    m.calendar = cal_mod.from_config(cfg)
     # ML-53 : unités de la version d'entraînement (labels.json), portées par le modèle et transmises au repli
     # « même produit » en validation comme en production ; un modèle antérieur ne les porte pas (règle inchangée)
     from src.forecasting import units as units_mod
