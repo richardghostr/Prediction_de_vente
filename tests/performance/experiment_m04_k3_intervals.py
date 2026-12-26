@@ -177,7 +177,7 @@ def main(argv=None) -> int:
     ap.add_argument("phase", choices=("produce", "analyse", "explore"))
     ap.add_argument("--work", required=True)
     ap.add_argument("--group", choices=tuple(SEEDS))
-    ap.add_argument("--width-ref", type=float, help="largeur relative 80 % de référence (365 j, ajustement)")
+    ap.add_argument("--width-ref", type=float, help="largeur relative 80 %% de référence (365 j, ajustement)")
     ap.add_argument("--save")
     a = ap.parse_args(argv)
     work = Path(a.work).resolve()
