@@ -15,13 +15,24 @@ ceux sur les réels corrigés sont publiés à part, avec le nombre de lignes co
 
 Aucune information postérieure à l'émission n'entre dans la prévision journalisée : elle est copiée telle
 quelle depuis le calcul du service. Aucun réentraînement n'est déclenché d'ici.
+
+Conservation (consolidation complémentaire K1) : `archive` range, sur demande explicite et jamais d'office, les
+émissions d'origine antérieure à une date dans `journal/archive/<AAAA-MM>[-k].zip` (deflate), qui contient les
+fichiers d'origine OCTET POUR OCTET et un manifeste (SHA-256, taille). Les fichiers libres ne sont retirés qu'après
+relecture complète et vérification des empreintes ; un échec laisse tout en place. Rien n'est purgé ; les réels
+initiaux (`.actuals.csv`, qui peuvent encore s'enrichir) restent libres. `scan`, `load_rows` et `record` lisent les
+émissions libres et archivées de la même façon : une émission archivée n'est jamais réémise. Une archive
+illisible, un membre altéré ou un nom sortant du journal est compté comme illisible, jamais ignoré en silence.
 """
 from __future__ import annotations
 
 import datetime
 import hashlib
+import io
 import json
 import os
+import re
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -33,6 +44,11 @@ DIRNAME = "journal"
 SANS_PLAN = "sans_plan"
 INTERVAL_COLS = ("mediane", "bas_80", "haut_80", "bas_95", "haut_95")
 _REQUIRED = ("issue_id", "origin", "issued_at", "date_col", "series_cols", "scenario", "dataset_version_id", "model")
+ARCHIVE_DIRNAME = "archive"
+ARCHIVE_SCHEMA = 1
+MANIFEST = "manifest.json"
+_MEMBER = re.compile(r"^[0-9a-f]{20}\.(json|csv)$")      # seuls noms admis dans une archive (aucun chemin)
+_ARCHIVE = re.compile(r"^\d{4}-\d{2}(-\d+)?\.zip$")
 
 
 def issue_id(run_id: str, dataset_version_id: Optional[str], origin: str, horizon: int, scenario: str) -> str:
@@ -64,7 +80,7 @@ def record(run_dir: Path, per: pd.DataFrame, *, run: Dict[str, Any], info: Dict[
     iid = issue_id(run["run_id"], dataset_version_id, origin, horizon, scenario)
     d = journal_dir(run_dir)
     meta_path = d / f"{iid}.json"
-    if meta_path.exists():
+    if meta_path.exists() or f"{iid}.json" in _archived(run_dir)[0]:      # K1 : une émission archivée existe
         return {"issue_id": iid, "written": False}
     d.mkdir(parents=True, exist_ok=True)
     cols = [date_col, *series_cols, "h", "pred"]
@@ -104,19 +120,157 @@ def scan(run_dir: Path) -> Tuple[List[Dict[str, Any]], int]:
     d = journal_dir(run_dir)
     if not d.exists():
         return [], 0
-    out, bad = [], 0
+    out, bad = {}, 0
     for p in sorted(d.glob("*.json")):
         try:
             m = json.loads(p.read_text(encoding="utf-8"))
-            ok = (isinstance(m, dict) and m.get("schema") == SCHEMA and all(k in m for k in _REQUIRED)
-                  and m["issue_id"] == p.stem and (d / f"{m['issue_id']}.csv").exists())
+            ok = _valid_meta(m, p.stem) and (d / f"{m['issue_id']}.csv").exists()
         except (OSError, ValueError):
             ok = False
         if ok:
-            out.append(m)
+            out[m["issue_id"]] = m
         else:
             bad += 1
-    return sorted(out, key=lambda m: (m["origin"], m["issued_at"], m["issue_id"])), bad
+    index, bad_archives = _archived(run_dir)            # K1 : émissions archivées, lues comme les libres
+    bad += bad_archives
+    for name, (zpath, files) in sorted(index.items()):
+        stem = name[:-5]
+        if not name.endswith(".json") or stem in out:      # libre et archivée (archivage interrompu) : une fois
+            continue
+        try:
+            m = json.loads(_member(zpath, name, files[name]).decode("utf-8"))
+            ok = _valid_meta(m, stem) and f"{stem}.csv" in files
+        except (OSError, ValueError, zipfile.BadZipFile):
+            ok = False
+        if ok:
+            out[stem] = m
+        else:
+            bad += 1
+    return sorted(out.values(), key=lambda m: (m["origin"], m["issued_at"], m["issue_id"])), bad
+
+
+def _valid_meta(m, stem: str) -> bool:
+    return (isinstance(m, dict) and m.get("schema") == SCHEMA and all(k in m for k in _REQUIRED)
+            and m["issue_id"] == stem)
+
+
+def archive_dir(run_dir: Path) -> Path:
+    return journal_dir(run_dir) / ARCHIVE_DIRNAME
+
+
+def _manifest(zpath: Path) -> Dict[str, Dict[str, Any]]:
+    """Manifeste vérifié d'une archive : schéma, noms admis (jamais de chemin), membres présents."""
+    with zipfile.ZipFile(zpath) as z:
+        man = json.loads(z.read(MANIFEST).decode("utf-8"))
+        names = set(z.namelist())
+    files = man.get("files") if isinstance(man, dict) else None
+    if man.get("schema") != ARCHIVE_SCHEMA or not isinstance(files, dict) or not files:
+        raise ValueError(f"{zpath.name} : manifeste invalide")
+    for name, f in files.items():
+        if not _MEMBER.match(str(name)) or name not in names or not isinstance(f, dict) \
+                or not isinstance(f.get("sha256"), str) or not isinstance(f.get("size"), int):
+            raise ValueError(f"{zpath.name} : membre non admis ou absent")
+    if names - set(files) - {MANIFEST}:
+        raise ValueError(f"{zpath.name} : membre hors manifeste")
+    return files
+
+
+def _archived(run_dir: Path) -> Tuple[Dict[str, Tuple[Path, Dict[str, Dict[str, Any]]]], int]:
+    """{nom de membre : (archive, manifeste)} et nombre d'archives illisibles (comptées, jamais ignorées)."""
+    a = archive_dir(run_dir)
+    if not a.exists():
+        return {}, 0
+    index, bad = {}, 0
+    for zpath in sorted(a.iterdir()):
+        if zpath.is_dir() or zpath.name.endswith(".tmp"):
+            continue
+        try:
+            if not _ARCHIVE.match(zpath.name):
+                raise ValueError(f"{zpath.name} : nom d'archive non admis")
+            files = _manifest(zpath)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            bad += 1
+            continue
+        for name in files:
+            index.setdefault(name, (zpath, files))
+    return index, bad
+
+
+def _member(zpath: Path, name: str, expected: Dict[str, Any]) -> bytes:
+    with zipfile.ZipFile(zpath) as z:
+        data = z.read(name)
+    if len(data) != expected["size"] or hashlib.sha256(data).hexdigest() != expected["sha256"]:
+        raise ValueError(f"{zpath.name}/{name} : empreinte différente du manifeste (membre altéré)")
+    return data
+
+
+def _write_archive(target: Path, members: Dict[str, bytes]) -> None:
+    """Écrit une archive dans un temporaire, la relit et vérifie chaque empreinte, puis la publie (os.replace)."""
+    files = {n: {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in members.items()}
+    man = {"schema": ARCHIVE_SCHEMA, "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+           "files": files}
+    tmp = target.with_name(target.name + f".{os.getpid()}.tmp")
+    try:
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for n in sorted(members):
+                z.writestr(n, members[n])
+            z.writestr(MANIFEST, json.dumps(man, ensure_ascii=False, indent=1, sort_keys=True))
+        got = _manifest(tmp)
+        for n in members:
+            _member(tmp, n, got[n])
+        os.replace(tmp, target)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def archive(run_dir: Path, before, execute: bool = False) -> Dict[str, Any]:
+    """Archive les émissions LIBRES d'origine strictement antérieure à `before` (simulation par défaut).
+
+    Une archive par mois d'origine ; une archive existante n'est jamais réécrite (suffixe `-k`). Les fichiers
+    libres (`.json` puis `.csv`) ne sont retirés qu'après publication et relecture vérifiée de l'archive.
+    Renvoie le plan ou le bilan : émissions, archives, octets avant et après."""
+    d = journal_dir(run_dir)
+    cut = pd.Timestamp(before)
+    groups: Dict[str, List[str]] = {}
+    if d.exists():
+        for p in sorted(d.glob("*.json")):
+            try:
+                m = json.loads(p.read_text(encoding="utf-8"))
+                ok = _valid_meta(m, p.stem) and (d / f"{p.stem}.csv").exists()
+            except (OSError, ValueError):
+                ok = False
+            if ok and pd.Timestamp(m["origin"]) < cut:
+                groups.setdefault(pd.Timestamp(m["origin"]).strftime("%Y-%m"), []).append(p.stem)
+    out: Dict[str, Any] = {"executed": bool(execute), "before": str(cut.date()), "issues": 0, "archives": [],
+                           "bytes_loose": 0, "bytes_archived": 0}
+    for month, stems in sorted(groups.items()):
+        members = {}
+        for s in stems:
+            for ext in ("json", "csv"):
+                members[f"{s}.{ext}"] = (d / f"{s}.{ext}").read_bytes()
+        loose = sum(len(b) for b in members.values())
+        out["issues"] += len(stems)
+        out["bytes_loose"] += loose
+        entry = {"month": month, "issues": len(stems), "bytes_loose": loose, "archive": None}
+        if execute:
+            a = archive_dir(run_dir)
+            a.mkdir(parents=True, exist_ok=True)
+            k, target = 0, a / f"{month}.zip"
+            while target.exists():
+                k += 1
+                target = a / f"{month}-{k}.zip"
+            _write_archive(target, members)
+            files = _manifest(target)
+            for n in members:
+                _member(target, n, files[n])
+            for s in stems:                     # métadonnées d'abord : une ligne orpheline n'est pas une émission
+                (d / f"{s}.json").unlink()
+                (d / f"{s}.csv").unlink()
+            entry.update(archive=target.name, bytes_archived=target.stat().st_size)
+            out["bytes_archived"] += entry["bytes_archived"]
+        out["archives"].append(entry)
+    return out
 
 
 def issues(run_dir: Path) -> List[Dict[str, Any]]:
@@ -124,8 +278,17 @@ def issues(run_dir: Path) -> List[Dict[str, Any]]:
 
 
 def load_rows(run_dir: Path, meta: Dict[str, Any]) -> pd.DataFrame:
-    rows = pd.read_csv(journal_dir(run_dir) / f"{meta['issue_id']}.csv",
-                       dtype={c: str for c in meta["series_cols"]})
+    loose = journal_dir(run_dir) / f"{meta['issue_id']}.csv"
+    if loose.exists():
+        src = loose
+    else:                                       # K1 : émission archivée, empreinte vérifiée à chaque lecture
+        index, _ = _archived(run_dir)
+        name = f"{meta['issue_id']}.csv"
+        if name not in index:
+            raise FileNotFoundError(f"lignes de l'émission {meta['issue_id']} introuvables")
+        zpath, files = index[name]
+        src = io.BytesIO(_member(zpath, name, files[name]))
+    rows = pd.read_csv(src, dtype={c: str for c in meta["series_cols"]})
     rows[meta["date_col"]] = pd.to_datetime(rows[meta["date_col"]])
     return rows
 

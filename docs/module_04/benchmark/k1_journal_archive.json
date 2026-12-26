@@ -1,0 +1,22 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §2",
+ "seed": 32701,
+ "series": 1000,
+ "weeks": 52,
+ "rows_per_issue": 90000,
+ "issues": 52,
+ "archives": 12,
+ "bytes_loose_before": 704200542,
+ "bytes_loose_after": 0,
+ "bytes_archived": 287011946,
+ "compression_ratio": 2.45,
+ "bytes_per_row_loose": 150.5,
+ "bytes_per_row_archived": 61.3,
+ "write_s": 63.2,
+ "archive_s": 60.9,
+ "read_all_before_s": 13.2,
+ "read_all_after_s": 15.0,
+ "rss_mib_end": null,
+ "python": "3.14.1",
+ "cpu_count": 12
+}
