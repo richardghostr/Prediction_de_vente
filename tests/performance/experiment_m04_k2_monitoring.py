@@ -21,12 +21,19 @@ Lecture des conditions d'adoption (fixée avant mesure) :
 Groupe « ajustement » (graine 32501 + tirage) puis « vérification » (32601 + tirage), 200 tirages chacun.
 
     python -X utf8 tests/performance/experiment_m04_k2_monitoring.py --group ajustement --save f.json
+
+Amendement §3-bis (H-K2b, ML-54) : `--hk2b` compare la règle ACTUELLE (`tracking.py` au d239c39, relue par git)
+et la règle CORRIGÉE (code courant : seuil de biais max(10 % ; 2,5·√(φ̂ / F₄))), mêmes tirages, conditions a-d.
+
+    python -X utf8 tests/performance/experiment_m04_k2_monitoring.py --hk2b --group ajustement --save f.json
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -86,17 +93,21 @@ def simulate(scenario: str, n: int, seed: int):
 
     def forecast(h):
         return np.mean(h[-8:], axis=0)
-    ref_w, ratios, biases = [], [], []
+    ref_w, ratios, biases, ref_tot = [], [], [], []
     for i in range(warm, warm + n_ref):
         f, y = forecast(hist[:i]), hist[i]
+        ref_tot.append((float(y.sum()), float(f.sum())))
         if y.sum() > 0:
             ref_w.append(float(np.abs(y.sum(1) - f.sum(1)).sum() / y.sum()))
             biases.append(float((f.sum() - y.sum()) / y.sum()))
         ratios.extend((y.sum(1) / np.maximum(f.sum(1), 1e-9)).tolist())
     r90 = float(np.quantile(ratios, 0.9))
+    from src.evaluation import tracking
+    phi = tracking.dispersion([{"actual": a, "forecast": f} for a, f in ref_tot])
     ref = {"weekly_WAPE_mean": float(np.mean(ref_w)), "weekly_WAPE_min": float(np.min(ref_w)),
            "weekly_WAPE_max": float(np.max(ref_w)), "bias_pct": 0.0, "n_weeks": len(ref_w),
-           "bias_week_min": float(np.min(biases)), "bias_week_max": float(np.max(biases))}
+           "bias_week_min": float(np.min(biases)), "bias_week_max": float(np.max(biases)),
+           "bias_dispersion": phi}
     weeks, h = [], list(hist)
     for k in range(1, WEEKS + 1):
         f = forecast(h)
@@ -143,11 +154,77 @@ def decide(res: Dict[str, Any]) -> Dict[str, Any]:
             "adoptable": bool(c1 and c2 and c3 and c4)}
 
 
+BASE_SHA = "d239c39"
+
+
+def _base_tracking():
+    src = subprocess.run(["git", "show", f"{BASE_SHA}:src/evaluation/tracking.py"], cwd=ROOT, capture_output=True,
+                         text=True, check=True, encoding="utf-8").stdout
+    spec = importlib.util.spec_from_loader("tracking_d239c39", loader=None)
+    mod = importlib.util.module_from_spec(spec)
+    exec(compile(src, "tracking_d239c39", "exec"), mod.__dict__)
+    return mod
+
+
+def _first(mod, weeks, ref):
+    for k in range(1, len(weeks) + 1):
+        if mod.status(weeks[:k], ref)["status"] in ("watch", "degraded"):
+            return k
+    return None
+
+
+def decide_hk2b(r: Dict[str, Any]) -> Dict[str, Any]:
+    ns = (4, 30)
+    a = all(r[f"{n}/intermittent"]["corrigee"]["any_12"] <= 0.5 * r[f"{n}/intermittent"]["actuelle"]["any_12"]
+            for n in ns)
+    b = all(r[f"{n}/{s}"]["corrigee"]["any_12"] - r[f"{n}/{s}"]["actuelle"]["any_12"] <= 0.01
+            for n in ns for s in ("stable", "court_stable"))
+    c = all(r[f"{n}/{s}"]["corrigee"]["by_8"] >= r[f"{n}/{s}"]["actuelle"]["by_8"] - 0.02
+            for n in ns for s in ("hausse", "baisse", "court_hausse"))
+    d = all(r[f"{n}/hausse_progressive"]["corrigee"]["by_8"] >= r[f"{n}/hausse_progressive"]["actuelle"]["by_8"] - 0.05
+            for n in ns)
+    disc = {f"{n}/{v}": r[f"{n}/intermittent_hausse"][v]["by_8"] - r[f"{n}/intermittent"][v]["any_12"]
+            for n in ns for v in ("actuelle", "corrigee")}
+    return {"a_intermittent": a, "b_stable": b, "c_detection": c, "d_progressive": d,
+            "discrimination_intermittent": disc, "adoptable": bool(a and b and c and d)}
+
+
+def run_hk2b(seed0: int) -> Dict[str, Any]:
+    from src.evaluation import tracking
+    base = _base_tracking()
+    res: Dict[str, Any] = {}
+    for n in (4, 30):
+        for sc in SCENARIOS:
+            fa = {"actuelle": [], "corrigee": []}
+            for d in range(DRAWS):
+                weeks, ref = simulate(sc, n, seed0 + d)
+                fa["actuelle"].append(_first(base, weeks, ref))
+                fa["corrigee"].append(_first(tracking, weeks, ref))
+            res[f"{n}/{sc}"] = {k: summarize(v) for k, v in fa.items()}
+            r = res[f"{n}/{sc}"]
+            print(f"{n:>2} {sc:<20} " + " | ".join(
+                f"{k} 12s {v['any_12']:.1%} 8s {v['by_8']:.1%} délai {v['median_delay_weeks']}"
+                for k, v in r.items()), flush=True)
+    return res
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--group", choices=tuple(SEEDS), required=True)
+    ap.add_argument("--hk2b", action="store_true")
     ap.add_argument("--save")
     a = ap.parse_args(argv)
+    if a.hk2b:
+        out = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §3-bis", "group": a.group,
+               "seed0": SEEDS[a.group], "draws": DRAWS, "weeks": WEEKS, "base_sha": BASE_SHA,
+               "results": run_hk2b(SEEDS[a.group])}
+        out["decision"] = decide_hk2b(out["results"])
+        print(out["decision"])
+        if a.save:
+            tmp = Path(a.save).with_name(Path(a.save).name + ".tmp")
+            tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
+            os.replace(tmp, a.save)
+        return 0
     seed0 = SEEDS[a.group]
     out: Dict[str, Any] = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §3",
                            "group": a.group, "seed0": seed0, "draws": DRAWS, "weeks": WEEKS, "results": {}}

@@ -35,6 +35,7 @@ from src.models import uncertainty
 RECENT = 4               # semaines prises en compte pour la moyenne, le biais et la couverture
 DEGRADED_RATIO = 1.25
 BIAS_GAP = 0.10
+BIAS_Z = 2.5             # K2 (ML-54) : écart de biais exigé au-delà du bruit, Z · √(φ̂ / F₄)
 MIN_COVERAGE = 0.75
 REFRESH_WEEKS = 8        # au-delà, une mise à jour est conseillée même si tout va bien
 
@@ -85,7 +86,27 @@ def reference(test_by_origin: List[Dict[str, Any]], test_overall: Dict[str, Any]
         return None
     return {"weekly_WAPE_mean": float(np.mean(vals)), "weekly_WAPE_min": float(np.min(vals)),
             "weekly_WAPE_max": float(np.max(vals)), "bias_pct": test_overall.get("bias_pct"),
-            "n_weeks": len(vals)}
+            "n_weeks": len(vals), "bias_dispersion": dispersion(test_by_origin)}
+
+
+def dispersion(rows: List[Dict[str, Any]]) -> Optional[float]:
+    """K2 (ML-54) : dispersion de Pearson des totaux hebdomadaires de la référence, Σ (A − F)² / Σ F, plancher 1.
+
+    Sans changement, le réel cumulé sur 4 semaines varie autour de la prévision avec une variance ≈ φ·F₄ (quasi-
+    Poisson, erreur du modèle comprise). None si la référence ne publie pas ses totaux (rapport antérieur)."""
+    pairs = [(float(r["actual"]), float(r["forecast"])) for r in rows
+             if r.get("actual") is not None and r.get("forecast") is not None and float(r["forecast"]) > 0]
+    if not pairs:
+        return None
+    return max(1.0, sum((a - f) ** 2 for a, f in pairs) / sum(f for _, f in pairs))
+
+
+def bias_threshold(ref: Dict[str, Any], forecast_4w: float) -> float:
+    """Écart de biais au-delà duquel la règle alerte : max(10 % ; Z·√(φ̂ / F₄)) ; 10 % sans dispersion connue."""
+    phi = ref.get("bias_dispersion")
+    if phi is None or forecast_4w <= 0:
+        return BIAS_GAP
+    return max(BIAS_GAP, BIAS_Z * float(np.sqrt(phi / forecast_4w)))
 
 
 def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -123,7 +144,8 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
         if len(w) >= RECENT:
             act, fc = sum(x["actual"] for x in last), sum(x["forecast"] for x in last)
             b = (fc - act) / act if act > 0 else None
-            if b is not None and ref.get("bias_pct") is not None and abs(b - ref["bias_pct"]) > BIAS_GAP:
+            # K2 (ML-54) : un écart de biais n'alerte qu'au-delà du bruit attendu sur ce volume
+            if b is not None and ref.get("bias_pct") is not None and abs(b - ref["bias_pct"]) > bias_threshold(ref, fc):
                 level = "watch"
                 reasons.append("les prévisions sont devenues " + ("trop basses" if b < ref["bias_pct"]
                                                                   else "trop hautes"))
