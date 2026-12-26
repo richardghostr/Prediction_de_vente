@@ -1280,7 +1280,7 @@ def assembly_report(space: str):
         raise HTTPException(404, "Aucun rapport d'assemblage : l'historique a été importé avant M03-L05.")
     except (OSError, ValueError) as exc:
         raise HTTPException(500, "Rapport d'assemblage illisible.") from exc
-    return {**doc, "labels": {k: len(v) for k, v in (labels or {}).items()}}
+    return {**doc, "labels": {k: len(v) for k, v in (labels or {}).items() if k != "units"}}
 
 
 @router.get("/spaces/{space}/quarantine.csv", dependencies=[Depends(_require_workspace_export)])
@@ -1361,6 +1361,55 @@ def put_unreliable(space: str, body: Unreliable):
     set_unreliable(ws, ws.meta.get("proposed_unreliable", []) if body.apply else [])
     svc.invalidate(space)
     return {"applied": len(svc.get_ctx(space).cfg.data.unreliable_periods)}
+
+
+# ---------------------------------------------------------------------------
+# Calendrier d'activité (consolidation métier M04, ML-55) : fermetures DÉCLARÉES, jamais devinées
+# ---------------------------------------------------------------------------
+def _calendar_view(c: svc.Ctx) -> Dict[str, Any]:
+    from src.forecasting import calendar as cal_mod
+    cfg = c.cfg
+    try:
+        doc = cal_mod.from_config(cfg)
+    except cal_mod.CalendarError as exc:
+        raise HTTPException(409, {"code": "calendar_unreadable", "message": str(exc)}) from exc
+    try:
+        hist = svc.history(c)
+        proposals = cal_mod.proposals(hist, cfg.data.date_col, cfg.data.series_cols, cfg.data.target, doc)
+    except Exception as exc:                 # noqa: BLE001 — propositions facultatives, jamais bloquantes
+        logging.getLogger("horizon.calendar").warning("calendrier : propositions indisponibles (%s)", exc)
+        proposals = None
+    return {"calendar": doc, "sha256": cal_mod.fingerprint(doc), "proposals": proposals,
+            "proposals_note": "Une absence de ventes n'est pas une preuve de fermeture : chaque proposition "
+                              "doit être confirmée avant d'être appliquée.",
+            "kinds": list(cal_mod.KINDS), "scope_columns": list(cfg.data.series_cols),
+            "editable": c.ws is not None}
+
+
+@router.get("/spaces/{space}/calendar", dependencies=[Depends(_require_workspace_read)])
+def get_calendar(space: str):
+    c = ctx_or_404(space)
+    return _json_response(_calendar_view(c))
+
+
+class CalendarBody(BaseModel):
+    calendar: Optional[Dict[str, Any]] = None
+
+
+@router.put("/spaces/{space}/calendar", dependencies=[Depends(_require_training_idle)])
+def put_calendar(space: str, body: CalendarBody, request: Request):
+    """Écrit le calendrier déclaré (`settings.yaml`, puis configuration effective) ; null = aucun calendrier.
+    Validé côté serveur (422) ; jamais appliqué aux données publiées, seulement à leur lecture."""
+    from src.forecasting import calendar as cal_mod
+    c = ctx_or_404(space)
+    ws = workspace_or_403(c)
+    try:
+        doc = cal_mod.validate(body.calendar, c.cfg.data.series_cols)
+    except cal_mod.CalendarError as exc:
+        raise HTTPException(422, {"code": "calendar_invalid", "message": str(exc)}) from exc
+    user_settings.write(ws, {user_settings.CALENDAR: doc}, _actor(request))
+    svc.invalidate(space)
+    return _json_response(_calendar_view(svc.get_ctx(space)))
 
 
 # ---------------------------------------------------------------------------
@@ -1639,6 +1688,15 @@ def performance(space: str, run: Optional[str] = None):
         return _json_response(svc.performance(ctx_or_404(space, need_run=True), run))
     except KeyError as e:
         raise HTTPException(404, str(e))
+
+
+@router.get("/spaces/{space}/explain", dependencies=[Depends(_require_workspace_read)])
+def explain_model(space: str, run: Optional[str] = Query(None, max_length=40, pattern=r"^[0-9A-Za-z_-]+$")):
+    """M04-L10 : fiche explicative du modèle (lecture métier et lecture experte), lue dans les artefacts du run."""
+    try:
+        return _json_response(svc.explain(ctx_or_404(space, need_run=True), run))
+    except KeyError:
+        raise HTTPException(404, "Aucun modèle entraîné pour cet espace.")
 
 
 @router.get("/spaces/{space}/tracking", dependencies=[Depends(_require_workspace_read)])

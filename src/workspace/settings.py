@@ -4,7 +4,10 @@
 
 - séries exclues (`excluded_series`) et périodes déclarées non fiables (`unreliable_periods`) ;
 - réglages des modèles et de la sélection (`model_settings` : seulement les valeurs qui diffèrent des
-  valeurs par défaut, M03-L07 ; voir `config_migrations`).
+  valeurs par défaut, M03-L07 ; voir `config_migrations`) ;
+- calendrier d'activité déclaré (`calendar`, schéma 1.2, consolidation métier M04, ML-55 : jours habituels de
+  fermeture, fermetures et ouvertures exceptionnelles, provenance, date de disponibilité ; voir
+  `src.forecasting.calendar`). Il est copié tel quel dans la clé `calendar` de la configuration effective.
 
 `pipeline.yaml` reste la configuration EFFECTIVE lue par l'entraînement : elle est générée à chaque import
 (ou retour arrière) à partir de la version de données, puis les réglages y sont appliqués. Elle n'est donc
@@ -32,10 +35,11 @@ import yaml
 from src.data.load import DataValidationError
 
 SETTINGS = "settings.yaml"
-SCHEMA = "horizon.settings/1.1"
-READABLE_SCHEMAS = ("horizon.settings/1.0", "horizon.settings/1.1")
+SCHEMA = "horizon.settings/1.2"
+READABLE_SCHEMAS = ("horizon.settings/1.0", "horizon.settings/1.1", "horizon.settings/1.2")
 FIELDS = ("excluded_series", "unreliable_periods")
 MODEL = "model_settings"
+CALENDAR = "calendar"
 
 
 class SettingsUnreadable(DataValidationError):
@@ -64,16 +68,24 @@ def _list_of_dicts(value: Any) -> List[Dict[str, Any]]:
     return [dict(x) for x in value]
 
 
+def _calendar(value: Any) -> Any:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise SettingsUnreadable()
+    return copy.deepcopy(value)
+
+
 def _from_pipeline(config_path: Path) -> Dict[str, Any]:
     if not Path(config_path).exists():
-        return {k: [] for k in FIELDS}
+        return {**{k: [] for k in FIELDS}, CALENDAR: None}
     raw = _load_yaml(Path(config_path)) or {}
     if not isinstance(raw, dict):
         raise SettingsUnreadable()
     d = raw.get("data") or {}
     if not isinstance(d, dict):
         raise SettingsUnreadable()
-    return {k: _list_of_dicts(d.get(k)) for k in FIELDS}
+    return {**{k: _list_of_dicts(d.get(k)) for k in FIELDS}, CALENDAR: _calendar(raw.get(CALENDAR))}
 
 
 def read(ws_path: Path) -> Dict[str, Any]:
@@ -88,13 +100,14 @@ def read(ws_path: Path) -> Dict[str, Any]:
         if not isinstance(model, dict) or any(not isinstance(v, dict) for v in model.values()):
             raise SettingsUnreadable()
         return {"origin": "settings", **{k: _list_of_dicts(doc.get(k)) for k in FIELDS},
-                MODEL: copy.deepcopy(model)}
+                MODEL: copy.deepcopy(model), CALENDAR: _calendar(doc.get(CALENDAR))}
     return {"origin": "pipeline", **_from_pipeline(Path(ws_path) / "pipeline.yaml"), MODEL: {}}
 
 
 def document(values: Dict[str, Any], actor: str = "") -> str:
     doc = {"schema": SCHEMA, **{k: [dict(x) for x in (values.get(k) or [])] for k in FIELDS},
            MODEL: copy.deepcopy(values.get(MODEL) or {}),
+           **({CALENDAR: copy.deepcopy(values[CALENDAR])} if values.get(CALENDAR) else {}),
            "updated_at": datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat(),
            "updated_by": actor or ""}
     return yaml.safe_dump(doc, allow_unicode=True, sort_keys=False)
@@ -110,6 +123,10 @@ def apply(raw_cfg: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
     else:
         d.pop("unreliable_periods", None)
     config_migrations.apply_overrides(raw_cfg, values.get(MODEL) or {})
+    if values.get(CALENDAR):
+        raw_cfg[CALENDAR] = copy.deepcopy(values[CALENDAR])
+    else:
+        raw_cfg.pop(CALENDAR, None)
     return raw_cfg
 
 
@@ -118,7 +135,7 @@ def write(ws, values: Dict[str, Any], actor: str = "") -> None:
     d'opération de l'espace. Un arrêt entre les deux écritures est réparé par `reconcile`."""
     from src.workspace.store import atomic_write_text
     current = read(ws.path)
-    merged = {k: values.get(k, current.get(k)) for k in (*FIELDS, MODEL)}
+    merged = {k: values.get(k, current.get(k)) for k in (*FIELDS, MODEL, CALENDAR)}
     atomic_write_text(ws.path / SETTINGS, document(merged, actor))
     if ws.config_path.exists():
         raw = _load_yaml(ws.config_path)
@@ -135,7 +152,8 @@ def reconcile(ws) -> bool:
     raw = _load_yaml(ws.config_path)
     if not isinstance(raw, dict):
         raise SettingsUnreadable()
-    wanted = apply(copy.deepcopy(raw), {**{k: values.get(k) or [] for k in FIELDS}, MODEL: values.get(MODEL)})
+    wanted = apply(copy.deepcopy(raw), {**{k: values.get(k) or [] for k in FIELDS}, MODEL: values.get(MODEL),
+                                        CALENDAR: values.get(CALENDAR)})
     if wanted == raw:
         return False
     atomic_write_text(ws.config_path, yaml.safe_dump(wanted, allow_unicode=True, sort_keys=False))

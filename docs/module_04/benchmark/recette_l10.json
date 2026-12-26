@@ -1,0 +1,546 @@
+{
+ "label": "Recette M04-L10 (données synthétiques, API + worker persistant isolés, port 8019 ; Edge headless)",
+ "sha": "ce16e4d",
+ "journal": 273,
+ "http": {
+  "checks": [
+   {
+    "check": "Long 1-2 : import guidé, contrôle, publication",
+    "ok": true,
+    "detail": "{\"import\":{\"id\":\"642df807bf7f40e39e51cafd0abde6f3\",\"state\":\"published\",\"label\":\"Publié\",\"revision\":6,\"kind\":\"file\",\"filename\":\"ventes.csv\",\"rows\":3282,\"created_at\":\"2026-12-25T20:19:37+00:00\",\"updated"
+   },
+   {
+    "check": "Long 3 : publication sans autorisation d'entraînement",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Long 3 : entraînement sans autorisation refusé (409)",
+    "ok": true,
+    "detail": "{\"detail\":{\"code\":\"training_consent_required\",\"message\":\"Autorisez d'abord l'utilisation de cette version de vos données pour préparer les prévisions.\",\"dataset"
+   },
+   {
+    "check": "Long 4 : autorisation d'entraînement pour la version publiée",
+    "ok": true,
+    "detail": "{\"policy\":\"required\",\"registry\":\"present\",\"dataset_version_id\":\"dsv-f04284c24fe8ac799c9cede5\",\"granted\":true,\"granted_at\":\"2026-12-25T20:19:40.615994+00:00\",\"gr"
+   },
+   {
+    "check": "Long 4 : entraînement mis en file (worker persistant)",
+    "ok": true,
+    "detail": "{\"job\":\"4aa1389d06b7450db1ca16557ac95bde\",\"id\":\"4aa1389d06b7450db1ca16557ac95bde\",\"state\":\"queued\"}"
+   },
+   {
+    "check": "Long 4 : entraînement réel terminé (24.5 s)",
+    "ok": true,
+    "detail": "done"
+   },
+   {
+    "check": "Long 5 : fiche explicative (JSON strict)",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Long 5 : méthode retenue et méthodes comparées publiées",
+    "ok": true,
+    "detail": "ets"
+   },
+   {
+    "check": "Long 6 : modèle en service = modèle expliqué",
+    "ok": true,
+    "detail": "{'id': '20261225-211942', 'created_at': '2026-12-25T21:19:55', 'stage': 'production', 'is_active': True, 'active_id': '20261225-211942', 'newer_not_active': None, 'test_evaluated': True, 'trained_horizon': 7}"
+   },
+   {
+    "check": "Long : modèle aligné sur la version publiée",
+    "ok": true,
+    "detail": "{'status': 'aligne', 'motif': None, 'run_version': 'dsv-f04284c24fe8ac799c9cede5', 'current_version': 'dsv-f04284c24fe8ac799c9cede5', 'trained_through': '2024-06-30', 'data_end': '2024-06-30', 'newer_sales': False}"
+   },
+   {
+    "check": "Long : méthodologie M04 complète",
+    "ok": true,
+    "detail": "{'status': 'm04', 'present': [{'element': 'target', 'lot': 'L01'}, {'element': 'protocol', 'lot': 'L02'}, {'element': 'feature_contract', 'lot': 'L04'}, {'element': 'selection_engine', 'lot': 'L07'}, {'element': 'horizons', 'lot': 'L08'}, {'element': 'uncertainty', 'lot': 'L09'}, {'element': 'units', 'lot': 'L09'}], 'missing': [], 'label': 'méthodologie scientifique M04 (après L09)'}"
+   },
+   {
+    "check": "Long : unités « pièce » et « kg » tracées, jamais additionnées",
+    "ok": true,
+    "detail": "{'status': 'plusieurs', 'units': ['kg', 'pièce'], 'currency_status': 'unique', 'currencies': ['XOF'], 'motif': 'plusieurs unités : les totaux sont publiés par unité, jamais additionnés'}"
+   },
+   {
+    "check": "Long : devise XOF tracée",
+    "ok": true,
+    "detail": "['XOF']"
+   },
+   {
+    "check": "Long : importance des variables présentée comme association (ou absence motivée)",
+    "ok": true,
+    "detail": "{'causality_note': None, 'motif': \"la méthode retenue ne publie pas d'importance de variables\"}"
+   },
+   {
+    "check": "Long : effet des promotions qualifié (utilisées / ignorées / inconnu)",
+    "ok": true,
+    "detail": "{'status': 'ignorees', 'motif': \"la méthode retenue n'utilise ni les promotions ni les prix : un plan déposé est conservé mais sans effet sur ces prévisions ; une simulation de promotion ne change rien avec cette méthode\", 'plannable': ['on_promo'], 'scenario': 'sans plan : dernier prix connu prolongé, aucune promotion supposée', 'measured_effect': None, 'plan': {'applied': False, 'model_uses_plan"
+   },
+   {
+    "check": "Long : lecture métier (ce que nous prévoyons, méthode, fiabilité, horizons, fourchettes)",
+    "ok": true,
+    "detail": "['horizons', 'promo', 'what', 'why', 'perf', 'intervals']"
+   },
+   {
+    "check": "Long : fourchette 95 % = intervalle central P2,5-P97,5",
+    "ok": true,
+    "detail": "intervalle central P2,5-P97,5 (le P95 unilatéral est une autre information)"
+   },
+   {
+    "check": "Long 7 : prévisions à 7 jours",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Long 7 : 7 j, chaque ligne porte son unité et sa devise",
+    "ok": true,
+    "detail": "{'key': 'M1 / A1', 'store': 'M1', 'product': 'A1', 'forecast': 162.593, 'previous': 149.0, 'revenue': 406.484, 'delta_pct': 0.091, 'wape': 0.184, 'bias': -0.03, 'reliability': 'moyenne', 'weekly_wape': 0.073, 'reliability_week': 'bonne', 'profile': 'smooth', 'read_weekly': False, 'stock_90': None, 'unit': 'pièce', 'currency': 'XOF', 'plan_promo_days': 0, 'plan_price_days': 0, 'spark': [24.0, 33.0,"
+   },
+   {
+    "check": "Long 7 : prévisions à 14 jours",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Long 7 : 14 j, chaque ligne porte son unité et sa devise",
+    "ok": true,
+    "detail": "{'key': 'M1 / A1', 'store': 'M1', 'product': 'A1', 'forecast': 325.187, 'previous': 325.0, 'revenue': 812.967, 'delta_pct': 0.001, 'wape': 0.184, 'bias': -0.03, 'reliability': 'moyenne', 'weekly_wape': 0.073, 'reliability_week': 'bonne', 'profile': 'smooth', 'read_weekly': False, 'stock_90': None, 'unit': 'pièce', 'currency': 'XOF', 'plan_promo_days': 0, 'plan_price_days': 0, 'spark': [24.0, 33.0,"
+   },
+   {
+    "check": "Long 7 : prévisions à 28 jours",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Long 7 : 28 j, chaque ligne porte son unité et sa devise",
+    "ok": true,
+    "detail": "{'key': 'M1 / A1', 'store': 'M1', 'product': 'A1', 'forecast': 650.374, 'previous': 679.0, 'revenue': 1625.935, 'delta_pct': -0.042, 'wape': 0.184, 'bias': -0.03, 'reliability': 'moyenne', 'weekly_wape': 0.073, 'reliability_week': 'bonne', 'profile': 'smooth', 'read_weekly': False, 'stock_90': None, 'unit': 'pièce', 'currency': 'XOF', 'plan_promo_days': 0, 'plan_price_days': 0, 'spark': [24.0, 33."
+   },
+   {
+    "check": "Long 7 : prévisions à 56 jours",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Long 7 : 56 j, chaque ligne porte son unité et sa devise",
+    "ok": true,
+    "detail": "{'key': 'M1 / A1', 'store': 'M1', 'product': 'A1', 'forecast': 1300.748, 'previous': 1340.0, 'revenue': 3251.869, 'delta_pct': -0.029, 'wape': 0.184, 'bias': -0.03, 'reliability': 'moyenne', 'weekly_wape': 0.073, 'reliability_week': 'bonne', 'profile': 'smooth', 'read_weekly': False, 'stock_90': None, 'unit': 'pièce', 'currency': 'XOF', 'plan_promo_days': 0, 'plan_price_days': 0, 'spark': [24.0, 3"
+   },
+   {
+    "check": "Long 7 : horizon au-delà de 56 jours refusé par l'écran (422)",
+    "ok": true,
+    "detail": "422"
+   },
+   {
+    "check": "Long 7 : prévision à 90 jours (fichier à compléter)",
+    "ok": true,
+    "detail": "{\"files\":[{\"name\":\"a_completer.csv\",\"file\":\"a_completer.csv\",\"columns\":{\"product\":\"Produit\",\"store\":\"Magasin\",\"start\":\"Du\",\"end\":\"Au\",\"fill\":\"Quantité prévue\"},\"created\":false,\"rows\":6,\"filled\":6,\"kep"
+   },
+   {
+    "check": "Long : tableau de bord, devise du chiffre d'affaires = XOF (jamais l'euro par défaut)",
+    "ok": true,
+    "detail": "{'revenue_currency': 'XOF', 'revenue_currency_motif': None}"
+   },
+   {
+    "check": "Long 8 : performance et intervalles (JSON strict)",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Long 9 : simulation de promotion",
+    "ok": true,
+    "detail": "{\"key\":\"M1 / A1\",\"store\":\"M1\",\"product\":\"A1\",\"horizon\":7,\"currency\":null,\"known_future\":[\"on_promo\"],\"carried_forward\":[\"price\"],\"evaluated_horizon\":7,\"promo_level\":1.0,\"history\":[{\"date\":\"2024-03-03\""
+   },
+   {
+    "check": "Long 9 : si le modèle ignore les promotions, l'avertissement L07 est affiché",
+    "ok": true,
+    "detail": "ignorees"
+   },
+   {
+    "check": "Long 10 : export CSV (médiane, fourchettes, unité, devise, évaluation)",
+    "ok": true,
+    "detail": "['date', 'store_id', 'product_id', 'h', 'quantite_prevue', 'mediane', 'bas_80', 'haut_80', 'bas_95', 'haut_95', 'fourchette', 'unite', 'price', 'on_promo', 'ca_prevu', 'devise', 'evaluation']"
+   },
+   {
+    "check": "Long 10 : jours au-delà de l'horizon évalué (7 j) marqués « non évalué »",
+    "ok": true,
+    "detail": "7"
+   },
+   {
+    "check": "Long 10 : aucun symbole euro dans l'export d'un espace en XOF",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Long 11 : import incrémental (ajout) publié, nouvelle version",
+    "ok": true,
+    "detail": "{\"import\":{\"id\":\"62656dd33c4e44a98035d32309b0a851\",\"state\":\"published\",\"label\":\"Publié\",\"revision\":6,\"kind\":\"file\",\"filename\":\"juillet.csv\",\"rows\":186,\"created_"
+   },
+   {
+    "check": "Long 12 : ancien modèle signalé désaligné",
+    "ok": true,
+    "detail": "{'status': 'desaligne', 'motif': \"les données publiées ont changé depuis l'entraînement (nouvel import, correction ou retour à une autre version) : le modèle ne les a pas vues\", 'run_version': 'dsv-f04284c24fe8ac799c9cede5', 'current_version': 'dsv-c47b7bda04085e75d0b22dc8', 'trained_through': '2024-06-30', 'data_end': '2024-07-31', 'newer_sales': True}"
+   },
+   {
+    "check": "Long 12 : alerte « nouvelles ventes non prises en compte »",
+    "ok": true,
+    "detail": "[\"Vos ventes s'arrêtent au 31/07/2024\", \"De nouvelles ventes n'ont pas encore été prises en compte\", 'Prix actuels, sans promotion']"
+   },
+   {
+    "check": "Long 12 : la nouvelle version exige une nouvelle autorisation (409)",
+    "ok": true,
+    "detail": "{\"detail\":{\"code\":\"training_consent_required\",\"message\":\"Autorisez d'abord l'utilisation de cette version de vos données"
+   },
+   {
+    "check": "Long 13 : autorisation d'entraînement pour la version publiée",
+    "ok": true,
+    "detail": "{\"policy\":\"required\",\"registry\":\"present\",\"dataset_version_id\":\"dsv-c47b7bda04085e75d0b22dc8\",\"granted\":true,\"granted_at\":\"2026-12-25T20:20:20.905402+00:00\",\"gr"
+   },
+   {
+    "check": "Long 13 : entraînement mis en file (worker persistant)",
+    "ok": true,
+    "detail": "{\"job\":\"c7697b80f72b414387961e59c35a485e\",\"id\":\"c7697b80f72b414387961e59c35a485e\",\"state\":\"queued\"}"
+   },
+   {
+    "check": "Long 13 : entraînement réel terminé (24.5 s)",
+    "ok": true,
+    "detail": "done"
+   },
+   {
+    "check": "Long 13 : modèle réentraîné aligné sur la nouvelle version",
+    "ok": true,
+    "detail": "{'status': 'aligne', 'motif': None, 'run_version': 'dsv-c47b7bda04085e75d0b22dc8', 'current_version': 'dsv-c47b7bda04085e75d0b22dc8', 'trained_through': '2024-07-31', 'data_end': '2024-07-31', 'newer_sales': False}"
+   },
+   {
+    "check": "Compatibilité : retour arrière vers la version 1 (confirmé)",
+    "ok": true,
+    "detail": "{\"activated\":\"dsv-f04284c24fe8ac799c9cede5\",\"previous\":\"dsv-c47b7bda04085e75d0b22dc8\",\"event_id\":\"e16990dfb4f64c4a917372b4d1cdd761\",\"model_status\":{\"state\":\"different\",\"run_id\":\"20261225-212022\",\"mode"
+   },
+   {
+    "check": "Compatibilité : après retour arrière, modèle signalé désaligné et alerte affichée",
+    "ok": true,
+    "detail": "[\"Vos ventes s'arrêtent au 30/06/2024\", 'Vos données ont changé depuis la préparation des prévisions', 'Prix actuels, sans promotion']"
+   },
+   {
+    "check": "Compatibilité : retour à la version 2, modèle de nouveau aligné",
+    "ok": true,
+    "detail": "{\"activated\":\"dsv-c47b7bda04085e75d0b22dc8\",\"previous\":\"dsv-f04284c24fe8ac799c9cede5\",\"event_id\":\"87f094eeacc5451a98f2b5f1d94fddf9\",\"model_status\":{\"state\":\"aligned\",\"run_id\":\"20261225-212022\",\"model_"
+   },
+   {
+    "check": "Isolation : autre organisation, /explain -> 404",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Isolation : autre organisation, /forecasts -> 404",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Isolation : autre organisation, /performance -> 404",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Isolation : autre organisation, /forecasts.csv -> 404",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Isolation : autre organisation, /dashboard -> 404",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Rôles : lecteur lit la fiche explicative",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Rôles : lecteur ne peut pas entraîner (403)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Sécurité : identifiant de run hors motif refusé (422)",
+    "ok": true,
+    "detail": "422"
+   },
+   {
+    "check": "Sécurité : fiche explicative en lecture seule (405)",
+    "ok": true,
+    "detail": "405"
+   },
+   {
+    "check": "Trop court (77 jours) : publication refusée avec un motif explicite, rien publié",
+    "ok": true,
+    "detail": "{\"detail\":\"Historique de 77 jours : il en faut au moins 140 (20 semaines) pour entraîner, valider et tester honnêtement.\"}"
+   },
+   {
+    "check": "Court (151 jours) : import publié",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Court : autorisation d'entraînement pour la version publiée",
+    "ok": true,
+    "detail": "{\"policy\":\"required\",\"registry\":\"present\",\"dataset_version_id\":\"dsv-3cf259cef7f0d50a599141ed\",\"granted\":true,\"granted_at\":\"2026-12-25T20:20:54.384317+00:00\",\"gr"
+   },
+   {
+    "check": "Court : entraînement mis en file (worker persistant)",
+    "ok": true,
+    "detail": "{\"job\":\"6ca95a03f19b4796a777bc613769cd9e\",\"id\":\"6ca95a03f19b4796a777bc613769cd9e\",\"state\":\"queued\"}"
+   },
+   {
+    "check": "Court : entraînement réel terminé (12.3 s)",
+    "ok": true,
+    "detail": "done"
+   },
+   {
+    "check": "Court : fiche explicative (JSON strict)",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Court : fourchettes étalonnées, OU indisponibles avec un motif par niveau et une carte qui le dit",
+    "ok": true,
+    "detail": "{'day': 'non étalonné', 'carte': 'Fourchettes indisponibles'}"
+   },
+   {
+    "check": "Court : limites d'horizon publiées",
+    "ok": true,
+    "detail": "qualifié"
+   },
+   {
+    "check": "Court : prévisions 28 j avec avertissements explicites",
+    "ok": true,
+    "detail": "[\"Horizon 28 > 7 jours (horizon évalué) : non évalué au-delà de J+7 (1 origine(s) de validation dont la fenêtre de 28 jours est complète (minimum 3) : allongez la validation) ; la prévision y est conservée à titre indicatif, et sa précision n'a pas été mesurée. Prévision directe depuis l'origine au-delà de J+7.\", 'Aucun plan futur fourni : dernier prix connu prolongé, aucune promotion supposée.', "
+   },
+   {
+    "check": "Intermittent : import publié",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Intermittent : autorisation d'entraînement pour la version publiée",
+    "ok": true,
+    "detail": "{\"policy\":\"required\",\"registry\":\"present\",\"dataset_version_id\":\"dsv-eb8b0d82d465f6172a73ec25\",\"granted\":true,\"granted_at\":\"2026-12-25T20:21:11.719458+00:00\",\"gr"
+   },
+   {
+    "check": "Intermittent : entraînement mis en file (worker persistant)",
+    "ok": true,
+    "detail": "{\"job\":\"31542e4dbbbd411f91437773330f7228\",\"id\":\"31542e4dbbbd411f91437773330f7228\",\"state\":\"queued\"}"
+   },
+   {
+    "check": "Intermittent : entraînement réel terminé (15.3 s)",
+    "ok": true,
+    "detail": "done"
+   },
+   {
+    "check": "Intermittent : fiche explicative (JSON strict)",
+    "ok": true,
+    "detail": "200"
+   },
+   {
+    "check": "Intermittent : série en devises mêlées -> devise non précisée (jamais choisie d'office)",
+    "ok": true,
+    "detail": "[{'key': 'M1 / B3', 'store': 'M1', 'product': 'B3', 'forecast': 16.405, 'previous': 10.0, 'revenue': None, 'delta_pct': 0.64, 'wape': 1.769, 'bias': 0.189, 'reliability': 'insuffisante', 'weekly_wape': 0.729, 'reliability_week': 'faible', 'profile': 'intermittent', 'read_weekly': True, 'stock_90': None, 'unit': 'pièce', 'currency': None, 'plan_promo_days': 0, 'plan_price_days': 0, 'spark': [6.0, 0"
+   },
+   {
+    "check": "Intermittent : CA du tableau de bord sans devise unique -> jamais additionné, motif publié",
+    "ok": true,
+    "detail": "{'revenue': None, 'revenue_currency': None, 'revenue_motif': \"plusieurs devises : chiffre d'affaires donné par devise, jamais additionné\", 'revenue_by_currency': {'EUR': 65.73732981441015, 'inconnue': None}}"
+   },
+   {
+    "check": "Unités mêlées dans une série : publication bloquée (question ou blocage, jamais additionnées)",
+    "ok": true,
+    "detail": "{\"detail\":\"Historique de 91 jours : il en faut au moins 140 (20 semaines) pour entraîner, valider et tester honnêtement.\"}"
+   }
+  ],
+  "durations_s": {
+   "long_1": 24.5,
+   "long_2": 24.5,
+   "court": 12.3,
+   "intermittent": 15.3
+  },
+  "ok": 71,
+  "ko": 0,
+  "spaces": {
+   "long": "recette-m04-l10-long",
+   "court": "recette-m04-l10-court",
+   "intermittent": "recette-m04-l10-intermittent",
+   "mixte": "recette-m04-l10-unites-melees"
+  }
+ },
+ "navigateur": {
+  "browser": "Microsoft Edge headless (CDP)",
+  "checks": [
+   {
+    "check": "Long : fiche « explication » affichée en mode simple",
+    "ok": true,
+    "detail": "Comprendre ces prévisions\nModèle en service · Lissage exponentiel (ETS)\nAppris sur les données actuelles\nMéthode actuelle\nJusqu'où se fier aux prévisions\nHorizons vérifiés : 7, 14, 28 jours. Non vérifiés, faute d'assez de semaines passées pour les contrôler : 90 jours. Au-delà de l'horizon vérifié, "
+   },
+   {
+    "check": "Long : badge d'alignement « aligné » et méthode actuelle",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Long : fiche métier sans jargon ni valeur technique",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Long : stock lu comme des ventes, pas comme la demande",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Long : aucune valeur « NaN » / « undefined » à l'écran",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Long : fiche lecture experte absente en mode simple",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "ML-44 : un seul gain face à la méthode de bon sens sur la page (fiche = lecture simple)",
+    "ok": true,
+    "detail": "34 / 34"
+   },
+   {
+    "check": "Fiabilité (simple) : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+    "ok": true,
+    "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":5,\"lang\":\"fr\"}"
+   },
+   {
+    "check": "Expert : tableau des horizons (statut par horizon)",
+    "ok": true,
+    "detail": "Identité et données\nSources : data_quality.json, demand.json, feature_contract.json, quantiles.json, run.json, selection.json, series_profiles.json, units.json, validation_metrics.json, metrics_test.j"
+   },
+   {
+    "check": "Expert : critère 95 % = intervalle central",
+    "ok": true,
+    "detail": "Critère 95 % : intervalle central P2,5-P97,5 (le P95 unilatéral est une autre information). couverture empirique mesurée sur le test, sans garantie théorique ; une abstention reste une abstention (aucune fourchette inventée)."
+   },
+   {
+    "check": "Expert : version des données du modèle affichée",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Expert : importance des variables présentée comme association, pas comme cause",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Tableau de bord : aucun symbole euro pour un espace en XOF",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Tableau de bord : en-tête « Prévision » explicite (prévision ponctuelle ≠ médiane)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Tableau de bord : fourchette étalonnée ou « non étalonnée » (jamais vide ni 0 – 0)",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Tableau de bord : aucune valeur « NaN » / « undefined »",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "ML-43 : plusieurs unités, aucun graphique total ni « 0 dernières semaines »",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Tableau de bord : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+    "ok": true,
+    "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":8,\"lang\":\"fr\"}"
+   },
+   {
+    "check": "ML-41 : totaux séparés par unité, mention « jamais additionnées »",
+    "ok": true,
+    "detail": "6 série(s) · 473 kg prévu(e)s · 700 pièce prévu(e)s (plusieurs unités : jamais additionnées) · 3 643 F CFA de CA prévu"
+   },
+   {
+    "check": "Prévisions : aucun symbole euro pour un espace en XOF",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Mobile (390 px) : dashboard sans défilement horizontal de la page",
+    "ok": true,
+    "detail": "0 px"
+   },
+   {
+    "check": "Mobile (390 px) : models sans défilement horizontal de la page",
+    "ok": true,
+    "detail": "0 px"
+   },
+   {
+    "check": "Court : fiche affichée avec ses limites (horizons ou fourchettes signalés)",
+    "ok": true,
+    "detail": "Comprendre ces prévisions\nModèle en service · Lissage exponentiel (ETS)\nAppris sur les données actuelles\nMéthode actuelle\nJusqu'où se fier aux prévisions\nAucun horizon n'a assez de recul pour être vérifié. Non vérifiés, faute d'assez de semaines passées pour les contrôler : 7, 14, 28, 90 jours. Au-d"
+   },
+   {
+    "check": "Court : aucune valeur « NaN » / « undefined »",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Intermittent : devises mêlées -> « devise non précisée », jamais l'euro par défaut",
+    "ok": true,
+    "detail": "plusieurs devises : chiffre d'affaires donné par devise, jamais additionné"
+   },
+   {
+    "check": "Intermittent : CA prévu déclaré partiel (série sans prix exploitable), jamais complété",
+    "ok": true,
+    "detail": "3 série(s) · 30,1 pièce prévu(e)s \n+131,7 % · CA prévu partiel : 66 € connu, 1 série(s) sans prix"
+   },
+   {
+    "check": "Intermittent : lecture hebdomadaire conseillée pour les ventes irrégulières",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Autre organisation : fiche explicative invisible (404)",
+    "ok": true,
+    "detail": "404"
+   },
+   {
+    "check": "Lecteur : fiche explicative lisible",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Aucune exception JavaScript",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "check": "Aucune erreur console hors réseau",
+    "ok": true,
+    "detail": ""
+   }
+  ],
+  "js_errors": [],
+  "console_errors": [],
+  "network_errors": [
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8019/api/auth/me",
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8019/api/auth/me",
+   "Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8019/api/spaces/recette-m04-l10-long/explain",
+   "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8019/api/auth/me"
+  ]
+ }
+}

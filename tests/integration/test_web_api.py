@@ -163,7 +163,9 @@ def test_dashboard_and_forecasts(client, company, space):
     assert d.status_code == 200, d.text
     d = d.json()
     assert _no_nan(d) and d["kpi"]["units"] > 0 and len(d["total"]["forecast"]) == 7
-    assert all(lo <= y <= hi for _, y, lo, hi in d["total"]["forecast"])
+    # M04-L09 (ML-37) : fourchette du total étalonnée sur l'agrégat, ou null + motif (jamais tirée du test)
+    assert all(lo <= y <= hi if lo is not None and hi is not None else d["total"]["band_motif"]
+               for _, y, lo, hi in d["total"]["forecast"])
     f = client.get(f"/api/spaces/{sid}/forecasts?horizon=14").json()
     assert _no_nan(f) and f["horizon"] == 14 and all(len(r["spark_fc"]) == 14 for r in f["rows"])
     assert {r["reliability"] for r in f["rows"]} <= {"bonne", "moyenne", "faible", "inconnue"}
@@ -172,12 +174,29 @@ def test_dashboard_and_forecasts(client, company, space):
     assert set(perf.json()["run"]["periods"]) == {"train", "validation", "test"}
 
 
+def test_hierarchical_totals_stay_within_each_space(client, company):
+    """M04-L08 (ML-09) : dans chaque espace, total entreprise = somme de SES séries (bottom-up) ; deux espaces
+    ne partagent ni séries ni totaux."""
+    units = {}
+    for sid in ("demo", company[0]):
+        d = client.get(f"/api/spaces/{sid}/dashboard?horizon=14").json()
+        f = client.get(f"/api/spaces/{sid}/forecasts?horizon=14").json()
+        assert _no_nan(d) and _no_nan(f)
+        # valeurs publiées arrondies à 3 décimales (`service._f`) : écart borné par l'arrondi de chaque ligne
+        assert d["kpi"]["units"] == pytest.approx(sum(r["forecast"] for r in f["rows"]), abs=5e-4 * len(f["rows"]))
+        days = d["total"]["forecast"]
+        assert sum(x for _, x, *_ in days) == pytest.approx(d["kpi"]["units"], abs=5e-4 * len(days))
+        units[sid] = d["kpi"]["units"]
+    assert units["demo"] != pytest.approx(units[company[0]])
+
+
 def test_csv_export_is_french_excel_friendly(client, company):
     sid, _, _ = company
     r = client.get(f"/api/spaces/{sid}/forecasts.csv?horizon=7")
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
     lines = r.content.decode("utf-8-sig").splitlines()
-    assert lines[0].startswith("date;store_id;product_id;h;quantite_prevue;bas_80;haut_80")
+    assert lines[0].startswith("date;store_id;product_id;h;quantite_prevue;mediane;bas_80;haut_80;bas_95;haut_95;"
+                               "fourchette")
     assert len(lines) == 1 + 7 * 4                 # S2 / P2 en quarantaine : non prévue
 
 
@@ -189,8 +208,16 @@ def test_series_detail_and_simulation(client, company):
     plan = [{"date": r["date"], "price": r["price"], "on_promo": 1} for r in s["forecast"]]
     sim = client.post(f"/api/spaces/{sid}/simulate", json={"store": "S1", "product": "P1", "horizon": 7, "plan": plan})
     assert sim.status_code == 200, sim.text
-    base, promo = sum(r["y"] for r in s["forecast"]), sum(r["y"] for r in sim.json()["forecast"])
-    assert promo > base                               # effet promo appris sur le panel synthétique
+    body = sim.json()
+    base, promo = sum(r["y"] for r in s["forecast"]), sum(r["y"] for r in body["forecast"])
+    # M04-L07 : aucun modèle privilégié ; l'effet d'un plan n'existe que si le modèle retenu lit les variables
+    # planifiées — sinon la prévision est inchangée et l'application le dit (jamais un « effet nul » muet).
+    selected = client.get(f"/api/spaces/{sid}/performance").json()["run"]["selected"]
+    assert body["plan_used"] is (selected in ("lightgbm", "xgboost", "ensemble")) and s["plan_used"] is None
+    if body["plan_used"]:
+        assert promo > base                           # effet promo appris sur le panel synthétique
+    else:
+        assert promo == base and any("n'utilise pas les promotions" in w for w in body["warnings"])
     bad = client.post(f"/api/spaces/{sid}/simulate",
                       json={"store": "S1", "product": "P1", "plan": [{"date": "x", "price": -1}]})
     assert bad.status_code == 422

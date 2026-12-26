@@ -56,11 +56,24 @@ def uses_known_future(model) -> bool:
 
 
 def make_model(name: str, cfg: Config) -> Forecaster:
+    from src.forecasting import zero_rule
     cls = MODEL_CLASSES[name]
     spec = FeatureSpec.from_config(cfg)
     if name in ("lightgbm", "xgboost"):
-        return cls(spec, cfg.models[name], seed=cfg.seed, inner_holdout_days=cfg.inner_holdout_days)
-    return cls(spec, cfg.models.get(name), seed=cfg.seed)
+        m = cls(spec, cfg.models[name], seed=cfg.seed, inner_holdout_days=cfg.inner_holdout_days)
+    else:
+        m = cls(spec, cfg.models.get(name), seed=cfg.seed)
+    # M04-L12 (D-M04-83) : règle Z1 portée par le modèle ; un modèle antérieur ne la porte pas
+    m.zero_rule = zero_rule.from_config(cfg)
+    # Consolidation métier (ML-55) : calendrier d'activité déclaré, appliqué en validation à chaque origine selon
+    # sa date de disponibilité ; la production applique le calendrier COURANT de l'espace
+    from src.forecasting import calendar as cal_mod
+    m.calendar = cal_mod.from_config(cfg)
+    # ML-53 : unités de la version d'entraînement (labels.json), portées par le modèle et transmises au repli
+    # « même produit » en validation comme en production ; un modèle antérieur ne les porte pas (règle inchangée)
+    from src.forecasting import units as units_mod
+    m.series_units = units_mod.key_map(units_mod.for_training(cfg), cfg.data.series_cols)
+    return m
 
 
 def library_versions() -> Dict[str, str]:
@@ -85,7 +98,8 @@ def new_run_dir(cfg: Config) -> Path:
 
 
 def save_json(path: Path, obj: Any) -> None:
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    from src.utils.jsonsafe import dumps_strict     # M04-L01 : null, jamais NaN ni Infinity
+    path.write_text(dumps_strict(obj, indent=2), encoding="utf-8")
 
 
 def load_json(path: Path) -> Any:

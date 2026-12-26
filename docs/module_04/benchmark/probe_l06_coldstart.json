@@ -1,0 +1,156 @@
+{
+ "lot": "M04-L06",
+ "description": "Sonde réduite de démarrage à froid (M04-L06, décision L05) — données synthétiques de développement.",
+ "origins": [
+  "2025-12-30",
+  "2026-01-06",
+  "2026-01-13",
+  "2026-01-20"
+ ],
+ "cases": {
+  "meme_produit_autre_magasin": {
+   "naive": {
+    "rows": 28,
+    "methods": {
+     "meme_produit_autres_magasins": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.17,
+    "abstentions": 0
+   },
+   "seasonal_naive": {
+    "rows": 28,
+    "methods": {
+     "meme_produit_autres_magasins": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.17,
+    "abstentions": 0
+   },
+   "weekday_mean": {
+    "rows": 28,
+    "methods": {
+     "meme_produit_autres_magasins": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.17,
+    "abstentions": 0
+   },
+   "ets": {
+    "rows": 28,
+    "methods": {
+     "meme_produit_autres_magasins": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.17,
+    "abstentions": 0
+   },
+   "lightgbm": {
+    "rows": 28,
+    "methods": {
+     "meme_produit_autres_magasins": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.17,
+    "abstentions": 0
+   }
+  },
+  "produit_nouveau": {
+   "naive": {
+    "rows": 28,
+    "methods": {
+     "abstention": 28
+    },
+    "predicted": 0,
+    "WAPE_lignes_prevues": null,
+    "abstentions": 28
+   },
+   "seasonal_naive": {
+    "rows": 28,
+    "methods": {
+     "abstention": 28
+    },
+    "predicted": 0,
+    "WAPE_lignes_prevues": null,
+    "abstentions": 28
+   },
+   "weekday_mean": {
+    "rows": 28,
+    "methods": {
+     "abstention": 28
+    },
+    "predicted": 0,
+    "WAPE_lignes_prevues": null,
+    "abstentions": 28
+   },
+   "ets": {
+    "rows": 28,
+    "methods": {
+     "abstention": 28
+    },
+    "predicted": 0,
+    "WAPE_lignes_prevues": null,
+    "abstentions": 28
+   },
+   "lightgbm": {
+    "rows": 28,
+    "methods": {
+     "abstention": 28
+    },
+    "predicted": 0,
+    "WAPE_lignes_prevues": null,
+    "abstentions": 28
+   }
+  },
+  "donnees_insuffisantes": {
+   "naive": {
+    "rows": 28,
+    "methods": {
+     "modele": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.4115,
+    "abstentions": 0
+   },
+   "seasonal_naive": {
+    "rows": 28,
+    "methods": {
+     "abstention": 16,
+     "modele": 12
+    },
+    "predicted": 12,
+    "WAPE_lignes_prevues": 0.4731,
+    "abstentions": 16
+   },
+   "weekday_mean": {
+    "rows": 28,
+    "methods": {
+     "abstention": 16,
+     "modele": 12
+    },
+    "predicted": 12,
+    "WAPE_lignes_prevues": 0.4731,
+    "abstentions": 16
+   },
+   "ets": {
+    "rows": 28,
+    "methods": {
+     "abstention": 16,
+     "historique_serie": 12
+    },
+    "predicted": 12,
+    "WAPE_lignes_prevues": 0.4731,
+    "abstentions": 16
+   },
+   "lightgbm": {
+    "rows": 28,
+    "methods": {
+     "modele": 28
+    },
+    "predicted": 28,
+    "WAPE_lignes_prevues": 0.3823,
+    "abstentions": 0
+   }
+  }
+ }
+}

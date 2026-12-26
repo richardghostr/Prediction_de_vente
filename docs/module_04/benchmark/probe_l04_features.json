@@ -1,0 +1,73 @@
+{
+ "lot": "M04-L04",
+ "horizon": 7,
+ "scenario": "sans_plan",
+ "split": "validation (développement)",
+ "companies": {
+  "long": {
+   "profile": "long (≥ 2 ans)",
+   "validation_origins": 13,
+   "versions": {
+    "v1": {
+     "validation_sans_plan": {
+      "n": 3625,
+      "WAPE": 0.2389,
+      "weekly_WAPE": 0.1079,
+      "bias_pct": 0.0097,
+      "MASE": 0.8797
+     },
+     "fit_s": 3.7,
+     "best_iteration": 26,
+     "rows": 106316,
+     "features": 47
+    },
+    "v2": {
+     "validation_sans_plan": {
+      "n": 3625,
+      "WAPE": 0.2377,
+      "weekly_WAPE": 0.1063,
+      "bias_pct": 0.006,
+      "MASE": 0.8745
+     },
+     "fit_s": 3.1,
+     "best_iteration": 25,
+     "rows": 106316,
+     "features": 47
+    }
+   }
+  },
+  "court": {
+   "profile": "court (< 1 an)",
+   "validation_origins": 4,
+   "versions": {
+    "v1": {
+     "validation_sans_plan": {
+      "n": 448,
+      "WAPE": 0.2597,
+      "weekly_WAPE": 0.1534,
+      "bias_pct": -0.113,
+      "MASE": 0.8332
+     },
+     "fit_s": 0.8,
+     "best_iteration": 155,
+     "rows": 7056,
+     "features": 47
+    },
+    "v2": {
+     "validation_sans_plan": {
+      "n": 448,
+      "WAPE": 0.2597,
+      "weekly_WAPE": 0.1535,
+      "bias_pct": -0.1137,
+      "MASE": 0.8335
+     },
+     "fit_s": 0.8,
+     "best_iteration": 157,
+     "rows": 7056,
+     "features": 47
+    }
+   }
+  }
+ },
+ "peak_rss_mib": 269.8
+}

@@ -8,8 +8,11 @@ from src.evaluation import tracking as trk
 REF = {"weekly_WAPE_mean": 0.20, "weekly_WAPE_min": 0.15, "weekly_WAPE_max": 0.25, "bias_pct": 0.0, "n_weeks": 8}
 
 
-def _w(wape, actual=100.0, forecast=100.0, cov=None):
-    return {"weekly_WAPE": wape, "actual": actual, "forecast": forecast, "stock_coverage": cov}
+def _w(wape, actual=100.0, forecast=100.0, cov=None, n=None):
+    d = {"weekly_WAPE": wape, "actual": actual, "forecast": forecast, "stock_coverage": cov}
+    if n is not None:
+        d["stock_coverage_n"] = n               # M04-L13 (ML-51) : effectif de la couverture
+    return d
 
 
 def test_origins_only_complete_weeks():
@@ -42,7 +45,8 @@ def test_reference_from_test_weeks():
     ref = trk.reference([{"weekly_WAPE": 0.1}, {"weekly_WAPE": 0.3}, {"weekly_WAPE": float("nan")}],
                         {"bias_pct": -0.05})
     assert ref == {"weekly_WAPE_mean": pytest.approx(0.2), "weekly_WAPE_min": 0.1, "weekly_WAPE_max": 0.3,
-                   "bias_pct": -0.05, "n_weeks": 2}
+                   "bias_pct": -0.05, "n_weeks": 2,
+                   "bias_dispersion": None}        # K2 (H-K2b) : semaines sans totaux -> dispersion inconnue
     assert trk.reference([], {}) is None
 
 
@@ -69,9 +73,13 @@ def test_status_rule():
     assert s["status"] == "watch" and "trop basses" in s["reasons"][0]
     s = trk.status([_w(0.2, 100, 115)] * 4, REF)
     assert s["status"] == "watch" and "trop hautes" in s["reasons"][0]
-    s = trk.status([_w(0.2, cov=0.6)] * 4, REF)
+    s = trk.status([_w(0.2, cov=0.6, n=20)] * 4, REF)                 # 80 valeurs ≥ n_min(0,9) = 50
     assert s["status"] == "watch" and "stock" in s["reasons"][0]
-    assert trk.status([_w(0.2, cov=0.9)] * 4, REF)["status"] == "stable"
+    assert trk.status([_w(0.2, cov=0.9, n=20)] * 4, REF)["status"] == "stable"
+    # M04-L13 (ML-51) : effectif absent ou insuffisant → aucune alerte, « non évalué » avec motif
+    for n in (None, 5):
+        s = trk.status([_w(0.2, cov=0.6, n=n)] * 4, REF)
+        assert s["status"] == "stable" and any("effectif insuffisant" in m for m in s["not_evaluated"])
 
 
 def test_status_is_monotonic_in_error():

@@ -32,9 +32,15 @@ def test_carried_forward_price_is_last_known_value(panel, spec):
     backtest(spy, p, o, 7, pd.Timestamp("2023-09-07"), spy.spec)
     seen = spy.seen.set_index(["store_id", "product_id"])["price"]
     assert (seen == spy.last.reindex(seen.index).to_numpy()).all()     # jamais le vrai prix futur
-    planned = SpyPrice(spec)                                             # prix planifié : transmis
-    backtest(planned, p, o, 7, pd.Timestamp("2023-09-07"), spec)
-    assert set(planned.seen["price"]) == {10.0, 99.0}
+    # M04-L02 (ML-02) : le prix est toujours reporté, même non déclaré ; le prix réel futur n'est transmis
+    # que dans le scénario « oracle » (mesure seulement)
+    default = SpyPrice(spec)
+    backtest(default, p, o, 7, pd.Timestamp("2023-09-07"), spec)
+    seen = default.seen.set_index(["store_id", "product_id"])["price"]
+    assert (seen == default.last.reindex(seen.index).to_numpy()).all()
+    oracle = SpyPrice(spec)
+    backtest(oracle, p, o, 7, pd.Timestamp("2023-09-07"), spec, scenario="oracle")
+    assert set(oracle.seen["price"]) == {default.last.iloc[0]}           # prix : reporté même en oracle
 
 
 # --- modèle global : bat le naïf, n'utilise pas le futur, prévoit une série seule ---------------

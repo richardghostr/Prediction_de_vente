@@ -127,6 +127,7 @@ export const api = {
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),
   performance: (id, run, opt) => request("GET", sp(id) + "/performance" + q({ run }), undefined, opt),
   tracking: (id) => request("GET", sp(id) + "/tracking"),
+  explain: (id, run, opt) => request("GET", sp(id) + "/explain" + q({ run }), undefined, opt),
   plan: (id, opt) => request("GET", sp(id) + "/plan", undefined, opt),
   removePlan: (id, sourceId) => request("DELETE", sp(id) + "/plan" + (sourceId ? "/" + encodeURIComponent(sourceId) : "")),
   planTemplateUrl: (id) => "/api" + sp(id) + "/plan/modele.csv",
@@ -163,6 +164,9 @@ export const api = {
   quality: (id, opt) => request("GET", sp(id) + "/quality", undefined, opt),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),
+  // Consolidation métier M04 (ML-55) : calendrier d'activité déclaré (fermetures jamais devinées)
+  calendar: (id) => request("GET", sp(id) + "/calendar", undefined, { quiet: true }),
+  setCalendar: (id, calendar) => request("PUT", sp(id) + "/calendar", { calendar }),
   train: (id) => request("POST", sp(id) + "/train"),
   cancelJob: (id) => request("POST", sp(id) + "/job/cancel"),
   job: (id) => request("GET", sp(id) + "/job", undefined, { quiet: true }),

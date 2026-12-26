@@ -1,0 +1,4914 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §5",
+ "group": "ajustement",
+ "seeds": [
+  32301,
+  32302,
+  32303
+ ],
+ "hist": 730,
+ "hs1_days": 421,
+ "sha": "a0d5d763b64c943447f5df6409081ce39a2e236f",
+ "runs": [
+  {
+   "seed": 32301,
+   "status": "ok",
+   "runs": {
+    "actuel": {
+     "selected": "lightgbm",
+     "yearly": false,
+     "features": 47,
+     "train_s": 105.28,
+     "wall_s": 207.4,
+     "peak_rss_tree_mib": 359.0
+    },
+    "hs1": {
+     "selected": "ensemble",
+     "yearly": true,
+     "features": 52,
+     "train_s": 196.97,
+     "wall_s": 400.6,
+     "peak_rss_tree_mib": 373.2
+    }
+   },
+   "h7": {
+    "common_rows": 3624,
+    "global": {
+     "actuel": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.0886130574655215,
+      "WAPE": 0.20400898883208254,
+      "bias_pct": -0.00896909826804428,
+      "motif": null
+     },
+     "actuel:lightgbm": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.0886130574655215,
+      "WAPE": 0.20400898883208254,
+      "bias_pct": -0.00896909826804428,
+      "motif": null
+     },
+     "weekday_mean": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.09459402117412428,
+      "WAPE": 0.22488570066195449,
+      "bias_pct": -0.008099124873779869,
+      "motif": null
+     },
+     "seasonal_naive": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.11531198947658752,
+      "WAPE": 0.2739397509256143,
+      "bias_pct": -0.0013463480309660047,
+      "motif": null
+     },
+     "naive": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.2079010459762799,
+      "WAPE": 0.3166863009087849,
+      "bias_pct": -0.05334904072702794,
+      "motif": null
+     },
+     "hs1": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.08780434813215834,
+      "WAPE": 0.20511029489492894,
+      "bias_pct": -0.004735075542750232,
+      "motif": null
+     },
+     "hs1:lightgbm": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.08687299880421995,
+      "WAPE": 0.20345850364219312,
+      "bias_pct": -0.0062938463544066235,
+      "motif": null
+     }
+    },
+    "profiles": {
+     "aberrations": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.16196544405697894,
+       "WAPE": 0.2949236295395472,
+       "bias_pct": 0.004036815396197294,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.16196544405697894,
+       "WAPE": 0.2949236295395472,
+       "bias_pct": 0.004036815396197294,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.18766467065868264,
+       "WAPE": 0.33904191616766466,
+       "bias_pct": 0.0023952095808383233,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.23832335329341317,
+       "WAPE": 0.42850299401197606,
+       "bias_pct": 0.012215568862275449,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.309940119760479,
+       "WAPE": 0.42347305389221557,
+       "bias_pct": -0.1029940119760479,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.1656083341200856,
+       "WAPE": 0.3015394201077209,
+       "bias_pct": -3.0042137029923905e-05,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.15212892755398852,
+       "WAPE": 0.28949087435673243,
+       "bias_pct": -0.005629512746473148,
+       "motif": null
+      }
+     },
+     "faible_volume": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4029417926694174,
+       "WAPE": 1.0418014441941688,
+       "bias_pct": -0.0032998775654875015,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4029417926694174,
+       "WAPE": 1.0418014441941688,
+       "bias_pct": -0.0032998775654875015,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4087136929460581,
+       "WAPE": 1.070539419087137,
+       "bias_pct": -0.012448132780082987,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4854771784232365,
+       "WAPE": 1.1244813278008299,
+       "bias_pct": 0.004149377593360996,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.9128630705394191,
+       "WAPE": 1.1784232365145229,
+       "bias_pct": 0.07468879668049792,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.3957399958223186,
+       "WAPE": 1.0324956683739317,
+       "bias_pct": -0.016027913377046097,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.40306708891978776,
+       "WAPE": 1.039857108997815,
+       "bias_pct": 0.002144095639242404,
+       "motif": null
+      }
+     },
+     "intermittent": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6433298219037376,
+       "WAPE": 1.450705609396605,
+       "bias_pct": -0.0480456994831486,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6433298219037376,
+       "WAPE": 1.450705609396605,
+       "bias_pct": -0.0480456994831486,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6696185286103542,
+       "WAPE": 1.5047683923705721,
+       "bias_pct": -0.022479564032697547,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.8256130790190735,
+       "WAPE": 1.5177111716621254,
+       "bias_pct": -0.01907356948228883,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 1.337874659400545,
+       "WAPE": 1.5286103542234333,
+       "bias_pct": -0.08446866485013624,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6345256714202644,
+       "WAPE": 1.4501605001114786,
+       "bias_pct": -0.05158904835460804,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6376320587554359,
+       "WAPE": 1.4434276163796675,
+       "bias_pct": -0.054767118157716344,
+       "motif": null
+      }
+     },
+     "nouveau_produit": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10505286199080144,
+       "WAPE": 0.2558522852620669,
+       "bias_pct": -0.004914503450328013,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10505286199080144,
+       "WAPE": 0.2558522852620669,
+       "bias_pct": -0.004914503450328013,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10443661971830986,
+       "WAPE": 0.27894366197183096,
+       "bias_pct": -0.011056338028169015,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.12619718309859154,
+       "WAPE": 0.3380281690140845,
+       "bias_pct": -0.0050704225352112674,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.26535211267605635,
+       "WAPE": 0.38253521126760565,
+       "bias_pct": -0.11267605633802817,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10386188519642123,
+       "WAPE": 0.257381633445849,
+       "bias_pct": -0.012372791832867953,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.11121431760805613,
+       "WAPE": 0.260932792520018,
+       "bias_pct": -0.011689936599056648,
+       "motif": null
+      }
+     },
+     "promotions": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.124514498591665,
+       "WAPE": 0.2784959081815356,
+       "bias_pct": -0.008712753805038673,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.124514498591665,
+       "WAPE": 0.2784959081815356,
+       "bias_pct": -0.008712753805038673,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.13749365804160324,
+       "WAPE": 0.31075596144089296,
+       "bias_pct": 0.007737189244038559,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.19203450025367833,
+       "WAPE": 0.40157280568239473,
+       "bias_pct": -0.00076103500761035,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.2800608828006088,
+       "WAPE": 0.39776763064434295,
+       "bias_pct": -0.0517503805175038,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.12721810977287093,
+       "WAPE": 0.28302727706966335,
+       "bias_pct": 0.010433966110250601,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.12656073919139701,
+       "WAPE": 0.27950374414872003,
+       "bias_pct": -0.012744015428052492,
+       "motif": null
+      }
+     },
+     "rupture_regime": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07147693186611075,
+       "WAPE": 0.19454267792004803,
+       "bias_pct": 0.0013612058001746421,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07147693186611075,
+       "WAPE": 0.19454267792004803,
+       "bias_pct": 0.0013612058001746421,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07844932844932845,
+       "WAPE": 0.20988138845281704,
+       "bias_pct": -0.0007413221698935984,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.08529565672422815,
+       "WAPE": 0.2604221175649747,
+       "bias_pct": 0.0005232862375719519,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.17826617826617827,
+       "WAPE": 0.3000174428745857,
+       "bias_pct": -0.06593406593406594,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07320797145531335,
+       "WAPE": 0.19526200657210077,
+       "bias_pct": -0.002758716683731956,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07155962196038912,
+       "WAPE": 0.19688385876683712,
+       "bias_pct": -0.005401420926783673,
+       "motif": null
+      }
+     },
+     "ruptures_stock": {
+      "actuel": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.07884296296405852,
+       "WAPE": 0.20459258546094652,
+       "bias_pct": 0.010277001398038712,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.07884296296405852,
+       "WAPE": 0.20459258546094652,
+       "bias_pct": 0.010277001398038712,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.09078947368421053,
+       "WAPE": 0.2240948249894572,
+       "bias_pct": 0.00908187240195192,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.11461988304093568,
+       "WAPE": 0.27308874028555935,
+       "bias_pct": 0.0037954093620097594,
+       "motif": null
+      },
+      "naive": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.23606237816764133,
+       "WAPE": 0.33905656967287184,
+       "bias_pct": -0.07952286282306163,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.0804155198423512,
+       "WAPE": 0.20280337272269222,
+       "bias_pct": 0.009820862849099358,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.07720501585799622,
+       "WAPE": 0.20577534809708256,
+       "bias_pct": 0.016544437927232522,
+       "motif": null
+      }
+     },
+     "saison_tendance": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07830653371121406,
+       "WAPE": 0.17509562237835163,
+       "bias_pct": -0.054155814011525485,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07830653371121406,
+       "WAPE": 0.17509562237835163,
+       "bias_pct": -0.054155814011525485,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07799598962019344,
+       "WAPE": 0.1839171974522293,
+       "bias_pct": -0.049333569238027834,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07430997876857749,
+       "WAPE": 0.22528898325076668,
+       "bias_pct": -0.016749233309742866,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.18612880396319886,
+       "WAPE": 0.2906345836282142,
+       "bias_pct": -0.0537862703467799,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.0712214922916607,
+       "WAPE": 0.17028914038816093,
+       "bias_pct": -0.03086248849590385,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07007727277230805,
+       "WAPE": 0.17063969523165037,
+       "bias_pct": -0.034691500352346145,
+       "motif": null
+      }
+     },
+     "stable": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.053185811381010674,
+       "WAPE": 0.1253522533974511,
+       "bias_pct": 0.001384158987227683,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.053185811381010674,
+       "WAPE": 0.1253522533974511,
+       "bias_pct": 0.001384158987227683,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.05421473222916801,
+       "WAPE": 0.1447928078881227,
+       "bias_pct": -0.00017722497905522976,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.0714055551975253,
+       "WAPE": 0.1745182702842044,
+       "bias_pct": 0.0019333634078752336,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.12483083070181092,
+       "WAPE": 0.22265901914029773,
+       "bias_pct": -0.013855771089772508,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.052366506102469554,
+       "WAPE": 0.12860074353624168,
+       "bias_pct": 0.0015310024788328248,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.05375750609610991,
+       "WAPE": 0.1250594095398878,
+       "bias_pct": 0.004458235198902785,
+       "motif": null
+      }
+     },
+     "toujours_nul": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   },
+   "tous_h": {
+    "common_rows": 3624,
+    "global": {
+     "actuel": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.0886130574655215,
+      "WAPE": 0.20400898883208254,
+      "bias_pct": -0.00896909826804428,
+      "motif": null
+     },
+     "actuel:lightgbm": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.0886130574655215,
+      "WAPE": 0.20400898883208254,
+      "bias_pct": -0.00896909826804428,
+      "motif": null
+     },
+     "weekday_mean": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.09459402117412428,
+      "WAPE": 0.22488570066195449,
+      "bias_pct": -0.008099124873779869,
+      "motif": null
+     },
+     "seasonal_naive": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.11531198947658752,
+      "WAPE": 0.2739397509256143,
+      "bias_pct": -0.0013463480309660047,
+      "motif": null
+     },
+     "naive": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.2079010459762799,
+      "WAPE": 0.3166863009087849,
+      "bias_pct": -0.05334904072702794,
+      "motif": null
+     },
+     "hs1": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.08780434813215834,
+      "WAPE": 0.20511029489492894,
+      "bias_pct": -0.004735075542750232,
+      "motif": null
+     },
+     "hs1:lightgbm": {
+      "rows": 3624,
+      "origins": 13,
+      "weeks": 514,
+      "volume": 47536.0,
+      "weekly_WAPE": 0.08687299880421995,
+      "WAPE": 0.20345850364219312,
+      "bias_pct": -0.0062938463544066235,
+      "motif": null
+     }
+    },
+    "profiles": {
+     "aberrations": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.16196544405697894,
+       "WAPE": 0.2949236295395472,
+       "bias_pct": 0.004036815396197294,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.16196544405697894,
+       "WAPE": 0.2949236295395472,
+       "bias_pct": 0.004036815396197294,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.18766467065868264,
+       "WAPE": 0.33904191616766466,
+       "bias_pct": 0.0023952095808383233,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.23832335329341317,
+       "WAPE": 0.42850299401197606,
+       "bias_pct": 0.012215568862275449,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.309940119760479,
+       "WAPE": 0.42347305389221557,
+       "bias_pct": -0.1029940119760479,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.1656083341200856,
+       "WAPE": 0.3015394201077209,
+       "bias_pct": -3.0042137029923905e-05,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4175.0,
+       "weekly_WAPE": 0.15212892755398852,
+       "WAPE": 0.28949087435673243,
+       "bias_pct": -0.005629512746473148,
+       "motif": null
+      }
+     },
+     "faible_volume": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4029417926694174,
+       "WAPE": 1.0418014441941688,
+       "bias_pct": -0.0032998775654875015,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4029417926694174,
+       "WAPE": 1.0418014441941688,
+       "bias_pct": -0.0032998775654875015,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4087136929460581,
+       "WAPE": 1.070539419087137,
+       "bias_pct": -0.012448132780082987,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.4854771784232365,
+       "WAPE": 1.1244813278008299,
+       "bias_pct": 0.004149377593360996,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.9128630705394191,
+       "WAPE": 1.1784232365145229,
+       "bias_pct": 0.07468879668049792,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.3957399958223186,
+       "WAPE": 1.0324956683739317,
+       "bias_pct": -0.016027913377046097,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 241.0,
+       "weekly_WAPE": 0.40306708891978776,
+       "WAPE": 1.039857108997815,
+       "bias_pct": 0.002144095639242404,
+       "motif": null
+      }
+     },
+     "intermittent": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6433298219037376,
+       "WAPE": 1.450705609396605,
+       "bias_pct": -0.0480456994831486,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6433298219037376,
+       "WAPE": 1.450705609396605,
+       "bias_pct": -0.0480456994831486,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6696185286103542,
+       "WAPE": 1.5047683923705721,
+       "bias_pct": -0.022479564032697547,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.8256130790190735,
+       "WAPE": 1.5177111716621254,
+       "bias_pct": -0.01907356948228883,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 1.337874659400545,
+       "WAPE": 1.5286103542234333,
+       "bias_pct": -0.08446866485013624,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6345256714202644,
+       "WAPE": 1.4501605001114786,
+       "bias_pct": -0.05158904835460804,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 367.0,
+       "weekly_WAPE": 0.6376320587554359,
+       "WAPE": 1.4434276163796675,
+       "bias_pct": -0.054767118157716344,
+       "motif": null
+      }
+     },
+     "nouveau_produit": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10505286199080144,
+       "WAPE": 0.2558522852620669,
+       "bias_pct": -0.004914503450328013,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10505286199080144,
+       "WAPE": 0.2558522852620669,
+       "bias_pct": -0.004914503450328013,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10443661971830986,
+       "WAPE": 0.27894366197183096,
+       "bias_pct": -0.011056338028169015,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.12619718309859154,
+       "WAPE": 0.3380281690140845,
+       "bias_pct": -0.0050704225352112674,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.26535211267605635,
+       "WAPE": 0.38253521126760565,
+       "bias_pct": -0.11267605633802817,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.10386188519642123,
+       "WAPE": 0.257381633445849,
+       "bias_pct": -0.012372791832867953,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3550.0,
+       "weekly_WAPE": 0.11121431760805613,
+       "WAPE": 0.260932792520018,
+       "bias_pct": -0.011689936599056648,
+       "motif": null
+      }
+     },
+     "promotions": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.124514498591665,
+       "WAPE": 0.2784959081815356,
+       "bias_pct": -0.008712753805038673,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.124514498591665,
+       "WAPE": 0.2784959081815356,
+       "bias_pct": -0.008712753805038673,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.13749365804160324,
+       "WAPE": 0.31075596144089296,
+       "bias_pct": 0.007737189244038559,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.19203450025367833,
+       "WAPE": 0.40157280568239473,
+       "bias_pct": -0.00076103500761035,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.2800608828006088,
+       "WAPE": 0.39776763064434295,
+       "bias_pct": -0.0517503805175038,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.12721810977287093,
+       "WAPE": 0.28302727706966335,
+       "bias_pct": 0.010433966110250601,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3942.0,
+       "weekly_WAPE": 0.12656073919139701,
+       "WAPE": 0.27950374414872003,
+       "bias_pct": -0.012744015428052492,
+       "motif": null
+      }
+     },
+     "rupture_regime": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07147693186611075,
+       "WAPE": 0.19454267792004803,
+       "bias_pct": 0.0013612058001746421,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07147693186611075,
+       "WAPE": 0.19454267792004803,
+       "bias_pct": 0.0013612058001746421,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07844932844932845,
+       "WAPE": 0.20988138845281704,
+       "bias_pct": -0.0007413221698935984,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.08529565672422815,
+       "WAPE": 0.2604221175649747,
+       "bias_pct": 0.0005232862375719519,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.17826617826617827,
+       "WAPE": 0.3000174428745857,
+       "bias_pct": -0.06593406593406594,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07320797145531335,
+       "WAPE": 0.19526200657210077,
+       "bias_pct": -0.002758716683731956,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5733.0,
+       "weekly_WAPE": 0.07155962196038912,
+       "WAPE": 0.19688385876683712,
+       "bias_pct": -0.005401420926783673,
+       "motif": null
+      }
+     },
+     "ruptures_stock": {
+      "actuel": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.07884296296405852,
+       "WAPE": 0.20459258546094652,
+       "bias_pct": 0.010277001398038712,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.07884296296405852,
+       "WAPE": 0.20459258546094652,
+       "bias_pct": 0.010277001398038712,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.09078947368421053,
+       "WAPE": 0.2240948249894572,
+       "bias_pct": 0.00908187240195192,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.11461988304093568,
+       "WAPE": 0.27308874028555935,
+       "bias_pct": 0.0037954093620097594,
+       "motif": null
+      },
+      "naive": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.23606237816764133,
+       "WAPE": 0.33905656967287184,
+       "bias_pct": -0.07952286282306163,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.0804155198423512,
+       "WAPE": 0.20280337272269222,
+       "bias_pct": 0.009820862849099358,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 348,
+       "origins": 13,
+       "weeks": 46,
+       "volume": 5533.0,
+       "weekly_WAPE": 0.07720501585799622,
+       "WAPE": 0.20577534809708256,
+       "bias_pct": 0.016544437927232522,
+       "motif": null
+      }
+     },
+     "saison_tendance": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07830653371121406,
+       "WAPE": 0.17509562237835163,
+       "bias_pct": -0.054155814011525485,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07830653371121406,
+       "WAPE": 0.17509562237835163,
+       "bias_pct": -0.054155814011525485,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07799598962019344,
+       "WAPE": 0.1839171974522293,
+       "bias_pct": -0.049333569238027834,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07430997876857749,
+       "WAPE": 0.22528898325076668,
+       "bias_pct": -0.016749233309742866,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.18612880396319886,
+       "WAPE": 0.2906345836282142,
+       "bias_pct": -0.0537862703467799,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.0712214922916607,
+       "WAPE": 0.17028914038816093,
+       "bias_pct": -0.03086248849590385,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8478.0,
+       "weekly_WAPE": 0.07007727277230805,
+       "WAPE": 0.17063969523165037,
+       "bias_pct": -0.034691500352346145,
+       "motif": null
+      }
+     },
+     "stable": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.053185811381010674,
+       "WAPE": 0.1253522533974511,
+       "bias_pct": 0.001384158987227683,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.053185811381010674,
+       "WAPE": 0.1253522533974511,
+       "bias_pct": 0.001384158987227683,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.05421473222916801,
+       "WAPE": 0.1447928078881227,
+       "bias_pct": -0.00017722497905522976,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.0714055551975253,
+       "WAPE": 0.1745182702842044,
+       "bias_pct": 0.0019333634078752336,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.12483083070181092,
+       "WAPE": 0.22265901914029773,
+       "bias_pct": -0.013855771089772508,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.052366506102469554,
+       "WAPE": 0.12860074353624168,
+       "bias_pct": 0.0015310024788328248,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15517.0,
+       "weekly_WAPE": 0.05375750609610991,
+       "WAPE": 0.1250594095398878,
+       "bias_pct": 0.004458235198902785,
+       "motif": null
+      }
+     },
+     "toujours_nul": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 32302,
+   "status": "ok",
+   "runs": {
+    "actuel": {
+     "selected": "ensemble",
+     "yearly": false,
+     "features": 47,
+     "train_s": 189.41,
+     "wall_s": 379.0,
+     "peak_rss_tree_mib": 359.9
+    },
+    "hs1": {
+     "selected": "ensemble",
+     "yearly": true,
+     "features": 52,
+     "train_s": 184.81,
+     "wall_s": 374.2,
+     "peak_rss_tree_mib": 374.1
+    }
+   },
+   "h7": {
+    "common_rows": 3629,
+    "global": {
+     "actuel": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.09058716305564757,
+      "WAPE": 0.21553301579754341,
+      "bias_pct": 0.0005169342666310121,
+      "motif": null
+     },
+     "actuel:lightgbm": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.09306021160491025,
+      "WAPE": 0.21738221503719724,
+      "bias_pct": -0.0030516648496780544,
+      "motif": null
+     },
+     "weekday_mean": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.0947281419888991,
+      "WAPE": 0.23409444916454264,
+      "bias_pct": -0.006269470404984425,
+      "motif": null
+     },
+     "seasonal_naive": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.12025735844216916,
+      "WAPE": 0.28950722175021243,
+      "bias_pct": -0.004502973661852166,
+      "motif": null
+     },
+     "naive": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.24021546288181606,
+      "WAPE": 0.3379141886151232,
+      "bias_pct": -0.07491503823279524,
+      "motif": null
+     },
+     "hs1": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.08995448176467419,
+      "WAPE": 0.21500180077508702,
+      "bias_pct": 0.0013736322010180727,
+      "motif": null
+     },
+     "hs1:lightgbm": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.09085939990786515,
+      "WAPE": 0.2145859918182698,
+      "bias_pct": -0.00048157104651686444,
+      "motif": null
+     }
+    },
+    "profiles": {
+     "aberrations": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.2011179247369453,
+       "WAPE": 0.34715374725228804,
+       "bias_pct": 0.01910894552237762,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.2041372024954759,
+       "WAPE": 0.3321181901073617,
+       "bias_pct": 0.025135322146838023,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.2177162460181328,
+       "WAPE": 0.40762068120558687,
+       "bias_pct": 0.0006125949522175938,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.26366086743445233,
+       "WAPE": 0.4817446704239157,
+       "bias_pct": -0.0039206076941926,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.34844400882136733,
+       "WAPE": 0.4322469982847341,
+       "bias_pct": -0.12006861063464837,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.19726114192752306,
+       "WAPE": 0.34582327145758657,
+       "bias_pct": 0.013678722573437262,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.19382207970798065,
+       "WAPE": 0.3278930294375648,
+       "bias_pct": 0.008844653300017035,
+       "motif": null
+      }
+     },
+     "faible_volume": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.37676614853185375,
+       "WAPE": 1.0593912993602572,
+       "bias_pct": -0.0017029051623458505,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.37486969654491137,
+       "WAPE": 1.0507850098952136,
+       "bias_pct": 0.024243747178475567,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.42604166666666665,
+       "WAPE": 1.1260416666666666,
+       "bias_pct": 0.013541666666666667,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.4583333333333333,
+       "WAPE": 1.2583333333333333,
+       "bias_pct": -0.008333333333333333,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 1.0083333333333333,
+       "WAPE": 1.1916666666666667,
+       "bias_pct": -0.06666666666666667,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.3740248607890551,
+       "WAPE": 1.0545040398536059,
+       "bias_pct": -0.007065100044320746,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.3678884339751685,
+       "WAPE": 1.0372359222061995,
+       "bias_pct": 0.008157162532550858,
+       "motif": null
+      }
+     },
+     "intermittent": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7187048054118353,
+       "WAPE": 1.5513148559532597,
+       "bias_pct": 0.09630044853570026,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7694754352415498,
+       "WAPE": 1.5946781149880416,
+       "bias_pct": 0.08798709300012135,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7342271293375394,
+       "WAPE": 1.4802839116719242,
+       "bias_pct": 0.044952681388012616,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.943217665615142,
+       "WAPE": 1.6876971608832807,
+       "bias_pct": 0.03470031545741325,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 1.476340694006309,
+       "WAPE": 1.5899053627760253,
+       "bias_pct": -0.050473186119873815,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7199571756973017,
+       "WAPE": 1.5516228082425667,
+       "bias_pct": 0.09384169850138199,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7714301226518162,
+       "WAPE": 1.595970372782926,
+       "bias_pct": 0.08061084289716643,
+       "motif": null
+      }
+     },
+     "nouveau_produit": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11786009997826838,
+       "WAPE": 0.28867784743492975,
+       "bias_pct": 0.021605211152917157,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11907318002145927,
+       "WAPE": 0.28269811399592476,
+       "bias_pct": 0.027826522942754936,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.12239428231089934,
+       "WAPE": 0.31730196545562833,
+       "bias_pct": 0.004169148302561048,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.16944609886837403,
+       "WAPE": 0.3910065515187612,
+       "bias_pct": -0.005062537224538415,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.3085169743895176,
+       "WAPE": 0.4306134603930911,
+       "bias_pct": -0.00357355568790947,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11785315004048601,
+       "WAPE": 0.28925826467436905,
+       "bias_pct": 0.021598636857274894,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11836095047422229,
+       "WAPE": 0.2841196225678414,
+       "bias_pct": 0.027806800055828154,
+       "motif": null
+      }
+     },
+     "promotions": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.11370829065436015,
+       "WAPE": 0.285090146936393,
+       "bias_pct": -0.023920974531720974,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.1176098959183874,
+       "WAPE": 0.27873299932328677,
+       "bias_pct": -0.050215629950215626,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.12451503394762367,
+       "WAPE": 0.32444228903976724,
+       "bias_pct": -0.014064015518913677,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.1665858389912706,
+       "WAPE": 0.4042192046556741,
+       "bias_pct": -0.013821532492725509,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.3562075654704171,
+       "WAPE": 0.4590203685741998,
+       "bias_pct": -0.08171677982541223,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.11346430921967325,
+       "WAPE": 0.28610145638868817,
+       "bias_pct": -0.02735515062872018,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.11843263234904815,
+       "WAPE": 0.2814879018659931,
+       "bias_pct": -0.06051815824121322,
+       "motif": null
+      }
+     },
+     "rupture_regime": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.08204291139739765,
+       "WAPE": 0.20825111792017928,
+       "bias_pct": 0.008745749428732191,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.07903396178657447,
+       "WAPE": 0.205865784573188,
+       "bias_pct": 0.004795379096649926,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.08233162453597313,
+       "WAPE": 0.22534028637086795,
+       "bias_pct": 0.011799540392434152,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.10889163867774439,
+       "WAPE": 0.28531023510694714,
+       "bias_pct": 0.00353544281421248,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.1981615697366095,
+       "WAPE": 0.3151847268870426,
+       "bias_pct": -0.062047021389429025,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.08173062563482991,
+       "WAPE": 0.20807634686817897,
+       "bias_pct": 0.010330542411463875,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.07861950498717407,
+       "WAPE": 0.2029004184926874,
+       "bias_pct": 0.009549758044845005,
+       "motif": null
+      }
+     },
+     "ruptures_stock": {
+      "actuel": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.0759725001899656,
+       "WAPE": 0.2113431028464945,
+       "bias_pct": 0.022373898696858664,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.07539761075859307,
+       "WAPE": 0.21608967096301665,
+       "bias_pct": 0.024171640503967272,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.08000509586597873,
+       "WAPE": 0.22896323086196502,
+       "bias_pct": 0.018233875828812533,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.10070705140454805,
+       "WAPE": 0.28227848101265823,
+       "bias_pct": 0.01030741410488246,
+       "motif": null
+      },
+      "naive": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.2354290082170839,
+       "WAPE": 0.34810126582278483,
+       "bias_pct": -0.0887884267631103,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.07721957000947254,
+       "WAPE": 0.21030642833591393,
+       "bias_pct": 0.02349122449867312,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.07975041052646385,
+       "WAPE": 0.21139291854189682,
+       "bias_pct": 0.027523617909410644,
+       "motif": null
+      }
+     },
+     "saison_tendance": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.08101041446756588,
+       "WAPE": 0.17372058182533195,
+       "bias_pct": -0.04390703030228432,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.0883755556105828,
+       "WAPE": 0.18378364446231304,
+       "bias_pct": -0.06628080825143488,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.08054198650849034,
+       "WAPE": 0.1766689927890207,
+       "bias_pct": -0.051639916259595256,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.09723191439869737,
+       "WAPE": 0.22447080716445686,
+       "bias_pct": -0.01651546871365434,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.21795766457315655,
+       "WAPE": 0.3037915794370784,
+       "bias_pct": -0.1256106071179344,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.07837589646889374,
+       "WAPE": 0.1718977561921957,
+       "bias_pct": -0.03606257505968407,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.076992535070529,
+       "WAPE": 0.1785345879416081,
+       "bias_pct": -0.04274744252363414,
+       "motif": null
+      }
+     },
+     "stable": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.044547486403346485,
+       "WAPE": 0.13172940672330538,
+       "bias_pct": 0.009663604335664364,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.046147263304150116,
+       "WAPE": 0.1372489904742351,
+       "bias_pct": 0.015998254568310135,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.04657331136738056,
+       "WAPE": 0.14199341021416803,
+       "bias_pct": 0.0003459637561779242,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.05970345963756178,
+       "WAPE": 0.18069192751235585,
+       "bias_pct": -0.0043492586490939044,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.15644151565074135,
+       "WAPE": 0.24355848434925864,
+       "bias_pct": -0.048369028006589786,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.04489829343867396,
+       "WAPE": 0.13158244483031656,
+       "bias_pct": 0.009410189909548288,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.04724298672375415,
+       "WAPE": 0.13462518077217986,
+       "bias_pct": 0.015238011289961915,
+       "motif": null
+      }
+     },
+     "toujours_nul": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   },
+   "tous_h": {
+    "common_rows": 3629,
+    "global": {
+     "actuel": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.09058716305564757,
+      "WAPE": 0.21553301579754341,
+      "bias_pct": 0.0005169342666310121,
+      "motif": null
+     },
+     "actuel:lightgbm": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.09306021160491025,
+      "WAPE": 0.21738221503719724,
+      "bias_pct": -0.0030516648496780544,
+      "motif": null
+     },
+     "weekday_mean": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.0947281419888991,
+      "WAPE": 0.23409444916454264,
+      "bias_pct": -0.006269470404984425,
+      "motif": null
+     },
+     "seasonal_naive": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.12025735844216916,
+      "WAPE": 0.28950722175021243,
+      "bias_pct": -0.004502973661852166,
+      "motif": null
+     },
+     "naive": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.24021546288181606,
+      "WAPE": 0.3379141886151232,
+      "bias_pct": -0.07491503823279524,
+      "motif": null
+     },
+     "hs1": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.08995448176467419,
+      "WAPE": 0.21500180077508702,
+      "bias_pct": 0.0013736322010180727,
+      "motif": null
+     },
+     "hs1:lightgbm": {
+      "rows": 3629,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47080.0,
+      "weekly_WAPE": 0.09085939990786515,
+      "WAPE": 0.2145859918182698,
+      "bias_pct": -0.00048157104651686444,
+      "motif": null
+     }
+    },
+    "profiles": {
+     "aberrations": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.2011179247369453,
+       "WAPE": 0.34715374725228804,
+       "bias_pct": 0.01910894552237762,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.2041372024954759,
+       "WAPE": 0.3321181901073617,
+       "bias_pct": 0.025135322146838023,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.2177162460181328,
+       "WAPE": 0.40762068120558687,
+       "bias_pct": 0.0006125949522175938,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.26366086743445233,
+       "WAPE": 0.4817446704239157,
+       "bias_pct": -0.0039206076941926,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.34844400882136733,
+       "WAPE": 0.4322469982847341,
+       "bias_pct": -0.12006861063464837,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.19726114192752306,
+       "WAPE": 0.34582327145758657,
+       "bias_pct": 0.013678722573437262,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4081.0,
+       "weekly_WAPE": 0.19382207970798065,
+       "WAPE": 0.3278930294375648,
+       "bias_pct": 0.008844653300017035,
+       "motif": null
+      }
+     },
+     "faible_volume": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.37676614853185375,
+       "WAPE": 1.0593912993602572,
+       "bias_pct": -0.0017029051623458505,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.37486969654491137,
+       "WAPE": 1.0507850098952136,
+       "bias_pct": 0.024243747178475567,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.42604166666666665,
+       "WAPE": 1.1260416666666666,
+       "bias_pct": 0.013541666666666667,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.4583333333333333,
+       "WAPE": 1.2583333333333333,
+       "bias_pct": -0.008333333333333333,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 1.0083333333333333,
+       "WAPE": 1.1916666666666667,
+       "bias_pct": -0.06666666666666667,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.3740248607890551,
+       "WAPE": 1.0545040398536059,
+       "bias_pct": -0.007065100044320746,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 240.0,
+       "weekly_WAPE": 0.3678884339751685,
+       "WAPE": 1.0372359222061995,
+       "bias_pct": 0.008157162532550858,
+       "motif": null
+      }
+     },
+     "intermittent": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7187048054118353,
+       "WAPE": 1.5513148559532597,
+       "bias_pct": 0.09630044853570026,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7694754352415498,
+       "WAPE": 1.5946781149880416,
+       "bias_pct": 0.08798709300012135,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7342271293375394,
+       "WAPE": 1.4802839116719242,
+       "bias_pct": 0.044952681388012616,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.943217665615142,
+       "WAPE": 1.6876971608832807,
+       "bias_pct": 0.03470031545741325,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 1.476340694006309,
+       "WAPE": 1.5899053627760253,
+       "bias_pct": -0.050473186119873815,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7199571756973017,
+       "WAPE": 1.5516228082425667,
+       "bias_pct": 0.09384169850138199,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 317.0,
+       "weekly_WAPE": 0.7714301226518162,
+       "WAPE": 1.595970372782926,
+       "bias_pct": 0.08061084289716643,
+       "motif": null
+      }
+     },
+     "nouveau_produit": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11786009997826838,
+       "WAPE": 0.28867784743492975,
+       "bias_pct": 0.021605211152917157,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11907318002145927,
+       "WAPE": 0.28269811399592476,
+       "bias_pct": 0.027826522942754936,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.12239428231089934,
+       "WAPE": 0.31730196545562833,
+       "bias_pct": 0.004169148302561048,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.16944609886837403,
+       "WAPE": 0.3910065515187612,
+       "bias_pct": -0.005062537224538415,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.3085169743895176,
+       "WAPE": 0.4306134603930911,
+       "bias_pct": -0.00357355568790947,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11785315004048601,
+       "WAPE": 0.28925826467436905,
+       "bias_pct": 0.021598636857274894,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3358.0,
+       "weekly_WAPE": 0.11836095047422229,
+       "WAPE": 0.2841196225678414,
+       "bias_pct": 0.027806800055828154,
+       "motif": null
+      }
+     },
+     "promotions": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.11370829065436015,
+       "WAPE": 0.285090146936393,
+       "bias_pct": -0.023920974531720974,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.1176098959183874,
+       "WAPE": 0.27873299932328677,
+       "bias_pct": -0.050215629950215626,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.12451503394762367,
+       "WAPE": 0.32444228903976724,
+       "bias_pct": -0.014064015518913677,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.1665858389912706,
+       "WAPE": 0.4042192046556741,
+       "bias_pct": -0.013821532492725509,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.3562075654704171,
+       "WAPE": 0.4590203685741998,
+       "bias_pct": -0.08171677982541223,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.11346430921967325,
+       "WAPE": 0.28610145638868817,
+       "bias_pct": -0.02735515062872018,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4124.0,
+       "weekly_WAPE": 0.11843263234904815,
+       "WAPE": 0.2814879018659931,
+       "bias_pct": -0.06051815824121322,
+       "motif": null
+      }
+     },
+     "rupture_regime": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.08204291139739765,
+       "WAPE": 0.20825111792017928,
+       "bias_pct": 0.008745749428732191,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.07903396178657447,
+       "WAPE": 0.205865784573188,
+       "bias_pct": 0.004795379096649926,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.08233162453597313,
+       "WAPE": 0.22534028637086795,
+       "bias_pct": 0.011799540392434152,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.10889163867774439,
+       "WAPE": 0.28531023510694714,
+       "bias_pct": 0.00353544281421248,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.1981615697366095,
+       "WAPE": 0.3151847268870426,
+       "bias_pct": -0.062047021389429025,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.08173062563482991,
+       "WAPE": 0.20807634686817897,
+       "bias_pct": 0.010330542411463875,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5657.0,
+       "weekly_WAPE": 0.07861950498717407,
+       "WAPE": 0.2029004184926874,
+       "bias_pct": 0.009549758044845005,
+       "motif": null
+      }
+     },
+     "ruptures_stock": {
+      "actuel": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.0759725001899656,
+       "WAPE": 0.2113431028464945,
+       "bias_pct": 0.022373898696858664,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.07539761075859307,
+       "WAPE": 0.21608967096301665,
+       "bias_pct": 0.024171640503967272,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.08000509586597873,
+       "WAPE": 0.22896323086196502,
+       "bias_pct": 0.018233875828812533,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.10070705140454805,
+       "WAPE": 0.28227848101265823,
+       "bias_pct": 0.01030741410488246,
+       "motif": null
+      },
+      "naive": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.2354290082170839,
+       "WAPE": 0.34810126582278483,
+       "bias_pct": -0.0887884267631103,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.07721957000947254,
+       "WAPE": 0.21030642833591393,
+       "bias_pct": 0.02349122449867312,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 353,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5530.0,
+       "weekly_WAPE": 0.07975041052646385,
+       "WAPE": 0.21139291854189682,
+       "bias_pct": 0.027523617909410644,
+       "motif": null
+      }
+     },
+     "saison_tendance": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.08101041446756588,
+       "WAPE": 0.17372058182533195,
+       "bias_pct": -0.04390703030228432,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.0883755556105828,
+       "WAPE": 0.18378364446231304,
+       "bias_pct": -0.06628080825143488,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.08054198650849034,
+       "WAPE": 0.1766689927890207,
+       "bias_pct": -0.051639916259595256,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.09723191439869737,
+       "WAPE": 0.22447080716445686,
+       "bias_pct": -0.01651546871365434,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.21795766457315655,
+       "WAPE": 0.3037915794370784,
+       "bias_pct": -0.1256106071179344,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.07837589646889374,
+       "WAPE": 0.1718977561921957,
+       "bias_pct": -0.03606257505968407,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8598.0,
+       "weekly_WAPE": 0.076992535070529,
+       "WAPE": 0.1785345879416081,
+       "bias_pct": -0.04274744252363414,
+       "motif": null
+      }
+     },
+     "stable": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.044547486403346485,
+       "WAPE": 0.13172940672330538,
+       "bias_pct": 0.009663604335664364,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.046147263304150116,
+       "WAPE": 0.1372489904742351,
+       "bias_pct": 0.015998254568310135,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.04657331136738056,
+       "WAPE": 0.14199341021416803,
+       "bias_pct": 0.0003459637561779242,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.05970345963756178,
+       "WAPE": 0.18069192751235585,
+       "bias_pct": -0.0043492586490939044,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.15644151565074135,
+       "WAPE": 0.24355848434925864,
+       "bias_pct": -0.048369028006589786,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.04489829343867396,
+       "WAPE": 0.13158244483031656,
+       "bias_pct": 0.009410189909548288,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15175.0,
+       "weekly_WAPE": 0.04724298672375415,
+       "WAPE": 0.13462518077217986,
+       "bias_pct": 0.015238011289961915,
+       "motif": null
+      }
+     },
+     "toujours_nul": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   }
+  },
+  {
+   "seed": 32303,
+   "status": "ok",
+   "runs": {
+    "actuel": {
+     "selected": "ets",
+     "yearly": false,
+     "features": 47,
+     "train_s": 169.45,
+     "wall_s": 265.0,
+     "peak_rss_tree_mib": 344.3
+    },
+    "hs1": {
+     "selected": "ets",
+     "yearly": true,
+     "features": 52,
+     "train_s": 170.14,
+     "wall_s": 266.6,
+     "peak_rss_tree_mib": 357.3
+    }
+   },
+   "h7": {
+    "common_rows": 3628,
+    "global": {
+     "actuel": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.08561267743761485,
+      "WAPE": 0.2036088653899384,
+      "bias_pct": -0.004467381575084868,
+      "motif": null
+     },
+     "actuel:lightgbm": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.0856369603623362,
+      "WAPE": 0.20546791222110308,
+      "bias_pct": -0.016132892963643362,
+      "motif": null
+     },
+     "weekday_mean": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.09176181262801297,
+      "WAPE": 0.2210072895957588,
+      "bias_pct": -0.014392369189120596,
+      "motif": null
+     },
+     "seasonal_naive": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.11426020028490634,
+      "WAPE": 0.2730002960957658,
+      "bias_pct": -0.00439913709233958,
+      "motif": null
+     },
+     "naive": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.21478536346820318,
+      "WAPE": 0.31931813375068735,
+      "bias_pct": -0.0541009263567531,
+      "motif": null
+     },
+     "hs1": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.08561267743761485,
+      "WAPE": 0.2036088653899384,
+      "bias_pct": -0.004467381575084868,
+      "motif": null
+     },
+     "hs1:lightgbm": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.08462817866922563,
+      "WAPE": 0.20930395795683024,
+      "bias_pct": -0.013513326904231246,
+      "motif": null
+     }
+    },
+    "profiles": {
+     "aberrations": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12229414443547472,
+       "WAPE": 0.27912809529200966,
+       "bias_pct": -0.03797190367648583,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12406769954537959,
+       "WAPE": 0.2820665128059441,
+       "bias_pct": -0.03252226195894796,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.13942899335466405,
+       "WAPE": 0.3119616047255722,
+       "bias_pct": -0.030273197144966773,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.1860694068422348,
+       "WAPE": 0.3962589219788334,
+       "bias_pct": -0.013782919025350726,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.29928624169333007,
+       "WAPE": 0.41201082943637707,
+       "bias_pct": -0.09205020920502092,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12229414443547472,
+       "WAPE": 0.27912809529200966,
+       "bias_pct": -0.03797190367648583,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12221645128900191,
+       "WAPE": 0.285031027086634,
+       "bias_pct": -0.03263882542827253,
+       "motif": null
+      }
+     },
+     "faible_volume": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.44859666754674454,
+       "WAPE": 1.1324822660634406,
+       "bias_pct": -0.003375477791946772,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.45215546467040924,
+       "WAPE": 1.149787022297935,
+       "bias_pct": 0.05675935447240703,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.4634433962264151,
+       "WAPE": 1.2016509433962264,
+       "bias_pct": -0.008254716981132075,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.5754716981132075,
+       "WAPE": 1.3018867924528301,
+       "bias_pct": -0.018867924528301886,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 1.25,
+       "WAPE": 1.4386792452830188,
+       "bias_pct": 0.22169811320754718,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.44859666754674454,
+       "WAPE": 1.1324822660634406,
+       "bias_pct": -0.003375477791946772,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.4493143703505776,
+       "WAPE": 1.1478675483149572,
+       "bias_pct": 0.045580704856143656,
+       "motif": null
+      }
+     },
+     "intermittent": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.571798073708862,
+       "WAPE": 1.484052215563558,
+       "bias_pct": 0.01985316288633958,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.577801842415578,
+       "WAPE": 1.5056840345703202,
+       "bias_pct": 0.06420054269003672,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.6424936386768448,
+       "WAPE": 1.529262086513995,
+       "bias_pct": 0.002544529262086514,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.8269720101781171,
+       "WAPE": 1.6564885496183206,
+       "bias_pct": -0.01272264631043257,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 1.4631043256997456,
+       "WAPE": 1.4885496183206106,
+       "bias_pct": -0.21628498727735368,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.571798073708862,
+       "WAPE": 1.484052215563558,
+       "bias_pct": 0.01985316288633958,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.5794354432516208,
+       "WAPE": 1.5098735930362746,
+       "bias_pct": 0.07853006285406966,
+       "motif": null
+      }
+     },
+     "nouveau_produit": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11962543962396924,
+       "WAPE": 0.26604906855902527,
+       "bias_pct": -0.000338675724059668,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11660805606835928,
+       "WAPE": 0.2540689749849112,
+       "bias_pct": -4.138541526047171e-05,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11488213575688724,
+       "WAPE": 0.2786140301050838,
+       "bias_pct": -0.010508378301618859,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.15137744958818516,
+       "WAPE": 0.36495313831297926,
+       "bias_pct": -0.0008520306731042318,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.27037773359840955,
+       "WAPE": 0.38909400738426586,
+       "bias_pct": -0.06759443339960239,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11962543962396924,
+       "WAPE": 0.26604906855902527,
+       "bias_pct": -0.000338675724059668,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11358532431456293,
+       "WAPE": 0.25716534124722534,
+       "bias_pct": 0.000980513837719344,
+       "motif": null
+      }
+     },
+     "promotions": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09775929028781773,
+       "WAPE": 0.26006592790855365,
+       "bias_pct": 0.006622907165823029,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09789605636655074,
+       "WAPE": 0.25743672598689066,
+       "bias_pct": -0.03197987242654993,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.11132237487733071,
+       "WAPE": 0.2958169774288518,
+       "bias_pct": -0.0043547595682041215,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.1378802747791953,
+       "WAPE": 0.359666339548577,
+       "bias_pct": 0.002944062806673209,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.2975956820412169,
+       "WAPE": 0.4065260058881256,
+       "bias_pct": -0.0331207065750736,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09775929028781773,
+       "WAPE": 0.26006592790855365,
+       "bias_pct": 0.006622907165823029,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09728441408536524,
+       "WAPE": 0.2590660460362109,
+       "bias_pct": -0.027063567047426542,
+       "motif": null
+      }
+     },
+     "rupture_regime": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.09289320536581468,
+       "WAPE": 0.21225457646154203,
+       "bias_pct": 0.0014442872226091003,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.07691847070798226,
+       "WAPE": 0.20815704748121355,
+       "bias_pct": -0.00884539249497452,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.08639609824072461,
+       "WAPE": 0.224002786970911,
+       "bias_pct": -0.002874063751959589,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.110433722348023,
+       "WAPE": 0.27904546246298556,
+       "bias_pct": -0.0020902281832433376,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.2034488765023515,
+       "WAPE": 0.32572722522208675,
+       "bias_pct": -0.06235847413342623,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.09289320536581468,
+       "WAPE": 0.21225457646154203,
+       "bias_pct": 0.0014442872226091003,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.07646576560331193,
+       "WAPE": 0.214494518209596,
+       "bias_pct": -0.005020434587964852,
+       "motif": null
+      }
+     },
+     "ruptures_stock": {
+      "actuel": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07617859796205309,
+       "WAPE": 0.20714905859861021,
+       "bias_pct": 0.0019127838464770336,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07704710946696985,
+       "WAPE": 0.2066967012342549,
+       "bias_pct": -0.0026635015114705573,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.08397945032778618,
+       "WAPE": 0.22519715850942149,
+       "bias_pct": -0.003657215098428757,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.10760211800302572,
+       "WAPE": 0.2801155860574318,
+       "bias_pct": 0.00018060321473722233,
+       "motif": null
+      },
+      "naive": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.2231467473524962,
+       "WAPE": 0.32616940581542353,
+       "bias_pct": -0.049124074408524475,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07617859796205309,
+       "WAPE": 0.20714905859861021,
+       "bias_pct": 0.0019127838464770336,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07520365247884588,
+       "WAPE": 0.21017958292075942,
+       "bias_pct": 0.0010729595344352678,
+       "motif": null
+      }
+     },
+     "saison_tendance": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.07858736196811575,
+       "WAPE": 0.16690182240403562,
+       "bias_pct": -0.017560673007044718,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.09015680578696438,
+       "WAPE": 0.17202995881025038,
+       "bias_pct": -0.06429845268072323,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.08914613927048792,
+       "WAPE": 0.17642704879204169,
+       "bias_pct": -0.055690431075319756,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.08491236380862151,
+       "WAPE": 0.21470866887730933,
+       "bias_pct": -0.015987683562292753,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.1668640454760777,
+       "WAPE": 0.2635007105637139,
+       "bias_pct": -0.015987683562292753,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.07858736196811575,
+       "WAPE": 0.16690182240403562,
+       "bias_pct": -0.017560673007044718,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.08687345912663015,
+       "WAPE": 0.17214198752088275,
+       "bias_pct": -0.05878358669647379,
+       "motif": null
+      }
+     },
+     "stable": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.051685437723316394,
+       "WAPE": 0.12409112907592125,
+       "bias_pct": 0.002586695695784457,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.05105221291021174,
+       "WAPE": 0.13059102564448766,
+       "bias_pct": 0.004644637298680823,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.05541026479241582,
+       "WAPE": 0.138411245505067,
+       "bias_pct": 0.00032690421706440013,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.07558025498528931,
+       "WAPE": 0.17352075841778358,
+       "bias_pct": -0.00039228506047728017,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.13886891140895719,
+       "WAPE": 0.23576332134684538,
+       "bias_pct": -0.06590389016018307,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.051685437723316394,
+       "WAPE": 0.12409112907592125,
+       "bias_pct": 0.002586695695784457,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.05191810054427749,
+       "WAPE": 0.13673251011970458,
+       "bias_pct": 0.00518193233430018,
+       "motif": null
+      }
+     },
+     "toujours_nul": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   },
+   "tous_h": {
+    "common_rows": 3628,
+    "global": {
+     "actuel": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.08561267743761485,
+      "WAPE": 0.2036088653899384,
+      "bias_pct": -0.004467381575084868,
+      "motif": null
+     },
+     "actuel:lightgbm": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.0856369603623362,
+      "WAPE": 0.20546791222110308,
+      "bias_pct": -0.016132892963643362,
+      "motif": null
+     },
+     "weekday_mean": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.09176181262801297,
+      "WAPE": 0.2210072895957588,
+      "bias_pct": -0.014392369189120596,
+      "motif": null
+     },
+     "seasonal_naive": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.11426020028490634,
+      "WAPE": 0.2730002960957658,
+      "bias_pct": -0.00439913709233958,
+      "motif": null
+     },
+     "naive": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.21478536346820318,
+      "WAPE": 0.31931813375068735,
+      "bias_pct": -0.0541009263567531,
+      "motif": null
+     },
+     "hs1": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.08561267743761485,
+      "WAPE": 0.2036088653899384,
+      "bias_pct": -0.004467381575084868,
+      "motif": null
+     },
+     "hs1:lightgbm": {
+      "rows": 3628,
+      "origins": 13,
+      "weeks": 516,
+      "volume": 47282.0,
+      "weekly_WAPE": 0.08462817866922563,
+      "WAPE": 0.20930395795683024,
+      "bias_pct": -0.013513326904231246,
+      "motif": null
+     }
+    },
+    "profiles": {
+     "aberrations": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12229414443547472,
+       "WAPE": 0.27912809529200966,
+       "bias_pct": -0.03797190367648583,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12406769954537959,
+       "WAPE": 0.2820665128059441,
+       "bias_pct": -0.03252226195894796,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.13942899335466405,
+       "WAPE": 0.3119616047255722,
+       "bias_pct": -0.030273197144966773,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.1860694068422348,
+       "WAPE": 0.3962589219788334,
+       "bias_pct": -0.013782919025350726,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.29928624169333007,
+       "WAPE": 0.41201082943637707,
+       "bias_pct": -0.09205020920502092,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12229414443547472,
+       "WAPE": 0.27912809529200966,
+       "bias_pct": -0.03797190367648583,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4063.0,
+       "weekly_WAPE": 0.12221645128900191,
+       "WAPE": 0.285031027086634,
+       "bias_pct": -0.03263882542827253,
+       "motif": null
+      }
+     },
+     "faible_volume": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.44859666754674454,
+       "WAPE": 1.1324822660634406,
+       "bias_pct": -0.003375477791946772,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.45215546467040924,
+       "WAPE": 1.149787022297935,
+       "bias_pct": 0.05675935447240703,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.4634433962264151,
+       "WAPE": 1.2016509433962264,
+       "bias_pct": -0.008254716981132075,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.5754716981132075,
+       "WAPE": 1.3018867924528301,
+       "bias_pct": -0.018867924528301886,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 1.25,
+       "WAPE": 1.4386792452830188,
+       "bias_pct": 0.22169811320754718,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.44859666754674454,
+       "WAPE": 1.1324822660634406,
+       "bias_pct": -0.003375477791946772,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 212.0,
+       "weekly_WAPE": 0.4493143703505776,
+       "WAPE": 1.1478675483149572,
+       "bias_pct": 0.045580704856143656,
+       "motif": null
+      }
+     },
+     "intermittent": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.571798073708862,
+       "WAPE": 1.484052215563558,
+       "bias_pct": 0.01985316288633958,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.577801842415578,
+       "WAPE": 1.5056840345703202,
+       "bias_pct": 0.06420054269003672,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.6424936386768448,
+       "WAPE": 1.529262086513995,
+       "bias_pct": 0.002544529262086514,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.8269720101781171,
+       "WAPE": 1.6564885496183206,
+       "bias_pct": -0.01272264631043257,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 1.4631043256997456,
+       "WAPE": 1.4885496183206106,
+       "bias_pct": -0.21628498727735368,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.571798073708862,
+       "WAPE": 1.484052215563558,
+       "bias_pct": 0.01985316288633958,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 393.0,
+       "weekly_WAPE": 0.5794354432516208,
+       "WAPE": 1.5098735930362746,
+       "bias_pct": 0.07853006285406966,
+       "motif": null
+      }
+     },
+     "nouveau_produit": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11962543962396924,
+       "WAPE": 0.26604906855902527,
+       "bias_pct": -0.000338675724059668,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11660805606835928,
+       "WAPE": 0.2540689749849112,
+       "bias_pct": -4.138541526047171e-05,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11488213575688724,
+       "WAPE": 0.2786140301050838,
+       "bias_pct": -0.010508378301618859,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.15137744958818516,
+       "WAPE": 0.36495313831297926,
+       "bias_pct": -0.0008520306731042318,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.27037773359840955,
+       "WAPE": 0.38909400738426586,
+       "bias_pct": -0.06759443339960239,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11962543962396924,
+       "WAPE": 0.26604906855902527,
+       "bias_pct": -0.000338675724059668,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 3521.0,
+       "weekly_WAPE": 0.11358532431456293,
+       "WAPE": 0.25716534124722534,
+       "bias_pct": 0.000980513837719344,
+       "motif": null
+      }
+     },
+     "promotions": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09775929028781773,
+       "WAPE": 0.26006592790855365,
+       "bias_pct": 0.006622907165823029,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09789605636655074,
+       "WAPE": 0.25743672598689066,
+       "bias_pct": -0.03197987242654993,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.11132237487733071,
+       "WAPE": 0.2958169774288518,
+       "bias_pct": -0.0043547595682041215,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.1378802747791953,
+       "WAPE": 0.359666339548577,
+       "bias_pct": 0.002944062806673209,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.2975956820412169,
+       "WAPE": 0.4065260058881256,
+       "bias_pct": -0.0331207065750736,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09775929028781773,
+       "WAPE": 0.26006592790855365,
+       "bias_pct": 0.006622907165823029,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 4076.0,
+       "weekly_WAPE": 0.09728441408536524,
+       "WAPE": 0.2590660460362109,
+       "bias_pct": -0.027063567047426542,
+       "motif": null
+      }
+     },
+     "rupture_regime": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.09289320536581468,
+       "WAPE": 0.21225457646154203,
+       "bias_pct": 0.0014442872226091003,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.07691847070798226,
+       "WAPE": 0.20815704748121355,
+       "bias_pct": -0.00884539249497452,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.08639609824072461,
+       "WAPE": 0.224002786970911,
+       "bias_pct": -0.002874063751959589,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.110433722348023,
+       "WAPE": 0.27904546246298556,
+       "bias_pct": -0.0020902281832433376,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.2034488765023515,
+       "WAPE": 0.32572722522208675,
+       "bias_pct": -0.06235847413342623,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.09289320536581468,
+       "WAPE": 0.21225457646154203,
+       "bias_pct": 0.0014442872226091003,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 5741.0,
+       "weekly_WAPE": 0.07646576560331193,
+       "WAPE": 0.214494518209596,
+       "bias_pct": -0.005020434587964852,
+       "motif": null
+      }
+     },
+     "ruptures_stock": {
+      "actuel": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07617859796205309,
+       "WAPE": 0.20714905859861021,
+       "bias_pct": 0.0019127838464770336,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07704710946696985,
+       "WAPE": 0.2066967012342549,
+       "bias_pct": -0.0026635015114705573,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.08397945032778618,
+       "WAPE": 0.22519715850942149,
+       "bias_pct": -0.003657215098428757,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.10760211800302572,
+       "WAPE": 0.2801155860574318,
+       "bias_pct": 0.00018060321473722233,
+       "motif": null
+      },
+      "naive": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.2231467473524962,
+       "WAPE": 0.32616940581542353,
+       "bias_pct": -0.049124074408524475,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07617859796205309,
+       "WAPE": 0.20714905859861021,
+       "bias_pct": 0.0019127838464770336,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 352,
+       "origins": 13,
+       "weeks": 48,
+       "volume": 5537.0,
+       "weekly_WAPE": 0.07520365247884588,
+       "WAPE": 0.21017958292075942,
+       "bias_pct": 0.0010729595344352678,
+       "motif": null
+      }
+     },
+     "saison_tendance": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.07858736196811575,
+       "WAPE": 0.16690182240403562,
+       "bias_pct": -0.017560673007044718,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.09015680578696438,
+       "WAPE": 0.17202995881025038,
+       "bias_pct": -0.06429845268072323,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.08914613927048792,
+       "WAPE": 0.17642704879204169,
+       "bias_pct": -0.055690431075319756,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.08491236380862151,
+       "WAPE": 0.21470866887730933,
+       "bias_pct": -0.015987683562292753,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.1668640454760777,
+       "WAPE": 0.2635007105637139,
+       "bias_pct": -0.015987683562292753,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.07858736196811575,
+       "WAPE": 0.16690182240403562,
+       "bias_pct": -0.017560673007044718,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 8444.0,
+       "weekly_WAPE": 0.08687345912663015,
+       "WAPE": 0.17214198752088275,
+       "bias_pct": -0.05878358669647379,
+       "motif": null
+      }
+     },
+     "stable": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.051685437723316394,
+       "WAPE": 0.12409112907592125,
+       "bias_pct": 0.002586695695784457,
+       "motif": null
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.05105221291021174,
+       "WAPE": 0.13059102564448766,
+       "bias_pct": 0.004644637298680823,
+       "motif": null
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.05541026479241582,
+       "WAPE": 0.138411245505067,
+       "bias_pct": 0.00032690421706440013,
+       "motif": null
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.07558025498528931,
+       "WAPE": 0.17352075841778358,
+       "bias_pct": -0.00039228506047728017,
+       "motif": null
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.13886891140895719,
+       "WAPE": 0.23576332134684538,
+       "bias_pct": -0.06590389016018307,
+       "motif": null
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.051685437723316394,
+       "WAPE": 0.12409112907592125,
+       "bias_pct": 0.002586695695784457,
+       "motif": null
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 15295.0,
+       "weekly_WAPE": 0.05191810054427749,
+       "WAPE": 0.13673251011970458,
+       "bias_pct": 0.00518193233430018,
+       "motif": null
+      }
+     },
+     "toujours_nul": {
+      "actuel": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "actuel:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "weekday_mean": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "seasonal_naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "naive": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      },
+      "hs1:lightgbm": {
+       "rows": 364,
+       "origins": 13,
+       "weeks": 52,
+       "volume": 0.0,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   }
+  }
+ ],
+ "decision_h7": {
+  "best_baseline_saison_tendance": 0.0825613717997239,
+  "saison_tendance_ratio_hs1": 0.9212732530744815,
+  "saison_tendance_ratio_actuel": 0.9605150082534978,
+  "other_profiles_rel": {
+   "aberrations": -0.00044067296173755377,
+   "faible_volume": -0.008094966443244145,
+   "intermittent": -0.003905084547389248,
+   "nouveau_produit": -0.0034972041867171733,
+   "promotions": 0.007320717074945415,
+   "rupture_regime": 0.005757624584114662,
+   "ruptures_stock": 0.012206490003146664,
+   "stable": -0.003135471877886431
+  },
+  "worst_other": "ruptures_stock",
+  "global_actuel": 0.08827096598626132,
+  "global_hs1": 0.08779050244481579,
+  "global_gain": 0.005443052945861115,
+  "seeds_better": 2,
+  "r1": true,
+  "r2": true,
+  "r3": true,
+  "r4_reject": true,
+  "passes": false,
+  "confirms": true
+ },
+ "secondaire_tous_h": {
+  "best_baseline_saison_tendance": 0.0825613717997239,
+  "saison_tendance_ratio_hs1": 0.9212732530744815,
+  "saison_tendance_ratio_actuel": 0.9605150082534978,
+  "other_profiles_rel": {
+   "aberrations": -0.00044067296173755377,
+   "faible_volume": -0.008094966443244145,
+   "intermittent": -0.003905084547389248,
+   "nouveau_produit": -0.0034972041867171733,
+   "promotions": 0.007320717074945415,
+   "rupture_regime": 0.005757624584114662,
+   "ruptures_stock": 0.012206490003146664,
+   "stable": -0.003135471877886431
+  },
+  "worst_other": "ruptures_stock",
+  "global_actuel": 0.08827096598626132,
+  "global_hs1": 0.08779050244481579,
+  "global_gain": 0.005443052945861115,
+  "seeds_better": 2,
+  "r1": true,
+  "r2": true,
+  "r3": true,
+  "r4_reject": true,
+  "passes": false,
+  "confirms": true
+ }
+}

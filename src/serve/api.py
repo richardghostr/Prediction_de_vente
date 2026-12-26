@@ -160,6 +160,7 @@ def metrics():
 def predict(req: ForecastRequest):
     c = _loaded()
     hist = pd.DataFrame([r.model_dump() for r in req.records])
+    hist = hist.drop(columns=[c for c in ("unit", "currency") if c in hist and hist[c].isna().all()])
     fut = pd.DataFrame([r.model_dump() for r in req.future]) if req.future else None
     if fut is not None:
         fut = fut.dropna(axis=1, how="all")
@@ -170,6 +171,8 @@ def predict(req: ForecastRequest):
     cfg = c["cfg"]
     rows = res.per_series.rename(columns={f"{cfg.data.target}_pred": "quantity_pred"})
     total = res.total.rename(columns={f"{cfg.data.target}_pred": "quantity_pred"})
+    # M04-L08 (ML-30) : valeur inconnue (prix absent) sérialisée null, jamais NaN ni 0
+    rows, total = (f.astype(object).where(f.notna(), None) for f in (rows, total))
     return {"per_series": rows.to_dict("records"), "total": total.to_dict("records"),
             "warnings": res.warnings, "model_info": res.model_info}
 

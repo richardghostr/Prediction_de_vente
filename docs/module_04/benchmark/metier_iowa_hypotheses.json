@@ -1,0 +1,355 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_METIER.md §2",
+ "jeu": "iowa_liquor",
+ "sha": "228960577d34f986c65503502532f0817ad6b4be",
+ "label": "développement seulement ; vérification non aveugle (test du développement déjà lu en K5)",
+ "selected": "lightgbm",
+ "nature": "commandes de détaillants, pas une demande de consommateurs",
+ "quantiles_note": "tables `day` et `week` du run M04 (étalonnées sur un bloc de la validation) appliquées à toutes les variantes : à l'ajustement, ce bloc est en partie commun, pour M04 comme pour les hypothèses",
+ "H-B2_factors": {
+  "indetermine": {
+   "r": 74.33055705355883,
+   "ic90": [
+    0.0,
+    254.01906419737972
+   ],
+   "origins": 8,
+   "applied": false,
+   "factor": 1.0
+  },
+  "intermittent": {
+   "r": 1.2813866077631257,
+   "ic90": [
+    1.0096174088613934,
+    1.628481198932815
+   ],
+   "origins": 8,
+   "applied": true,
+   "factor": 1.2813866077631257
+  },
+  "sporadique_volumineux": {
+   "r": 4.277461443554017,
+   "ic90": [
+    2.3060924004179224,
+    6.503997325636565
+   ],
+   "origins": 8,
+   "applied": true,
+   "factor": 2.0
+  }
+ },
+ "parts": {
+  "ajustement": {
+   "M04": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 2.582702740848212,
+    "bias_pct": -0.4275755186924548,
+    "weekly_WAPE_moteur": 0.8970208970022251,
+    "weekly_WAPE_strict": 0.8977013329729403,
+    "weekly_WAPE_std_by_origin": 0.10824090060283116,
+    "coverage_80": 0.9714243190951034,
+    "pinball_10_50_90": 1.0035043669803285
+   },
+   "M04_weekly": {
+    "weeks": 959,
+    "abstentions": 0,
+    "MAE": null,
+    "motif_MAE": "pas de restitution quotidienne",
+    "bias_pct": -0.4275709246224675,
+    "weekly_WAPE_strict": 0.8977013329729403,
+    "weekly_WAPE_std_by_origin": 0.10824090060283116,
+    "weekly_WAPE_moteur": 0.8977013329729403,
+    "coverage_80": 0.9113660062565172,
+    "pinball_10_50_90": 5.995700986133408
+   },
+   "H-B1": {
+    "weeks": 959,
+    "abstentions": 0,
+    "MAE": null,
+    "motif_MAE": "pas de restitution quotidienne",
+    "bias_pct": -0.05500243205447802,
+    "weekly_WAPE_strict": 1.1433468109685656,
+    "weekly_WAPE_std_by_origin": 0.26734826443532655,
+    "weekly_WAPE_moteur": 1.1433468109685656,
+    "coverage_80": 0.9165797705943691,
+    "pinball_10_50_90": 6.565272514512391,
+    "repli_m04_weeks": 0
+   },
+   "H-B2": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 2.802516283844725,
+    "bias_pct": -0.21174251429943008,
+    "weekly_WAPE_moteur": 0.9634692516347484,
+    "weekly_WAPE_strict": 0.9644804008848152,
+    "weekly_WAPE_std_by_origin": 0.15874856541349627,
+    "coverage_80": 0.9749962792082155,
+    "pinball_10_50_90": 1.0206370132213098
+   },
+   "H-B3a": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 4.403472595452736,
+    "bias_pct": -0.07415623029551482,
+    "weekly_WAPE_moteur": 1.1254625807419767,
+    "weekly_WAPE_strict": 1.1262710452779727,
+    "weekly_WAPE_std_by_origin": 0.26933308830421865,
+    "coverage_80": 0.9374906980205387,
+    "pinball_10_50_90": 1.2942152267814855,
+    "rows_changed": 6440
+   },
+   "H-B3b": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 3.46573558119032,
+    "bias_pct": -0.25086587449398484,
+    "weekly_WAPE_moteur": 0.9867961492981883,
+    "weekly_WAPE_strict": 0.987504927748189,
+    "weekly_WAPE_std_by_origin": 0.17456383442118706,
+    "coverage_80": 0.9599642803988688,
+    "pinball_10_50_90": 1.0554002674679526,
+    "rows_changed": 6440
+   },
+   "naive": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 3.574490251525525,
+    "bias_pct": -0.47131321716957075,
+    "weekly_WAPE_moteur": 1.4345819925930423,
+    "weekly_WAPE_strict": 1.435216148841734,
+    "weekly_WAPE_std_by_origin": 0.28529762590856084,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "seasonal_naive": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 3.8528054770055067,
+    "bias_pct": -0.0317527776091312,
+    "weekly_WAPE_moteur": 1.3858903527411814,
+    "weekly_WAPE_strict": 1.387183072900833,
+    "weekly_WAPE_std_by_origin": 0.40035418848266374,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "weekday_mean": {
+    "rows": 6719,
+    "abstentions": 0,
+    "MAE": 3.4020687602321775,
+    "bias_pct": -0.06754295428328577,
+    "weekly_WAPE_moteur": 1.199866431910631,
+    "weekly_WAPE_strict": 1.2008876998844775,
+    "weekly_WAPE_std_by_origin": 0.2805257446273891,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "verdicts": {
+    "H-B1": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": "non applicable (pas de restitution quotidienne : ne remplace pas le quotidien)",
+     "B-d": false,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    },
+    "H-B2": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": false,
+     "B-d": true,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    },
+    "H-B3a": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": false,
+     "B-d": false,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    },
+    "H-B3b": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": false,
+     "B-d": false,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    }
+   }
+  },
+  "verification": {
+   "M04": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 2.3226738137639473,
+    "bias_pct": -0.3664422420925222,
+    "weekly_WAPE_moteur": 0.9118340102283782,
+    "weekly_WAPE_strict": 0.9118340102283782,
+    "weekly_WAPE_std_by_origin": 0.07638169826450551,
+    "coverage_80": 0.9794642857142857,
+    "pinball_10_50_90": 0.8804593657371446
+   },
+   "M04_weekly": {
+    "weeks": 960,
+    "abstentions": 0,
+    "MAE": null,
+    "motif_MAE": "pas de restitution quotidienne",
+    "bias_pct": -0.36644224209252213,
+    "weekly_WAPE_strict": 0.9118340102283782,
+    "weekly_WAPE_std_by_origin": 0.07638169826450551,
+    "weekly_WAPE_moteur": 0.9118340102283782,
+    "coverage_80": 0.9333333333333333,
+    "pinball_10_50_90": 5.556619859050881
+   },
+   "H-B1": {
+    "weeks": 960,
+    "abstentions": 0,
+    "MAE": null,
+    "motif_MAE": "pas de restitution quotidienne",
+    "bias_pct": 0.00425634436235143,
+    "weekly_WAPE_strict": 1.2537263090266624,
+    "weekly_WAPE_std_by_origin": 0.1712453817382951,
+    "weekly_WAPE_moteur": 1.2537263090266624,
+    "coverage_80": 0.9229166666666667,
+    "pinball_10_50_90": 6.75113661347828,
+    "repli_m04_weeks": 0
+   },
+   "H-B2": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 2.5924142138563573,
+    "bias_pct": -0.08814714819843955,
+    "weekly_WAPE_moteur": 1.0126682130094775,
+    "weekly_WAPE_strict": 1.0126682130094777,
+    "weekly_WAPE_std_by_origin": 0.11779229120829698,
+    "coverage_80": 0.9830357142857142,
+    "pinball_10_50_90": 0.909233420180489
+   },
+   "H-B3a": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 4.273233624045592,
+    "bias_pct": -0.03286539778628249,
+    "weekly_WAPE_moteur": 1.2166045668780283,
+    "weekly_WAPE_strict": 1.2166045668780283,
+    "weekly_WAPE_std_by_origin": 0.1522530041038425,
+    "coverage_80": 0.9398809523809524,
+    "pinball_10_50_90": 1.2418047327363946,
+    "rows_changed": 6440
+   },
+   "H-B3b": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 3.260139457232497,
+    "bias_pct": -0.1996538199394023,
+    "weekly_WAPE_moteur": 1.0526564210031957,
+    "weekly_WAPE_strict": 1.052656421003196,
+    "weekly_WAPE_std_by_origin": 0.08060688456982804,
+    "coverage_80": 0.9680059523809523,
+    "pinball_10_50_90": 0.9536576973793661,
+    "rows_changed": 6440
+   },
+   "naive": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 3.8589285714285713,
+    "bias_pct": -0.270992611628654,
+    "weekly_WAPE_moteur": 1.6605203983295855,
+    "weekly_WAPE_strict": 1.6605203983295855,
+    "weekly_WAPE_std_by_origin": 0.4310591548463198,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "seasonal_naive": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 3.384375,
+    "bias_pct": -0.005075489881143591,
+    "weekly_WAPE_moteur": 1.4174751044008995,
+    "weekly_WAPE_strict": 1.4174751044008995,
+    "weekly_WAPE_std_by_origin": 0.39106011769253973,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "weekday_mean": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 3.1667410714285715,
+    "bias_pct": 0.018920655316415035,
+    "weekly_WAPE_moteur": 1.2783488596209445,
+    "weekly_WAPE_strict": 1.2783488596209445,
+    "weekly_WAPE_std_by_origin": 0.25987418213164964,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "L00": {
+    "rows": 6720,
+    "abstentions": 0,
+    "MAE": 2.461501735894393,
+    "bias_pct": -0.3116541921266439,
+    "weekly_WAPE_moteur": 0.9528188860776142,
+    "weekly_WAPE_strict": 0.9528188860776142,
+    "weekly_WAPE_std_by_origin": 0.0747217636123858,
+    "coverage_80": null,
+    "pinball_10_50_90": null,
+    "motif_quantiles": "table non étalonnée"
+   },
+   "verdicts": {
+    "H-B1": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": "non applicable (pas de restitution quotidienne : ne remplace pas le quotidien)",
+     "B-d": false,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    },
+    "H-B2": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": false,
+     "B-d": false,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    },
+    "H-B3a": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": false,
+     "B-d": false,
+     "B-e": false,
+     "B-f": true,
+     "all": false
+    },
+    "H-B3b": {
+     "B-a": true,
+     "B-b": false,
+     "B-c": false,
+     "B-d": false,
+     "B-e": true,
+     "B-f": true,
+     "all": false
+    }
+   }
+  }
+ },
+ "adoptable": {
+  "H-B1": false,
+  "H-B2": false,
+  "H-B3a": false,
+  "H-B3b": false
+ }
+}

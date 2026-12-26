@@ -26,6 +26,8 @@ from src.models.base import Forecaster
 
 
 class GBMForecaster(Forecaster):
+    uses_planned_variables = True
+    recursive_beyond_horizon = True
     kind = "lightgbm"
 
     def __init__(self, spec: FeatureSpec, params: Dict[str, Any] | None = None, seed: int = 42,
@@ -60,7 +62,8 @@ class GBMForecaster(Forecaster):
         est = self._estimator(params, early_stopping=True)
         if self.kind == "lightgbm":
             import lightgbm as lgb
-            est.fit(X_tr, y_tr, eval_set=[(X_ho, y_ho)], callbacks=[lgb.early_stopping(100, verbose=False)])
+            from src.models.lgb_compat import eval_kwargs
+            est.fit(X_tr, y_tr, **eval_kwargs(est, X_ho, y_ho), callbacks=[lgb.early_stopping(100, verbose=False)])
             best = int(est.best_iteration_ or params["n_estimators"])
         else:
             est.fit(X_tr, y_tr, eval_set=[(X_ho, y_ho)], verbose=False)

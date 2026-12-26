@@ -27,14 +27,14 @@ def test_quantiles_calibrated_out_of_sample():
     tables = uncertainty.fit_tables(cal)
     cov = uncertainty.coverage(tables, chk)
     for lvl in ("day", "week"):
-        for a in ("0.5", "0.9", "0.95"):
+        for a in ("0.5", "0.9", "0.975"):        # M04-L09 : 97,5 % remplace 95 % (intervalle central 95 %)
             assert abs(cov[lvl][a]["coverage"] - float(a)) < 0.04, (lvl, a, cov[lvl][a])
 
 
 def test_quantiles_monotone_and_zero_handling():
     tables = uncertainty.fit_tables(_preds(seed=1))
     pred = np.array([0.0, 3.0, 50.0, 400.0])
-    q = [uncertainty.quantile(tables["day"], pred, a) for a in (0.1, 0.5, 0.9, 0.95)]
+    q = [uncertainty.quantile(tables["day"], pred, a) for a in (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)]
     for lo, hi in zip(q, q[1:]):
         assert (lo <= hi + 1e-9).all()
     assert (np.concatenate(q) >= 0).all()

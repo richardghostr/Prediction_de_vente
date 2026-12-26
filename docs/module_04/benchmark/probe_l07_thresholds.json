@@ -1,0 +1,111 @@
+{
+ "lot": "M04-L07",
+ "probe": "seuils",
+ "companies": {
+  "long": {
+   "ets56_fallback_rows": 119,
+   "ets56_fallback_motifs": {
+    "historique_serie": 119
+   },
+   "ets28_fitted_rows": 98,
+   "compared_rows": 119,
+   "ets56_on_rows": {
+    "n": 119,
+    "weekly_WAPE": 0.0906,
+    "WAPE": 0.3571,
+    "MAE": 3.4454,
+    "bias_pct": 0.0383
+   },
+   "ets28_on_rows": {
+    "n": 119,
+    "weekly_WAPE": 0.0948,
+    "WAPE": 0.3124,
+    "MAE": 3.0142,
+    "bias_pct": 0.0458
+   },
+   "fallback_levels": {
+    "naive": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "seasonal_naive": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "weekday_mean": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "ets": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "lightgbm": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "lightgbm_seed7": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "ensemble": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    }
+   }
+  },
+  "large": {
+   "ets56_fallback_rows": 203,
+   "ets56_fallback_motifs": {
+    "historique_serie": 203
+   },
+   "ets28_fitted_rows": 189,
+   "compared_rows": 203,
+   "ets56_on_rows": {
+    "n": 203,
+    "weekly_WAPE": 0.1245,
+    "WAPE": 0.3222,
+    "MAE": 3.0837,
+    "bias_pct": -0.0278
+   },
+   "ets28_on_rows": {
+    "n": 203,
+    "weekly_WAPE": 0.1049,
+    "WAPE": 0.2682,
+    "MAE": 2.5666,
+    "bias_pct": -0.037
+   },
+   "fallback_levels": {
+    "naive": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "seasonal_naive": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "weekday_mean": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "ets": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "lightgbm": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "lightgbm_seed7": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    },
+    "ensemble": {
+     "rows": 0,
+     "rows_7_to_13_days": 0
+    }
+   }
+  }
+ },
+ "peak_rss_mib": 184.2
+}

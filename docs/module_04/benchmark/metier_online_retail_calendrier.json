@@ -1,0 +1,97 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_METIER.md §1.6",
+ "jeu": "online_retail_ii",
+ "sha": "45b12d3550e24b11b646e9dc1832e0c44c0a2597",
+ "label": "descriptif, développement seulement",
+ "hypothesis": {
+  "calendar": {
+   "version": 1,
+   "entries": [
+    {
+     "kind": "weekly_closed",
+     "weekdays": [
+      5
+     ],
+     "known_since": "2009-12-01",
+     "source": "hypothèse d'étude : aucune facture le samedi dans l'historique de développement"
+    }
+   ]
+  },
+  "statut": "hypothèse d'étude, pas une fermeture établie"
+ },
+ "runs": {
+  "m04": {
+   "selected": "ensemble",
+   "calendar": null,
+   "rows_h1_7": 3360,
+   "saturday_rows": 480,
+   "saturday_known_truth": 0,
+   "saturday_forecast_share": 0.12558137128448107,
+   "closed_days": null,
+   "weeks_strict": 0,
+   "week_calibration_n": 0,
+   "week_calibration_motif": null,
+   "weekly_WAPE": 0.4489875495214692,
+   "WAPE_daily": 0.8164211665722105,
+   "MAE_daily": 37.63788431213484,
+   "bias_pct": -0.11525524187051454,
+   "open_days": {
+    "n": 2820,
+    "MAE": 37.63788431213484,
+    "WAPE": 0.8164211665722105,
+    "bias_pct": -0.11525524187051454
+   },
+   "resources": {
+    "wall_s": 54.1,
+    "peak_rss_tree_mib": 5296.5
+   }
+  },
+  "m04_cal": {
+   "selected": "ensemble",
+   "calendar": {
+    "document": {
+     "version": 1,
+     "entries": [
+      {
+       "kind": "weekly_closed",
+       "weekdays": [
+        5
+       ],
+       "known_since": "2009-12-01",
+       "source": "hypothèse d'étude : aucune facture le samedi dans l'historique de développement"
+      }
+     ]
+    },
+    "sha256": "31864b3babd4bfb34d588e62baf42e53967ac2ba638b1cb8a253bf7b1deb72a9"
+   },
+   "rows_h1_7": 3360,
+   "saturday_rows": 480,
+   "saturday_known_truth": 0,
+   "saturday_forecast_share": 0.0,
+   "closed_days": {
+    "rows": 480,
+    "forecast_positive": 0,
+    "forecast_volume": 0.0,
+    "share_of_forecast_volume": 0.0
+   },
+   "weeks_strict": 420,
+   "week_calibration_n": 120,
+   "week_calibration_motif": null,
+   "weekly_WAPE": 0.45015810678819984,
+   "WAPE_daily": 0.8233546345472444,
+   "MAE_daily": 37.957524561813656,
+   "bias_pct": -0.09938086617858473,
+   "open_days": {
+    "n": 2820,
+    "MAE": 37.957524561813656,
+    "WAPE": 0.8233546345472444,
+    "bias_pct": -0.09938086617858473
+   },
+   "resources": {
+    "wall_s": 51.1,
+    "peak_rss_tree_mib": 3663.3
+   }
+  }
+ },
+ "open_days_identical_MAE": false
+}

@@ -1,0 +1,5098 @@
+{
+ "lot": "M04-L07",
+ "horizon": 7,
+ "min_learning_origins": 2,
+ "companies": {
+  "long": {
+   "series": 40,
+   "selection_origins": [
+    "2025-12-30",
+    "2026-01-06",
+    "2026-01-13",
+    "2026-01-20",
+    "2026-01-27",
+    "2026-02-03",
+    "2026-02-10",
+    "2026-02-17",
+    "2026-02-24"
+   ],
+   "evaluated_origins": [
+    "2026-01-13",
+    "2026-01-20",
+    "2026-01-27",
+    "2026-02-03",
+    "2026-02-10",
+    "2026-02-17",
+    "2026-02-24"
+   ],
+   "common_rows": 1953,
+   "results": {
+    "G_ref25": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 1960
+     },
+     "levels": {
+      "global": 1960
+     },
+     "regret_vs_oracle_serie": 0.008
+    },
+    "G_ref10": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 1960
+     },
+     "levels": {
+      "global": 1960
+     },
+     "regret_vs_oracle_serie": 0.008
+    },
+    "G_ref05": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 1960
+     },
+     "levels": {
+      "global": 1960
+     },
+     "regret_vs_oracle_serie": 0.008
+    },
+    "G_m0": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 1960
+     },
+     "levels": {
+      "global": 1960
+     },
+     "regret_vs_oracle_serie": 0.008
+    },
+    "G_tol0": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 1960
+     },
+     "levels": {
+      "global": 1960
+     },
+     "regret_vs_oracle_serie": 0.008
+    },
+    "G_tol3": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 1960
+     },
+     "levels": {
+      "global": 1960
+     },
+     "regret_vs_oracle_serie": 0.008
+    },
+    "P_demande": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1013,
+      "WAPE": 0.2259,
+      "MAE": 2.8019,
+      "bias_pct": -0.0033
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 35,
+      "methods": {
+       "modele": 1918,
+       "repli_membre": 35
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2165,
+       "WAPE": 0.3378,
+       "MAE": 4.0531,
+       "bias_pct": -0.0606
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.474,
+       "WAPE": 0.9988,
+       "MAE": 0.7083,
+       "bias_pct": -0.1464
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7074,
+       "WAPE": 1.4667,
+       "MAE": 1.3993,
+       "bias_pct": -0.047
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1073,
+       "WAPE": 0.2522,
+       "MAE": 2.4037,
+       "bias_pct": 0.017
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1346,
+       "WAPE": 0.3142,
+       "MAE": 3.6114,
+       "bias_pct": -0.0136
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1018,
+       "WAPE": 0.2306,
+       "MAE": 3.6395,
+       "bias_pct": 0.0464
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0519,
+       "WAPE": 0.1985,
+       "MAE": 3.191,
+       "bias_pct": -0.0105
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0901,
+       "WAPE": 0.2048,
+       "MAE": 3.2693,
+       "bias_pct": -0.0481
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0597,
+       "WAPE": 0.1381,
+       "MAE": 5.7575,
+       "bias_pct": 0.016
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "ensemble": 784,
+      "lightgbm": 644,
+      "ets": 280,
+      "naive": 196,
+      "seasonal_naive": 56
+     },
+     "levels": {
+      "profil": 1848,
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.0076
+    },
+    "S_serie": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1099,
+      "WAPE": 0.2339,
+      "MAE": 2.9015,
+      "bias_pct": -0.0148
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2181,
+       "WAPE": 0.3417,
+       "MAE": 4.1007,
+       "bias_pct": -0.0914
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4686,
+       "WAPE": 1.0146,
+       "MAE": 0.7195,
+       "bias_pct": -0.089
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.8664,
+       "WAPE": 1.3413,
+       "MAE": 1.2798,
+       "bias_pct": -0.2046
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1185,
+       "WAPE": 0.2562,
+       "MAE": 2.4416,
+       "bias_pct": 0.0085
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1639,
+       "WAPE": 0.3414,
+       "MAE": 3.9246,
+       "bias_pct": -0.0369
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1081,
+       "WAPE": 0.26,
+       "MAE": 4.105,
+       "bias_pct": 0.0273
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0546,
+       "WAPE": 0.2018,
+       "MAE": 3.243,
+       "bias_pct": -0.0111
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0912,
+       "WAPE": 0.2062,
+       "MAE": 3.2911,
+       "bias_pct": -0.0484
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.067,
+       "WAPE": 0.1421,
+       "MAE": 5.9222,
+       "bias_pct": 0.009
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 644,
+      "ets": 476,
+      "naive": 266,
+      "weekday_mean": 259,
+      "seasonal_naive": 175,
+      "ensemble": 140
+     },
+     "levels": {
+      "serie": 1680,
+      "profil": 266,
+      "global": 14
+     },
+     "regret_vs_oracle_serie": 0.0162
+    },
+    "toujours_naive": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.2157,
+      "WAPE": 0.3304,
+      "MAE": 4.0988,
+      "bias_pct": -0.0795
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2942,
+       "WAPE": 0.4082,
+       "MAE": 4.898,
+       "bias_pct": -0.119
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.9568,
+       "WAPE": 1.1007,
+       "MAE": 0.7806,
+       "bias_pct": -0.295
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 1.1337,
+       "WAPE": 1.2513,
+       "MAE": 1.1939,
+       "bias_pct": -0.5134
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.2473,
+       "WAPE": 0.3651,
+       "MAE": 3.4796,
+       "bias_pct": 0.0268
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.2703,
+       "WAPE": 0.4212,
+       "MAE": 4.8418,
+       "bias_pct": -0.13
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.192,
+       "WAPE": 0.3135,
+       "MAE": 4.949,
+       "bias_pct": -0.0769
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.2113,
+       "WAPE": 0.3351,
+       "MAE": 5.3862,
+       "bias_pct": -0.0546
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.224,
+       "WAPE": 0.3212,
+       "MAE": 5.1276,
+       "bias_pct": -0.038
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.1447,
+       "WAPE": 0.249,
+       "MAE": 10.3776,
+       "bias_pct": -0.0908
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.122
+    },
+    "toujours_seasonal_naive": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1381,
+      "WAPE": 0.3105,
+      "MAE": 3.8515,
+      "bias_pct": -0.0053
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.3418,
+       "WAPE": 0.5315,
+       "MAE": 6.3776,
+       "bias_pct": -0.0145
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.5324,
+       "WAPE": 1.1223,
+       "MAE": 0.7959,
+       "bias_pct": -0.0144
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7701,
+       "WAPE": 1.4759,
+       "MAE": 1.4082,
+       "bias_pct": -0.0856
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1467,
+       "WAPE": 0.3255,
+       "MAE": 3.102,
+       "bias_pct": 0.0128
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.2033,
+       "WAPE": 0.4598,
+       "MAE": 5.2857,
+       "bias_pct": 0.0044
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1086,
+       "WAPE": 0.3012,
+       "MAE": 4.7551,
+       "bias_pct": 0.011
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.076,
+       "WAPE": 0.2525,
+       "MAE": 4.0582,
+       "bias_pct": -0.0227
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.1,
+       "WAPE": 0.2777,
+       "MAE": 4.4337,
+       "bias_pct": -0.0316
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0872,
+       "WAPE": 0.1993,
+       "MAE": 8.3061,
+       "bias_pct": 0.0029
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0444
+    },
+    "toujours_weekday_mean": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1124,
+      "WAPE": 0.2509,
+      "MAE": 3.1125,
+      "bias_pct": -0.0053
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2945,
+       "WAPE": 0.4461,
+       "MAE": 5.3533,
+       "bias_pct": -0.0084
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.3957,
+       "WAPE": 1.0216,
+       "MAE": 0.7245,
+       "bias_pct": -0.0612
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7233,
+       "WAPE": 1.4372,
+       "MAE": 1.3712,
+       "bias_pct": -0.1618
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1135,
+       "WAPE": 0.2725,
+       "MAE": 2.5969,
+       "bias_pct": 0.0193
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1559,
+       "WAPE": 0.3652,
+       "MAE": 4.1977,
+       "bias_pct": -0.0008
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.0935,
+       "WAPE": 0.2444,
+       "MAE": 3.8584,
+       "bias_pct": 0.0272
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0602,
+       "WAPE": 0.2033,
+       "MAE": 3.2685,
+       "bias_pct": -0.0259
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0949,
+       "WAPE": 0.2277,
+       "MAE": 3.6352,
+       "bias_pct": -0.0543
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0623,
+       "WAPE": 0.147,
+       "MAE": 6.125,
+       "bias_pct": 0.0075
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0187
+    },
+    "toujours_ets": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1039,
+      "WAPE": 0.2272,
+      "MAE": 2.8187,
+      "bias_pct": -0.0045
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 63,
+      "methods": {
+       "modele": 1890,
+       "historique_serie": 63
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2402,
+       "WAPE": 0.356,
+       "MAE": 4.2715,
+       "bias_pct": -0.0333
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4088,
+       "WAPE": 0.9773,
+       "MAE": 0.6931,
+       "bias_pct": -0.1049
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.6404,
+       "WAPE": 1.4868,
+       "MAE": 1.4186,
+       "bias_pct": 0.0156
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1089,
+       "WAPE": 0.2756,
+       "MAE": 2.6268,
+       "bias_pct": 0.0178
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1324,
+       "WAPE": 0.3202,
+       "MAE": 3.6807,
+       "bias_pct": -0.0004
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1037,
+       "WAPE": 0.2309,
+       "MAE": 3.6442,
+       "bias_pct": 0.0202
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0555,
+       "WAPE": 0.1925,
+       "MAE": 3.0942,
+       "bias_pct": -0.0113
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0988,
+       "WAPE": 0.2074,
+       "MAE": 3.3102,
+       "bias_pct": -0.0601
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0582,
+       "WAPE": 0.131,
+       "MAE": 5.4579,
+       "bias_pct": 0.0132
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0102
+    },
+    "toujours_lightgbm": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1017,
+      "WAPE": 0.227,
+      "MAE": 2.8167,
+      "bias_pct": 0.0026
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 1953
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2169,
+       "WAPE": 0.3393,
+       "MAE": 4.0716,
+       "bias_pct": -0.0614
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.4171,
+       "WAPE": 0.9955,
+       "MAE": 0.706,
+       "bias_pct": -0.0221
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.7269,
+       "WAPE": 1.5052,
+       "MAE": 1.4361,
+       "bias_pct": 0.0258
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1034,
+       "WAPE": 0.2462,
+       "MAE": 2.346,
+       "bias_pct": 0.0204
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1303,
+       "WAPE": 0.3055,
+       "MAE": 3.5118,
+       "bias_pct": -0.0128
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.1055,
+       "WAPE": 0.2324,
+       "MAE": 3.669,
+       "bias_pct": 0.0544
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0532,
+       "WAPE": 0.2055,
+       "MAE": 3.303,
+       "bias_pct": -0.0034
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.0878,
+       "WAPE": 0.2029,
+       "MAE": 3.2389,
+       "bias_pct": -0.0447
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0619,
+       "WAPE": 0.141,
+       "MAE": 5.8758,
+       "bias_pct": 0.0213
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0258,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.008
+    },
+    "toujours_ensemble": {
+     "overall": {
+      "n": 1953,
+      "weekly_WAPE": 0.1029,
+      "WAPE": 0.2285,
+      "MAE": 2.8349,
+      "bias_pct": -0.0024
+     },
+     "coverage": {
+      "rows": 1953,
+      "predicted": 1953,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 63,
+      "methods": {
+       "modele": 1890,
+       "repli_membre": 63
+      }
+     },
+     "rows_with_truth": 1953,
+     "by_profile": {
+      "aberrations": {
+       "n": 196,
+       "weekly_WAPE": 0.2382,
+       "WAPE": 0.3692,
+       "MAE": 4.4302,
+       "bias_pct": -0.0344
+      },
+      "faible_volume": {
+       "n": 196,
+       "weekly_WAPE": 0.3954,
+       "WAPE": 0.9784,
+       "MAE": 0.6939,
+       "bias_pct": -0.0627
+      },
+      "intermittent": {
+       "n": 196,
+       "weekly_WAPE": 0.675,
+       "WAPE": 1.4737,
+       "MAE": 1.406,
+       "bias_pct": -0.0401
+      },
+      "nouveau_produit": {
+       "n": 196,
+       "weekly_WAPE": 0.1062,
+       "WAPE": 0.2531,
+       "MAE": 2.4121,
+       "bias_pct": 0.0191
+      },
+      "promotions": {
+       "n": 196,
+       "weekly_WAPE": 0.1386,
+       "WAPE": 0.3216,
+       "MAE": 3.6967,
+       "bias_pct": -0.0047
+      },
+      "rupture_regime": {
+       "n": 196,
+       "weekly_WAPE": 0.0957,
+       "WAPE": 0.2298,
+       "MAE": 3.627,
+       "bias_pct": 0.034
+      },
+      "ruptures_stock": {
+       "n": 189,
+       "weekly_WAPE": 0.0533,
+       "WAPE": 0.1936,
+       "MAE": 3.1126,
+       "bias_pct": -0.0135
+      },
+      "saison_tendance": {
+       "n": 196,
+       "weekly_WAPE": 0.093,
+       "WAPE": 0.2088,
+       "MAE": 3.3331,
+       "bias_pct": -0.053
+      },
+      "stable": {
+       "n": 196,
+       "weekly_WAPE": 0.0599,
+       "WAPE": 0.1353,
+       "MAE": 5.6388,
+       "bias_pct": 0.014
+      },
+      "toujours_nul": {
+       "n": 196,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0086,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0092
+    }
+   },
+   "diagnostic": {
+    "oracle_serie_origine_weekly_WAPE": 0.0595,
+    "oracle_serie_weekly_WAPE": 0.0937,
+    "note": "meilleur candidat choisi APRÈS coup : diagnostic de regret, jamais une performance réalisable"
+   },
+   "seed_stability": {
+    "G_m0": {
+     "same_route_share": 1.0,
+     "weekly_WAPE_seed7": 0.102
+    },
+    "P_demande": {
+     "same_route_share": 0.6643,
+     "weekly_WAPE_seed7": 0.1015
+    },
+    "S_serie": {
+     "same_route_share": 0.8179,
+     "weekly_WAPE_seed7": 0.1109
+    }
+   },
+   "decisions": {
+    "G_ref25": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "360e1bb2fc8f47ba21c0e136817def089d93229617df258105d14295792582ea"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "9ee9100785462f8de1be9f78fa7a9c6f8bc90a15cb14286162c82bc24bc04488"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "28dc0912e828a12c954e8a4f2814da8be3197f5b678f9d597851f2d9de44edf6"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "78acc572ec7b40bae2c7959ccd245b3c524c6863211ed54ffb8fcda08a595008"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "eb889e6e869c3bd2f55ee5f4c8dbfb8620c6d4977a4cd8f880f997325d492ec9"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "0a76032dac3eccbf68a220924d8ab8ef84158a6ae17ad54aa640d8f50ce40cdc"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "c76f990782626725193ea9d16a5bcd9fffe67b4ad57a4f9c5a2c318cbbf5ac98"
+     }
+    ],
+    "G_ref10": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "6091087b83ce4e2da6b630225aa39922c262ff04f0b644203855dd015418a027"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "b042abdd176586793cba7983f181cb073ae88a5ce6cc4dbea2f4cde3ffa864dd"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "f0b8410f034fc43bc577eabe4b04fcc317fac63290844b804a4f54802ecc820a"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "22617356a9265ca6d3d332749b07eea0bc90a3bd49d50e705ee0f477c7aedaf3"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "a4fb82658b04dc960953cb47ae82bfc09c02e9e0bdfaf045ffa259413c850e5d"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "c5476570be0be5a6af5eb96797dd9039087d0f3778b4b532fb4ffaa8e8a4823e"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "9be4c0573e118c9c363622b980f3d2b0498ad5a20fe610903b47be53948564f1"
+     }
+    ],
+    "G_ref05": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "2b71fa659c5c113d04be9616832fff95c73332537f95ba63b443a496f4fb4d58"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "bb70be1c745c4394833d9ac99315bbe3eae139e52e76221c1b9aea9c506b57bd"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "44b0231737d56dc0e081140215da625fd9acdd92a4e702581b9c1d753b4a4703"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "887aafa47200fa09a31ae49525200f9f278493559606b17dee7ac490372cda3b"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "a06ff80394f37ada521e65e379092ce1a03ad99dcbfb3881941afe0040f877a2"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "37027288a5f8845ae9b6e0ca9341bfe7f959cad214d922ccd16d8f1c4ee42404"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "24d61a2c0310cbd4d439e65f7ed50acaaf894a9b0a312756705cd6960e67f567"
+     }
+    ],
+    "G_m0": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "77169cbb26640052a807794ce8e150219c6cda95b01fb4ed141e4fe06c7e1038"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "db5a2bb7a17428033782490070e88bbe1bbbe284de1e503ec766efe4f4f236c9"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "29adca6927056de14f83b61bd4f1f7db01b84c353a35a44215512c7f11ac3414"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "02d09c2979fdc8fb2b3b3002b3d16709ed4c12d07bcaca56137272c2de681e2a"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "2e653366fe360ffa37c4d467cb2bfac26f7498d59003a55fdb8d4e4ca768faff"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "260501abff630d6a96b1fcce2680aeaf10b3e3c0d39b036306bd3491139a3a4b"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "9d5dc292317ecf5213e696b3b7797476a0d4231e6f7fe346916febe749eaa4fe"
+     }
+    ],
+    "G_tol0": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "3a0d20bceef2f0627ba93d41601347a14693c4be09fef1e8bd1e2c36655380b1"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "083eba14350f9aa3110245ab791d384004e1d0bf929bec264312f07bcd6096e4"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "d234b42affab7ebdb14583effd74b45d52cabdaf1eaa6ee3fff4470de9081c91"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "bbbd6bb25a83d689fffb8c9ccc190394fdf920c8f616144543665cd590267be2"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "aa21d337a7371ef170fe1e89a5b32a93becfc5fc48a627a93c70903997272e1d"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "7d1dddf3277d38e4fb5b714a34bef0af83d81acbd878b3e927669dfe38e3c3e3"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "93e491f114b8985a9e15c07ac4077b4c636a79e1a18ef1dd70b22a58d5719178"
+     }
+    ],
+    "G_tol3": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "5a87e7931866cfa4d79da64ee930645bdd69a76df0ecd2bf97baf466d86123ae"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "7938979d2216a1b18cb547a1b44f46cdab012d074e588d0b0d2139506762a52b"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "aff6c4d19a6e8ccc0e2e94fd70b5d8bae15ec3eeb21324d7b78c9d59aebd75e4"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "e1852a56fa2c9d95faf8951e727562383471925ec9097c988b4e6f4ed3c12575"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "29afbc863866c03957c4be712a97b58b8facff66b96d30da7664831f5d037e06"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "41745c98d236589d465ff352cba745fb13abe1931f94513b9de7d40685e050b1"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "895eb9c6b0d59debcd0aac78d1013f654cfac6098b4457ef30ca2ca939f5d2d0"
+     }
+    ],
+    "P_demande": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "seasonal_naive",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "b3bc0d01f75045a246ab72d1427c1e570ca518f165511885f8925eb2e0f07eef"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 0,
+      "fingerprint": "c4fc81fdb176f17b0545ca2dd76116089994a194f5bed01cec4f912cc1ff12d4"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 0,
+      "fingerprint": "a8c3b814765d892d9f56044e2a59b8e76a7a27e4334fb612681685d26de70578"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 0,
+      "fingerprint": "26875579a89016a491e50b35af604c0e7a415694dccdcb93e6ac76f867a5e5cc"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 0,
+      "fingerprint": "1f533e025e79c4206c50aa427f8f9b4ccfc3f4374af46043fd4cda5a860a5064"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "d5fb94b86fa55e87cce1ed9b6022119520956d4859dafc6dd7b61959e7a72ec1"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ensemble",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "35d45ca4fe979412d06b5267f6317e88c6f710030e1c62498d91adae6833f5cd"
+     }
+    ],
+    "S_serie": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "seasonal_naive",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "c49b40c78cbc37ea47d196a5f33fe4e39d7b1f19c4e089832eeb307ff3da7e5a"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 40,
+      "fingerprint": "e61cbff30fb89361aeaf3c49d2f2180bc1edbee9279349d3d6d8f87d9b40c3d3"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 40,
+      "fingerprint": "599efb45538319e2b03bad663c698b396e0bf4037a6bae0311448947e6b27e20"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 40,
+      "fingerprint": "d46e9c2a7435048ee1c02cf65f524a931251be8f248bb4abe73b79883059b718"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 40,
+      "fingerprint": "cc09888f8c8000cb38d71c6cf2002ed383f73f6d573d963acc13b1cab4c4d31f"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 40,
+      "fingerprint": "30d5ad0ac88c03ed3f6e8efed03f39dd7d20c723cdc1599ac6ea0c99e0336736"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "lightgbm",
+       "indetermine": "lightgbm",
+       "intermittent": "ensemble",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 40,
+      "fingerprint": "dc3a3bbafc6a3c561ffdacd4a737461f365a852967ad18b7e33bb14dfeb34a0a"
+     }
+    ]
+   },
+   "classes_count": {
+    "regulier": 229,
+    "intermittent": 72,
+    "aucune_vente_observee": 36,
+    "erratique": 20,
+    "indetermine": 3
+   },
+   "historique_count": {
+    "etabli": 326,
+    "jeune": 31,
+    "insuffisant": 3
+   },
+   "cost": {
+    "naive": {
+     "fit_s": 0.0,
+     "backtest_s": 0.23
+    },
+    "seasonal_naive": {
+     "fit_s": 0.0,
+     "backtest_s": 0.35
+    },
+    "weekday_mean": {
+     "fit_s": 0.0,
+     "backtest_s": 0.34
+    },
+    "ets": {
+     "fit_s": 0.0,
+     "backtest_s": 30.58
+    },
+    "lightgbm": {
+     "fit_s": 3.75,
+     "backtest_s": 0.51
+    },
+    "lightgbm_seed7": {
+     "fit_s": 3.46,
+     "backtest_s": 0.53
+    },
+    "ensemble": {
+     "fit_s": 0.0,
+     "backtest_s": 0.03
+    }
+   },
+   "profile_s": 0.93,
+   "produce_peak_rss_mib": 281.3,
+   "simulation_s": {
+    "G_ref25": 0.39,
+    "G_ref10": 0.38,
+    "G_ref05": 0.4,
+    "G_m0": 0.41,
+    "G_tol0": 0.39,
+    "G_tol3": 0.39,
+    "P_demande": 1.86,
+    "S_serie": 12.75
+   },
+   "simulate_total_s": 32.34,
+   "splits": {
+    "train": [
+     "2024-07-01",
+     "2025-12-30"
+    ],
+    "validation": [
+     "2025-12-31",
+     "2026-03-31"
+    ],
+    "test": [
+     "2026-04-01",
+     "2026-06-30"
+    ]
+   }
+  },
+  "large": {
+   "series": 80,
+   "selection_origins": [
+    "2025-12-30",
+    "2026-01-06",
+    "2026-01-13",
+    "2026-01-20",
+    "2026-01-27",
+    "2026-02-03",
+    "2026-02-10",
+    "2026-02-17",
+    "2026-02-24"
+   ],
+   "evaluated_origins": [
+    "2026-01-13",
+    "2026-01-20",
+    "2026-01-27",
+    "2026-02-03",
+    "2026-02-10",
+    "2026-02-17",
+    "2026-02-24"
+   ],
+   "common_rows": 3911,
+   "results": {
+    "G_ref25": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0968,
+      "WAPE": 0.2161,
+      "MAE": 2.675,
+      "bias_pct": -0.0083
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1757,
+       "WAPE": 0.3196,
+       "MAE": 3.6293,
+       "bias_pct": -0.0275
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3366,
+       "WAPE": 0.9403,
+       "MAE": 0.6764,
+       "bias_pct": -0.0065
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6203,
+       "WAPE": 1.4843,
+       "MAE": 1.5071,
+       "bias_pct": 0.0156
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1174,
+       "WAPE": 0.2643,
+       "MAE": 2.4984,
+       "bias_pct": 0.0118
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1225,
+       "WAPE": 0.2673,
+       "MAE": 3.0268,
+       "bias_pct": -0.0394
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0819,
+       "WAPE": 0.196,
+       "MAE": 3.1056,
+       "bias_pct": 0.0165
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0879,
+       "WAPE": 0.2066,
+       "MAE": 3.2749,
+       "bias_pct": -0.0023
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1119,
+       "WAPE": 0.218,
+       "MAE": 3.4803,
+       "bias_pct": -0.0614
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.05,
+       "WAPE": 0.1309,
+       "MAE": 5.5405,
+       "bias_pct": 0.0079
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0241,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 3920
+     },
+     "levels": {
+      "global": 3920
+     },
+     "regret_vs_oracle_serie": 0.0082
+    },
+    "G_ref10": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0968,
+      "WAPE": 0.2161,
+      "MAE": 2.675,
+      "bias_pct": -0.0083
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1757,
+       "WAPE": 0.3196,
+       "MAE": 3.6293,
+       "bias_pct": -0.0275
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3366,
+       "WAPE": 0.9403,
+       "MAE": 0.6764,
+       "bias_pct": -0.0065
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6203,
+       "WAPE": 1.4843,
+       "MAE": 1.5071,
+       "bias_pct": 0.0156
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1174,
+       "WAPE": 0.2643,
+       "MAE": 2.4984,
+       "bias_pct": 0.0118
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1225,
+       "WAPE": 0.2673,
+       "MAE": 3.0268,
+       "bias_pct": -0.0394
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0819,
+       "WAPE": 0.196,
+       "MAE": 3.1056,
+       "bias_pct": 0.0165
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0879,
+       "WAPE": 0.2066,
+       "MAE": 3.2749,
+       "bias_pct": -0.0023
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1119,
+       "WAPE": 0.218,
+       "MAE": 3.4803,
+       "bias_pct": -0.0614
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.05,
+       "WAPE": 0.1309,
+       "MAE": 5.5405,
+       "bias_pct": 0.0079
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0241,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 3920
+     },
+     "levels": {
+      "global": 3920
+     },
+     "regret_vs_oracle_serie": 0.0082
+    },
+    "G_ref05": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0968,
+      "WAPE": 0.2161,
+      "MAE": 2.675,
+      "bias_pct": -0.0083
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1757,
+       "WAPE": 0.3196,
+       "MAE": 3.6293,
+       "bias_pct": -0.0275
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3366,
+       "WAPE": 0.9403,
+       "MAE": 0.6764,
+       "bias_pct": -0.0065
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6203,
+       "WAPE": 1.4843,
+       "MAE": 1.5071,
+       "bias_pct": 0.0156
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1174,
+       "WAPE": 0.2643,
+       "MAE": 2.4984,
+       "bias_pct": 0.0118
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1225,
+       "WAPE": 0.2673,
+       "MAE": 3.0268,
+       "bias_pct": -0.0394
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0819,
+       "WAPE": 0.196,
+       "MAE": 3.1056,
+       "bias_pct": 0.0165
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0879,
+       "WAPE": 0.2066,
+       "MAE": 3.2749,
+       "bias_pct": -0.0023
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1119,
+       "WAPE": 0.218,
+       "MAE": 3.4803,
+       "bias_pct": -0.0614
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.05,
+       "WAPE": 0.1309,
+       "MAE": 5.5405,
+       "bias_pct": 0.0079
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0241,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 3920
+     },
+     "levels": {
+      "global": 3920
+     },
+     "regret_vs_oracle_serie": 0.0082
+    },
+    "G_m0": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0968,
+      "WAPE": 0.2161,
+      "MAE": 2.675,
+      "bias_pct": -0.0083
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1757,
+       "WAPE": 0.3196,
+       "MAE": 3.6293,
+       "bias_pct": -0.0275
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3366,
+       "WAPE": 0.9403,
+       "MAE": 0.6764,
+       "bias_pct": -0.0065
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6203,
+       "WAPE": 1.4843,
+       "MAE": 1.5071,
+       "bias_pct": 0.0156
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1174,
+       "WAPE": 0.2643,
+       "MAE": 2.4984,
+       "bias_pct": 0.0118
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1225,
+       "WAPE": 0.2673,
+       "MAE": 3.0268,
+       "bias_pct": -0.0394
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0819,
+       "WAPE": 0.196,
+       "MAE": 3.1056,
+       "bias_pct": 0.0165
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0879,
+       "WAPE": 0.2066,
+       "MAE": 3.2749,
+       "bias_pct": -0.0023
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1119,
+       "WAPE": 0.218,
+       "MAE": 3.4803,
+       "bias_pct": -0.0614
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.05,
+       "WAPE": 0.1309,
+       "MAE": 5.5405,
+       "bias_pct": 0.0079
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0241,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 3920
+     },
+     "levels": {
+      "global": 3920
+     },
+     "regret_vs_oracle_serie": 0.0082
+    },
+    "G_tol0": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0976,
+      "WAPE": 0.2151,
+      "MAE": 2.6632,
+      "bias_pct": -0.0094
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 42,
+      "methods": {
+       "modele": 3869,
+       "repli_membre": 42
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1768,
+       "WAPE": 0.3209,
+       "MAE": 3.6442,
+       "bias_pct": -0.0321
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3391,
+       "WAPE": 0.9401,
+       "MAE": 0.6763,
+       "bias_pct": -0.0272
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6294,
+       "WAPE": 1.4707,
+       "MAE": 1.4932,
+       "bias_pct": 0.01
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1152,
+       "WAPE": 0.2609,
+       "MAE": 2.4669,
+       "bias_pct": 0.0109
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1251,
+       "WAPE": 0.2705,
+       "MAE": 3.0635,
+       "bias_pct": -0.0269
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0814,
+       "WAPE": 0.1963,
+       "MAE": 3.111,
+       "bias_pct": 0.0111
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0893,
+       "WAPE": 0.2071,
+       "MAE": 3.2827,
+       "bias_pct": -0.0001
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1166,
+       "WAPE": 0.22,
+       "MAE": 3.5117,
+       "bias_pct": -0.0669
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0497,
+       "WAPE": 0.1271,
+       "MAE": 5.3796,
+       "bias_pct": 0.0068
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0172,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 2240,
+      "ensemble": 1680
+     },
+     "levels": {
+      "global": 3920
+     },
+     "regret_vs_oracle_serie": 0.009
+    },
+    "G_tol3": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0975,
+      "WAPE": 0.2154,
+      "MAE": 2.6663,
+      "bias_pct": -0.0074
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 77,
+      "methods": {
+       "modele": 3834,
+       "historique_serie": 77
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1712,
+       "WAPE": 0.3178,
+       "MAE": 3.6084,
+       "bias_pct": -0.0248
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3398,
+       "WAPE": 0.9269,
+       "MAE": 0.6668,
+       "bias_pct": -0.0335
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6457,
+       "WAPE": 1.4785,
+       "MAE": 1.5012,
+       "bias_pct": -0.0085
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1278,
+       "WAPE": 0.2825,
+       "MAE": 2.671,
+       "bias_pct": 0.0155
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1269,
+       "WAPE": 0.2777,
+       "MAE": 3.1441,
+       "bias_pct": -0.0075
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0824,
+       "WAPE": 0.199,
+       "MAE": 3.1535,
+       "bias_pct": 0.0086
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0848,
+       "WAPE": 0.2028,
+       "MAE": 3.2158,
+       "bias_pct": 0.0007
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1148,
+       "WAPE": 0.2147,
+       "MAE": 3.4276,
+       "bias_pct": -0.0659
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0495,
+       "WAPE": 0.1246,
+       "MAE": 5.2772,
+       "bias_pct": 0.0055
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0103,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "ets": 2240,
+      "lightgbm": 1680
+     },
+     "levels": {
+      "global": 3920
+     },
+     "regret_vs_oracle_serie": 0.0089
+    },
+    "P_demande": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0965,
+      "WAPE": 0.2163,
+      "MAE": 2.6771,
+      "bias_pct": -0.0108
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 49,
+      "methods": {
+       "modele": 3862,
+       "repli_membre": 49
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1733,
+       "WAPE": 0.3241,
+       "MAE": 3.6803,
+       "bias_pct": -0.0403
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3358,
+       "WAPE": 0.9287,
+       "MAE": 0.6681,
+       "bias_pct": -0.0637
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6196,
+       "WAPE": 1.4761,
+       "MAE": 1.4986,
+       "bias_pct": -0.0225
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1192,
+       "WAPE": 0.2669,
+       "MAE": 2.5233,
+       "bias_pct": 0.0127
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.123,
+       "WAPE": 0.2695,
+       "MAE": 3.0523,
+       "bias_pct": -0.0352
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0818,
+       "WAPE": 0.1962,
+       "MAE": 3.1097,
+       "bias_pct": 0.0139
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0877,
+       "WAPE": 0.2056,
+       "MAE": 3.2597,
+       "bias_pct": -0.0028
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1111,
+       "WAPE": 0.2167,
+       "MAE": 3.4597,
+       "bias_pct": -0.0647
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0503,
+       "WAPE": 0.1307,
+       "MAE": 5.5326,
+       "bias_pct": 0.0077
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "lightgbm": 2135,
+      "ets": 1001,
+      "naive": 392,
+      "ensemble": 357,
+      "seasonal_naive": 35
+     },
+     "levels": {
+      "profil": 3920
+     },
+     "regret_vs_oracle_serie": 0.0079
+    },
+    "S_serie": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.1026,
+      "WAPE": 0.2265,
+      "MAE": 2.8039,
+      "bias_pct": -0.0095
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 49,
+      "methods": {
+       "modele": 3862,
+       "repli_membre": 49
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.173,
+       "WAPE": 0.3341,
+       "MAE": 3.7934,
+       "bias_pct": -0.0473
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3768,
+       "WAPE": 0.9563,
+       "MAE": 0.688,
+       "bias_pct": -0.054
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6585,
+       "WAPE": 1.4636,
+       "MAE": 1.486,
+       "bias_pct": 0.0059
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1216,
+       "WAPE": 0.2817,
+       "MAE": 2.6634,
+       "bias_pct": 0.0076
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1397,
+       "WAPE": 0.2934,
+       "MAE": 3.3225,
+       "bias_pct": -0.004
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0826,
+       "WAPE": 0.2053,
+       "MAE": 3.2536,
+       "bias_pct": 0.0042
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0978,
+       "WAPE": 0.2317,
+       "MAE": 3.6733,
+       "bias_pct": 0.0032
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1212,
+       "WAPE": 0.2293,
+       "MAE": 3.6603,
+       "bias_pct": -0.0606
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0537,
+       "WAPE": 0.1303,
+       "MAE": 5.5182,
+       "bias_pct": 0.0052
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": {
+      "ets": 966,
+      "lightgbm": 826,
+      "ensemble": 672,
+      "weekday_mean": 616,
+      "seasonal_naive": 441,
+      "naive": 399
+     },
+     "levels": {
+      "serie": 3360,
+      "profil": 560
+     },
+     "regret_vs_oracle_serie": 0.014
+    },
+    "toujours_naive": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.2224,
+      "WAPE": 0.3328,
+      "MAE": 4.1202,
+      "bias_pct": -0.0511
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.2745,
+       "WAPE": 0.3864,
+       "MAE": 4.3878,
+       "bias_pct": -0.0705
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.9468,
+       "WAPE": 1.117,
+       "MAE": 0.8036,
+       "bias_pct": -0.0816
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 1.6759,
+       "WAPE": 1.7663,
+       "MAE": 1.7934,
+       "bias_pct": 0.3191
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.2647,
+       "WAPE": 0.3856,
+       "MAE": 3.6454,
+       "bias_pct": 0.0181
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.3075,
+       "WAPE": 0.4129,
+       "MAE": 4.676,
+       "bias_pct": -0.098
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.2004,
+       "WAPE": 0.3054,
+       "MAE": 4.8393,
+       "bias_pct": -0.0816
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.2536,
+       "WAPE": 0.3501,
+       "MAE": 5.5509,
+       "bias_pct": -0.0672
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.2311,
+       "WAPE": 0.3327,
+       "MAE": 5.3112,
+       "bias_pct": -0.047
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.1225,
+       "WAPE": 0.2415,
+       "MAE": 10.227,
+       "bias_pct": -0.0414
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.1338
+    },
+    "toujours_seasonal_naive": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.1264,
+      "WAPE": 0.2924,
+      "MAE": 3.62,
+      "bias_pct": -0.0026
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.2631,
+       "WAPE": 0.4824,
+       "MAE": 5.477,
+       "bias_pct": -0.0038
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.4894,
+       "WAPE": 1.0922,
+       "MAE": 0.7857,
+       "bias_pct": -0.0567
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.8467,
+       "WAPE": 1.5704,
+       "MAE": 1.5944,
+       "bias_pct": 0.0377
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1449,
+       "WAPE": 0.3559,
+       "MAE": 3.3648,
+       "bias_pct": 0.0148
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1638,
+       "WAPE": 0.3872,
+       "MAE": 4.3852,
+       "bias_pct": -0.0038
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0971,
+       "WAPE": 0.2642,
+       "MAE": 4.1862,
+       "bias_pct": 0.0037
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.1005,
+       "WAPE": 0.2681,
+       "MAE": 4.2507,
+       "bias_pct": -0.0023
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1264,
+       "WAPE": 0.2923,
+       "MAE": 4.6658,
+       "bias_pct": -0.0366
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0728,
+       "WAPE": 0.1773,
+       "MAE": 7.5051,
+       "bias_pct": 0.0045
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0378
+    },
+    "toujours_weekday_mean": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.1026,
+      "WAPE": 0.2312,
+      "MAE": 2.8622,
+      "bias_pct": -0.0155
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1848,
+       "WAPE": 0.3412,
+       "MAE": 3.8744,
+       "bias_pct": -0.0668
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3812,
+       "WAPE": 0.9539,
+       "MAE": 0.6862,
+       "bias_pct": -0.0745
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6834,
+       "WAPE": 1.4209,
+       "MAE": 1.4426,
+       "bias_pct": -0.0151
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1127,
+       "WAPE": 0.2799,
+       "MAE": 2.646,
+       "bias_pct": 0.0106
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1382,
+       "WAPE": 0.3081,
+       "MAE": 3.4885,
+       "bias_pct": -0.006
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0809,
+       "WAPE": 0.2115,
+       "MAE": 3.3514,
+       "bias_pct": 0.0008
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0923,
+       "WAPE": 0.2317,
+       "MAE": 3.673,
+       "bias_pct": -0.0056
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1192,
+       "WAPE": 0.2373,
+       "MAE": 3.7876,
+       "bias_pct": -0.0779
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0558,
+       "WAPE": 0.1344,
+       "MAE": 5.6913,
+       "bias_pct": 0.0047
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.014
+    },
+    "toujours_ets": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0975,
+      "WAPE": 0.2176,
+      "MAE": 2.6941,
+      "bias_pct": -0.0062
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 91,
+      "methods": {
+       "modele": 3820,
+       "historique_serie": 91
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1663,
+       "WAPE": 0.322,
+       "MAE": 3.6566,
+       "bias_pct": -0.0161
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3358,
+       "WAPE": 0.9287,
+       "MAE": 0.6681,
+       "bias_pct": -0.0637
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6196,
+       "WAPE": 1.4761,
+       "MAE": 1.4986,
+       "bias_pct": -0.0225
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1181,
+       "WAPE": 0.2906,
+       "MAE": 2.7475,
+       "bias_pct": 0.0156
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1262,
+       "WAPE": 0.276,
+       "MAE": 3.1255,
+       "bias_pct": 0.0147
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0887,
+       "WAPE": 0.2066,
+       "MAE": 3.2734,
+       "bias_pct": 0.0038
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0868,
+       "WAPE": 0.2072,
+       "MAE": 3.2844,
+       "bias_pct": 0.0028
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.121,
+       "WAPE": 0.2191,
+       "MAE": 3.4972,
+       "bias_pct": -0.0685
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0487,
+       "WAPE": 0.1229,
+       "MAE": 5.2033,
+       "bias_pct": 0.004
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0089
+    },
+    "toujours_lightgbm": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0968,
+      "WAPE": 0.2161,
+      "MAE": 2.675,
+      "bias_pct": -0.0083
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 3911
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1757,
+       "WAPE": 0.3196,
+       "MAE": 3.6293,
+       "bias_pct": -0.0275
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3366,
+       "WAPE": 0.9403,
+       "MAE": 0.6764,
+       "bias_pct": -0.0065
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6203,
+       "WAPE": 1.4843,
+       "MAE": 1.5071,
+       "bias_pct": 0.0156
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1174,
+       "WAPE": 0.2643,
+       "MAE": 2.4984,
+       "bias_pct": 0.0118
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1225,
+       "WAPE": 0.2673,
+       "MAE": 3.0268,
+       "bias_pct": -0.0394
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0819,
+       "WAPE": 0.196,
+       "MAE": 3.1056,
+       "bias_pct": 0.0165
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0879,
+       "WAPE": 0.2066,
+       "MAE": 3.2749,
+       "bias_pct": -0.0023
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1119,
+       "WAPE": 0.218,
+       "MAE": 3.4803,
+       "bias_pct": -0.0614
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.05,
+       "WAPE": 0.1309,
+       "MAE": 5.5405,
+       "bias_pct": 0.0079
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.0241,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0082
+    },
+    "toujours_ensemble": {
+     "overall": {
+      "n": 3911,
+      "weekly_WAPE": 0.0961,
+      "WAPE": 0.2147,
+      "MAE": 2.6581,
+      "bias_pct": -0.01
+     },
+     "coverage": {
+      "rows": 3911,
+      "predicted": 3911,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 91,
+      "methods": {
+       "modele": 3820,
+       "repli_membre": 91
+      }
+     },
+     "rows_with_truth": 3911,
+     "by_profile": {
+      "aberrations": {
+       "n": 392,
+       "weekly_WAPE": 0.1678,
+       "WAPE": 0.3159,
+       "MAE": 3.5865,
+       "bias_pct": -0.0368
+      },
+      "faible_volume": {
+       "n": 392,
+       "weekly_WAPE": 0.3416,
+       "WAPE": 0.9274,
+       "MAE": 0.6671,
+       "bias_pct": -0.0482
+      },
+      "intermittent": {
+       "n": 392,
+       "weekly_WAPE": 0.6373,
+       "WAPE": 1.4527,
+       "MAE": 1.4749,
+       "bias_pct": -0.0073
+      },
+      "nouveau_produit": {
+       "n": 392,
+       "weekly_WAPE": 0.1114,
+       "WAPE": 0.2653,
+       "MAE": 2.5082,
+       "bias_pct": 0.0126
+      },
+      "promotions": {
+       "n": 392,
+       "weekly_WAPE": 0.1249,
+       "WAPE": 0.2735,
+       "MAE": 3.0973,
+       "bias_pct": -0.0102
+      },
+      "rupture_regime": {
+       "n": 392,
+       "weekly_WAPE": 0.0801,
+       "WAPE": 0.1988,
+       "MAE": 3.1508,
+       "bias_pct": 0.007
+      },
+      "ruptures_stock": {
+       "n": 383,
+       "weekly_WAPE": 0.0881,
+       "WAPE": 0.2098,
+       "MAE": 3.3269,
+       "bias_pct": -0.0017
+      },
+      "saison_tendance": {
+       "n": 392,
+       "weekly_WAPE": 0.1154,
+       "WAPE": 0.2188,
+       "MAE": 3.4923,
+       "bias_pct": -0.0693
+      },
+      "stable": {
+       "n": 392,
+       "weekly_WAPE": 0.0501,
+       "WAPE": 0.1248,
+       "MAE": 5.2839,
+       "bias_pct": 0.0055
+      },
+      "toujours_nul": {
+       "n": 392,
+       "weekly_WAPE": null,
+       "WAPE": null,
+       "MAE": 0.008,
+       "bias_pct": null
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0075
+    }
+   },
+   "diagnostic": {
+    "oracle_serie_origine_weekly_WAPE": 0.0538,
+    "oracle_serie_weekly_WAPE": 0.0886,
+    "note": "meilleur candidat choisi APRÈS coup : diagnostic de regret, jamais une performance réalisable"
+   },
+   "seed_stability": {
+    "G_m0": {
+     "same_route_share": 1.0,
+     "weekly_WAPE_seed7": 0.0955
+    },
+    "P_demande": {
+     "same_route_share": 0.8821,
+     "weekly_WAPE_seed7": 0.0943
+    },
+    "S_serie": {
+     "same_route_share": 0.8107,
+     "weekly_WAPE_seed7": 0.1015
+    }
+   },
+   "decisions": {
+    "G_ref25": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "0f2e07766ae0d7946c47bd96b0e9e61cf496cec806877b0717a6e3b147e4fdfa"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "73a8c87676e9e8097639e1935caf1ab9c5114d57e504b630b2b9002d79810a05"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "ed41522914f6689d3bb89ff54bc4e1e084102ca943f6e9c237c0433905e5d83a"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "b61a12fc74743f6963069c686b8c655d6c54a23d70b8938ca1d9db89e7f07e7d"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "80d0ef39630345b999092b3c6552e0e10c2205227e139d356aef603df5ab65ca"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "df7276ac7b93640a2be751b305d7e771be91a99e928721cad60914c165f28274"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "76c73f7526ce33d5671d18a56e0c5fc40e0d09039d7545c4bed957811faa0329"
+     }
+    ],
+    "G_ref10": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "9336020506b5442573dc406442b38b07b8556857fd45a7b02c3d592617697351"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "1b295bef8d59db87dc14841a677374807802392556179ead43d9271f6a0fca4f"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "b6755f555b208792d581a2ee129e3fac1adb9666b5e206e966380e89555f5922"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "ad86ec918be08a31bea480cb98dc7c968b512d0e55eb51e97847a24a4517bf95"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "a14a7aca740c506895ae4d31b55943bc0f528c44688bf4e3d5c88a806a6bf730"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "a809af46f46471e33cbf7215f1a3c4880e5ccb424dec24abb9dcb57d707a1856"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "719b7fd8feaa8146ac07b6ddc42d3dd002d8f002e5fb4c10809c55ece7e7b2f3"
+     }
+    ],
+    "G_ref05": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "313be616a18352e04d775a1da494f8fd89d9663971b781ff2d849202942f78af"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "f24017190d2b3f10cbe2be4dcf1b70a1c5bdbf66a169d8019fc9a4d934c76702"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "716c1b6c96517bcc3f42258009f6df1da921a9a99c5219284fc35db550e19ded"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "3cda3c071b27cce9c1be32abd1d41ae03c9248da200fb21999a9b01b044d3998"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "05a2038de23408bf326d1b2bab4f9da4846a68f20c1eb1525eea51b551429e44"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "8d9a81bd181e2a9682c956ec92579aa2edfd46dea3e2daeff663816a464b6903"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "6543db1c95ef5259bd215f4e17914b7361f138640d2ff2eeef9c6c66fccfe1ad"
+     }
+    ],
+    "G_m0": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "0fa6147f483e5b9135795a3cc831869296ba8688148b1493d9d05a520a8f5c87"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "3d7b1c401b4b1abc84c17283357fd13d1563ac94f6fae921c693e054ff0e45fd"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "403c25330356cd5edaaf64140122846f5c0bf60b35ffafe990b3b591752fe3e0"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "6fad82348baf69b15b99c546f474f9675e05d05206e334428fabf3b4685e1f16"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "89f060b3d6ee60f57268f14dea5cdecd12c7a7d02bad40d507384e634b663f2b"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "73a84141df246518d266272ed29325116a8479e8611c32e248ff4a303ac3a887"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "1505c503485b4a1669b9f0ffabb249f6d2d3f1e7705c84edba4d3a996e47e1e3"
+     }
+    ],
+    "G_tol0": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "74143c976745f9db9bef8c1e7c1cd8fd8461104f31e662e680c2e9a742215bdb"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "ensemble",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "bb95159e23a97fdf1be1b29d4340c53fc3c83f7df3fac9a8d78474e4db97e022"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "ensemble",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "aca706101001ac508e8eb59f7b1ed7e51848cffa8790720546fc5969af04f466"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "743e81191310a7b7a72d390d7ca15a2b05a356a370e0d4b0009e35f2279346da"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "ensemble",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "720fc7acaf073ca375f518a0a12bdbd93de1c6a55817654a82e8b9abac5cc033"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "654f537f47307d5a17c3697e3b408f51e61f24fb8f966380d339ae288f6d82cc"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "efd292c0dd4d7cd4d380991d8ea84105bc939285a62f2fd18fd37d3af158907b"
+     }
+    ],
+    "G_tol3": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "92b108cd0534423d8f7fd1ddfff538fb4a1402ecba6842bb30cddedc8fade899"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "d23c3e316bd912e464c0d68647a62778faa659297e6f53bf36502274b71ce98a"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "6c99babdfe9f83fb0234c9a95f397260afec67fa69617b7f264adb130282088a"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "a198eceda4d2e2b5a6c4470a6c1c221d66e157b898a1ddb9da44a4cf595945d7"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "5c3bc7131a41f27ae81b066cd469db34b5acc369ae31ef2114dabbccbc4a6491"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "bd4daa1d5cd9b92ad90863a5b6af1e62710f0971760a30e9049f27142980c930"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "ab9e7eacbb181c639686c64b0a923f26292567081e4220481e67d2b8f0d9bd8b"
+     }
+    ],
+    "P_demande": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 0,
+      "fingerprint": "f061f57436558f475656de00e2210663a5e0f2808db0e3bdd1c6efd970c4f0bb"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "seasonal_naive",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "fb912341cdf5f6a3fabf2e3f8ed79f09e9c639e056df18ddf91a1aeb681ee0c5"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "621e8433aaef448fd1bd18fae67631d5b55104be96f872ea36f23903fc9f671c"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "dc133babe5401f57a8b1d907ba4917b3ae5abae6e68f8df966806ff8851bd483"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "144ae46065df725cd1e135db3c99549ab031395fe23204552c9bceeb50997c10"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "43e0344e54ba2e28d96f897ddb35f80cbad6240ee40048dab3438ddc99729a40"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 0,
+      "fingerprint": "2cc93601878e0adbdf4e3280ed90a4643580445939c0f0ff14d09a02b6380d8a"
+     }
+    ],
+    "S_serie": [
+     {
+      "origin": "2026-01-13",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "ensemble"
+      },
+      "series_routed": 0,
+      "fingerprint": "2ad5cb2726b4d553c1242f03c6fae15aafb7b72b616c99b2a0a557831c6ee168"
+     },
+     {
+      "origin": "2026-01-20",
+      "learning_origins": 3,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "seasonal_naive",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 80,
+      "fingerprint": "bb1efa56e2fe915d96f60dce08c3f7e165d59b769b4d2a08a772e005de5aba7d"
+     },
+     {
+      "origin": "2026-01-27",
+      "learning_origins": 4,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 80,
+      "fingerprint": "612023ccdbff141359baef818227ccafedb76bce6a2369cfba09168c1966a420"
+     },
+     {
+      "origin": "2026-02-03",
+      "learning_origins": 5,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 80,
+      "fingerprint": "4604f3c43b4e496334a3f5829691bef81e1fa4c01963f238a0f95945a363c435"
+     },
+     {
+      "origin": "2026-02-10",
+      "learning_origins": 6,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 80,
+      "fingerprint": "eca3db518c4fe94c2e93271cb62d1d84d51fb863bc43caf599510ced4faa7198"
+     },
+     {
+      "origin": "2026-02-17",
+      "learning_origins": 7,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 80,
+      "fingerprint": "4cc40f69558d3bb6440cf9fe506ccbbbf8f207eb518dc1340c0eccb073bea385"
+     },
+     {
+      "origin": "2026-02-24",
+      "learning_origins": 8,
+      "global": "lightgbm",
+      "profiles": {
+       "aucune_vente_observee": "naive",
+       "erratique": "ets",
+       "indetermine": "lightgbm",
+       "intermittent": "ets",
+       "regulier": "lightgbm"
+      },
+      "series_routed": 80,
+      "fingerprint": "bfc7b31bc1dffa2a6c8a3d7a35adae765bdbca3148bf7a6aabf433bf22ada1f6"
+     }
+    ]
+   },
+   "classes_count": {
+    "regulier": 456,
+    "intermittent": 144,
+    "aucune_vente_observee": 72,
+    "erratique": 46,
+    "indetermine": 2
+   },
+   "historique_count": {
+    "etabli": 653,
+    "jeune": 65,
+    "insuffisant": 2
+   },
+   "cost": {
+    "naive": {
+     "fit_s": 0.0,
+     "backtest_s": 0.34
+    },
+    "seasonal_naive": {
+     "fit_s": 0.0,
+     "backtest_s": 0.51
+    },
+    "weekday_mean": {
+     "fit_s": 0.0,
+     "backtest_s": 0.56
+    },
+    "ets": {
+     "fit_s": 0.0,
+     "backtest_s": 14.86
+    },
+    "lightgbm": {
+     "fit_s": 5.84,
+     "backtest_s": 0.79
+    },
+    "lightgbm_seed7": {
+     "fit_s": 5.17,
+     "backtest_s": 0.79
+    },
+    "ensemble": {
+     "fit_s": 0.0,
+     "backtest_s": 0.05
+    }
+   },
+   "profile_s": 1.7,
+   "produce_peak_rss_mib": 363.9,
+   "simulation_s": {
+    "G_ref25": 0.43,
+    "G_ref10": 0.43,
+    "G_ref05": 0.42,
+    "G_m0": 0.42,
+    "G_tol0": 0.41,
+    "G_tol3": 0.41,
+    "P_demande": 1.89,
+    "S_serie": 22.39
+   },
+   "simulate_total_s": 53.67,
+   "splits": {
+    "train": [
+     "2024-07-01",
+     "2025-12-30"
+    ],
+    "validation": [
+     "2025-12-31",
+     "2026-03-31"
+    ],
+    "test": [
+     "2026-04-01",
+     "2026-06-30"
+    ]
+   }
+  },
+  "court": {
+   "series": 16,
+   "selection_origins": [
+    "2026-05-05",
+    "2026-05-12",
+    "2026-05-19"
+   ],
+   "evaluated_origins": [
+    "2026-05-19"
+   ],
+   "common_rows": 112,
+   "results": {
+    "G_ref25": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1747,
+      "WAPE": 0.266,
+      "MAE": 2.4675,
+      "bias_pct": -0.1367
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.452,
+       "WAPE": 0.9034,
+       "MAE": 0.742,
+       "bias_pct": -0.4049
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.2517,
+       "WAPE": 1.8602,
+       "MAE": 1.1959,
+       "bias_pct": 0.1056
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.2337,
+       "WAPE": 0.3464,
+       "MAE": 4.2314,
+       "bias_pct": -0.2337
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.1047,
+       "WAPE": 0.158,
+       "MAE": 3.7007,
+       "bias_pct": -0.0833
+      }
+     },
+     "routes": {
+      "lightgbm": 112
+     },
+     "levels": {
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.1096
+    },
+    "G_ref10": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1181,
+      "WAPE": 0.2509,
+      "MAE": 2.328,
+      "bias_pct": -0.0569
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0751,
+       "WAPE": 0.303,
+       "MAE": 3.7009,
+       "bias_pct": -0.038
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0952,
+       "WAPE": 0.145,
+       "MAE": 3.3964,
+       "bias_pct": -0.0743
+      }
+     },
+     "routes": {
+      "ets": 112
+     },
+     "levels": {
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.053
+    },
+    "G_ref05": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1181,
+      "WAPE": 0.2509,
+      "MAE": 2.328,
+      "bias_pct": -0.0569
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0751,
+       "WAPE": 0.303,
+       "MAE": 3.7009,
+       "bias_pct": -0.038
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0952,
+       "WAPE": 0.145,
+       "MAE": 3.3964,
+       "bias_pct": -0.0743
+      }
+     },
+     "routes": {
+      "ets": 112
+     },
+     "levels": {
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.053
+    },
+    "G_m0": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1181,
+      "WAPE": 0.2509,
+      "MAE": 2.328,
+      "bias_pct": -0.0569
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0751,
+       "WAPE": 0.303,
+       "MAE": 3.7009,
+       "bias_pct": -0.038
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0952,
+       "WAPE": 0.145,
+       "MAE": 3.3964,
+       "bias_pct": -0.0743
+      }
+     },
+     "routes": {
+      "ets": 112
+     },
+     "levels": {
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.053
+    },
+    "G_tol0": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1181,
+      "WAPE": 0.2509,
+      "MAE": 2.328,
+      "bias_pct": -0.0569
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0751,
+       "WAPE": 0.303,
+       "MAE": 3.7009,
+       "bias_pct": -0.038
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0952,
+       "WAPE": 0.145,
+       "MAE": 3.3964,
+       "bias_pct": -0.0743
+      }
+     },
+     "routes": {
+      "ets": 112
+     },
+     "levels": {
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.053
+    },
+    "G_tol3": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1181,
+      "WAPE": 0.2509,
+      "MAE": 2.328,
+      "bias_pct": -0.0569
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0751,
+       "WAPE": 0.303,
+       "MAE": 3.7009,
+       "bias_pct": -0.038
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0952,
+       "WAPE": 0.145,
+       "MAE": 3.3964,
+       "bias_pct": -0.0743
+      }
+     },
+     "routes": {
+      "ets": 112
+     },
+     "levels": {
+      "global": 112
+     },
+     "regret_vs_oracle_serie": 0.053
+    },
+    "P_demande": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1208,
+      "WAPE": 0.3282,
+      "MAE": 3.0447,
+      "bias_pct": -0.037
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.1257,
+       "WAPE": 0.4649,
+       "MAE": 5.6786,
+       "bias_pct": 0.0029
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0732,
+       "WAPE": 0.1829,
+       "MAE": 4.2857,
+       "bias_pct": -0.064
+      }
+     },
+     "routes": {
+      "seasonal_naive": 56,
+      "ets": 56
+     },
+     "levels": {
+      "profil": 112
+     },
+     "regret_vs_oracle_serie": 0.0557
+    },
+    "S_serie": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1208,
+      "WAPE": 0.3282,
+      "MAE": 3.0447,
+      "bias_pct": -0.037
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.1257,
+       "WAPE": 0.4649,
+       "MAE": 5.6786,
+       "bias_pct": 0.0029
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0732,
+       "WAPE": 0.1829,
+       "MAE": 4.2857,
+       "bias_pct": -0.064
+      }
+     },
+     "routes": {
+      "seasonal_naive": 56,
+      "ets": 56
+     },
+     "levels": {
+      "profil": 112
+     },
+     "regret_vs_oracle_serie": 0.0557
+    },
+    "toujours_naive": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.2791,
+      "WAPE": 0.3677,
+      "MAE": 3.4107,
+      "bias_pct": -0.0635
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 1.1304,
+       "WAPE": 1.2174,
+       "MAE": 1.0,
+       "bias_pct": -0.087
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 0.6111,
+       "WAPE": 1.0556,
+       "MAE": 0.6786,
+       "bias_pct": -0.6111
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.4181,
+       "WAPE": 0.4474,
+       "MAE": 5.4643,
+       "bias_pct": 0.0439
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.1677,
+       "WAPE": 0.2774,
+       "MAE": 6.5,
+       "bias_pct": -0.1037
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.214
+    },
+    "toujours_seasonal_naive": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1309,
+      "WAPE": 0.3369,
+      "MAE": 3.125,
+      "bias_pct": -0.0385
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.5652,
+       "WAPE": 1.1739,
+       "MAE": 0.9643,
+       "bias_pct": -0.3913
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.7778,
+       "WAPE": 2.4444,
+       "MAE": 1.5714,
+       "bias_pct": 0.5556
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.1257,
+       "WAPE": 0.4649,
+       "MAE": 5.6786,
+       "bias_pct": 0.0029
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0732,
+       "WAPE": 0.1829,
+       "MAE": 4.2857,
+       "bias_pct": -0.064
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0658
+    },
+    "toujours_weekday_mean": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1408,
+      "WAPE": 0.2798,
+      "MAE": 2.596,
+      "bias_pct": -0.1018
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4239,
+       "WAPE": 1.0543,
+       "MAE": 0.8661,
+       "bias_pct": -0.3152
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3333,
+       "WAPE": 2.2222,
+       "MAE": 1.4286,
+       "bias_pct": 0.3333
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0972,
+       "WAPE": 0.3151,
+       "MAE": 3.8482,
+       "bias_pct": -0.0738
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.1208,
+       "WAPE": 0.181,
+       "MAE": 4.2411,
+       "bias_pct": -0.1208
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0757
+    },
+    "toujours_ets": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1181,
+      "WAPE": 0.2509,
+      "MAE": 2.328,
+      "bias_pct": -0.0569
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.4202,
+       "WAPE": 0.9423,
+       "MAE": 0.7741,
+       "bias_pct": -0.3034
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.3811,
+       "WAPE": 2.2408,
+       "MAE": 1.4405,
+       "bias_pct": 0.5319
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.0751,
+       "WAPE": 0.303,
+       "MAE": 3.7009,
+       "bias_pct": -0.038
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.0952,
+       "WAPE": 0.145,
+       "MAE": 3.3964,
+       "bias_pct": -0.0743
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.053
+    },
+    "toujours_lightgbm": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1747,
+      "WAPE": 0.266,
+      "MAE": 2.4675,
+      "bias_pct": -0.1367
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.452,
+       "WAPE": 0.9034,
+       "MAE": 0.742,
+       "bias_pct": -0.4049
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.2517,
+       "WAPE": 1.8602,
+       "MAE": 1.1959,
+       "bias_pct": 0.1056
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.2337,
+       "WAPE": 0.3464,
+       "MAE": 4.2314,
+       "bias_pct": -0.2337
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.1047,
+       "WAPE": 0.158,
+       "MAE": 3.7007,
+       "bias_pct": -0.0833
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.1096
+    },
+    "toujours_ensemble": {
+     "overall": {
+      "n": 112,
+      "weekly_WAPE": 0.1352,
+      "WAPE": 0.2567,
+      "MAE": 2.3812,
+      "bias_pct": -0.0985
+     },
+     "coverage": {
+      "rows": 112,
+      "predicted": 112,
+      "share": 1.0,
+      "abstentions": 0,
+      "partial_series_origins": 0,
+      "fallback_rows": 0,
+      "methods": {
+       "modele": 112
+      }
+     },
+     "rows_with_truth": 112,
+     "by_profile": {
+      "faible_volume": {
+       "n": 28,
+       "weekly_WAPE": 0.432,
+       "WAPE": 0.9626,
+       "MAE": 0.7907,
+       "bias_pct": -0.3412
+      },
+      "intermittent": {
+       "n": 28,
+       "weekly_WAPE": 1.322,
+       "WAPE": 2.1078,
+       "MAE": 1.355,
+       "bias_pct": 0.3236
+      },
+      "promotions": {
+       "n": 28,
+       "weekly_WAPE": 0.1179,
+       "WAPE": 0.3097,
+       "MAE": 3.7828,
+       "bias_pct": -0.1152
+      },
+      "saison_tendance": {
+       "n": 28,
+       "weekly_WAPE": 0.1013,
+       "WAPE": 0.1535,
+       "MAE": 3.5962,
+       "bias_pct": -0.0928
+      }
+     },
+     "routes": null,
+     "levels": null,
+     "regret_vs_oracle_serie": 0.0701
+    }
+   },
+   "diagnostic": {
+    "oracle_serie_origine_weekly_WAPE": 0.0651,
+    "oracle_serie_weekly_WAPE": 0.0651,
+    "note": "meilleur candidat choisi APRÈS coup : diagnostic de regret, jamais une performance réalisable"
+   },
+   "seed_stability": {
+    "G_m0": {
+     "same_route_share": 1.0,
+     "weekly_WAPE_seed7": 0.1181
+    },
+    "P_demande": {
+     "same_route_share": 1.0,
+     "weekly_WAPE_seed7": 0.1208
+    },
+    "S_serie": {
+     "same_route_share": 1.0,
+     "weekly_WAPE_seed7": 0.1208
+    }
+   },
+   "decisions": {
+    "G_ref25": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "lightgbm",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "68542d3743c624677d957c0410e28468c02a3fe3044e67dc0c00abb3a5242cce"
+     }
+    ],
+    "G_ref10": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "041d846a1ba42d763cb287a3690c79d201fddf90f6532182103404a9cce79716"
+     }
+    ],
+    "G_ref05": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "6cb7c03afff2ad98a14af17b5ee923d12c1c65a508eae4f08fedca8f258e7a62"
+     }
+    ],
+    "G_m0": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "31a437de460855b95434a917956572130f794a0a91430f74359e8cae501f7a57"
+     }
+    ],
+    "G_tol0": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "e7d40a0970de998c46af793c1ecec336cf1f972097261f94c4ee33a8fad2ca9f"
+     }
+    ],
+    "G_tol3": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {},
+      "series_routed": 0,
+      "fingerprint": "2fd3893bc7858090530dfa43b42015281fe1b6ba43726d372e14e4264fcd297c"
+     }
+    ],
+    "P_demande": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {
+       "intermittent": "ets",
+       "regulier": "seasonal_naive"
+      },
+      "series_routed": 0,
+      "fingerprint": "429f785f6f129823c31b7130df46b90e64070822609163610140a18dc699c334"
+     }
+    ],
+    "S_serie": [
+     {
+      "origin": "2026-05-19",
+      "learning_origins": 2,
+      "global": "ets",
+      "profiles": {
+       "intermittent": "ets",
+       "regulier": "seasonal_naive"
+      },
+      "series_routed": 0,
+      "fingerprint": "4129333c05d37ce52335bfafd498f8f792cb5575a0ed0adada7b32e801f4f790"
+     }
+    ]
+   },
+   "classes_count": {
+    "regulier": 24,
+    "intermittent": 24
+   },
+   "historique_count": {
+    "etabli": 48
+   },
+   "cost": {
+    "naive": {
+     "fit_s": 0.0,
+     "backtest_s": 0.04
+    },
+    "seasonal_naive": {
+     "fit_s": 0.0,
+     "backtest_s": 0.05
+    },
+    "weekday_mean": {
+     "fit_s": 0.0,
+     "backtest_s": 0.05
+    },
+    "ets": {
+     "fit_s": 0.0,
+     "backtest_s": 4.8
+    },
+    "lightgbm": {
+     "fit_s": 0.58,
+     "backtest_s": 0.1
+    },
+    "lightgbm_seed7": {
+     "fit_s": 0.53,
+     "backtest_s": 0.1
+    },
+    "ensemble": {
+     "fit_s": 0.0,
+     "backtest_s": 0.02
+    }
+   },
+   "profile_s": 0.11,
+   "produce_peak_rss_mib": 192.2,
+   "simulation_s": {
+    "G_ref25": 0.05,
+    "G_ref10": 0.05,
+    "G_ref05": 0.05,
+    "G_m0": 0.05,
+    "G_tol0": 0.05,
+    "G_tol3": 0.05,
+    "P_demande": 0.14,
+    "S_serie": 0.14
+   },
+   "simulate_total_s": 1.09,
+   "splits": {
+    "train": [
+     "2026-01-22",
+     "2026-05-05"
+    ],
+    "validation": [
+     "2026-05-06",
+     "2026-06-02"
+    ],
+    "test": [
+     "2026-06-03",
+     "2026-06-30"
+    ]
+   }
+  }
+ },
+ "simulate_peak_rss_mib": 98.7,
+ "commit": "19428a0",
+ "src_modified": []
+}

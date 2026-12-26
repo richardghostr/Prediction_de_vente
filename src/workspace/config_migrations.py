@@ -86,7 +86,14 @@ HISTORICAL_DEFAULTS: List[Dict[str, Any]] = [  # noqa: E128
                                      'subsample_freq': 1,
                                      'colsample_bytree': 0.8,
                                      'reg_lambda': 1.0}},
-             'ensemble': {'members': ['weekday_mean', 'ets', 'lightgbm']}}}]
+             'ensemble': {'members': ['weekday_mean', 'ets', 'lightgbm']}}},
+    # Règle de sélection par défaut de M02 à M04-L06 (commit 31e1631), remplacée en M04-L07 (D-M04-55) : un espace
+    # resté sur ces valeurs n'a rien choisi et suit la nouvelle règle (aucune référence privilégiée).
+    {'selection': {'metric': 'weekly_WAPE',
+                   'relative_tolerance': 0.01,
+                   'reference': 'lightgbm',
+                   'reference_margin': 0.25,
+                   'complexity_order': ['naive', 'seasonal_naive', 'weekday_mean', 'ets', 'lightgbm', 'ensemble']}}]
 
 
 class ConfigUnreadable(DataValidationError):

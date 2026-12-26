@@ -70,9 +70,16 @@ export const num = (v, d) => {
 };
 export const compact = (v) => v == null ? "—" :
   new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
-export const money = (v, compactForm = false) => v == null ? "—" :
-  new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: compactForm ? 1 : 0,
-    notation: compactForm ? "compact" : "standard" }).format(v);
+// M04-L10 (ML-38) : la devise vient des données ; inconnue → « ¤ » (signe monétaire générique), jamais l'euro supposé.
+export const money = (v, compactForm = false, cur = null) => {
+  if (v == null) return "—";
+  const opts = { maximumFractionDigits: compactForm ? 1 : 0, notation: compactForm ? "compact" : "standard" };
+  const c = cur == null ? "" : String(cur).trim();
+  if (/^[A-Za-z]{3}$/.test(c)) {
+    try { return new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v); } catch { /* code non reconnu */ }
+  }
+  return `${new Intl.NumberFormat("fr-FR", opts).format(v)}\u00a0${c || "¤"}`;
+};
 export const pct = (v, d = 1) => v == null ? "—" :
   new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v);
 export const spct = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + pct(Math.abs(v), d);

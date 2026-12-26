@@ -10,7 +10,7 @@ const COLS = [
   { k: "store", label: "Magasin" },
   { k: "product", label: "Produit" },
   { k: "spark", label: "28 derniers jours → prévision", nosort: true },
-  { k: "forecast", label: "Prévu", r: true },
+  { k: "forecast", label: "Prévu", r: true, title: "Prévision ponctuelle du modèle (ventes, pas la demande)" },
   { k: "previous", label: "Avant", r: true },
   { k: "delta_pct", label: "Variation", r: true },
   { k: "revenue", label: "CA prévu", r: true, opt: "revenue" },
@@ -60,7 +60,7 @@ export async function render(el, c, alive) {
         <p>Du ${dateWeek(d.start)} au ${dateWeek(end)} · ${d.horizon} jours · ${num(d.rows.length, 0)} séries · cliquez une ligne pour le détail et la simulation</p></div>
       <div class="row wrap"><a class="btn" href="${api.csvUrl(c.space, c.horizon)}" download>${icon("download")}Exporter CSV</a></div>
     </div>
-    ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Au-delà de ${d.evaluated_horizon} jours, prévision indicative.</b> <span class="small">L'erreur n'a été mesurée que jusqu'à ${d.evaluated_horizon} jours.</span></div></div>` : ""}
+    ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Non évalué au-delà de ${d.evaluated_horizon} jours.</b> <span class="small">Les prévisions des jours suivants sont conservées à titre indicatif : leur erreur n'a pas été mesurée.</span></div></div>` : ""}
     ${fillSlot()}
     <div class="card">
       <div class="toolbar">
@@ -75,7 +75,7 @@ export async function render(el, c, alive) {
         <span class="small" id="f-sum"></span><span class="xs muted">Écart : de combien nos prévisions se sont trompées sur des mois jamais vus, par jour — ou par semaine (« /sem. ») pour les produits aux ventes irrégulières${c.expert ? " (WAPE test jour ou hebdo)" : ""}.${hasStock ? ` Stock conseillé : quantité qui couvre la demande des 7 prochains jours 9 fois sur 10${c.expert ? " (quantile 90 % étalonné sur la validation)" : ""}.` : ""}</span>
       </div>
       <div class="table-wrap" style="max-height:calc(100vh - 330px);min-height:320px"><table class="t" id="f-table">
-        <thead><tr>${cols.map((x) => `<th class="${x.r ? "r" : ""} ${x.nosort ? "" : "sortable"}" data-k="${x.k}" ${x.nosort ? "" : 'tabindex="0"'}>${x.label}${x.nosort ? "" : '<span class="arrow"></span>'}</th>`).join("")}</tr></thead>
+        <thead><tr>${cols.map((x) => `<th class="${x.r ? "r" : ""} ${x.nosort ? "" : "sortable"}" data-k="${x.k}" ${x.title ? `title="${x.title}"` : ""} ${x.nosort ? "" : 'tabindex="0"'}>${x.label}${x.nosort ? "" : '<span class="arrow"></span>'}</th>`).join("")}</tr></thead>
         <tbody></tbody></table></div>
       <div class="pager"><span class="small muted" id="f-pageinfo"></span>
         <div class="row"><button class="btn sm icon" id="f-prev" aria-label="Page précédente">${icon("left")}</button>
@@ -112,10 +112,21 @@ export async function render(el, c, alive) {
       if (y == null) return -1;
       return (typeof x === "string" ? cmp(x, y) : x - y) * dir;
     });
-    const tot = filtered.reduce((a, r) => a + (r.forecast || 0), 0);
-    const prev = filtered.reduce((a, r) => a + (r.previous || 0), 0);
-    const rev = filtered.reduce((a, r) => a + (r.revenue || 0), 0);
-    $("#f-sum", el).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s) · <b class="num">${num(tot)}</b> unités prévues ${delta(prev ? (tot - prev) / prev : null)}${hasRev ? ` · <b class="num">${money(rev)}</b> de CA prévu` : ""}`;
+    // M04-L10 (ML-41) : une somme par unité et par devise, jamais additionnées entre elles
+    const group = (rows, k) => rows.reduce((m, r) => { const g = r[k] ?? ""; (m[g] = m[g] || []).push(r); return m; }, {});
+    const byUnit = Object.entries(group(filtered, "unit"));
+    const qtyTxt = byUnit.map(([u, rs]) => {
+      const tot = rs.reduce((a, r) => a + (r.forecast || 0), 0), prev = rs.reduce((a, r) => a + (r.previous || 0), 0);
+      return `<b class="num">${num(tot)}</b> ${u ? esc(u) : "unités"} prévu(e)s ${byUnit.length === 1 ? delta(prev ? (tot - prev) / prev : null) : ""}`;
+    }).join(" · ") + (byUnit.length > 1 ? ` <span class="muted">(plusieurs unités : jamais additionnées)</span>` : "");
+    // M04-L08 (ML-30) : une série sans prix ne compte pas pour 0 : le total est déclaré partiel
+    const byCur = Object.entries(group(filtered.filter((r) => r.revenue != null), "currency"));
+    const noPrice = filtered.filter((r) => r.revenue == null).length;
+    const revAmt = byCur.map(([cur, rs]) => `<b class="num">${money(rs.reduce((a, r) => a + r.revenue, 0), false, cur || null)}</b>`).join(" · ")
+      + (byCur.length > 1 ? ` <span class="muted">(plusieurs devises : jamais additionnées)</span>` : "");
+    const revTxt = !byCur.length ? (noPrice ? ` · CA prévu inconnu : ${num(noPrice, 0)} série(s) sans prix` : "")
+      : noPrice ? ` · CA prévu <b>partiel</b> : ${revAmt} connu, ${num(noPrice, 0)} série(s) sans prix` : ` · ${revAmt} de CA prévu`;
+    $("#f-sum", el).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s) · ${qtyTxt}${hasRev ? revTxt : ""}`;
     $$("#f-table th", el).forEach((th) => {
       const on = th.dataset.k === st.sort;
       th.classList.toggle("sorted", on);
@@ -183,7 +194,7 @@ function cell(k, r) {
     case "forecast": return `<td class="r strong">${num(r.forecast)}</td>`;
     case "previous": return `<td class="r muted">${num(r.previous)}</td>`;
     case "delta_pct": return `<td class="r">${delta(r.delta_pct)}</td>`;
-    case "revenue": return `<td class="r">${money(r.revenue)}</td>`;
+    case "revenue": return `<td class="r">${money(r.revenue, false, r.currency)}</td>`;
     case "stock_90": return `<td class="r">${num(r.stock_90)}</td>`;
     case "profile": return `<td>${profileBadge(r.profile)}</td>`;
     case "wape_shown": return `<td class="r">${pct(r.wape_shown)}${r.per_week ? '<span class="xs muted"> /sem.</span>' : ""}</td>`;

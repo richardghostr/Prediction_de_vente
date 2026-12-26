@@ -1,0 +1,570 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §6.4",
+ "jeu": "online_retail_ii",
+ "sha": "b1fdcb3500b054172366b394bd07518489e6dbd5",
+ "label": "descriptif, développement seulement",
+ "data": {
+  "profile": "moyen (1 à 2 ans)",
+  "days": 648,
+  "overrides": {
+   "data": {
+    "known_future": [
+     "price"
+    ],
+    "carried_forward": [
+     "price"
+    ]
+   },
+   "features": {
+    "holiday_country": "GB"
+   }
+  },
+  "splits": {
+   "train": [
+    "2009-12-01",
+    "2011-05-20"
+   ],
+   "validation": [
+    "2011-05-21",
+    "2011-07-15"
+   ],
+   "test": [
+    "2011-07-16",
+    "2011-09-09"
+   ]
+  },
+  "series": 60,
+  "rows": 38586,
+  "unknown_share": 0.18765873632923857,
+  "zero_share_known": 0.09526240229701707
+ },
+ "preparation": {
+  "seed": 32801,
+  "audit": {
+   "rows_raw": 1067371,
+   "sheets": [
+    "Year 2009-2010",
+    "Year 2010-2011"
+   ],
+   "sheet_ranges": {
+    "Year 2009-2010": {
+     "min": "2009-12-01",
+     "max": "2010-12-09"
+    },
+    "Year 2010-2011": {
+     "min": "2010-12-01",
+     "max": "2011-12-09"
+    }
+   },
+   "overlap_duplicates_removed": 22523,
+   "overlap_rule": "soustraction exacte (ligne, rang d'occurrence) de la 2e feuille par la 1re",
+   "cancellation_lines": 19165,
+   "negative_quantity_lines": 22557,
+   "zero_or_negative_price_lines": 6029,
+   "technical_code_lines": 5992,
+   "exact_duplicate_lines": 11814,
+   "date_min": "2009-12-01",
+   "date_max": "2011-12-09",
+   "products": 5131,
+   "currency": "GBP",
+   "unit": "pièce (non déclarée)",
+   "shop_days_dev": 526,
+   "dev_end": "2011-09-09",
+   "chosen_products": 60,
+   "chosen_active_days_min": 442
+  },
+  "sealed": {
+   "rows": 17182,
+   "sha256": "9b217b0e770df7465ae24d1a9cb2f95b1a3d6c050e037e4750c4d259bd5a7252"
+  },
+  "mapping": {
+   "date": "Date",
+   "product_id": "Article",
+   "quantity": "Quantite",
+   "price": "Prix"
+  },
+  "m03": {
+   "reader": {
+    "encoding": "utf-8",
+    "rows": 104243,
+    "ambiguities": 0
+   },
+   "missing_days": "zero (choix explicite : journal exhaustif)",
+   "questions": [],
+   "decisions": {},
+   "stats": {
+    "rows_in": 104243,
+    "rows_out": 38586,
+    "n_series": 60,
+    "n_stores": 1,
+    "n_products": 60,
+    "start": "2009-12-01",
+    "end": "2011-09-09",
+    "days": 648,
+    "zero_share": 0.265,
+    "stockout_days": null,
+    "target": "quantity_sold",
+    "rows_quarantined": 0,
+    "rows_excluded": 0
+   },
+   "rows_out": 38586,
+   "series": 60,
+   "closed_days_set_unknown_rows": 7241,
+   "notes": [
+    "Pas de colonne magasin : un magasin unique est supposé.",
+    "Format de date : AAAA-MM-JJ.",
+    "120 prix nul(s) ou négatif(s) considérés comme inconnus.",
+    "1 646 ligne(s) de quantité négative comptées comme retours, à part des ventes (ventes brutes conservées).",
+    "75 810 ligne(s) d'un même jour et produit agrégée(s) (quantités sommées).",
+    "10 153 jour(s) absent(s) du fichier (entre la 1re vente de chaque série et la fin) comptés comme zéro vente."
+   ]
+  }
+ },
+ "resources": {
+  "m04": {
+   "status": "ok",
+   "motif": null,
+   "train_s": 64.33,
+   "test_s": 28.91,
+   "wall_s": 95.9,
+   "peak_rss_tree_mib": 3514.3
+  },
+  "l00": {
+   "status": "ok",
+   "motif": null,
+   "train_s": 45.5,
+   "test_s": 1.04,
+   "wall_s": 48.4,
+   "peak_rss_tree_mib": 2143.5
+  }
+ },
+ "selected": {
+  "m04": "ensemble",
+  "l00": "lightgbm"
+ },
+ "common_rows": 2820,
+ "abstentions": {
+  "m04": 0,
+  "naive": 0,
+  "seasonal_naive": 0,
+  "weekday_mean": 0,
+  "l00": 0
+ },
+ "global": {
+  "m04": {
+   "rows": 2820,
+   "origins": 8,
+   "weeks": 0,
+   "volume": 130005.0,
+   "weekly_WAPE": null,
+   "WAPE": 0.8164211665722105,
+   "bias_pct": -0.11525524187051454,
+   "motif": "0 semaine(s) complète(s) (minimum 4)",
+   "weekly_WAPE_moteur": 0.4489875495214692
+  },
+  "naive": {
+   "rows": 2820,
+   "origins": 8,
+   "weeks": 0,
+   "volume": 130005.0,
+   "weekly_WAPE": null,
+   "WAPE": 0.9755240183069882,
+   "bias_pct": -0.2739971539556171,
+   "motif": "0 semaine(s) complète(s) (minimum 4)",
+   "weekly_WAPE_moteur": 0.7717780085381332
+  },
+  "seasonal_naive": {
+   "rows": 2820,
+   "origins": 8,
+   "weeks": 0,
+   "volume": 130005.0,
+   "weekly_WAPE": null,
+   "WAPE": 1.0824045229029653,
+   "bias_pct": -0.038275450944194454,
+   "motif": "0 semaine(s) complète(s) (minimum 4)",
+   "weekly_WAPE_moteur": 0.6054382523749087
+  },
+  "weekday_mean": {
+   "rows": 2820,
+   "origins": 8,
+   "weeks": 0,
+   "volume": 130005.0,
+   "weekly_WAPE": null,
+   "WAPE": 0.936642821429945,
+   "bias_pct": -0.025829134776867567,
+   "motif": "0 semaine(s) complète(s) (minimum 4)",
+   "weekly_WAPE_moteur": 0.5075221465841058
+  },
+  "l00": {
+   "rows": 2820,
+   "origins": 8,
+   "weeks": 0,
+   "volume": 130005.0,
+   "weekly_WAPE": null,
+   "WAPE": 0.7875141501758878,
+   "bias_pct": -0.21579006297772108,
+   "motif": "0 semaine(s) complète(s) (minimum 4)",
+   "weekly_WAPE_moteur": 0.45061090961416855
+  }
+ },
+ "closed_dates": 122,
+ "forecast_on_closed_days": {
+  "m04": {
+   "rows": 540,
+   "share_of_forecast_volume": 0.1419986379285946
+  },
+  "naive": {
+   "rows": 540,
+   "share_of_forecast_volume": 0.16593909616302294
+  },
+  "seasonal_naive": {
+   "rows": 540,
+   "share_of_forecast_volume": 0.15687606403454274
+  },
+  "weekday_mean": {
+   "rows": 540,
+   "share_of_forecast_volume": 0.15238825268046083
+  },
+  "l00": {
+   "rows": 540,
+   "share_of_forecast_volume": 0.18852850351781916
+  }
+ },
+ "by_demand_class": {
+  "erratique": {
+   "series": 60,
+   "m04": {
+    "rows": 2820,
+    "origins": 8,
+    "weeks": 0,
+    "volume": 130005.0,
+    "weekly_WAPE": null,
+    "WAPE": 0.8164211665722105,
+    "bias_pct": -0.11525524187051454,
+    "motif": "0 semaine(s) complète(s) (minimum 4)",
+    "weekly_WAPE_moteur": 0.4489875495214692
+   },
+   "naive": {
+    "rows": 2820,
+    "origins": 8,
+    "weeks": 0,
+    "volume": 130005.0,
+    "weekly_WAPE": null,
+    "WAPE": 0.9755240183069882,
+    "bias_pct": -0.2739971539556171,
+    "motif": "0 semaine(s) complète(s) (minimum 4)",
+    "weekly_WAPE_moteur": 0.7717780085381332
+   },
+   "seasonal_naive": {
+    "rows": 2820,
+    "origins": 8,
+    "weeks": 0,
+    "volume": 130005.0,
+    "weekly_WAPE": null,
+    "WAPE": 1.0824045229029653,
+    "bias_pct": -0.038275450944194454,
+    "motif": "0 semaine(s) complète(s) (minimum 4)",
+    "weekly_WAPE_moteur": 0.6054382523749087
+   },
+   "weekday_mean": {
+    "rows": 2820,
+    "origins": 8,
+    "weeks": 0,
+    "volume": 130005.0,
+    "weekly_WAPE": null,
+    "WAPE": 0.936642821429945,
+    "bias_pct": -0.025829134776867567,
+    "motif": "0 semaine(s) complète(s) (minimum 4)",
+    "weekly_WAPE_moteur": 0.5075221465841058
+   },
+   "l00": {
+    "rows": 2820,
+    "origins": 8,
+    "weeks": 0,
+    "volume": 130005.0,
+    "weekly_WAPE": null,
+    "WAPE": 0.7875141501758878,
+    "bias_pct": -0.21579006297772108,
+    "motif": "0 semaine(s) complète(s) (minimum 4)",
+    "weekly_WAPE_moteur": 0.45061090961416855
+   }
+  }
+ },
+ "horizons_validation_m04": {
+  "7": [
+   {
+    "band": "J1-7",
+    "n": 2820,
+    "weekly_WAPE": 0.5992019867572141,
+    "WAPE": 0.9975162063182168,
+    "bias_pct": 0.10808260644652325,
+    "status": "évalué",
+    "motif": null
+   }
+  ],
+  "14": [
+   {
+    "band": "J1-7",
+    "n": 2460,
+    "weekly_WAPE": 0.5611631857642437,
+    "WAPE": 0.9685767977343442,
+    "bias_pct": 0.05321174386561697,
+    "status": "évalué",
+    "motif": null
+   },
+   {
+    "band": "J8-14",
+    "n": 2460,
+    "weekly_WAPE": 0.6363432722273412,
+    "WAPE": 1.0595626387390775,
+    "bias_pct": 0.23562539466987922,
+    "status": "évalué",
+    "motif": null
+   }
+  ],
+  "28": [
+   {
+    "band": "J1-7",
+    "n": 1740,
+    "weekly_WAPE": 0.5634000264167089,
+    "WAPE": 0.9691516684382414,
+    "bias_pct": 0.06475193687948237,
+    "status": "évalué",
+    "motif": null
+   },
+   {
+    "band": "J8-14",
+    "n": 1740,
+    "weekly_WAPE": 0.6260786911051001,
+    "WAPE": 1.0685326079135877,
+    "bias_pct": 0.27289801391185714,
+    "status": "évalué",
+    "motif": null
+   },
+   {
+    "band": "J15-28",
+    "n": 3600,
+    "weekly_WAPE": 0.636366197565649,
+    "WAPE": 1.0588641326306225,
+    "bias_pct": 0.23417425397370673,
+    "status": "évalué",
+    "motif": null
+   }
+  ],
+  "90": []
+ },
+ "intervals_m04": {
+  "rows": 2820,
+  "levels_available": [
+   "0.025",
+   "0.1",
+   "0.9",
+   "0.975"
+  ],
+  "coverage_80_inclusive": 0.8113475177304964,
+  "coverage_95_inclusive": 0.9592198581560284,
+  "c5d": {
+   "cumul": {
+    "0.025": {
+     "level": 0.025,
+     "n": 2820,
+     "below": 0.0,
+     "at_or_below": 0.11702127659574468,
+     "margin": 0.015880005789547014,
+     "ok": true,
+     "motif": null
+    },
+    "0.1": {
+     "level": 0.1,
+     "n": 2820,
+     "below": 0.02021276595744681,
+     "at_or_below": 0.12234042553191489,
+     "margin": 0.021298653657320643,
+     "ok": true,
+     "motif": null
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 2820,
+     "below": 0.8315602836879432,
+     "at_or_below": 0.8315602836879432,
+     "margin": 0.02129865365732064,
+     "ok": false,
+     "motif": null
+    },
+    "0.975": {
+     "level": 0.975,
+     "n": 2820,
+     "below": 0.9592198581560284,
+     "at_or_below": 0.9592198581560284,
+     "margin": 0.015880005789547014,
+     "ok": true,
+     "motif": null
+    }
+   },
+   "0": {
+    "0.025": {
+     "level": 0.025,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 200)"
+    },
+    "0.1": {
+     "level": 0.1,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    },
+    "0.975": {
+     "level": 0.975,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 200)"
+    }
+   },
+   ">0,3": {
+    "0.025": {
+     "level": 0.025,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 200)"
+    },
+    "0.1": {
+     "level": 0.1,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    },
+    "0.975": {
+     "level": 0.975,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 200)"
+    }
+   }
+  },
+  "width_80_relative": 1.8242640855689676
+ },
+ "intervals_l00": {
+  "rows": 2820,
+  "levels_available": [
+   "0.1",
+   "0.9"
+  ],
+  "coverage_80_inclusive": 0.8421985815602837,
+  "coverage_95_inclusive": null,
+  "c5d": {
+   "cumul": {
+    "0.1": {
+     "level": 0.1,
+     "n": 2820,
+     "below": 0.012056737588652482,
+     "at_or_below": 0.12127659574468085,
+     "margin": 0.021298653657320643,
+     "ok": true,
+     "motif": null
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 2820,
+     "below": 0.8542553191489362,
+     "at_or_below": 0.8542553191489362,
+     "margin": 0.02129865365732064,
+     "ok": false,
+     "motif": null
+    }
+   },
+   "0": {
+    "0.1": {
+     "level": 0.1,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    }
+   },
+   ">0,3": {
+    "0.1": {
+     "level": 0.1,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 0,
+     "below": null,
+     "at_or_below": null,
+     "margin": null,
+     "ok": null,
+     "motif": "effectif insuffisant (0 lignes, au moins 50)"
+    }
+   }
+  },
+  "width_80_relative": 1.6375973636712702
+ },
+ "pinball_10_50_90": {
+  "m04": 13.058817593965538,
+  "l00": 13.129627528790687
+ },
+ "lecture": {
+  "weekly_WAPE": {
+   "motif": "indéfini pour toutes les baselines (aucune semaine mesurable)"
+  },
+  "weekly_WAPE_moteur": {
+   "best_baseline": "weekday_mean",
+   "m04_vs_best_baseline": 0.884665925503733,
+   "m04_vs_l00": 0.9963974239015
+  }
+ }
+}

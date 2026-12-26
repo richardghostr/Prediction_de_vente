@@ -1,0 +1,326 @@
+{
+ "perimetre": "développement, du 2024-01-02 au 2025-08-04 (test du développement exclu)",
+ "nature": "commandes de détaillants auprès du distributeur, pas une demande de consommateurs",
+ "series": 120,
+ "stores": 12,
+ "products": 60,
+ "completude": {
+  "store_months": 240,
+  "min": 0.99,
+  "median": 1.0,
+  "below_0_99": 0
+ },
+ "zeros": {
+  "known_rows": 66895,
+  "zero_rows": 62410,
+  "zero_share": 0.9329546303909111,
+  "on_days_without_any_store_order": 0.9170165037654222,
+  "on_days_store_ordered_other_products": 0.08298349623457779,
+  "lecture": "un zéro un jour sans aucune commande du magasin peut être un jour sans livraison (calendrier de commande), pas une absence de besoin"
+ },
+ "frequence_commande": {
+  "stores": {
+   "010180": {
+    "order_days_per_week": 0.9534482758620689,
+    "dominant_weekday": 0,
+    "dominant_weekday_share": 0.7341772151898734
+   },
+   "2478": {
+    "order_days_per_week": 1.0017241379310344,
+    "dominant_weekday": 3,
+    "dominant_weekday_share": 0.8674698795180723
+   },
+   "2515": {
+    "order_days_per_week": 0.9896551724137931,
+    "dominant_weekday": 3,
+    "dominant_weekday_share": 0.8780487804878049
+   },
+   "2522": {
+    "order_days_per_week": 1.0017241379310344,
+    "dominant_weekday": 2,
+    "dominant_weekday_share": 0.8554216867469879
+   },
+   "2636": {
+    "order_days_per_week": 1.9189655172413793,
+    "dominant_weekday": 3,
+    "dominant_weekday_share": 0.4528301886792453
+   },
+   "4155": {
+    "order_days_per_week": 0.3620689655172414,
+    "dominant_weekday": 4,
+    "dominant_weekday_share": 0.8
+   },
+   "4232": {
+    "order_days_per_week": 0.9413793103448276,
+    "dominant_weekday": 4,
+    "dominant_weekday_share": 0.6410256410256411
+   },
+   "4313": {
+    "order_days_per_week": 0.9534482758620689,
+    "dominant_weekday": 4,
+    "dominant_weekday_share": 0.8987341772151899
+   },
+   "5091": {
+    "order_days_per_week": 0.8689655172413793,
+    "dominant_weekday": 0,
+    "dominant_weekday_share": 0.625
+   },
+   "5257": {
+    "order_days_per_week": 1.206896551724138,
+    "dominant_weekday": 4,
+    "dominant_weekday_share": 0.59
+   },
+   "5558": {
+    "order_days_per_week": 0.8448275862068965,
+    "dominant_weekday": 4,
+    "dominant_weekday_share": 0.7428571428571429
+   },
+   "5736": {
+    "order_days_per_week": 0.9775862068965516,
+    "dominant_weekday": 0,
+    "dominant_weekday_share": 0.6172839506172839
+   }
+  },
+  "median_order_days_per_week": 0.9655172413793103
+ },
+ "quantites_positives": {
+  "n": 4485,
+  "p10": 6.0,
+  "p25": 12.0,
+  "p50": 12.0,
+  "p75": 30.0,
+  "p90": 60.0,
+  "p99": 360.0,
+  "max": 3600.0,
+  "share_multiple_of_6": 0.9317725752508361,
+  "share_multiple_of_12": 0.7991081382385731
+ },
+ "profils_demande": {
+  "intermittent": 90,
+  "sporadique_volumineux": 25,
+  "indetermine": 5
+ },
+ "niveau": {
+  "quarters": [
+   "2024Q1",
+   "2024Q2",
+   "2024Q3",
+   "2024Q4",
+   "2025Q1",
+   "2025Q2"
+  ],
+  "total_by_quarter": {
+   "2024Q1": 23577.0,
+   "2024Q2": 28632.0,
+   "2024Q3": 26126.0,
+   "2024Q4": 26510.0,
+   "2025Q1": 27848.0,
+   "2025Q2": 25466.0
+  },
+  "series_ratio_last_vs_previous": {
+   "median": 1.0,
+   "above_2": 6,
+   "below_0_5": 19,
+   "undefined_previous_zero": 0
+  }
+ },
+ "z1": {
+  "validation": {
+   "rows": 6719,
+   "z1_rows_share": 0.11876767376097634,
+   "actual_volume_on_z1_rows": 2376.0,
+   "actual_volume_total": 16471.0,
+   "bias_contribution_share": 0.3373755751027648
+  },
+  "test_dev": {
+   "rows": 6720,
+   "z1_rows_share": 0.11875,
+   "actual_volume_on_z1_rows": 3183.0,
+   "actual_volume_total": 15565.0,
+   "bias_contribution_share": 0.5580613969262428
+  }
+ },
+ "contribution_biais": {
+  "validation": {
+   "ensemble": {
+    "bias_pct": -0.19025276651434678,
+    "by_class_points": {
+     "indetermine": -0.026981020232942396,
+     "intermittent": -0.01603482350815383,
+     "sporadique_volumineux": -0.14723692277325048
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03824904377390565,
+     "intermittent": 0.6349341266468338,
+     "sporadique_volumineux": 0.3268168295792605
+    }
+   },
+   "ets": {
+    "bias_pct": -0.07563982656729949,
+    "by_class_points": {
+     "indetermine": -0.02991250110199017,
+     "intermittent": 0.06297128190773542,
+     "sporadique_volumineux": -0.10869860737304475
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03824904377390565,
+     "intermittent": 0.6349341266468338,
+     "sporadique_volumineux": 0.3268168295792605
+    }
+   },
+   "lightgbm": {
+    "bias_pct": -0.4275755186924548,
+    "by_class_points": {
+     "indetermine": -0.03773446342781265,
+     "intermittent": -0.1394286150392032,
+     "sporadique_volumineux": -0.25041244022543907
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03824904377390565,
+     "intermittent": 0.6349341266468338,
+     "sporadique_volumineux": 0.3268168295792605
+    }
+   },
+   "naive": {
+    "bias_pct": -0.47131321716957075,
+    "by_class_points": {
+     "indetermine": -0.03824904377390565,
+     "intermittent": -0.1784955376115597,
+     "sporadique_volumineux": -0.2545686357841054
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03824904377390565,
+     "intermittent": 0.6349341266468338,
+     "sporadique_volumineux": 0.3268168295792605
+    }
+   },
+   "seasonal_naive": {
+    "bias_pct": -0.0317527776091312,
+    "by_class_points": {
+     "indetermine": 0.0,
+     "intermittent": -0.01390322384797523,
+     "sporadique_volumineux": -0.017849553761155972
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03824904377390565,
+     "intermittent": 0.6349341266468338,
+     "sporadique_volumineux": 0.3268168295792605
+    }
+   },
+   "weekday_mean": {
+    "bias_pct": -0.06754295428328577,
+    "by_class_points": {
+     "indetermine": -0.013296096169024345,
+     "intermittent": 0.028352862607006254,
+     "sporadique_volumineux": -0.08259972072126769
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03824904377390565,
+     "intermittent": 0.6349341266468338,
+     "sporadique_volumineux": 0.3268168295792605
+    }
+   },
+   "selected_by_method": {
+    "modele": {
+     "rows": 5921,
+     "bias_points": -0.283321982173725
+    },
+    "zero_observe": {
+     "rows": 798,
+     "bias_points": -0.14425353651872988
+    }
+   }
+  },
+  "test_dev": {
+   "ensemble": {
+    "bias_pct": -0.11610867426290315,
+    "by_class_points": {
+     "indetermine": -0.021182424658068192,
+     "intermittent": -0.14458214240696898,
+     "sporadique_volumineux": 0.049655892802133984
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03854802441374879,
+     "intermittent": 0.8024413748795374,
+     "sporadique_volumineux": 0.15901060070671377
+    }
+   },
+   "ets": {
+    "bias_pct": -0.0008044360126023374,
+    "by_class_points": {
+     "indetermine": -0.02486784120266965,
+     "intermittent": -0.07008628853552976,
+     "sporadique_volumineux": 0.09414969372559703
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03854802441374879,
+     "intermittent": 0.8024413748795374,
+     "sporadique_volumineux": 0.15901060070671377
+    }
+   },
+   "lightgbm": {
+    "bias_pct": -0.3664422420925222,
+    "by_class_points": {
+     "indetermine": -0.0377157321611912,
+     "intermittent": -0.30922711587779605,
+     "sporadique_volumineux": -0.019499394053534902
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03854802441374879,
+     "intermittent": 0.8024413748795374,
+     "sporadique_volumineux": 0.15901060070671377
+    }
+   },
+   "naive": {
+    "bias_pct": -0.270992611628654,
+    "by_class_points": {
+     "indetermine": -0.03854802441374879,
+     "intermittent": -0.18361708962415677,
+     "sporadique_volumineux": -0.048827497590748475
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03854802441374879,
+     "intermittent": 0.8024413748795374,
+     "sporadique_volumineux": 0.15901060070671377
+    }
+   },
+   "seasonal_naive": {
+    "bias_pct": -0.005075489881143591,
+    "by_class_points": {
+     "indetermine": 0.0,
+     "intermittent": 0.005910697076774815,
+     "sporadique_volumineux": -0.010986186957918406
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03854802441374879,
+     "intermittent": 0.8024413748795374,
+     "sporadique_volumineux": 0.15901060070671377
+    }
+   },
+   "weekday_mean": {
+    "bias_pct": 0.018920655316415035,
+    "by_class_points": {
+     "indetermine": -0.0009637006103437199,
+     "intermittent": -0.05443302280758111,
+     "sporadique_volumineux": 0.07431737873433987
+    },
+    "by_class_volume_share": {
+     "indetermine": 0.03854802441374879,
+     "intermittent": 0.8024413748795374,
+     "sporadique_volumineux": 0.15901060070671377
+    }
+   },
+   "selected_by_method": {
+    "modele": {
+     "rows": 5922,
+     "bias_points": -0.16194497257758478
+    },
+    "zero_observe": {
+     "rows": 798,
+     "bias_points": -0.20449726951493735
+    }
+   }
+  }
+ },
+ "selected": "lightgbm"
+}

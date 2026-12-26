@@ -549,12 +549,14 @@ def test_cancel_before_production_save_preserves_previous_model(tmp_path, monkey
     production.write_bytes(b"previous-valid-model")
     cfg = SimpleNamespace()
     run = {"test_evaluated": True, "data_checksums": {"sales": "same"}, "selected": "ets"}
-    dataset = SimpleNamespace(checksums={"sales": "same"}, df=pd.DataFrame())
+    from src.forecasting.target import TargetPolicy        # M04-L01 : politique de cible du run (défaut)
+    dataset = SimpleNamespace(checksums={"sales": "same"}, df=pd.DataFrame(),
+                              target_report={"policy_sha256": TargetPolicy().fingerprint()})
     model = Mock(refit=Mock(return_value=object()))
     save_model = Mock()
     monkeypatch.setattr(train, "get_run", lambda *_args: run_dir)
     monkeypatch.setattr(train, "load_json", lambda *_args: run.copy())
-    monkeypatch.setattr(train, "load_sales", lambda *_args: dataset)
+    monkeypatch.setattr(train, "load_sales", lambda *_args, **_kw: dataset)
     monkeypatch.setattr(train, "load_model", lambda *_args: model)
     monkeypatch.setattr(train, "save_model", save_model)
     monkeypatch.setattr(train, "save_json", Mock())

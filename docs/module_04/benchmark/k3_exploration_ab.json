@@ -1,0 +1,280 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §4.2 (exploration, sans décision)",
+ "sha": "0f388ac586f4e9aad0db437d9653177511e45e4b",
+ "seeds": {
+  "A": [
+   30101,
+   30102,
+   30103
+  ],
+  "B": [
+   30201,
+   30202,
+   30203
+  ]
+ },
+ "results": {
+  "160/anterieur": {
+   "n": 2688,
+   "levels": {
+    "0.025": {
+     "level": 0.025,
+     "n": 2688,
+     "below": 0.0,
+     "at_or_below": 0.31919642857142855,
+     "margin": 0.016022650697871448,
+     "ok": true,
+     "motif": null
+    },
+    "0.1": {
+     "level": 0.1,
+     "n": 2688,
+     "below": 0.052083333333333336,
+     "at_or_below": 0.3712797619047619,
+     "margin": 0.021572751247156893,
+     "ok": true,
+     "motif": null
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 2688,
+     "below": 0.9241071428571429,
+     "at_or_below": 0.9241071428571429,
+     "margin": 0.021572751247156893,
+     "ok": false,
+     "motif": null
+    },
+    "0.975": {
+     "level": 0.975,
+     "n": 2688,
+     "below": 0.984375,
+     "at_or_below": 0.984375,
+     "margin": 0.01602265069787145,
+     "ok": true,
+     "motif": null
+    }
+   },
+   "classes": {
+    "0": {
+     "n": 1316,
+     "levels": {
+      "0.025": {
+       "level": 0.025,
+       "n": 1316,
+       "below": 0.0,
+       "at_or_below": 0.0,
+       "margin": 0.01860744711843509,
+       "ok": false,
+       "motif": null
+      },
+      "0.1": {
+       "level": 0.1,
+       "n": 1316,
+       "below": 0.10410334346504559,
+       "at_or_below": 0.10410334346504559,
+       "margin": 0.026539535392599137,
+       "ok": true,
+       "motif": null
+      },
+      "0.9": {
+       "level": 0.9,
+       "n": 1316,
+       "below": 0.9270516717325228,
+       "at_or_below": 0.9270516717325228,
+       "margin": 0.026539535392599137,
+       "ok": false,
+       "motif": null
+      },
+      "0.975": {
+       "level": 0.975,
+       "n": 1316,
+       "below": 1.0,
+       "at_or_below": 1.0,
+       "margin": 0.018607447118435094,
+       "ok": false,
+       "motif": null
+      }
+     }
+    },
+    ">0,3": {
+     "n": 1344,
+     "levels": {
+      "0.025": {
+       "level": 0.025,
+       "n": 1344,
+       "below": 0.0,
+       "at_or_below": 0.6383928571428571,
+       "margin": 0.018517314298365586,
+       "ok": true,
+       "motif": null
+      },
+      "0.1": {
+       "level": 0.1,
+       "n": 1344,
+       "below": 0.0,
+       "at_or_below": 0.6383928571428571,
+       "margin": 0.026366341767699426,
+       "ok": true,
+       "motif": null
+      },
+      "0.9": {
+       "level": 0.9,
+       "n": 1344,
+       "below": 0.9226190476190477,
+       "at_or_below": 0.9226190476190477,
+       "margin": 0.026366341767699426,
+       "ok": true,
+       "motif": null
+      },
+      "0.975": {
+       "level": 0.975,
+       "n": 1344,
+       "below": 0.96875,
+       "at_or_below": 0.96875,
+       "margin": 0.01851731429836559,
+       "ok": true,
+       "motif": null
+      }
+     }
+    }
+   },
+   "coverage_80_inclusive": 0.8720238095238095,
+   "coverage_95_inclusive": 0.984375,
+   "width_80_mean": 8.348071647513454,
+   "width_80_relative": 0.8948285914788916,
+   "pinball_10_50_90": 0.7714862971158661,
+   "c5d_ok": false
+  },
+  "180/anterieur": {
+   "n": 2688,
+   "levels": {
+    "0.025": {
+     "level": 0.025,
+     "n": 2688,
+     "below": 0.0,
+     "at_or_below": 0.31733630952380953,
+     "margin": 0.016022650697871448,
+     "ok": true,
+     "motif": null
+    },
+    "0.1": {
+     "level": 0.1,
+     "n": 2688,
+     "below": 0.05319940476190476,
+     "at_or_below": 0.3705357142857143,
+     "margin": 0.021572751247156893,
+     "ok": true,
+     "motif": null
+    },
+    "0.9": {
+     "level": 0.9,
+     "n": 2688,
+     "below": 0.9185267857142857,
+     "at_or_below": 0.9185267857142857,
+     "margin": 0.021572751247156893,
+     "ok": true,
+     "motif": null
+    },
+    "0.975": {
+     "level": 0.975,
+     "n": 2688,
+     "below": 0.9799107142857143,
+     "at_or_below": 0.9799107142857143,
+     "margin": 0.01602265069787145,
+     "ok": true,
+     "motif": null
+    }
+   },
+   "classes": {
+    "0": {
+     "n": 1316,
+     "levels": {
+      "0.025": {
+       "level": 0.025,
+       "n": 1316,
+       "below": 0.0,
+       "at_or_below": 0.0,
+       "margin": 0.01860744711843509,
+       "ok": false,
+       "motif": null
+      },
+      "0.1": {
+       "level": 0.1,
+       "n": 1316,
+       "below": 0.10562310030395136,
+       "at_or_below": 0.10562310030395136,
+       "margin": 0.026539535392599137,
+       "ok": true,
+       "motif": null
+      },
+      "0.9": {
+       "level": 0.9,
+       "n": 1316,
+       "below": 0.9171732522796353,
+       "at_or_below": 0.9171732522796353,
+       "margin": 0.026539535392599137,
+       "ok": true,
+       "motif": null
+      },
+      "0.975": {
+       "level": 0.975,
+       "n": 1316,
+       "below": 1.0,
+       "at_or_below": 1.0,
+       "margin": 0.018607447118435094,
+       "ok": false,
+       "motif": null
+      }
+     }
+    },
+    ">0,3": {
+     "n": 1344,
+     "levels": {
+      "0.025": {
+       "level": 0.025,
+       "n": 1344,
+       "below": 0.0,
+       "at_or_below": 0.6346726190476191,
+       "margin": 0.018517314298365586,
+       "ok": true,
+       "motif": null
+      },
+      "0.1": {
+       "level": 0.1,
+       "n": 1344,
+       "below": 0.0,
+       "at_or_below": 0.6346726190476191,
+       "margin": 0.026366341767699426,
+       "ok": true,
+       "motif": null
+      },
+      "0.9": {
+       "level": 0.9,
+       "n": 1344,
+       "below": 0.9196428571428571,
+       "at_or_below": 0.9196428571428571,
+       "margin": 0.026366341767699426,
+       "ok": true,
+       "motif": null
+      },
+      "0.975": {
+       "level": 0.975,
+       "n": 1344,
+       "below": 0.9598214285714286,
+       "at_or_below": 0.9598214285714286,
+       "margin": 0.01851731429836559,
+       "ok": true,
+       "motif": null
+      }
+     }
+    }
+   },
+   "coverage_80_inclusive": 0.8653273809523809,
+   "coverage_95_inclusive": 0.9799107142857143,
+   "width_80_mean": 8.336109239008286,
+   "width_80_relative": 0.8795172757567324,
+   "pinball_10_50_90": 0.80144441499943,
+   "c5d_ok": false
+  }
+ }
+}

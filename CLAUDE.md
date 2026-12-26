@@ -23,6 +23,50 @@ doit être explicable. Plan directeur : `README_REFONTE.md`. Langue de travail :
   - espaces : `store.py`.
 - `src/data`, `src/features`, `src/models`, `src/evaluation`, `src/inference` : pipeline ML
   (`src/pipeline.py`).
+- `src/forecasting/target.py` (M04-L01) : politique de cible (clé facultative `target` de `pipeline.yaml`),
+  appliquée par `load_sales` ; colonne cible = valeur d'apprentissage, `_eval_target` = valeur d'évaluation
+  (lue par `backtest`, jamais vue par un modèle) ; effectifs et empreinte dans `run.json` → `target`. JSON des
+  runs strict (`src/utils/jsonsafe.py` : `null`, jamais `NaN`). Décisions D-M04-13 à 17. L02 : défaut
+  `imputed: exclude`, runs relus avec LEUR politique (vérifiée : version, empreinte), D-M04-18 à 20.
+- `src/forecasting/availability.py` (M04-L02) : scénario d'information unique du backtest ET de l'inférence
+  (prix reporté ; promotions d'un plan connu à l'origine sinon 0 ; `oracle` = mesure seulement).
+  `src/evaluation/protocol.py` : blocs de validation sélection / étalonnage, abstention, `run.json` →
+  `protocol`. Métriques du test « sans plan » (`information_scenario`). Décisions D-M04-21 à 24.
+- `src/forecasting/profile.py` (M04-L03) : profil de chaque série à l'origine (`statistique` / `qualite` /
+  `metier`, classes multidimensionnelles, « indéterminé » + motif), publié par run dans `series_profiles.json`.
+  Décrit seulement : aucune sélection de modèle (L07). Seuils conventionnels à requalifier en L07. L03 a aussi
+  purgé l'étalonnage, écarté les séries inconnues à l'origine, fixé les versions de plan et refusé les
+  variables observées dans `known_future` (D-M04-25 à 31).
+- `src/features/contract.py` (M04-L04) : contrat versionné des caractéristiques du modèle global (v2 ; doc générée
+  `docs/module_04/CONTRAT_CARACTERISTIQUES.md`). `global_gbm` : modèles sans `feature_version` = v1, recalcul
+  identique (fixtures `tests/module04/fixtures`) ; caractéristiques bornées à l'origine pour h = 1 … 90, agrégats par
+  série-jour observée, aucun epsilon ; clés composites ambiguës refusées (`src/data/keys.ambiguous_keys`). D-M04-32 à 38.
+- `src/forecasting/fallback.py` (M04-L05) : repli explicable (série, même produit dans d'autres magasins, abstention ;
+  jamais 0 silencieux ni part des ventes d'un magasin) ; chaque modèle publie `last_fallback` (méthode, source,
+  motif). Backtest : abstentions comptées (`attrs["fallback"]`), sélection et test sur la population commune ;
+  production : série en abstention retirée et signalée (`model_info`). Baselines k ≥ ⌈h/7⌉ ; ETS ≥ 56 jours
+  observés, échecs tracés, processus bornés par la RAM (`src/utils/memory.py`) ; `src/models/lgb_compat.py`
+  (`eval_X`) ; Croston/SBA/TSB (`src/models/intermittent.py`) évalués et rejetés, non enregistrés. Catalogue :
+  `docs/module_04/CATALOGUE_MODELES.md`. D-M04-39 à 46.
+- M04-L06 : réglages d'apprentissage de `global_gbm` (`scaling`, `promo_training`, `early_stopping_rounds`, calendrier)
+  publiés dans `describe()["training"]` ; banc `tests/performance/experiment_m04_l06.py` (un processus par
+  configuration, graines 42 et 7) ; totaux partiels (`predict.totals_scope`, alerte du tableau de bord). D-M04-47 à 52.
+- M04-L07 : `src/forecasting/selection.py` (validité des scores, couverture, population commune des admissibles,
+  départage explicable, routage par profil / série scellé, simulation imbriquée `nested`) ; `train.select_model`
+  délègue au moteur ; aucune référence privilégiée par défaut. D-M04-53 à 58.
+- M04-L08 : `predict.predict_path` (modèles directs en un appel ; modèles à décalages par blocs, prévisions
+  réinjectées jamais lues comme observées, `observed_through`), origine commune, `src/forecasting/hierarchy.py`
+  (agrégats bottom-up, partiels déclarés, prix inconnu = `null`), `src/evaluation/horizons.py` (tranches, semaines
+  complètes, cumul, mois ; `run.json` → `horizons` mesurés), weekly_WAPE sur semaines de 7 jours. Contrat :
+  `docs/module_04/CONTRAT_PREVISION.md`. D-M04-60 à 67.
+- M04-L09 : `src/models/uncertainty.py` (intervalles centraux 50/80/95 %, bloc d'étalonnage dédié, agrégats étalonnés
+  directement, jamais de fourchette tirée du test), `src/forecasting/units.py` (unités et devises tracées). D-M04-68 à 72.
+- M04-L10 : `src/serve/explain.py` + `GET /api/spaces/{space}/explain` (fiche explicative lue dans les artefacts du run,
+  lecture métier / experte, importance ≠ cause, modèle actif ≠ entraîné, alignement sur la version des données ;
+  `docs/module_04/CONTRAT_EXPLICABILITE.md`) ; devise jamais supposée (`service.currency_code`, `ui.money`) ; runner
+  de validation finale `tests/validation/runner_m04_l11.py` (préparé, **graines finales scellées**,
+  `docs/module_04/PROTOCOLE_L11.md`) ; recettes `tests/e2e/recette_m04_l10.py` et `browser_recette_m04_l10.mjs`
+  (API + worker persistant isolés). D-M04-73 à 78.
 - `src/web/` : SPA en JS natif, sans étape de build.
 - Parcours d'import guidé (M03-L09) : `src/ingestion/service.py` (logique d'import sans HTTP, `IngestionError`),
   `src/ingestion/imports.py` (sessions d'import à états, révision, verrou par espace), routes
@@ -143,6 +187,7 @@ Règles Docker (propriétaire, 17/12/2026) :
   16 Go de RAM, souvent moins de 2 Go libres.
 - **Ne jamais lancer deux jobs lourds en parallèle** (entraînements, suite complète, build Docker) : risque
   d'épuisement mémoire. Vérifier la RAM libre avant.
+- **Économie de ressources (propriétaire, 24/12/2026, permanente).** Réutiliser le venv et les fixtures synthétiques ; aucune réinstallation ; pas de Docker local ; jeux réduits d'abord puis montée en charge ; tests ciblés en local, suite complète par la CI ; ne pas répéter une campagne identique ; décisions et résultats dans des documents versionnés ; réponses courtes. Jamais d'abaissement d'exigence scientifique, de protection ou d'assertion pour économiser.
 - Console cp1252 : lancer les scripts Python qui affichent de l'Unicode avec `-X utf8` (`-I` ignore
   `PYTHONIOENCODING`).
 - Suite complète sous Windows : **0 échec attendu** depuis la PR #20 (WIN-SUITE-01 corrigé, 17/12/2026 :
@@ -155,6 +200,14 @@ Règles Docker (propriétaire, 17/12/2026) :
   `tests/performance/benchmark_assembly.py [paliers…] [--save]` (assemblage L05, un palier par processus).
   `tests/performance/benchmark_versioning.py [paliers…] [--save]` (versionnement L06, un palier par processus).
   `tests/performance/benchmark_incremental.py [paliers…] [--save]` (imports incrémentaux L07, idem).
+  M04 : `tests/performance/benchmark_m04_reference.py [--quick] [--models …] [--companies long,court] [--save f.json]`,
+  `tests/performance/benchmark_profile.py [séries…] [--save]` (profilage L03, un palier par processus),
+  `tests/performance/benchmark_features.py [--label x] [--horizons 7,14] [séries…] [--save]` (caractéristiques L04),
+  `tests/performance/probe_m04_l05_models.py [--horizon 7] [--models …] [--save f.json]` (candidats L05, bloc de
+  sélection, par profil, population commune, un modèle par processus)
+  (banc de référence du moteur, un modèle par processus, séquentiel, garde-fou RAM 1 Gio ; ~6 min complet).
+  Générateur `tests/performance/m04_synth.py` : `DEV_SEED` libre, `FINAL_SEEDS` **scellées jusqu'à L11**
+  (jamais citées dans un script de réglage ; contrôle `test_final_seeds_sealed`).
   Jeu de mapping figé : `tests/performance/mapping_holdout/` — **ne jamais réexécuter le jeu final** (un v2
   serait nécessaire). Recettes de bout en bout : `tests/e2e/` (HTTP et navigateur, serveur isolé).
 - Ne pas lancer `horizon-start.bat` pour une recette si une instance de l'utilisateur tourne déjà : l'état
@@ -212,7 +265,7 @@ Règles Docker (propriétaire, 17/12/2026) :
   `tests/conftest.py`) ; un XPASS fait échouer la suite → retirer le marqueur et mettre à jour
   `docs/module_03/MATRICE_TRACABILITE.md` dans le même commit.
 
-## État des modules (17/12/2026)
+## État des modules (26/12/2026)
 
 | Module | État |
 |---|---|
@@ -220,7 +273,8 @@ Règles Docker (propriétaire, 17/12/2026) :
 | 02 Sécurité et multi-tenant | **clôture conditionnelle, développement local uniquement** ; ouverts : SEC-06, SEC-07, DOCKER-66E, TRAIN-2X, GG-04, MODEL-CONFIG, GAIN-NA, PASSWORD-RESET |
 | 03 Data Engineering et ingestion | **clôturé (développement local) et intégré dans `main`** le 19/12/2026 (PR #19, fusion `96243ad`) : lots L00 à L10 ; voir `docs/module_03/RAPPORT_CLOTURE_MODULE_03.md`, `RAPPORT_INTEGRATION_MAIN.md`, `REGISTRE_ING.md`. Réserves : ING-16 et ING-24 partiels ; SEC-06 et SEC-07 ouverts (aucune exposition publique). Retour arrière = restauration de sauvegarde (`PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`). Transmission : `docs/module_03/TRANSMISSION_MODULE_04.md` |
 | Consolidation | PR #26 (19/12/2026) puis micro-consolidation M02 : état courant et checklist de mise en production dans `docs/RAPPORT_CONSOLIDATION_MODULES_01_02_03.md` |
-| 04-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
+| 04 Data Science et ML | **clôturé en développement local, validation scientifique NO GO** (25/12/2026) : lots L00 à L11 ; L11 = ouverture unique du jeu scellé au SHA `e898445` (CI 6/6, run 51848245003), 7 critères gelés sur 9 satisfaits, C2 (`saison_tendance` « long », 1,053) et C5 (« court », intervalles en abstention) non satisfaits ; ML-01 à ML-44 résolus, **ML-45 (P1) et ML-46 (P2) ouverts** ; jeu final 91001-91005 **consommé, jamais rejoué** (D-M04-80). Branche `feature/module-04-data-science`, PR brouillon #28 **non fusionnée** (intégration = décision du propriétaire). Voir `docs/module_04/RAPPORT_L11.md`, `RAPPORT_CLOTURE_MODULE_04.md` (risques, transmission M05), `PROTOCOLE_L11.md`, critères gelés `PLAN_VALIDATION.md` §4. Défauts : `tests/module04/m04_defects.py`. **Consolidation finale (26/12/2026)** : L11-BIS, L12, L13, L14 terminés, L15 **préparée, non exécutée** ; Z1 adoptée (D-M04-83), journal des prévisions émises (D-M04-85), ML-47 à ML-52 résolus, ML-45 et ML-46 toujours ouverts ; voir `docs/module_04/RAPPORT_CONSOLIDATION_FINALE.md`, `PLAN_CONSOLIDATION_FINALE.md` (état de reprise), `REGISTRE_RISQUES.md`, `PROTOCOLE_L15.md` (n'exécuter qu'avec l'autorisation datée du propriétaire). **Mission du 26/12** : diagnostic ML-45 = valeurs discrètes, aucune variante (ML-45 ouvert) ; ML-53 corrigé (unités de la version portées par le modèle, `series_units`) ; `RAPPORT_MISSION_ML45_UNITES.md`. **Consolidation complémentaire (26/12, branche `feature/module-04-consolidation-complementaire`, PR brouillon #29, non fusionnée)** : K1 archivage vérifié du journal (D-M04-92) ; K2 seuil de biais qualifié par le bruit, ML-54 résolu (D-M04-93) ; K3 C5-D publié, H-K3 rejetée (ML-45 ouvert) ; K4 H-S1 rejetée (ML-46 ouvert) ; K5 Online Retail II et Iowa (publics, CC BY 4.0, brut hors dépôt dans `%LOCALAPPDATA%\Horizon-QA\datasets-publics`, parties finales **scellées**, `HORIZON_M04_REEL_FINAL_AUTORISE` jamais positionnée), **ML-55 ouvert** (fermeture hebdomadaire) ; `docs/module_04/RAPPORT_CONSOLIDATION_COMPLEMENTAIRE.md`. **Consolidation métier (26/12, même branche et PR #29)** : calendrier d'activité déclaré (`src/forecasting/calendar.py`, `settings.yaml` schéma 1.2, `GET/PUT /api/spaces/{space}/calendar`), **ML-55 résolu**, aucune fermeture déduite des données (D-M04-98, 99) ; commande `python -m src.evaluation.journal_cli archive` (simulation par défaut, D-M04-100) ; biais Iowa : H-B1 à H-B3 rejetées, Z1 = 56 % du biais (REEL-Z1, D-M04-101) ; statut « signal insuffisant » non adopté (C-b, candidat au SHA `ade7043`, D-M04-102) ; critères commerciaux pré-enregistrés (`PROTOCOLE_L15.md` §8, `PROTOCOLE_VALIDATION_REELLE.md`) ; `docs/module_04/RAPPORT_CONSOLIDATION_METIER.md`. Graines de vérification 33201 non consommées. **Clôture (26/12)** : arbitrage final de Z1 pré-enregistré (`PROTOCOLE_CONSOLIDATION_METIER.md` §8, `tests/performance/experiment_m04_z1_final.py`) : désactiver Z1 n'améliore pas Iowa (weekly_WAPE 0,912 → 0,934), donc **Z1 conservée** avec désactivation par espace et avertissement « une longue absence de vente ne prouve pas l'arrêt » (D-M04-105) ; la lecture « Z1 = 56 % du biais » est corrigée (rapport métier §11) ; suivi : seuil de biais H-K2b publié (`bias_threshold`) et mention « aucune alerte ne garantit pas la stabilité » (D-M04-106). **Intégré dans `main` pour le développement local** (D-M04-107) par fusion de #29 (qui contient #28), après la sauvegarde à froid vérifiée `avant-m04-20261226-091605` ; retour arrière = restauration ; voir `docs/module_04/RAPPORT_INTEGRATION_MAIN.md`. Verdict : clôture conditionnelle, sans validation scientifique intégrale (L11 7/9 NO GO maintenu) ni exposition publique ; réserves ML-45, ML-46, REEL-BIAIS, REEL-Z1 ; L15 et parties finales réelles scellées ; M05 non commencé. Journaux QA jusqu'à 334 |
+| 05-07 | non commencés ; dépendances listées dans `docs/PASSATION_HORIZON_MODULE_03.md` §7 |
 
 ## Dettes techniques principales
 
@@ -231,7 +285,7 @@ obsolète (`USER 1000:1000`). Restent :
 - SEC-06 (charge réelle, streaming de bout en bout) et SEC-07 (proxy HTTPS et domaine cibles) : bloquants
   pour une exposition publique ; ING-16 et ING-24 partiels ; GAIN-NA (M04) ; PASSWORD-RESET reporté.
 - 4 incidents GitGuardian historiques (fixtures de test) à classer par le propriétaire.
-- `docs/architecture.md` obsolète ; avertissement LightGBM `eval_set` (M04).
+- `docs/architecture.md` obsolète ; avertissement LightGBM `eval_set` (ML-07, M04-L05).
 
 ## Documentation de référence
 

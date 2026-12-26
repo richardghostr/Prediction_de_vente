@@ -25,7 +25,7 @@ import pandas as pd
 
 from src.config import SPLITS, Config, load_config
 from src.utils.logging import get_logger
-from src.data.keys import join_key
+from src.data.keys import ambiguity_message, ambiguous_keys, join_key
 
 logger = get_logger(__name__)
 CHECKSUMS_FILE = "checksums.json"
@@ -120,6 +120,9 @@ def validate_frame(df: pd.DataFrame, cfg: Config, name: str = "données") -> Tup
         if df[c].isna().any():
             raise DataValidationError(f"{name} : identifiant manquant dans {c}")
         df[c] = df[c].astype(str)
+    amb = ambiguous_keys(df, d.series_cols)
+    if amb:     # M04-L04 (ML-23)
+        raise DataValidationError(f"{name} : " + ambiguity_message(amb, d.series_cols))
     dup = df.duplicated([*d.series_cols, d.date_col])
     if dup.any():
         raise DataValidationError(f"{name} : {int(dup.sum())} doublon(s) (série, date)")
@@ -153,13 +156,13 @@ def censor_stockouts(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
     return df, int(mask.sum())
 
 
-def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
-    """Périodes déclarées non fiables (ventes mal enregistrées) : cible inconnue (NaN).
+def unreliable_mask(df: pd.DataFrame, cfg: Config) -> pd.Series:
+    """Lignes situées dans une période déclarée non fiable (quelle que soit leur valeur).
     Chaque période : identifiants de série (tous facultatifs : absent = toutes), start, end."""
     d = cfg.data
-    if not d.unreliable_periods:
-        return df, 0
     mask = pd.Series(False, index=df.index)
+    if not d.unreliable_periods:
+        return mask
     periods = pd.DataFrame(d.unreliable_periods)
     for c in d.series_cols:
         if c not in periods:
@@ -178,19 +181,33 @@ def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
             if p[c] is not None and pd.notna(p[c]):
                 m &= df[c].astype(str) == str(p[c])
         mask |= m
-    mask &= df[d.target].notna()
+    return mask
+
+
+def mask_unreliable(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
+    """Périodes déclarées non fiables (ventes mal enregistrées) : cible inconnue (NaN)."""
+    d = cfg.data
+    if not d.unreliable_periods:
+        return df, 0
+    mask = unreliable_mask(df, cfg) & df[d.target].notna()
     if mask.any():
         df = df.copy()
         df.loc[mask, d.target] = np.nan
     return df, int(mask.sum())
 
 
-def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]:
+def complete_calendar(df: pd.DataFrame, cfg: Config, end: Optional[pd.Timestamp] = None) -> Tuple[pd.DataFrame, int]:
     """Calendrier quotidien continu par série. Les jours ajoutés ont une cible
     vide (NaN) : on ne fabrique pas de ventes. Les variables connues à l'avance
-    sont prolongées (prix) ou mises à 0 (promo)."""
+    sont prolongées (prix) ou mises à 0 (promo).
+
+    `end` (M04-L08, ML-29) : chaque série est prolongée jusqu'à ce jour (origine commune de la prévision) ; une
+    série arrêtée plus tôt reçoit des jours INCONNUS, jamais des ventes nulles."""
     d = cfg.data
-    if len(df) and not df[d.series_cols].isna().any().any():
+    end = pd.Timestamp(end) if end is not None else None
+    extend = bool(end is not None and len(df)
+                  and (df.groupby(d.series_cols, sort=False)[d.date_col].max() < end).any())
+    if not extend and len(df) and not df[d.series_cols].isna().any().any():
         # chemin rapide : aucune série n'a de jour manquant -> seul le tri est nécessaire
         g = df.groupby(d.series_cols, sort=False)[d.date_col]
         span = (g.transform("max") - g.transform("min")).dt.days + 1
@@ -199,7 +216,8 @@ def complete_calendar(df: pd.DataFrame, cfg: Config) -> Tuple[pd.DataFrame, int]
     parts, added = [], 0
     for key, part in df.groupby(d.series_cols, sort=True):
         key = key if isinstance(key, tuple) else (key,)
-        full = pd.date_range(part[d.date_col].min(), part[d.date_col].max(), freq="D")
+        last = part[d.date_col].max() if end is None else max(part[d.date_col].max(), end)
+        full = pd.date_range(part[d.date_col].min(), last, freq="D")
         if len(full) != len(part):
             added += len(full) - len(part)
             part = part.set_index(d.date_col).reindex(full).rename_axis(d.date_col).reset_index()
@@ -236,6 +254,8 @@ class SalesData:
     checksums: Dict[str, str]
     warnings: List[str] = field(default_factory=list)
     n_excluded_rows: int = 0
+    # M04-L01 : politique de cible appliquée, effectifs admissibles et exclus (src.forecasting.target)
+    target_report: Dict[str, object] = field(default_factory=dict)
 
     def period(self, split: str) -> pd.DataFrame:
         return self.df[self.df["split"] == split]
@@ -250,9 +270,15 @@ def load_sales(
     splits: Iterable[str] = SPLITS,
     verify: bool = True,
     drop_excluded: bool = True,
+    policy=None,
 ) -> SalesData:
     """Charge les périodes demandées. Pour l'entraînement, ne demandez PAS 'test'
-    (`splits=("train", "validation")`) : le test reste scellé jusqu'à l'évaluation finale."""
+    (`splits=("train", "validation")`) : le test reste scellé jusqu'à l'évaluation finale.
+
+    M04-L01 : la cible est préparée par `src.forecasting.target.prepare` (politique de la configuration) :
+    la colonne cible porte la valeur d'apprentissage, `EVAL_TARGET` la valeur d'évaluation. `policy` : celle
+    d'un run (évaluation, production) ; par défaut celle de la configuration (nouvel entraînement)."""
+    from src.forecasting.target import M_STOCKOUT, M_UNRELIABLE, prepare
     cfg = cfg or load_config()
     d = cfg.data
     splits = [s for s in SPLITS if s in set(splits)]
@@ -262,12 +288,6 @@ def load_sales(
     for split in splits:
         df, w = validate_frame(read_split(cfg, split), cfg, name=d.files[split])
         warnings += w
-        df, n_out = censor_stockouts(df, cfg)
-        if n_out:
-            warnings.append(f"{d.files[split]} : {n_out} jour(s) en rupture de stock exclus (demande inconnue)")
-        df, n_bad = mask_unreliable(df, cfg)
-        if n_bad:
-            warnings.append(f"{d.files[split]} : {n_bad} jour(s) en période non fiable exclus")
         df["split"] = split
         df["split_order"] = SPLITS.index(split)
         boundaries[split] = (df[d.date_col].min(), df[d.date_col].max())
@@ -281,6 +301,9 @@ def load_sales(
             warnings.append(f"Trou entre {s1} et {s2} : {end1.date()} -> {start2.date()}")
 
     df = pd.concat(frames, ignore_index=True)
+    amb = ambiguous_keys(df, d.series_cols)
+    if amb:     # M04-L04 (ML-23) : combinaisons réparties entre fichiers de découpage
+        raise DataValidationError(ambiguity_message(amb, d.series_cols))
     dup = df.duplicated([*d.series_cols, d.date_col])
     if dup.any():
         raise DataValidationError(f"{int(dup.sum())} (série, date) présentes dans plusieurs périodes")
@@ -295,9 +318,18 @@ def load_sales(
         mask = excluded_mask(df, cfg)
         n_excl = int(mask.sum())
         df = df[~mask].reset_index(drop=True)
+    df, report = prepare(df, cfg, policy)
+    report["excluded_series_rows"] = n_excl
+    report["calendar_added_rows"] = int(added)
+    excl = report["train"]["excluded"]
+    if excl.get(M_STOCKOUT):
+        warnings.append(f"{excl[M_STOCKOUT]} jour(s) en rupture de stock exclus (demande inconnue)")
+    if excl.get(M_UNRELIABLE):
+        warnings.append(f"{excl[M_UNRELIABLE]} jour(s) en période non fiable exclus")
     for w in warnings:
         logger.warning(w)
-    return SalesData(df=df, boundaries=boundaries, checksums=checksums, warnings=warnings, n_excluded_rows=n_excl)
+    return SalesData(df=df, boundaries=boundaries, checksums=checksums, warnings=warnings, n_excluded_rows=n_excl,
+                     target_report=report)
 
 
 def main(argv=None) -> int:

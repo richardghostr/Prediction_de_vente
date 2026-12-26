@@ -1,0 +1,63 @@
+{
+ "lot": "M04-L03",
+ "python": "3.14.1",
+ "pandas": "2.3.3",
+ "numpy": "2.4.6",
+ "platform": "Windows-11-10.0.26200-SP0",
+ "seed": "DEV_SEED (m04_synth)",
+ "results": [
+  {
+   "series": 100,
+   "rows": 67820,
+   "days": 730,
+   "status": "mesuré",
+   "generate_s": 0.219,
+   "profile_s": 0.642,
+   "serialize_s": 0.003,
+   "profile_ms_per_series": 6.421,
+   "peak_rss_mib": 101.8,
+   "document_kib": 154.8,
+   "free_gib_before": 4.57
+  },
+  {
+   "series": 500,
+   "rows": 339111,
+   "days": 730,
+   "status": "mesuré",
+   "generate_s": 0.75,
+   "profile_s": 2.136,
+   "serialize_s": 0.014,
+   "profile_ms_per_series": 4.273,
+   "peak_rss_mib": 205.8,
+   "document_kib": 770.6,
+   "free_gib_before": 4.42
+  },
+  {
+   "series": 2000,
+   "rows": 1356093,
+   "days": 730,
+   "status": "mesuré",
+   "generate_s": 2.46,
+   "profile_s": 8.936,
+   "serialize_s": 0.05,
+   "profile_ms_per_series": 4.468,
+   "peak_rss_mib": 596.8,
+   "document_kib": 3080.6,
+   "free_gib_before": 4.46
+  },
+  {
+   "series": 5000,
+   "rows": 3390653,
+   "days": 730,
+   "status": "mesuré",
+   "generate_s": 5.931,
+   "profile_s": 21.072,
+   "serialize_s": 0.122,
+   "profile_ms_per_series": 4.214,
+   "peak_rss_mib": 1379.1,
+   "document_kib": 7699.4,
+   "free_gib_before": 4.49
+  }
+ ],
+ "note": "Mesures de cette machine ; aucun seuil universel de performance n'en est déduit."
+}

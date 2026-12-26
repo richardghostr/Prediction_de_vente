@@ -192,10 +192,12 @@ def test_reference_model_kept_unless_clearly_beaten(cfg):
     assert select_model(_res({"ets": 0.10, "weekday_mean": 0.12}), c)["selected"] == "ets"
 
 
-def test_default_config_has_lightgbm_as_reference():
+def test_default_config_has_no_preferred_reference():
+    """M04-L07 (D-M04-55) : l'ancienne référence LightGBM à 25 % (décidée sur le test) est supprimée après
+    simulation de la décision sur la validation de développement ; la règle reste disponible par configuration."""
     from src.config import DEFAULT_CONFIG, load_config
     c = load_config(DEFAULT_CONFIG)
-    assert c.selection_reference == "lightgbm" and c.selection_reference_margin == 0.25
+    assert c.selection_reference is None and c.selection_reference_margin == 0.0
 
 
 def test_selection_keeps_perfect_zero_reference_without_dividing_by_zero(cfg):

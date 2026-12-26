@@ -1,0 +1,1150 @@
+{
+ "lot": "M04-L06",
+ "label": "etape1-ref",
+ "commit": "9ab8367",
+ "src_modified": false,
+ "seeds": [
+  42,
+  7
+ ],
+ "threads": 4,
+ "split": "validation, bloc de sélection (développement)",
+ "scenario": "sans_plan",
+ "horizon": 7,
+ "configs_definition": {
+  "REF": {}
+ },
+ "total_wall_s": 51.3,
+ "notes": {},
+ "companies": {
+  "long": {
+   "common_rows": 2513,
+   "configs": {
+    "naive": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 2513,
+        "weekly_WAPE": 0.2154,
+        "WAPE": 0.3329,
+        "MAE": 4.0939,
+        "MASE": 1.1335,
+        "bias_pct": -0.0714
+       },
+       "by_profile": {
+        "aberrations": {
+         "n": 252,
+         "weekly_WAPE": 0.3078,
+         "WAPE": 0.4168,
+         "MAE": 4.8571,
+         "MASE": 1.1037,
+         "bias_pct": -0.1253
+        },
+        "faible_volume": {
+         "n": 252,
+         "weekly_WAPE": 1.0904,
+         "WAPE": 1.2229,
+         "MAE": 0.8056,
+         "MASE": 1.0435,
+         "bias_pct": -0.1145
+        },
+        "intermittent": {
+         "n": 252,
+         "weekly_WAPE": 1.1195,
+         "WAPE": 1.2611,
+         "MAE": 1.131,
+         "MASE": 0.7039,
+         "bias_pct": -0.4735
+        },
+        "nouveau_produit": {
+         "n": 252,
+         "weekly_WAPE": 0.246,
+         "WAPE": 0.3683,
+         "MAE": 3.5357,
+         "MASE": 0.848,
+         "bias_pct": 0.007
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.2792,
+         "WAPE": 0.4185,
+         "MAE": 4.7698,
+         "MASE": 1.0414,
+         "bias_pct": -0.1421
+        },
+        "rupture_regime": {
+         "n": 252,
+         "weekly_WAPE": 0.187,
+         "WAPE": 0.3201,
+         "MAE": 5.0397,
+         "MASE": 1.7088,
+         "bias_pct": -0.0615
+        },
+        "ruptures_stock": {
+         "n": 245,
+         "weekly_WAPE": 0.215,
+         "WAPE": 0.3295,
+         "MAE": 5.2122,
+         "MASE": 1.1565,
+         "bias_pct": -0.0457
+        },
+        "saison_tendance": {
+         "n": 252,
+         "weekly_WAPE": 0.2203,
+         "WAPE": 0.3229,
+         "MAE": 5.0437,
+         "MASE": 1.1241,
+         "bias_pct": -0.0521
+        },
+        "stable": {
+         "n": 252,
+         "weekly_WAPE": 0.1409,
+         "WAPE": 0.2536,
+         "MAE": 10.5754,
+         "MASE": 1.4714,
+         "bias_pct": -0.0661
+        },
+        "toujours_nul": {
+         "n": 252,
+         "weekly_WAPE": null,
+         "WAPE": null,
+         "MAE": 0.0,
+         "MASE": null,
+         "bias_pct": null
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 2513
+       },
+       "fit_s": 0.0,
+       "backtest_s": 0.2,
+       "origins": 9
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 92.8,
+     "wall_s": 0.9,
+     "mean_weekly_WAPE": 0.2154
+    },
+    "seasonal_naive": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 2513,
+        "weekly_WAPE": 0.1352,
+        "WAPE": 0.3087,
+        "MAE": 3.7971,
+        "MASE": 1.0865,
+        "bias_pct": -0.0029
+       },
+       "by_profile": {
+        "aberrations": {
+         "n": 252,
+         "weekly_WAPE": 0.3003,
+         "WAPE": 0.4889,
+         "MAE": 5.6984,
+         "MASE": 1.3004,
+         "bias_pct": -0.0157
+        },
+        "faible_volume": {
+         "n": 252,
+         "weekly_WAPE": 0.5843,
+         "WAPE": 1.2108,
+         "MAE": 0.7976,
+         "MASE": 1.0327,
+         "bias_pct": 0.0542
+        },
+        "intermittent": {
+         "n": 252,
+         "weekly_WAPE": 0.7699,
+         "WAPE": 1.4779,
+         "MAE": 1.3254,
+         "MASE": 0.8279,
+         "bias_pct": -0.0442
+        },
+        "nouveau_produit": {
+         "n": 252,
+         "weekly_WAPE": 0.131,
+         "WAPE": 0.3402,
+         "MAE": 3.2659,
+         "MASE": 0.7885,
+         "bias_pct": 0.0169
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.2072,
+         "WAPE": 0.4509,
+         "MAE": 5.1389,
+         "MASE": 1.1226,
+         "bias_pct": 0.0038
+        },
+        "rupture_regime": {
+         "n": 252,
+         "weekly_WAPE": 0.1134,
+         "WAPE": 0.3029,
+         "MAE": 4.7698,
+         "MASE": 1.6176,
+         "bias_pct": 0.0096
+        },
+        "ruptures_stock": {
+         "n": 245,
+         "weekly_WAPE": 0.0857,
+         "WAPE": 0.2643,
+         "MAE": 4.1796,
+         "MASE": 0.9254,
+         "bias_pct": -0.0093
+        },
+        "saison_tendance": {
+         "n": 252,
+         "weekly_WAPE": 0.1118,
+         "WAPE": 0.2876,
+         "MAE": 4.4921,
+         "MASE": 1.0032,
+         "bias_pct": -0.031
+        },
+        "stable": {
+         "n": 252,
+         "weekly_WAPE": 0.085,
+         "WAPE": 0.1994,
+         "MAE": 8.3135,
+         "MASE": 1.16,
+         "bias_pct": 0.0024
+        },
+        "toujours_nul": {
+         "n": 252,
+         "weekly_WAPE": null,
+         "WAPE": null,
+         "MAE": 0.0,
+         "MASE": null,
+         "bias_pct": null
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 2513
+       },
+       "fit_s": 0.0,
+       "backtest_s": 0.33,
+       "origins": 9
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 91.8,
+     "wall_s": 1.0,
+     "mean_weekly_WAPE": 0.1352
+    },
+    "weekday_mean": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 2513,
+        "weekly_WAPE": 0.1135,
+        "WAPE": 0.2541,
+        "MAE": 3.1252,
+        "MASE": 0.9168,
+        "bias_pct": 0.0045
+       },
+       "by_profile": {
+        "aberrations": {
+         "n": 252,
+         "weekly_WAPE": 0.3008,
+         "WAPE": 0.4648,
+         "MAE": 5.4167,
+         "MASE": 1.2182,
+         "bias_pct": 0.0521
+        },
+        "faible_volume": {
+         "n": 252,
+         "weekly_WAPE": 0.4488,
+         "WAPE": 1.0843,
+         "MAE": 0.7143,
+         "MASE": 0.9238,
+         "bias_pct": 0.0
+        },
+        "intermittent": {
+         "n": 252,
+         "weekly_WAPE": 0.7799,
+         "WAPE": 1.5631,
+         "MAE": 1.4018,
+         "MASE": 0.8722,
+         "bias_pct": -0.0542
+        },
+        "nouveau_produit": {
+         "n": 252,
+         "weekly_WAPE": 0.1036,
+         "WAPE": 0.2766,
+         "MAE": 2.6554,
+         "MASE": 0.6413,
+         "bias_pct": 0.0169
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.1579,
+         "WAPE": 0.3548,
+         "MAE": 4.0437,
+         "MASE": 0.8828,
+         "bias_pct": 0.0033
+        },
+        "rupture_regime": {
+         "n": 252,
+         "weekly_WAPE": 0.0961,
+         "WAPE": 0.2439,
+         "MAE": 3.8403,
+         "MASE": 1.3022,
+         "bias_pct": 0.0284
+        },
+        "ruptures_stock": {
+         "n": 245,
+         "weekly_WAPE": 0.0683,
+         "WAPE": 0.209,
+         "MAE": 3.3051,
+         "MASE": 0.7311,
+         "bias_pct": -0.0119
+        },
+        "saison_tendance": {
+         "n": 252,
+         "weekly_WAPE": 0.1011,
+         "WAPE": 0.2318,
+         "MAE": 3.62,
+         "MASE": 0.8081,
+         "bias_pct": -0.0513
+        },
+        "stable": {
+         "n": 252,
+         "weekly_WAPE": 0.0596,
+         "WAPE": 0.1501,
+         "MAE": 6.2599,
+         "MASE": 0.8718,
+         "bias_pct": 0.008
+        },
+        "toujours_nul": {
+         "n": 252,
+         "weekly_WAPE": null,
+         "WAPE": null,
+         "MAE": 0.0,
+         "MASE": null,
+         "bias_pct": null
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 2513
+       },
+       "fit_s": 0.0,
+       "backtest_s": 0.34,
+       "origins": 9
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 91.7,
+     "wall_s": 1.0,
+     "mean_weekly_WAPE": 0.1135
+    },
+    "ets": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 2513,
+        "weekly_WAPE": 0.1047,
+        "WAPE": 0.2307,
+        "MAE": 2.8377,
+        "MASE": 0.8452,
+        "bias_pct": 0.004
+       },
+       "by_profile": {
+        "aberrations": {
+         "n": 252,
+         "weekly_WAPE": 0.2411,
+         "WAPE": 0.359,
+         "MAE": 4.1839,
+         "MASE": 0.9443,
+         "bias_pct": 0.0142
+        },
+        "faible_volume": {
+         "n": 252,
+         "weekly_WAPE": 0.4343,
+         "WAPE": 1.024,
+         "MAE": 0.6745,
+         "MASE": 0.8726,
+         "bias_pct": -0.037
+        },
+        "intermittent": {
+         "n": 252,
+         "weekly_WAPE": 0.7042,
+         "WAPE": 1.5803,
+         "MAE": 1.4172,
+         "MASE": 0.883,
+         "bias_pct": 0.0895
+        },
+        "nouveau_produit": {
+         "n": 252,
+         "weekly_WAPE": 0.1019,
+         "WAPE": 0.3017,
+         "MAE": 2.8963,
+         "MASE": 0.6954,
+         "bias_pct": 0.0208
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.1335,
+         "WAPE": 0.3142,
+         "MAE": 3.5813,
+         "MASE": 0.782,
+         "bias_pct": 0.0082
+        },
+        "rupture_regime": {
+         "n": 252,
+         "weekly_WAPE": 0.1048,
+         "WAPE": 0.2324,
+         "MAE": 3.6596,
+         "MASE": 1.2411,
+         "bias_pct": 0.0204
+        },
+        "ruptures_stock": {
+         "n": 245,
+         "weekly_WAPE": 0.0629,
+         "WAPE": 0.1898,
+         "MAE": 3.002,
+         "MASE": 0.6645,
+         "bias_pct": 0.0048
+        },
+        "saison_tendance": {
+         "n": 252,
+         "weekly_WAPE": 0.1049,
+         "WAPE": 0.2101,
+         "MAE": 3.2813,
+         "MASE": 0.7324,
+         "bias_pct": -0.0605
+        },
+        "stable": {
+         "n": 252,
+         "weekly_WAPE": 0.0566,
+         "WAPE": 0.1363,
+         "MAE": 5.6854,
+         "MASE": 0.7917,
+         "bias_pct": 0.0125
+        },
+        "toujours_nul": {
+         "n": 252,
+         "weekly_WAPE": null,
+         "WAPE": null,
+         "MAE": 0.0,
+         "MASE": null,
+         "bias_pct": null
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 2394,
+        "historique_serie": 119
+       },
+       "fit_s": 0.0,
+       "backtest_s": 30.86,
+       "origins": 9
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 169.2,
+     "wall_s": 34.8,
+     "mean_weekly_WAPE": 0.1047
+    },
+    "REF": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 2513,
+        "weekly_WAPE": 0.1035,
+        "WAPE": 0.2366,
+        "MAE": 2.9097,
+        "MASE": 0.861,
+        "bias_pct": 0.0146
+       },
+       "by_profile": {
+        "aberrations": {
+         "n": 252,
+         "weekly_WAPE": 0.2107,
+         "WAPE": 0.3634,
+         "MAE": 4.2352,
+         "MASE": 0.9555,
+         "bias_pct": -0.0064
+        },
+        "faible_volume": {
+         "n": 252,
+         "weekly_WAPE": 0.4454,
+         "WAPE": 1.0602,
+         "MAE": 0.6984,
+         "MASE": 0.9029,
+         "bias_pct": 0.0651
+        },
+        "intermittent": {
+         "n": 252,
+         "weekly_WAPE": 0.7514,
+         "WAPE": 1.623,
+         "MAE": 1.4556,
+         "MASE": 0.906,
+         "bias_pct": 0.1437
+        },
+        "nouveau_produit": {
+         "n": 252,
+         "weekly_WAPE": 0.0983,
+         "WAPE": 0.2611,
+         "MAE": 2.5065,
+         "MASE": 0.6021,
+         "bias_pct": 0.0103
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.1348,
+         "WAPE": 0.3008,
+         "MAE": 3.4279,
+         "MASE": 0.7487,
+         "bias_pct": -0.017
+        },
+        "rupture_regime": {
+         "n": 252,
+         "weekly_WAPE": 0.1114,
+         "WAPE": 0.2408,
+         "MAE": 3.7923,
+         "MASE": 1.2874,
+         "bias_pct": 0.0701
+        },
+        "ruptures_stock": {
+         "n": 245,
+         "weekly_WAPE": 0.0654,
+         "WAPE": 0.2035,
+         "MAE": 3.2188,
+         "MASE": 0.7132,
+         "bias_pct": 0.0281
+        },
+        "saison_tendance": {
+         "n": 252,
+         "weekly_WAPE": 0.0918,
+         "WAPE": 0.2103,
+         "MAE": 3.2851,
+         "MASE": 0.7337,
+         "bias_pct": -0.0435
+        },
+        "stable": {
+         "n": 252,
+         "weekly_WAPE": 0.0618,
+         "WAPE": 0.1549,
+         "MAE": 6.4598,
+         "MASE": 0.8998,
+         "bias_pct": 0.0218
+        },
+        "toujours_nul": {
+         "n": 252,
+         "weekly_WAPE": null,
+         "WAPE": null,
+         "MAE": 0.0262,
+         "MASE": null,
+         "bias_pct": null
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 2513
+       },
+       "fit_s": 4.29,
+       "backtest_s": 0.5,
+       "origins": 9,
+       "artifact_kib": 357.6,
+       "best_iteration": 25,
+       "scaled": true,
+       "rows": 106316,
+       "features": 47,
+       "holdout_weekly_WAPE": 0.13365518815733668,
+       "training": {
+        "seed": 42,
+        "scaling": true,
+        "scaled": true,
+        "promo_training": "realise",
+        "early_stopping_rounds": 100,
+        "calendar_events": true,
+        "holiday_country": "FR",
+        "inner_holdout_days": 56
+       },
+       "oracle": {
+        "overall": {
+         "n": 2513,
+         "weekly_WAPE": 0.1012,
+         "WAPE": 0.233,
+         "MAE": 2.8661,
+         "MASE": 0.8505,
+         "bias_pct": 0.0184
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.1095,
+         "WAPE": 0.2626,
+         "MAE": 2.9928,
+         "MASE": 0.6536,
+         "bias_pct": 0.0242
+        }
+       }
+      },
+      "7": {
+       "overall": {
+        "n": 2513,
+        "weekly_WAPE": 0.1088,
+        "WAPE": 0.2386,
+        "MAE": 2.9345,
+        "MASE": 0.8754,
+        "bias_pct": 0.0207
+       },
+       "by_profile": {
+        "aberrations": {
+         "n": 252,
+         "weekly_WAPE": 0.2345,
+         "WAPE": 0.4001,
+         "MAE": 4.6629,
+         "MASE": 1.0438,
+         "bias_pct": -0.0003
+        },
+        "faible_volume": {
+         "n": 252,
+         "weekly_WAPE": 0.4583,
+         "WAPE": 1.0712,
+         "MAE": 0.7056,
+         "MASE": 0.9122,
+         "bias_pct": 0.0627
+        },
+        "intermittent": {
+         "n": 252,
+         "weekly_WAPE": 0.8176,
+         "WAPE": 1.7243,
+         "MAE": 1.5464,
+         "MASE": 0.9617,
+         "bias_pct": 0.259
+        },
+        "nouveau_produit": {
+         "n": 252,
+         "weekly_WAPE": 0.1031,
+         "WAPE": 0.26,
+         "MAE": 2.4961,
+         "MASE": 0.602,
+         "bias_pct": 0.0262
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.1388,
+         "WAPE": 0.3051,
+         "MAE": 3.4769,
+         "MASE": 0.7592,
+         "bias_pct": -0.0201
+        },
+        "rupture_regime": {
+         "n": 252,
+         "weekly_WAPE": 0.1272,
+         "WAPE": 0.2473,
+         "MAE": 3.894,
+         "MASE": 1.3233,
+         "bias_pct": 0.0904
+        },
+        "ruptures_stock": {
+         "n": 245,
+         "weekly_WAPE": 0.0681,
+         "WAPE": 0.1946,
+         "MAE": 3.0779,
+         "MASE": 0.6821,
+         "bias_pct": 0.0211
+        },
+        "saison_tendance": {
+         "n": 252,
+         "weekly_WAPE": 0.089,
+         "WAPE": 0.2099,
+         "MAE": 3.2789,
+         "MASE": 0.7322,
+         "bias_pct": -0.0232
+        },
+        "stable": {
+         "n": 252,
+         "weekly_WAPE": 0.0611,
+         "WAPE": 0.1484,
+         "MAE": 6.1904,
+         "MASE": 0.8621,
+         "bias_pct": 0.0201
+        },
+        "toujours_nul": {
+         "n": 252,
+         "weekly_WAPE": null,
+         "WAPE": null,
+         "MAE": 0.0205,
+         "MASE": null,
+         "bias_pct": null
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 2513
+       },
+       "fit_s": 3.69,
+       "backtest_s": 0.51,
+       "origins": 9,
+       "artifact_kib": 466.5,
+       "best_iteration": 33,
+       "scaled": true,
+       "rows": 106316,
+       "features": 47,
+       "holdout_weekly_WAPE": 0.13660495402588005,
+       "training": {
+        "seed": 7,
+        "scaling": true,
+        "scaled": true,
+        "promo_training": "realise",
+        "early_stopping_rounds": 100,
+        "calendar_events": true,
+        "holiday_country": "FR",
+        "inner_holdout_days": 56
+       },
+       "oracle": {
+        "overall": {
+         "n": 2513,
+         "weekly_WAPE": 0.1061,
+         "WAPE": 0.2344,
+         "MAE": 2.8828,
+         "MASE": 0.8629,
+         "bias_pct": 0.0252
+        },
+        "promotions": {
+         "n": 252,
+         "weekly_WAPE": 0.1089,
+         "WAPE": 0.2598,
+         "MAE": 2.9606,
+         "MASE": 0.6464,
+         "bias_pct": 0.0282
+        }
+       }
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 266.8,
+     "wall_s": 13.1,
+     "mean_weekly_WAPE": 0.1061,
+     "seed_gap": 0.0512
+    }
+   }
+  },
+  "court": {
+   "common_rows": 336,
+   "configs": {
+    "naive": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 336,
+        "weekly_WAPE": 0.304,
+        "WAPE": 0.4067,
+        "MAE": 3.628,
+        "MASE": 1.1915,
+        "bias_pct": 0.009
+       },
+       "by_profile": {
+        "faible_volume": {
+         "n": 84,
+         "weekly_WAPE": 1.3,
+         "WAPE": 1.42,
+         "MAE": 0.8452,
+         "MASE": 1.1712,
+         "bias_pct": 0.26
+        },
+        "intermittent": {
+         "n": 84,
+         "weekly_WAPE": 1.1477,
+         "WAPE": 1.2841,
+         "MAE": 1.3452,
+         "MASE": 0.8657,
+         "bias_pct": -0.4432
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.3827,
+         "WAPE": 0.4883,
+         "MAE": 5.7262,
+         "MASE": 1.1685,
+         "bias_pct": 0.1513
+        },
+        "saison_tendance": {
+         "n": 84,
+         "weekly_WAPE": 0.1964,
+         "WAPE": 0.2956,
+         "MAE": 6.5952,
+         "MASE": 1.5604,
+         "bias_pct": -0.0512
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 336
+       },
+       "fit_s": 0.0,
+       "backtest_s": 0.04,
+       "origins": 3
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 92.8,
+     "wall_s": 0.9,
+     "mean_weekly_WAPE": 0.304
+    },
+    "seasonal_naive": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 336,
+        "weekly_WAPE": 0.1161,
+        "WAPE": 0.3343,
+        "MAE": 2.9821,
+        "MASE": 1.0571,
+        "bias_pct": -0.0374
+       },
+       "by_profile": {
+        "faible_volume": {
+         "n": 84,
+         "weekly_WAPE": 0.54,
+         "WAPE": 1.22,
+         "MAE": 0.7262,
+         "MASE": 1.0023,
+         "bias_pct": -0.1
+        },
+        "intermittent": {
+         "n": 84,
+         "weekly_WAPE": 1.0341,
+         "WAPE": 1.7841,
+         "MAE": 1.869,
+         "MASE": 1.1694,
+         "bias_pct": -0.1023
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.136,
+         "WAPE": 0.4223,
+         "MAE": 4.9524,
+         "MASE": 1.024,
+         "bias_pct": -0.0244
+        },
+        "saison_tendance": {
+         "n": 84,
+         "weekly_WAPE": 0.0512,
+         "WAPE": 0.1964,
+         "MAE": 4.381,
+         "MASE": 1.0326,
+         "bias_pct": -0.0395
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 336
+       },
+       "fit_s": 0.0,
+       "backtest_s": 0.05,
+       "origins": 3
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 91.8,
+     "wall_s": 1.0,
+     "mean_weekly_WAPE": 0.1161
+    },
+    "weekday_mean": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 336,
+        "weekly_WAPE": 0.1351,
+        "WAPE": 0.2923,
+        "MAE": 2.6071,
+        "MASE": 0.9392,
+        "bias_pct": -0.0901
+       },
+       "by_profile": {
+        "faible_volume": {
+         "n": 84,
+         "weekly_WAPE": 0.445,
+         "WAPE": 1.205,
+         "MAE": 0.7173,
+         "MASE": 0.9961,
+         "bias_pct": -0.035
+        },
+        "intermittent": {
+         "n": 84,
+         "weekly_WAPE": 0.7727,
+         "WAPE": 1.4773,
+         "MAE": 1.5476,
+         "MASE": 0.9741,
+         "bias_pct": -0.25
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.1137,
+         "WAPE": 0.3477,
+         "MAE": 4.0774,
+         "MASE": 0.827,
+         "bias_pct": -0.0442
+        },
+        "saison_tendance": {
+         "n": 84,
+         "weekly_WAPE": 0.1082,
+         "WAPE": 0.1832,
+         "MAE": 4.0863,
+         "MASE": 0.9593,
+         "bias_pct": -0.1082
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 336
+       },
+       "fit_s": 0.0,
+       "backtest_s": 0.05,
+       "origins": 3
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 91.7,
+     "wall_s": 1.0,
+     "mean_weekly_WAPE": 0.1351
+    },
+    "ets": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 336,
+        "weekly_WAPE": 0.1032,
+        "WAPE": 0.2617,
+        "MAE": 2.3346,
+        "MASE": 0.8653,
+        "bias_pct": -0.0397
+       },
+       "by_profile": {
+        "faible_volume": {
+         "n": 84,
+         "weekly_WAPE": 0.4372,
+         "WAPE": 1.0946,
+         "MAE": 0.6515,
+         "MASE": 0.9054,
+         "bias_pct": -0.0266
+        },
+        "intermittent": {
+         "n": 84,
+         "weekly_WAPE": 0.6356,
+         "WAPE": 1.4885,
+         "MAE": 1.5594,
+         "MASE": 0.9899,
+         "bias_pct": -0.0876
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.0993,
+         "WAPE": 0.3063,
+         "MAE": 3.592,
+         "MASE": 0.7374,
+         "bias_pct": 0.0045
+        },
+        "saison_tendance": {
+         "n": 84,
+         "weekly_WAPE": 0.0713,
+         "WAPE": 0.1585,
+         "MAE": 3.5356,
+         "MASE": 0.8285,
+         "bias_pct": -0.061
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 336
+       },
+       "fit_s": 0.0,
+       "backtest_s": 3.22,
+       "origins": 3
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 169.2,
+     "wall_s": 34.8,
+     "mean_weekly_WAPE": 0.1032
+    },
+    "REF": {
+     "seeds": {
+      "42": {
+       "overall": {
+        "n": 336,
+        "weekly_WAPE": 0.1524,
+        "WAPE": 0.2718,
+        "MAE": 2.4246,
+        "MASE": 0.8521,
+        "bias_pct": -0.1196
+       },
+       "by_profile": {
+        "faible_volume": {
+         "n": 84,
+         "weekly_WAPE": 0.4575,
+         "WAPE": 1.0687,
+         "MAE": 0.6361,
+         "MASE": 0.891,
+         "bias_pct": -0.1304
+        },
+        "intermittent": {
+         "n": 84,
+         "weekly_WAPE": 0.7743,
+         "WAPE": 1.2196,
+         "MAE": 1.2777,
+         "MASE": 0.8142,
+         "bias_pct": -0.562
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.2225,
+         "WAPE": 0.3503,
+         "MAE": 4.1082,
+         "MASE": 0.8402,
+         "bias_pct": -0.2187
+        },
+        "saison_tendance": {
+         "n": 84,
+         "weekly_WAPE": 0.0782,
+         "WAPE": 0.1648,
+         "MAE": 3.6762,
+         "MASE": 0.863,
+         "bias_pct": -0.0465
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 336
+       },
+       "fit_s": 0.85,
+       "backtest_s": 0.09,
+       "origins": 3,
+       "artifact_kib": 766.6,
+       "best_iteration": 157,
+       "scaled": true,
+       "rows": 7056,
+       "features": 47,
+       "holdout_weekly_WAPE": 0.11911312618586695,
+       "training": {
+        "seed": 42,
+        "scaling": true,
+        "scaled": true,
+        "promo_training": "realise",
+        "early_stopping_rounds": 100,
+        "calendar_events": true,
+        "holiday_country": "FR",
+        "inner_holdout_days": 14
+       },
+       "oracle": {
+        "overall": {
+         "n": 336,
+         "weekly_WAPE": 0.1347,
+         "WAPE": 0.2514,
+         "MAE": 2.2428,
+         "MASE": 0.8138,
+         "bias_pct": -0.0987
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.1686,
+         "WAPE": 0.2884,
+         "MAE": 3.3813,
+         "MASE": 0.6871,
+         "bias_pct": -0.1552
+        }
+       }
+      },
+      "7": {
+       "overall": {
+        "n": 336,
+        "weekly_WAPE": 0.1511,
+        "WAPE": 0.2648,
+        "MAE": 2.3615,
+        "MASE": 0.8381,
+        "bias_pct": -0.1183
+       },
+       "by_profile": {
+        "faible_volume": {
+         "n": 84,
+         "weekly_WAPE": 0.4743,
+         "WAPE": 1.1162,
+         "MAE": 0.6644,
+         "MASE": 0.9264,
+         "bias_pct": -0.0923
+        },
+        "intermittent": {
+         "n": 84,
+         "weekly_WAPE": 0.8031,
+         "WAPE": 1.1622,
+         "MAE": 1.2176,
+         "MASE": 0.7776,
+         "bias_pct": -0.6419
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.2163,
+         "WAPE": 0.337,
+         "MAE": 3.9518,
+         "MASE": 0.8047,
+         "bias_pct": -0.209
+        },
+        "saison_tendance": {
+         "n": 84,
+         "weekly_WAPE": 0.0775,
+         "WAPE": 0.1619,
+         "MAE": 3.6122,
+         "MASE": 0.8438,
+         "bias_pct": -0.0467
+        }
+       },
+       "abstentions": 0,
+       "methods": {
+        "modele": 336
+       },
+       "fit_s": 0.99,
+       "backtest_s": 0.09,
+       "origins": 3,
+       "artifact_kib": 989.0,
+       "best_iteration": 203,
+       "scaled": true,
+       "rows": 7056,
+       "features": 47,
+       "holdout_weekly_WAPE": 0.11352790493372124,
+       "training": {
+        "seed": 7,
+        "scaling": true,
+        "scaled": true,
+        "promo_training": "realise",
+        "early_stopping_rounds": 100,
+        "calendar_events": true,
+        "holiday_country": "FR",
+        "inner_holdout_days": 14
+       },
+       "oracle": {
+        "overall": {
+         "n": 336,
+         "weekly_WAPE": 0.1332,
+         "WAPE": 0.2459,
+         "MAE": 2.1934,
+         "MASE": 0.803,
+         "bias_pct": -0.0987
+        },
+        "promotions": {
+         "n": 84,
+         "weekly_WAPE": 0.1619,
+         "WAPE": 0.2797,
+         "MAE": 3.2796,
+         "MASE": 0.6642,
+         "bias_pct": -0.1493
+        }
+       }
+      }
+     },
+     "stopped": null,
+     "peak_rss_mib": 266.8,
+     "wall_s": 13.1,
+     "mean_weekly_WAPE": 0.1517,
+     "seed_gap": 0.0086
+    }
+   }
+  }
+ }
+}

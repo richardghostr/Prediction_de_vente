@@ -1,0 +1,34 @@
+{
+ "source": "prévisions L07 de développement, entreprise « long », bloc de sélection, h = 7",
+ "reference_decision": {
+  "selected": "lightgbm",
+  "best_score_model": "lightgbm"
+ },
+ "cases": {
+  "4%": {
+   "series_en_abstention": 1,
+   "part_des_series": 0.025,
+   "admissible": true,
+   "motif_exclusion": null,
+   "selected": "lightgbm",
+   "best_score_model": "lightgbm",
+   "common_rows": 2450,
+   "score_abstient": 0.10094042013561089,
+   "score_original_meme_population": 0.10094042013561089,
+   "gagne_par_abstention": false
+  },
+  "12%": {
+   "series_en_abstention": 4,
+   "part_des_series": 0.1,
+   "admissible": false,
+   "motif_exclusion": "couverture 90.0% des lignes admissibles, contre 100.0% pour le mieux couvrant (écart toléré 5%) : non admissible",
+   "selected": "lightgbm",
+   "best_score_model": "lightgbm",
+   "common_rows": 2513,
+   "score_abstient": null,
+   "score_original_meme_population": 0.10099291080036882,
+   "gagne_par_abstention": false
+  }
+ },
+ "seconds": 0.3
+}

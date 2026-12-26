@@ -25,6 +25,27 @@ def test_run_artifacts(trained_run, cfg):
     assert (report / "evaluation.md").exists() and len(list((report / "figures").glob("*.png"))) == 5
 
 
+def test_run_publishes_measured_horizon_qualification(trained_run):
+    """M04-L08 (ML-04, D-M04-66) : chaque horizon 7/14/28/90 est mesuré sur la validation ou déclaré
+    « non évalué » avec un motif ; jamais déduit de l'horizon d'entraînement."""
+    run = load_json(trained_run / "run.json")
+    q = run["horizons"]
+    assert set(q) == {"7", "14", "28", "90"}
+    v0, v1 = (pd.Timestamp(x) for x in run["periods"]["validation"])
+    for h, e in q.items():
+        assert e["status"] in ("évalué", "non évalué")
+        if e["status"] == "non évalué":
+            assert e["motif"]
+        complete = [o for o in run["validation_origins"] if pd.Timestamp(o) + pd.Timedelta(days=int(h)) <= v1]
+        if len(complete) < 3:
+            assert e["status"] == "non évalué" and "origine" in e["motif"]
+        else:
+            assert e["origins"] == len(complete)
+            assert [b["band"] for b in e["bands"]][-1] == {"7": "J1-7", "14": "J8-14", "28": "J15-28",
+                                                           "90": "J29-90"}[h]
+    json.dumps(q, allow_nan=False)
+
+
 def test_validation_never_touches_test_period(trained_run):
     preds = pd.read_csv(trained_run / "validation_predictions.csv", parse_dates=["date"])
     assert preds["date"].min() == pd.Timestamp("2023-09-01")
@@ -87,7 +108,12 @@ def test_forecast_shape_and_values(trained_run, cfg, history):
 def test_forecast_beyond_horizon_is_recursive_and_flagged(trained_run, cfg, history):
     res = forecast(history, 20, cfg=cfg, run_id=trained_run.name)
     assert res.per_series["h"].max() == 20 and res.per_series["quantity_pred"].notna().all()
-    assert any("récursive" in w for w in res.warnings)
+    # M04-L08 : la stratégie annoncée est celle du modèle (récursive pour un modèle à décalages, directe sinon)
+    from src.inference.predict import load_forecaster
+    model = load_forecaster(cfg, trained_run.name)[0]
+    expected = "récursive" if getattr(model, "recursive_beyond_horizon", False) else "directe"
+    assert expected in res.model_info["strategy"]
+    assert any(expected in w and "J+7" in w for w in res.warnings)
 
 
 def test_forecast_uses_future_plan(trained_run, cfg, history):
@@ -95,7 +121,9 @@ def test_forecast_uses_future_plan(trained_run, cfg, history):
     fut = pd.DataFrame({"date": pd.date_range("2024-01-01", periods=7), "store_id": "S1", "product_id": "P1",
                         "price": 7.5, "on_promo": 1.0})
     res = forecast(s, 7, future=fut, cfg=cfg, run_id=trained_run.name)
-    assert (res.per_series["price"] == 7.5).all() and (res.per_series["on_promo"] == 1).all()
+    # M04-L02 (D-M04-21) : promotion planifiée lue ; prix reporté (dernier connu), jamais pris du plan
+    last_price = s.dropna(subset=["price"]).sort_values("date")["price"].iloc[-1]
+    assert (res.per_series["price"] == last_price).all() and (res.per_series["on_promo"] == 1).all()
     assert not any("plan futur" in w.lower() for w in res.warnings)
 
 
