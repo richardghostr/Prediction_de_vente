@@ -58,7 +58,9 @@ DATASETS: Dict[str, Dict[str, Any]] = {
 }
 # Décisions qualité du module 03 par règle (anomalies sans option par défaut), fixées après lecture du rapport et
 # AVANT toute mesure de modèle ; chaque choix est publié dans `dev/preparation.json`.
-DECISIONS: Dict[str, Dict[str, str]] = {"online_retail_ii": {}, "iowa_liquor": {}}
+# Iowa : achats agrégés par magasin, produit et jour ; 17 valeurs nettes négatives (retours à l'État), seule option
+# admise « net » (journal 314) : la cible est l'achat net, décision publiée.
+DECISIONS: Dict[str, Dict[str, str]] = {"online_retail_ii": {}, "iowa_liquor": {"returns.net_only": "net"}}
 TECHNICAL = re.compile(r"^\d{5}[A-Z]{0,2}$")          # codes article d'Online Retail II ; le reste est technique
 
 
