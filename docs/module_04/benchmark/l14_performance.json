@@ -1,0 +1,378 @@
+{
+ "protocol": "M04-L14 — revue de performance : L00 (`3b1f1b7`), M04 L11 (`e898445`) et M04 consolidé (dépôt courant).",
+ "seeds": {
+  "long": 31401,
+  "court": 31402
+ },
+ "horizon": 90,
+ "git": {
+  "sha": "69cc1dcc2e07ba89f5952e0ef8d00b25a0f918f3",
+  "l00_commit": "3b1f1b74a3eb5e569c7eb7fceaddbdfd8eb90138",
+  "dirty": false
+ },
+ "results": {
+  "long": {
+   "data": {
+    "rows": 27125,
+    "series": 40,
+    "splits": {
+     "train": [
+      "2024-07-01",
+      "2025-12-30"
+     ],
+     "validation": [
+      "2025-12-31",
+      "2026-03-31"
+     ],
+     "test": [
+      "2026-04-01",
+      "2026-06-30"
+     ]
+    }
+   },
+   "l00": {
+    "status": "ok",
+    "stages": {
+     "import_s": 0.01,
+     "train_s": 55.34,
+     "test_s": 52.22,
+     "forecast_90_s": 0.57
+    },
+    "peak_rss_mib": 357.0,
+    "forecast_rows": 3600,
+    "wall_s": 109.3,
+    "peak_rss_tree_mib": 360.9,
+    "process_tree": {
+     "processes": 2,
+     "samples": 500,
+     "max_sum_mib": 346.1,
+     "sum_of_peaks_mib": 360.9
+    },
+    "artifacts": {
+     "run": {
+      "files": 14,
+      "bytes": 2704927,
+      "by_suffix": {
+       ".csv": 1688948,
+       ".json": 93572,
+       ".pkl": 920874,
+       ".yaml": 1533
+      }
+     },
+     "reports": {
+      "files": 8,
+      "bytes": 2761629,
+      "by_suffix": {
+       ".csv": 1733016,
+       ".json": 25825,
+       ".md": 5392,
+       ".png": 997396
+      }
+     },
+     "sources": {
+      "files": 4,
+      "bytes": 908054,
+      "by_suffix": {
+       ".csv": 907795,
+       ".json": 259
+      }
+     }
+    }
+   },
+   "m04_l11": {
+    "status": "ok",
+    "stages": {
+     "import_s": 0.01,
+     "train_s": 90.94,
+     "test_s": 95.0,
+     "forecast_90_s": 4.41
+    },
+    "peak_rss_mib": 358.9,
+    "forecast_rows": 3600,
+    "wall_s": 191.7,
+    "peak_rss_tree_mib": 362.8,
+    "process_tree": {
+     "processes": 2,
+     "samples": 877,
+     "max_sum_mib": 350.7,
+     "sum_of_peaks_mib": 362.8
+    },
+    "artifacts": {
+     "run": {
+      "files": 17,
+      "bytes": 3338798,
+      "by_suffix": {
+       ".csv": 2142550,
+       ".json": 242210,
+       ".pkl": 952498,
+       ".yaml": 1540
+      }
+     },
+     "reports": {
+      "files": 8,
+      "bytes": 2994261,
+      "by_suffix": {
+       ".csv": 1929285,
+       ".json": 30720,
+       ".md": 5811,
+       ".png": 1028445
+      }
+     },
+     "sources": {
+      "files": 4,
+      "bytes": 908054,
+      "by_suffix": {
+       ".csv": 907795,
+       ".json": 259
+      }
+     }
+    }
+   },
+   "m04_consolide": {
+    "status": "ok",
+    "stages": {
+     "import_s": 0.01,
+     "train_s": 93.81,
+     "test_s": 96.33,
+     "forecast_90_s": 4.64
+    },
+    "peak_rss_mib": 359.7,
+    "forecast_rows": 3600,
+    "journal_write_s": 0.018,
+    "journal_issue": {
+     "files": 2,
+     "bytes": 193694,
+     "by_suffix": {
+      ".csv": 193179,
+      ".json": 515
+     },
+     "written": true,
+     "rows": 3600
+    },
+    "wall_s": 196.3,
+    "peak_rss_tree_mib": 363.6,
+    "process_tree": {
+     "processes": 2,
+     "samples": 898,
+     "max_sum_mib": 310.1,
+     "sum_of_peaks_mib": 363.6
+    },
+    "artifacts": {
+     "run": {
+      "files": 17,
+      "bytes": 3555674,
+      "by_suffix": {
+       ".csv": 2349295,
+       ".json": 242190,
+       ".pkl": 962631,
+       ".yaml": 1558
+      }
+     },
+     "reports": {
+      "files": 8,
+      "bytes": 3201944,
+      "by_suffix": {
+       ".csv": 2136499,
+       ".json": 31074,
+       ".md": 5811,
+       ".png": 1028560
+      }
+     },
+     "sources": {
+      "files": 4,
+      "bytes": 908054,
+      "by_suffix": {
+       ".csv": 907795,
+       ".json": 259
+      }
+     }
+    }
+   }
+  },
+  "court": {
+   "data": {
+    "rows": 2560,
+    "series": 16,
+    "splits": {
+     "train": [
+      "2026-01-22",
+      "2026-05-05"
+     ],
+     "validation": [
+      "2026-05-06",
+      "2026-06-02"
+     ],
+     "test": [
+      "2026-06-03",
+      "2026-06-30"
+     ]
+    }
+   },
+   "l00": {
+    "status": "ok",
+    "stages": {
+     "import_s": 0.01,
+     "train_s": 7.54,
+     "test_s": 6.99,
+     "forecast_90_s": 0.29
+    },
+    "peak_rss_mib": 236.3,
+    "forecast_rows": 1440,
+    "wall_s": 16.0,
+    "peak_rss_tree_mib": 240.2,
+    "process_tree": {
+     "processes": 2,
+     "samples": 74,
+     "max_sum_mib": 240.2,
+     "sum_of_peaks_mib": 240.2
+    },
+    "artifacts": {
+     "run": {
+      "files": 14,
+      "bytes": 862490,
+      "by_suffix": {
+       ".csv": 207968,
+       ".json": 49047,
+       ".pkl": 603962,
+       ".yaml": 1513
+      }
+     },
+     "reports": {
+      "files": 8,
+      "bytes": 811212,
+      "by_suffix": {
+       ".csv": 213285,
+       ".json": 15513,
+       ".md": 4313,
+       ".png": 578101
+      }
+     },
+     "sources": {
+      "files": 4,
+      "bytes": 85768,
+      "by_suffix": {
+       ".csv": 85509,
+       ".json": 259
+      }
+     }
+    }
+   },
+   "m04_l11": {
+    "status": "ok",
+    "stages": {
+     "import_s": 0.01,
+     "train_s": 6.6,
+     "test_s": 7.28,
+     "forecast_90_s": 0.5
+    },
+    "peak_rss_mib": 234.9,
+    "forecast_rows": 1440,
+    "wall_s": 15.6,
+    "peak_rss_tree_mib": 238.8,
+    "process_tree": {
+     "processes": 2,
+     "samples": 72,
+     "max_sum_mib": 238.8,
+     "sum_of_peaks_mib": 238.8
+    },
+    "artifacts": {
+     "run": {
+      "files": 17,
+      "bytes": 634292,
+      "by_suffix": {
+       ".csv": 259726,
+       ".json": 134296,
+       ".pkl": 238750,
+       ".yaml": 1520
+      }
+     },
+     "reports": {
+      "files": 8,
+      "bytes": 826145,
+      "by_suffix": {
+       ".csv": 237496,
+       ".json": 17660,
+       ".md": 4460,
+       ".png": 566529
+      }
+     },
+     "sources": {
+      "files": 4,
+      "bytes": 85768,
+      "by_suffix": {
+       ".csv": 85509,
+       ".json": 259
+      }
+     }
+    }
+   },
+   "m04_consolide": {
+    "status": "ok",
+    "stages": {
+     "import_s": 0.01,
+     "train_s": 6.77,
+     "test_s": 7.3,
+     "forecast_90_s": 0.51
+    },
+    "peak_rss_mib": 235.3,
+    "forecast_rows": 1440,
+    "journal_write_s": 0.01,
+    "journal_issue": {
+     "files": 2,
+     "bytes": 79046,
+     "by_suffix": {
+      ".csv": 78531,
+      ".json": 515
+     },
+     "written": true,
+     "rows": 1440
+    },
+    "wall_s": 15.8,
+    "peak_rss_tree_mib": 239.2,
+    "process_tree": {
+     "processes": 2,
+     "samples": 73,
+     "max_sum_mib": 239.2,
+     "sum_of_peaks_mib": 239.2
+    },
+    "artifacts": {
+     "run": {
+      "files": 17,
+      "bytes": 635139,
+      "by_suffix": {
+       ".csv": 259726,
+       ".json": 134723,
+       ".pkl": 239152,
+       ".yaml": 1538
+      }
+     },
+     "reports": {
+      "files": 8,
+      "bytes": 826273,
+      "by_suffix": {
+       ".csv": 237496,
+       ".json": 17788,
+       ".md": 4460,
+       ".png": 566529
+      }
+     },
+     "sources": {
+      "files": 4,
+      "bytes": 85768,
+      "by_suffix": {
+       ".csv": 85509,
+       ".json": 259
+      }
+     }
+    }
+   }
+  }
+ },
+ "git_by_engine": {
+  "m04_consolide": {
+   "sha": "35fa2cd12fc968a681ef313f6b87ee77711b2cb0",
+   "l00_commit": "3b1f1b74a3eb5e569c7eb7fceaddbdfd8eb90138",
+   "dirty": false
+  }
+ }
+}
