@@ -102,4 +102,8 @@ def member_trace(traces: Dict[str, pd.DataFrame], abstain: np.ndarray, index) ->
     out.loc[~all_model, "fallback_motif"] = "au moins un membre a utilisé un repli"
     out.loc[abstain, "fallback_method"] = fb.ABSTAIN
     out.loc[abstain, "fallback_motif"] = "au moins un membre s'abstient : moyenne non calculée"
+    from src.forecasting import calendar as cal_mod   # ML-55 : jour fermé déclaré pour tous les membres → fermeture
+    closed = (meth == cal_mod.METHOD).all(axis=1).to_numpy()
+    if closed.any():
+        out.loc[closed, list(fb.COLUMNS)] = [cal_mod.METHOD, "calendrier d'activité", cal_mod.MOTIF]
     return out

@@ -435,3 +435,13 @@ def test_a9_calendar_api_roles_tenants_validation_and_persistence(authenticated_
     assert cleared.status_code == 200 and cleared.json()["calendar"] is None
     assert "calendar" not in yaml.safe_load(ws.config_path.read_text(encoding="utf-8"))
     assert client.put("/api/spaces/demo/calendar", json=body).status_code in (403, 404)
+
+
+def test_ensemble_keeps_the_closure_label_of_its_members():
+    from src.models.ensemble import combine
+    preds, _, _ = _run_backtest(_cfg([weekly_s1()]), _panel())
+    a, b = preds.assign(model="a"), preds.assign(model="b", y_pred=preds["y_pred"] * 1.1)
+    ens = combine([a, b])
+    s1 = _sat(ens, "S1")
+    assert set(ens.loc[s1, "fallback_method"]) == {cal.METHOD} and (ens.loc[s1, "y_pred"] == 0).all()
+    assert "closed" in ens.columns and ens.loc[s1, "closed"].all()

@@ -11,6 +11,11 @@ Prix : observé seulement les jours de vente ; il n'est pas planifié. Il est do
 
     python -X utf8 tests/performance/experiment_m04_k5_reel.py produce --jeu iowa_liquor --work %TEMP%/horizon-qa-k5
     python -X utf8 tests/performance/experiment_m04_k5_reel.py analyse --jeu online_retail_ii --work ... --save f.json
+
+Consolidation métier, lot A (`PROTOCOLE_CONSOLIDATION_METIER.md` §1.6) : `--calendrier` ajoute le run « m04_cal »
+(Online Retail II seulement), identique à « m04 » avec une HYPOTHÈSE d'étude déclarée dans le calendrier
+d'activité (fermeture le samedi), jamais présentée comme une fermeture établie ; `analyse-calendrier` compare les
+deux runs (volume prévu le samedi, semaines mesurables, mesures quotidiennes hors samedi).
 """
 from __future__ import annotations
 
@@ -39,6 +44,14 @@ BASE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Horizon-QA" / "
 # H-S1 rejetée sur l'ajustement K4 (règle r4, journal 311) : sa confirmation sur données réelles n'a plus d'objet et
 # n'est pas mesurée (protocole §7 : expériences limitées aux pistes pertinentes).
 JEUX = {"online_retail_ii": {"country": "GB", "hs1": False}, "iowa_liquor": {"country": "US", "hs1": False}}
+SATURDAY = 5
+CALENDAR_SOURCE = "hypothèse d'étude : aucune facture le samedi dans l'historique de développement"
+
+
+def calendar_hypothesis(train_start: str) -> Dict[str, Any]:
+    """Hypothèse d'étude (lot A §1.6) : fermeture le samedi, connue dès le début de l'historique de développement."""
+    return {"version": 1, "entries": [{"kind": "weekly_closed", "weekdays": [SATURDAY], "known_since": train_start,
+                                       "source": CALENDAR_SOURCE}]}
 TRAIN_SEED = 42
 BASELINES = ("naive", "seasonal_naive", "weekday_mean")
 LEVELS = (0.025, 0.1, 0.9, 0.975)
@@ -79,7 +92,7 @@ def engine_data(jeu: str, data_dir: Path) -> Dict[str, Any]:
             "unknown_share": float(q.isna().mean()), "zero_share_known": float((q[q.notna()] == 0).mean())}
 
 
-def produce(jeu: str, work: Path) -> None:
+def produce(jeu: str, work: Path, calendrier: bool = False) -> None:
     for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[k] = THREADS
     work.mkdir(parents=True, exist_ok=True)
@@ -95,16 +108,21 @@ def produce(jeu: str, work: Path) -> None:
     if JEUX[jeu]["hs1"]:
         code = k4.hs1_code(work, sha)
         runs.append(("hs1", "m04", code, ROOT / "configs" / "pipeline.yaml"))
+    if calendrier:
+        runs.append(("m04_cal", "m04", ROOT, ROOT / "configs" / "pipeline.yaml"))
     t0 = time.perf_counter()
     for name, kind, code, template in runs:
         rd = base / name
-        key = hashlib.sha256(json.dumps([jeu, name, sha, data_sha, info["overrides"]], sort_keys=True)
+        over = info["overrides"]
+        if name == "m04_cal":
+            over = rn._deep_merge(over, {"calendar": calendar_hypothesis(info["splits"]["train"][0])})
+        key = hashlib.sha256(json.dumps([jeu, name, sha, data_sha, over], sort_keys=True)
                              .encode()).hexdigest()
         res_path = rd / "bench.json"
         if res_path.exists() and _load(res_path).get("key") == key:
             print(f"{jeu} {name} : en cache", flush=True)
             continue
-        rn.write_config(template, base / "data", rd, TRAIN_SEED, info["overrides"])
+        rn.write_config(template, base / "data", rd, TRAIN_SEED, over)
         r = rn.run_child(kind, rd, work, code)
         doc = {"key": key, "jeu": jeu, "run": name, "sha": sha, "data_sha256": data_sha, "info": info, "result": r}
         res_path.write_text(json.dumps(doc, ensure_ascii=False, default=str), encoding="utf-8")
@@ -265,6 +283,62 @@ def analyse(jeu: str, work: Path, save: Optional[Path]) -> Dict[str, Any]:
     return _save(doc, save)
 
 
+def analyse_calendar(jeu: str, work: Path, save: Optional[Path]) -> Dict[str, Any]:
+    """Lot A §1.6 : M04 sans calendrier (samedis INCONNUS) et M04 avec l'hypothèse de fermeture le samedi."""
+    from src.evaluation.metrics import closed_days, summarize
+    from src.models import uncertainty
+    base = work / jeu
+    doc: Dict[str, Any] = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_METIER.md §1.6", "jeu": jeu,
+                           "sha": _sha(), "label": "descriptif, développement seulement",
+                           "hypothesis": {"calendar": None, "statut": "hypothèse d'étude, pas une fermeture établie"}}
+    out = {}
+    for name in ("m04", "m04_cal"):
+        b = _load(base / name / "bench.json")
+        r = b["result"]
+        if r.get("status") != "ok":
+            out[name] = {"status": r.get("status"), "motif": r.get("motif")}
+            continue
+        run_dir, rep = Path(r["run_dir"]), Path(r["report_dir"])
+        run = _load(run_dir / "run.json")
+        tp = pd.read_csv(rep / "test_predictions.csv", parse_dates=["date"])
+        tp = tp[(tp["model"] == run["selected"]) & (tp["h"] <= 7)]
+        sat = tp["date"].dt.dayofweek == SATURDAY
+        vol = float(tp["y_pred"].sum())
+        open_days = tp[~sat]
+        q = _load(run_dir / "quantiles.json") or {}
+        wk_table = (q.get("week") or {})
+        m = summarize(tp)
+        out[name] = {
+            "selected": run["selected"], "calendar": run.get("calendar"),
+            "rows_h1_7": int(len(tp)), "saturday_rows": int(sat.sum()),
+            "saturday_known_truth": int(tp.loc[sat, "y_true"].notna().sum()),
+            "saturday_forecast_share": float(tp.loc[sat, "y_pred"].sum() / vol) if vol > 0 else None,
+            "closed_days": closed_days(tp),
+            "weeks_strict": int(len(uncertainty.weekly(tp))),
+            "week_calibration_n": wk_table.get("n") if isinstance(wk_table, dict) else None,
+            "week_calibration_motif": wk_table.get("motif") if isinstance(wk_table, dict) else None,
+            "weekly_WAPE": m["weekly_WAPE"], "WAPE_daily": m["WAPE"], "MAE_daily": m["MAE"], "bias_pct": m["bias_pct"],
+            "open_days": {k: summarize(open_days)[k] for k in ("n", "MAE", "WAPE", "bias_pct")},
+            "resources": {k: r.get(k) for k in ("wall_s", "peak_rss_tree_mib")}}
+        if name == "m04_cal":
+            doc["hypothesis"]["calendar"] = (run.get("calendar") or {}).get("document")
+    doc["runs"] = out
+    a, c = out.get("m04", {}), out.get("m04_cal", {})
+    if a.get("open_days") and c.get("open_days"):
+        doc["open_days_identical_MAE"] = (a["open_days"]["MAE"] is not None and c["open_days"]["MAE"] is not None
+                                          and abs(a["open_days"]["MAE"] - c["open_days"]["MAE"]) < 1e-9)
+    txt = json.dumps(doc, ensure_ascii=False, indent=1, allow_nan=False, default=str)
+    if save:
+        save.parent.mkdir(parents=True, exist_ok=True)
+        tmp = save.with_name(save.name + ".tmp")
+        tmp.write_text(txt, encoding="utf-8")
+        os.replace(tmp, save)
+    for n, v in out.items():
+        print(n, {k: v.get(k) for k in ("selected", "saturday_forecast_share", "weeks_strict", "week_calibration_n",
+                                         "weekly_WAPE", "MAE_daily", "bias_pct")}, flush=True)
+    return doc
+
+
 def _ratio(m: Dict[str, Any], ref: Optional[float], metric: str = "weekly_WAPE") -> Optional[float]:
     v = m.get(metric)
     return None if v is None or not ref else float(v / ref)
@@ -288,13 +362,16 @@ def _save(doc: Dict[str, Any], save: Optional[Path]) -> Dict[str, Any]:
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("phase", choices=("produce", "analyse"))
+    ap.add_argument("phase", choices=("produce", "analyse", "analyse-calendrier"))
+    ap.add_argument("--calendrier", action="store_true", help="ajoute le run m04_cal (hypothèse d'étude, lot A)")
     ap.add_argument("--jeu", choices=tuple(JEUX), required=True)
     ap.add_argument("--work", required=True)
     ap.add_argument("--save")
     a = ap.parse_args(argv)
     if a.phase == "produce":
-        produce(a.jeu, Path(a.work))
+        produce(a.jeu, Path(a.work), calendrier=a.calendrier and a.jeu == "online_retail_ii")
+    elif a.phase == "analyse-calendrier":
+        analyse_calendar(a.jeu, Path(a.work), Path(a.save) if a.save else None)
     else:
         analyse(a.jeu, Path(a.work), Path(a.save) if a.save else None)
     return 0
