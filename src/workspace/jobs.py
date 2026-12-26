@@ -94,11 +94,12 @@ def _process_lock(path: Path, blocking=True):
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
-def _operation_lock_path(config_path: Path) -> Path:
+def _operation_lock_path(config_path: Path, root: Optional[Path] = None) -> Path:
+    """`root` : dossier des espaces explicite (commande d'archivage) ; défaut WORKSPACES_DIR."""
     config_path = Path(config_path).resolve()
     try:
         from src.workspace.store import workspaces_dir
-        root = workspaces_dir().resolve()
+        root = Path(root).resolve() if root is not None else workspaces_dir().resolve()
         if config_path.parent.parent == root:
             return root / ".operation-locks" / f"{config_path.parent.name}.lock"
     except OSError:
@@ -107,9 +108,9 @@ def _operation_lock_path(config_path: Path) -> Path:
 
 
 @contextmanager
-def workspace_operation_lock(config_path: Path, blocking=True):
+def workspace_operation_lock(config_path: Path, blocking=True, root: Optional[Path] = None):
     """Serialize training starts, model runs, and workspace mutations on this host."""
-    with _process_lock(_operation_lock_path(config_path), blocking=blocking) as acquired:
+    with _process_lock(_operation_lock_path(config_path, root), blocking=blocking) as acquired:
         if not acquired:
             raise WorkspaceOperationBusy("The workspace is busy with another operation.")
         yield

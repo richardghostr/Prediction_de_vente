@@ -52,6 +52,8 @@ def calendar_hypothesis(train_start: str) -> Dict[str, Any]:
     """Hypothèse d'étude (lot A §1.6) : fermeture le samedi, connue dès le début de l'historique de développement."""
     return {"version": 1, "entries": [{"kind": "weekly_closed", "weekdays": [SATURDAY], "known_since": train_start,
                                        "source": CALENDAR_SOURCE}]}
+
+
 TRAIN_SEED = 42
 BASELINES = ("naive", "seasonal_naive", "weekday_mean")
 LEVELS = (0.025, 0.1, 0.9, 0.975)
@@ -334,8 +336,9 @@ def analyse_calendar(jeu: str, work: Path, save: Optional[Path]) -> Dict[str, An
         tmp.write_text(txt, encoding="utf-8")
         os.replace(tmp, save)
     for n, v in out.items():
-        print(n, {k: v.get(k) for k in ("selected", "saturday_forecast_share", "weeks_strict", "week_calibration_n",
-                                         "weekly_WAPE", "MAE_daily", "bias_pct")}, flush=True)
+        keys = ("selected", "saturday_forecast_share", "weeks_strict", "week_calibration_n", "weekly_WAPE",
+                "MAE_daily", "bias_pct")
+        print(n, {k: v.get(k) for k in keys}, flush=True)
     return doc
 
 

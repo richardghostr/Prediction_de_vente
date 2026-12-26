@@ -23,6 +23,13 @@ relecture complète et vérification des empreintes ; un échec laisse tout en p
 initiaux (`.actuals.csv`, qui peuvent encore s'enrichir) restent libres. `scan`, `load_rows` et `record` lisent les
 émissions libres et archivées de la même façon : une émission archivée n'est jamais réémise. Une archive
 illisible, un membre altéré ou un nom sortant du journal est compté comme illisible, jamais ignoré en silence.
+
+Consolidation métier (lot D) : l'archivage en exécution tient un verrou propre au journal
+(`<run>/.journal-archive.lock`,
+refus immédiat si un autre archivage est en cours) et relit chaque fichier libre juste avant de le retirer : un fichier
+absent ou différent de ce qui a été archivé (écriture concurrente) annule le mois concerné — l'archive neuve est
+retirée, les fichiers libres restent en place, le conflit est compté. La simulation publie l'inventaire des
+émissions et une estimation de l'espace récupérable. Commande : `python -m src.evaluation.journal_cli`.
 """
 from __future__ import annotations
 
@@ -33,6 +40,7 @@ import json
 import os
 import re
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -224,15 +232,42 @@ def _write_archive(target: Path, members: Dict[str, bytes]) -> None:
             tmp.unlink()
 
 
+class JournalBusy(RuntimeError):
+    """Un autre archivage du même journal est en cours (verrou `.archive.lock`)."""
+
+
+ARCHIVE_LOCK = ".journal-archive.lock"   # dans le dossier du run, hors du journal (jamais lu comme émission)
+_ZIP_OVERHEAD = 120          # octets par membre (en-têtes locaux et répertoire central), estimation prudente
+
+
+def _estimate(members: Dict[str, bytes]) -> int:
+    """Taille estimée de l'archive (deflate niveau 9, membre par membre), sans rien écrire."""
+    return sum(len(zlib.compress(b, 9)) + _ZIP_OVERHEAD + len(n) for n, b in members.items()) + 400
+
+
 def archive(run_dir: Path, before, execute: bool = False) -> Dict[str, Any]:
     """Archive les émissions LIBRES d'origine strictement antérieure à `before` (simulation par défaut).
 
     Une archive par mois d'origine ; une archive existante n'est jamais réécrite (suffixe `-k`). Les fichiers
-    libres (`.json` puis `.csv`) ne sont retirés qu'après publication et relecture vérifiée de l'archive.
-    Renvoie le plan ou le bilan : émissions, archives, octets avant et après."""
+    libres (`.json` puis `.csv`) ne sont retirés qu'après publication et relecture vérifiée de l'archive, et
+    après une seconde lecture des fichiers libres (écriture concurrente → mois annulé, tout reste en place).
+    Renvoie le plan ou le bilan : inventaire des émissions, archives, octets avant, estimés et après."""
+    if not execute:
+        return _archive(run_dir, before, execute=False)
+    d = journal_dir(run_dir)
+    if not d.exists():
+        return _archive(run_dir, before, execute=True)
+    from src.workspace.jobs import _process_lock
+    with _process_lock(Path(run_dir) / ARCHIVE_LOCK, blocking=False) as acquired:
+        if not acquired:
+            raise JournalBusy("Un autre archivage de ce journal est en cours : réessayez plus tard.")
+        return _archive(run_dir, before, execute=True)
+
+
+def _archive(run_dir: Path, before, execute: bool) -> Dict[str, Any]:
     d = journal_dir(run_dir)
     cut = pd.Timestamp(before)
-    groups: Dict[str, List[str]] = {}
+    groups: Dict[str, List[Dict[str, Any]]] = {}
     if d.exists():
         for p in sorted(d.glob("*.json")):
             try:
@@ -241,18 +276,26 @@ def archive(run_dir: Path, before, execute: bool = False) -> Dict[str, Any]:
             except (OSError, ValueError):
                 ok = False
             if ok and pd.Timestamp(m["origin"]) < cut:
-                groups.setdefault(pd.Timestamp(m["origin"]).strftime("%Y-%m"), []).append(p.stem)
+                groups.setdefault(pd.Timestamp(m["origin"]).strftime("%Y-%m"), []).append(m)
     out: Dict[str, Any] = {"executed": bool(execute), "before": str(cut.date()), "issues": 0, "archives": [],
-                           "bytes_loose": 0, "bytes_archived": 0}
-    for month, stems in sorted(groups.items()):
+                           "bytes_loose": 0, "bytes_archive_estimate": 0, "bytes_archived": 0, "conflicts": 0}
+    for month, metas in sorted(groups.items()):
+        stems = [m["issue_id"] for m in metas]
         members = {}
         for s in stems:
             for ext in ("json", "csv"):
                 members[f"{s}.{ext}"] = (d / f"{s}.{ext}").read_bytes()
+        digests = {n: hashlib.sha256(b).hexdigest() for n, b in members.items()}
         loose = sum(len(b) for b in members.values())
+        estimate = _estimate(members)
         out["issues"] += len(stems)
         out["bytes_loose"] += loose
-        entry = {"month": month, "issues": len(stems), "bytes_loose": loose, "archive": None}
+        out["bytes_archive_estimate"] += estimate
+        entry = {"month": month, "issues": len(stems), "bytes_loose": loose, "bytes_archive_estimate": estimate,
+                 "archive": None, "status": "simulation" if not execute else None,
+                 "inventory": [{"issue_id": m["issue_id"], "origin": m["origin"], "issued_at": m["issued_at"],
+                                "model": m.get("model"), "bytes": len(members[f"{m['issue_id']}.json"])
+                                + len(members[f"{m['issue_id']}.csv"])} for m in metas]}
         if execute:
             a = archive_dir(run_dir)
             a.mkdir(parents=True, exist_ok=True)
@@ -264,12 +307,28 @@ def archive(run_dir: Path, before, execute: bool = False) -> Dict[str, Any]:
             files = _manifest(target)
             for n in members:
                 _member(target, n, files[n])
+            # lot D : seconde lecture des fichiers libres ; un écart (écriture concurrente) annule ce mois
+            changed = []
+            for n, h in digests.items():
+                try:
+                    same = hashlib.sha256((d / n).read_bytes()).hexdigest() == h
+                except OSError:
+                    same = False
+                if not same:
+                    changed.append(n)
+            if changed:
+                target.unlink()
+                entry.update(status="conflit", conflict_files=sorted(changed))
+                out["conflicts"] += 1
+                out["archives"].append(entry)
+                continue
             for s in stems:                     # métadonnées d'abord : une ligne orpheline n'est pas une émission
                 (d / f"{s}.json").unlink()
                 (d / f"{s}.csv").unlink()
-            entry.update(archive=target.name, bytes_archived=target.stat().st_size)
+            entry.update(archive=target.name, bytes_archived=target.stat().st_size, status="archivé")
             out["bytes_archived"] += entry["bytes_archived"]
         out["archives"].append(entry)
+    out["bytes_recoverable_estimate"] = max(0, out["bytes_loose"] - out["bytes_archive_estimate"])
     return out
 
 
