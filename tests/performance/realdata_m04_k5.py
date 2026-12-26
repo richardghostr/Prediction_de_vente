@@ -161,7 +161,8 @@ def prepare_online_retail() -> Dict[str, Any]:
     del fin_lines
     dev_sha = _write_csv(dev_lines, root / "dev" / "transactions.csv")
     _write_json(root / "dev" / "open_days.json", {"open_days": open_days})
-    return _ingest_m03(root, "online_retail_ii", dev_lines.drop(columns=["Facture"]),
+    del dev_lines
+    return _ingest_m03(root, "online_retail_ii", root / "dev" / "transactions.csv",
                        {"date": "Date", "product_id": "Article", "quantity": "Quantite", "price": "Prix"},
                        audit, sealed, dev_sha, closed_days_unknown=open_days)
 
@@ -220,19 +221,22 @@ def prepare_iowa() -> Dict[str, Any]:
     devl = devl.drop(columns=["Montant"])
     dev_sha = _write_csv(devl, root / "dev" / "achats.csv")
     audit.update(dev_stores=len(dev_stores), series_dev=int(devl.groupby(["Magasin", "Article"]).ngroups))
-    return _ingest_m03(root, "iowa_liquor", devl,
+    del devl
+    return _ingest_m03(root, "iowa_liquor", root / "dev" / "achats.csv",
                        {"date": "Date", "store_id": "Magasin", "product_id": "Article", "quantity": "Bouteilles",
                         "price": "Prix"}, audit, sealed, dev_sha, closed_days_unknown=None)
 
 
 # ------------------------------------------------------------------------------------------- module 03
-def _ingest_m03(root: Path, jeu: str, raw: pd.DataFrame, mapping: Dict[str, Optional[str]], audit: Dict[str, Any],
+def _ingest_m03(root: Path, jeu: str, dev_csv: Path, mapping: Dict[str, Optional[str]], audit: Dict[str, Any],
                 sealed: Dict[str, Any], dev_sha: str, closed_days_unknown: Optional[List[str]]) -> Dict[str, Any]:
     """Normalisation par le module 03 : jours manquants = 0 (journal de transactions exhaustif, choix explicite) ;
     anomalies sans option par défaut : décision lue dans `DECISIONS` (par règle), jamais devinée ; une règle
     absente de la table arrête la préparation en publiant la question."""
-    from src.workspace import ingest
-    raw = raw.astype({c: str for c in ("Date", "Article", "Magasin") if c in raw.columns})
+    from src.workspace import assemble, ingest
+    raw, profile = assemble.read_csv_profiled(dev_csv, {"rows": 0, "cells": 0})     # lecteur unifié (L02)
+    if profile.ambiguities:                           # aucune réponse devinée à une question de lecture
+        raise SystemExit(f"questions de lecture non résolues : {profile.ambiguities}")
     _, first = ingest.normalize(raw, mapping, "zero", require_decisions=False)
     dq = first["data_quality"]
     pending = [a for a in dq.get("anomalies", []) if a["id"] in set(dq.get("pending", []))]
@@ -255,7 +259,9 @@ def _ingest_m03(root: Path, jeu: str, raw: pd.DataFrame, mapping: Dict[str, Opti
     canon_sha = _write_csv(out, root / "dev" / "canonical.csv")
     doc = {"jeu": jeu, "created": datetime.datetime.now().isoformat(timespec="seconds"), "seed": SEED,
            "audit": audit, "sealed": sealed, "dev_extract_sha256": dev_sha, "mapping": mapping,
-           "m03": {"missing_days": "zero (choix explicite : journal exhaustif)", "questions": questions,
+           "m03": {"reader": {"encoding": profile.encoding.get("name"), "rows": profile.rows,
+                              "ambiguities": 0},
+                   "missing_days": "zero (choix explicite : journal exhaustif)", "questions": questions,
                    "decisions": decisions, "stats": report.get("stats"), "rows_out": int(len(out)),
                    "series": int(out.groupby([c for c in ("store_id", "product_id") if c in out.columns]).ngroups),
                    "closed_days_set_unknown_rows": n_closed,
