@@ -31,8 +31,11 @@ Deux badges, puis une liste de points courts.
   tendance, pas comme un engagement.
 - **Fourchettes.** Une fourchette à 80 % signifie que, sur le passé, environ 8 jours sur 10 sont tombés
   dedans. La fourchette à 95 % est **centrée** : elle laisse environ 2,5 % de cas au-dessus et 2,5 % en
-  dessous. Quand l'historique est trop court pour mesurer une fourchette, Horizon affiche « non étalonnée »
-  au lieu d'en inventer une.
+  dessous. Quand l'historique est trop court pour mesurer une fourchette (moins d'un an), Horizon affiche
+  « non étalonnée » au lieu d'en inventer une. Pour un produit qui passe souvent des jours sans vente, le bas
+  de la fourchette vaut 0 et les jours sans vente tombent dedans : la fourchette à 80 % couvre alors plus
+  souvent que 8 jours sur 10 (environ 9 sur 10 sur nos essais). C'est l'effet de ventes comptées en nombres
+  entiers, pas une erreur.
 - **Promotions.** La fiche dit si la méthode retenue tient compte des promotions et des prix que vous avez
   prévus. Si ce n'est pas le cas, une simulation de promotion ne change rien aux prévisions, et la fiche
   vous le signale.

@@ -24,6 +24,7 @@ module 05.
 | L14 | performances, résilience, compatibilité, recette E2E, risques | — | `RAPPORT_L14.md`, `REVUE_PERFORMANCE_L14.md`, `COMPATIBILITE_L14.md`, `RECETTE_E2E_L14.md`, `REGISTRE_RISQUES.md` | **terminé** : ML-52 résolu ; recette HTTP 81/81, navigateur 35/35 |
 | L15 | **préparation seulement** : protocole, runner, scellement, tests de refus | `PROTOCOLE_L15.md` | — | **préparé, non exécuté** : runner, sceau, refus, rapport automatique (12 tests) |
 | Synthèse | — | — | `RAPPORT_CONSOLIDATION_FINALE.md` | **rédigé** |
+| Mission 26/12 | diagnostic ML-45, parité des unités (ML-53), décisions figées | script `experiment_m04_ml45_diag.py` (règles pré-enregistrées, `75ff081`) | `RAPPORT_MISSION_ML45_UNITES.md` | **terminé** : D (valeurs discrètes), aucune variante, ML-45 ouvert ; ML-53 et UNITES-VAL résolus ; D-M04-87 à 91 |
 
 ## Journal des décisions
 
@@ -35,11 +36,14 @@ module 05.
 | 26/12/2026 | Z1 adoptée (D-M04-83) ; H1, niveau relatif, adaptation aux régimes, modèle de simulation rejetés (D-M04-84) | `RAPPORT_L12.md` |
 | 26/12/2026 | Journal des prévisions émises (D-M04-85) ; garde-fous d'alerte sans changement de seuil (D-M04-86) | `RAPPORT_L13.md` |
 | 26/12/2026 | ML-52 corrigé ; critère 7 de L11 non modifié ; registre des risques consolidé | `RAPPORT_L14.md` |
+| 26/12/2026 | Décision du propriétaire : L11-BIS à L14 validés, L15 scellée ; diagnostic ML-45 = D, aucune variante (D-M04-87) ; ML-53 corrigé (D-M04-88) ; Z1, ML-46 et limites de suivi figées (D-M04-89 à 91) | `RAPPORT_MISSION_ML45_UNITES.md` |
 
 ## État de reprise
 
 - Mission terminée jusqu'à la préparation de L15 (code et tests figés à `9c9adae`). Synthèse :
   `RAPPORT_CONSOLIDATION_FINALE.md` (addendum : suite complète et CI).
-- Prochaine action : **décisions du propriétaire** (§15 du rapport final), dont l'autorisation de L15. Rien d'autre
-  n'est autorisé (fusion, `main`, déploiement, données réelles, module 05).
-- Journaux QA : `%LOCALAPPDATA%\Horizon-QA\maintenance\logs\` jusqu'à 294.
+- Mission courte du 26/12 terminée (`RAPPORT_MISSION_ML45_UNITES.md`).
+- Prochaine action : **décision du propriétaire sur L15** (§4 du rapport de mission : différer, redéfinir la
+  lecture de C5 pour les données discrètes, ou ouvrir tel quel). Rien d'autre n'est autorisé (fusion, `main`,
+  déploiement, données réelles, module 05, jeux finaux, `HORIZON_M04_L15_AUTORISE`).
+- Journaux QA : `%LOCALAPPDATA%\Horizon-QA\maintenance\logs\` jusqu'à 299 (296 invalide : aucun test lancé).
