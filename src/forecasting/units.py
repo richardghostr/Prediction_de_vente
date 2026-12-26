@@ -61,6 +61,20 @@ def frame(doc: Optional[Dict[str, Any]], series_cols: Sequence[str]) -> Optional
     return out
 
 
+def key_map(doc: Optional[Dict[str, Any]], series_cols: Sequence[str]) -> Optional[Dict[str, str]]:
+    """Unité de chaque série, indexée par la clé de série (`join_key`) ; « inconnue » si non renseignée.
+
+    None quand la version n'a pas de colonne d'unité (espace sans unités : comportement antérieur conservé).
+    Porté par le modèle (`registry.make_model`, ML-53) pour que la validation et la production appliquent la même
+    règle d'unité au repli « même produit », sans que l'unité devienne une variable du modèle."""
+    f = frame(doc, series_cols)
+    if f is None or not (doc or {}).get("unit_column"):
+        return None
+    from src.data.keys import join_key
+    units = f["unit"].where(f["unit"].notna(), UNKNOWN).astype(str)
+    return dict(zip(join_key(f, series_cols), units))
+
+
 def unit_per_row(df: pd.DataFrame, series_cols: Sequence[str], doc: Optional[Dict[str, Any]]) -> Optional[pd.Series]:
     """Unité de chaque ligne de `df` (index conservé), « inconnue » si non renseignée ; None sans unités."""
     f = frame(doc, series_cols)

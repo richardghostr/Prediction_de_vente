@@ -8,7 +8,7 @@ d'unité de ML-49 (même unité seulement ; unité inconnue jamais empruntée à
 
 Modèle construit par `registry.make_model` (chemin normal d'entraînement), métadonnées lues dans `labels.json`
 de la version (à côté de `pipeline.yaml`), modèle sérialisé puis rechargé (`save_model` / `load_model`).
-Données synthétiques ; reproduction en xfail strict sur le code d'avant correction.
+Données synthétiques ; reproduction en xfail strict au 9b5b9f2 (code d'avant correction), non-régression ensuite.
 """
 import json
 
@@ -17,7 +17,6 @@ import pandas as pd
 import pytest
 
 from conftest import write_config
-from m04_defects import known_defect
 
 ORIGIN = "2024-03-31"
 H = 7
@@ -69,8 +68,15 @@ def _both_paths(tmp_path, units, old_run=False):
     res = predict.forecast(panel[panel["date"] <= ORIGIN], H, cfg=cfg, model=model, run=run)
     per = res.per_series
     rows = (per["store_id"].astype(str) == "S4").to_numpy()
-    f_pred = per.loc[rows, "quantity_pred"].to_numpy(float)
-    f_trace = model.last_fallback.loc[per.index[rows]]
+    trace = model.last_fallback
+    if rows.any():
+        f_pred = per.loc[rows, "quantity_pred"].to_numpy(float)
+        f_trace = trace.loc[per.index[rows]]
+    else:                       # abstention : série retirée du résultat et déclarée (ML-05), jamais un 0 inventé
+        assert len(res.model_info["abstained_series"]) == 1
+        assert "S4" in res.model_info["abstained_series"][0]
+        f_trace = trace.loc[~trace.index.isin(per.index)]
+        f_pred = np.full(len(f_trace), np.nan)
     return b, f_pred, f_trace
 
 
@@ -89,7 +95,6 @@ def test_identical_units_same_median_on_both_paths(tmp_path):
     assert np.allclose(f_pred, 21.0) and set(b["fallback_method"]) == {fb.SAME_PRODUCT}
 
 
-@known_defect("ML-53", "règle d'unité absente des chemins backtest et production")
 @pytest.mark.parametrize("units,expected", [
     ({"S1": "kg", "S2": "pièce", "S4": "kg"}, "même_unité"),          # n'emprunte que S1 (kg)
     ({"S1": "pièce", "S2": "pièce", "S4": "kg"}, "incompatible"),      # aucune série de même unité

@@ -104,7 +104,7 @@ class _Intermittent(Forecaster):
             for key, motif in motifs.items():
                 rows = (fkey == key).to_numpy()
                 rp, rt = fb.resolve(history[history[s.date_col] <= o], future, rows, s.series_cols, s.date_col,
-                                    s.target, motif)
+                                    s.target, motif, units=getattr(self, "series_units", None))
                 pred[rows] = rp[rows]
                 trace.loc[rows] = rt.loc[rows].to_numpy()
         self.last_fallback = trace

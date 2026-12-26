@@ -76,7 +76,8 @@ def _with_fallback(model: Forecaster, history: pd.DataFrame, future: pd.DataFram
     missing = pred.isna().to_numpy()
     trace = fb.frame(future.index)
     if missing.any():
-        rp, rt = fb.resolve(history, future, missing, s.series_cols, s.date_col, s.target, motif)
+        rp, rt = fb.resolve(history, future, missing, s.series_cols, s.date_col, s.target, motif,
+                            units=getattr(model, "series_units", None))
         pred = pred.where(~missing, rp)
         trace.loc[missing] = rt.loc[missing].to_numpy()
     model.last_fallback = trace

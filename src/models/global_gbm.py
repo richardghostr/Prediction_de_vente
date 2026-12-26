@@ -686,7 +686,7 @@ class GlobalGBMForecaster(Forecaster):
         if cold.any():
             rp, rt = fb.resolve(history, future, cold, s.series_cols, s.date_col,
                                 s.target, "aucun jour observé pour cette série avant l'origine (modèle global sans "
-                                "niveau propre)", origin=o_obs)
+                                "niveau propre)", origin=o_obs, units=getattr(self, "series_units", None))
             res = res.where(~cold, rp)
             trace.loc[cold] = rt.loc[cold].to_numpy()
         undeclared = res.isna().to_numpy() & (trace["fallback_method"] != fb.ABSTAIN).to_numpy()

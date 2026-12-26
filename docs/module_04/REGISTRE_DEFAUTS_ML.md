@@ -177,7 +177,7 @@ Reproduits par `tests/module04/test_m04_l12_defects.py` (xfail stricts au commit
 
 | ID | Gravité | Constat | Preuve | Effet | Lot |
 |---|---|---|---|---|---|
-| ML-49 | P2 — **RÉSOLU L12 pour les appels directs de `fallback.resolve` seulement** : le 26/12, ML-53 montre que ni la validation ni la production ne transmettaient les unités (la note « production » était inexacte) | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |
+| ML-49 | P2 — **RÉSOLU L12 pour les appels directs de `fallback.resolve` seulement** : le 26/12, ML-53 montre que ni la validation ni la production ne transmettaient les unités (la note « production » était inexacte) ; chemin normal couvert depuis la correction de ML-53 | Repli « même produit, autres magasins » sans contrôle des unités : `fallback.resolve` prend la médiane des niveaux récents du même produit dans tous les autres magasins, quelle que soit leur unité ; une unité inconnue emprunte une unité déclarée. | test : `test_ml49_same_product_fallback_only_borrows_the_same_unit`, `test_ml49_unknown_unit_never_borrows_a_declared_unit` | Nouveau produit vendu en kg prévu à partir de ventes à la pièce : quantité sans signification. | L12 |
 
 ## Défauts constatés pendant la mission « parité des unités » (26/12/2026)
 
@@ -185,7 +185,7 @@ Reproduit par `tests/module04/test_m04_parite_unites.py` (xfail strict), corrig�
 
 | ID | Gravité | Constat | Preuve | Effet | Lot |
 |---|---|---|---|---|---|
-| ML-53 | P2 | `fallback.resolve` ne lit l'unité que dans une colonne `unit` de l'historique. Le backtest (validation, test) ne la reçoit jamais, et `predict.forecast` la retire avant d'appeler le modèle. La règle de ML-49 (même unité seulement, unité inconnue jamais empruntée) ne s'appliquait donc sur aucun des deux chemins : les deux empruntaient la médiane toutes unités confondues (parité respectée, règle absente). | test : `test_ml53_unit_rule_applies_identically_on_the_normal_path[même_unité|incompatible|inconnue]` | Prévision empruntée à une unité incompatible (kg ← pièce) en validation comme en production. | parité des unités |
+| ML-53 | P2 — **RÉSOLU** (mission du 26/12) : `registry.make_model` porte les unités de la version (`units.key_map` sur `labels.json`) dans `series_units`, transmises à `fallback.resolve(units=…)` par les trois modèles ; un modèle antérieur sans cet attribut garde le comportement précédent sur les deux chemins | `fallback.resolve` ne lit l'unité que dans une colonne `unit` de l'historique. Le backtest (validation, test) ne la reçoit jamais, et `predict.forecast` la retire avant d'appeler le modèle. La règle de ML-49 (même unité seulement, unité inconnue jamais empruntée) ne s'appliquait donc sur aucun des deux chemins : les deux empruntaient la médiane toutes unités confondues (parité respectée, règle absente). | test : `test_ml53_unit_rule_applies_identically_on_the_normal_path[même_unité|incompatible|inconnue]` | Prévision empruntée à une unité incompatible (kg ← pièce) en validation comme en production. | parité des unités |
 
 ## Défauts constatés en L14 (résilience et compatibilité)
 

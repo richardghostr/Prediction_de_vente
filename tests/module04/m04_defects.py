@@ -44,18 +44,19 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
-    # Mission du 26/12/2026 (parité des unités) : constaté à l'audit du chemin normal (9550847).
+)}
+
+
+# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
+RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
+    # Mission du 26/12/2026 (parité des unités) : constaté à l'audit du chemin normal (9550847), xfail strict
+    # au 9b5b9f2, réussi ensuite (unités de la version portées par le modèle, `units.key_map`).
     KnownDefect("ML-53", "P2", "Règle d'unité du repli « même produit » absente du chemin normal (validation et "
                 "production)", "fb.resolve ne lit l'unité que dans une colonne `unit` de l'historique ; ni le "
                 "backtest ni predict.forecast (qui retire `unit` avant le modèle) ne la transmettent : la "
                 "correction ML-49 ne s'appliquait qu'aux appels directs", "test",
                 "unités de la version portées par le modèle (make_model) et transmises au repli ; même prévision "
                 "ou même abstention, même motif, sur les deux chemins", "parité des unités"),
-)}
-
-
-# M04-L01 : défauts résolus (preuves : tests/module04/test_m04_l01_target.py, devenus non-régressions).
-RESOLVED_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
     # M04-L14 : constaté à l'audit de résilience du journal (107291d), xfail strict au 35fa2cd, réussi ensuite.
     KnownDefect("ML-52", "P3", "Métadonnée d'émission illisible ou d'un autre schéma ignorée sans être comptée",
                 "journal.issues saute un JSON illisible ou de schéma inconnu ; journal_weeks ne compte que les "

@@ -26,7 +26,7 @@ Règles :
 """
 from __future__ import annotations
 
-from typing import Optional, Sequence
+from typing import Dict, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -80,7 +80,7 @@ def _known(u) -> bool:
 
 def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, series_cols: Sequence[str],
             date_col: str, target: str, motif: str, levels: Optional[pd.DataFrame] = None,
-            origin: Optional[pd.Timestamp] = None):
+            origin: Optional[pd.Timestamp] = None, units: Optional[Dict[str, str]] = None):
     """Repli pour les lignes `rows` (masque booléen sur `future`) : (prévisions, traçabilité) alignées sur
     `future.index`, NaN / non renseignées hors de `rows`. `motif` : pourquoi le modèle n'a pas prévu.
 
@@ -99,9 +99,16 @@ def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, serie
     product_col = series_cols[-1]
     sub = future.loc[rows]
     keys = join_key(sub, series_cols)
-    with_units = UNIT_COL in history.columns and history[UNIT_COL].map(_known).any()
-    hist_unit = (history.assign(_k=join_key(history, series_cols)).groupby("_k")[UNIT_COL].first()
-                 if with_units else None)
+    if units is not None:
+        # ML-53 : unités de la version portées par le modèle (même source en validation et en production)
+        with_units = any(_known(u) for u in units.values())
+        hist_unit = pd.Series(units, dtype=object) if with_units else None
+        if with_units:
+            ok = ok.assign(**{UNIT_COL: ok["key"].map(units).fillna(UNKNOWN_UNIT)})
+    else:
+        with_units = UNIT_COL in history.columns and history[UNIT_COL].map(_known).any()
+        hist_unit = (history.assign(_k=join_key(history, series_cols)).groupby("_k")[UNIT_COL].first()
+                     if with_units else None)
     for key, idx in keys.groupby(keys, sort=False).groups.items():
         if key in own.index:
             pred.loc[idx] = float(own[key])
@@ -114,7 +121,8 @@ def resolve(history: pd.DataFrame, future: pd.DataFrame, rows: np.ndarray, serie
             prod = sub.loc[idx[0], product_col]
             cand = ok[(ok[product_col] == prod) & (ok["key"] != key)]
             if with_units:
-                u = sub.loc[idx[0], UNIT_COL] if UNIT_COL in sub.columns else None
+                u = (units.get(key) if units is not None
+                     else sub.loc[idx[0], UNIT_COL] if UNIT_COL in sub.columns else None)
                 if not _known(u):
                     u = hist_unit.get(key) if hist_unit is not None else None
                 if not _known(u):
