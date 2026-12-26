@@ -1,0 +1,49 @@
+# Module 04 — Registre consolidé des risques (après L11-BIS à L14)
+
+Date : 26/12/2026. Ce registre remplace la table de `RAPPORT_CLOTURE_MODULE_04.md` §4, qui reste figée comme état
+de la clôture du 25/12.
+
+Gravité :
+- **P1** : bloque une décision (exposition publique, validation finale) ;
+- **P2** : limite l'usage ;
+- **P3** : à surveiller.
+
+## Risques ouverts
+
+| Id | Risque | Gravité | État après consolidation | Traitement proposé | Décision attendue |
+|---|---|---|---|---|---|
+| ML-45 | Aucune fourchette sur historique court (critère C5) | P1 | **ouvert**. Les variantes V1 et V2 (L11-BIS) sur-couvrent : 86,3 % et 86,2 % pour 80 % visés. Abstention conservée (D-M04-81). | Règle dédiée décidée par le propriétaire, ou abstention assumée. Le critère C5 restera non satisfait en L15 sans décision. | propriétaire |
+| ML-46 | `saison_tendance` proche de 1,05 × la meilleure baseline (critère C2) | P2 | **ouvert**. Rapport moyen 1,019 (A) et 0,967 (B), de 0,93 à 1,09 selon la graine. Aucune variante adoptée (D-M04-82). | Jugé par L15 sur de nouvelles graines, sans ajustement. | L15 |
+| GEN-REEL | Généralisation aux données réelles non démontrée | P1 | ouvert | Évaluation sur des données réelles **autorisées** par leur propriétaire, avec un protocole scellé | propriétaire |
+| SEC-06 / SEC-07 | Charge réelle et streaming ; HTTPS et domaine | P1 | ouverts (M02), inchangés | Bloquants pour toute exposition publique | — |
+| ING-16 / ING-24 | Réserves d'ingestion partielles | P2 | partiels (M03), inchangés | — | — |
+| INTERM | Erreurs élevées sur l'intermittent et le faible volume | P2 | publié (L12) : weekly_WAPE > 100 % sur le scénario « pièces » pour tous les modèles | M05 : stocks de sécurité, jamais de point unique | M05 |
+| UNITES-VAL | La validation (`backtest`) ne porte pas les unités : la mesure du repli « même produit » reste approximative en validation | P2 | documenté (L12, D-M04-84) | Rattacher les unités aux tables de validation | propriétaire (lot dédié) |
+| ECOM | Couverture à 80 % de 74,6 % sur le scénario e-commerce (L12) | P2 | publié | Pas de correction : mesure sur un scénario de développement | — |
+| SUIVI-HAUSSE | Une hausse durable de la demande est mal détectée : 5,5 % d'alertes à 30 séries, et à 4 séries la couverture ne contribue plus (14,5 % au lieu de 30,5 %) | P2 | publié (L13, D-M04-86) | Règle de biais dédiée à étudier sur des graines nouvelles, sans réajuster les seuils actuels | propriétaire |
+| SUIVI-GLOBAL | Statut de suivi global, pas par produit | P3 | publié (guide de lecture §6) | Statut par produit ou par magasin (M05) | M05 |
+| JOURNAL-TAILLE | Le journal grandit d'une émission par (origine, horizon, scénario, version) consultée ; aucune purge. Mesure : 54 octets par ligne, soit 250 à 550 Mo par an pour 1 000 séries et un import par semaine | P2 | mesuré (L14, `REVUE_PERFORMANCE_L14.md`) | Rétention à décider ; jamais de réécriture d'une émission | propriétaire |
+| JOURNAL-COURSE | Deux processus qui émettent la même prévision au même instant écrivent chacun leur fichier ; le dernier `os.replace` gagne (contenu identique au champ `issued_at` près) | P3 | documenté (L14) | Création exclusive si nécessaire ; sans effet sur les valeurs | — |
+| LATENCE-90 | Prévision à 90 jours : 4,6 s pour 40 séries (L00 : 0,6 s). Mise en cache et préchauffée, mais à mesurer sur un gros catalogue | P3 | mesuré (L14) | Mesure sur un catalogue réel autorisé ; calcul par lots si nécessaire | — |
+| COURT | Historiques courts : sélection instable, horizons de 28 à 90 jours non évalués | P2 | publié | Message utilisateur existant | — |
+| PROTO-L09 | Écart de protocole L09 | P2 | documenté (D-M04-73) | — | — |
+| PROTO-L11BIS | R1 corrigé dans `runner_m04_l11.py` (48188e4), et non dans un runner séparé | P3 | déclaré (`RAPPORT_L11_BIS` §5) ; JSON et sceau L11 inchangés | L15 utilise son propre runner | — |
+| RESS | Ressources mesurées sur une seule machine (Windows, 16 Go) | P3 | remesuré en L14 (`benchmark/l14_performance.json`) | Remesurer sur la cible de production | — |
+| GAIN-NA, PASSWORD-RESET | Hérités de M02 | P3 | ouverts, inchangés | — | — |
+
+## Risques traités pendant la consolidation
+
+| Id | Traitement | Preuve |
+|---|---|---|
+| NUL (séries toujours nulles prévues positives) | Règle Z1 (D-M04-83) : faux positifs de 67 % à 0 % sur A, confirmé sur B | `RAPPORT_L12.md` |
+| ML-47, ML-48 | Résolus en L11-BIS | `RAPPORT_L11_BIS.md` |
+| ML-49 (repli sans contrôle d'unité) | Résolu en L12 | `test_m04_l12_defects.py` |
+| ML-50 (prévision passée reconstruite) | Journal des prévisions émises (D-M04-85) | `test_m04_l13_monitoring.py` |
+| ML-51 (alerte sur effectif insuffisant) | Garde-fous (D-M04-86) | idem |
+| ML-52 (émission illisible ignorée en silence) | Résolu en L14 | `test_m04_l14_resilience.py` |
+
+## Définitif
+
+- **JEU-FINAL** : jeu 91001-91005 consommé. Une nouvelle validation exige de nouvelles graines tirées à
+  l'ouverture et scellées (`PROTOCOLE_L15.md`).
+- **L11** : 7/9, NO GO. Résultat historique inchangé.

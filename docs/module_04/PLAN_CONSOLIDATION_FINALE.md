@@ -21,9 +21,9 @@ module 05.
 | L11-BIS | ML-45 (étalonnage court), ML-46 (saison et tendance), intégrité du runner, ML-47 | `PROTOCOLE_L11_BIS.md` | `RAPPORT_L11_BIS.md` | **terminé** : ML-45 et ML-46 ouverts (aucune variante adoptée), ML-47 et ML-48 résolus |
 | L12 | robustesse métier : séries nulles, intermittence, démarrage à froid, ruptures, sélection adaptative, promotions, campagne multi-scénarios | `PROTOCOLE_L12.md` | `RAPPORT_L12.md`, `ROBUSTESSE_METIER.md` | **terminé** : Z1 adoptée et implémentée (D-M04-83), H1 et autres rejetées (D-M04-84), ML-49 résolu |
 | L13 | surveillance des prévisions, dégradation, fiche de fiabilité, cohérence des interfaces | — | `RAPPORT_L13.md`, `CONTRAT_SURVEILLANCE.md`, `GUIDE_LECTURE_PERFORMANCE.md` | **terminé** : ML-50 et ML-51 résolus (D-M04-85, D-M04-86) ; navigateur reporté en L14 |
-| L14 | performances, résilience, compatibilité, recette E2E, risques | — | `RAPPORT_L14.md` | à faire |
-| L15 | **préparation seulement** : protocole, runner, scellement, tests de refus | `PROTOCOLE_L15.md` | — | runner, protocole et tests de refus rédigés (commit avec L14) |
-| Synthèse | — | — | `RAPPORT_CONSOLIDATION_FINALE.md` | à faire |
+| L14 | performances, résilience, compatibilité, recette E2E, risques | — | `RAPPORT_L14.md`, `REVUE_PERFORMANCE_L14.md`, `COMPATIBILITE_L14.md`, `RECETTE_E2E_L14.md`, `REGISTRE_RISQUES.md` | **terminé** : ML-52 résolu ; recette HTTP 81/81, navigateur 35/35 |
+| L15 | **préparation seulement** : protocole, runner, scellement, tests de refus | `PROTOCOLE_L15.md` | — | **préparé, non exécuté** : runner, sceau, refus, rapport automatique (12 tests) |
+| Synthèse | — | — | `RAPPORT_CONSOLIDATION_FINALE.md` | **rédigé** |
 
 ## Journal des décisions
 
@@ -34,11 +34,12 @@ module 05.
 | 25/12/2026 | Protocole L12 pré-enregistré (Z1, H1, C2, niveau relatif au magasin, ruptures, promotions ; graines 30301-30308) | `PROTOCOLE_L12.md` |
 | 26/12/2026 | Z1 adoptée (D-M04-83) ; H1, niveau relatif, adaptation aux régimes, modèle de simulation rejetés (D-M04-84) | `RAPPORT_L12.md` |
 | 26/12/2026 | Journal des prévisions émises (D-M04-85) ; garde-fous d'alerte sans changement de seuil (D-M04-86) | `RAPPORT_L13.md` |
+| 26/12/2026 | ML-52 corrigé ; critère 7 de L11 non modifié ; registre des risques consolidé | `RAPPORT_L14.md` |
 
 ## État de reprise
 
-- Dernier lot terminé : L13 (commits `ec9adc7`, `43fc3d1`, `09160df` et le commit des documents L13).
-  Ciblés M04 + suivi + web : 481 réussis (journal 288).
-- Prochaine action : L14 — performances (L00 / `e898445` / consolidé), résilience du journal, compatibilité,
-  recette E2E 2 organisations (`tests/e2e/recette_m04_l10.py` étendue), registre des risques.
-- Journaux QA : `%LOCALAPPDATA%\Horizon-QA\maintenance\logs\` jusqu'à 288.
+- Mission terminée jusqu'à la préparation de L15 (code et tests figés à `9c9adae`). Synthèse :
+  `RAPPORT_CONSOLIDATION_FINALE.md` (addendum : suite complète et CI).
+- Prochaine action : **décisions du propriétaire** (§15 du rapport final), dont l'autorisation de L15. Rien d'autre
+  n'est autorisé (fusion, `main`, déploiement, données réelles, module 05).
+- Journaux QA : `%LOCALAPPDATA%\Horizon-QA\maintenance\logs\` jusqu'à 294.
