@@ -119,3 +119,39 @@ aucun critère. Son verdict est mécanique :
 
 La décision reste au propriétaire. Le rapport rédigé (`RAPPORT_L15.md`) reprend ces chiffres sans les
 recalculer. Tests : `test_m04_l15_runner.py::test_report_*`.
+
+## 8. Addendum daté du 26/12/2026 — critères commerciaux complémentaires (consolidation métier, lot E)
+
+Écrit **avant toute ouverture** de L15, sur la branche `feature/module-04-consolidation-complementaire`. L15 reste
+**non autorisé** ; rien n'a été généré.
+
+**Ce qui ne change pas.** Les 9 critères, leurs seuils et les arbitrages a à i (§1) restent la seule base du
+verdict technique (GO technique / NO GO). C5-D reste un indicateur complémentaire, sans verdict. Le verdict L11
+(`e898445`, 7/9, NO GO) reste historique. ML-45 et ML-46 restent ouverts.
+
+**Ce qui s'ajoute.** Une **lecture commerciale** distincte. Chaque critère y reçoit l'un des statuts
+« satisfait », « non satisfait » ou « non applicable », chacun avec son motif. Cette lecture ne modifie jamais le
+verdict technique et ne sert à aucun réglage après lecture. Elle est calculée sur la population commune
+(arbitrage b) et en moyenne des 5 graines (arbitrage a), par entreprise.
+
+| Id | Critère commercial | Seuil (fixé avant mesure) |
+|---|---|---|
+| K-biais | Biais sur 7 jours, global de l'entreprise | \|biais\| ≤ 15 % |
+| K-biais-profil | Biais par classe de demande portant au moins 10 % du volume | \|biais\| ≤ 25 % |
+| K-baselines | weekly_WAPE de M04 rapporté à la meilleure baseline (`naive`, `seasonal_naive`, `weekday_mean`), même population | rapport ≤ 1,00 au global ; aucune classe de ≥ 10 % du volume au-dessus de 1,10 |
+| K-abstentions | Abstentions de M04 sur la population évaluée | pas plus que L00 et ≤ 1 % des lignes ; chacune motivée |
+| K-unités | Agrégats additionnant deux unités différentes | 0 |
+| K-fermetures | Prévision positive sur un jour fermé confirmé et connu à l'origine | 0 ligne et 0 % du volume prévu |
+
+**Applicabilité au jeu synthétique.** Le générateur `m04_synth`, inchangé (§3.4), ne produit qu'une unité
+implicite et aucun calendrier : K-unités et K-fermetures y sont déclarés **non applicables**, avec ce motif. Les
+ruptures restent des jours inconnus, jamais des fermetures.
+
+**Ce qu'on peut attendre, dit avant mesure.** Sur les graines de développement, le biais global de M04 est
+modéré. K-baselines dépend du profil `saison_tendance` (ML-46, rapport de 0,93 à 1,09) : un « non satisfait »
+pour ce profil est possible.
+
+**Mise en œuvre.** Avant l'ouverture, ces critères seront calculés par une fonction du runner L15, testée sur
+données de développement (`test_m04_l15_runner.py`), qui réutilisera les indicateurs du §4 (biais, rapport à la
+meilleure baseline, abstentions). Tant que cette fonction et ses tests n'existent pas, L15 ne publie pas de
+lecture commerciale, et le dit.
