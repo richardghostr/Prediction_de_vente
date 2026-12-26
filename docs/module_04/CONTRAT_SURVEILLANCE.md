@@ -119,6 +119,16 @@ Interdits :
 - une probabilité inventée ;
 - une explication produite par un LLM. Les motifs sont des phrases fixes.
 
+## 6-bis. Consolidation métier (26/12/2026)
+
+- **Jours fermés** (D-M04-99) : dans le suivi, un jour fermé confirmé compte pour un réel nul dans le total et
+  la semaine, avec sa prévision effective, et il est exclu de l'erreur quotidienne. Chaque semaine publie
+  `closed_days`. Le suivi reçoit le calendrier courant de l'espace.
+- **Archivage** (D-M04-100) : `python -m src.evaluation.journal_cli archive --space <espace> --before
+  AAAA-MM-JJ [--run <run>] [--execute] [--json]`. La simulation est le mode par défaut. Les émissions archivées
+  restent lues par le suivi. Il n'y a ni purge ni déclenchement automatique.
+- **Statut « signal insuffisant »** (D-M04-102) : non adopté. La règle H-K2b est inchangée.
+
 ## 7. Compatibilité
 
 Les runs antérieurs à L13 n'ont pas de dossier `journal/` : leur suivi est entièrement rejoué, marqué comme

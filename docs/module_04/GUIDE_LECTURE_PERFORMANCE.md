@@ -63,9 +63,15 @@ signale avec la mention « non évalué : effectif insuffisant ».
 - **L'alerte « prévisions trop hautes ou trop basses »** tient compte du bruit normal : l'écart toléré est de
   10 % au moins, et davantage quand les volumes sont faibles et irréguliers. Sans cela, un petit commerce à
   ventes rares recevait cette alerte presque chaque semaine sans aucun changement réel.
-- **Un jour de fermeture hebdomadaire.** Si votre magasin ferme un jour par semaine, ce jour est aujourd'hui
-  prévu comme un jour ouvert : le total de la semaine est trop haut, et la fourchette à la semaine n'est pas
-  disponible (défaut connu ML-55, en cours de traitement).
+- **Un jour de fermeture que vous n'avez pas déclaré.** Horizon ne déduit jamais une fermeture de l'absence de
+  ventes : un jour sans vente peut être un jour ouvert calme. Déclarez vos fermetures (jour habituel, congés,
+  travaux) dans la carte « Jours de fermeture » de l'écran Données. Un jour déclaré fermé est prévu à 0 avec
+  le motif « magasin fermé selon votre calendrier d'activité », et il compte pour une vente nulle dans le total
+  de la semaine. Horizon peut vous **proposer** une fermeture (8 semaines au moins sans aucune donnée
+  enregistrée ce jour-là, pas même un zéro) : elle ne s'applique qu'après votre confirmation.
+- **Peu de produits et ventes rares.** Avec très peu de ventes, le statut « Stable » est moins informatif :
+  une hausse ou une baisse de près de moitié peut rester dans les variations normales. Un statut « signal
+  insuffisant » a été étudié mais n'est pas encore en service (critère non atteint).
 - **Une dérive sur un seul produit d'un grand catalogue.** Le statut est global. Pour voir ce produit, il
   faut consulter son détail.
 

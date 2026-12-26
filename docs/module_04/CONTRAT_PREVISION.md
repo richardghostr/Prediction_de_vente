@@ -142,3 +142,26 @@ Export CSV (`forecasts.csv`) : `quantite_prevue`, `mediane`, `bas_80`, `haut_80`
   portent `currency` (`null` si inconnue ou mêlée dans la série). L'interface affiche « ¤ » et « devise non
   précisée » plutôt qu'un symbole supposé. L'écran Prévisions résume les quantités par unité et le chiffre
   d'affaires par devise, sans jamais les additionner entre eux.
+
+## 8. Calendrier d'activité (consolidation métier, D-M04-98, D-M04-99)
+
+- **Source** : `settings.yaml` de l'espace (clé `calendar`, schéma `horizon.settings/1.2`), lu dans
+  `cfg.raw["calendar"]`. Document `{"version": 1, "entries": [...]}`. Chaque entrée porte :
+  - `kind` : `weekly_closed` (avec `weekdays`, 0 = lundi), `closed` ou `open` (avec `start` et `end`) ;
+  - un périmètre facultatif sur les colonnes de série (par exemple `store_id`) ;
+  - `known_since` et `source`, obligatoires.
+- **Statuts distingués** : jour ouvert, fermé confirmé, fermeture planifiée connue à l'origine, zéro observé,
+  jour inconnu, rupture (censurée), ouverture exceptionnelle (l'emporte sur une fermeture).
+- **Prévision** : un jour fermé connu à l'origine (`known_since` ≤ origine en backtest ; calendrier courant en
+  production) est prévu à 0, méthode `fermeture`, motif publié. La règle s'applique après Z1, à tout modèle,
+  repli, ensemble et agrégat, et les quantiles de ces jours valent 0. Elle n'est pas comptée comme un repli.
+  `model_info.calendar` publie `sha256`, `closed_rows`, `trained_with` et `changed_since_training`.
+  L'avertissement « Prévision nulle pour N jour(s)-série » accompagne la prévision.
+- **Vérité** : un jour fermé compte pour un réel nul dans les semaines, cumuls, mois, agrégats et l'étalonnage
+  hebdomadaire. Il est exclu de l'erreur quotidienne. Une vente observée un jour déclaré fermé est conservée et
+  comptée (`closed_days.calendar.sales_on_closed_days`). Les métriques publient `closed_days` (lignes, prévisions
+  positives, volume et part du volume prévu).
+- **Propositions** : `calendar.proposals` signale un jour de semaine sans aucune valeur connue depuis au moins
+  8 semaines. Il est proposé « à confirmer » et n'est jamais appliqué sans confirmation.
+- **API** : `GET /api/spaces/{space}/calendar` (droit de lecture) et `PUT` (entraînement inactif, CSRF,
+  422 `calendar_invalid`). Sans calendrier, rien ne change : aucune colonne `_closed` n'est posée.
