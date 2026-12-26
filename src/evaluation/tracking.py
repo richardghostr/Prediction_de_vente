@@ -14,7 +14,12 @@ Règle (référence = les semaines du test ; erreur = WAPE hebdomadaire) :
   - « à surveiller » : les 2 dernières semaines dépassent la pire semaine du test, ou (sur 4 semaines)
                        le biais s'écarte de plus de 10 points de celui du test, ou le stock conseillé
                        (quantile 90 %) a suffi moins de 75 % du temps ;
-  - « stable »       : sinon.
+  - « stable »       : sinon ;
+  - « signal insuffisant » (`insufficient_signal`, consolidation métier lot C) : remplace SEULEMENT « stable »,
+                       quand la règle ne peut pas voir une dérive : moins de 4 semaines mesurables (S1), seuil
+                       de biais T supérieur à 50 % (S2 : une hausse ou une baisse de moitié ne se distingue pas du
+                       bruit sur ce volume), ou au moins 2 des 4 dernières semaines sans vente ou sans prévision
+                       (S3). Une alerte n'est jamais masquée ; aucun score de confiance, aucun réentraînement.
 Une première version (« dégradée » dès 2 semaines au-dessus de la pire, ou moyenne > 1,25 × test ;
 « à surveiller » dès 1 semaine) donnait 30 % de fausses alertes « dégradée » et 50 % de « à surveiller »
 sur 9 semaines de ventes SANS changement (simulation, 40 tirages, 4 séries). Celle-ci : 5 % et 10 %,
@@ -38,6 +43,9 @@ BIAS_GAP = 0.10
 BIAS_Z = 2.5             # K2 (ML-54) : écart de biais exigé au-delà du bruit, Z · √(φ̂ / F₄)
 MIN_COVERAGE = 0.75
 REFRESH_WEEKS = 8        # au-delà, une mise à jour est conseillée même si tout va bien
+SIGNAL_MAX_T = 0.50      # lot C (S2) : au-delà, la règle de biais ne distingue pas une dérive de moitié du bruit
+SIGNAL_MAX_UNDEFINED = 2  # lot C (S3) : semaines indéfinies parmi les 4 dernières
+INSUFFICIENT = "insufficient_signal"
 
 
 def origins_after(trained_through, data_end, horizon: int, step: int = 7) -> List[pd.Timestamp]:
@@ -115,6 +123,43 @@ def bias_threshold(ref: Dict[str, Any], forecast_4w: float) -> float:
     return max(BIAS_GAP, BIAS_Z * float(np.sqrt(phi / forecast_4w)))
 
 
+def signal(weeks: List[Dict[str, Any]], ref: Dict[str, Any]) -> Dict[str, Any]:
+    """Lot C : conditions S1 à S3 du « signal insuffisant », seuil T et écart minimal détectable (en points de biais).
+
+    `weeks` : toutes les semaines (indéfinies comprises). T est None quand la dispersion de référence est inconnue
+    (seuil plancher de 10 %, S2 non déclenchée) ; infini (publié None, motif) si F₄ est nul."""
+    defined = [x for x in weeks if _measured(x.get("weekly_WAPE"))]
+    out: Dict[str, Any] = {"conditions": [], "weeks_measured": len(defined), "threshold_T": None,
+                           "min_detectable_bias_gap": None, "motif_T": None,
+                           "undefined_recent": sum(1 for x in weeks[-RECENT:] if not _measured(x.get("weekly_WAPE")))}
+    if len(defined) < RECENT:
+        out["conditions"].append("S1")
+    else:
+        fc = sum(float(x["forecast"]) for x in defined[-RECENT:])
+        phi = ref.get("bias_dispersion")
+        if phi is None:
+            out["motif_T"] = "dispersion de référence inconnue : seuil plancher de 10 %"
+            out["threshold_T"] = out["min_detectable_bias_gap"] = BIAS_GAP
+        elif fc <= 0:
+            out["motif_T"] = "aucune quantité prévue sur les 4 dernières semaines : seuil infini"
+            out["conditions"].append("S2")
+        else:
+            t = bias_threshold(ref, fc)
+            out["threshold_T"] = out["min_detectable_bias_gap"] = t
+            if t > SIGNAL_MAX_T:
+                out["conditions"].append("S2")
+    if out["undefined_recent"] >= SIGNAL_MAX_UNDEFINED:
+        out["conditions"].append("S3")
+    return out
+
+
+_SIGNAL_REASONS = {
+    "S1": "moins de {r} semaines mesurables depuis la mise en service : la règle ne peut pas encore juger une dérive",
+    "S2": "volume trop faible : une hausse ou une baisse de moitié ne se distinguerait pas des variations normales",
+    "S3": "au moins {u} des {r} dernières semaines sans vente ou sans prévision",
+}
+
+
 def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """Applique la règle du module. Renvoie le statut et les raisons (phrases courtes)."""
     if not weeks:
@@ -123,6 +168,7 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
         return {"status": "unknown", "reasons": ["Pas de référence de test pour comparer."]}
     # M04-L13 (ML-51) : une semaine à erreur indéfinie (aucune vente, aucune prévision) n'est pas une mesure ;
     # elle est exclue de la règle et comptée, jamais lue comme une erreur nulle ou infinie
+    sig = signal(weeks, ref)
     defined = [x for x in weeks if _measured(x.get("weekly_WAPE"))]
     undefined = len(weeks) - len(defined)
     not_eval = ([f"{undefined} semaine(s) sans vente ou sans prévision : erreur indéfinie, non comptée"]
@@ -167,8 +213,11 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
             elif cov:
                 not_eval.append(f"couverture du stock conseillé non évaluée : effectif insuffisant ({n_cov} "
                                 f"valeur(s), au moins {need})")
+    if level == "stable" and sig["conditions"]:          # lot C : remplace seulement « stable »
+        level = INSUFFICIENT
+        reasons = [_SIGNAL_REASONS[c].format(r=RECENT, u=SIGNAL_MAX_UNDEFINED) for c in sig["conditions"]]
     return {"status": level, "reasons": reasons, "recent_weekly_WAPE": mean_recent, "undefined_weeks": undefined,
-            "not_evaluated": not_eval}
+            "not_evaluated": not_eval, "signal": sig}
 
 
 def _measured(v) -> bool:

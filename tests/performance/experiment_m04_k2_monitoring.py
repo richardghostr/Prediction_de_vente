@@ -50,6 +50,11 @@ MIN_UNITS = 50
 WEEKDAY = np.array([0.8, 0.9, 1.0, 1.0, 1.1, 1.4, 0.8])
 SCENARIOS = ("stable", "erratique", "hausse", "baisse", "hausse_progressive", "court_stable", "court_hausse",
              "intermittent", "intermittent_hausse")
+# Consolidation métier, lot C (`PROTOCOLE_CONSOLIDATION_METIER.md` §3) : graines neuves, scénarios descriptifs ajoutés
+SIGNAL_SEEDS = {"ajustement": 33101, "verification": 33201}
+SIGNAL_SCENARIOS = SCENARIOS + ("rare", "petit_volume")
+SIGNAL_BASE_SHA = "67d672c"          # H-K2b telle qu'en service avant le lot C
+ALERTS = ("watch", "degraded")
 
 
 def durable(weeks: List[Dict[str, Any]], ref: Dict[str, Any]) -> Optional[str]:
@@ -69,6 +74,10 @@ def durable(weeks: List[Dict[str, Any]], ref: Dict[str, Any]) -> Optional[str]:
 
 
 def _demand(rng, scenario: str, n: int, week: int, lam: np.ndarray) -> np.ndarray:
+    if scenario == "rare":                       # lot C : ventes rares (1 jour sur 20), sans changement
+        return (rng.random((n, 7)) < 0.05) * (rng.poisson(2, (n, 7)) + 1)
+    if scenario == "petit_volume":               # lot C : petits volumes (λ ÷ 20), sans changement
+        return rng.poisson(lam / 20)
     if scenario.startswith("intermittent"):
         p = 0.25 * (1.5 if scenario == "intermittent_hausse" and week >= 1 else 1.0)
         return (rng.random((n, 7)) < p) * (rng.poisson(3, (n, 7)) + 1)
@@ -157,13 +166,67 @@ def decide(res: Dict[str, Any]) -> Dict[str, Any]:
 BASE_SHA = "d239c39"
 
 
-def _base_tracking():
-    src = subprocess.run(["git", "show", f"{BASE_SHA}:src/evaluation/tracking.py"], cwd=ROOT, capture_output=True,
+def _base_tracking(sha: str = BASE_SHA):
+    src = subprocess.run(["git", "show", f"{sha}:src/evaluation/tracking.py"], cwd=ROOT, capture_output=True,
                          text=True, check=True, encoding="utf-8").stdout
-    spec = importlib.util.spec_from_loader("tracking_d239c39", loader=None)
+    spec = importlib.util.spec_from_loader(f"tracking_{sha}", loader=None)
     mod = importlib.util.module_from_spec(spec)
-    exec(compile(src, "tracking_d239c39", "exec"), mod.__dict__)
+    exec(compile(src, f"tracking_{sha}", "exec"), mod.__dict__)
     return mod
+
+
+def run_signal(seed0: int) -> Dict[str, Any]:
+    """Lot C : H-K2b (`SIGNAL_BASE_SHA`) contre H-K2b + « signal insuffisant », mêmes semaines, mêmes tirages."""
+    from src.evaluation import tracking
+    base = _base_tracking(SIGNAL_BASE_SHA)
+    res: Dict[str, Any] = {}
+    for n in (4, 30):
+        for sc in SIGNAL_SCENARIOS:
+            acc = {"insufficient_8": 0, "insufficient_12": 0, "stable_8_new": 0, "stable_8_hk2b": 0,
+                   "no_alert_8": 0, "insufficient_among_no_alert_8": 0, "alert_mismatches": 0,
+                   "conditions_8": {"S1": 0, "S2": 0, "S3": 0}, "T_8": []}
+            for d in range(DRAWS):
+                weeks, ref = simulate(sc, n, seed0 + d)
+                for k in range(1, WEEKS + 1):
+                    new, old = tracking.status(weeks[:k], ref), base.status(weeks[:k], ref)["status"]
+                    if (old in ALERTS or new["status"] in ALERTS) and new["status"] != old:
+                        acc["alert_mismatches"] += 1
+                    if k in (8, 12) and new["status"] == tracking.INSUFFICIENT:
+                        acc[f"insufficient_{k}"] += 1
+                    if k == 8:
+                        acc["stable_8_new"] += new["status"] == "stable"
+                        acc["stable_8_hk2b"] += old == "stable"
+                        if new["status"] not in ALERTS:
+                            acc["no_alert_8"] += 1
+                            acc["insufficient_among_no_alert_8"] += new["status"] == tracking.INSUFFICIENT
+                        sig = new.get("signal") or {}
+                        for c in sig.get("conditions", []):
+                            acc["conditions_8"][c] += 1
+                        if sig.get("threshold_T") is not None:
+                            acc["T_8"].append(sig["threshold_T"])
+            r = {k: (v / DRAWS if k in ("insufficient_8", "insufficient_12", "stable_8_new", "stable_8_hk2b")
+                     else v) for k, v in acc.items() if k != "T_8"}
+            r["insufficient_among_no_alert_8"] = (acc["insufficient_among_no_alert_8"] / acc["no_alert_8"]
+                                                  if acc["no_alert_8"] else None)
+            r["T_8_median"] = float(np.median(acc["T_8"])) if acc["T_8"] else None
+            res[f"{n}/{sc}"] = r
+            print(f"{n:>2} {sc:<20} insuffisant 8s {r['insufficient_8']:.1%} 12s {r['insufficient_12']:.1%} | "
+                  f"stable 8s {r['stable_8_new']:.1%} (H-K2b {r['stable_8_hk2b']:.1%}) | parmi sans alerte "
+                  f"{r['insufficient_among_no_alert_8']} | T méd. {r['T_8_median']} | écarts d'alerte "
+                  f"{r['alert_mismatches']}", flush=True)
+    return res
+
+
+def decide_signal(r: Dict[str, Any]) -> Dict[str, Any]:
+    a = r["30/stable"]["insufficient_8"] <= 0.05
+    b_vals = {s: r[f"4/{s}"]["insufficient_among_no_alert_8"] for s in ("intermittent", "intermittent_hausse")}
+    b = all(v is not None and v >= 0.80 for v in b_vals.values())
+    c = all(r[f"30/{s}"]["insufficient_8"] <= 0.05 for s in ("hausse", "baisse"))
+    d = all(v["alert_mismatches"] == 0 for v in r.values())
+    e = all(r[f"4/{s}"]["stable_8_new"] <= r[f"4/{s}"]["stable_8_hk2b"]
+            for s in ("hausse", "baisse", "intermittent_hausse"))
+    return {"C-a_stable_30": a, "C-b_intermittent_4": b, "C-b_values": b_vals, "C-c_derive_30": c,
+            "C-d_alertes_identiques": d, "C-e_stable_a_tort": e, "adoptable": bool(a and b and c and d and e)}
 
 
 def _first(mod, weeks, ref):
@@ -212,8 +275,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--group", choices=tuple(SEEDS), required=True)
     ap.add_argument("--hk2b", action="store_true")
+    ap.add_argument("--signal", action="store_true", help="lot C : statut « signal insuffisant »")
     ap.add_argument("--save")
     a = ap.parse_args(argv)
+    if a.signal:
+        out = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_METIER.md §3", "group": a.group,
+               "seed0": SIGNAL_SEEDS[a.group], "draws": DRAWS, "weeks": WEEKS, "base_sha": SIGNAL_BASE_SHA,
+               "results": run_signal(SIGNAL_SEEDS[a.group])}
+        out["decision"] = decide_signal(out["results"])
+        print(out["decision"])
+        if a.save:
+            tmp = Path(a.save).with_name(Path(a.save).name + ".tmp")
+            tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
+            os.replace(tmp, a.save)
+        return 0
     if a.hk2b:
         out = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §3-bis", "group": a.group,
                "seed0": SEEDS[a.group], "draws": DRAWS, "weeks": WEEKS, "base_sha": BASE_SHA,
