@@ -44,6 +44,12 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
+    # Consolidation complémentaire K2 : constaté par le banc de surveillance semaine par semaine (32501 + tirage).
+    KnownDefect("ML-54", "P2", "Règle de biais de la surveillance déclenchée par le bruit sur faibles volumes",
+                "écart fixe de 10 % sur 4 semaines quel que soit le volume : ventes intermittentes stables en "
+                "alerte dans 171 et 114 tirages sur 200 (4 et 30 séries)", "test",
+                "seuil de biais qualifié par la dispersion des semaines de référence, adopté selon le protocole "
+                "complémentaire §3-bis", "consolidation complémentaire K2"),
 )}
 
 

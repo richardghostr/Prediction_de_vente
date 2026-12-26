@@ -298,3 +298,52 @@ paramètre n'est réajusté après lecture.
 - les résultats réels ;
 - les limites restantes ;
 - une proposition de validation finale, non ouverte.
+
+## 3-bis. K2 — Amendement daté du 26/12/2026, enregistré avant la mesure de H-K2b
+
+**Résultat de §3, groupe d'ajustement** (`benchmark/k2_surveillance_ajustement.json`, journal 302) :
+R-DURABLE est **rejetée**. Ses faux positifs propres sur « stable » valent 5,5 % à 4 séries et 8,0 % à 30 séries,
+au-delà de la limite de 5 %. Le groupe de vérification n'est pas consulté.
+
+La lecture semaine par semaine montre en revanche deux faits :
+
+- la hausse ×1,5 est détectée par la règle actuelle dans 100 % des tirages, avec un délai médian de 2 semaines.
+  Le « 5,5 % » de SUIVI-HAUSSE venait de la lecture unique après 9 semaines ;
+- la règle actuelle alerte sans changement sur les ventes intermittentes dans 99 % et 65,5 % des tirages. Le
+  diagnostic par motif attribue ces alertes à la règle de biais (171 et 114 tirages sur 200). C'est le défaut
+  ML-54, reproduit en xfail strict.
+
+**Hypothèse H-K2b : seuil de biais qualifié par le bruit.**
+
+- La règle de biais alerte si |b − b_réf| > max(10 % ; Z·√(φ̂ / F₄)), avec Z = 2,5.
+- F₄ est la prévision cumulée des 4 dernières semaines.
+- φ̂ est la dispersion de Pearson des totaux hebdomadaires de la référence : φ̂ = Σ_w (A_w − F_w)² / Σ_w F_w, sur
+  les semaines de test de prévision positive, avec un plancher de 1.
+
+**Justification.**
+
+- Sans changement, A₄ ≈ F₄ avec une variance ≈ φ·F₄ (quasi-Poisson), donc l'écart-type de b ≈ √(φ / F₄).
+- La dispersion lue sur la référence inclut l'erreur propre du modèle, ce qui correspond à la promesse du test.
+- Le plancher de 1 évite qu'une référence peu dispersée par hasard rende la règle trop sensible.
+- Z = 2,5 correspond à un bilatéral d'environ 1,2 % par lecture.
+- L'écart minimal de 10 % est conservé. Les autres règles et seuils de L13 sont inchangés.
+- Une référence sans réels ni prévisions hebdomadaires (rapport antérieur) garde la règle d'avant, et le motif
+  est publié.
+
+**Comparaison.** On compare la règle actuelle (`tracking.py` au `d239c39`) et la règle corrigée, sur les mêmes
+tirages et les mêmes scénarios qu'au §3. La référence garde `bias_pct` = 0, comme en L13 et au §3.
+
+**Adoption.** La règle corrigée est jugée sur les tirages d'ajustement, puis confirmée une fois sur les tirages de
+vérification. Toutes les conditions suivantes doivent être remplies, à 4 et à 30 séries :
+
+| Condition | Exigence |
+|---|---|
+| a | faux positifs sur « intermittent » (au moins une alerte en 12 semaines) au moins divisés par deux |
+| b | faux positifs sur « stable » et « court_stable » en hausse d'au plus 1 point |
+| c | détection à 8 semaines de « hausse », « baisse » et « court_hausse » au plus 2 points sous la règle actuelle |
+| d | détection à 8 semaines de « hausse_progressive » au plus 5 points sous la règle actuelle |
+
+« intermittent_hausse » est publié avec la discrimination, c'est-à-dire la détection moins les faux positifs
+d'« intermittent ».
+
+**Échec.** ML-54 reste ouvert et le résultat est publié.

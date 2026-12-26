@@ -203,3 +203,9 @@ Reproduits par `tests/module04/test_m04_l13_monitoring.py` (xfail stricts au com
 |---|---|---|---|---|---|
 | ML-50 | P2 — **RÉSOLU L13** (journal des prévisions émises ; semaines antérieures au journal : rejeu marqué) | Le suivi (`tracking.track`) rejoue le modèle en service sur le panel ACTUEL ; aucune prévision émise n'est conservée. Une vente corrigée avant l'origine change la « prévision passée » comparée au réel. | test : `test_ml50_tracking_keeps_the_issued_forecast_after_a_correction` | Le suivi peut juger une prévision que l'utilisateur n'a jamais vue. | L13 |
 | ML-51 | P2 — **RÉSOLU L13** | `tracking.status` lit une semaine sans vente (WAPE indéfinie) comme une mesure et déclenche l'alerte « stock conseillé » sur quelques valeurs (n_min(0,9) = 50 non contrôlé). | test : `test_ml51_undefined_week_is_excluded_and_counted_not_read_as_a_measure`, `test_ml51_no_coverage_alert_on_an_insufficient_count` | Alerte manquée ou fausse alerte sur de petits effectifs. | L13 |
+
+## Défauts constatés pendant la consolidation complémentaire (26/12/2026)
+
+| Id | Gravité | Constat | Preuve | Effet | Lot |
+|---|---|---|---|---|---|
+| ML-54 | P2 | Lue semaine par semaine, la règle de biais de la surveillance (écart fixe de 10 % sur 4 semaines, `tracking.BIAS_GAP`) alerte sur du bruit ordinaire quand les volumes sont faibles. Sur des ventes intermittentes stables, elle alerte dans 171 et 114 tirages sur 200 (4 et 30 séries) ; la règle complète alerte dans 99 % et 65,5 % des tirages. | banc `experiment_m04_k2_monitoring.py` (`benchmark/k2_surveillance_ajustement.json`) ; test `test_ml54_small_volume_bias_within_noise_does_not_alert` | Alertes « prévisions trop hautes ou trop basses » répétées sans changement réel : l'alerte perd sa valeur. | K2 |
