@@ -1,0 +1,172 @@
+"""Banc K2 (protocole de la consolidation complémentaire §3) : surveillance évaluée SEMAINE PAR SEMAINE.
+
+Le statut est recalculé chaque semaine pendant 12 semaines après la mise en service (comme à chaque consultation),
+au lieu d'une lecture unique après 9 semaines (banc L13). Prévision simulée : moyenne glissante des 8 dernières
+semaines observées (`weekday_mean`) ; référence : semaines de test simulées avant la mise en service (8, ou 4 pour
+« court »), comme `tracking.reference` ; stock conseillé q90 = prévu × quantile 90 % des rapports réel/prévu de la
+référence (banc L13).
+
+Règles comparées : ACTUELLE (`tracking.status`, seuils L13 inchangés) et ACTUELLE + R-DURABLE (`durable`) :
+`watch` si les 3 dernières semaines mesurables ont toutes un biais hebdomadaire (prévu − réel) / réel hors de
+l'étendue [min, max] des biais des semaines de référence, du même côté, et une prévision cumulée ≥ n_min(0,9) = 50
+unités sur ces 3 semaines (sinon : non évaluée). Le biais (prévu − réel) / réel est une transformation monotone
+décroissante de l'écart (réel − prévu) / prévu du protocole : « hors de l'étendue, du même côté » est identique.
+
+Lecture des conditions d'adoption (fixée avant mesure) :
+1. et 2. faux positifs PROPRES à R-DURABLE (au moins une alerte R-DURABLE en 12 semaines) : « stable » ≤ 5 % à
+   4 et 30 séries ; « intermittent » ≤ 10 % à 4 et 30 séries ;
+3. règle combinée : détection de « hausse » (×1,5) dans les 8 semaines ≥ 80 % à 30 séries, et à 4 séries pas
+   inférieure à la règle actuelle ;
+4. règle combinée : faux positifs sur « erratique » au plus 5 points au-dessus de la règle actuelle (4 et 30).
+Groupe « ajustement » (graine 32501 + tirage) puis « vérification » (32601 + tirage), 200 tirages chacun.
+
+    python -X utf8 tests/performance/experiment_m04_k2_monitoring.py --group ajustement --save f.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+SEEDS = {"ajustement": 32501, "verification": 32601}
+DRAWS = 200
+WEEKS = 12
+RUN = 3
+MIN_UNITS = 50
+WEEKDAY = np.array([0.8, 0.9, 1.0, 1.0, 1.1, 1.4, 0.8])
+SCENARIOS = ("stable", "erratique", "hausse", "baisse", "hausse_progressive", "court_stable", "court_hausse",
+             "intermittent", "intermittent_hausse")
+
+
+def durable(weeks: List[Dict[str, Any]], ref: Dict[str, Any]) -> Optional[str]:
+    """R-DURABLE : « hausse » ou « baisse » durable, None sinon (y compris non évaluée)."""
+    lo, hi = ref.get("bias_week_min"), ref.get("bias_week_max")
+    m = [w for w in weeks if w.get("bias_pct") is not None]
+    if lo is None or hi is None or len(m) < RUN:
+        return None
+    last = m[-RUN:]
+    if sum(w["forecast"] for w in last) < MIN_UNITS:
+        return None
+    if all(w["bias_pct"] < lo for w in last):
+        return "hausse"              # prévu trop bas : ventes durablement au-dessus
+    if all(w["bias_pct"] > hi for w in last):
+        return "baisse"
+    return None
+
+
+def _demand(rng, scenario: str, n: int, week: int, lam: np.ndarray) -> np.ndarray:
+    if scenario.startswith("intermittent"):
+        p = 0.25 * (1.5 if scenario == "intermittent_hausse" and week >= 1 else 1.0)
+        return (rng.random((n, 7)) < p) * (rng.poisson(3, (n, 7)) + 1)
+    mult = 1.0
+    if scenario in ("hausse", "court_hausse") and week >= 1:
+        mult = 1.5
+    elif scenario == "baisse" and week >= 1:
+        mult = 0.6
+    elif scenario == "hausse_progressive" and week >= 1:
+        mult = 1 + 0.3 * min(week, 6) / 6
+    elif scenario == "erratique" and week >= 1:
+        mult = rng.uniform(0.3, 1.7, size=(n, 7))
+    return rng.poisson(lam * mult)
+
+
+def simulate(scenario: str, n: int, seed: int):
+    rng = np.random.default_rng(seed)
+    lam = rng.uniform(2, 12, size=(n, 1)) * WEEKDAY
+    n_ref = 4 if scenario.startswith("court") else 8
+    warm = 8 if not scenario.startswith("court") else 4
+    hist = [_demand(rng, scenario, n, 0, lam) for _ in range(warm + n_ref)]
+
+    def forecast(h):
+        return np.mean(h[-8:], axis=0)
+    ref_w, ratios, biases = [], [], []
+    for i in range(warm, warm + n_ref):
+        f, y = forecast(hist[:i]), hist[i]
+        if y.sum() > 0:
+            ref_w.append(float(np.abs(y.sum(1) - f.sum(1)).sum() / y.sum()))
+            biases.append(float((f.sum() - y.sum()) / y.sum()))
+        ratios.extend((y.sum(1) / np.maximum(f.sum(1), 1e-9)).tolist())
+    r90 = float(np.quantile(ratios, 0.9))
+    ref = {"weekly_WAPE_mean": float(np.mean(ref_w)), "weekly_WAPE_min": float(np.min(ref_w)),
+           "weekly_WAPE_max": float(np.max(ref_w)), "bias_pct": 0.0, "n_weeks": len(ref_w),
+           "bias_week_min": float(np.min(biases)), "bias_week_max": float(np.max(biases))}
+    weeks, h = [], list(hist)
+    for k in range(1, WEEKS + 1):
+        f = forecast(h)
+        y = _demand(rng, scenario, n, k, lam)
+        ys, fs = y.sum(1), f.sum(1)
+        weeks.append({"weekly_WAPE": float(np.abs(ys - fs).sum() / ys.sum()) if ys.sum() > 0 else float("nan"),
+                      "actual": float(ys.sum()), "forecast": float(fs.sum()),
+                      "bias_pct": float((fs.sum() - ys.sum()) / ys.sum()) if ys.sum() > 0 else None,
+                      "stock_coverage": float((ys <= fs * r90).mean()), "stock_coverage_n": int(n)})
+        h.append(y)
+    return weeks, ref
+
+
+def first_alerts(weeks, ref):
+    """Première semaine d'alerte (1..12) de la règle actuelle, de R-DURABLE seule et de la règle combinée."""
+    from src.evaluation import tracking
+    cur = dur = None
+    for k in range(1, len(weeks) + 1):
+        st = tracking.status(weeks[:k], ref)["status"]
+        if cur is None and st in ("watch", "degraded"):
+            cur = k
+        if dur is None and durable(weeks[:k], ref):
+            dur = k
+    comb = min([x for x in (cur, dur) if x is not None], default=None)
+    return {"actuelle": cur, "durable": dur, "combinee": comb}
+
+
+def summarize(firsts: List[Optional[int]]) -> Dict[str, Any]:
+    det = [f for f in firsts if f is not None]
+    n = len(firsts)
+    return {"any_12": len(det) / n, "by_4": sum(f <= 4 for f in det) / n, "by_8": sum(f <= 8 for f in det) / n,
+            "median_delay_weeks": float(np.median(det)) if det else None, "draws": n}
+
+
+def decide(res: Dict[str, Any]) -> Dict[str, Any]:
+    g = res
+    c1 = all(g[f"{n}/stable"]["durable"]["any_12"] <= 0.05 for n in (4, 30))
+    c2 = all(g[f"{n}/intermittent"]["durable"]["any_12"] <= 0.10 for n in (4, 30))
+    c3 = (g["30/hausse"]["combinee"]["by_8"] >= 0.80
+          and g["4/hausse"]["combinee"]["by_8"] >= g["4/hausse"]["actuelle"]["by_8"])
+    c4 = all(g[f"{n}/erratique"]["combinee"]["any_12"] - g[f"{n}/erratique"]["actuelle"]["any_12"] <= 0.05
+             for n in (4, 30))
+    return {"c1_stable": c1, "c2_intermittent": c2, "c3_detection": c3, "c4_erratique": c4,
+            "adoptable": bool(c1 and c2 and c3 and c4)}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--group", choices=tuple(SEEDS), required=True)
+    ap.add_argument("--save")
+    a = ap.parse_args(argv)
+    seed0 = SEEDS[a.group]
+    out: Dict[str, Any] = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §3",
+                           "group": a.group, "seed0": seed0, "draws": DRAWS, "weeks": WEEKS, "results": {}}
+    for n in (4, 30):
+        for sc in SCENARIOS:
+            fa = [first_alerts(*simulate(sc, n, seed0 + d)) for d in range(DRAWS)]
+            r = {k: summarize([f[k] for f in fa]) for k in ("actuelle", "durable", "combinee")}
+            out["results"][f"{n}/{sc}"] = r
+            print(f"{n:>2} {sc:<20} " + " | ".join(
+                f"{k} 12s {v['any_12']:.1%} 4s {v['by_4']:.1%} 8s {v['by_8']:.1%} délai {v['median_delay_weeks']}"
+                for k, v in r.items()), flush=True)
+    out["decision"] = decide(out["results"])
+    print(out["decision"])
+    if a.save:
+        tmp = Path(a.save).with_name(Path(a.save).name + ".tmp")
+        tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
+        os.replace(tmp, a.save)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
