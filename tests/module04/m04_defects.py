@@ -46,14 +46,16 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
     # Consolidation complémentaire K5 : constaté sur données réelles (Online Retail II, journal 318), xfail
     # stricts de test_m04_k5_closed_days.py.
+    # Reformulé par la consolidation métier (PROTOCOLE_CONSOLIDATION_METIER.md §1.4) : l'absence de transactions
+    # n'est pas une preuve de fermeture ; le défaut porte sur une fermeture CONFIRMÉE.
     KnownDefect("ML-55", "P2", "Fermeture hebdomadaire d'un magasin prévue comme un jour ouvert ; semaine "
-                "jamais mesurable", "un jour où le magasin n'a aucune vente connue (fermé, option « closed » du "
-                "module 03 comprise) est vide comme un jour inconnu : les modèles le prévoient par repli (14,2 % "
-                "du volume prévu par M04 sur Online Retail II) et `uncertainty.weekly` n'y trouve aucune semaine "
-                "de 7 jours connus (table hebdomadaire vide, couverture du stock indisponible)", "test",
-                "jour de fermeture récurrent du magasin prévu à 0, semaine dont seuls les jours fermés du magasin "
-                "sont inconnus mesurable ; hypothèse pré-enregistrée et qualifiée", "après la consolidation "
-                "complémentaire (proposition du rapport K6)"),
+                "jamais mesurable", "aucun calendrier d'activité : une fermeture confirmée (statut « closed » du "
+                "module 03, ou déclarée) est vide comme un jour inconnu ; les modèles la prévoient comme un jour "
+                "ouvert (sur Online Retail II, 14,2 % du volume prévu par M04 tombe sur des samedis sans facture, "
+                "jours inconnus) et `uncertainty.weekly` n'y trouve aucune semaine de 7 jours connus", "test",
+                "fermeture confirmée et connue à l'origine prévue à 0 avec un motif ; semaine dont seuls les jours "
+                "fermés confirmés sont sans valeur mesurable ; jour inconnu jamais transformé en fermeture",
+                "consolidation métier, lot A"),
 )}
 
 
