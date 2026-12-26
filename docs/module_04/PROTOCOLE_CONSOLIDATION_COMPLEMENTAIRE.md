@@ -347,3 +347,43 @@ vérification. Toutes les conditions suivantes doivent être remplies, à 4 et �
 d'« intermittent ».
 
 **Échec.** ML-54 reste ouvert et le résultat est publié.
+
+## 6-bis. K5 — Amendement daté du 26/12/2026 (Iowa), enregistré avant tout téléchargement
+
+**Constat.** Le portail data.iowa.gov a migré vers l'Iowa Data Hub, et l'API Socrata `m3tr-qhgy` répond 404.
+
+**Sources.** Les jeux annuels sont publiés sur `https://idh-be.iowa.gov/api/v1/datasets/<id>/rows.csv` (zip) :
+
+| Année | Identifiant |
+|---|---|
+| 2024 | 1261 |
+| 2025 | 1262 |
+
+La licence publiée au catalogue data.gov est **CC BY 4.0**, avec attribution : State of Iowa, Alcoholic Beverages
+Division. Elle est à reconfirmer dans les métadonnées au téléchargement. Elle remplace la mention CC0 du §6.1.
+
+**Lecture préalable.** Seul un extrait de 1,5 Ko de 2025, en-tête et 6 lignes d'un magasin, a été lu pour connaître
+les colonnes. La colonne `state_bottle_retail` y est vide.
+
+**Période.** Du 01/01/2024 au 31/12/2025.
+
+- Développement : jusqu'au 30/09/2025.
+- Jeu final scellé : du 01/10/2025 au 31/12/2025 pour les magasins de développement, et toute la période pour 4
+  magasins disjoints.
+
+**Magasins.** Ils sont choisis sur la seule période de développement, parmi ceux qui ont au moins une facture sur
+au moins 80 % des semaines. 16 magasins sont tirés avec la graine 32801 : les 12 premiers servent au développement,
+les 4 derniers au jeu final.
+
+**Produits.** Les 10 produits les plus achetés (`sales_bottles`) de chaque magasin, sur la période de
+développement.
+
+**Prix.** `sales_dollars / sales_bottles` du jour, pondéré par les bouteilles, puisque `state_bottle_retail` est
+vide.
+
+**Jour sans achat.** Entre la première et la dernière date, il vaut 0. Ce sont des commandes : un jour sans
+commande est un 0 réel d'achat, pas un jour inconnu. Ce n'est pas la demande des consommateurs, ce que la lecture
+des résultats rappelle.
+
+**Online Retail II.** Pas de changement. Source :
+`https://archive.ics.uci.edu/static/public/502/online+retail+ii.zip`.
