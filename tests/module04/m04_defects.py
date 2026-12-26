@@ -44,6 +44,13 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
+    # Mission du 26/12/2026 (parité des unités) : constaté à l'audit du chemin normal (9550847).
+    KnownDefect("ML-53", "P2", "Règle d'unité du repli « même produit » absente du chemin normal (validation et "
+                "production)", "fb.resolve ne lit l'unité que dans une colonne `unit` de l'historique ; ni le "
+                "backtest ni predict.forecast (qui retire `unit` avant le modèle) ne la transmettent : la "
+                "correction ML-49 ne s'appliquait qu'aux appels directs", "test",
+                "unités de la version portées par le modèle (make_model) et transmises au repli ; même prévision "
+                "ou même abstention, même motif, sur les deux chemins", "parité des unités"),
 )}
 
 
