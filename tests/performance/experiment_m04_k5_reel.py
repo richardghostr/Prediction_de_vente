@@ -113,6 +113,25 @@ def produce(jeu: str, work: Path) -> None:
 
 
 # --------------------------------------------------------------------------------------------- analyse
+def _metrics(df: pd.DataFrame) -> Dict[str, Any]:
+    """Mesures du runner L11 (semaine stricte : 7 jours connus) et weekly_WAPE au sens du MOTEUR (jours connus
+    de chaque semaine de 7 jours, `metrics.weekly_sums`, critère de sélection) : les deux sont publiés."""
+    from src.forecasting.selection import _weekly_wape
+    out = rn.unit_metrics(df)
+    out["weekly_WAPE_moteur"] = _weekly_wape(df.dropna(subset=["y_true", "y_pred"])) if len(df) else None
+    return out
+
+
+def _closed_dates(jeu: str) -> set:
+    """Dates où AUCUNE série d'un magasin n'a de valeur connue (fermeture du magasin), par magasin."""
+    c = canonical(jeu)
+    known = c[c["quantity"].notna()].groupby("store_id")["date"].apply(set)
+    out = set()
+    for st, g in c.groupby("store_id"):
+        out |= {(st, d) for d in set(g["date"]) - known.get(st, set())}
+    return out
+
+
 def _restrict(df: pd.DataFrame, keys) -> pd.DataFrame:
     d = df[df["h"] <= 7]
     return d[pd.Series(rn._key(d), index=d.index).isin(keys)]
@@ -176,14 +195,25 @@ def analyse(jeu: str, work: Path, save: Optional[Path]) -> Dict[str, Any]:
     doc["common_rows"] = len(keys)
     doc["abstentions"] = {k: int((v[v["h"] <= 7]["y_true"].notna() & v[v["h"] <= 7]["y_pred"].isna()).sum())
                           for k, v in frames.items()}
-    doc["global"] = {k: rn.unit_metrics(_restrict(v, keys)) for k, v in frames.items()}
+    doc["global"] = {k: _metrics(_restrict(v, keys)) for k, v in frames.items()}
+    closed = _closed_dates(jeu)
+    doc["closed_dates"] = len({d for _, d in closed})
+    if closed:                         # ML-55 : volume prévu sur des jours où le magasin n'a rien vendu ni ouvert
+        doc["forecast_on_closed_days"] = {}
+        for k, v in frames.items():
+            vv = v[v["h"] <= 7]
+            on = pd.Series([(s, pd.Timestamp(d)) in closed for s, d in zip(vv["store_id"], vv["date"])],
+                           index=vv.index)
+            tot = float(vv["y_pred"].sum())
+            doc["forecast_on_closed_days"][k] = {"rows": int(on.sum()), "share_of_forecast_volume":
+                                                 float(vv.loc[on, "y_pred"].sum() / tot) if tot > 0 else None}
     prof = _load(run_dir / "series_profiles.json")["series"]
     demand = {k: v["classes"]["demande"] for k, v in prof.items()}
     doc["by_demand_class"] = {}
     for c in sorted(set(demand.values())):
         ks = {k for k in keys if demand.get(k[0]) == c}
         doc["by_demand_class"][c] = {"series": sum(1 for v in demand.values() if v == c),
-                                     **{e: rn.unit_metrics(_restrict(v, ks)) for e, v in frames.items()}}
+                                     **{e: _metrics(_restrict(v, ks)) for e, v in frames.items()}}
     bk = ("band", "n", "weekly_WAPE", "WAPE", "bias_pct", "status", "motif")
     doc["horizons_validation_m04"] = {h: [{k: b.get(k) for k in bk} for b in v.get("bands", [])]
                                       for h, v in (run.get("horizons") or {}).items()}
@@ -218,9 +248,15 @@ def analyse(jeu: str, work: Path, save: Optional[Path]) -> Dict[str, Any]:
         pin[name] = float(np.mean(vals)) if len(vals) == 3 and None not in vals else None
     doc["pinball_10_50_90"] = pin
     g = doc["global"]
-    best_b = min((g[b]["weekly_WAPE"], b) for b in BASELINES if g[b]["weekly_WAPE"] is not None)
-    doc["lecture"] = {"best_baseline": best_b[1], "m04_vs_best_baseline": _ratio(g["m04"], best_b[0]),
-                      "m04_vs_l00": _ratio(g["m04"], g["l00"]["weekly_WAPE"])}
+    doc["lecture"] = {}
+    for metric in ("weekly_WAPE", "weekly_WAPE_moteur"):
+        cand = [(g[b][metric], b) for b in BASELINES if g[b][metric] is not None]
+        if not cand:
+            doc["lecture"][metric] = {"motif": "indéfini pour toutes les baselines (aucune semaine mesurable)"}
+            continue
+        best = min(cand)
+        doc["lecture"][metric] = {"best_baseline": best[1], "m04_vs_best_baseline": _ratio(g["m04"], best[0], metric),
+                                  "m04_vs_l00": _ratio(g["m04"], g["l00"][metric], metric)}
     if "hs1" in frames:
         rel = _ratio(g["hs1"], g["m04"]["weekly_WAPE"])
         doc["hs1_confirmation"] = {"weekly_WAPE_rel_vs_actuel": rel,
@@ -229,8 +265,8 @@ def analyse(jeu: str, work: Path, save: Optional[Path]) -> Dict[str, Any]:
     return _save(doc, save)
 
 
-def _ratio(m: Dict[str, Any], ref: Optional[float]) -> Optional[float]:
-    v = m.get("weekly_WAPE")
+def _ratio(m: Dict[str, Any], ref: Optional[float], metric: str = "weekly_WAPE") -> Optional[float]:
+    v = m.get(metric)
     return None if v is None or not ref else float(v / ref)
 
 
@@ -244,7 +280,9 @@ def _save(doc: Dict[str, Any], save: Optional[Path]) -> Dict[str, Any]:
     print(json.dumps({k: doc.get(k) for k in ("selected", "common_rows", "lecture", "hs1_confirmation", "motif")},
                      ensure_ascii=False, default=str))
     for e, m in (doc.get("global") or {}).items():
-        print(f"  {e:15s} weekly_WAPE {m.get('weekly_WAPE')} biais {m.get('bias_pct')}")
+        print(f"  {e:15s} weekly_WAPE {m.get('weekly_WAPE')} moteur {m.get('weekly_WAPE_moteur')} "
+              f"WAPE {m.get('WAPE')} biais {m.get('bias_pct')}")
+    print("prévu sur jours fermés :", doc.get("forecast_on_closed_days"))
     return doc
 
 
