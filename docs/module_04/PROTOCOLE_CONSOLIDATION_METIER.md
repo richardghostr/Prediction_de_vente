@@ -285,3 +285,54 @@ contrôle statique de la feuille de style. La recette graphique reste facultativ
 - Journaux QA à partir de 322.
 - Artefacts dans `%TEMP%\horizon-qa-m04-metier-*`, marqués `.horizon-owner.json`, nettoyés par
   `horizon-clean.bat`.
+
+## 8. Addendum daté du 26/12/2026 — arbitrage final de Z1 (enregistré avant mesure)
+
+Demande du propriétaire : « Dernier arbitrage Z1 et clôture M04 ». Les expériences des lots A à E ne sont pas
+relancées. Le seuil du lot C n'est pas amendé.
+
+**Comparaison.** Moteur actuel (Z1 active, défaut) contre moteur identique avec `forecasting.zero_rule: false`.
+Les deux passent par le **pipeline complet** (sélection, étalonnage, test) : l'effet de Z1 sur la sélection des
+modèles est donc inclus. Graine d'apprentissage 42 ; un sous-processus à la fois.
+
+**Données de développement seulement** :
+
+- Iowa : partie de développement du banc K5, test du développement. Les parties scellées ne sont jamais lues.
+- Scénarios synthétiques L12 (`m04_scenarios`, graines inchangées) :
+  - « alimentaire » : séries toujours nulles et reprises après dormance ;
+  - « pieces_detachees » : rotation très faible.
+
+**Mesures.** Test du développement, modèle retenu par chaque run, h ≤ 7, lignes communes aux deux runs :
+
+- weekly_WAPE et MAE ;
+- biais ;
+- modèle retenu ;
+- prévisions positives injustifiées : part des lignes à prévision positive et unités prévues sur les séries
+  toujours nulles. Il s'agit du type `toujours_nul` en synthétique, et des séries sans aucune vente connue
+  jusqu'à la fin de la validation pour Iowa ;
+- ventes manquées à la reprise : sur les lignes dont la série avait ses 56 jours précédant l'origine tous
+  observés et nuls (lignes éligibles à Z1, calculées sur les données), réel total et ventes manquées
+  Σ max(réel − prévu, 0) ;
+- MAE et biais par type de série en synthétique.
+
+**Règle d'adoption (fixée avant mesure).** La politique « Z1 désactivée par défaut » n'est adoptée que si
+**toutes** les conditions suivantes sont tenues :
+
+- Z-a (Iowa) : weekly_WAPE sans Z1 ≤ 0,98 × weekly_WAPE avec Z1, MAE pas plus de 2 % au-dessus, et |biais|
+  réduit d'au moins 5 points ;
+- Z-b (« alimentaire ») : prévisions positives sur les séries toujours nulles ≤ 5 % des lignes (critère L12,
+  D-M04-83) ;
+- Z-c (« alimentaire » et « pieces_detachees ») : weekly_WAPE (MAE si elle est indéfinie) pas plus de 2 %
+  au-dessus du moteur avec Z1.
+
+**Sinon, le comportement actuel est conservé** : Z1 reste active par défaut et désactivable par espace. Un
+avertissement explicite est ajouté : une longue période sans vente ne prouve pas l'arrêt d'un produit, et des
+commandes très espacées peuvent être sous-prévues.
+
+Si Z-a est tenue sans Z-b ou Z-c, la désactivation par espace est documentée, chiffres à l'appui, comme une
+option utile pour des commandes de type Iowa. Elle n'est **jamais** activée automatiquement. Aucun paramètre de
+Z1 (fenêtre de 56 jours) n'est ajusté après lecture.
+
+**Surveillance (sans nouveau seuil ni banc).** Le suivi publie déjà le seuil de biais effectivement appliqué par
+H-K2b. Il sera montré à l'utilisateur quand le statut est « stable », pour qu'il comprenne qu'une absence
+d'alerte ne garantit pas la stabilité sur de faibles volumes. Les statuts restent ceux de H-K2b.
