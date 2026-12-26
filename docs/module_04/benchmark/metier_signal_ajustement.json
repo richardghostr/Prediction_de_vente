@@ -5,6 +5,7 @@
  "draws": 200,
  "weeks": 12,
  "base_sha": "67d672c",
+ "candidate_sha": "ade7043",
  "results": {
   "4/stable": {
    "insufficient_8": 0.0,

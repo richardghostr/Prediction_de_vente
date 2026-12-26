@@ -54,6 +54,7 @@ SCENARIOS = ("stable", "erratique", "hausse", "baisse", "hausse_progressive", "c
 SIGNAL_SEEDS = {"ajustement": 33101, "verification": 33201}
 SIGNAL_SCENARIOS = SCENARIOS + ("rare", "petit_volume")
 SIGNAL_BASE_SHA = "67d672c"          # H-K2b telle qu'en service avant le lot C
+SIGNAL_CANDIDATE_SHA = "ade7043"     # candidat mesuré (journal 328), non adopté : C-b non tenue, retiré du moteur
 ALERTS = ("watch", "degraded")
 
 
@@ -176,9 +177,10 @@ def _base_tracking(sha: str = BASE_SHA):
 
 
 def run_signal(seed0: int) -> Dict[str, Any]:
-    """Lot C : H-K2b (`SIGNAL_BASE_SHA`) contre H-K2b + « signal insuffisant », mêmes semaines, mêmes tirages."""
-    from src.evaluation import tracking
+    """Lot C : H-K2b (`SIGNAL_BASE_SHA`) contre H-K2b + « signal insuffisant » (`SIGNAL_CANDIDATE_SHA`), mêmes
+    semaines, mêmes tirages. Les deux règles sont relues par git : le moteur en service n'est pas modifié."""
     base = _base_tracking(SIGNAL_BASE_SHA)
+    tracking = _base_tracking(SIGNAL_CANDIDATE_SHA)
     res: Dict[str, Any] = {}
     for n in (4, 30):
         for sc in SIGNAL_SCENARIOS:
@@ -281,6 +283,7 @@ def main(argv=None) -> int:
     if a.signal:
         out = {"protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_METIER.md §3", "group": a.group,
                "seed0": SIGNAL_SEEDS[a.group], "draws": DRAWS, "weeks": WEEKS, "base_sha": SIGNAL_BASE_SHA,
+               "candidate_sha": SIGNAL_CANDIDATE_SHA,
                "results": run_signal(SIGNAL_SEEDS[a.group])}
         out["decision"] = decide_signal(out["results"])
         print(out["decision"])
