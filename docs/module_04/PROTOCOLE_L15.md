@@ -110,5 +110,12 @@ $env:HORIZON_M04_L15_AUTORISE = "1"
     --ci-evidence "<sha>:<run-id>:success"
 ```
 
-Le rapport automatique est le JSON publié (`criteria`, `per_company_seed`, `complementary`). Le rapport rédigé
-(`RAPPORT_L15.md`) reprend ses chiffres sans les recalculer.
+Le rapport automatique comprend le JSON publié (`criteria`, `per_company_seed`, `complementary`) et sa
+lecture Markdown, écrite à côté (même nom, extension `.md`, fonction `render_report`). Celle-ci ne calcule
+aucun critère. Son verdict est mécanique :
+- « aucune conclusion » pour `--jeu dev` ;
+- GO technique seulement si les 9 critères sont « satisfait » ;
+- NO GO sinon, un critère « non vérifiable » comptant comme non satisfait.
+
+La décision reste au propriétaire. Le rapport rédigé (`RAPPORT_L15.md`) reprend ces chiffres sans les
+recalculer. Tests : `test_m04_l15_runner.py::test_report_*`.

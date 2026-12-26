@@ -72,17 +72,20 @@ def csv(df):
 
 def main(port, out):
     a, ca = client(port, "a")
+    a_ = a
     v, _ = client(port, "v")
     b, cb = client(port, "b")
 
-    def space(name):
-        r = a.post("/api/spaces", json={"name": name, "organization_id": ca["org"]})
+    # M04-L14 : `who` = client de la seconde organisation pour le parcours de suivi (défaut : organisation A)
+    def space(name, who=None, org=None):
+        r = (who or a).post("/api/spaces", json={"name": name, "organization_id": org or ca["org"]})
         return r.json()["id"]
 
-    def current(sid):
-        return a.get(f"/api/spaces/{sid}/versions").json().get("current")
+    def current(sid, who=None):
+        return (who or a).get(f"/api/spaces/{sid}/versions").json().get("current")
 
-    def guided(sid, df, name="ventes.csv"):
+    def guided(sid, df, name="ventes.csv", who=None):
+        a = who or a_
         d = a.post(f"/api/spaces/{sid}/imports", files={"file": (name, csv(df), "text/csv")})
         if d.status_code != 201:
             return d, None
@@ -97,12 +100,13 @@ def main(port, out):
             return c, None
         return c.json()["import"], c.json()["check"]
 
-    def publish(sid, imp, chk):
-        return a.post(f"/api/spaces/{sid}/imports/{imp['id']}/publish",
+    def publish(sid, imp, chk, who=None):
+        return (who or a).post(f"/api/spaces/{sid}/imports/{imp['id']}/publish",
                       json={"plan": chk["plan"], "confirm": True, "revision": imp["revision"]})
 
-    def train(sid, label):
-        vid = current(sid)
+    def train(sid, label, who=None):
+        a = who or a_
+        vid = current(sid, a)
         r = a.post(f"/api/spaces/{sid}/training-consent", json={"dataset_version_id": vid, "confirm": True})
         check(f"{label} : autorisation d'entraînement pour la version publiée", r.status_code == 200, r.text[:160])
         t0 = time.time()
@@ -248,7 +252,7 @@ def main(port, out):
           and explain(sl)[1]["alignment"]["status"] == "aligne", r.text[:200])
 
     # ======================= 2. isolation, rôles ============================================================
-    for route in ("explain", "forecasts", "performance", "forecasts.csv", "dashboard"):
+    for route in ("explain", "forecasts", "performance", "forecasts.csv", "dashboard", "tracking"):
         check(f"Isolation : autre organisation, /{route} -> 404", b.get(f"/api/spaces/{sl}/{route}").status_code
               == 404)
     check("Rôles : lecteur lit la fiche explicative", v.get(f"/api/spaces/{sl}/explain").status_code == 200)
@@ -313,9 +317,40 @@ def main(port, out):
     check("Unités mêlées dans une série : publication bloquée (question ou blocage, jamais additionnées)",
           blocked and current(sx) is None, (chk or {}).get("status") if chk else getattr(imp, "text", "")[:200])
 
+    # ======================= 6. M04-L14 : suivi des prévisions émises (seconde organisation) ==============
+    sb = space("Recette M04-L14 suivi", who=b, org=cb["org"])
+    imp, chk = guided(sb, long_frame("2023-01-01", "2024-03-31", seed=21), who=b)
+    r = publish(sb, imp, chk, who=b) if chk else None
+    check("Suivi (org. B) : import guidé publié", r is not None and r.status_code == 200,
+          r.text[:200] if r is not None else getattr(imp, "text", imp))
+    _, durations["suivi"] = train(sb, "Suivi (org. B)", who=b)
+    d = b.get(f"/api/spaces/{sb}/dashboard", params={"horizon": 28})          # prévision montrée = émise
+    mo = (explain(sb, b)[1] or {}).get("monitoring") or {}
+    check("Suivi : prévision émise journalisée au calcul du service (fiche : émissions ≥ 1)",
+          d.status_code == 200 and (mo.get("issued_forecasts") or 0) >= 1, mo)
+    imp, chk = guided(sb, long_frame("2024-04-01", "2024-04-30", seed=22), "avril.csv", who=b)
+    r = publish(sb, imp, chk, who=b) if chk else None
+    check("Suivi : ventes d'avril ajoutées (mode ajout), sans réentraînement", r is not None and r.status_code == 200
+          and chk.get("mode") == "append", r.text[:160] if r is not None else imp)
+    t0, tr = time.time(), {"status": "computing"}
+    while tr.get("status") == "computing" and time.time() - t0 < 300:
+        tr = strict(b.get(f"/api/spaces/{sb}/tracking"))
+        if tr.get("status") == "computing":
+            time.sleep(2)
+    wk = tr.get("weeks") or []
+    src = [(str(w.get("origin"))[:10], w.get("source")) for w in wk]
+    check("Suivi : semaine du 31/03 comparée à la prévision ÉMISE (journal), les autres rejouées et marquées",
+          ("2024-03-31", "journal") in src and all(s in ("journal", "rejeu") for _, s in src), src)
+    check("Suivi : sources publiées (émises / rejouées) et statut sans réentraînement automatique",
+          (tr.get("sources") or {}).get("journal", 0) >= 1 and tr.get("status") in ("stable", "watch", "degraded")
+          and (explain(sb, b)[1] or {}).get("alignment", {}).get("status") == "desaligne",
+          {k: tr.get(k) for k in ("status", "sources", "not_evaluated")})
+    check("Isolation : suivi de l'organisation B invisible pour A (404)",
+          a.get(f"/api/spaces/{sb}/tracking").status_code == 404)
+
     Path(out).write_text(json.dumps({"checks": results, "durations_s": durations,
                                      "ok": sum(c["ok"] for c in results), "ko": sum(not c["ok"] for c in results),
-                                     "spaces": {"long": sl, "court": ss, "intermittent": si, "mixte": sx}},
+                                     "spaces": {"long": sl, "court": ss, "intermittent": si, "mixte": sx, "suivi": sb}},
                                     ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"{sum(c['ok'] for c in results)} OK, {sum(not c['ok'] for c in results)} KO")
 

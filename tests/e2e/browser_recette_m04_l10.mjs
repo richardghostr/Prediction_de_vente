@@ -217,6 +217,24 @@ async function main() {
   await login("b");
   const other = await api("GET", `/api/spaces/${L}/explain`);
   check("Autre organisation : fiche explicative invisible (404)", other.status === 404, other.status);
+  // M04-L14 (suivi L13) : espace de l'organisation B, ventes d'avril importées après la prévision émise
+  if (spaces.suivi) {
+    const ready = "(() => { const c = document.querySelector('#track-card'); return !!c && /Suivi depuis la mise en service/.test(c.innerText) && !c.querySelector('.spinner'); })()";
+    await view(spaces.suivi, "models", ready);
+    await shot("suivi-01-fiabilite");
+    const tc = await evaluate("document.querySelector('#track-card').innerText");
+    check("Suivi (navigateur) : semaines « émise » et « rejouée » distinguées, note des sources",
+      /réellement émise/.test(tc) && /(^|\s)émise(\s|$)/m.test(tc) && /(^|\s)rejouée(\s|$)/m.test(tc), tc.slice(0, 400));
+    check("Suivi (navigateur) : ni score de confiance ni « précision », aucune valeur NaN / undefined",
+      !/précision|confiance\s*:?\s*\d|\bNaN\b|undefined/i.test(tc), tc.match(/[^\n]*(précision|confiance|NaN|undefined)[^\n]*/i)?.[0]);
+    await a11y("Fiabilité avec suivi");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await view(spaces.suivi, "models", ready);
+    await shot("suivi-02-mobile");
+    const ov = await overflowX();
+    check("Suivi (mobile 390 px) : carte de suivi sans défilement horizontal de la page", ov <= 1, `${ov} px`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
   await logout();
   await login("v");
   await view(L, "models", "!!document.querySelector('#explain-card')");

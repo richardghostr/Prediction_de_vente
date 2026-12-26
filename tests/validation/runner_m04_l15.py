@@ -199,6 +199,73 @@ def complementary(seed_result: Dict[str, Any], ref: Dict[str, Any], d: Dict[str,
     return out
 
 
+# --------------------------------------------------------------------------- rapport automatique
+ENGINES = ("m04_consolide", "m04_l11", "l00")
+
+
+def _num(x, pct: bool = False) -> str:
+    if x is None:
+        return "—"
+    return f"{100 * x:.1f} %".replace(".", ",") if pct else f"{x:.4f}".replace(".", ",")
+
+
+def render_report(doc: Dict[str, Any]) -> str:
+    """Rapport Markdown produit depuis le JSON de résultat, sans aucun calcul de critère (ceux du runner L11).
+
+    Verdict mécanique : « aucune conclusion » sur le développement ; sinon GO technique seulement si les 9
+    critères sont « satisfait », NO GO dans tous les autres cas (un critère non vérifiable n'est pas satisfait).
+    La décision reste au propriétaire. Les indicateurs complémentaires n'ont pas de verdict.
+    """
+    crit = doc.get("criteria") or {}
+    n_ok = sum(1 for v in crit.values() if (v or {}).get("status") == "satisfait")
+    if doc.get("jeu") != "final":
+        verdict = "aucune conclusion (essai technique sur les données de développement)"
+    elif len(crit) == 9 and n_ok == 9:
+        verdict = "GO technique : 9 critères gelés sur 9 satisfaits (décision du propriétaire)"
+    else:
+        verdict = f"NO GO : {n_ok} critère(s) gelé(s) sur {len(crit) or 9} satisfait(s)"
+    g = doc.get("git") or {}
+    L = [f"# {doc.get('label') or 'Validation M04-L15'}", "",
+         "Rapport produit automatiquement par `tests/validation/runner_m04_l15.py` depuis le JSON de résultat. "
+         "Ne pas le modifier à la main : toute lecture complémentaire va dans `RAPPORT_L15.md`.", "",
+         f"- SHA mesuré : `{g.get('sha')}` (arbre {'modifié' if g.get('dirty') else 'propre'})",
+         f"- Références : L00 `{(doc.get('l00_source') or {}).get('commit')}`, M04 L11 "
+         f"`{(doc.get('m04_l11_source') or {}).get('commit')}`",
+         f"- Durée : {doc.get('elapsed_s') if doc.get('elapsed_s') is not None else '—'} s ; Python "
+         f"{doc.get('python') or '—'}",
+         f"- **Verdict mécanique : {verdict}**", "",
+         "## Critères gelés (fonctions du runner L11, seuils inchangés)", "", "| Critère | Statut | Motif |",
+         "|---|---|---|"]
+    for k, v in crit.items():
+        v = v or {}
+        L.append(f"| {k} | {v.get('status')} | {v.get('motif') or ''} |")
+    L += ["", "## Indicateurs complémentaires (définis avant mesure, sans verdict)", ""]
+    L += [f"- {x}" for x in doc.get("complementary_indicators") or COMPLEMENTARY]
+    for company, rows in (doc.get("complementary") or {}).items():
+        L += ["", f"### Entreprise « {company} »", "",
+              "| Graine | Lignes communes | weekly_WAPE consolidé | weekly_WAPE L11 | weekly_WAPE L00 | "
+              "Abstentions (cons. / L11 / L00) | Couverture 80 % (cons. / L11) |", "|---|---|---|---|---|---|---|"]
+        disp: Dict[str, List[float]] = {e: [] for e in ENGINES}
+        for r in rows:
+            if r.get("status") != "mesuré":
+                L.append(f"| {r.get('seed_label')} | non mesuré : {r.get('motif')} | | | | | |")
+                continue
+            eng, ab, iv = r.get("engines") or {}, r.get("abstentions") or {}, r.get("intervals") or {}
+            wk = {e: (eng.get(e) or {}).get("weekly_WAPE") for e in ENGINES}
+            for e, x in wk.items():
+                if x is not None:
+                    disp[e].append(x)
+            c80 = [((iv.get(e) or {}).get("80") or {}).get("coverage") for e in ("m04_consolide", "m04_l11")]
+            L.append(f"| {r.get('seed_label')} | {r.get('common_rows')} | {_num(wk['m04_consolide'])} | "
+                     f"{_num(wk['m04_l11'])} | {_num(wk['l00'])} | "
+                     f"{' / '.join(str(ab.get(e, '—')) for e in ENGINES)} | "
+                     f"{' / '.join(_num(x, pct=True) for x in c80)} |")
+        L.append("")
+        L.append("Dispersion entre graines (weekly_WAPE min – max) : " + " ; ".join(
+            f"{e} {_num(min(v))} – {_num(max(v))}" if v else f"{e} —" for e, v in disp.items()))
+    return "\n".join(L) + "\n"
+
+
 # --------------------------------------------------------------------------- orchestration
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
@@ -274,6 +341,10 @@ def main(argv=None) -> int:
            "criteria": crit, "per_company_seed": per, "complementary": comp}
     rn.write_json_atomic(out, doc)
     out.with_name(out.stem + ".partiel.json").unlink(missing_ok=True)
+    md = out.with_suffix(".md")                       # rapport automatique, à côté du JSON
+    tmp = md.with_name(md.name + ".tmp")
+    tmp.write_text(render_report(doc), encoding="utf-8")
+    os.replace(tmp, md)
     print(json.dumps({k: v.get("status") for k, v in crit.items()}, ensure_ascii=False))
     return 0
 

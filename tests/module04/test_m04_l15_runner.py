@@ -108,3 +108,37 @@ def test_runner_holds_no_future_final_seed_and_reuses_frozen_criteria():
     assert r15.rn.PROFILE_TOLERANCE == 1.05 and r15.rn.COVERAGE_80 == (0.75, 0.85)
     assert r15.rn.COVERAGE_95_MIN == 0.90 and r15.rn.STABILITY_MAX == 0.05 and r15.rn.RSS_MAX_MIB == 1024.0
     assert r15.SEAL.name == "l15_ouverture.json" and r15.SEAL != r15.rn.SEAL and r15.AUTH_ENV != r15.rn.AUTH_ENV
+
+
+# --------------------------------------------------------------------------- rapport automatique
+def _doc(jeu, statuses):
+    crit = {f"{i + 1}_c": {"status": s, "motif": None if s == "satisfait" else "motif"} for i, s in enumerate(statuses)}
+    comp = {"long": [{"status": "mesuré", "seed_label": "graine finale 1", "common_rows": 120,
+                      "engines": {"m04_consolide": {"weekly_WAPE": 0.1}, "m04_l11": {"weekly_WAPE": 0.11},
+                                  "l00": {"weekly_WAPE": None}},
+                      "abstentions": {"m04_consolide": 0, "m04_l11": 0, "l00": 3},
+                      "intervals": {"m04_consolide": {"80": {"coverage": 0.8, "rows": 120}},
+                                    "m04_l11": {"80": {"coverage": None, "rows": 120, "motif": "abstention"}}}},
+                     {"status": "non mesuré", "seed_label": "graine finale 2", "motif": "un moteur n'a pas été mesuré"}]}
+    return {"jeu": jeu, "label": "x", "git": {"sha": "a" * 40, "dirty": False}, "criteria": crit, "complementary": comp,
+            "l00_source": {"commit": "3b1f1b7"}, "m04_l11_source": {"commit": "e898445"}}
+
+
+def test_report_dev_never_concludes():
+    md = r15.render_report(_doc("dev", ["satisfait"] * 9))
+    assert "aucune conclusion" in md and "GO technique" not in md
+
+
+def test_report_final_go_only_when_all_nine_satisfied():
+    assert "GO technique : 9 critères gelés sur 9" in r15.render_report(_doc("final", ["satisfait"] * 9))
+    seven = r15.render_report(_doc("final", ["satisfait"] * 7 + ["non satisfait"] * 2))
+    assert "NO GO : 7 critère(s) gelé(s) sur 9" in seven
+    unverifiable = r15.render_report(_doc("final", ["satisfait"] * 8 + ["non vérifiable"]))
+    assert "NO GO : 8" in unverifiable                        # non vérifiable ≠ satisfait
+
+
+def test_report_publishes_unmeasured_and_undefined_values_without_nan():
+    md = r15.render_report(_doc("final", ["satisfait"] * 9))
+    assert "non mesuré : un moteur n'a pas été mesuré" in md
+    assert "NaN" not in md and "None" not in md
+    assert "0,1000 | 0,1100 | — |" in md and "0 / 0 / 3" in md and "80,0 % / —" in md
