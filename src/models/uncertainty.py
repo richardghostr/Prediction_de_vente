@@ -325,6 +325,33 @@ def _pinball(y: np.ndarray, q: np.ndarray, a: float) -> float:
     return float(np.mean(np.maximum(a * (y - q), (a - 1) * (y - q))))
 
 
+DISCRETE_TOL = 1e-9       # une vente égale à la borne (à 1e-9 unité près) est « sur » la borne
+DISCRETE_SLACK = 0.01     # marge fixe pour la dépendance entre lignes d'une même origine
+
+
+def discrete_check(y, q, level: float) -> Dict[str, Any]:
+    """Critère C5-D (consolidation complémentaire §4.1) : q est un quantile τ d'une variable discrète si
+    P(Y < q) ≤ τ ≤ P(Y ≤ q) (Czado, Gneiting et Held, 2009). Vérifié avec la marge m = 2·√(τ(1−τ)/n) + 0,01.
+
+    Publie les deux fréquences, la marge et le verdict ; `None` (motif) sous n_min(τ) lignes ou sans quantile.
+    Ne remplace pas la couverture inclusive du critère C5 historique."""
+    y, q = np.asarray(y, float), np.asarray(q, float)
+    ok = ~(np.isnan(y) | np.isnan(q))
+    y, q = y[ok], q[ok]
+    n = int(len(y))
+    out: Dict[str, Any] = {"level": level, "n": n, "below": None, "at_or_below": None, "margin": None,
+                           "ok": None, "motif": None}
+    if n < n_min(level):
+        out["motif"] = f"effectif insuffisant ({n} lignes, au moins {n_min(level)})"
+        return out
+    below = float(np.mean(y < q - DISCRETE_TOL))
+    at_or_below = float(np.mean(y <= q + DISCRETE_TOL))
+    m = 2 * math.sqrt(level * (1 - level) / n) + DISCRETE_SLACK
+    out.update(below=below, at_or_below=at_or_below, margin=m,
+               ok=bool(below <= level + m and at_or_below >= level - m))
+    return out
+
+
 def evaluate(table: Optional[Dict[str, Any]], df: pd.DataFrame) -> Optional[Dict[str, Any]]:
     """Couverture unilatérale par niveau, couverture et largeur des intervalles centraux, pinball ; les lignes
     sans prévision sont comptées (`abstentions`), jamais couvertes ni non couvertes."""
