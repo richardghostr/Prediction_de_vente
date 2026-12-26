@@ -333,6 +333,6 @@ Si Z-a est tenue sans Z-b ou Z-c, la désactivation par espace est documentée, 
 option utile pour des commandes de type Iowa. Elle n'est **jamais** activée automatiquement. Aucun paramètre de
 Z1 (fenêtre de 56 jours) n'est ajusté après lecture.
 
-**Surveillance (sans nouveau seuil ni banc).** Le suivi publie déjà le seuil de biais effectivement appliqué par
-H-K2b. Il sera montré à l'utilisateur quand le statut est « stable », pour qu'il comprenne qu'une absence
+**Surveillance (sans nouveau seuil ni banc).** Le suivi calcule déjà le seuil de biais effectivement appliqué par
+H-K2b ; il sera publié (sans changer la règle) et montré à l'utilisateur quand le statut est « stable », pour qu'il comprenne qu'une absence
 d'alerte ne garantit pas la stabilité sur de faibles volumes. Les statuts restent ceux de H-K2b.
