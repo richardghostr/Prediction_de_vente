@@ -8,6 +8,9 @@
 | Lots | L00 à L11 (`PLAN_IMPLEMENTATION.md`) ; rapports `RAPPORT_L00.md` à `RAPPORT_L11.md` |
 | Date | 25/12/2026 |
 
+> **Clôture finale du 26/12/2026 : voir l'addendum §7**, qui actualise les verdicts, les risques et la
+> transmission au module 05. Les §1 à §6 restent l'état du 25/12.
+
 ## 1. Verdicts de clôture
 
 | | Verdict |
@@ -86,3 +89,67 @@ M05 **n'est pas commencé** ; il requiert l'autorisation du propriétaire.
 
 Aucune fusion, aucun déploiement, aucune donnée réelle, aucune migration réelle ; recette graphique manuelle non
 réalisée (facultative) ; aucune correction de ML-45 / ML-46 (plan proposé seulement, `RAPPORT_L11.md` §9).
+
+## 7. Addendum — clôture finale du 26/12/2026
+
+**Travaux après le 25/12.** Tous sont sur la branche `feature/module-04-consolidation-complementaire` (PR #29,
+qui contient #28) :
+
+- consolidation finale : L11-BIS, L12, L13, L14 ;
+- mission ML-45 et unités ;
+- consolidation complémentaire : K1 à K6 ;
+- consolidation métier : lots A à E ;
+- arbitrage final de Z1 et précision sur la surveillance.
+
+Rapports : `RAPPORT_CONSOLIDATION_FINALE.md`, `RAPPORT_MISSION_ML45_UNITES.md`,
+`RAPPORT_CONSOLIDATION_COMPLEMENTAIRE.md`, `RAPPORT_CONSOLIDATION_METIER.md` ; risques : `REGISTRE_RISQUES.md`.
+
+### 7.1 Verdicts actualisés
+
+| | Verdict |
+|---|---|
+| Validation scientifique | **NO GO, inchangé** : L11 (`e898445`), 7 critères gelés sur 9, résultat historique. Le jeu 91001-91005 est consommé. L15 est préparée, **non ouverte**. |
+| Module 04 | **Clôture conditionnelle pour le développement local** (D-M04-107) |
+| Intégration dans `main` | **Autorisée par le propriétaire** (26/12/2026), après la sauvegarde à froid vérifiée `avant-m04-20261226-091605` ; fusion de #29 par commit de fusion (`RAPPORT_INTEGRATION_MAIN.md`) |
+| Exposition publique | **NO GO** (SEC-06, SEC-07 ; moteur non validé intégralement) |
+| Données réelles | Online Retail II et Iowa mesurés en développement. Les parties finales restent **scellées**. |
+
+### 7.2 Réserves maintenues
+
+| Réserve | État |
+|---|---|
+| ML-45 (P1) | Fourchettes sur historique court en abstention (diagnostic : valeurs discrètes) |
+| ML-46 (P2) | `saison_tendance` proche de 1,05 × la meilleure baseline |
+| REEL-BIAIS (P2) | −36,6 % sur les commandes d'Iowa. Aucune correction adoptée (lot B), et Z1 n'en est pas la cause principale (D-M04-105). |
+| REEL-Z1 (P3) | Z1 conservée, désactivable par espace, avertissement explicite |
+| SUIVI-SIGNAL (P3) | « Stable » sur de faibles volumes : l'écart toléré est affiché (D-M04-106) |
+| SEC-06, SEC-07, ING-16, ING-24, GAIN-NA, PASSWORD-RESET | Inchangées |
+
+ML-55 est **résolu** (calendrier d'activité déclaré). ML-47 à ML-54 sont résolus.
+
+### 7.3 Transmission au module 05 (actualisée)
+
+Le contrat du §5 reste valable. Il s'enrichit de :
+
+- **Fermetures** (`CONTRAT_PREVISION.md` §8). Un jour fermé confirmé a une prévision 0 avec la méthode
+  `fermeture`, et ses quantiles valent 0. M05 ne doit **jamais** recommander une livraison ou un stock pour un
+  jour fermé. Il ne doit pas non plus traiter un jour sans vente comme fermé : seule la déclaration fait foi.
+- **Z1** (`zero_observe`). Une prévision 0 après 56 jours sans vente est une **hypothèse**, pas l'arrêt du
+  produit. M05 doit garder un stock de sécurité ou une revue humaine pour les séries à commandes rares (REEL-Z1).
+- **Biais connu sur les commandes intermittentes** (REEL-BIAIS). Il faut raisonner à la semaine, avec des
+  quantiles, jamais sur un point unique. Un biais −36,6 % a été mesuré sur Iowa.
+- **Surveillance.** `bias_threshold` indique l'écart que la règle ne signale pas. Une absence d'alerte n'est pas
+  une preuve de stabilité.
+- **Journal des prévisions émises.** C'est la base d'audit des décisions. L'archivage se fait par
+  `python -m src.evaluation.journal_cli archive` (simulation par défaut, aucune purge).
+- **Critères commerciaux pré-enregistrés.** Ils servent de référence pour toute validation future :
+  `PROTOCOLE_L15.md` §8 et `PROTOCOLE_VALIDATION_REELLE.md`.
+
+**Limites que M05 doit connaître** :
+
+- moteur non validé intégralement ;
+- pas de fourchette sur historique court ;
+- erreurs élevées sur l'intermittent ;
+- stock, commandes et délais absents du contrat de données (ING-18).
+
+Le module 05 **n'est pas commencé** ; il requiert l'autorisation du propriétaire.

@@ -53,3 +53,15 @@ def test_ui_explains_that_no_alert_is_not_a_guarantee():
     js = (ROOT / "src" / "web" / "assets" / "js" / "views" / "models.js").read_text(encoding="utf-8")
     assert "function stableLimit(tr)" in js and 'data-testid="track-limit"' in js
     assert "Aucune alerte ne garantit pas la stabilité" in js and "tr.bias_threshold" in js
+
+
+def test_z1_warning_says_a_long_silence_is_not_a_stop():
+    """Arbitrage Z1 (§8) : Z1 conservée, avertissement explicite pour les commandes très espacées."""
+    import pandas as pd
+    from src.inference.predict import fallback_report
+    from src.serve import explain
+    counts, warns = fallback_report(pd.Series(["zero_observe"] * 7 + ["modele"] * 7), 0, [])
+    text = " ".join(warns)
+    assert counts["zero_observe"] == 7 and "ne prouve pas l'arrêt du produit" in text
+    assert "commandes très espacées" in text and "forecasting.zero_rule: false" in text
+    assert "longue absence de vente ne prouve pas l'arrêt du produit" in explain.FALLBACK_METHODS["zero_observe"]

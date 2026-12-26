@@ -1,0 +1,277 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_METIER.md §8",
+ "sha": "c3df6380813a88968790bc7ef80ccaf0869a854d",
+ "label": "développement seulement",
+ "results": {
+  "alimentaire": {
+   "common_rows": 896,
+   "variants": {
+    "z1": {
+     "selected": "ets",
+     "zero_rule_declared": true,
+     "resources": {
+      "status": "ok",
+      "wall_s": 30.9,
+      "peak_rss_tree_mib": 250.9
+     },
+     "global": {
+      "rows": 896,
+      "weekly_WAPE": 0.18091896147913264,
+      "MAE": 7.611254222567815,
+      "bias_pct": -0.015794823822543526,
+      "motif": null
+     },
+     "always_zero": {
+      "series": 3,
+      "rows": 168,
+      "positive_share": 0.0,
+      "units_predicted": 0.0
+     },
+     "z1_eligible": {
+      "rows": 266,
+      "actual": 43.0,
+      "forecast": 0.0,
+      "missed_sales": 43.0,
+      "rows_with_sales": 6
+     },
+     "by_kind": {
+      "reprise_apres_dormance": {
+       "rows": 168,
+       "weekly_WAPE": 0.5827851914692795,
+       "MAE": 2.016601539703049,
+       "bias_pct": -0.23957660860977786,
+       "motif": null
+      },
+      "surdispersee": {
+       "rows": 560,
+       "weekly_WAPE": 0.16886601546030455,
+       "MAE": 11.573026294197586,
+       "bias_pct": -0.009083063612924339,
+       "motif": null
+      },
+      "toujours_nul": {
+       "rows": 168,
+       "weekly_WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    },
+    "sans_z1": {
+     "selected": "ets",
+     "zero_rule_declared": false,
+     "resources": {
+      "status": "ok",
+      "wall_s": 31.1,
+      "peak_rss_tree_mib": 247.1
+     },
+     "global": {
+      "rows": 896,
+      "weekly_WAPE": 0.18091896147913264,
+      "MAE": 7.611254222567815,
+      "bias_pct": -0.015794823822543526,
+      "motif": null
+     },
+     "always_zero": {
+      "series": 3,
+      "rows": 168,
+      "positive_share": 0.0,
+      "units_predicted": 0.0
+     },
+     "z1_eligible": {
+      "rows": 266,
+      "actual": 43.0,
+      "forecast": 0.0,
+      "missed_sales": 43.0,
+      "rows_with_sales": 6
+     },
+     "by_kind": {
+      "reprise_apres_dormance": {
+       "rows": 168,
+       "weekly_WAPE": 0.5827851914692795,
+       "MAE": 2.016601539703049,
+       "bias_pct": -0.23957660860977786,
+       "motif": null
+      },
+      "surdispersee": {
+       "rows": 560,
+       "weekly_WAPE": 0.16886601546030455,
+       "MAE": 11.573026294197586,
+       "bias_pct": -0.009083063612924339,
+       "motif": null
+      },
+      "toujours_nul": {
+       "rows": 168,
+       "weekly_WAPE": null,
+       "MAE": 0.0,
+       "bias_pct": null,
+       "motif": "volume_nul"
+      }
+     }
+    }
+   }
+  },
+  "pieces_detachees": {
+   "common_rows": 896,
+   "variants": {
+    "z1": {
+     "selected": "lightgbm",
+     "zero_rule_declared": true,
+     "resources": {
+      "status": "ok",
+      "wall_s": 30.1,
+      "peak_rss_tree_mib": 248.9
+     },
+     "global": {
+      "rows": 896,
+      "weekly_WAPE": 1.5660344569812599,
+      "MAE": 0.2449640640630626,
+      "bias_pct": 0.2108674124384059,
+      "motif": null
+     },
+     "always_zero": {
+      "series": 0,
+      "rows": 0,
+      "positive_share": null,
+      "units_predicted": 0.0
+     },
+     "z1_eligible": {
+      "rows": 63,
+      "actual": 5.0,
+      "forecast": 0.0,
+      "missed_sales": 5.0,
+      "rows_with_sales": 2
+     },
+     "by_kind": {
+      "tres_faible_rotation": {
+       "rows": 896,
+       "weekly_WAPE": 1.5660344569812599,
+       "MAE": 0.2449640640630626,
+       "bias_pct": 0.2108674124384059,
+       "motif": null
+      }
+     }
+    },
+    "sans_z1": {
+     "selected": "lightgbm",
+     "zero_rule_declared": false,
+     "resources": {
+      "status": "ok",
+      "wall_s": 29.0,
+      "peak_rss_tree_mib": 249.0
+     },
+     "global": {
+      "rows": 896,
+      "weekly_WAPE": 1.5965266667114357,
+      "MAE": 0.2510440267939742,
+      "bias_pct": 0.26700972266072887,
+      "motif": null
+     },
+     "always_zero": {
+      "series": 0,
+      "rows": 0,
+      "positive_share": null,
+      "units_predicted": 0.0
+     },
+     "z1_eligible": {
+      "rows": 63,
+      "actual": 5.0,
+      "forecast": 5.894942573343907,
+      "missed_sales": 4.776352016776444,
+      "rows_with_sales": 2
+     },
+     "by_kind": {
+      "tres_faible_rotation": {
+       "rows": 896,
+       "weekly_WAPE": 1.5965266667114357,
+       "MAE": 0.2510440267939742,
+       "bias_pct": 0.26700972266072887,
+       "motif": null
+      }
+     }
+    }
+   }
+  },
+  "iowa_liquor": {
+   "common_rows": 6720,
+   "variants": {
+    "z1": {
+     "selected": "lightgbm",
+     "zero_rule_declared": true,
+     "resources": {
+      "status": "ok",
+      "wall_s": 52.7,
+      "peak_rss_tree_mib": 2291.5
+     },
+     "global": {
+      "rows": 6720,
+      "weekly_WAPE": 0.9118340102283782,
+      "MAE": 2.3226738137639473,
+      "bias_pct": -0.3664422420925222,
+      "motif": null
+     },
+     "always_zero": {
+      "series": 0,
+      "rows": 0,
+      "positive_share": null,
+      "units_predicted": 0.0
+     },
+     "z1_eligible": {
+      "rows": 798,
+      "actual": 3183.0,
+      "forecast": 0.0,
+      "missed_sales": 3183.0,
+      "rows_with_sales": 17
+     }
+    },
+    "sans_z1": {
+     "selected": "lightgbm",
+     "zero_rule_declared": false,
+     "resources": {
+      "status": "ok",
+      "wall_s": 52.4,
+      "peak_rss_tree_mib": 2290.3
+     },
+     "global": {
+      "rows": 6720,
+      "weekly_WAPE": 0.9342194960786965,
+      "MAE": 2.3772721615870207,
+      "bias_pct": -0.31919226483820895,
+      "motif": null
+     },
+     "always_zero": {
+      "series": 0,
+      "rows": 0,
+      "positive_share": null,
+      "units_predicted": 0.0
+     },
+     "z1_eligible": {
+      "rows": 798,
+      "actual": 3183.0,
+      "forecast": 735.445895963385,
+      "missed_sales": 2998.7275007038347,
+      "rows_with_sales": 17
+     }
+    }
+   }
+  }
+ },
+ "decision": {
+  "Z-a_iowa": false,
+  "Z-b_toujours_nul": true,
+  "Z-c_synthetique": true,
+  "Z-c_detail": {
+   "alimentaire": {
+    "metric": "weekly_WAPE",
+    "ratio": 1.0
+   },
+   "pieces_detachees": {
+    "metric": "weekly_WAPE",
+    "ratio": 1.0194709698718594
+   }
+  },
+  "desactivation_par_defaut_adoptee": false,
+  "desactivation_par_espace_documentee": false
+ }
+}

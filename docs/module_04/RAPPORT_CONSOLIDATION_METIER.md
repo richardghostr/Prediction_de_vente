@@ -209,3 +209,52 @@ propres commits, ce qui facilite la relecture ; on la fusionne ensuite, après u
 **Alternative** : fusionner #29 seule. Elle intègre #28 en entier, et #28 est ensuite fermée.
 
 Dans les deux cas, il faut une sauvegarde avant fusion (comme pour M03) et une décision datée du propriétaire.
+
+## 11. Arbitrage final de Z1 (26/12/2026, protocole §8 enregistré avant mesure, `88cd6d6`)
+
+Pipeline complet lancé deux fois, l'effet de Z1 sur la sélection compris : Z1 active (défaut), puis
+`forecasting.zero_rule: false`. Graine 42, données de développement seulement. Journaux 331 à 334 ;
+`benchmark/m04_z1_final.json`.
+
+| Jeu (test du développement, h 1-7) | Modèle retenu (avec / sans) | weekly_WAPE avec / sans | MAE avec / sans | Biais avec / sans | Ventes manquées sur les lignes éligibles à Z1 |
+|---|---|---|---|---|---|
+| Iowa | lightgbm / lightgbm | 0,912 / 0,934 (+2,5 %) | 2,32 / 2,38 (+2,4 %) | −36,6 % / −31,9 % | 3 183 / 2 999, pour 3 183 vendues |
+| « alimentaire » | ets / ets | 0,181 / 0,181 | 7,61 / 7,61 | −1,6 % / −1,6 % | 43 / 43 |
+| « pieces_detachees » | lightgbm / lightgbm | 1,566 / 1,597 (+1,9 %) | 0,245 / 0,251 | +21,1 % / +26,7 % | 5,0 / 4,8 |
+
+Prévisions positives sur les séries toujours nulles (« alimentaire ») : 0 % avec ou sans Z1. Le modèle retenu
+(ETS) y prévoit déjà 0.
+
+**Décision (règle fixée avant mesure).**
+
+| Condition | Résultat | Tenue |
+|---|---|---|
+| Z-a (Iowa) | weekly_WAPE dégradé de 2,5 %, MAE +2,4 %, biais réduit de 4,7 points seulement | non |
+| Z-b (séries toujours nulles) | 0 % de prévisions positives | oui |
+| Z-c (synthétiques) | weekly_WAPE ×1,000 et ×1,019 | oui |
+
+**Z1 reste active par défaut**, désactivable par espace. Sa désactivation n'est pas recommandée pour les données
+de type Iowa : elle n'y améliore pas l'erreur.
+
+**Avertissement ajouté.** La prévision et la fiche explicative disent désormais qu'une longue période sans vente
+ne prouve pas l'arrêt du produit. Pour des commandes très espacées, ces jours peuvent être sous-prévus. La règle
+reste désactivable pour l'espace.
+
+**Correction de lecture du lot B.** Les « 56 % du biais » attribués à Z1 (§3) mesuraient où tombait l'erreur
+(lignes prévues à 0 par Z1), pas ce que Z1 en causait. Sans Z1, le modèle ne prévoit que 735 unités sur ces
+lignes, pour 3 183 vendues. Le biais d'Iowa vient donc surtout du modèle face à des commandes rares et
+volumineuses. Z1 n'en est pas la cause principale.
+
+**Ressources.** Six runs, de 29 à 53 s chacun. RSS maximal de l'arbre de processus : 250 Mio pour les
+synthétiques, 2,3 Gio pour Iowa. Un premier lancement a été refusé par la garde mémoire (1,8 Gio libres) ; la
+garde a ensuite été adaptée par jeu au RSS mesuré (0,75 Gio pour les synthétiques, 4 Gio pour Iowa).
+
+## 12. Surveillance : « aucune alerte ne garantit pas la stabilité »
+
+Sans nouveau seuil ni nouveau banc. `tracking.status` publie `bias_threshold`, le seuil déjà appliqué par H-K2b,
+et `measured_weeks`. La règle est inchangée : alertes identiques et tests K2/L13 verts.
+
+Au statut « Stable », la carte de suivi affiche l'écart de ventes en deçà duquel rien n'est signalé. Exemple tiré
+des tests : environ 97 % pour 5 unités par semaine (dispersion 3), 10 % pour 2 000 unités par semaine. Avant 4 semaines mesurées, elle indique
+qu'une dérive ne peut pas encore être jugée. Les résultats du lot C sont conservés (statut « signal
+insuffisant » non adopté).

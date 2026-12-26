@@ -245,7 +245,9 @@ def fallback_report(methods: pd.Series, abstained_rows: int, abstained: List[str
     if counts.get(zero_rule.METHOD):
         warns.append(f"Prévision nulle pour {counts[zero_rule.METHOD]} jour(s)-série : ces séries n'ont rien vendu "
                      f"sur les {zero_rule.DAYS} derniers jours, tous observés (règle Z1). Une vente observée la "
-                     "lève à la prévision suivante.")
+                     "lève à la prévision suivante. Une longue période sans vente ne prouve pas l'arrêt du produit : "
+                     "pour des commandes très espacées (achats en gros, réassorts rares), ces jours peuvent être "
+                     "sous-prévus. La règle est désactivable pour votre espace (forecasting.zero_rule: false).")
     if used:
         warns.append("Prévision de repli (historique récent de la série ou même produit dans d'autres "
                      f"magasins) pour {sum(used.values())} jour(s)-série : {used}.")
