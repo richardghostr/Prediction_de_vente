@@ -1,0 +1,311 @@
+{
+ "protocol": "docs/module_04/PROTOCOLE_CONSOLIDATION_COMPLEMENTAIRE.md §3-bis",
+ "group": "verification",
+ "seed0": 32601,
+ "draws": 200,
+ "weeks": 12,
+ "base_sha": "d239c39",
+ "results": {
+  "4/stable": {
+   "actuelle": {
+    "any_12": 0.205,
+    "by_4": 0.075,
+    "by_8": 0.15,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.195,
+    "by_4": 0.075,
+    "by_8": 0.14,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   }
+  },
+  "4/erratique": {
+   "actuelle": {
+    "any_12": 0.85,
+    "by_4": 0.41,
+    "by_8": 0.71,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.815,
+    "by_4": 0.4,
+    "by_8": 0.685,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   }
+  },
+  "4/hausse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "4/baisse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "4/hausse_progressive": {
+   "actuelle": {
+    "any_12": 0.995,
+    "by_4": 0.525,
+    "by_8": 0.99,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.97,
+    "by_4": 0.465,
+    "by_8": 0.97,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   }
+  },
+  "4/court_stable": {
+   "actuelle": {
+    "any_12": 0.405,
+    "by_4": 0.175,
+    "by_8": 0.325,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.395,
+    "by_4": 0.165,
+    "by_8": 0.31,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   }
+  },
+  "4/court_hausse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.995,
+    "by_4": 0.995,
+    "by_8": 0.995,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "4/intermittent": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 0.65,
+    "by_8": 0.965,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.385,
+    "by_4": 0.15,
+    "by_8": 0.275,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   }
+  },
+  "4/intermittent_hausse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 0.94,
+    "by_8": 0.99,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.26,
+    "by_4": 0.15,
+    "by_8": 0.205,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   }
+  },
+  "30/stable": {
+   "actuelle": {
+    "any_12": 0.185,
+    "by_4": 0.075,
+    "by_8": 0.135,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.185,
+    "by_4": 0.075,
+    "by_8": 0.135,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   }
+  },
+  "30/erratique": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 0.94,
+    "by_8": 0.995,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 0.94,
+    "by_8": 0.995,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "30/hausse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "30/baisse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "30/hausse_progressive": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 0.745,
+    "by_8": 1.0,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 0.745,
+    "by_8": 1.0,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   }
+  },
+  "30/court_stable": {
+   "actuelle": {
+    "any_12": 0.2,
+    "by_4": 0.09,
+    "by_8": 0.145,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.2,
+    "by_4": 0.09,
+    "by_8": 0.145,
+    "median_delay_weeks": 5.0,
+    "draws": 200
+   }
+  },
+  "30/court_hausse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 2.0,
+    "draws": 200
+   }
+  },
+  "30/intermittent": {
+   "actuelle": {
+    "any_12": 0.645,
+    "by_4": 0.175,
+    "by_8": 0.46,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.28,
+    "by_4": 0.075,
+    "by_8": 0.2,
+    "median_delay_weeks": 6.0,
+    "draws": 200
+   }
+  },
+  "30/intermittent_hausse": {
+   "actuelle": {
+    "any_12": 1.0,
+    "by_4": 1.0,
+    "by_8": 1.0,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   },
+   "corrigee": {
+    "any_12": 0.97,
+    "by_4": 0.96,
+    "by_8": 0.965,
+    "median_delay_weeks": 4.0,
+    "draws": 200
+   }
+  }
+ },
+ "decision": {
+  "a_intermittent": true,
+  "b_stable": true,
+  "c_detection": true,
+  "d_progressive": true,
+  "discrimination_intermittent": {
+   "4/actuelle": -0.010000000000000009,
+   "4/corrigee": -0.18000000000000002,
+   "30/actuelle": 0.355,
+   "30/corrigee": 0.6849999999999999
+  },
+  "adoptable": true
+ }
+}
