@@ -134,6 +134,7 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
     w = [x["weekly_WAPE"] for x in weeks]
     last = weeks[-RECENT:]
     reasons, level = [], "stable"
+    threshold = None            # clôture M04 : seuil de biais appliqué, publié tel quel (règle H-K2b inchangée)
     worst = ref["weekly_WAPE_max"]
     mean_recent = float(np.mean(w[-RECENT:]))
     if len(w) >= RECENT and mean_recent > max(worst, DEGRADED_RATIO * ref["weekly_WAPE_mean"]):
@@ -150,8 +151,9 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
         if len(w) >= RECENT:
             act, fc = sum(x["actual"] for x in last), sum(x["forecast"] for x in last)
             b = (fc - act) / act if act > 0 else None
+            threshold = bias_threshold(ref, fc)
             # K2 (ML-54) : un écart de biais n'alerte qu'au-delà du bruit attendu sur ce volume
-            if b is not None and ref.get("bias_pct") is not None and abs(b - ref["bias_pct"]) > bias_threshold(ref, fc):
+            if b is not None and ref.get("bias_pct") is not None and abs(b - ref["bias_pct"]) > threshold:
                 level = "watch"
                 reasons.append("les prévisions sont devenues " + ("trop basses" if b < ref["bias_pct"]
                                                                   else "trop hautes"))
@@ -167,8 +169,10 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
             elif cov:
                 not_eval.append(f"couverture du stock conseillé non évaluée : effectif insuffisant ({n_cov} "
                                 f"valeur(s), au moins {need})")
+    # `bias_threshold` : écart de biais sur 4 semaines en deçà duquel aucune alerte n'est émise (None avant 4
+    # semaines mesurables) ; sert à dire qu'une absence d'alerte ne garantit pas la stabilité sur de faibles volumes
     return {"status": level, "reasons": reasons, "recent_weekly_WAPE": mean_recent, "undefined_weeks": undefined,
-            "not_evaluated": not_eval}
+            "not_evaluated": not_eval, "bias_threshold": threshold, "measured_weeks": len(w)}
 
 
 def _measured(v) -> bool:

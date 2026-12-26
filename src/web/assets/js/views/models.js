@@ -112,6 +112,14 @@ async function loadTracking(el, c, ex, tries = 0) {
   if (ch && tr.weeks?.length) trackingChart(ch, tr.weeks, tr.reference, { yFmt: (v) => pct(v, 0), name: ex ? "WAPE hebdo" : "Écart sur la semaine" });
 }
 
+/** Clôture M04 : une absence d'alerte ne garantit pas la stabilité ; on montre ce que la règle ne voit pas. */
+function stableLimit(tr) {
+  if (tr.bias_threshold == null) {
+    return "Aucune alerte ne garantit pas la stabilité : avec moins de 4 semaines mesurées, une hausse ou une baisse durable ne peut pas encore être jugée.";
+  }
+  return `Aucune alerte ne garantit pas la stabilité : sur les 4 dernières semaines, un écart de moins de ${pct(tr.bias_threshold, 0)} entre vos ventes et nos prévisions reste dans les variations normales et n'est pas signalé. Avec de faibles volumes ou des ventes rares, cet écart toléré est plus grand : consultez le détail de vos produits importants.`;
+}
+
 function trackingCard(tr, ex) {
   const head = (sub, badge = "") => `<div class="card-head"><div><h2>Suivi depuis la mise en service</h2><div class="sub">${sub}</div></div>${badge}</div>`;
   if (tr.status === "none") {
@@ -147,6 +155,7 @@ function trackingCard(tr, ex) {
       `<span class="badge ${st.cls}">${icon(st.icon)}${st.label}</span>`)}
     <div class="card-body">
       <p style="margin-bottom:12px">${esc(verdict)}${tr.status === "stable" && w.length >= tr.refresh_weeks ? " Une mise à jour intégrerait ces semaines récentes." : ""}</p>
+      ${tr.status === "stable" ? `<p class="small muted" style="margin-bottom:12px" data-testid="track-limit">${esc(stableLimit(tr))}</p>` : ""}
       ${notes.length ? `<p class="small muted" style="margin-bottom:12px">${notes.map(esc).join("<br>")}</p>` : ""}
       <div id="track-chart" class="chart short"></div>
       <div class="legend" style="margin-top:8px">
