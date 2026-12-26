@@ -44,6 +44,16 @@ KNOWN_DEFECTS: Dict[str, KnownDefect] = {d.ident: d for d in (
                 "entreprise « long » : weekly_WAPE M04 0,0832 contre weekday_mean 0,0790 (ratio 1,053), aucune "
                 "baseline retenue sur la validation, donc aucun repli", "banc",
                 "profil ≤ 1,05 × meilleure baseline sur un nouveau jeu final", "après M04 (RAPPORT_L11 §9)"),
+    # Consolidation complémentaire K5 : constaté sur données réelles (Online Retail II, journal 318), xfail
+    # stricts de test_m04_k5_closed_days.py.
+    KnownDefect("ML-55", "P2", "Fermeture hebdomadaire d'un magasin prévue comme un jour ouvert ; semaine "
+                "jamais mesurable", "un jour où le magasin n'a aucune vente connue (fermé, option « closed » du "
+                "module 03 comprise) est vide comme un jour inconnu : les modèles le prévoient par repli (14,2 % "
+                "du volume prévu par M04 sur Online Retail II) et `uncertainty.weekly` n'y trouve aucune semaine "
+                "de 7 jours connus (table hebdomadaire vide, couverture du stock indisponible)", "test",
+                "jour de fermeture récurrent du magasin prévu à 0, semaine dont seuls les jours fermés du magasin "
+                "sont inconnus mesurable ; hypothèse pré-enregistrée et qualifiée", "après la consolidation "
+                "complémentaire (proposition du rapport K6)"),
 )}
 
 
