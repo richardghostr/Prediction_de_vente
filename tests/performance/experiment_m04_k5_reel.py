@@ -36,7 +36,9 @@ import experiment_m04_k4_yearly as k4  # noqa: E402
 import runner_m04_l11 as rn  # noqa: E402
 
 BASE = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Horizon-QA" / "datasets-publics"
-JEUX = {"online_retail_ii": {"country": "GB", "hs1": True}, "iowa_liquor": {"country": "US", "hs1": False}}
+# H-S1 rejetée sur l'ajustement K4 (règle r4, journal 311) : sa confirmation sur données réelles n'a plus d'objet et
+# n'est pas mesurée (protocole §7 : expériences limitées aux pistes pertinentes).
+JEUX = {"online_retail_ii": {"country": "GB", "hs1": False}, "iowa_liquor": {"country": "US", "hs1": False}}
 TRAIN_SEED = 42
 BASELINES = ("naive", "seasonal_naive", "weekday_mean")
 LEVELS = (0.025, 0.1, 0.9, 0.975)
