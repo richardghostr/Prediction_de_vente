@@ -50,7 +50,7 @@ def parse(name: str):
     parts = name.split("_")
     kind, fb = parts[0], parts[1]
     flags = set(parts[2:])
-    if kind not in ("repli", "H") or fb not in ("F0", "F1", "F2") or not flags <= {"humain", "R15", "P1"}:
+    if kind not in ("repli", "H") or fb not in ("F0", "F1", "F2") or not flags <= {"humain", "R15", "P1", "pas1"}:
         raise SystemExit(f"Variante inconnue : {name}")
     return kind, fb, flags
 
@@ -88,6 +88,10 @@ def environment(company: str, seed: int, days, flags):
     if "P1" in flags:
         env.shelf_life_declared = SHELF_LIFE_DECLARED
         env.lots_known = True
+    if "pas1" in flags:                        # addendum §12 (STK-14d) : pas d'une unité déclaré par l'entreprise
+        if any(v is not None for k, v in env.constraints.items() if k != "unknown_fields"):
+            raise SystemExit("_pas1 : réservé aux entreprises sans contrainte déclarée.")
+        env.constraints = {**env.constraints, "order_multiple": 1}
     return env
 
 
@@ -260,7 +264,8 @@ def criteres(seed: int, chosen: str) -> dict:
         if c not in data:
             continue
         s = data[c]["strategies"]
-        ref, alt = s["H_F0"], s[f"H_{chosen}"]
+        sfx = "_pas1" if "H_F0_pas1" in s else ""       # addendum §12 : même déclaration des deux côtés
+        ref, alt = s["H_F0" + sfx], s[f"H_{chosen}" + sfx]
         sr, sa = _sat(ref), _sat(alt)
         cr, ca = _v(ref, "besoins", "couverture_besoins"), _v(alt, "besoins", "couverture_besoins")
         fr, fa = _v(ref, "metriques", "frequence_rupture"), _v(alt, "metriques", "frequence_rupture")

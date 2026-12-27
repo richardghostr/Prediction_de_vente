@@ -167,3 +167,26 @@ aucun critère n'est réduit.
 Proposition de protocole de sélection (`PROPOSITIONS_PROTOCOLE_L08_B.md`) : admissibilité, non-régression du service,
 économie à service comparable, couverture des besoins, gaspillage, interventions humaines, stabilité entre graines,
 résultats insuffisamment documentés, abstention. Aucune ouverture du jeu de sélection.
+
+## 12. Addendum (27/12/2026, après lecture de 50583 « après », avant toute lecture de 50585)
+
+Constats sur 50583 qui modifient le protocole, publiés avant la vérification :
+
+1. **Défaut de mesure** : la catégorie de chaîne comparait le statut proposé à « commande » au lieu de
+   `commande_theorique` ; les fichiers « avant » (code `f849001`) comptent donc toute décision A comme « A sans
+   commande ». Corrigé avant la campagne « après » (test `test_categorie_de_chaine_lit_le_statut_publie_par_la_politique`).
+   Les autres indicateurs « avant » sont inchangés.
+2. **STK-14d** (cause nouvelle) : en e-commerce, les décisions A avec commande positive ont une logistique démontrée et
+   sont conformes, mais leur quantité est fractionnaire : aucun pas de commande n'est déclaré et le contrat L05
+   (« sans multiple ni conditionnement, besoin non entier : quantité telle quelle, avertissement ») est respecté. Le
+   monde simulé ne compte qu'en unités entières : la quantité n'est pas exécutable. Aucun arrondi caché n'est ajouté au
+   produit. **Correction de scénario** : variante `_pas1` = l'entreprise déclare un pas de commande d'une unité
+   (`order_multiple = 1`) quand elle ne déclarait aucune contrainte. Mesurée sur 50583 (H_F0_pas1, H_F1_pas1) pour
+   lecture, puis appliquée en vérification à **toutes** les stratégies « e-commerce » (référence comprise), de sorte que
+   la comparaison F0 / F1 reste à déclaration identique.
+3. **Choix du secours** (règle §4) : F1 (satisfaction moyenne 0,969 contre 0,948 pour F2), `benchmark/l08a/50583/choix_secours.json`.
+4. **Fournisseur variable** : 100 % des décisions en C `etalonnage_heterogene` (contrôle L03 d'hétérogénéité),
+   avant comme après ; protection conservée, aucune correction en L08-A, constat transmis.
+
+Vérification 50585 (une exécution) : continu F0 contre F1 (`_pas1` pour e-commerce) ; supermarché H_F0, H_F0_R15 ;
+périssables H_F0, H_F1, H_F0_R15, H_F0_P1 ; réseau H_F0. Critères inchangés (§4, §6, §8).
