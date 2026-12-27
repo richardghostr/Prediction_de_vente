@@ -443,13 +443,15 @@ def run(env: Environment, decider: Any, *, eval_start: int = 0, eval_end: Option
     lines = pd.DataFrame([{"order_id": ln.order_id, "key": ln.key, "placed": ln.placed, "quantity": ln.quantity,
                            "expected": ln.expected, "source": ln.source, "received": ln.received,
                            "cancelled": canc(ln),
+                           "cancel_day": (ln.cancel_day if canc(ln) else None),
                            "first_receipt": (min(x for x, _ in ln.receipts) if ln.receipts else None),
                            "last_receipt": (max(x for x, _ in ln.receipts) if ln.receipts else None),
                            "postponed_days": ln.postponed_days,
                            "open_remaining": ln.quantity - ln.received - canc(ln)}
                           for k in r.lines_by_key for ln in r.lines_by_key[k]],
                          columns=["order_id", "key", "placed", "quantity", "expected", "source", "received",
-                                  "cancelled", "first_receipt", "last_receipt", "postponed_days", "open_remaining"])
+                                  "cancelled", "cancel_day", "first_receipt", "last_receipt", "postponed_days",
+                                  "open_remaining"])
     errors += conservation_errors(days, lines)
     terminal = {k: {"physical": int(phys[k]), "backlog": int(backlog[k]),
                     "open_orders": int(sum(ln.quantity - ln.received - canc(ln) for ln in r.lines_by_key[k]))}

@@ -21,7 +21,10 @@
 | 2. Simulateur et métriques | `9c57a20` |
 | 3. Décideurs, repli, G1/R1b/Z1/faisabilité, entreprises, banc, addendum §11 ; campagne 50577 exécutée à ce code | `1d90088` |
 | 4. Expérience M2 confirmatoire, addendum §12, verdict | `ddaf764` |
-| 5. Documentation et résultats (ce rapport) | voir PR #31 |
+| 5. Documentation et résultats (ce rapport) | `9d4f4d0` |
+
+**CI de L07 (consignée en L08-A)** : SHA `9d4f4d0`, run GitHub Actions 52115767897, **6/6 verts** (`test` 10 min 8 s,
+GitGuardian, `windows-import-worker` 3.11 et 3.14, `windows-qa-script`, `windows-training`).
 
 ## 2. Intégrité et conservation (critères bloquants du §9)
 
@@ -253,7 +256,7 @@ python -X utf8 -m pytest -o addopts="" -q tests/module05      → 271 réussis (
 python -m flake8 src tests --select=E9,F63,F7,F82              → 0
 ```
 
-CI du SHA final : consignée dans la description de la PR #31, puis dans le rapport de L08.
+CI du SHA final : voir §1 (run 52115767897, 6/6 verts).
 
 ## 11. Verdict technique
 

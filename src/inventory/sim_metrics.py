@@ -185,3 +185,127 @@ def decisions_summary(decisions: pd.DataFrame, levels: Iterable[str] = ("A", "B"
                                   "commandes": int((g["quantity"] > 0).sum())}
                          for k, g in decisions.groupby("source")}
     return out
+
+
+# --------------------------------------------------------------------------------------------- besoins de commande
+CONTINUOUS_REVIEW, PERIODIC_REVIEW = "continue", "periodique"
+NO_RESPONSE = "aucune"
+
+
+def order_needs(env, res, *, review: str) -> pd.DataFrame:
+    """Besoins de commande calculés sur la VÉRITÉ (M05-L08-A, `PROTOCOLE_L08_A.md` §5), jamais accessibles au décideur
+    et indépendants du moteur testé.
+
+    Un jour d de décision possible (chaque jour en révision continue ; le jour de revue en révision périodique), la
+    série a un **besoin** si sa position vraie avant décision (physique début − réservé − attente + restes ouverts)
+    est inférieure à la demande vraie des jours d … a − 1, où a est l'arrivée réelle (délai réel et report aux jours de
+    livraison ouverts) d'une commande passée à la prochaine occasion (d + 1, ou d + 7 en révision périodique). Jours
+    dont l'arrivée sortirait de la simulation : non évalués. `response` = source de la commande positive passée le
+    jour d (`aucune` sinon) ; `stockout_after` : rupture vraie sur d … a − 1."""
+    n = env.n_days
+    days, lines = res.days, res.lines
+    dec = res.decisions
+    rows = []
+    for spec in env.series:
+        k = spec.key
+        dk = days[days["key"] == k].sort_values("day")
+        phys = dk["physical_start"].to_numpy()
+        back = dk["backlog_start"].to_numpy()
+        rec = dk["receipts"].to_numpy()
+        rec_before = np.concatenate([[0], np.cumsum(rec)])[:n]
+        so = dk["stockout"].notna().to_numpy()
+        ev = dk["in_eval"].to_numpy()
+        lk = lines[lines["key"] == k] if len(lines) else lines
+        placed = lk["placed"].to_numpy() if len(lk) else np.zeros(0)
+        qty = lk["quantity"].to_numpy() if len(lk) else np.zeros(0)
+        cday = pd.to_numeric(lk["cancel_day"], errors="coerce").to_numpy() if len(lk) else np.zeros(0)
+        cq = lk["cancelled"].to_numpy() if len(lk) else np.zeros(0)
+        dd = dec[(dec["key"] == k) & (dec["quantity"] > 0)] if len(dec) else dec
+        src = dict(zip(dd["day"], dd["source"])) if len(dd) else {}
+        dem = np.where(spec.store_open, spec.demand, 0)
+        for d in range(n):
+            if not ev[d]:
+                continue
+            if review == PERIODIC_REVIEW and env.date(d).weekday() != env.review_weekday:
+                continue
+            o = d + 1 if review == CONTINUOUS_REVIEW else d + env.review_days
+            if o >= n:
+                continue
+            a = o + int(spec.lead[o])
+            while a < n and not bool(spec.delivery_open[a]):
+                a += 1
+            if a >= n:
+                continue
+            before = placed < d
+            opened = float(qty[before].sum()) - float(rec_before[d]) - \
+                float(cq[before & ~np.isnan(cday) & (cday < d)].sum())
+            pos = float(phys[d]) - float(spec.reserved) - float(back[d]) + opened
+            need_dem = float(dem[d:a].sum())
+            rows.append({"key": k, "day": d, "position": pos, "demand_until_arrival": need_dem,
+                         "arrival_next": a, "need": bool(pos < need_dem), "response": src.get(d, NO_RESPONSE),
+                         "stockout_after": bool(so[d:a].any())})
+    return pd.DataFrame(rows, columns=["key", "day", "position", "demand_until_arrival", "arrival_next", "need",
+                                       "response", "stockout_after"])
+
+
+def _category(row: Mapping[str, Any]) -> str:
+    lvl = row.get("d_chain_level")
+    if lvl is None or (isinstance(lvl, float) and np.isnan(lvl)):
+        return "hors_chaine"
+    if lvl == "A":
+        if row.get("d_proposed_status") == "commande":
+            return "A_commande_executable" if bool(row.get("executable")) else "A_commande_non_executable"
+        return "A_sans_commande"
+    return str(lvl)
+
+
+def needs_summary(needs: pd.DataFrame, chain: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
+    """Couverture des besoins de commande (dénominateur = jours de besoin calculés sur la vérité), matrice
+    catégorie de la chaîne × réponse, motifs dominants des besoins sans commande Horizon, épisodes et délais."""
+    nd = needs[needs["need"]] if len(needs) else needs
+    out: Dict[str, Any] = {"jours_evalues": int(len(needs)), "jours_de_besoin": int(len(nd)),
+                           "definition": "position vraie < demande vraie jusqu'à l'arrivée d'une commande passée à la "
+                                         "prochaine occasion (PROTOCOLE_L08_A §5)"}
+    out["couverture_besoins"] = ratio(int((nd["response"] != NO_RESPONSE).sum()) if len(nd) else 0, len(nd),
+                                      unit="part des jours de besoin avec une commande positive le jour même",
+                                      reason_if_none="aucun_besoin")
+    out["reponses"] = {str(k): int(v) for k, v in nd["response"].value_counts().items()} if len(nd) else {}
+    out["besoins_sans_reponse_suivis_de_rupture"] = ratio(
+        int(((nd["response"] == NO_RESPONSE) & nd["stockout_after"]).sum()) if len(nd) else 0,
+        int((nd["response"] == NO_RESPONSE).sum()) if len(nd) else 0,
+        unit="part des jours de besoin sans commande suivis d'une rupture vraie avant l'arrivée possible",
+        reason_if_none="aucun_besoin_sans_reponse")
+    if chain is not None and len(chain) and len(nd):
+        j = nd.merge(chain, on=["day", "key"], how="left")
+        j["categorie"] = [_category(r) for r in j.to_dict("records")]
+        mat: Dict[str, Dict[str, int]] = {}
+        for (c, r), g in j.groupby(["categorie", "response"]):
+            mat.setdefault(str(c), {})[str(r)] = int(len(g))
+        out["matrice_categorie_reponse"] = mat
+        noh = j[(j["response"] != "horizon_A") & j["d_primary"].notna()] if "d_primary" in j else j.iloc[0:0]
+        out["motifs_besoins_sans_commande_horizon"] = {str(k): int(v) for k, v in
+                                                       noh["d_primary"].value_counts().head(12).items()}
+    # épisodes : jours de besoin consécutifs (jours de décision consécutifs) d'une série ; délai = jours entre le
+    # premier jour de besoin et la première commande positive (toute source) dans l'épisode
+    eps, delays, unanswered = 0, [], 0
+    if len(needs):
+        for k, g in needs.sort_values("day").groupby("key"):
+            run = None
+            for r in g.itertuples():
+                if r.need and run is None:
+                    run = {"start": r.day, "answered": None}
+                if run is not None and r.need and r.response != NO_RESPONSE and run["answered"] is None:
+                    run["answered"] = r.day
+                if run is not None and (not r.need or r.Index == g.index[-1]):
+                    eps += 1
+                    if run["answered"] is None:
+                        unanswered += 1
+                    else:
+                        delays.append(run["answered"] - run["start"])
+                    run = None
+    out["episodes"] = {"n": eps, "sans_commande": unanswered,
+                       "delai_moyen_jours": (float(np.mean(delays)) if delays else None),
+                       "delai_max_jours": (int(max(delays)) if delays else None),
+                       "note": "délai entre le premier jour de besoin et la première commande positive"}
+    return out
+
