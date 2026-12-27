@@ -7,7 +7,7 @@ mélangeant des profils de produits. La prévision est la vraie moyenne de la de
 erreur de modèle). On mesure la couverture du quantile 90 % sur des semaines de contrôle tirées indépendamment
 de l'étalonnage, globalement et par profil.
 
-Données synthétiques, graine fixe 50501 (hors graines réservées 91001-91005 et 33201). Aucun entraînement.
+Données synthétiques, graine fixe 50501 (plage de développement M05, distincte des graines finales et de vérification M04). Aucun entraînement.
 
     python -X utf8 tests/performance/sonde_m05_l00_couverture.py \
         [--out docs/module_05/benchmark/m05_l00_couverture.json]

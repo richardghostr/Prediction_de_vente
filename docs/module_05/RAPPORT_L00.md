@@ -51,11 +51,16 @@ Caractérisation :
 | `python tests/performance/sonde_m05_l00_couverture.py --out …` | 3 s ; résultats ci-dessus |
 | `flake8 src tests --select=E9,F63,F7,F82` | 0 |
 
-La suite complète est déléguée à la CI (voir la PR).
+La suite complète est déléguée à la CI. Le premier passage CI (`42de37e`) a échoué sur le garde-fou M04
+`test_final_seeds_unreachable_from_dev_scripts` : la docstring de la sonde citait les graines finales M04 pour dire
+qu'elle les excluait. Le garde-fou interdit toute mention de ces graines, même dans un commentaire, et il n'a pas été
+modifié : j'ai seulement retiré ces nombres de la sonde.
+
+Vérification après correction : `pytest tests/module03 tests/module04 tests/module05`, **1 565 réussis**, en 17 min 36 s.
 
 ## 4. Ressources
 
-Moins de 2 minutes de calcul local au total :
+Environ 20 minutes de calcul local au total, dont 17 min 36 s pour la vérification des ensembles M03-M05 après l'échec CI :
 
 - sonde : 3 s ;
 - tests : environ 70 s en cumulé ;
