@@ -1,0 +1,50 @@
+{
+ "seed": 50501,
+ "origines_etalonnage": 26,
+ "origines_controle": 26,
+ "table_week_n": 2340,
+ "table_week_zeros": 260,
+ "global": {
+  "couverture_q90": 0.9212,
+  "semaines": 2600,
+  "satisfaction_quantites": 0.9864
+ },
+ "par_profil": {
+  "commandes_rares": {
+   "series": 20,
+   "semaines": 520,
+   "stock_conseille_q90_median": 40.0,
+   "couverture_q90": 0.9865,
+   "satisfaction_quantites": 0.9192,
+   "demande_hebdo_moyenne": 7.62,
+   "unites_manquantes_moyennes_si_insuffisant": 45.71
+  },
+  "faible_volume": {
+   "series": 30,
+   "semaines": 780,
+   "stock_conseille_q90_median": 6.0,
+   "couverture_q90": 0.9295,
+   "satisfaction_quantites": 0.9681,
+   "demande_hebdo_moyenne": 3.49,
+   "unites_manquantes_moyennes_si_insuffisant": 1.58
+  },
+  "reguliere": {
+   "series": 40,
+   "semaines": 1040,
+   "stock_conseille_q90_median": 155.0,
+   "couverture_q90": 0.8952,
+   "satisfaction_quantites": 0.9953,
+   "demande_hebdo_moyenne": 140.25,
+   "unites_manquantes_moyennes_si_insuffisant": 6.32
+  },
+  "z1_reprise": {
+   "series": 10,
+   "semaines": 260,
+   "stock_conseille_q90_median": 2.5,
+   "couverture_q90": 0.8692,
+   "satisfaction_quantites": 0.0787,
+   "demande_hebdo_moyenne": 4.15,
+   "unites_manquantes_moyennes_si_insuffisant": 29.26
+  }
+ }
+}
