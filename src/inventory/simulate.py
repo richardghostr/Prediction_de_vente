@@ -124,6 +124,7 @@ class Environment:
     capacity_declared: Optional[float] = None
     costs: Optional[Dict[str, Any]] = None
     shelf_life_declared: Optional[int] = None
+    unit_kind: Optional[str] = None          # L08-A-BIS (STK-14) : denombrable | divisible | None
     lots_known: bool = False           # M05-L08-A (P1) : lots et dates limites publiés au décideur (fin de t − 1)
     history_days: int = 0
     declared: Dict[str, Dict[str, Any]] = field(default_factory=dict)      # paramètres déclarés par série

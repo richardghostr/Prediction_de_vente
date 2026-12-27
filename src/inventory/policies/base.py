@@ -18,6 +18,7 @@ modifie jamais une commande ni un stock ; elle publie une quantité **théorique
 """
 from __future__ import annotations
 
+import weakref
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -95,11 +96,24 @@ def _row(x: Inputs) -> Optional[Dict[str, Any]]:
     return m.iloc[0].to_dict() if len(m) == 1 else None
 
 
+_DAYS_INDEX: Dict[str, Any] = {"ref": None, "groups": None}
+
+
 def _days(x: Inputs) -> pd.DataFrame:
+    """Jours projetés de la série, triés par date. L08-A-BIS (optimisation vérifiée à l'identique) : les positions
+    par (magasin, produit) sont indexées une fois par tableau de projection (référence faible : un autre tableau,
+    donc une autre politique ou un autre jour, recalcule) ; le sous-tableau rendu est une copie, comme avant."""
     d = x.projection.days if x.projection is not None else None
     if d is None or d.empty:
         return pd.DataFrame()
-    return d[(d["store_id"] == x.store_id) & (d["product_id"] == x.product_id)].sort_values("date")
+    ref = _DAYS_INDEX["ref"]
+    if ref is None or ref() is not d:
+        _DAYS_INDEX["ref"] = weakref.ref(d)
+        _DAYS_INDEX["groups"] = d.groupby(["store_id", "product_id"], sort=False).indices
+    pos = _DAYS_INDEX["groups"].get((x.store_id, x.product_id))
+    if pos is None:
+        return d.iloc[0:0].sort_values("date")
+    return d.iloc[np.sort(pos)].sort_values("date")
 
 
 # ------------------------------------------------------------------------------------------------- admissibilité

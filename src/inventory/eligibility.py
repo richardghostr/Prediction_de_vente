@@ -196,6 +196,12 @@ CATALOG: Dict[str, tuple] = {
                                    "décision sur le déficit", "Résultat conditionnel."),
     "regle_arrondi_non_applicable": (B, "La règle d'arrondi déclarée n'a pas de quantité admissible : l'autre sens "
                                         "est publié.", "règle d'arrondi", "Résultat conditionnel."),
+    # --- quantités exécutables (L08-A-BIS, STK-14)
+    "pas_de_commande_inconnu": (B, "Besoin non entier et nature de l'unité inconnue (pas de pas fournisseur) : "
+                                   "quantité non exécutable telle quelle.", "nature de l'unité ou pas de commande",
+                                "Indiquez si le produit se commande à l'unité ou au poids, et le pas du fournisseur."),
+    "pas_incompatible_unite": (C, "Pas de commande fractionnaire pour une unité déclarée dénombrable.",
+                               "pas de commande cohérent", "Corrigez le pas du fournisseur ou la nature de l'unité."),
     # --- contrat M04 → M05 (L08-A-BIS, STK-20, `forecast_contract`)
     "prevision_autre_organisation": (C, "La prévision appartient à une autre organisation ou à un autre espace.",
                                      "prévision de cet espace", "Aucune décision : relancez la prévision de l'espace."),

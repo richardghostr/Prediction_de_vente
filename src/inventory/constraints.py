@@ -46,11 +46,22 @@ from src.inventory.policies import rules as RU
 VERSION = 1
 FIELDS = ("pack_size", "min_order_quantity", "order_multiple", "max_order_quantity")
 UP, DOWN, NEAREST = "superieur", "inferieur", "plus_proche"
+# nature de l'unité (L08-A-BIS, STK-14) : déclaration métier, jamais déduite des données
+COUNTABLE, DIVISIBLE = "denombrable", "divisible"
+UNIT_KINDS = (COUNTABLE, DIVISIBLE)
+# origine du pas de commande publiée
+STEP_DECLARED, STEP_UNIT, STEP_NONE, STEP_UNKNOWN = "declare", "pas_unite_denombrable", "aucun_unite_divisible", \
+    "inconnu"
+QUESTION_STEP = {"code": "pas_de_commande_inconnu",
+                 "question": "Ce produit se commande-t-il à l'unité (dénombrable) ou en quantité fractionnaire "
+                             "(divisible, par exemple au kilo) ? Quel est le pas de commande du fournisseur ?",
+                 "answers": [COUNTABLE, DIVISIBLE, "pas_de_commande"],
+                 "lot": "L09 (question préparée, interface non réalisée)"}
 KNOWN, NONE_DECLARED, UNKNOWN = "connue", "aucune_declaree", "inconnue"
 COMPLIANT, INCOMPLETE, CONFLICT = "conforme", "incomplete", "conflit"
 DEMONSTRATED, NOT_VERIFIABLE, HUMAN, NOT_APPLICABLE = "demontree", "non_verifiable", "decision_humaine", "sans_objet"
 CONFLICT_CODES = ("contraintes_incompatibles", "aucune_quantite_admissible", "quantite_fixe_incompatible",
-                  "unite_commande_incompatible", "unite_capacite_incompatible")
+                  "unite_commande_incompatible", "unite_capacite_incompatible", "pas_incompatible_unite")
 HUMAN_CODES = CONFLICT_CODES + ("capacite_stockage_depassee", "livraison_fournisseur_fermee",
                                 "fournisseur_non_determine")
 WARNINGS = {
@@ -58,6 +69,7 @@ WARNINGS = {
     "deficit_arrondi": "Quantité proposée inférieure au besoin théorique (règle d'arrondi déclarée).",
     "minimum_impose_excedent": "Le minimum de commande impose une quantité supérieure au besoin.",
     "quantite_fractionnaire_sans_multiple": "Quantité non entière sans multiple ni conditionnement : à vérifier.",
+    "pas_unite_denombrable": "Unité déclarée dénombrable sans pas fournisseur : commande à l'unité (règle métier).",
     "surstock_possible": "Avec les réceptions prévues après la fenêtre, le stock projeté dépasse le niveau de "
                          "référence de la politique.",
     "surstock_non_evaluable": "Risque de surstock non évaluable (projection trop courte ou mode commandes en "
@@ -78,11 +90,15 @@ class Declarations:
     storage_capacity: Optional[float] = None
     storage_capacity_unit: Optional[str] = None
     rounding: str = UP
+    unit_kind: Optional[str] = None          # denombrable | divisible | None (inconnue)
 
     def as_dict(self) -> Dict[str, Any]:
-        return {"supplier_id": self.supplier_id, "none_declared": sorted(self.none_declared),
-                "storage_capacity": self.storage_capacity, "storage_capacity_unit": self.storage_capacity_unit,
-                "rounding": self.rounding}
+        d = {"supplier_id": self.supplier_id, "none_declared": sorted(self.none_declared),
+             "storage_capacity": self.storage_capacity, "storage_capacity_unit": self.storage_capacity_unit,
+             "rounding": self.rounding}
+        if self.unit_kind is not None:        # absente = empreintes L05-L08-A inchangées
+            d["unit_kind"] = self.unit_kind
+        return d
 
 
 def _frac(v) -> Optional[Fraction]:
@@ -277,6 +293,8 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
     """Quantité théorique L04 → quantité admissible → (EOQ théorique, à titre de comparaison) → proposition."""
     if declarations.rounding not in (UP, DOWN, NEAREST):
         raise ValueError("Règle d'arrondi : superieur, inferieur ou plus_proche.")
+    if declarations.unit_kind is not None and declarations.unit_kind not in UNIT_KINDS:
+        raise ValueError("Nature d'unité : denombrable, divisible ou non renseignée.")
     t = pd.Timestamp(x.t).normalize()
     sc = supplier_constraints(constraints, organization_id, x.product_id, t, declarations)
     codes: List[str] = list(sc["reasons"])
@@ -292,6 +310,13 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
     for n in ("pack_size", "order_multiple"):
         if fv[n] is not None and fv[n] > 0:
             step = fv[n] if step is None else _lcm(step, fv[n])
+    kind = declarations.unit_kind
+    step_source = STEP_DECLARED if step is not None else STEP_NONE if kind == DIVISIBLE else STEP_UNKNOWN
+    if step is not None and kind == COUNTABLE and step.denominator != 1:
+        codes.append("pas_incompatible_unite")              # pas fractionnaire pour une unité dénombrable
+    elif step is None and kind == COUNTABLE:
+        step, step_source = Fraction(1), STEP_UNIT          # règle métier publiée, jamais supposée sans déclaration
+        warnings.append("pas_unite_denombrable")
     lo, hi_order = fv["min_order_quantity"], fv["max_order_quantity"]
     if lo is not None and hi_order is not None and lo > hi_order:
         codes.append("contraintes_incompatibles")
@@ -375,6 +400,8 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
         adm.update(down=_out(nb["down"]), up=_out(nb["up"]))
         if is_admissible(qf, step=step, lo=lo, hi=hi):
             prop.update(quantity=float(qf), status=BS.ORDER, excess=0.0, deficit=0.0, rule="quantite_fixe")
+            if step is None and kind is None and qf.denominator != 1:
+                codes.append("pas_de_commande_inconnu")     # Q fixe jamais modifiée : question posée
         else:
             codes.append("quantite_fixe_incompatible")
             prop["variants_for_human_decision"] = [
@@ -401,8 +428,9 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
                     warnings.append("deficit_arrondi")
                 else:
                     codes.append("quantite_plafonnee_deficit")
-            if step is None and pick.denominator != 1:
+            if step is None and pick.denominator != 1 and kind != DIVISIBLE:
                 warnings.append("quantite_fractionnaire_sans_multiple")
+                codes.append("pas_de_commande_inconnu")
     elif not blocking and outcome == BS.UNCERTAIN:
         b = policy_result.get("quantity_bounds") or [None, None]
         rng = []
@@ -497,6 +525,7 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
            "reasons": reasons, "primary_reason": reasons[0]["code"] if reasons else None,
            "hypotheses": [r for r in reasons if r["level"] == E.B],
            "warnings": [{"code": w, "message": WARNINGS.get(w, w)} for w in sorted(set(warnings))]}
+    res["quantity_contract"] = quantity_contract(res, step_source)
     res["explanation"] = explain(res)
     res["digests"] = {"policy_result": theo["result_digest"], "constraints": sc["digest"],
                       "declarations": PR.digest(declarations.as_dict()),
@@ -504,6 +533,47 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
     res["digests"]["proposal"] = PR.digest({k: v for k, v in res.items() if k != "digests"} | {
         "digests": dict(res["digests"])})
     return res
+
+
+def quantity_contract(res: Mapping[str, Any], step_source: str) -> Dict[str, Any]:
+    """Publication séparée (STK-14) : besoin théorique, quantités admissibles, proposition, excédent / déficit,
+    commandabilité et motif. La quantité fixe n'est jamais modifiée."""
+    prop, adm, theo = res["proposed"], res["admissible"], res["theoretical"]
+    codes = [r["code"] for r in res["reasons"]]
+    return {"version": 1, "unit": res["unit"], "unit_kind": res["declarations"].get("unit_kind"),
+            "theoretical_need": theo.get("quantity"),
+            "step": {"value": adm.get("step"), "source": step_source},
+            "admissible": {"down": adm.get("down"), "up": adm.get("up"), "min": adm.get("min"),
+                           "max": adm.get("max_after_capacity")},
+            "proposal": prop.get("quantity"), "rule": prop.get("rule"),
+            "excess": prop.get("excess"), "deficit": prop.get("deficit"),
+            "orderable": res["orderable"], "level": res["level"],
+            "motif": res.get("primary_reason") or ("commandable" if res["orderable"] else prop.get("status")),
+            "question": dict(QUESTION_STEP) if "pas_de_commande_inconnu" in codes else None}
+
+
+def executable(res: Mapping[str, Any], *, integer_units: bool = True) -> Dict[str, Any]:
+    """Règle d'exécutabilité UNIQUE, partagée par la chaîne et le simulateur (STK-14) : niveau A, statut
+    commande, commandable, logistique démontrée, quantité admissible (entière si l'exécutant ne manipule que des
+    unités entières). « Pas de commande » A est exécutable (quantité 0)."""
+    prop = res["proposed"]
+    st = prop["status"]
+    if res["level"] != E.A:
+        return {"executable": False, "quantity": 0, "motif": "niveau_" + str(res["level"])}
+    if st == BS.NO_ORDER:
+        return {"executable": True, "quantity": 0, "motif": "pas_de_commande"}
+    if st != BS.ORDER:
+        return {"executable": False, "quantity": 0, "motif": str(st)}
+    if not res["orderable"]:
+        return {"executable": False, "quantity": 0, "motif": "non_commandable"}
+    if res["feasibility"]["logistics"]["status"] != DEMONSTRATED:
+        return {"executable": False, "quantity": 0, "motif": "logistique_non_demontree"}
+    q = prop["quantity"]
+    if q is None:
+        return {"executable": False, "quantity": 0, "motif": "quantite_non_determinee"}
+    if integer_units and not float(q).is_integer():
+        return {"executable": False, "quantity": 0, "motif": "quantite_non_entiere"}
+    return {"executable": True, "quantity": int(q) if integer_units else q, "motif": "commande"}
 
 
 def _n(v) -> str:

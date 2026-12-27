@@ -76,6 +76,15 @@ def dev_forecast(y: np.ndarray, st: np.ndarray, dow: np.ndarray, o: int, horizon
 
 
 def _declared_calendar(view: S.InfoView, kind: str, store: str) -> Dict[pd.Timestamp, str]:
+    """Calendrier déclaré connu au début du jour de `view`. Mémorisé sur la vue du jour (une vue par jour et par
+    exécution : aucun état partagé entre politiques ni entre jours) ; une copie est rendue."""
+    cache = view.__dict__.setdefault("_declared_calendar_cache", {})
+    if (kind, store) not in cache:
+        cache[(kind, store)] = _declared_calendar_uncached(view, kind, store)
+    return dict(cache[(kind, store)])
+
+
+def _declared_calendar_uncached(view: S.InfoView, kind: str, store: str) -> Dict[pd.Timestamp, str]:
     out: Dict[pd.Timestamp, str] = {}
     for k, st_, sup, day, status, known in sorted(view.calendar_rows(), key=lambda r: r[5]):
         if k == kind and st_ == store:
@@ -628,16 +637,15 @@ class HorizonDecider:
                           declarations=CS.Declarations(supplier_id=sup, none_declared=self._frames["none_declared"],
                                                        storage_capacity=cap,
                                                        storage_capacity_unit=(view.unit if cap is not None
-                                                                              else None)),
+                                                                              else None),
+                                                       unit_kind=getattr(view._sim.env, "unit_kind", None)),
                           organization_id=view.organization_id)
         level = prop["level"]
         pst = prop["proposed"]["status"]
         log = prop["feasibility"]["logistics"]["status"]
         qty = prop["proposed"]["quantity"]
-        executable = bool(level == E.A and (
-            (pst == BS.ORDER and prop["orderable"] and log == CS.DEMONSTRATED and qty is not None
-             and float(qty).is_integer()) or pst == BS.NO_ORDER))
-        q_exec = int(qty) if executable and pst == BS.ORDER else 0
+        ex = CS.executable(prop, integer_units=True)        # règle unique chaîne = simulateur (STK-14)
+        executable, q_exec = ex["executable"], ex["quantity"]
         scen_q = None
         if level == E.B and pst == BS.ORDER and qty is not None and float(qty).is_integer() and \
                 prop["feasibility"]["compliance"]["status"] == CS.COMPLIANT:
@@ -653,7 +661,8 @@ class HorizonDecider:
                   dec.primary, "outcome": res.get("outcome"), "proposed_status": pst, "logistics": log,
                   "executable": executable, "scope": prot.get("scope"), "z1": bool(h.get("z1")),
                   "reprise": bool(h.get("reprise")), "regime": h.get("regime_change"),
-                  "g1": "mixture_control" in prot, "durations": len(durs), "target": prot.get("target_stock"),
+                  "g1": "mixture_control" in prot, "durations": len(durs), "duration_days": sorted(durs),
+                  "target": prot.get("target_stock"),
                   "control_n": _control_n(prot), "policy": self.policy,
                   "censure_ref_B": bool(h.get("censored_share") and h["censored_share"] <= th.censored_share_max),
                   "inactivite_indeterminee": bool(h.get("inactivity_undetermined")),
