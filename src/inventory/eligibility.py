@@ -1,0 +1,247 @@
+"""Niveaux de décision A / B / C et motifs (M05-L03).
+
+Contrat : `docs/module_05/CONTRAT_PROTECTION.md` §6. Qualification centralisée, déterministe, sans FastAPI.
+
+- **C** (abstention ou revue humaine) l'emporte toujours : un seul motif C suffit, quels que soient les autres.
+- **B** (simulation conditionnelle) : une hypothèse déclarée ou une information incomplète. Un résultat B ne devient
+  jamais A sans que l'utilisateur remplace l'hypothèse par une donnée connue : la décision change alors
+  d'entrées, donc d'empreinte.
+- **A** : aucune réserve. Il qualifie la *possibilité* d'une recommandation future (L04) ; ce n'est pas la validation
+  d'une politique de stock.
+
+Tout motif inconnu du catalogue est traité comme B (jamais ignoré, jamais A). Les motifs purement informatifs sont
+publiés à part (`informations`).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Mapping, Optional
+
+from src.inventory import protection as PR
+
+A, B, C = "A", "B", "C"
+
+# code → (niveau, message, information manquante, action attendue). L'ordre des C donne la priorité du motif
+# principal publié (aucun effet sur le niveau : tout C donne C).
+CATALOG: Dict[str, tuple] = {
+    # --- C : revue humaine prioritaire (contrat M04 → M05 C3)
+    "z1_revue_humaine": (C, "Aucune vente sur les 56 derniers jours observés (règle Z1). Une longue absence de vente "
+                            "ne prouve pas l'arrêt du produit.", "décision sur la continuité du produit",
+                         "Confirmez si le produit est toujours vendu ; déclarez un stock minimal si oui."),
+    "reprise_apres_absence": (C, "Ventes reprises après une longue absence : l'historique ne décrit pas la demande "
+                                 "actuelle.", "niveau de demande depuis la reprise",
+                              "Vérifiez la reprise et décidez du stock à la main."),
+    "prevision_nulle_revue_humaine": (C, "La prévision est nulle sur toute la durée de protection.",
+                                      "décision sur la continuité du produit",
+                                      "Vérifiez si le produit est toujours actif."),
+    "unite_incompatible": (C, "Unités incompatibles entre le stock, les commandes ou la prévision.",
+                           "unité commune", "Corrigez l'unité ou déclarez la conversion."),
+    "releves_contradictoires": (C, "Deux relevés de stock contradictoires au même moment.", "relevé fiable",
+                                "Vérifiez et corrigez le relevé de stock."),
+    "stock_inconnu": (C, "Stock actuel inconnu.", "relevé de stock daté",
+                      "Importez un relevé de stock, ou déclarez un stock pour une simulation conditionnelle."),
+    "prevision_indisponible": (C, "Prévision indisponible sur une partie de la durée de protection.",
+                               "prévision émise avant la décision", "Relancez la prévision de ce produit."),
+    "consommation_inconnue": (C, "Consommation inconnue sur une partie de l'horizon projeté.",
+                              "prévision ou scénario de consommation", "Fournissez une prévision ou un scénario."),
+    "censure_excessive": (C, "Trop de jours en rupture : les ventes observées sous-estiment la demande.",
+                          "demande non censurée", "Vérifiez les ruptures passées ; décidez du stock à la main."),
+    "historique_insuffisant": (C, "Historique trop court pour un quantile (ML-45).", "historique plus long",
+                               "Décidez du stock à la main ou déclarez un scénario."),
+    "profil_intermittent_non_qualifie": (C, "Ventes rares ou par grosses commandes : la protection n'est pas "
+                                            "étalonnée pour ce profil (REEL-BIAIS).", "étalonnage propre au profil",
+                                         "Décidez du stock à la main."),
+    "couverture_insuffisante": (C, "Le quantile étalonné a été dépassé trop souvent au contrôle.",
+                                "quantile fiable", "Aucun stock de sécurité chiffré : décision humaine."),
+    "quantile_non_qualifie": (C, "Aucun quantile étalonné et contrôlé pour cette durée de protection.",
+                              "quantile étalonné", "Aucun stock de sécurité chiffré : décision humaine."),
+    "delai_inconnu": (C, "Délai de réapprovisionnement inconnu.", "délai déclaré ou mesuré",
+                      "Déclarez le délai du fournisseur."),
+    "convention_delai_inconnue": (C, "Unité du délai non déclarée (jours calendaires ou jours de livraison).",
+                                  "convention du délai", "Précisez comment le délai est compté."),
+    "calendrier_livraison_incomplet": (C, "Délai compté en jours de livraison sans calendrier de livraison complet.",
+                                       "calendrier de livraison", "Déclarez les jours de livraison."),
+    "delai_non_entier": (C, "Délai négatif ou non entier.", "délai en jours entiers", "Corrigez le délai."),
+    "periode_revision_inconnue": (C, "Révision périodique sans période déclarée.", "période de révision",
+                                  "Déclarez la cadence des commandes."),
+    # --- B : conditionnel
+    "hypothese_stock_declaree": (B, "Stock déclaré comme hypothèse, non relevé.", "relevé de stock",
+                                 "Importez un relevé pour remplacer l'hypothèse."),
+    "releve_trop_ancien": (B, "Relevé de stock trop ancien.", "relevé récent", "Importez un relevé récent."),
+    "fraicheur_non_qualifiee": (B, "Fraîcheur du relevé non contrôlée.", "seuil de fraîcheur",
+                                "Fixez un seuil de fraîcheur."),
+    "jours_comblés_depuis_le_releve": (B, "Jours entre le relevé et la décision projetés avec la prévision.",
+                                       "relevé récent", "Importez un relevé récent."),
+    "heure_releve_supposee": (B, "Moment du relevé supposé (fin de journée).", "moment du relevé",
+                              "Indiquez s'il s'agit d'un stock de début ou de fin de journée."),
+    "reservations_inconnues": (B, "Réservations inconnues : le disponible n'est pas connu.", "disponible ou réservé",
+                               "Importez le stock disponible ou réservé."),
+    "disponible_negatif_declare": (B, "Disponible négatif déclaré (réservations supérieures au stock).",
+                                   "vérification du relevé", "Vérifiez les réservations."),
+    "commandes_ouvertes_non_renseignees": (B, "Commandes ouvertes non renseignées.", "commandes ouvertes",
+                                           "Importez vos commandes ouvertes ou déclarez qu'il n'y en a aucune."),
+    "reste_a_recevoir_inconnu": (B, "Reste à recevoir inconnu (annulation inconnue).", "reste à recevoir",
+                                 "Indiquez la quantité annulée ou reçue."),
+    "commande_en_retard_date_inconnue": (B, "Commande en retard sans nouvelle date.", "date de réception",
+                                         "Indiquez la nouvelle date prévue."),
+    "date_reception_inconnue": (B, "Date de réception prévue inconnue.", "date de réception",
+                                "Indiquez la date prévue."),
+    "livraison_jour_interdit_date_incertaine": (B, "Réception prévue un jour de livraison fermé.", "date réelle",
+                                                "Corrigez la date ou déclarez une règle de report."),
+    "livraison_jour_interdit_sans_jour_ouvert": (B, "Aucun jour de livraison ouvert après la date prévue.",
+                                                 "calendrier de livraison", "Complétez le calendrier."),
+    "calendrier_livraison_inconnu": (B, "Jour de livraison inconnu (ni ouvert ni fermé).", "calendrier de livraison",
+                                     "Déclarez les jours de livraison."),
+    "calendrier_ouverture_inconnu": (B, "Jour d'ouverture inconnu dans la projection.", "calendrier d'ouverture",
+                                     "Déclarez les jours d'ouverture."),
+    "arrivee_jour_livraison_ferme": (B, "La livraison tomberait un jour de livraison fermé.", "date d'arrivée",
+                                     "Ajustez le délai ou le calendrier."),
+    "ordre_intrajournalier_conditionnel": (B, "Ordre des ventes et des réceptions dans la journée non déclaré.",
+                                           "ordre intrajournalier", "Indiquez si les livraisons arrivent avant "
+                                                                    "l'ouverture."),
+    "delai_hypothese": (B, "Délai saisi comme hypothèse.", "délai déclaré ou mesuré", "Confirmez le délai."),
+    "scenarios_delai_declares": (B, "Délais en scénarios déclarés.", "délais mesurés",
+                                 "Importez vos réceptions pour mesurer les délais."),
+    "horizon_non_evalue": (B, "Durée de protection au-delà de l'horizon évalué de la prévision.", "horizon évalué",
+                           "Résultat conditionnel : à vérifier."),
+    "etalonnage_commun_seulement": (B, "Seul un étalonnage commun à tous les produits est qualifié.",
+                                    "étalonnage par profil", "Résultat conditionnel."),
+    "couverture_excessive": (B, "Le quantile a été dépassé moins souvent que prévu : protection probablement "
+                                "excessive.", "quantile ajusté", "Résultat conditionnel."),
+    "historique_court_ML45": (B, "Historique de moins de 6 mois (ML-45).", "historique plus long",
+                              "Résultat conditionnel."),
+    "saisonnier_tendance_ML46": (B, "Profil saisonnier avec tendance : prévision non validée (ML-46).",
+                                 "validation du profil", "Résultat conditionnel."),
+    "profil_intermittent_REEL_BIAIS": (B, "Profil intermittent : sous-prévision possible (REEL-BIAIS).",
+                                       "validation du profil (L06)", "Résultat conditionnel."),
+    "nature_prevision_centrale_inconnue": (B, "Nature de la prévision centrale (moyenne ou médiane) inconnue : "
+                                              "stock de sécurité non défini.", "nature de la prévision",
+                                           "Résultat conditionnel."),
+    "stock_securite_negatif": (B, "Le quantile est inférieur à la prévision centrale.", "vérification",
+                               "Résultat conditionnel."),
+    "censure_partielle": (B, "Quelques jours en rupture : fenêtres censurées exclues de l'étalonnage.",
+                          "demande non censurée", "Résultat conditionnel."),
+    "delais_observes_insuffisants": (B, "Trop peu de délais observés pour une distribution : délai déclaré utilisé.",
+                                     "réceptions", "Résultat conditionnel."),
+}
+# Informations publiées sans effet sur le niveau
+INFO = {"prevision_emise_apres_decision_ecartee", "physique_inconnu", "consommation_jour_ferme_ignoree",
+        "report_jour_ouvert_suivant", "ordre_intrajournalier_receptions_avant_ventes",
+        "ordre_intrajournalier_ventes_avant_receptions", "ordre_ventes_avant_receptions_le_jour_d_arrivee"}
+# hypothèses L02 → motifs L03
+ASSUMPTION_CODES = {"moment_releve_suppose_fin_de_journee": "heure_releve_supposee",
+                    "projection_conditionnelle_deux_ordres": "ordre_intrajournalier_conditionnel"}
+PRIORITY = [k for k, v in CATALOG.items() if v[0] == C] + [k for k, v in CATALOG.items() if v[0] == B]
+INTERMITTENT = {"intermittent", "sporadique_volumineux"}
+
+
+@dataclass
+class Decision:
+    series_key: str
+    level: str
+    primary: Optional[str]
+    reasons: List[Dict[str, str]]
+    informations: List[str]
+    digest: str
+    inputs: Dict[str, Any] = field(default_factory=dict)
+
+
+def _reason(code: str) -> Dict[str, str]:
+    lvl, msg, missing, action = CATALOG.get(code, (B, f"Motif non catalogué : {code}.", "", "Résultat conditionnel."))
+    return {"code": code, "level": lvl, "message": msg, "missing": missing, "action": action}
+
+
+def qualify(series_key: str, *, projection_row: Optional[Mapping[str, Any]],
+            projection_pins: Optional[Mapping[str, Any]], protection: Optional[Mapping[str, Any]],
+            history: Optional[Mapping[str, Any]], profile_classes: Optional[Mapping[str, str]],
+            open_orders_known: bool, horizon_evaluated: Optional[int],
+            thresholds: PR.Thresholds = PR.Thresholds()) -> Decision:
+    """Niveau A/B/C d'une série à la décision `t` (commune à la projection et à la protection).
+
+    `projection_row` : ligne `Projection.series` de L02 (projetée avec `max_age_days = thresholds.freshness_days`) ;
+    `protection` : résultat de `protection.protect` ; `history` : `protection.history_flags` ; `profile_classes` :
+    classes M04 (`profile.profile_series(...)["classes"]`) à `t` ; `open_orders_known` : commandes ouvertes importées
+    ou déclarées nulles ; `horizon_evaluated` : plus grand horizon mesuré de la prévision (jours)."""
+    th = thresholds
+    codes: List[str] = []
+    info: List[str] = []
+
+    # --- projection L02
+    if projection_row is None:
+        codes.append("stock_inconnu")
+    else:
+        rr = list(projection_row.get("reasons") or [])
+        if "hypothese_stock_declaree" in rr:          # l'hypothèse déclarée remplace le stock inconnu : B, pas C
+            rr = [c for c in rr if c not in ("stock_inconnu", "releves_contradictoires")]
+        for c in rr:
+            (info if c in INFO else codes).append(c)
+        for a in list(projection_row.get("assumptions") or []):
+            if a in ASSUMPTION_CODES:
+                codes.append(ASSUMPTION_CODES[a])
+            else:
+                info.append(a)
+        age = projection_row.get("age_days")
+        if age is not None and age == age and float(age) > th.freshness_days:
+            codes.append("releve_trop_ancien")
+    if not open_orders_known:
+        codes.append("commandes_ouvertes_non_renseignees")
+
+    # --- historique et profil (contrat M04 → M05 : C2, C3, C11)
+    h = history or {}
+    if h.get("z1"):
+        codes.append("z1_revue_humaine")
+    if h.get("reprise"):
+        codes.append("reprise_apres_absence")
+    share = h.get("censored_share")
+    if share is not None and share > th.censored_share_max:
+        codes.append("censure_excessive")
+    elif share:
+        codes.append("censure_partielle")
+    cl = profile_classes or {}
+    if cl.get("historique") == "insuffisant" or not h:
+        codes.append("historique_insuffisant")
+    elif h.get("age_days", 0) < th.short_history_days:
+        codes.append("historique_court_ML45")
+    if cl.get("saisonnalite_annuelle") == "presente" and cl.get("tendance") in ("hausse", "baisse"):
+        codes.append("saisonnier_tendance_ML46")
+
+    # --- protection
+    p = protection or {}
+    pcodes = list(p.get("reasons") or [])
+    codes += pcodes
+    if not p:
+        codes.append("quantile_non_qualifie")
+    elif not p.get("operational"):
+        if not ({"prevision_indisponible", "prevision_nulle_revue_humaine", "delai_inconnu",
+                 "convention_delai_inconnue", "calendrier_livraison_incomplet", "delai_non_entier",
+                 "periode_revision_inconnue"} & set(pcodes)):
+            codes.append("quantile_non_qualifie")
+    if cl.get("demande") in INTERMITTENT:
+        codes.append("profil_intermittent_REEL_BIAIS" if p.get("operational") and p.get("scope") in
+                     (PR.SCOPE_SERIES, PR.SCOPE_GROUP) else "profil_intermittent_non_qualifie")
+    durations = [int(k) for k in (p.get("durations") or {})]
+    if durations and (horizon_evaluated is None or max(durations) > int(horizon_evaluated)):
+        codes.append("horizon_non_evalue")
+
+    uniq = sorted(set(codes), key=lambda c: (PRIORITY.index(c) if c in PRIORITY else len(PRIORITY), c))
+    reasons = [_reason(c) for c in uniq]
+    level = C if any(r["level"] == C for r in reasons) else B if reasons else A
+    inputs = {"projection_pins_digest": (projection_pins or {}).get("digest"),
+              "projection_row": {k: projection_row.get(k) for k in sorted(projection_row)} if projection_row else None,
+              "protection_digest": p.get("digest"), "history": dict(h), "profile_classes": dict(cl),
+              "open_orders_known": bool(open_orders_known), "horizon_evaluated": horizon_evaluated,
+              "thresholds_digest": th.digest()}
+    return Decision(series_key, level, reasons[0]["code"] if reasons else None, reasons, sorted(set(info)),
+                    PR.digest({"series_key": series_key, "inputs": inputs, "level": level, "codes": uniq}), inputs)
+
+
+def shares(decisions: Iterable[Decision]) -> Dict[str, Any]:
+    d = list(decisions)
+    n = len(d)
+    out = {lvl: sum(x.level == lvl for x in d) for lvl in (A, B, C)}
+    primary: Dict[str, int] = {}
+    for x in d:
+        if x.primary:
+            primary[x.primary] = primary.get(x.primary, 0) + 1
+    return {"n": n, "counts": out, "shares": {k: (v / n if n else None) for k, v in out.items()},
+            "primary_reasons": dict(sorted(primary.items(), key=lambda kv: -kv[1]))}

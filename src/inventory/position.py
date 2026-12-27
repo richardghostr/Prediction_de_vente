@@ -66,6 +66,16 @@ def _digest(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
 
 
+def _frame_digest(f: Optional[pd.DataFrame]) -> str:
+    """Empreinte du contenu d'une table (colonnes et lignes triées), indépendante de l'ordre de lecture."""
+    if f is None or f.empty:
+        return "vide"
+    g = f.drop(columns=[c for c in ("_seq",) if c in f.columns]).astype(str)
+    g = g[sorted(g.columns)]
+    g = g.sort_values(list(g.columns), kind="stable")
+    return hashlib.sha256(g.to_csv(index=False).encode("utf-8")).hexdigest()[:16]
+
+
 def _calendar(cal: Optional[pd.DataFrame], t, kind: str) -> Dict[Tuple[str, pd.Timestamp], str]:
     """(magasin, jour) → ouvert | ferme, tel que connu à t ; un jour absent reste inconnu (clé absente)."""
     if cal is None or cal.empty:
@@ -312,6 +322,17 @@ def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: st
             "inventory_batches": sorted({str(x) for f in (snapshots, order_lines, receipts, calendars)
                                          if f is not None and "batch_id" in getattr(f, "columns", [])
                                          for x in f.loc[f["known_at"] <= t, "batch_id"].dropna()})}
+    # paramètres et contenu connu à t : deux scénarios différents n'ont jamais la même empreinte (correction L03)
+    pins["parameters"] = {"max_age_days": max_age_days,
+                          "declared_stock": sorted([list(k), float(v)] for k, v in (declared_stock or {}).items()),
+                          "delivery_postponement": delivery_postponement,
+                          "reference_units": sorted((reference_units or {}).items())}
+    pins["inputs_digest"] = _digest({"snapshots": _frame_digest(snaps_k), "order_lines": _frame_digest(lines_st),
+                                     "receipts": _frame_digest(rec_k),
+                                     "calendars": sorted(
+                                         [*[["ouverture", *map(str, k), v] for k, v in opening.items()],
+                                          *[["livraison", *map(str, k), v] for k, v in delivery.items()]]),
+                                     "consumption": _frame_digest(cons_ok)})
     pins["digest"] = _digest(pins)
     assumptions_doc = {
         "reservations": "déduites une fois à l'instant du relevé, supposées maintenues sur l'horizon",
