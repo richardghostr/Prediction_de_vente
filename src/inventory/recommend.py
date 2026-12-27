@@ -42,8 +42,8 @@ from src.inventory import temporal as T
 from src.inventory.policies import base as BS
 from src.inventory.policies import rules as RU
 
-SCHEMA = "horizon.inventory.recommendations/1"
-ENGINE_VERSION = 1
+SCHEMA = "horizon.inventory.recommendations/2"   # /2 (L10) : quantités et délai publiés à plat, jamais un objet
+ENGINE_VERSION = 2
 DIR = "inventory/recommendations"
 CURRENT = f"{DIR}/current.json"
 H = D.H_PROJ
@@ -66,6 +66,12 @@ QUALIFICATION = {
                                 "transfert M04 vérifié sur graines de développement seulement (L09-A)",
     "aucune": "Aucune politique qualifiée pour ce profil : simulation et décision humaine",
 }
+
+
+QUALIFICATION_SIMPLE = ("Aide à la décision : Horizon ne passe aucune commande. Les propositions sont expérimentales : "
+                        "elles n'ont été vérifiées que sur des données d'essai de type supermarché, sans validation "
+                        "indépendante. Pour un autre type de commerce, aucune méthode n'est validée : Horizon propose "
+                        "au mieux une simulation, et la décision vous revient.")
 
 
 class RecommendationError(ValueError):
@@ -525,6 +531,8 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     meta = {
         "schema": SCHEMA, "engine_version": ENGINE_VERSION, "organization_id": organization_id, "workspace": ws.slug,
         "decision_date": str(t.date()), "computed_at": _now(), "computed_by": actor,
+        "last_sales_date": str(pd.Timestamp(panel.loc[panel[date_col] < t, date_col].max()).date()),
+        "latest_stock_date": _latest_stock_date(frames.get("stock_snapshot"), t),
         "dataset_version_id": dsv, "run_id": run_id, "run_dataset_version_id": run.get("dataset_version_id"),
         "active_model": selected, "procedure": proc.as_dict(), "procedure_refusal": refusal,
         "inventory_version": inventory_digest(ws.path), "settings_revision": settings["revision"],
@@ -534,6 +542,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
                                                             "refus_entrainement")},
         "selection": {k: v for k, v in (sel or {}).items() if k in ("model", "selection", "origin")},
         "qualification_scientifique": QUALIFICATION["supermarche_experimental"],
+        "qualification_simple": QUALIFICATION_SIMPLE,
         "avertissement": "Aide à la décision : aucune commande n'est passée ni transmise. Une proposition A n'est "
                          "pas une recommandation commerciale validée (validation scientifique indépendante non "
                          "réalisée). Le profil de l'espace n'est jamais déduit : la qualification expérimentale "
@@ -608,6 +617,72 @@ def _refused(key, ids, refusal, unit) -> Dict[str, Any]:
             "primary_reason": r, "quantities": None, "detail": {"refus_procedure": refusal}}
 
 
+QTY_FIELDS = ("theoretical_need", "step", "admissible_down", "admissible_up", "minimum", "maximum", "proposal",
+              "excess", "deficit")
+UNKNOWN_STEP = "Pas de commande inconnu : renseignez le conditionnement, le multiple de commande ou la nature de " \
+               "l'unité (à l'unité ou au poids)."
+UNKNOWN_ANY = "Les informations disponibles ne permettent pas de proposer une quantité fiable."
+
+
+def _number(v: Any) -> Optional[float]:
+    """Nombre fini ou None : un objet, un texte ou un non-fini ne passe jamais pour un nombre."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float, np.integer, np.floating)) or (hasattr(v, "numerator") and hasattr(v, "denominator")):
+        f = float(v)
+        return f if np.isfinite(f) else None
+    return None
+
+
+def publish_quantities(q: Mapping[str, Any], level: str, reasons: List[Mapping[str, Any]]) -> Dict[str, Any]:
+    """Quantités publiées à plat (schéma /2) : chaque champ numérique est un nombre fini ou None ; chaque None
+    porte un motif lisible dans `unknown` (jamais 0, jamais un objet). Défaut L10-A : `step` et `admissible`
+    étaient des objets, affichés « NaN » par l'interface."""
+    step = q.get("step")
+    step_value, step_source = (step.get("value"), step.get("source")) if isinstance(step, Mapping) else (step, None)
+    adm = q.get("admissible") if isinstance(q.get("admissible"), Mapping) else {}
+    out = {"theoretical_need": _number(q.get("theoretical_need")), "step": _number(step_value),
+           "step_source": step_source, "admissible_down": _number(adm.get("down")),
+           "admissible_up": _number(adm.get("up")), "minimum": _number(adm.get("min")),
+           "maximum": _number(adm.get("max")), "proposal": _number(q.get("proposal")),
+           "excess": _number(q.get("excess")), "deficit": _number(q.get("deficit")),
+           "rule": q.get("rule") if isinstance(q.get("rule"), str) else None,
+           "orderable": bool(q.get("orderable"))}
+    qu = q.get("question")
+    out["question"] = qu.get("question") if isinstance(qu, Mapping) else (qu if isinstance(qu, str) else None)
+    out["question_answers"] = list(qu.get("answers") or []) if isinstance(qu, Mapping) else []
+    primary = next((x.get("text") for x in reasons if x.get("level") == E.C), None) or \
+        (reasons[0].get("text") if reasons else None)
+    unknown = {}
+    for f in QTY_FIELDS:
+        if out[f] is not None:
+            continue
+        if f == "step":
+            unknown[f] = UNKNOWN_STEP
+        elif f in ("excess", "deficit"):
+            unknown[f] = "Sans objet : aucune quantité arrondie au conditionnement."
+        elif f == "maximum":
+            unknown[f] = "Aucun plafond connu (ni déclaré, ni explicitement inexistant)." \
+                if out["theoretical_need"] is not None else UNKNOWN_ANY
+        elif f == "minimum":
+            unknown[f] = "Aucun minimum de commande connu."
+        else:
+            unknown[f] = UNKNOWN_ANY + (f" Motif : {primary}" if primary and level != E.A else "")
+    out["unknown"] = unknown
+    return out
+
+
+def publish_lead(period: Mapping[str, Any]) -> Dict[str, Any]:
+    """Délai retenu, à plat : valeurs possibles (jours), délai unique s'il n'y en a qu'un, source et unité.
+    Défaut L10-A : la clé `lead` n'existait pas dans la période, la fiche affichait toujours « délai inconnu »."""
+    leads = period.get("leads") or {}
+    vals = sorted(float(k) for k in leads)
+    return {"lead_days": vals[0] if len(vals) == 1 else None, "lead_days_values": vals,
+            "lead_source": period.get("lead_source"), "lead_unit": period.get("lead_unit"),
+            "lead_unknown": None if vals else "Délai de livraison inconnu : déclarez-le ou importez des commandes "
+                                              "et réceptions datées."}
+
+
 def _entry(key, ids, ch, rec, contract, supplier_cands, unit, src, t) -> Dict[str, Any]:
     prop = rec.get("proposal") or {}
     codes = [r["code"] for r in prop.get("reasons") or []]
@@ -628,14 +703,11 @@ def _entry(key, ids, ch, rec, contract, supplier_cands, unit, src, t) -> Dict[st
         "supplier_candidates": supplier_cands, "unit": unit, "level": level, "level_text": LEVEL_TEXT[level],
         "situation": sit, "situation_text": SITUATIONS[sit], "executable": bool(ch["executable"]),
         "executable_quantity": ch["quantity"] if ch["executable"] else None,
-        "quantities": {"theoretical_need": q.get("theoretical_need"), "admissible": q.get("admissible"),
-                       "step": q.get("step"), "proposal": q.get("proposal"), "excess": q.get("excess"),
-                       "deficit": q.get("deficit"), "rule": q.get("rule"), "orderable": q.get("orderable"),
-                       "question": q.get("question")} if prop else None,
+        "quantities": publish_quantities(q, level, reasons) if prop else None,
         "expected_arrival": (rec.get("policy_result") or {}).get("expected_receipt_dates"),
         "risk_before_receipt": risk,
         "protection": {"durations": sorted(int(d) for d in (period.get("durations") or {})),
-                       "lead": period.get("lead"), "target_stock": (rec.get("protection") or {}).get("target_stock"),
+                       **publish_lead(period), "target_stock": (rec.get("protection") or {}).get("target_stock"),
                        "scope": (rec.get("protection") or {}).get("scope")},
         "projection": {k: row.get(k) for k in ("status", "base_measure", "base_date", "age_days", "sellable_at_t",
                                                "on_order_known", "on_order_uncertain_max", "inventory_position",
@@ -671,11 +743,38 @@ def load(workspace: Path, set_id: Optional[str] = None) -> Optional[Dict[str, An
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+ACTION_LAG_DAYS = 1      # D-M05-89 : décision exploitable si sa date est aujourd'hui ou hier, jamais plus ancienne
+STATUS_TEXT = {"actuelle": "Décision actuelle", "historique": "Consultation historique",
+               "perimee": "Recommandations périmées"}
+
+
+def _today() -> dt.date:
+    """Date du serveur. Recette sur données synthétiques datées : `HORIZON_TODAY` (AAAA-MM-JJ) n'est lu qu'en
+    développement ou en test, jamais en production (D-M05-89)."""
+    import os
+    forced = os.environ.get("HORIZON_TODAY")
+    if forced and os.environ.get("HORIZON_ENV", "production").strip().lower() in ("development", "test"):
+        return dt.date.fromisoformat(forced)
+    return dt.date.today()
+
+
+def _latest_stock_date(snap: Optional[pd.DataFrame], t: pd.Timestamp) -> Optional[str]:
+    if snap is None or snap.empty:
+        return None
+    d = pd.to_datetime(snap["effective_date"], errors="coerce")
+    d = d[d < t]
+    return str(d.max().date()) if len(d) and pd.notna(d.max()) else None
+
+
 def staleness(ws, doc: Mapping[str, Any]) -> Dict[str, Any]:
     """Un jeu est périmé dès qu'une de ses entrées a changé : il reste consultable, jamais réutilisable comme
-    décision actuelle."""
+    décision actuelle. L10-A : la fraîcheur est publiée séparément (`freshness`) : cohérence des versions, date des
+    dernières ventes, date du dernier relevé, date de décision, date du calcul, écart à aujourd'hui. Un jeu cohérent
+    dont la date de décision est ancienne est une **consultation historique**, jamais une décision actuelle."""
     from src.workspace import versions as V
     changes = []
+    if doc.get("schema") != SCHEMA:
+        changes.append("format de recommandation antérieur")
     if (V.read_current(ws.path) or {}).get("dataset_version_id") != doc.get("dataset_version_id"):
         changes.append("nouvelle version des ventes")
     try:
@@ -692,4 +791,24 @@ def staleness(ws, doc: Mapping[str, Any]) -> Dict[str, Any]:
         s = None
     if (s or {}).get("revision") != doc.get("settings_revision"):
         changes.append("réglages de stock modifiés")
-    return {"stale": bool(changes), "changes": changes}
+    today = _today()
+    decision = pd.Timestamp(doc["decision_date"]).date() if doc.get("decision_date") else None
+    lag = (today - decision).days if decision else None
+    status = "perimee" if changes else ("historique" if lag is None or lag > ACTION_LAG_DAYS else "actuelle")
+    latest_stock = doc.get("latest_stock_date")
+    fresh = {"status": status, "status_text": STATUS_TEXT[status], "actionable": status == "actuelle",
+             "today": str(today), "decision_date": doc.get("decision_date"), "computed_at": doc.get("computed_at"),
+             "last_sales_date": doc.get("last_sales_date"), "latest_stock_date": latest_stock,
+             "decision_lag_days": lag,
+             "stock_age_days": (today - pd.Timestamp(latest_stock).date()).days if latest_stock else None,
+             "versions_coherent": not changes, "action_lag_days": ACTION_LAG_DAYS}
+    if status == "historique":
+        fresh["message"] = (f"Décision datée du {doc.get('decision_date')} ({lag} jours avant aujourd'hui) : "
+                            "consultation historique, jamais une décision actuelle. Importez les ventes et le stock "
+                            "récents puis recalculez." if lag is not None else "Date de décision inconnue.")
+    elif status == "perimee":
+        fresh["message"] = "Changements depuis le calcul : " + ", ".join(changes) + \
+            ". Le jeu reste consultable mais ne peut plus servir de décision actuelle."
+    else:
+        fresh["message"] = "Versions cohérentes ; décision du jour."
+    return {"stale": bool(changes), "changes": changes, "freshness": fresh}

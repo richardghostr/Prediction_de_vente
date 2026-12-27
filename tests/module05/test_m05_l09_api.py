@@ -332,7 +332,10 @@ def test_export_is_confined_and_formula_safe(computed):
     assert not any(x[:1] in ("=", "+", "-", "@") for row in lines for x in row if x)
 
 
-def test_new_information_makes_set_stale_and_refused(computed):
+def test_new_information_makes_set_stale_and_refused(computed, monkeypatch):
+    from src.inventory import recommend as R
+    # L10-A (D-M05-89) : sans « aujourd'hui » = date de décision, un jeu sur données de 2024 est historique
+    monkeypatch.setattr(R, "_today", lambda: (LAST + pd.Timedelta(days=1)).date())
     c, sid = computed["client"], computed["sid"]
     s = computed["set"]
     r0 = s["recommendations"][0]

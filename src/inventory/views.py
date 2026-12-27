@@ -315,6 +315,7 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
                 "set_id": rec["set_id"], "decision_date": rec["decision_date"], "computed_at": rec["computed_at"],
                 "active_model": rec.get("active_model"), "stale": stale, "warning": rec.get("avertissement"),
                 "qualification": rec.get("qualification_scientifique"),
+                "qualification_simple": rec.get("qualification_simple"),
                 "duration_s": rec.get("duration_s")},
             "settings": DS.describe(settings),
             "note": "Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…)."}
@@ -633,6 +634,8 @@ def verify(ws, organization_id: str, set_id: str, series_key: Optional[str], dig
     if st["stale"]:
         raise ViewError("recommandation_perimee", "Recommandation périmée : " + ", ".join(st["changes"]) +
                         ". Recalculez avant toute décision.", 409)
+    if not st["freshness"]["actionable"]:
+        raise ViewError("consultation_historique", st["freshness"]["message"], 409)
     if series_key is not None:
         r = next((x for x in doc["recommendations"] if x["series_key"] == series_key), None)
         if r is None:
@@ -694,9 +697,8 @@ def simulate(ws, organization_id: str, body: Mapping[str, Any]) -> Dict[str, Any
         q = float(np.ceil(float(q) / float(pack)) * float(pack))
         hyp.append(f"conditionnement de {pack:g} : quantité arrondie au-dessus à {q:g}")
     lead = body.get("lead_days")
-    if lead is None and r.get("protection", {}).get("lead") is not None:
-        lead = _num((r["protection"]["lead"] or {}).get("days")) if isinstance(r["protection"]["lead"], dict) \
-            else _num(r["protection"]["lead"])
+    if lead is None:
+        lead = _num((r.get("protection") or {}).get("lead_days"))
     delay = int(body.get("receipt_delay_days") or 0)
     extra = None
     if q is not None and q > 0:
@@ -778,7 +780,10 @@ def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
                      doc["decision_date"], doc["set_id"], r.get("digest") or ""]
             buf.write(";".join(safe_cell(c).replace(";", ",") for c in cells) + "\n")
         buf.write(safe_cell("Aide à la décision : ce document n'est pas un bon de commande. "
-                            + ("JEU PÉRIMÉ : " + ", ".join(st["changes"]) if st["stale"] else "Jeu à jour.")) + "\n")
+                            + ("JEU PÉRIMÉ : " + ", ".join(st["changes"]) if st["stale"] else
+                               "CONSULTATION HISTORIQUE : " + st["freshness"]["message"]
+                               if not st["freshness"]["actionable"] else "Décision du jour, versions cohérentes."))
+                  + "\n")
         return buf.getvalue(), f"recommandations_{ws.slug}_{doc['decision_date']}.csv"
     rows = _index(ws, organization_id)["rows"]
     head = ["Magasin", "Produit", "Unité", "Stock disponible", "Mesure", "Date du relevé", "Réservé", "En transit",

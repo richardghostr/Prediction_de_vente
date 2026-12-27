@@ -64,7 +64,9 @@ export const icon = (name, cls = "") =>
 const nf = (d) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
 const NF0 = nf(0), NF1 = nf(1);
 export const num = (v, d) => {
-  if (v == null || Number.isNaN(v)) return "—";
+  // L10-A : jamais « NaN », « Infinity » ni un objet formaté comme un nombre ; texte numérique accepté
+  if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) v = Number(v);
+  if (typeof v !== "number" || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
   return (d != null ? nf(d) : a >= 100 ? NF0 : NF1).format(v);
 };

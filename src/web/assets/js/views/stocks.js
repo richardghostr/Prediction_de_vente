@@ -38,6 +38,26 @@ const TABLE_LABEL = {
 };
 
 const qty = (v, unit) => v == null ? '<span class="muted">inconnue</span>' : `<span class="num">${num(v)}</span>${unit ? ` <span class="muted">${esc(unit)}</span>` : ""}`;
+// L10-A : une valeur inconnue s'affiche avec son motif, jamais « NaN », un objet ou 0
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const qtyWhy = (qn, f, unit) => isNum(qn?.[f]) ? qty(qn[f], unit)
+  : `<span class="muted">inconnue</span>${qn?.unknown?.[f] ? ` <span class="xs muted">— ${esc(qn.unknown[f])}</span>` : ""}`;
+function admissibleHtml(qn, unit) {
+  const vals = [qn.admissible_down, qn.admissible_up].filter(isNum);
+  const uniq = [...new Set(vals)];
+  const step = isNum(qn.step) ? ` <span class="xs muted">(par multiples de ${num(qn.step)})</span>`
+    : ` <span class="xs muted">— ${esc(qn.unknown?.step || "pas de commande inconnu")}</span>`;
+  if (!uniq.length) return `<span class="muted">non déterminées</span>${step}`;
+  return uniq.map((x) => qty(x, unit)).join(" ou ") + step;
+}
+function leadText(p) {
+  if (!p) return " ; délai inconnu";
+  if (isNum(p.lead_days)) return ` ; délai de livraison retenu : ${plur(p.lead_days, "jour")}${p.lead_source ? ` (${esc(LEAD_SOURCE[p.lead_source] || p.lead_source)})` : ""}`;
+  if (Array.isArray(p.lead_days_values) && p.lead_days_values.length) return ` ; délais possibles : ${p.lead_days_values.map((x) => plur(x, "jour")).join(", ")} (délais observés)`;
+  return ` ; ${esc(p.lead_unknown || "délai inconnu")}`;
+}
+const LEAD_SOURCE = { declare: "déclaré", mesure: "mesuré sur vos commandes", hypothese: "hypothèse", scenarios_declares: "scénarios déclarés" };
+const plur = (v, w) => `${num(v, Number.isInteger(v) ? 0 : 1)} ${w}${Math.abs(v) >= 2 ? "s" : ""}`;
 const levelBadge = (lv) => lv && LEVEL[lv] ? `<span class="badge ${LEVEL[lv].cls}" title="${esc(LEVEL[lv].text)}">${esc(LEVEL[lv].short)}</span>`
   : '<span class="badge info" title="Recommandation non calculée">—</span>';
 const indisponible = (motif) => `<span class="muted" title="${esc(motif || "")}">indisponible</span>`;
@@ -86,12 +106,18 @@ function recBanner(s, c) {
     return `<div class="banner info">${icon("info", "lg")}<div class="grow"><b>Recommandations non calculées.</b>
       <div class="small">Le calcul part du modèle de prévision actif et des données de stock importées. Il ne se lance jamais seul.</div></div>${btn}</div>`;
   }
-  const stale = r.stale?.stale;
-  return `<div class="banner ${stale ? "warning" : "info"}">${icon(stale ? "warning" : "info", "lg")}<div class="grow">
-      <b>${stale ? "Recommandations périmées" : "Recommandations à jour"}</b> · calculées le ${dateTime(r.computed_at)} pour une décision au ${date(r.decision_date)}
-      <div class="small">${stale ? `Changements depuis le calcul : ${esc(r.stale.changes.join(", "))}. Elles restent consultables mais ne peuvent plus servir de décision actuelle.`
-        : esc(r.qualification?.texte || r.qualification || "")}</div>
-      ${r.warning ? `<div class="xs muted">${esc(r.warning)}</div>` : ""}</div>${btn}</div>`;
+  const f = r.stale?.freshness || {};
+  const st = f.status || (r.stale?.stale ? "perimee" : "historique");
+  const kind = st === "actuelle" ? "info" : "warning";
+  const title = { actuelle: "Décision du jour", historique: "Consultation historique", perimee: "Recommandations périmées" }[st];
+  const dates = `Décision au ${date(r.decision_date)} · ventes connues jusqu'au ${f.last_sales_date ? date(f.last_sales_date) : "—"} · dernier relevé de stock : ${f.latest_stock_date ? date(f.latest_stock_date) : "aucun"} · calculé le ${dateTime(r.computed_at)}`;
+  const what = st === "actuelle" ? "Ces propositions peuvent servir à préparer les commandes d'aujourd'hui, après vérification."
+    : esc(f.message || "Ces recommandations ne peuvent pas servir de décision actuelle.");
+  return `<div class="banner ${kind}" data-freshness="${st}">${icon(kind === "info" ? "info" : "warning", "lg")}<div class="grow">
+      <b>${title}</b> <span class="small">${dates}</span>
+      <div class="small">${what}</div>
+      <details class="xs muted"><summary>Limites de ces propositions</summary>${esc(r.qualification_simple || "Aide à la décision : aucune commande n'est passée. Une proposition n'est pas une garantie de résultat ; elle n'a pas fait l'objet d'une validation indépendante. Elle n'est qualifiée, à titre expérimental, que pour un commerce de type supermarché.")}
+      ${c.expert ? `<div>${esc(r.qualification?.texte || r.qualification || "")}</div><div>${esc(r.warning || "")}</div>` : ""}</details></div>${btn}</div>`;
 }
 
 function wireCompute(el, c) {
@@ -219,7 +245,7 @@ async function openItem(c, store, product) {
   const proj = days.map((x) => ({ date: x.date, y: x.sellable_end }));
   const arrivals = days.filter((x) => (x.receipts_confirmed || 0) + (x.receipts_planned || 0) > 0).map((x) => x.date);
   el.innerHTML = `
-    ${d.stale?.stale ? `<div class="banner warning">${icon("warning")}<div><b>Recommandation périmée</b><div class="small">${esc(d.stale.changes.join(", "))} : recalculez avant toute décision.</div></div></div>` : ""}
+    ${d.stale && d.stale.freshness?.status !== "actuelle" ? `<div class="banner warning">${icon("warning")}<div><b>${d.stale.stale ? "Recommandation périmée" : "Consultation historique"}</b><div class="small">${esc(d.stale.freshness?.message || d.stale.changes.join(", "))}</div></div></div>` : ""}
     <section aria-labelledby="stk-h-now"><h3 id="stk-h-now">Que me reste-t-il ?</h3>
       <dl class="dl">
         <dt>Disponible</dt><dd>${qty(it.available, unit)}${it.available_measure ? ` <span class="xs muted">(${esc(it.available_measure)}, relevé du ${date(it.snapshot_date)})</span>` : ' <span class="xs muted">aucun relevé importé ou saisi</span>'}</dd>
@@ -266,15 +292,15 @@ function action(r, unit, c, d) {
   const head = `<div class="row" style="gap:10px;align-items:flex-start;margin-bottom:8px"><span class="badge ${L.cls}">${esc(r.level)}</span>
     <div class="grow"><b>${esc(r.situation_text)}</b><div class="small muted">${esc(L.text)}</div></div></div>`;
   const quantities = qn ? `<dl class="dl">
-      <dt>Besoin théorique</dt><dd>${qty(qn.theoretical_need, unit)}</dd>
-      <dt>Quantités commandables</dt><dd>${Array.isArray(qn.admissible) && qn.admissible.length ? qn.admissible.map((x) => `<span class="num">${num(x)}</span>`).join(" · ") : '<span class="muted">inconnues</span>'}${qn.step != null ? ` <span class="xs muted">(pas de ${num(qn.step)})</span>` : ""}</dd>
+      <dt>Besoin théorique</dt><dd>${qtyWhy(qn, "theoretical_need", unit)}</dd>
+      <dt>Quantités commandables</dt><dd>${admissibleHtml(qn, unit)}</dd>
       <dt>${r.level === "A" ? "Quantité proposée" : "Quantité indicative"}</dt><dd>${proposal != null ? `<b>${qty(proposal, unit)}</b>` : qn.proposal != null && r.level !== "C" ? `${qty(qn.proposal, unit)} <span class="xs muted">(hypothèse, non qualifiée)</span>` : '<span class="muted">aucune quantité proposée</span>'}</dd>
       ${qn.excess != null ? `<dt>Excédent dû au conditionnement</dt><dd>${qty(qn.excess, unit)}</dd>` : ""}
       ${qn.deficit != null ? `<dt>Déficit de l'alternative inférieure</dt><dd>${qty(qn.deficit, unit)}</dd>` : ""}
-    </dl>${qn.question ? `<p class="small"><b>Question :</b> ${esc(qn.question)}</p>` : ""}` : "";
+    </dl>${typeof qn.question === "string" ? `<p class="small"><b>Question :</b> ${esc(qn.question)}</p>` : ""}` : "";
   const why = `
     <details open><summary>Pourquoi cette quantité ?</summary><ul class="small">${(r.explanation || []).map((x) => `<li>${esc(typeof x === "string" ? x : x.text || JSON.stringify(x))}</li>`).join("") || "<li>Aucune quantité calculée.</li>"}</ul></details>
-    <details><summary>Pourquoi cette date ?</summary><p class="small">Décision au ${date(d.reference_date)}${r.protection?.lead != null ? ` ; délai de livraison retenu : ${esc(typeof r.protection.lead === "object" ? JSON.stringify(r.protection.lead) : r.protection.lead)}` : " ; délai inconnu"}${r.expected_arrival?.length ? ` ; arrivée attendue : ${r.expected_arrival.map(date).join(", ")}` : ""}.</p></details>
+    <details><summary>Pourquoi cette date ?</summary><p class="small">Décision au ${date(d.reference_date)}${leadText(r.protection)}${r.expected_arrival?.length ? ` ; arrivée attendue : ${r.expected_arrival.map(date).join(", ")}` : ""}.</p></details>
     <details><summary>Risque avant la réception</summary><p class="small">${risk && risk.measured ? (risk.projected_shortfall ? `Manque projeté de ${qty(risk.projected_shortfall, unit)} avant le ${date(risk.until)}${risk.first_date ? `, dès le ${date(risk.first_date)}` : ""} : une commande passée aujourd'hui n'arrive pas à temps.` : `Aucun manque projeté avant le ${date(risk.until)}.`) : "Non mesuré (projection indisponible)."}</p></details>
     <details><summary>Ce qui pourrait changer</summary><ul class="small">${(r.warnings || []).map((w) => `<li>${esc(w.text || w.message || w.code)}</li>`).join("") || "<li>Une nouvelle prévision, un nouveau relevé ou une réception modifient le calcul : il est alors signalé périmé.</li>"}</ul></details>
     <details ${missing.length ? "open" : ""}><summary>Ce que le système ignore</summary>${missing.length ? missing.map(reasonHtml(c)).join("") : '<p class="small">Aucune information manquante signalée pour ce produit.</p>'}</details>`;
