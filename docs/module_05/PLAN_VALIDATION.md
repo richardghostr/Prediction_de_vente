@@ -124,3 +124,17 @@ D-M05-48 à 54. Points à reprendre en L07-L08 :
 - la tolérance ±5 sur environ 50 fenêtres laisse passer des séries sous τ − 5 (≈ 26 % des mal étalonnées en
   Monte-Carlo) : les métriques de politique (service en quantités, ruptures, stock moyen) restent nécessaires ;
 - graines L06 consommées (50560-50575 selon `PROTOCOLE_L06.md` §2) : ne pas les réutiliser comme vérification.
+
+## 8. Simulation chronologique (L07, 27/12/2026)
+
+Protocole `PROTOCOLE_L07.md`, contrat `CONTRAT_SIMULATION.md`, résultats `RAPPORT_L07.md` et `benchmark/l07/`.
+Décisions D-M05-55 à 61. Pour L08 :
+
+- banc `tests/performance/experiment_m05_l07.py` réutilisable ; graines L07 (50576-50582) consommées ; graines de
+  sélection 52001-52020 intactes ;
+- critères bloquants d'intégrité (conservation, équité exogène, séries sans décision identiques au repli, aucun A sur
+  Z1 ou ventes seules) repris tels quels ;
+- comparer les politiques sur les métriques de service, de stock et de coût en boucle fermée, jamais sur le taux de A
+  (STK-14) ; gains mesurés contre le repli seul ;
+- M2 rejetée (D-M05-59) ; M0 reste la référence ;
+- péremption : critère explicite à fixer avant mesure (STK-18).
