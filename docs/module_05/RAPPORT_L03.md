@@ -11,7 +11,7 @@
 |---|---|
 | Départ (L02) | `47d476d` |
 | Code, tests, seuils et protocole publiés **avant** la mesure | `3204afd` |
-| Mesure, durcissements, rapport | dernier commit de la PR #31 |
+| Mesure, durcissements, rapport | `b0899dc` — CI verte 6/6 (run 52078551256), consignée en L04 |
 
 ## 2. Livré
 
@@ -241,3 +241,5 @@ En L04, les politiques seront donc reproduites sur des cas d'école, et leurs qu
 tant qu'aucun étalonnage homogène n'est qualifié.
 
 L04 n'est pas commencé. Rien n'est fusionné ni déployé.
+
+**Résultat CI (consigné en L04)** : `b0899dc`, run 52078551256, 6/6 réussis (GitGuardian, test Linux 3.11, windows-import-worker 3.11 et 3.14, windows-qa-script, windows-training). L03 validé par le propriétaire au SHA `b0899dc`.

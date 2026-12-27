@@ -153,6 +153,7 @@ def protection_period(t, *, review: str, lead_unit: Optional[str], review_days: 
     if review == PERIODIC and r <= 0:
         return {"durations": {}, "reasons": ["periode_revision_inconnue"], "lead_source": source, "review": review}
     durations: Dict[int, float] = {}
+    arrivals: Dict[int, List[int]] = {}
     for lead, prob in leads.items():
         lc, why = _to_calendar_days(t + pd.Timedelta(days=r), lead, unit, deliv) if r else \
             _to_calendar_days(t, lead, unit, deliv)
@@ -167,9 +168,14 @@ def protection_period(t, *, review: str, lead_unit: Optional[str], review_days: 
         elif st == "ferme":
             reasons.append("arrivee_jour_livraison_ferme")
         durations[p] = durations.get(p, 0.0) + prob
+        # L04 : arrivée de la commande passée à t (décalage depuis t) ; la protection court jusqu'à l'arrivée de la
+        # commande suivante (t + r + délai)
+        now = _to_calendar_days(t, lead, unit, deliv)[0] if r else lc
+        arrivals.setdefault(p, []).append(now)                # None : arrivée non datable (calendrier)
     return {"durations": dict(sorted(durations.items())), "reasons": sorted(set(reasons)), "lead_source": source,
             "review": review, "review_days": r, "lead_unit": unit, "leads": leads,
-            "max_days": max(durations)}
+            "max_days": max(durations),
+            "arrivals": {k: sorted(set(v), key=lambda x: (x is None, x or 0)) for k, v in arrivals.items()}}
 
 
 # --------------------------------------------------------------------------------------------- fenêtres cumulées
