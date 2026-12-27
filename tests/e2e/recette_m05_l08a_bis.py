@@ -85,7 +85,9 @@ def export(env, with_unit: bool) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def m03_m04(env, company: str, *, with_unit: bool = True, label: str = "") -> Dict[str, Any]:
+def m03_m04(env, company: str, *, with_unit: bool = True, label: str = "", models=None) -> Dict[str, Any]:
+    """`models` : modèles déclarés dans la configuration de l'espace (défaut : candidats sans état de `backcast`).
+    L09-A : le diagnostic par modèle déclare aussi `ets`, `lightgbm` ou `ensemble` (jamais imposé au run)."""
     from src.workspace import training_consent as TC
     from src.workspace import versions as V
     from src.workspace.ingest import ingest, suggest_mapping
@@ -117,9 +119,13 @@ def m03_m04(env, company: str, *, with_unit: bool = True, label: str = "") -> Di
     import yaml
     cp = Path(ws.config_path)
     cfg_doc = yaml.safe_load(cp.read_text(encoding="utf-8"))
-    cfg_doc["models"] = {k: v for k, v in (cfg_doc.get("models") or {}).items() if k in BC.DEFAULT_CANDIDATES}
+    keep = tuple(models) if models else BC.DEFAULT_CANDIDATES
+    if "ensemble" in keep:                       # membres de l'ensemble déclarés avec lui
+        members = ((cfg_doc.get("models") or {}).get("ensemble") or {}).get("members", [])
+        keep = tuple(dict.fromkeys([*keep, *members]))
+    cfg_doc["models"] = {k: v for k, v in (cfg_doc.get("models") or {}).items() if k in keep}
     sel = cfg_doc.setdefault("selection", {})
-    sel["complexity_order"] = [m for m in sel.get("complexity_order") or [] if m in BC.DEFAULT_CANDIDATES]
+    sel["complexity_order"] = [m for m in sel.get("complexity_order") or [] if m in keep]
     cfg_doc.setdefault("forecast", {})["horizon"] = H
     cfg_doc.setdefault("features", {})["lags"] = [H, H + 7, H + 14, H + 21]    # cohérence imposée par la config
     cp.write_text(yaml.safe_dump(cfg_doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
