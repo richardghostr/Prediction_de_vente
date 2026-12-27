@@ -218,4 +218,5 @@ promotion pendant une rupture non étudiée (aucune information de promotion dan
 
 ## 10. CI
 
-Consignée après le push final dans la description de la PR #31 (SHA, run, résultat exact).
+SHA final `08cceb8` : run GitHub Actions 52136216761, **6/6 verts** (`test` 9 min 0 s, GitGuardian,
+`windows-import-worker` 3.11 et 3.14, `windows-qa-script`, `windows-training`), consigné en L08-A-BIS.
