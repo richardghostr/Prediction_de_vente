@@ -24,7 +24,10 @@
 | 1. Protocole pré-enregistré, avant toute mesure, et CI L05 consignée | `e7ac934` |
 | 2. Corrections L06-A démontrées, méthodes candidates, addendum avant vérification | `c7d097b` |
 | 3. Mesures de vérification (exécutées une fois, au code `c7d097b`) et décisions | `0c42f95` |
-| 4. Documentation finale | dernier commit de la PR #31 (CI consignée au lot suivant) |
+| 4. Documentation finale | `bcc47ed` |
+
+**CI de L06 (consignée en L07)** : SHA `bcc47ed`, run GitHub Actions 52103821674, **6/6 verts** (`test` 10 min 4 s,
+GitGuardian, `windows-import-worker` 3.11 et 3.14, `windows-qa-script`, `windows-training`).
 
 ## 2. L06-A — revue ciblée de L05
 
