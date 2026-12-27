@@ -36,7 +36,9 @@ VALUE_STATUSES = (KNOWN, DECLARED, ESTIMATED, UNKNOWN)
 IMPORTABLE_STATUSES = (KNOWN, DECLARED, UNKNOWN)          # « estimée » est réservé au moteur
 VALID, WARNING, REJECTED = "valide", "avertissement", "rejetée"
 
-STOCK_MEASURES = ("physique", "disponible", "reserve", "initial", "final", "en_transit")
+STOCK_MEASURES = ("physique", "disponible", "reserve", "initial", "final", "en_transit", "attente_clients")
+# attente_clients (M05-L08-A, STK-14a) : commandes clients en attente au moment du relevé (≥ 0), jamais déduites du
+# disponible
 NEGATIVE_ALLOWED = {"disponible"}                          # avertissement seulement
 ORDER_STATUSES = ("ouverte", "partiellement_recue", "recue", "annulee")
 CALENDAR_KINDS = ("ouverture", "livraison")

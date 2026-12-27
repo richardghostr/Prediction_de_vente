@@ -8,19 +8,18 @@ Usage (un processus lourd à la fois, un processus par entreprise) :
 
 Variantes : `repli_Fk` (secours seul) ; `H_Fk` (Horizon + secours Fk) ; suffixes `_humain` (humain simulé), `_R15`
 (règle de censure alternative), `_P1` (durée de vie déclarée et plafond de péremption). Fk : F0 hebdomadaire
-(référence L07), F1 quotidien, F2 sur risque. Sorties : `docs/module_05/benchmark/l08a/<graine>/<tag>_<entreprise>.json`.
+(référence L07), F1 quotidien, F2 sur risque.
+Sorties : `docs/module_05/benchmark/l08a/<graine>/<tag>_<entreprise>.json`.
 Graines : `PROTOCOLE_L08_A.md` §2 (aucune graine de sélection ni finale).
 """
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 import tracemalloc
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,7 +93,8 @@ def counts(res, chain) -> dict:
     d = res.decisions
     pos = d[d["quantity"] > 0] if len(d) else d
     out = {"commandes_executees": {str(k): int(v) for k, v in pos["source"].value_counts().items()} if len(pos) else {},
-           "unites_executees": {str(k): float(g["quantity"].sum()) for k, g in pos.groupby("source")} if len(pos) else {}}
+           "unites_executees": ({str(k): float(g["quantity"].sum()) for k, g in pos.groupby("source")}
+                                if len(pos) else {})}
     if len(chain):
         a = chain[chain["d_chain_level"] == E.A]
         st = a["d_proposed_status"] if "d_proposed_status" in a else pd.Series(dtype=object)

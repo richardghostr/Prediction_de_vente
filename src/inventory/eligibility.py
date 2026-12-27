@@ -28,6 +28,10 @@ CATALOG: Dict[str, tuple] = {
     "z1_revue_humaine": (C, "Aucune vente sur les 56 derniers jours observés (règle Z1). Une longue absence de vente "
                             "ne prouve pas l'arrêt du produit.", "décision sur la continuité du produit",
                          "Confirmez si le produit est toujours vendu ; déclarez un stock minimal si oui."),
+    "inactivite_indeterminee": (C, "Aucune vente sur la période récente, mais des jours de rupture ou inconnus : "
+                                   "l'historique ne permet pas de dire si le produit était inactif ou en rupture.",
+                                "demande réelle pendant les jours sans information",
+                                "Vérifiez le produit (inactif, en rupture, reprise) et décidez du stock à la main."),
     "reprise_apres_absence": (C, "Ventes reprises après une longue absence : l'historique ne décrit pas la demande "
                                  "actuelle.", "niveau de demande depuis la reprise",
                               "Vérifiez la reprise et décidez du stock à la main."),
@@ -169,6 +173,9 @@ CATALOG: Dict[str, tuple] = {
     "changement_de_regime_recent": (B, "Niveau des ventes récent très différent de l'année écoulée : l'étalonnage "
                                        "historique peut ne plus représenter la demande.", "régime stable",
                                     "Résultat conditionnel ; vérifier la cause (hausse, baisse, événement)."),
+    "attente_clients_hors_mode": (B, "Commandes clients en attente déclarées alors que l'espace est en ventes perdues.",
+                                  "mode de gestion des manques", "Vérifiez le relevé ou le mode (ventes perdues / "
+                                                                 "commandes en attente)."),
     "censure_partielle": (B, "Quelques jours en rupture : fenêtres censurées exclues de l'étalonnage.",
                           "demande non censurée", "Résultat conditionnel."),
     "delais_observes_insuffisants": (B, "Trop peu de délais observés pour une distribution : délai déclaré utilisé.",
@@ -191,7 +198,8 @@ CATALOG: Dict[str, tuple] = {
                                         "est publié.", "règle d'arrondi", "Résultat conditionnel."),
 }
 # Informations publiées sans effet sur le niveau
-INFO = {"prevision_emise_apres_decision_ecartee", "physique_inconnu", "consommation_jour_ferme_ignoree",
+INFO = {"censure_isolee", "prevision_emise_apres_decision_ecartee", "physique_inconnu",
+        "consommation_jour_ferme_ignoree",
         "report_jour_ouvert_suivant", "ordre_intrajournalier_receptions_avant_ventes",
         "ordre_intrajournalier_ventes_avant_receptions", "ordre_ventes_avant_receptions_le_jour_d_arrivee"}
 # hypothèses L02 → motifs L03
@@ -258,13 +266,19 @@ def qualify(series_key: str, *, projection_row: Optional[Mapping[str, Any]],
         codes.append("z1_revue_humaine")
     if h.get("reprise"):
         codes.append("reprise_apres_absence")
+    if h.get("inactivity_undetermined"):
+        codes.append("inactivite_indeterminee")             # STK-16 : jamais un zéro observé inventé
     if h.get("regime_change"):
         codes.append("changement_de_regime_recent")        # R1b (D-M05-50) : dégradation explicite, jamais un A
     share = h.get("censored_share")
     if share is not None and share > th.censored_share_max:
         codes.append("censure_excessive")
     elif share:
-        codes.append("censure_partielle")
+        if th.censure_rule == "qualite_fenetres" and share <= th.censure_alt_share and \
+                not h.get("censored_recent") and int(h.get("censored_max_run") or 0) < th.censure_alt_run:
+            info.append("censure_isolee")                    # R15 (PROTOCOLE_L08_A §6) : variante, jamais le défaut
+        else:
+            codes.append("censure_partielle")
     cl = profile_classes or {}
     if cl.get("historique") == "insuffisant" or not h:
         codes.append("historique_insuffisant")

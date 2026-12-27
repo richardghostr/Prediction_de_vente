@@ -73,6 +73,13 @@ class Thresholds:
     regime_ratio: float = 1.5          # alerte si m28 / mb hors de [1/1,5 ; 1,5]
     regime_z: float = 3.0              # … et |m28 − mb| > 3 écarts-types des moyennes de 28 jours de la série
     regime_min_blocks: int = 6
+    # M05-L08-A (STK-15, PROTOCOLE_L08_A §6) : règle de censure. « reference » (défaut) : tout jour censuré sur la
+    # dernière année → B. « qualite_fenetres » (variante R15, évaluée, jamais le défaut sans décision) : B seulement si
+    # part > censure_alt_share, rupture dans les censure_recent_days derniers jours ou série de censure_alt_run jours.
+    censure_rule: str = "reference"
+    censure_alt_share: float = 0.01
+    censure_recent_days: int = 28
+    censure_alt_run: int = 3
 
     def n_min(self, level: float) -> int:
         return U.n_min(level)
@@ -119,13 +126,19 @@ def protection_period(t, *, review: str, lead_unit: Optional[str], review_days: 
                       lead_scenarios: Optional[Mapping[float, float]] = None,
                       delivery_calendar: Optional[Mapping[Any, str]] = None,
                       receipts_before_sales: Optional[bool] = True,
-                      thresholds: Thresholds = Thresholds()) -> Dict[str, Any]:
+                      thresholds: Thresholds = Thresholds(),
+                      delivery_postponement: Optional[str] = None) -> Dict[str, Any]:
     """Durées de protection (jours calendaires de consommation) et leurs probabilités.
 
     Priorité : distribution observée (≥ `min_lead_observations`), puis délai déclaré, puis scénarios déclarés,
     sinon abstention `delai_inconnu`. `lead_source="hypothese"` marque un délai saisi comme hypothèse (niveau B).
     `receipts_before_sales` : ordre du jour d'arrivée ; `False` ou `None` (conditionnel) ajoute ce jour à la durée.
-    `delivery_calendar` : jour → ouvert | ferme du magasin ; un jour absent reste inconnu."""
+    `delivery_calendar` : jour → ouvert | ferme du magasin ; un jour absent reste inconnu.
+    `delivery_postponement="jour_ouvert_suivant"` (M05-L08-A, STK-17) : une arrivée un jour de livraison fermé est
+    reportée au premier jour ouvert CONNU à t (même règle que la projection) ; la durée est alors déterminée par le
+    calendrier, sans incertitude de délai ajoutée ; un jour inconnu avant un jour ouvert reste un motif."""
+    if delivery_postponement not in (None, "jour_ouvert_suivant"):
+        raise ValueError("Règle de report inconnue (seule « jour_ouvert_suivant » est reconnue).")
     if review not in (CONTINUOUS, PERIODIC):
         raise ValueError("révision : continue ou periodique")
     t = pd.Timestamp(t).normalize()
@@ -160,14 +173,34 @@ def protection_period(t, *, review: str, lead_unit: Optional[str], review_days: 
         return {"durations": {}, "reasons": ["periode_revision_inconnue"], "lead_source": source, "review": review}
     durations: Dict[int, float] = {}
     arrivals: Dict[int, List[int]] = {}
+    postponed: Dict[float, int] = {}
+
+    def _shift(day: pd.Timestamp) -> Tuple[int, Optional[str]]:
+        """Jours de report d'une arrivée à `day` (0 si ouvert) ; motif si le calendrier ne permet pas de conclure."""
+        if delivery_postponement is None or deliv.get(day) != "ferme":
+            return 0, None
+        for k in range(1, 61):
+            st_ = deliv.get(day + pd.Timedelta(days=k))
+            if st_ is None:
+                return 0, "calendrier_livraison_inconnu"
+            if st_ == "ouvert":
+                return k, None
+        return 0, "calendrier_livraison_incomplet"
+
     for lead, prob in leads.items():
         lc, why = _to_calendar_days(t + pd.Timedelta(days=r), lead, unit, deliv) if r else \
             _to_calendar_days(t, lead, unit, deliv)
         if lc is None:
             return {"durations": {}, "reasons": sorted(set(reasons + why)), "lead_source": source,
                     "review": review}
-        p = r + lc + extra
         arrival = t + pd.Timedelta(days=r + lc)
+        sh, why_sh = _shift(arrival)
+        if why_sh:
+            reasons.append(why_sh)
+        if sh:
+            postponed[float(lead)] = sh
+            arrival = arrival + pd.Timedelta(days=sh)
+        p = r + lc + sh + extra
         st = deliv.get(arrival)
         if st is None:
             reasons.append("calendrier_livraison_inconnu")
@@ -177,11 +210,47 @@ def protection_period(t, *, review: str, lead_unit: Optional[str], review_days: 
         # L04 : arrivée de la commande passée à t (décalage depuis t) ; la protection court jusqu'à l'arrivée de la
         # commande suivante (t + r + délai)
         now = _to_calendar_days(t, lead, unit, deliv)[0] if r else lc
+        if now is not None and delivery_postponement is not None:
+            now = now + _shift(t + pd.Timedelta(days=now))[0]
         arrivals.setdefault(p, []).append(now)                # None : arrivée non datable (calendrier)
-    return {"durations": dict(sorted(durations.items())), "reasons": sorted(set(reasons)), "lead_source": source,
-            "review": review, "review_days": r, "lead_unit": unit, "leads": leads,
-            "max_days": max(durations), "decision_date": str(pd.Timestamp(t).normalize().date()),
-            "arrivals": {k: sorted(set(v), key=lambda x: (x is None, x or 0)) for k, v in arrivals.items()}}
+    out = {"durations": dict(sorted(durations.items())), "reasons": sorted(set(reasons)), "lead_source": source,
+           "review": review, "review_days": r, "lead_unit": unit, "leads": leads,
+           "max_days": max(durations), "decision_date": str(pd.Timestamp(t).normalize().date()),
+           "arrivals": {k: sorted(set(v), key=lambda x: (x is None, x or 0)) for k, v in arrivals.items()}}
+    if delivery_postponement is not None:
+        out["postponed_days"] = postponed
+        out["delivery_postponement"] = delivery_postponement
+    return out
+
+
+def unambiguous_leads(rows: Iterable[Mapping[str, Any]], delivery_calendar: Optional[Mapping[Any, str]], *,
+                      supplier_id: Optional[str] = None) -> Dict[str, Any]:
+    """Délais observés (jours calendaires) des commandes entièrement reçues, sans les réceptions dont le délai nominal
+    est indéterminable (M05-L08-A, STK-17) : une réception le premier jour ouvert après un jour de livraison fermé ou
+    inconnu peut venir d'un report calendaire (délai nominal plus court, inconnu) → exclue et comptée. Autres
+    fournisseurs et commandes non reçues exclus et comptés. `rows` : {placed, receipt, status, supplier_id}."""
+    deliv = {pd.Timestamp(k).normalize(): v for k, v in (delivery_calendar or {}).items()}
+    leads: List[int] = []
+    excluded: Dict[str, int] = {}
+
+    def skip(why: str) -> None:
+        excluded[why] = excluded.get(why, 0) + 1
+
+    for r in rows:
+        if supplier_id is not None and r.get("supplier_id") not in (None, supplier_id):
+            skip("autre_fournisseur")
+            continue
+        if r.get("status") != "recue" or r.get("receipt") is None:
+            skip("non_recue")
+            continue
+        p0 = pd.Timestamp(r["placed"]).normalize()
+        r0 = pd.Timestamp(r["receipt"]).normalize()
+        prev = r0 - pd.Timedelta(days=1)
+        if prev >= p0 and deliv.get(prev) != "ouvert":
+            skip("report_calendaire_ambigu")
+            continue
+        leads.append(int((r0 - p0).days))
+    return {"leads": leads, "excluded": excluded}
 
 
 # --------------------------------------------------------------------------------------------- fenêtres cumulées
@@ -482,35 +551,74 @@ def history_flags(dates: Iterable, y: Iterable, status: Iterable, t, thresholds:
                   ) -> Dict[str, Any]:
     """Faits d'historique connus à `t` (jours < t) : âge, part des jours en rupture sur la dernière année,
     règle Z1 (z1_days derniers jours observés et nuls) et reprise après une absence de vente d'au moins z1_days
-    jours observés terminée dans les z1_days derniers jours."""
+    jours observés terminée dans les z1_days derniers jours.
+
+    M05-L08-A (STK-15, STK-16) : `censored_recent` (rupture dans les `censure_recent_days` derniers jours),
+    `censored_max_run` (plus longue série de jours de rupture), `inactivity_undetermined`. Un jour de rupture AVEC
+    ventes est une vente ; un jour de rupture sans vente ou inconnu n'est jamais un zéro observé ; un jour fermé est
+    sauté pour la reprise (ni zéro, ni inconnu). Z1 inchangé (règle M04 : 56 jours calendaires observés et nuls)."""
     t = pd.Timestamp(t).normalize()
     f = pd.DataFrame({"d": pd.to_datetime(list(dates)).normalize(), "y": pd.to_numeric(list(y), errors="coerce"),
                       "s": [str(s) for s in status]})
     f = f[f["d"] < t].sort_values("d")
     th = thresholds
     if f.empty:
-        return {"age_days": 0, "observed_days": 0, "censored_share": None, "z1": False, "reprise": False}
+        return {"age_days": 0, "observed_days": 0, "censored_share": None, "z1": False, "reprise": False,
+                "inactivity_undetermined": False, "censored_recent": False, "censored_max_run": 0}
     age = int((t - f["d"].iloc[0]).days)
     lo = t - pd.Timedelta(days=th.censor_window_days)
     last = f[f["d"] >= lo]
     stock = int((last["s"] == "stockout").sum())
     obs = int(((last["s"] != "stockout") & last["y"].notna() & (last["s"] != "closed")).sum())
     share = stock / (stock + obs) if stock + obs else None
-    full = pd.Series(np.nan, index=pd.date_range(f["d"].iloc[0], t - pd.Timedelta(days=1)))
+    rng = pd.date_range(f["d"].iloc[0], t - pd.Timedelta(days=1))
+    full = pd.Series(np.nan, index=rng)
     ok = f[f["s"].isin(["observed", "explicit_zero"]) & f["y"].notna()]
     full.loc[ok["d"].to_numpy()] = ok["y"].to_numpy(float)
+    # état de chaque jour calendaire : 0 zéro observé, 1 vente (observée ou pendant une rupture), 2 sans
+    # information (rupture sans vente, inconnu, absent), 3 fermé
+    state = np.full(len(rng), 2, dtype=np.int8)
+    pos = rng.get_indexer(f["d"])
+    sv, yv = f["s"].to_numpy(), f["y"].to_numpy(float)
+    obs_m = np.isin(sv, ["observed", "explicit_zero"]) & ~np.isnan(yv)
+    state[pos[obs_m]] = np.where(yv[obs_m] > 0, 1, 0)
+    sale_cens = (sv == "stockout") & ~np.isnan(yv) & (yv > 0)
+    state[pos[sale_cens]] = 1
+    state[pos[sv == "closed"]] = 3
+    cens_days = (rng >= lo)
+    cs = np.zeros(len(rng), bool)
+    cs[pos[sv == "stockout"]] = True
+    cs &= cens_days
+    run, best = 0, 0
+    for v in cs:
+        run = run + 1 if v else 0
+        best = max(best, run)
+    recent = bool(cs[rng >= t - pd.Timedelta(days=th.censure_recent_days)].any())
     k = th.z1_days
     tail = full.iloc[-k:]
     z1 = bool(len(tail) == k and tail.notna().all() and (tail == 0).all())
-    reprise = False
+    reprise, undetermined = False, False
+
+    def window_before(end: int) -> np.ndarray:
+        """États des k derniers jours non fermés strictement avant l'indice `end`."""
+        prev = state[:end]
+        return prev[prev != 3][-k:]
+
     if not z1:
-        pos = full[full > 0]
-        recent = pos[pos.index >= t - pd.Timedelta(days=k)]
-        if len(recent):
-            before = full[full.index < recent.index[0]].iloc[-k:]
-            reprise = bool(len(before) == k and before.notna().all() and (before == 0).all())
+        sales = np.flatnonzero(state == 1)
+        recent_sales = sales[rng[sales] >= t - pd.Timedelta(days=k)] if len(sales) else sales
+        if len(recent_sales):
+            w = window_before(int(recent_sales[0]))
+            if len(w) == k and not (w == 1).any():
+                reprise = bool((w == 0).all())
+                undetermined = not reprise                 # aucune vente, au moins un jour sans information
+        else:
+            w = state[state != 3][-k:]
+            if len(w) == k and not (w == 1).any() and (w == 2).any():
+                undetermined = True                        # inactif ou en rupture : indéterminable
     return {"age_days": age, "observed_days": int(f["y"].notna().sum()), "censored_share": share,
-            "censored_days": stock, "z1": z1, "reprise": reprise, "regime_change": regime_change(full, t, th)}
+            "censored_days": stock, "z1": z1, "reprise": reprise, "regime_change": regime_change(full, t, th),
+            "inactivity_undetermined": bool(undetermined), "censored_recent": recent, "censored_max_run": int(best)}
 
 
 def regime_change(full: pd.Series, t, thresholds: Thresholds = Thresholds()) -> Optional[bool]:

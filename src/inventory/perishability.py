@@ -75,3 +75,56 @@ def expiry_check(*, t, consumption: Mapping[Any, float], lots: Optional[Sequence
     out["missing"] = missing
     out["digest"] = PR.digest({k: v for k, v in out.items() if k != "digest"})
     return out
+
+
+def shelf_life_cap(*, t, consumption: Mapping[Any, float], lots: Optional[Sequence[Mapping[str, Any]]],
+                   arrival, shelf_life_days: Optional[int]) -> Dict[str, Any]:
+    """Quantité au plus consommable avant expiration (M05-L08-A, STK-18) : consommation prévue (centrale) sur la vie du
+    nouveau lot [arrivée, arrivée + durée de vie − 1] moins le stock existant consommé sur la même fenêtre
+    (FEFO : un lot
+    existant expire avant le nouveau et passe en premier). Mêmes hypothèses que `expiry_check` ; information manquante
+    → `max_quantity = None` (non vérifiable), jamais « sans risque ». Aucune décision de sortie de stock n'est prise
+    ici : la gestion FEFO des sorties est une hypothèse du calcul, la quantité à acheter en est distincte."""
+    t = pd.Timestamp(t).normalize()
+    missing: List[str] = []
+    if shelf_life_days is None or int(shelf_life_days) <= 0:
+        missing.append("duree_de_vie")
+    if lots is None or any(lot.get("expiry_date") in (None, "") for lot in lots):
+        missing.append("dates_expiration_lots")
+    cons = {pd.Timestamp(d).normalize(): float(v) for d, v in consumption.items() if v is not None}
+    arr = pd.Timestamp(arrival).normalize()
+    out: Dict[str, Any] = {"version": VERSION, "status": NOT_VERIFIABLE, "missing": missing, "max_quantity": None,
+                           "arrival": str(arr.date()), "new_lot_expiry": None,
+                           "hypotheses": ["FEFO", "prévision centrale quotidienne (pas une garantie)"]}
+    if not missing:
+        exp_new = arr + pd.Timedelta(days=int(shelf_life_days) - 1)
+        days = pd.date_range(t, exp_new)
+        if any(d not in cons for d in days):
+            missing.append("prevision_jusqu_a_expiration")
+        else:
+            stock = sorted(([float(lot["quantity"]), pd.Timestamp(lot["expiry_date"]).normalize()] for lot in lots),
+                           key=lambda x: x[1])
+            window_cons, existing_used = 0.0, 0.0
+            for d in days:
+                need = cons[d]
+                for lot in stock:
+                    if lot[1] < d or lot[0] <= 0:
+                        continue
+                    take = min(lot[0], need)
+                    lot[0] -= take
+                    need -= take
+                    if d >= arr:
+                        existing_used += take
+                    if need <= 0:
+                        break
+                if d >= arr:
+                    window_cons += cons[d]
+                for lot in stock:                    # fin de journée : lots arrivés à expiration
+                    if lot[1] <= d:
+                        lot[0] = 0.0
+            out.update(status=VERIFIED, new_lot_expiry=str(exp_new.date()),
+                       max_quantity=max(0.0, window_cons - existing_used),
+                       window_consumption=window_cons, existing_consumed_in_window=existing_used)
+    out["missing"] = missing
+    out["digest"] = PR.digest({k: v for k, v in out.items() if k != "digest"})
+    return out

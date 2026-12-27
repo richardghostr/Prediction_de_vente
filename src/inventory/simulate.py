@@ -52,7 +52,8 @@ EVENT_ORDER = ("decision", "receptions", "peremption", "demande", "service", "de
 ZERO_LEAD = "delai_nul_arrivee_le_jour_meme_avant_les_ventes"
 CENSORING = "fin_de_journee_a_zero_jour_ouvert_censure"
 HORIZON_A, FALLBACK, REFERENCE, SCENARIO_B, SCRIPT = "horizon_A", "repli", "reference", "scenario_B", "script"
-SOURCES = (HORIZON_A, FALLBACK, REFERENCE, SCENARIO_B, SCRIPT)
+HUMAN = "humain_simule"            # M05-L08-A : intervention humaine simulée selon une règle fixée avant mesure
+SOURCES = (HORIZON_A, FALLBACK, REFERENCE, SCENARIO_B, SCRIPT, HUMAN)
 
 
 class SimulationError(ValueError):
@@ -123,6 +124,7 @@ class Environment:
     capacity_declared: Optional[float] = None
     costs: Optional[Dict[str, Any]] = None
     shelf_life_declared: Optional[int] = None
+    lots_known: bool = False           # M05-L08-A (P1) : lots et dates limites publiés au décideur (fin de t − 1)
     history_days: int = 0
     declared: Dict[str, Dict[str, Any]] = field(default_factory=dict)      # paramètres déclarés par série
     labels: Dict[str, Any] = field(default_factory=dict)
@@ -189,6 +191,7 @@ class InfoView:
         self.constraints = dict(env.constraints)
         self.capacity_declared = env.capacity_declared
         self.shelf_life_declared = env.shelf_life_declared
+        self.lots_known = env.lots_known
         self.series_ids = {s.key: (s.store_id, s.product_id, s.supplier_id) for s in env.series}
         self.declared = {k: dict(v) for k, v in env.declared.items()}
         self.start = env.start
@@ -216,6 +219,18 @@ class InfoView:
             phys = int(s.phys_end[key][self.t - 1])
         res = s.spec[key].reserved
         return {"day": self.t - 1, "physical": phys, "available": max(0, phys - res), "reserved": res}
+
+    def lots(self, key: str) -> Optional[List[Dict[str, Any]]]:
+        """Lots en stock au début de t (quantité, dernier jour vendable) si l'entreprise les publie, sinon None."""
+        if not self.lots_known or not self.stock_known:
+            return None
+        out = []
+        for exp, q in self._sim.lots[key]:
+            if q <= 0:
+                continue
+            out.append({"quantity": int(q), "expiry_date": (None if exp >= 10 ** 9 else
+                                                            str((self.start + pd.Timedelta(days=exp - 1)).date()))})
+        return out
 
     def backlog(self, key: str) -> int:
         """Commandes clients en attente à la fin de t − 1 (connues du commerçant en mode commandes en attente)."""

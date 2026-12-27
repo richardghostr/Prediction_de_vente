@@ -7,7 +7,7 @@ Source de vérité : `src/inventory/contract.py`. La description complète, cham
 
 | Table | Clé | Contenu |
 |---|---|---|
-| `stock_snapshot` | organisation, magasin, produit, mesure | Relevé d'**une** mesure : `physique`, `disponible`, `reserve`, `initial`, `final`, `en_transit` |
+| `stock_snapshot` | organisation, magasin, produit, mesure | Relevé d'**une** mesure : `physique`, `disponible`, `reserve`, `initial`, `final`, `en_transit`, `attente_clients` (L08-A) |
 | `purchase_order_line` | organisation, commande, ligne | Fournisseur, quantité commandée, annulée, unité, date de commande, réception prévue, statut (`ouverte`, `partiellement_recue`, `recue`, `annulee`) |
 | `receipt` | organisation, réception | Réception réelle, partielle ou totale, liée ou non à une ligne de commande |
 | `lead_time` | organisation, fournisseur, produit | Délai nominal **déclaré** (les délais observés se calculent à partir des commandes et des réceptions) |
@@ -34,7 +34,10 @@ Chaque ligne porte :
    recevoir dont l'annulation est inconnue reste inconnu, avec une borne haute (`remaining_max`).
 2. **Pas de somme de mesures de stock.** Le physique et le disponible restent deux lignes distinctes (`temporal.measure`).
 3. **Négatifs selon le sens métier.**
-   - Stock physique, réservé, initial, final ou en transit négatif : rejeté.
+   - Stock physique, réservé, initial, final ou en transit ou attente clients négatif : rejeté.
+   - `attente_clients` (M05-L08-A, STK-14a) : commandes clients en attente au moment du relevé, mesurée à part ;
+     jamais repliée dans un disponible négatif. Hors mode « commandes en attente », elle donne le motif B
+     `attente_clients_hors_mode`.
    - Stock disponible négatif : accepté avec un avertissement.
    - Quantités de commande, réception, contrainte ou coût négatives : rejetées.
    - Annulation supérieure à la commande, réception prévue avant la commande, minimum supérieur au plafond : rejetés.

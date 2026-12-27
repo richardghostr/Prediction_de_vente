@@ -308,4 +308,3 @@ def needs_summary(needs: pd.DataFrame, chain: Optional[pd.DataFrame] = None) -> 
                        "delai_max_jours": (int(max(delays)) if delays else None),
                        "note": "délai entre le premier jour de besoin et la première commande positive"}
     return out
-

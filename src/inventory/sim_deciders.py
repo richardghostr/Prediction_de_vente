@@ -27,6 +27,7 @@ from src.forecasting import profile as M04P
 from src.inventory import constraints as CS
 from src.inventory import contract as C
 from src.inventory import eligibility as E
+from src.inventory import perishability as PE
 from src.inventory import position as P
 from src.inventory import protection as PR
 from src.inventory import scenarios as SC
@@ -42,6 +43,8 @@ RECALIBRATION_DAYS = 91    # réétalonnage trimestriel, avec l'historique obser
 CONTROL_DAYS = 365         # bloc de contrôle : la dernière année avant le réétalonnage
 G1_UNRECEIVED_MAX = 0.05   # contrôle G1 refusé si plus de 5 % des commandes éligibles ne sont pas reçues
 HORIZON_PLUS_FALLBACK, HORIZON_PLUS_B = "horizon_plus_repli", "horizon_plus_B"
+HORIZON_PLUS_HUMAN = "horizon_plus_humain"   # L08-A : humain simulé (B conforme, jour de revue seulement)
+FB_WEEKLY, FB_DAILY, FB_RISK = "hebdomadaire", "quotidien", "risque"     # secours F0, F1, F2 (PROTOCOLE_L08_A §4)
 END = " 23:59:59"          # un fait du jour d est connu à la fin du jour d (visible à partir de d + 1)
 
 
@@ -93,16 +96,106 @@ def _round_to_constraints(q: float, cons: Mapping[str, Optional[float]]) -> int:
 
 
 # --------------------------------------------------------------------------------------------- règle de continuité
+def _forecast(view: S.InfoView, key: str, horizon: int) -> Optional[np.ndarray]:
+    """Prévision de développement émise à la fin de t − 1 pour t … t + horizon − 1 (fermetures déclarées à 0)."""
+    dates, y, st = view.history(key)
+    if not len(y):
+        return None
+    store = view.series_ids[key][0]
+    dow = np.concatenate([dates.dayofweek.to_numpy(), (dates[-1].dayofweek + 1 + np.arange(horizon)) % 7])
+    opening = _declared_calendar(view, "ouverture", store)
+    closed = np.array([opening.get(view.date + pd.Timedelta(days=i)) == "ferme" for i in range(horizon)])
+    return dev_forecast(y, st, dow, len(y) - 1, horizon, closed)
+
+
+def shelf_cap(view: S.InfoView, key: str, q: int) -> Tuple[int, Optional[Dict[str, Any]]]:
+    """Variante P1 (PROTOCOLE_L08_A §8) : plafond de la quantité exécutée à ce qui est consommable avant expiration
+    (`perishability.shelf_life_cap`), arrondi au multiple inférieur ; sous le minimum de commande → 0. Tracé."""
+    sl = view.shelf_life_declared
+    if q <= 0 or not sl:
+        return q, None
+    lead = view.planned_lead if view.planned_lead is not None else 7
+    f = _forecast(view, key, lead + int(sl) + 1)
+    if f is None:
+        return q, {"statut": "non_verifiable", "motif": "prevision_indisponible"}
+    cons = {view.date + pd.Timedelta(days=i): float(v) for i, v in enumerate(f)}
+    res = PE.shelf_life_cap(t=view.date, consumption=cons, lots=view.lots(key),
+                            arrival=view.date + pd.Timedelta(days=lead), shelf_life_days=int(sl))
+    if res["max_quantity"] is None:
+        return q, {"statut": "non_verifiable", "manque": res["missing"]}
+    cons_ = view.constraints
+    step = cons_.get("order_multiple") or cons_.get("pack_size") or 1
+    cap = int(math.floor(res["max_quantity"] / step) * step)
+    if cap < (cons_.get("min_order_quantity") or 0):
+        cap = 0
+    return min(q, cap), {"statut": "verifie", "plafond": cap, "quantite_avant": q}
+
+
+# --------------------------------------------------------------------------------------------- règle de continuité
 class Fallback:
     """Règle de continuité indépendante, fixée avant mesure (protocole L07 §6) : aux jours de commande hebdomadaires,
     cible = moyenne des ventes observées non censurées des 28 derniers jours × (R + L + R) jours, commande =
     cible − position connue (disponible − attente + restes ouverts), arrondie aux contraintes. L = délai déclaré, sinon
-    7 jours (hypothèse de la règle). Stock inconnu : « vendu-remplacé » (ventes observées des R derniers jours)."""
+    7 jours (hypothèse de la règle). Stock inconnu : « vendu-remplacé » (ventes observées des R derniers jours).
+
+    M05-L08-A (`PROTOCOLE_L08_A.md` §4) : `mode` F0 `hebdomadaire` (référence L07 inchangée, sans condition
+    d'admissibilité), F1 `quotidien` (les autres jours, si position ≤ m × (L + R)), F2 `risque` (les autres jours, si
+    position < m × (j + L), j = jours jusqu'à la prochaine revue). F1/F2 ont leurs propres conditions d'admissibilité ;
+    à défaut, alerte de revue humaine et aucune commande. Les commandes déjà émises sont dans la position."""
     name = "repli_seul"
     source = S.FALLBACK
 
+    def __init__(self, mode: str = FB_WEEKLY, shelf_cap: bool = False):
+        if mode not in (FB_WEEKLY, FB_DAILY, FB_RISK):
+            raise ValueError("Secours inconnu.")
+        self.mode, self.shelf_cap = mode, shelf_cap
+        self.alerts: List[Dict[str, Any]] = []
+        self.triggers: Dict[str, int] = {}
+        if mode != FB_WEEKLY:
+            self.name = f"repli_{mode}"
+
     def is_day(self, t: int, view: S.InfoView) -> bool:
-        return view.date.weekday() == view.review_weekday
+        return self.mode != FB_WEEKLY or view.date.weekday() == view.review_weekday
+
+    def _mean(self, view: S.InfoView, key: str) -> Optional[float]:
+        _, y, st = view.history(key)
+        for w in (28, 91):
+            ok = np.isin(st[-w:], OBSERVED) & ~np.isnan(y[-w:].astype(float))
+            if ok.sum() >= 7:
+                return float(y[-w:][ok].mean())
+        return None
+
+    def position(self, view: S.InfoView, key: str) -> float:
+        snap = view.snapshot(key)
+        return snap["physical"] - snap["reserved"] - view.backlog(key) + sum(ln["remaining"] for ln in view.lines(key))
+
+    def admissible(self, view: S.InfoView, key: str) -> Tuple[bool, Optional[str]]:
+        cons = view.constraints
+        lo, hi = cons.get("min_order_quantity"), cons.get("max_order_quantity")
+        if lo is not None and hi is not None and lo > hi:
+            return False, "secours_contraintes_incompatibles"
+        if not view.stock_known:
+            _, y, st = view.history(key)
+            ok = np.isin(st[-view.review_days:], OBSERVED + ("stockout",))
+            return (True, None) if ok.any() else (False, "secours_ventes_observees_insuffisantes")
+        if self._mean(view, key) is None:
+            return False, "secours_ventes_observees_insuffisantes"
+        return True, None
+
+    def trigger(self, t: int, view: S.InfoView, key: str) -> Optional[str]:
+        if view.date.weekday() == view.review_weekday:
+            return "revision_hebdomadaire"
+        if self.mode == FB_WEEKLY or not view.stock_known:
+            return None
+        m = self._mean(view, key)
+        if m is None:
+            return None
+        lead = view.planned_lead if view.planned_lead is not None else 7
+        pos = self.position(view, key)
+        if self.mode == FB_DAILY:
+            return "quotidien_sous_seuil" if pos <= m * (lead + view.review_days) else None
+        j = (view.review_weekday - view.date.weekday()) % 7 or 7
+        return "risque_avant_prochaine_revision" if pos < m * (j + lead) else None
 
     def quantity(self, t: int, view: S.InfoView, key: str) -> int:
         _, y, st = view.history(key)
@@ -119,14 +212,49 @@ class Fallback:
             m = float(y[-91:][ok91].mean()) if ok91.any() else 0.0
         lead = view.planned_lead if view.planned_lead is not None else 7
         target = m * (r + lead + r)
-        snap = view.snapshot(key)
-        pos = snap["physical"] - snap["reserved"] - view.backlog(key) + sum(ln["remaining"] for ln in view.lines(key))
-        return _round_to_constraints(target - pos, view.constraints)
+        q = _round_to_constraints(target - self.position(view, key), view.constraints)
+        if self.mode != FB_WEEKLY and q > 0:                # F1/F2 : jamais au-delà de la capacité déclarée
+            cap = (view.declared.get(key) or {}).get("capacity", view.capacity_declared)
+            if cap is not None:
+                snap = view.snapshot(key)
+                room = cap - snap["physical"] - sum(ln["remaining"] for ln in view.lines(key))
+                cons = view.constraints
+                step = cons.get("order_multiple") or cons.get("pack_size") or 1
+                if q > room:
+                    q = int(max(0, math.floor(room / step) * step))
+                    if q < (cons.get("min_order_quantity") or 0):
+                        q = 0
+        return q
+
+    def act(self, t: int, view: S.InfoView, key: str, level: Optional[str] = None,
+            detail: Optional[Mapping[str, Any]] = None) -> Optional[S.Decision]:
+        """Décision du secours pour une série dont la chaîne n'a produit aucune action exécutable (None = aucune)."""
+        if self.mode != FB_WEEKLY:
+            ok, why = self.admissible(view, key)
+            if not ok:
+                self.alerts.append({"day": t, "key": key, "reason": why})
+                return None
+        trig = self.trigger(t, view, key)
+        if trig is None:
+            return None
+        q = self.quantity(t, view, key)
+        extra: Dict[str, Any] = {"fallback_trigger": trig}
+        if self.shelf_cap:
+            q, info = shelf_cap(view, key, q)
+            if info:
+                extra["peremption"] = info.get("statut")
+        self.triggers[trig] = self.triggers.get(trig, 0) + 1
+        return S.Decision(q, self.source, level, {**dict(detail or {}), **extra})
 
     def decide(self, t: int, view: S.InfoView) -> Dict[str, S.Decision]:
         if not self.is_day(t, view):
             return {}
-        return {k: S.Decision(self.quantity(t, view, k), self.source) for k in view.keys}
+        out = {}
+        for k in view.keys:
+            d = self.act(t, view, k)
+            if d is not None:
+                out[k] = d
+        return out
 
 
 class Stock90(Fallback):
@@ -165,13 +293,15 @@ class HorizonDecider:
     def __init__(self, policy: str, params: Mapping[str, Any], *, review: str, level: float = 0.90,
                  strategy: str = HORIZON_PLUS_FALLBACK, thresholds: PR.Thresholds = PR.Thresholds(),
                  r1b: bool = True, g1: bool = True, fallback: Optional[Fallback] = None,
-                 scope_fn: Optional[Callable] = None, groups_fn: Optional[Callable] = None, name: Optional[str] = None):
-        if strategy not in (HORIZON_PLUS_FALLBACK, HORIZON_PLUS_B):
+                 scope_fn: Optional[Callable] = None, groups_fn: Optional[Callable] = None, name: Optional[str] = None,
+                 shelf_cap: bool = False):
+        if strategy not in (HORIZON_PLUS_FALLBACK, HORIZON_PLUS_B, HORIZON_PLUS_HUMAN):
             raise ValueError("Stratégie inconnue.")
         self.policy, self.params, self.review, self.level = policy, dict(params), review, level
         self.strategy, self.th, self.r1b, self.g1 = strategy, thresholds, r1b, g1
         self.fallback = fallback or Fallback()
         self.scope_fn, self.groups_fn = scope_fn, groups_fn
+        self.shelf_cap = shelf_cap
         self.name = name or f"{policy}|{strategy}"
         self._org: Optional[str] = None
         self._epoch: Optional[int] = None
@@ -215,8 +345,11 @@ class HorizonDecider:
             sn = view.snapshot(key)
             if sn is not None:
                 d0 = str((date - pd.Timedelta(days=1)).date())
-                avail = sn["physical"] - sn["reserved"] - view.backlog(key)   # attente connue déduite une fois
-                for m, q in (("final", sn["physical"]), ("disponible", avail)):
+                avail = sn["physical"] - sn["reserved"]
+                meas = [("final", sn["physical"]), ("disponible", avail)]
+                if view.mode == S.BACKORDER:          # L08-A (STK-14a) : attente publiée à part, jamais déduite
+                    meas.append(("attente_clients", view.backlog(key)))
+                for m, q in meas:
                     snaps.append({"store_id": store, "product_id": prod, "measure": m, "quantity": str(q),
                                   "effective_date": d0, "known_at": d0 + END, "unit": view.unit,
                                   "source": "simulation", "organization_id": org})
@@ -250,11 +383,14 @@ class HorizonDecider:
             out[key] = (dates, y, st, dates.dayofweek.to_numpy())
         return out
 
-    def _calibrate(self, t: int, view: S.InfoView, durations: List[int]) -> None:
-        """Tables et contrôle par durée, avec l'historique observé connu à t (trajectoire propre de la politique)."""
-        hist = self._forecasts(view)
-        date = view.date
-        cal_end = date - pd.Timedelta(days=CONTROL_DAYS)
+    forecast_version = "dev-l07"
+
+    def _central(self, view: S.InfoView, key: str, y, st, dow, closed) -> Optional[np.ndarray]:
+        """Prévision centrale émise à la fin de t − 1 (développement ; remplacée par M04 dans la recette L08-A)."""
+        return dev_forecast(y, st, dow, len(y) - 1, H_PROJ, closed) if len(y) else None
+
+    def _calibration_preds(self, hist: Mapping[str, Any]) -> pd.DataFrame:
+        """Prévisions hors échantillon (origines hebdomadaires) servant à l'étalonnage L03."""
         rows = []
         for key, (dates, y, st, dow) in hist.items():
             n = len(y)
@@ -269,8 +405,15 @@ class HorizonDecider:
                 rows.append(pd.DataFrame({"series_key": key, "origin": dates[o], "h": hh, "y_true": y[o + hh],
                                           "y_pred": f, "censored": st[o + hh] == "stockout",
                                           "closed": closed[o + hh]}))
-        preds = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(
+        return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(
             columns=["series_key", "origin", "h", "y_true", "y_pred", "censored", "closed"])
+
+    def _calibrate(self, t: int, view: S.InfoView, durations: List[int]) -> None:
+        """Tables et contrôle par durée, avec l'historique observé connu à t (trajectoire propre de la politique)."""
+        hist = self._forecasts(view)
+        date = view.date
+        cal_end = date - pd.Timedelta(days=CONTROL_DAYS)
+        preds = self._calibration_preds(hist)
         groups = {}
         for key, (dates, y, st, dow) in hist.items():
             m = (dates <= cal_end) & (st != "absent")
@@ -382,16 +525,29 @@ class HorizonDecider:
         for key, c in chain.items():           # journal complet de la chaîne (y compris sans action ce jour-là)
             self.log.append({"day": t, "key": key, "executable": c["executable"],
                              **{f"d_{k}": v for k, v in c["detail"].items()}})
+        review_day = view.date.weekday() == view.review_weekday
         for key in view.keys:
             c = chain.get(key)
             if c is not None and c["executable"]:
-                out[key] = S.Decision(c["quantity"], S.HORIZON_A, c["level"], c["detail"])
+                out[key] = self._capped(view, key, S.Decision(c["quantity"], S.HORIZON_A, c["level"], c["detail"]))
             elif c is not None and self.strategy == HORIZON_PLUS_B and c["scenario_quantity"] is not None:
-                out[key] = S.Decision(c["scenario_quantity"], S.SCENARIO_B, c["level"], c["detail"])
+                out[key] = self._capped(view, key, S.Decision(c["scenario_quantity"], S.SCENARIO_B, c["level"],
+                                                              c["detail"]))
+            elif c is not None and self.strategy == HORIZON_PLUS_HUMAN and review_day and c["level"] == E.B and \
+                    c["scenario_quantity"] is not None:
+                out[key] = self._capped(view, key, S.Decision(c["scenario_quantity"], S.HUMAN, c["level"],
+                                                              c["detail"]))
             elif fb_day:
-                out[key] = S.Decision(self.fallback.quantity(t, view, key), S.FALLBACK,
-                                      c["level"] if c else None, c["detail"] if c else {"chain": False})
+                d = self.fallback.act(t, view, key, c["level"] if c else None, c["detail"] if c else {"chain": False})
+                if d is not None:
+                    out[key] = d
         return out
+
+    def _capped(self, view: S.InfoView, key: str, d: S.Decision) -> S.Decision:
+        if not self.shelf_cap:
+            return d
+        q, info = shelf_cap(view, key, d.quantity)
+        return S.Decision(q, d.source, d.level, {**dict(d.detail), "peremption": (info or {}).get("statut")})
 
     def _chain(self, t: int, view: S.InfoView) -> Dict[str, Dict[str, Any]]:
         org, date, th = view.organization_id, view.date, self.th
@@ -404,13 +560,13 @@ class HorizonDecider:
                 if len(dates) else (date.dayofweek + np.arange(H_PROJ)) % 7
             opening = _declared_calendar(view, "ouverture", store)
             closed = np.array([opening.get(date + pd.Timedelta(days=i)) == "ferme" for i in range(H_PROJ)])
-            f = dev_forecast(y, st, dow, len(y) - 1, H_PROJ, closed) if len(y) else None
+            f = self._central(view, key, y, st, dow, closed)
             fc[key] = f
             for i in range(H_PROJ):
                 cons_rows.append({"organization_id": org, "store_id": store, "product_id": prod,
                                   "date": date + pd.Timedelta(days=i),
                                   "quantity": (float(f[i]) if f is not None else np.nan), "unit": view.unit,
-                                  "issued_at": date - pd.Timedelta(days=1), "version": "dev-l07",
+                                  "issued_at": date - pd.Timedelta(days=1), "version": self.forecast_version,
                                   "source": "prévision"})
         cal = self._frames["calendars"]
         if cal is not None:                 # fenêtre utile seulement (mêmes lignes connues, coût réduit)
@@ -431,11 +587,20 @@ class HorizonDecider:
         th, date = self.th, view.date
         store, prod, sup = view.series_ids[key]
         deliv = _declared_calendar(view, "livraison", store)
-        obs = view.observed_leads(key)
+        # L08-A (STK-17) : délais observés sans les réceptions dont le délai nominal est indéterminable (report
+        # calendaire), et report connu à t appliqué à la durée de protection (même règle que la projection)
+        rows = [{"placed": view.start + pd.Timedelta(days=ln["placed"]),
+                 "receipt": (view.start + pd.Timedelta(days=max(d for d, _ in ln["receipts"]))
+                             if ln["receipts"] else None),
+                 "status": ("recue" if ln["status"] == "recue" and ln["cancelled"] == 0 else "non_recue"),
+                 "supplier_id": sup} for ln in view.lines(key)]
+        ul = PR.unambiguous_leads(rows, deliv, supplier_id=sup)
+        obs = [int(x) for x in (view._sim.spec[key].history_leads or [])] + ul["leads"]
         period = PR.protection_period(date, review=self.review, lead_unit=PR.CALENDAR_DAYS,
                                       review_days=view.review_days if self.review == PR.PERIODIC else 0,
                                       lead_days=view.planned_lead, observed_leads=obs, delivery_calendar=deliv,
-                                      receipts_before_sales=True, thresholds=th)
+                                      receipts_before_sales=True, thresholds=th,
+                                      delivery_postponement="jour_ouvert_suivant")
         durs = [int(k) for k in (period.get("durations") or {})]
         central = {d: (float(np.sum(f[:d])) if f is not None and d <= len(f) else None) for d in durs}
         self._ctx.setdefault("alt", {}).pop(key, None)       # portée de comparaison d'une expérience (M2)
@@ -490,6 +655,9 @@ class HorizonDecider:
                   "reprise": bool(h.get("reprise")), "regime": h.get("regime_change"),
                   "g1": "mixture_control" in prot, "durations": len(durs), "target": prot.get("target_stock"),
                   "control_n": _control_n(prot), "policy": self.policy,
+                  "censure_ref_B": bool(h.get("censored_share") and h["censored_share"] <= th.censored_share_max),
+                  "inactivite_indeterminee": bool(h.get("inactivity_undetermined")),
+                  "leads_exclus": sum(ul["excluded"].values()),
                   "m0_qualified": self._ctx.get("alt", {}).get(key)}
         if pst == BS.NOT_REVIEW_DAY:
             executable = False

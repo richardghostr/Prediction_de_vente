@@ -42,7 +42,7 @@ from src.inventory import temporal as T
 LOST, BACKORDER = "ventes_perdues", "commandes_en_attente"
 RECEIPTS_FIRST, SALES_FIRST, CONDITIONAL = "receptions_avant_ventes", "ventes_avant_receptions", "conditionnel"
 END_OF_DAY = {"final": True, "physique": True, "disponible": True, "reserve": True, "en_transit": True,
-              "initial": False}
+              "initial": False, "attente_clients": True}
 ASSUMED_TIMING = {"physique", "disponible", "reserve"}          # moment non précisé par le contrat
 NUMERIC, CONDITIONAL_STATUS, NOT_NUMERIC = "chiffrée", "conditionnelle", "non_chiffrable"
 SERIES = ("organization_id", "store_id", "product_id")
@@ -108,6 +108,10 @@ def _base(snaps: pd.DataFrame) -> Dict[str, Any]:
         return out
     r0 = row.iloc[0]
     out.update(point=best, measure=str(r0["measure"]), effective=best[0], age_from=best[0])
+    # attente clients (STK-14a) : retenue seulement au MÊME instant que le relevé de base
+    att = snaps[(snaps["measure"] == "attente_clients") & snaps["quantity"].notna()]
+    att = att[att.apply(point, axis=1) == best] if not att.empty else att
+    out["backlog"] = float(att["quantity"].iloc[0]) if not att.empty else 0.0
     if r0["measure"] in ASSUMED_TIMING:
         out["assumptions"].append("moment_releve_suppose_fin_de_journee")
     if not phys.empty:
@@ -218,6 +222,8 @@ def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: st
             b = {"point": (t, 0), "physical": None, "sellable": float(decl), "effective": t, "measure": "déclaré"}
             reasons.append("hypothese_stock_declaree")
             status = CONDITIONAL_STATUS
+        if float(b.get("backlog") or 0.0) > 0 and mode == LOST:
+            reasons.append("attente_clients_hors_mode")              # pas d'attente en ventes perdues : à vérifier
         start_day = b["point"][0] + pd.Timedelta(days=b["point"][1])
         age = float((t - b["effective"]).days)
         if max_age_days is None:
@@ -347,7 +353,7 @@ def _simulate(span, start_day, b, confirmed, planned, cs, store, opening, mode, 
     cmap = {pd.Timestamp(d): (q if pd.notna(q) else np.nan) for d, q in zip(cs["date"], cs["quantity"])}
     phys = b.get("physical")
     sell = b["sellable"]
-    backlog = 0.0
+    backlog = float(b.get("backlog") or 0.0) if mode == BACKORDER else 0.0      # attente connue au relevé (L08-A)
     rows, flags = [], []
     unknown = False
     for d in span:
