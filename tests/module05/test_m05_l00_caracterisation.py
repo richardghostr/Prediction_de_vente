@@ -90,23 +90,24 @@ def test_no_operational_inventory_fields_exist_in_the_engine_config():
                         "review_period", "on_hand"}
 
 
-def test_ui_states_nine_out_of_ten_per_product_without_reading_the_measure():
-    """STK-05 : la fiche produit affiche « 9 fois sur 10 (mesuré) » sous forme de texte fixe ; ce n'est pas la
-    couverture mesurée, qui est globale à l'espace et peut s'écarter fortement par profil."""
+def test_ui_no_longer_promises_nine_out_of_ten_per_product():
+    """STK-05 — CONFINÉ en M05-L01 (test inversé) : plus de « 9 fois sur 10 (mesuré) » par produit, plus de
+    « couvre la demande ». Défaut non résolu : la table reste commune à tous les produits (L03)."""
     s = (JS / "views" / "series.js").read_text(encoding="utf-8")
-    assert "aurait couvert les ventes de la semaine 9 fois sur 10 (mesuré, sans garantie)" in s
     f = (JS / "views" / "forecasts.js").read_text(encoding="utf-8")
-    assert "quantité qui couvre la demande des 7 prochains jours 9 fois sur 10" in f
+    assert "9 fois sur 10 (mesuré" not in s and "couvre la demande" not in f
+    assert "étalonnage commun à tous vos produits" in s and "étalonné en commun sur tous vos produits" in f
 
 
-def test_ui_tells_to_order_the_advised_stock_without_current_stock_or_lead_time():
-    """STK-06 : des messages conseillent de « commander le stock conseillé ». Or ce chiffre est un niveau de
-    ventes probable sur 7 jours. Il ignore le stock déjà présent, les commandes en cours et le délai de
-    livraison : commander ce montant en plus du stock existant peut créer du surstock."""
+def test_ui_no_longer_tells_to_order_the_advised_stock():
+    """STK-06 et STK-10 — CONFINÉS en M05-L01 (test inversé) : aucune consigne « commandez … » tirée d'un quantile
+    de ventes ou d'un biais global. Défaut non résolu : aucune quantité à commander n'est calculable (L04)."""
     ui = (JS / "ui.js").read_text(encoding="utf-8")
     svc = (ROOT / "src" / "serve" / "service.py").read_text(encoding="utf-8")
-    assert "commandez le stock conseillé" in ui
-    assert "commandez plutôt le « stock conseillé » que la prévision moyenne" in svc
+    models = (JS / "views" / "models.js").read_text(encoding="utf-8")
+    for txt in (ui, svc, models):
+        assert "commandez le stock conseillé" not in txt and "commandez plutôt" not in txt.lower()
+        assert "Commandez un peu moins" not in txt and "commander légèrement moins" not in txt
 
 
 @pytest.fixture

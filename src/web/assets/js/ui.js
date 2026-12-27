@@ -133,7 +133,7 @@ export const PROFILE = {
   smooth: { label: "Régulier", cls: "good", text: "Se vend presque tous les jours, en quantités assez stables : la prévision jour par jour est utilisable." },
   erratic: { label: "Variable", cls: "warning", text: "Se vend presque tous les jours, mais en quantités très variables : fiez-vous plutôt au total de la semaine." },
   intermittent: { label: "Intermittent", cls: "warning", text: "Ne se vend pas tous les jours : le jour exact d'une vente est imprévisible, le total de la semaine l'est beaucoup moins." },
-  lumpy: { label: "Rare, gros volumes", cls: "critical", text: "Se vend rarement, parfois en grosses quantités (commandes) : raisonnez à la semaine et commandez le stock conseillé." },
+  lumpy: { label: "Rare, gros volumes", cls: "critical", text: "Se vend rarement, parfois en grosses quantités (commandes) : raisonnez à la semaine ; la fourchette haute aide à juger le risque, elle ne fixe pas une quantité à commander." },
   sparse: { label: "Trop peu de ventes", cls: "info", text: "Trop peu de ventes dans l'historique pour juger de sa régularité." },
   new: { label: "Nouveau", cls: "info", text: "Absent de l'historique utilisé pour apprendre : prévision fondée sur peu de données." },
 };

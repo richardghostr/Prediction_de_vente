@@ -275,6 +275,15 @@ def day_band(ctx: Ctx, key: str, pred, h=None, closed=None) -> Tuple[np.ndarray,
     return q.get(0.1, nan), q.get(0.9, nan)
 
 
+# M05-L01 (confinement STK-05, STK-06) : signification publiée avec `stock_90` et les quantiles de la semaine.
+STOCK_90_MEANING = {
+    "kind": "quantile_nominal_ventes_7j", "level": 0.9, "horizon_days": 7, "basis": "ventes enregistrées",
+    "calibration": "commune à toutes les séries de l'espace (bloc d'étalonnage de la validation)",
+    "per_product_service_level": False, "order_quantity": False,
+    "not_considered": ["stock présent", "commandes en cours", "délai de livraison", "contraintes de commande"],
+}
+
+
 def week_quantiles(ctx: Ctx, total) -> Optional[Dict[str, float]]:
     """Demande des 7 prochains jours d'une série : médiane et quantile 90 % (« stock qui suffit 9 fois sur
     10 »), et le plus haut quantile étalonné (97,5 % depuis L09, 95 % avant) ; None si non étalonnée."""
@@ -807,13 +816,13 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                         "detail": "À ce niveau de détail, prévoir « aucune vente » se tromperait autant que nos "
                                   "prévisions. " + totals + "C'est fréquent pour des ventes rares et par grosses "
                                   "quantités (grossiste, commandes).",
-                        "expert": tech + ". Lire les totaux hebdomadaires et le stock conseillé (quantile 90 % "
-                                  "étalonné sur la validation)."})
+                        "expert": tech + ". Lire les totaux hebdomadaires et leurs quantiles (90 % nominal, "
+                                  "étalonnage commun sur la validation)."})
         elif w is not None and w > 0.3:
             fl = (test_report(ctx, run_dir_id(ctx)) or {}).get("analysis", {}).get("noise_floor")
             item = {"level": "serious", "title": "Prévisions au jour le jour peu précises",
                     "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
-                              "Fiez-vous plutôt au total de la semaine et au stock conseillé."}
+                              "Fiez-vous plutôt au total de la semaine et à sa fourchette."}
             if fl and fl.get("WAPE") is not None and fl["WAPE"] >= 0.8 * w:
                 # l'écart vient surtout du hasard des achats, pas d'un défaut du modèle
                 per_day = f"{fl['mean_per_day']:.1f}".replace(".", ",")
@@ -823,7 +832,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                                     f"même une prévision parfaite de la demande s'écarterait d'environ "
                                     f"{_pct_fr(fl['WAPE'], 0)} : le hasard des achats d'un jour ne se prévoit pas. "
                                     "Sur la semaine, ces hasards se compensent : fiez-vous au total de la semaine "
-                                    "et au stock conseillé."),
+                                    "et à sa fourchette."),
                             expert=(f"WAPE test {w:.3f} ; plancher Poisson (prévision = demande moyenne) "
                                     f"{fl['WAPE']:.3f} au jour, {fl['weekly_WAPE']:.3f} sur 7 jours. "
                                     "Borne basse : une demande plus dispersée que Poisson relève le plancher."))
@@ -841,11 +850,12 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
             if b < 0:
                 out.append({"level": "warning", "title": "Nos prévisions sont un peu basses",
                             "detail": f"Elles ont été en moyenne {_pct_fr(-b)} sous les ventes réelles : "
-                                      "commandez plutôt le « stock conseillé » que la prévision moyenne."})
+                                      "tenez-en compte avant de décider de vos commandes (stock présent, commandes en "
+                                      "cours et délais ne sont pas connus d'Horizon)."})
             else:
                 out.append({"level": "warning", "title": "Nos prévisions sont un peu hautes",
                             "detail": f"Elles ont été en moyenne {_pct_fr(b)} au-dessus des ventes réelles : "
-                                      "attention au surstock."})
+                                      "tenez-en compte avant de décider de vos commandes."})
     if s.get("excluded"):
         n = len(s["excluded"])
         out.append({"level": "info", "title": f"{n} produit(s) mis de côté" if n > 1 else "1 produit mis de côté",
@@ -1000,7 +1010,8 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "spark_fc": [_f(v) for v in spark_fc.loc[k].tolist()],
         })
     return {"horizon": H, "start": str((last + pd.Timedelta(days=1)).date()),
-            "rows": rows, "warnings": warns, "evaluated_horizon": info.get("evaluated_horizon")}
+            "rows": rows, "warnings": warns, "evaluated_horizon": info.get("evaluated_horizon"),
+            "stock_90_meaning": STOCK_90_MEANING}
 
 
 def export_csv(ctx: Ctx, horizon: int = 7) -> str:
@@ -1126,7 +1137,8 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
                       "revenue": _f(r.get("revenue_pred")),
                       # ML-55 : jour fermé déclaré (prévision nulle, motif « fermeture »)
                       "closed": r.get("fallback_method") == "fermeture"} for i, (_, r) in enumerate(per.iterrows())],
-        "week": {"pred": _f(per.loc[per["h"] <= 7, "pred"].sum()), **({k: _f(v) for k, v in wq.items()} if wq else {})},
+        "week": {"pred": _f(per.loc[per["h"] <= 7, "pred"].sum()), **({k: _f(v) for k, v in wq.items()} if wq else {}),
+                 "meaning": STOCK_90_MEANING},
         "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
         "plan_days": _plan_days(ctx, str(store), str(product), last),
         "test": {"wape": _f(t.get("WAPE")), "bias": _f(t.get("bias_pct")), "mae": _f(t.get("MAE")),

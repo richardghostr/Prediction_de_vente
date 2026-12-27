@@ -187,6 +187,7 @@ function simpleBody(p, s) {
   const worst = worstSeries(ta, 5);
   const b = t.bias_pct;
   const cov = ta?.quantile_coverage?.week?.["0.9"]?.coverage;
+  const covN = ta?.quantile_coverage?.week?.["0.9"]?.n;
   const wp = ta?.without_plan;
   const noPlan = wp && wp.without_plan.weekly_WAPE > 1.1 * wp.with_plan.weekly_WAPE ? wp.without_plan.weekly_WAPE : null;
   const rel = relOf(t.WAPE);
@@ -211,10 +212,10 @@ function simpleBody(p, s) {
             <div class="d">La méthode de bon sens consiste à reprendre les ventes du même jour de la semaine précédente.</div></div></div>` : ""}
           ${b != null ? `<div class="alert ${Math.abs(b) > 0.05 ? "warning" : "good"}"><span class="ic">${icon(Math.abs(b) > 0.05 ? "warning" : "good")}</span><div>
             <div class="t">${Math.abs(b) <= 0.03 ? "Ni trop hautes, ni trop basses en moyenne" : b < 0 ? `En moyenne ${pct(-b)} en dessous des ventes réelles` : `En moyenne ${pct(b)} au-dessus des ventes réelles`}</div>
-            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Appuyez-vous sur le « stock conseillé » plutôt que sur la prévision moyenne pour éviter les ruptures." : "Commandez un peu moins que la prévision pour limiter le surstock."}</div></div></div>` : ""}
-          ${cov != null ? `<div class="alert ${Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning"}"><span class="ic">${icon(Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning")}</span><div>
-            <div class="t">Le stock conseillé a suffi ${num(cov * 10, 1)} semaines sur 10</div>
-            <div class="d">Il est calculé pour couvrir les ventes d'une semaine 9 fois sur 10 (des ventes enregistrées, pas la demande : un jour de rupture, elles sous-estiment ce que les clients auraient acheté). Vérifié sur les mois de contrôle, jamais utilisés pour le calculer${Math.abs(cov - 0.9) > 0.05 ? (cov < 0.9 ? " : un peu juste, gardez une petite marge." : " : un peu large, vous pouvez commander légèrement moins.") : "."}</div></div></div>` : ""}
+            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Nos prévisions ont été plutôt basses : tenez-en compte avant de décider de vos commandes." : "Nos prévisions ont été plutôt hautes : tenez-en compte avant de décider de vos commandes."}</div></div></div>` : ""}
+          ${cov != null ? `<div class="alert info" data-testid="cov-90"><span class="ic">${icon("info")}</span><div>
+            <div class="t">Ventes hautes 7 j : dépassées dans ${pct(1 - cov, 0)} des cas vérifiés (attendu : environ 10 %)</div>
+            <div class="d">Mesuré sur ${covN != null ? `${num(covN, 0)} semaines-produits` : "les semaines-produits"} de la période de contrôle${per ? ` (${date(per[0])} → ${date(per[1])})` : ""}, tous produits confondus, jamais utilisée pour l'étalonnage. Les semaines comptant un jour inconnu ou une rupture de stock sont exclues, et ce sont des ventes enregistrées, pas la demande. Cette mesure d'ensemble ne dit pas ce qui se passe pour chaque produit et n'est pas un niveau de service.</div></div></div>` : ""}
         </div>
       </div></div>
       <div class="card"><div class="card-head"><div><h2>Selon le jour de la semaine</h2><div class="sub">Écart moyen jour par jour</div></div></div>

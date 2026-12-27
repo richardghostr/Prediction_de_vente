@@ -14,7 +14,7 @@ const COLS = [
   { k: "previous", label: "Avant", r: true },
   { k: "delta_pct", label: "Variation", r: true },
   { k: "revenue", label: "CA prévu", r: true, opt: "revenue" },
-  { k: "stock_90", label: "Stock conseillé", r: true, opt: "stock" },
+  { k: "stock_90", label: "Ventes hautes 7 j", r: true, opt: "stock" },
   { k: "profile", label: "Ventes", opt: "profile" },
   { k: "wape_shown", label: "Écart", r: true },
   { k: "rel_shown", label: "Fiabilité" },
@@ -72,7 +72,7 @@ export async function render(el, c, alive) {
         <button class="btn ghost sm" id="f-clear">${icon("x")}Effacer</button>
       </div>
       <div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)">
-        <span class="small" id="f-sum"></span><span class="xs muted">Écart : de combien nos prévisions se sont trompées sur des mois jamais vus, par jour — ou par semaine (« /sem. ») pour les produits aux ventes irrégulières${c.expert ? " (WAPE test jour ou hebdo)" : ""}.${hasStock ? ` Stock conseillé : quantité qui couvre la demande des 7 prochains jours 9 fois sur 10${c.expert ? " (quantile 90 % étalonné sur la validation)" : ""}.` : ""}</span>
+        <span class="small" id="f-sum"></span><span class="xs muted">Écart : de combien nos prévisions se sont trompées sur des mois jamais vus, par jour — ou par semaine (« /sem. ») pour les produits aux ventes irrégulières${c.expert ? " (WAPE test jour ou hebdo)" : ""}.${hasStock ? ` Ventes hautes 7 j : quantile nominal 90 % des ventes prévues sur les 7 prochains jours, étalonné en commun sur tous vos produits${c.expert ? " (bloc d'étalonnage de la validation)" : ""} ; ni un niveau de service garanti par produit, ni une quantité à commander (stock présent, commandes en cours et délais non pris en compte).` : ""}</span>
       </div>
       <div class="table-wrap" style="max-height:calc(100vh - 330px);min-height:320px"><table class="t" id="f-table">
         <thead><tr>${cols.map((x) => `<th class="${x.r ? "r" : ""} ${x.nosort ? "" : "sortable"}" data-k="${x.k}" ${x.title ? `title="${x.title}"` : ""} ${x.nosort ? "" : 'tabindex="0"'}>${x.label}${x.nosort ? "" : '<span class="arrow"></span>'}</th>`).join("")}</tr></thead>
