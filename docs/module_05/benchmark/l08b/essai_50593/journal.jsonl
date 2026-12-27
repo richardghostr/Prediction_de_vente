@@ -1,0 +1,16 @@
+{"t": "2026-12-27T19:28:12", "evenement": "debut", "graines": [50593, 50593], "entreprises": ["supermarche", "ecommerce", "reseau", "fournisseur_variable", "perissables", "pieces"], "jours": null}
+{"t": "2026-12-27T19:28:31", "evenement": "unite", "graine": 50593, "entreprise": "supermarche", "configurations": ["repli_F0", "H_F0", "H_F0_R15"], "duree_s": 18.7, "code": 0, "arret_R15": null, "erreur": null}
+{"t": "2026-12-27T19:30:22", "evenement": "unite", "graine": 50593, "entreprise": "ecommerce", "configurations": ["repli_F0", "H_F0", "H_F0_R15"], "duree_s": 111.3, "code": 0, "arret_R15": null, "erreur": null}
+{"t": "2026-12-27T19:30:41", "evenement": "unite", "graine": 50593, "entreprise": "reseau", "configurations": ["repli_F0", "H_F0", "H_F0_R15"], "duree_s": 19.3, "code": 0, "arret_R15": null, "erreur": null}
+{"t": "2026-12-27T19:32:41", "evenement": "unite", "graine": 50593, "entreprise": "fournisseur_variable", "configurations": ["repli_F0", "H_F0", "H_F0_R15"], "duree_s": 119.5, "code": 0, "arret_R15": null, "erreur": null}
+{"t": "2026-12-27T19:34:04", "evenement": "unite", "graine": 50593, "entreprise": "perissables", "configurations": ["repli_F0", "H_F0", "H_F0_R15"], "duree_s": 83.2, "code": 0, "arret_R15": null, "erreur": null}
+{"t": "2026-12-27T19:35:47", "evenement": "unite", "graine": 50593, "entreprise": "pieces", "configurations": ["repli_F0", "H_F0", "H_F0_R15"], "duree_s": 102.9, "code": 0, "arret_R15": null, "erreur": null}
+{"t": "2026-12-27T19:35:47", "evenement": "fin", "incidents": 0}
+{"t": "2026-12-27T19:35:57", "evenement": "debut", "graines": [50593, 50593], "entreprises": ["supermarche", "ecommerce", "reseau", "fournisseur_variable", "perissables", "pieces"], "jours": null}
+{"t": "2026-12-27T19:35:57", "evenement": "deja_present", "graine": 50593, "entreprise": "supermarche"}
+{"t": "2026-12-27T19:35:57", "evenement": "deja_present", "graine": 50593, "entreprise": "ecommerce"}
+{"t": "2026-12-27T19:35:57", "evenement": "deja_present", "graine": 50593, "entreprise": "reseau"}
+{"t": "2026-12-27T19:35:57", "evenement": "deja_present", "graine": 50593, "entreprise": "fournisseur_variable"}
+{"t": "2026-12-27T19:35:57", "evenement": "deja_present", "graine": 50593, "entreprise": "perissables"}
+{"t": "2026-12-27T19:35:57", "evenement": "deja_present", "graine": 50593, "entreprise": "pieces"}
+{"t": "2026-12-27T19:35:57", "evenement": "fin", "incidents": 0}

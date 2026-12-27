@@ -663,7 +663,8 @@ class HorizonDecider:
                   "reprise": bool(h.get("reprise")), "regime": h.get("regime_change"),
                   "g1": "mixture_control" in prot, "durations": len(durs), "duration_days": sorted(durs),
                   "target": prot.get("target_stock"),
-                  "control_n": _control_n(prot), "policy": self.policy,
+                  "control_n": _control_n(prot), "control_coverage": _control_coverage(prot),
+                  "policy": self.policy,
                   "censure_ref_B": bool(h.get("censored_share") and h["censored_share"] <= th.censored_share_max),
                   "inactivite_indeterminee": bool(h.get("inactivity_undetermined")),
                   "leads_exclus": sum(ul["excluded"].values()),
@@ -672,6 +673,14 @@ class HorizonDecider:
             executable = False
         return {"executable": executable, "quantity": q_exec, "level": level, "scenario_quantity": scen_q,
                 "detail": detail}
+
+
+def _control_coverage(prot: Mapping[str, Any]) -> Optional[float]:
+    """Couverture statistique de contrôle la plus basse parmi les durées protégées (L08-B : publiée à côté du niveau
+    nominal, du service et des cycles ; jamais substituée à eux)."""
+    ctl = prot.get("control") or {}
+    cs = [v.get("coverage") for v in ctl.values() if v and v.get("coverage") is not None]
+    return float(min(cs)) if cs else None
 
 
 def _control_n(prot: Mapping[str, Any]) -> Optional[int]:

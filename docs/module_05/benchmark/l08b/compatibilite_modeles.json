@@ -1,0 +1,136 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_B.md §2",
+ "graine": 50593,
+ "series": 8,
+ "jours": 1094,
+ "modeles": {
+  "naive": {
+   "sans_etat": true,
+   "statut": "reconstitue",
+   "cadence_declaree_jours": null,
+   "secondes": 3.7,
+   "origines": 155,
+   "lignes": 52080,
+   "prevues": 52080,
+   "abstentions": 0,
+   "methodes": {
+    "modele": 52080
+   },
+   "part_repli_m04": 0.0,
+   "reentrainements": 0,
+   "refus_entrainement": [],
+   "duree_entrainements_s": 0
+  },
+  "seasonal_naive": {
+   "sans_etat": true,
+   "statut": "reconstitue",
+   "cadence_declaree_jours": null,
+   "secondes": 6.4,
+   "origines": 155,
+   "lignes": 52080,
+   "prevues": 52080,
+   "abstentions": 0,
+   "methodes": {
+    "modele": 44640,
+    "historique_serie": 7440
+   },
+   "part_repli_m04": 0.1429,
+   "reentrainements": 0,
+   "refus_entrainement": [],
+   "duree_entrainements_s": 0
+  },
+  "weekday_mean": {
+   "sans_etat": true,
+   "statut": "reconstitue",
+   "cadence_declaree_jours": null,
+   "secondes": 6.2,
+   "origines": 155,
+   "lignes": 52080,
+   "prevues": 52080,
+   "abstentions": 0,
+   "methodes": {
+    "modele": 44640,
+    "historique_serie": 7440
+   },
+   "part_repli_m04": 0.1429,
+   "reentrainements": 0,
+   "refus_entrainement": [],
+   "duree_entrainements_s": 0
+  },
+  "ets": {
+   "sans_etat": true,
+   "statut": "reconstitue",
+   "cadence_declaree_jours": null,
+   "secondes": 115.0,
+   "origines": 155,
+   "lignes": 52080,
+   "prevues": 52080,
+   "abstentions": 0,
+   "methodes": {
+    "modele": 49392,
+    "historique_serie": 2688
+   },
+   "part_repli_m04": 0.0516,
+   "reentrainements": 0,
+   "refus_entrainement": [],
+   "duree_entrainements_s": 0
+  },
+  "lightgbm": {
+   "sans_etat": false,
+   "statut": "reconstitue",
+   "cadence_declaree_jours": 91,
+   "secondes": 86.7,
+   "origines": 142,
+   "lignes": 47712,
+   "prevues": 47712,
+   "abstentions": 0,
+   "methodes": {
+    "modele": 47712
+   },
+   "part_repli_m04": 0.0,
+   "reentrainements": 11,
+   "refus_entrainement": [
+    {
+     "model": "lightgbm",
+     "retrain": "2024-02-16",
+     "status": "refus",
+     "code": "entrainement_impossible",
+     "explication": "le modèle n'a pas pu être entraîné avec l'historique connu à cette date (souvent trop court) : ces origines restent sans prévision",
+     "historique_jours": 15,
+     "motif": "IndexError: index -41 is out of bounds for axis 1 with size 15",
+     "origins": 13
+    }
+   ],
+   "duree_entrainements_s": 79.3
+  },
+  "ensemble": {
+   "sans_etat": false,
+   "statut": "reconstitue",
+   "cadence_declaree_jours": 91,
+   "secondes": 201.6,
+   "origines": 142,
+   "lignes": 47712,
+   "prevues": 47712,
+   "abstentions": 0,
+   "methodes": {
+    "modele": 40896,
+    "repli_membre": 6816
+   },
+   "part_repli_m04": 0.1429,
+   "reentrainements": 11,
+   "refus_entrainement": [
+    {
+     "model": "ensemble",
+     "retrain": "2024-02-16",
+     "status": "refus",
+     "code": "entrainement_impossible",
+     "explication": "le modèle n'a pas pu être entraîné avec l'historique connu à cette date (souvent trop court) : ces origines restent sans prévision",
+     "historique_jours": 15,
+     "motif": "IndexError: index -41 is out of bounds for axis 1 with size 15",
+     "origins": 13
+    }
+   ],
+   "duree_entrainements_s": 81.0
+  }
+ }
+}

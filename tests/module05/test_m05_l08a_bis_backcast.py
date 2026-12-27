@@ -114,3 +114,76 @@ def test_selection_avec_un_jour_inconnu_par_semaine(cfg, panel):
     assert BC._weekly_wape(rows) == pytest.approx(abs(25 - 12) / 25)
     assert BC._weekly_wape(rows[rows["h"] <= 6]) is None          # semaine non couverte jusqu'à h = 7
     assert BC.Procedure().version == 2
+
+
+# --- M05-L08-B (STK-19) : modèles à état, réentraînement espacé à cadence déclarée ---------------------------------
+GBM = BC.Procedure(candidates=("lightgbm",), horizon=14, min_selection_origins=4, selection_days=91,
+                   refit_every_days=56)
+
+
+def test_modele_a_etat_refuse_sans_cadence_declaree(cfg, panel):
+    with pytest.raises(BC.ModeleAvecEtat):
+        BC.build(cfg, panel, through=O1, proc=BC.Procedure(candidates=("lightgbm",), horizon=14,
+                                                           min_selection_origins=4, selection_days=91))
+
+
+def test_reentrainement_espace_sans_futur(cfg, panel):
+    """Chaque modèle est entraîné sur des lignes ≤ sa date de grille, elle-même ≤ toutes les origines qu'il sert ;
+    modifier les ventes après O1 ne change rien aux prévisions ≤ O1."""
+    a, cache, info = BC.build(cfg, panel, through=O1, proc=GBM)
+    assert info["reentrainements"] >= 2
+    first = min(f["retrain"] for f in cache.fits)
+    for f in cache.fits:
+        if f["status"] == "ok":
+            assert f["trained_through"] <= f["retrain"]
+        else:                     # seul le premier point de grille (14 jours d'historique) peut être refusé
+            assert f["retrain"] == first and f["code"] == "entrainement_impossible"
+    assert (pd.to_datetime(a["retrained_at"]) <= pd.to_datetime(a["origin"])).all()
+    refused = {f["retrain"] for f in cache.fits if f["status"] != "ok"}
+    assert not a["retrained_at"].astype(str).str[:10].isin(refused).any()       # aucune ligne servie par un refus
+    p2 = panel.copy()
+    after = p2["date"] > O1
+    p2.loc[after, "quantity"] = p2.loc[after, "quantity"] * 10 + 3
+    b, _, _ = BC.build(cfg, p2, through=O1, proc=GBM)
+    pd.testing.assert_frame_equal(_rows(a), _rows(b))
+    assert (a["model"] == "lightgbm").all()
+
+
+def test_reentrainement_espace_incremental_identique(cfg, panel):
+    full, _, _ = BC.build(cfg, panel, through=O2, proc=GBM)
+    _, c1, _ = BC.build(cfg, panel, through=O1, proc=GBM)
+    n1 = len(c1.fits)
+    inc, c2, info = BC.build(cfg, panel, through=O2, proc=GBM, cache=c1)
+    assert info["cache"] == "reutilise"
+    assert [f["retrain"] for f in c2.fits[:n1]] == [f["retrain"] for f in c1.fits]   # modèles réutilisés
+    pd.testing.assert_frame_equal(_rows(full), _rows(inc))
+
+
+def test_echec_d_entrainement_publie_jamais_substitue(cfg, panel, monkeypatch):
+    from src.models import registry
+    real = registry.make_model
+
+    class Boom:
+        def fit(self, df):
+            raise RuntimeError("entraînement impossible (test)")
+
+    monkeypatch.setattr(registry, "make_model", lambda name, c: Boom() if name == "lightgbm" and
+                        getattr(Boom, "armed", False) else real(name, c))
+    Boom.armed = True
+    # `stateless` lit le modèle réel : seul l'entraînement échoue
+    monkeypatch.setattr(BC, "stateless", lambda m: False)
+    out, cache, info = BC.build(cfg, panel, through=O1, proc=GBM)
+    assert info["reentrainements"] == 0 and len(info["refus_entrainement"]) >= 1
+    assert all(f["motif"].startswith("RuntimeError") for f in info["refus_entrainement"])
+    assert out.empty or out["y_pred"].isna().all()                  # aucune prévision, aucun autre modèle
+    assert out.empty or (out["model"] == "lightgbm").all()
+
+
+def test_ensemble_membres_entraines_a_la_date_de_grille(cfg, panel):
+    """L'ensemble est reconstitué avec ses membres entraînés sur les mêmes lignes ≤ date de grille (comme M04)."""
+    proc = BC.Procedure(candidates=("ensemble",), horizon=14, min_selection_origins=4, selection_days=91,
+                        refit_every_days=56)
+    out, cache, info = BC.build(cfg, panel, through=O1, proc=proc)
+    assert info["reentrainements"] >= 2 and len(out) and (out["model"] == "ensemble").all()
+    m = next(v for v in cache.models.values() if v)
+    assert set(m.members) == set(m.member_names)

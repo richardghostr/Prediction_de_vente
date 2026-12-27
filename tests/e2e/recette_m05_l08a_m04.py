@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import shutil
 import sys
 import tempfile
 import time
@@ -250,7 +249,8 @@ def main(argv=None) -> int:
             print(f"{c}: {out['entreprises'][c]['niveaux']} ({out['entreprises'][c]['duree_s']} s)", flush=True)
     finally:
         if not a.keep:
-            shutil.rmtree(work, ignore_errors=True)
+            import qa_owned  # marqueur supprimé en dernier, fichiers en lecture seule compris (L08-B §9)
+            qa_owned.remove_owned(work)
     X7.save(Path(a.out) if a.out else OUT, out)
     return 0
 

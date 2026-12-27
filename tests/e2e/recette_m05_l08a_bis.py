@@ -29,7 +29,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
 import tempfile
 import time
@@ -393,8 +392,13 @@ def main(argv=None) -> int:
     ap.add_argument("--companies", default=",".join(COMPANIES))
     ap.add_argument("--days", type=int, default=DAYS)
     ap.add_argument("--mise-au-point", action="store_true", help="graine 50588, sortie hors dépôt obligatoire")
+    ap.add_argument("--graine", type=int, help="L08-B : graine de développement 50501-50599, --out obligatoire")
     a = ap.parse_args(argv)
     seed = 50588 if a.mise_au_point else SEED
+    if a.graine is not None:
+        if not 50501 <= a.graine <= 50599 or not a.out:
+            raise SystemExit("--graine : plage de développement 50501-50599 seulement, avec --out.")
+        seed = a.graine
     if a.mise_au_point and not a.out:
         raise SystemExit("Mise au point : --out hors dépôt obligatoire.")
     X7.ram_guard()
@@ -426,7 +430,8 @@ def main(argv=None) -> int:
             out["unite_absente"] = unit_absent(keep["supermarche"][1], keep["supermarche"][0])
     finally:
         if not a.keep:
-            shutil.rmtree(work, ignore_errors=True)
+            import qa_owned  # marqueur supprimé en dernier, fichiers en lecture seule compris (L08-B §9)
+            qa_owned.remove_owned(work)
     X7.save(Path(a.out) if a.out else OUT, out)
     return 0
 

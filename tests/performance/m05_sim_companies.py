@@ -21,7 +21,8 @@ N_SIM = 210                           # jours simulés (30 semaines)
 BURN_IN = 28                          # initialisation, exclue des métriques
 START = pd.Timestamp("2027-02-01")    # un lundi ; révision et repli le lundi
 COMPANIES = ("supermarche", "ecommerce", "reseau", "grossiste", "saisonnier", "pieces", "perissables",
-             "historique_court", "fournisseur_variable", "ventes_seules")
+             "historique_court", "fournisseur_variable", "ventes_seules",
+             "historique_court_admis")        # L08-B : ajoutée EN FIN de liste (index des autres inchangés)
 DOW = pd.date_range(START - pd.Timedelta(days=N_HIST), periods=N_HIST + N_SIM).dayofweek.to_numpy()
 WD = np.array([0.8, 0.9, 1.0, 1.0, 1.2, 1.5, 0.6])
 
@@ -254,11 +255,13 @@ def build(name: str, seed: int, *, promotions: bool = True) -> S.Environment:
                   review="continue", costs={"currency": "EUR", "order_fixed": 5.0, "holding_per_unit_day": 0.05,
                                             "stockout_per_unit": 1.0, "expiry_per_unit": None})
         mult = 4
-    elif name == "historique_court":
+    elif name in ("historique_court", "historique_court_admis"):
+        # L08-B : « admis » = 160 jours, dans la plage 140-181 acceptée par M03 (plan_splits ≥ 140 jours)
         lead = np.full(N_SIM, 3)
+        nh = 120 if name == "historique_court" else 160
         for j in range(6):
             m = [10, 15, 6, 20, 8, 12][j]
-            specs.append(_series(f"S1|N{j}", np.full(n, float(m)), rd, lead=lead, n_hist=120,
+            specs.append(_series(f"S1|N{j}", np.full(n, float(m)), rd, lead=lead, n_hist=nh,
                                  labels={"profil": "historique_court", "evenements": {}}))
         rows = _calendar(specs, N_SIM, gaps=tuple(range(15, N_SIM, 30)))
         kw = dict(mode=S.LOST, planned_lead=3, constraints={}, review="periodique", costs=None)

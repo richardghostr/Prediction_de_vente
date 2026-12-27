@@ -1,0 +1,86 @@
+{
+ "protocole": "PROTOCOLE_L08_B.md §2",
+ "hypotheses": "M05-L08-B §2.3 : délai CONDITIONNEL avant qu'une procédure à état (LightGBM, ensemble) puisse être étalonnée par la\nseule accumulation de ses prévisions émises. Aucune donnée, aucun entraînement : règles lues dans le code\n(`protection.Thresholds`), décompte de `faisabilite_m05_l08a_bis.counts`.\n\nHypothèses (toutes nécessaires ; une seule rompue annule l'estimation) : une émission par semaine sans interruption,\nmême procédure et même version de données compatible, aucune réinitialisation du journal, portée groupée de 8 séries,\nfenêtres disjointes par série. Le délai est un MINIMUM théorique, jamais une date de qualification promise : la\nqualification exige aussi la couverture de contrôle et l'homogénéité, qui ne se prédisent pas.",
+ "lignes": [
+  {
+   "duree": 5,
+   "niveau": 0.9,
+   "n_min": 50,
+   "jours_min_portee_groupe_8": 426,
+   "jours_min_portee_serie": 727,
+   "semaines_min_portee_groupe_8": 61
+  },
+  {
+   "duree": 5,
+   "niveau": 0.95,
+   "n_min": 100,
+   "jours_min_portee_groupe_8": 468,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 67
+  },
+  {
+   "duree": 7,
+   "niveau": 0.9,
+   "n_min": 50,
+   "jours_min_portee_groupe_8": 428,
+   "jours_min_portee_serie": 729,
+   "semaines_min_portee_groupe_8": 62
+  },
+  {
+   "duree": 7,
+   "niveau": 0.95,
+   "n_min": 100,
+   "jours_min_portee_groupe_8": 470,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 68
+  },
+  {
+   "duree": 12,
+   "niveau": 0.9,
+   "n_min": 50,
+   "jours_min_portee_groupe_8": 475,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 68
+  },
+  {
+   "duree": 12,
+   "niveau": 0.95,
+   "n_min": 100,
+   "jours_min_portee_groupe_8": 559,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 80
+  },
+  {
+   "duree": 14,
+   "niveau": 0.9,
+   "n_min": 50,
+   "jours_min_portee_groupe_8": 477,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 69
+  },
+  {
+   "duree": 14,
+   "niveau": 0.95,
+   "n_min": 100,
+   "jours_min_portee_groupe_8": 561,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 81
+  },
+  {
+   "duree": 28,
+   "niveau": 0.9,
+   "n_min": 50,
+   "jours_min_portee_groupe_8": 575,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 83
+  },
+  {
+   "duree": 28,
+   "niveau": 0.95,
+   "n_min": 100,
+   "jours_min_portee_groupe_8": 743,
+   "jours_min_portee_serie": null,
+   "semaines_min_portee_groupe_8": 107
+  }
+ ]
+}

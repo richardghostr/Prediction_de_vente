@@ -22,7 +22,7 @@ touché. Aucune donnée réelle ni privée n'a été lue.
   - `1207838` : STK-14, optimisation ;
   - `f8c1b5d` : procédure v2, recette, diagnostics, addendum ;
   - puis le commit des résultats et de la documentation.
-- Le SHA final et le résultat CI sont consignés dans la description de la PR #31.
+- SHA final `b821cc5`, CI run 52146917263 : 6/6 verte (consigné au début de M05-L08-B, 27/12/2026 ; lot validé par le propriétaire).
 - Tests locaux (Windows, Python 3.14, venv unique) :
   - `pytest tests/module05` → **337 réussis** (115,8 s) ;
   - lint bloquant `flake8 --select=E9,F63,F7,F82` → **0** ;

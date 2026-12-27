@@ -48,9 +48,14 @@ class Procedure:
     min_selection_origins: int = 8
     metric: str = "weekly_WAPE"
     version: int = VERSION
+    # L08-B : cadence de réentraînement DÉCLARÉE du déploiement (jours) ; seule voie admise pour un modèle à état
+    refit_every_days: Optional[int] = None
 
     def as_dict(self) -> Dict[str, Any]:
-        return {**asdict(self), "candidates": list(self.candidates)}
+        d = {**asdict(self), "candidates": list(self.candidates)}
+        if self.refit_every_days is None:          # empreintes v2 des procédures sans état inchangées
+            d.pop("refit_every_days")
+        return d
 
     def digest(self) -> str:
         return _digest(self.as_dict())
@@ -63,6 +68,8 @@ class Cache:
     data_digest: str
     last_origin: Optional[pd.Timestamp]
     candidates: pd.DataFrame = field(default_factory=pd.DataFrame)
+    models: Dict[Any, Any] = field(default_factory=dict)      # modèles à état par (nom, date de réentraînement)
+    fits: List[Dict[str, Any]] = field(default_factory=list)  # trace des réentraînements (date, durée, refus)
 
 
 def _digest(obj: Any) -> str:
@@ -126,12 +133,82 @@ def _pad(panel: pd.DataFrame, spec, known_through) -> pd.DataFrame:
     return pd.concat([panel, gap[panel.columns]], ignore_index=True)
 
 
-def _candidate(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int) -> pd.DataFrame:
+def retrain_dates(anchor: pd.Timestamp, every: int, ors) -> Dict[pd.Timestamp, pd.Timestamp]:
+    """Date du dernier réentraînement ≤ origine, sur une grille fixe ancrée au début de la procédure (le calcul
+    incrémental retombe sur les mêmes dates que le calcul complet)."""
+    out = {}
+    for o in ors:
+        k = int((pd.Timestamp(o) - anchor).days // every)
+        out[pd.Timestamp(o)] = anchor + pd.Timedelta(days=k * every)
+    return out
+
+
+def _spaced(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int, proc: "Procedure",
+            cache_models: Dict[Any, Any], fits: List[Dict[str, Any]]) -> pd.DataFrame:
+    """Modèle à état, cadence DÉCLARÉE : réentraîné aux dates de la grille sur les seules lignes ≤ cette date, puis
+    réutilisé jusqu'au réentraînement suivant. Un entraînement impossible laisse les origines SANS prévision (jamais
+    remplacées par un autre modèle)."""
+    import time as _t
+    from src.evaluation.backtest import backtest
+    from src.models.registry import make_model
+    anchor = pd.Timestamp(ext[spec.date_col].min()) + pd.Timedelta(days=proc.warmup_days)
+    grid = retrain_dates(anchor, int(proc.refit_every_days), ors)
+    end = pd.Timestamp(ext[spec.date_col].max())
+    parts = []
+    for r in sorted(set(grid.values())):
+        block = [o for o in ors if grid[pd.Timestamp(o)] == r]
+        key = (name, r)
+        model = cache_models.get(key)
+        if model is None:
+            t0 = _t.time()
+            train = ext[ext[spec.date_col] <= r]
+            try:
+                model = make_model(name, cfg)
+                if getattr(model, "member_names", None) and not getattr(model, "members", None):
+                    # ensemble : chaque membre entraîné sur les mêmes lignes ≤ r, comme `models.train` (moyenne
+                    # simple, abstention si un membre s'abstient)
+                    model.members = {m: make_model(m, cfg).fit(train) for m in model.member_names}
+                else:
+                    model = model.fit(train)
+            except Exception as exc:                 # publié, jamais substitué
+                fits.append({"model": name, "retrain": str(r.date()), "status": "refus",
+                             "code": "entrainement_impossible",
+                             "explication": "le modèle n'a pas pu être entraîné avec l'historique connu à cette date "
+                                            "(souvent trop court) : ces origines restent sans prévision",
+                             "historique_jours": int(train[spec.date_col].nunique()),
+                             "motif": f"{type(exc).__name__}: {exc}"[:200], "origins": len(block)})
+                cache_models[key] = False
+                continue
+            assert pd.Timestamp(train[spec.date_col].max()) <= r <= min(pd.Timestamp(o) for o in block)
+            cache_models[key] = model
+            fits.append({"model": name, "retrain": str(r.date()), "status": "ok", "seconds": round(_t.time() - t0, 1),
+                         "trained_through": str(pd.Timestamp(train[spec.date_col].max()).date()),
+                         "origins": len(block)})
+        if model is False:
+            continue
+        parts.append(backtest(model, ext, block, horizon, end, spec))
+    if not parts:
+        return pd.DataFrame(columns=["series_key", "origin", "h", "date", "y_pred", "fallback_method", "model"])
+    df = pd.concat(parts, ignore_index=True)
+    out = df[["series_key", "origin", "h", spec.date_col, "y_pred", "fallback_method"]].rename(
+        columns={spec.date_col: "date"})
+    out["model"] = name
+    out["retrained_at"] = out["origin"].map(lambda o: grid[pd.Timestamp(o)])
+    return out
+
+
+def _candidate(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int, proc: Optional["Procedure"] = None,
+               cache_models: Optional[Dict[Any, Any]] = None, fits: Optional[List[Dict[str, Any]]] = None
+               ) -> pd.DataFrame:
     from src.evaluation.backtest import backtest
     from src.models.registry import make_model
     model = make_model(name, cfg)
     if not stateless(model):
-        raise ModeleAvecEtat(f"{name} : modèle avec état appris (réentraînement par origine requis).")
+        if proc is None or proc.refit_every_days is None:
+            raise ModeleAvecEtat(f"{name} : modèle avec état appris ; reconstitution seulement avec une cadence de "
+                                 "réentraînement déclarée (refit_every_days).")
+        return _spaced(cfg, ext, spec, name, ors, horizon, proc,
+                       cache_models if cache_models is not None else {}, fits if fits is not None else [])
     end = pd.Timestamp(ext[spec.date_col].max())
     df = backtest(model, ext, ors, horizon, end, spec)
     out = df[["series_key", "origin", "h", spec.date_col, "y_pred", "fallback_method"]].rename(
@@ -163,6 +240,11 @@ def select(ct: pd.DataFrame, o: pd.Timestamp, proc: Procedure) -> Dict[str, Any]
     `ct` : prévisions des candidats jointes à la vérité (`y_true`)."""
     lo = o - pd.Timedelta(days=proc.selection_days)
     sub = ct[(ct["origin"] >= lo) & (ct["origin"] + pd.Timedelta(days=7) <= o) & (ct["date"] <= o)]
+    # population commune : (série, origine) prévues par TOUS les candidats (un refus d'entraînement ne favorise
+    # jamais un candidat ; identique à avant pour des candidats sans état)
+    have = sub.groupby(["series_key", "origin"])["model"].nunique()
+    common = have[have == len(proc.candidates)].index
+    sub = sub.set_index(["series_key", "origin"]).loc[lambda f: f.index.isin(common)].reset_index()
     n_or = int(sub["origin"].nunique())
     if n_or < proc.min_selection_origins:
         return {"model": proc.candidates[0], "selection": "selection_par_defaut", "origins": n_or, "scores": {}}
@@ -196,6 +278,8 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
                             "invalidation": None}
     reuse = pd.DataFrame()
     start_after = None
+    models: Dict[Any, Any] = {}
+    fits: List[Dict[str, Any]] = []
     if cache is not None:
         if cache.procedure_digest != proc.digest():
             info.update(cache="invalide", invalidation="procedure_modifiee")
@@ -204,16 +288,19 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
         else:
             info["cache"] = "reutilise"
             reuse, start_after = cache.candidates, cache.last_origin
+            models, fits = dict(cache.models), list(cache.fits)
     ors = [o for o in origins(panel, spec, proc, through) if start_after is None or o > start_after]
     ext = _extended(panel[panel[spec.date_col] <= through + pd.Timedelta(days=proc.horizon)], spec, proc.horizon)
-    new = [_candidate(cfg, ext, spec, m, ors, proc.horizon) for m in proc.candidates] if ors else []
+    new = [_candidate(cfg, ext, spec, m, ors, proc.horizon, proc, models, fits) for m in proc.candidates] if ors else []
     cand = pd.concat([reuse, *new], ignore_index=True) if (len(reuse) or new) else pd.DataFrame(
         columns=["series_key", "origin", "h", "date", "y_pred", "fallback_method", "model"])
     # une prévision ne lit jamais au-delà de son origine : seules les lignes d'origine ≤ through sont gardées
     cand = cand[cand["origin"] <= through].reset_index(drop=True)
     info["origines_calculees"] = len(ors)
     last = pd.Timestamp(cand["origin"].max()) if len(cand) else None
-    new_cache = Cache(proc.digest(), data_digest(panel, spec, last), last, cand)
+    new_cache = Cache(proc.digest(), data_digest(panel, spec, last), last, cand, models, fits)
+    info["reentrainements"] = sum(1 for f in fits if f["status"] == "ok")
+    info["refus_entrainement"] = [f for f in fits if f["status"] != "ok"]
     ct = cand.merge(_truth(panel, spec), on=["series_key", "date"], how="left")
     picked = []
     for o in sorted(cand["origin"].unique()):
@@ -225,7 +312,12 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
     out["provenance"] = SIMULATED
     info["selection"] = out.groupby("selection")["origin"].nunique().to_dict() if len(out) else {}
     info["modeles"] = out.groupby("model")["origin"].nunique().to_dict() if len(out) else {}
-    return out[list(COLUMNS)], new_cache, info
+    return out[_cols(out)], new_cache, info
+
+
+def _cols(df: pd.DataFrame) -> List[str]:
+    """Colonnes publiées ; `retrained_at` (date d'entraînement du modèle à état qui a servi) quand elle existe."""
+    return list(COLUMNS) + (["retrained_at"] if "retrained_at" in df.columns else [])
 
 
 def emit(cfg, panel: pd.DataFrame, origin, *, proc: Procedure = Procedure(), cache: Cache,
@@ -240,10 +332,10 @@ def emit(cfg, panel: pd.DataFrame, origin, *, proc: Procedure = Procedure(), cac
         raise ValueError("Données antérieures à l'origine demandée : émission impossible.")
     sel = select(cache.candidates.merge(_truth(past, spec), on=["series_key", "date"], how="left"), o, proc)
     ext = _extended(past, spec, proc.horizon)
-    rows = _candidate(cfg, ext, spec, sel["model"], [o], proc.horizon)
+    rows = _candidate(cfg, ext, spec, sel["model"], [o], proc.horizon, proc, cache.models, cache.fits)
     rows["selection"] = sel["selection"]
     rows["provenance"] = EMITTED
-    return rows[list(COLUMNS)], {**sel, "origin": str(o.date()), "procedure_digest": proc.digest()}
+    return rows[_cols(rows)], {**sel, "origin": str(o.date()), "procedure_digest": proc.digest()}
 
 
 def with_truth(rows: pd.DataFrame, panel: pd.DataFrame, cfg) -> pd.DataFrame:
