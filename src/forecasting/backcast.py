@@ -1,0 +1,223 @@
+"""Prévisions historiques hors échantillon glissantes (M05-L08-A-BIS, STK-19 ; extension additive de M04).
+
+Pourquoi : un run M04 ne publie des prévisions hors échantillon que sur son bloc de validation (quelques origines).
+L'étalonnage M05 (`src.inventory.protection`) exige des fenêtres antérieures à un bloc de contrôle d'un an. Cette
+procédure reconstitue, origine par origine, ce que M04 **aurait émis** avec la seule information disponible.
+
+Garanties (testées, `tests/module05/test_m05_l08a_bis_backcast.py`) :
+- candidats M04 **sans état appris** seulement (`fit` non redéfini) : la prévision à l'origine o ne lit que
+  l'historique ≤ o ; un GBM exigerait un réentraînement par origine et est refusé (`ModeleAvecEtat`) ;
+- chemin M04 inchangé : `src.evaluation.backtest.backtest` (repli, Z1, calendrier connu à l'origine) ;
+- sélection glissante sans futur : à l'origine o, weekly_WAPE M04 (semaines complètes h 1-7) sur les origines des
+  `selection_days` jours précédents dont la semaine est close au plus tard à o ; départage par ordre de complexité ;
+  moins de `min_selection_origins` origines : premier candidat, marqué `selection_par_defaut`. Le gagnant actuel
+  n'est jamais appliqué rétroactivement ;
+- provenance : `historique_simule` (reconstitution) ou `emise` (prévision de la décision), jamais confondues ; la
+  vérité (`y_true`) n'est jamais mise en cache, elle est relue dans la version courante ;
+- incrémental : un cache garde les prévisions déjà calculées avec l'empreinte des données ≤ dernière origine ; il est
+  invalidé explicitement (motif publié) si la procédure ou les données antérieures changent.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass, field
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+import pandas as pd
+
+VERSION = 1
+SIMULATED, EMITTED = "historique_simule", "emise"
+DEFAULT_CANDIDATES = ("naive", "seasonal_naive", "weekday_mean")
+COLUMNS = ("series_key", "origin", "h", "date", "model", "y_pred", "fallback_method", "selection", "provenance")
+
+
+class ModeleAvecEtat(ValueError):
+    """Candidat dont l'apprentissage dépend des données : reconstitution honnête impossible sans réentraînement."""
+
+
+@dataclass(frozen=True)
+class Procedure:
+    candidates: Tuple[str, ...] = DEFAULT_CANDIDATES
+    horizon: int = 42
+    step_days: int = 7
+    warmup_days: int = 14
+    selection_days: int = 182
+    min_selection_origins: int = 8
+    metric: str = "weekly_WAPE"
+    version: int = VERSION
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {**asdict(self), "candidates": list(self.candidates)}
+
+    def digest(self) -> str:
+        return _digest(self.as_dict())
+
+
+@dataclass
+class Cache:
+    """Prévisions des candidats déjà calculées (jamais la vérité) et empreinte des données qu'elles ont lues."""
+    procedure_digest: str
+    data_digest: str
+    last_origin: Optional[pd.Timestamp]
+    candidates: pd.DataFrame = field(default_factory=pd.DataFrame)
+
+
+def _digest(obj: Any) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def stateless(model) -> bool:
+    from src.models.base import Forecaster
+    return type(model).fit is Forecaster.fit and type(model).refit is Forecaster.refit
+
+
+def data_digest(panel: pd.DataFrame, spec, through) -> str:
+    """Empreinte des données lues par les prévisions jusqu'à `through` (dates, séries, cible)."""
+    if through is None:
+        return _digest(None)
+    s = spec
+    p = panel[panel[s.date_col] <= pd.Timestamp(through)]
+    cols = [s.date_col, *s.series_cols, s.target]
+    p = p[cols].sort_values(cols[:-1], kind="stable")
+    h = hashlib.sha256(pd.util.hash_pandas_object(p, index=False).to_numpy().tobytes()).hexdigest()
+    return h[:16]
+
+
+def origins(panel: pd.DataFrame, spec, proc: Procedure, through) -> List[pd.Timestamp]:
+    first = pd.Timestamp(panel[spec.date_col].min()) + pd.Timedelta(days=proc.warmup_days)
+    last = pd.Timestamp(through)
+    if first > last:
+        return []
+    return list(pd.date_range(first, last, freq=f"{proc.step_days}D"))
+
+
+def _extended(panel: pd.DataFrame, spec, horizon: int) -> pd.DataFrame:
+    """Panel prolongé de `horizon` jours à cible inconnue : chaque origine a toujours ses H lignes (cache stable)."""
+    s = spec
+    last = pd.Timestamp(panel[s.date_col].max())
+    keys = panel[list(s.series_cols)].drop_duplicates()
+    days = pd.date_range(last + pd.Timedelta(days=1), periods=horizon)
+    fut = keys.merge(pd.DataFrame({s.date_col: days}), how="cross")
+    for c in panel.columns:
+        if c not in fut.columns:
+            fut[c] = np.nan
+    return pd.concat([panel, fut[panel.columns]], ignore_index=True)
+
+
+def _candidate(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int) -> pd.DataFrame:
+    from src.evaluation.backtest import backtest
+    from src.models.registry import make_model
+    model = make_model(name, cfg)
+    if not stateless(model):
+        raise ModeleAvecEtat(f"{name} : modèle avec état appris (réentraînement par origine requis).")
+    end = pd.Timestamp(ext[spec.date_col].max())
+    df = backtest(model, ext, ors, horizon, end, spec)
+    out = df[["series_key", "origin", "h", spec.date_col, "y_pred", "fallback_method"]].rename(
+        columns={spec.date_col: "date"})
+    out["model"] = name
+    return out
+
+
+def _weekly_wape(rows: pd.DataFrame) -> Optional[float]:
+    w = rows[(rows["h"] >= 1) & (rows["h"] <= 7)]
+    g = w.groupby(["series_key", "origin"], sort=False)
+    agg = g.agg(n=("h", "size"), yk=("y_true", lambda v: v.notna().all()), y=("y_true", "sum"),
+                p=("y_pred", "sum"))
+    agg = agg[(agg["n"] == 7) & agg["yk"]]
+    den = float(agg["y"].sum())
+    if not len(agg) or den <= 0:
+        return None
+    return float((agg["y"] - agg["p"]).abs().sum() / den)
+
+
+def select(ct: pd.DataFrame, o: pd.Timestamp, proc: Procedure) -> Dict[str, Any]:
+    """Candidat retenu à l'origine o, avec la seule information connue à o (semaines closes au plus tard à o).
+    `ct` : prévisions des candidats jointes à la vérité (`y_true`)."""
+    lo = o - pd.Timedelta(days=proc.selection_days)
+    sub = ct[(ct["origin"] >= lo) & (ct["origin"] + pd.Timedelta(days=7) <= o) & (ct["date"] <= o)]
+    n_or = int(sub["origin"].nunique())
+    if n_or < proc.min_selection_origins:
+        return {"model": proc.candidates[0], "selection": "selection_par_defaut", "origins": n_or, "scores": {}}
+    scores = {m: _weekly_wape(sub[sub["model"] == m]) for m in proc.candidates}
+    ok = [(scores[m], i, m) for i, m in enumerate(proc.candidates) if scores[m] is not None]
+    if not ok:
+        return {"model": proc.candidates[0], "selection": "selection_par_defaut", "origins": n_or, "scores": scores}
+    best = min(ok)[2]
+    return {"model": best, "selection": "selection_glissante", "origins": n_or, "scores": scores}
+
+
+def _truth(panel: pd.DataFrame, spec) -> pd.DataFrame:
+    from src.evaluation.backtest import EVAL_TARGET, join_key
+    col = EVAL_TARGET if EVAL_TARGET in panel.columns else spec.target
+    return pd.DataFrame({"series_key": join_key(panel, spec.series_cols).to_numpy(),
+                         "date": pd.to_datetime(panel[spec.date_col]).to_numpy(),
+                         "y_true": panel[col].to_numpy(float)})
+
+
+def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), cache: Optional[Cache] = None
+          ) -> Tuple[pd.DataFrame, Cache, Dict[str, Any]]:
+    """Reconstitution jusqu'à l'origine `through` (incluse). Renvoie (prévisions retenues, cache, informations)."""
+    from src.features.build import FeatureSpec
+    spec = FeatureSpec.from_config(cfg)
+    through = pd.Timestamp(through)
+    if pd.Timestamp(panel[spec.date_col].max()) < through:
+        raise ValueError("Données antérieures à l'origine demandée : reconstitution impossible.")
+    info: Dict[str, Any] = {"procedure": proc.as_dict(), "procedure_digest": proc.digest(), "cache": "absent",
+                            "invalidation": None}
+    reuse = pd.DataFrame()
+    start_after = None
+    if cache is not None:
+        if cache.procedure_digest != proc.digest():
+            info.update(cache="invalide", invalidation="procedure_modifiee")
+        elif cache.last_origin is not None and data_digest(panel, spec, cache.last_origin) != cache.data_digest:
+            info.update(cache="invalide", invalidation="donnees_anterieures_modifiees")
+        else:
+            info["cache"] = "reutilise"
+            reuse, start_after = cache.candidates, cache.last_origin
+    ors = [o for o in origins(panel, spec, proc, through) if start_after is None or o > start_after]
+    ext = _extended(panel[panel[spec.date_col] <= through + pd.Timedelta(days=proc.horizon)], spec, proc.horizon)
+    new = [_candidate(cfg, ext, spec, m, ors, proc.horizon) for m in proc.candidates] if ors else []
+    cand = pd.concat([reuse, *new], ignore_index=True) if (len(reuse) or new) else pd.DataFrame(
+        columns=["series_key", "origin", "h", "date", "y_pred", "fallback_method", "model"])
+    # une prévision ne lit jamais au-delà de son origine : seules les lignes d'origine ≤ through sont gardées
+    cand = cand[cand["origin"] <= through].reset_index(drop=True)
+    info["origines_calculees"] = len(ors)
+    last = pd.Timestamp(cand["origin"].max()) if len(cand) else None
+    new_cache = Cache(proc.digest(), data_digest(panel, spec, last), last, cand)
+    ct = cand.merge(_truth(panel, spec), on=["series_key", "date"], how="left")
+    picked = []
+    for o in sorted(cand["origin"].unique()):
+        sel = select(ct, pd.Timestamp(o), proc)
+        rows = cand[(cand["origin"] == o) & (cand["model"] == sel["model"])].copy()
+        rows["selection"] = sel["selection"]
+        picked.append(rows)
+    out = pd.concat(picked, ignore_index=True) if picked else pd.DataFrame(columns=list(COLUMNS))
+    out["provenance"] = SIMULATED
+    info["selection"] = out.groupby("selection")["origin"].nunique().to_dict() if len(out) else {}
+    info["modeles"] = out.groupby("model")["origin"].nunique().to_dict() if len(out) else {}
+    return out[list(COLUMNS)], new_cache, info
+
+
+def emit(cfg, panel: pd.DataFrame, origin, *, proc: Procedure = Procedure(), cache: Cache) -> Tuple[pd.DataFrame,
+                                                                                                    Dict[str, Any]]:
+    """Prévision émise à l'origine `origin` (fin du jour) par la MÊME procédure : sélection à `origin` sur le cache,
+    prévision du candidat retenu par le chemin M04, données ≤ origin seulement."""
+    from src.features.build import FeatureSpec
+    spec = FeatureSpec.from_config(cfg)
+    o = pd.Timestamp(origin)
+    past = panel[panel[spec.date_col] <= o]
+    sel = select(cache.candidates.merge(_truth(past, spec), on=["series_key", "date"], how="left"), o, proc)
+    ext = _extended(past, spec, proc.horizon)
+    rows = _candidate(cfg, ext, spec, sel["model"], [o], proc.horizon)
+    rows["selection"] = sel["selection"]
+    rows["provenance"] = EMITTED
+    return rows[list(COLUMNS)], {**sel, "origin": str(o.date()), "procedure_digest": proc.digest()}
+
+
+def with_truth(rows: pd.DataFrame, panel: pd.DataFrame, cfg) -> pd.DataFrame:
+    """Joint la vérité de la version COURANTE (jamais mise en cache)."""
+    from src.features.build import FeatureSpec
+    spec = FeatureSpec.from_config(cfg)
+    return rows.merge(_truth(panel, spec), on=["series_key", "date"], how="left")

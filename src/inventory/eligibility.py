@@ -196,9 +196,39 @@ CATALOG: Dict[str, tuple] = {
                                    "décision sur le déficit", "Résultat conditionnel."),
     "regle_arrondi_non_applicable": (B, "La règle d'arrondi déclarée n'a pas de quantité admissible : l'autre sens "
                                         "est publié.", "règle d'arrondi", "Résultat conditionnel."),
+    # --- contrat M04 → M05 (L08-A-BIS, STK-20, `forecast_contract`)
+    "prevision_autre_organisation": (C, "La prévision appartient à une autre organisation ou à un autre espace.",
+                                     "prévision de cet espace", "Aucune décision : relancez la prévision de l'espace."),
+    "modele_non_aligne": (C, "La prévision ne vient pas du modèle actif de l'espace.", "prévision du modèle actif",
+                          "Relancez la prévision avec le modèle actif."),
+    "prevision_historique_simulee": (C, "Prévision reconstituée pour l'étalonnage : elle ne sert jamais une "
+                                        "décision.", "prévision réellement émise", "Émettez une prévision."),
+    "prevision_emise_apres_decision": (C, "Prévision émise après le moment de la décision : elle utiliserait une "
+                                          "information inconnue à ce moment.", "prévision émise avant la décision",
+                                       "Utilisez la prévision émise la veille."),
+    "unite_prevision_inconnue": (C, "Unité de la prévision ou de la série inconnue : aucune compatibilité supposée.",
+                                 "unité déclarée", "Déclarez l'unité des ventes de ce produit."),
+    "unite_prevision_incompatible": (C, "La prévision n'est pas dans l'unité de la série.", "unité commune",
+                                     "Corrigez l'unité ou déclarez la conversion."),
+    "etalonnage_historique_indisponible": (C, "Le modèle actif ne permet pas de reconstituer honnêtement ses "
+                                              "prévisions passées : protection non étalonnable.",
+                                           "modèle reconstituable ou historique de prévisions émises",
+                                           "Décision humaine ; voir le contrat M04 → M05."),
+    "version_donnees_differente": (B, "Les données ont changé depuis l'entraînement du modèle.",
+                                   "modèle entraîné sur la version active", "Relancez l'entraînement."),
+    "calendrier_modifie_depuis_entrainement": (B, "Le calendrier d'activité a changé depuis l'entraînement.",
+                                               "modèle à jour du calendrier", "Relancez l'entraînement."),
+    "prevision_perimee": (B, "La prévision a été émise avant la veille de la décision.", "prévision de la veille",
+                          "Relancez la prévision."),
+    "horizon_non_qualifie": (B, "Horizon couvert mais non qualifié par la mesure du modèle.", "horizon qualifié",
+                             "Résultat conditionnel."),
+    "devise_inconnue": (B, "Devise inconnue pour un calcul monétaire.", "devise déclarée", "Déclarez la devise."),
+    "prevision_repli_m04": (B, "La prévision de ce produit vient d'un repli (historique ou autres magasins), pas du "
+                               "modèle.", "historique propre suffisant", "Résultat conditionnel."),
 }
 # Informations publiées sans effet sur le niveau
-INFO = {"censure_isolee", "prevision_emise_apres_decision_ecartee", "physique_inconnu",
+INFO = {"intervalles_m04_absents", "intervalles_m04_non_consommes", "cible_ventes_observees", "z1_m04",
+        "censure_isolee", "prevision_emise_apres_decision_ecartee", "physique_inconnu",
         "consommation_jour_ferme_ignoree",
         "report_jour_ouvert_suivant", "ordre_intrajournalier_receptions_avant_ventes",
         "ordre_intrajournalier_ventes_avant_receptions", "ordre_ventes_avant_receptions_le_jour_d_arrivee"}
