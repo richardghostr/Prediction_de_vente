@@ -120,7 +120,8 @@ def _hist_closed(weekday=None):
     return op
 
 
-def build(name: str, seed: int) -> S.Environment:
+def build(name: str, seed: int, *, promotions: bool = True) -> S.Environment:
+    """`promotions=False` (L08-A-BIS, scénario E0) : mêmes tirages, multiplicateur de promotion non appliqué."""
     rd, re_, rs, rk = _streams(seed, name)
     n = N_HIST + N_SIM
     i = np.arange(n)
@@ -161,7 +162,8 @@ def build(name: str, seed: int) -> S.Environment:
             ev = {}
             if j < 4:                                   # promotions exceptionnelles inconnues de la prévision
                 for st_ in np.flatnonzero(re_.random(n) < 6 / 365):
-                    mu[st_:st_ + 5] *= 3.0
+                    if promotions:
+                        mu[st_:st_ + 5] *= 3.0
             elif j < 6:                                 # consommation corrélée sur plusieurs jours (chocs hebdo)
                 shock = np.repeat(np.exp(0.4 * re_.standard_normal(n // 7 + 1) - 0.08), 7)[:n]
                 mu = mu * shock

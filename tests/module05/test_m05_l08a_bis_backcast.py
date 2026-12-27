@@ -79,3 +79,38 @@ def test_prevision_emise_meme_procedure_provenance_distincte(cfg, panel):
 def test_verite_jamais_en_cache(cfg, panel):
     _, cache, _ = BC.build(cfg, panel, through=O1, proc=PROC)
     assert "y_true" not in cache.candidates.columns
+
+
+def test_periode_connue_sans_ligne_finale(cfg, panel):
+    """Recette §9 : la veille de la décision n'a aucune ligne (dimanche fermé). Sans `known_through`, refus ; avec,
+    jours finals à cible INCONNUE (jamais 0) : prévisions identiques à un panel portant ces jours en NaN explicites."""
+    cut = O2 - pd.Timedelta(days=2)
+    short = panel[panel["date"] <= cut]
+    with pytest.raises(ValueError):
+        BC.build(cfg, short, through=O2, proc=PROC)
+    a, ca, _ = BC.build(cfg, short, through=O2, proc=PROC, known_through=O2)
+    explicit = panel[panel["date"] <= O2].copy()
+    gone = [c for c in explicit.columns if c not in ("date", "store_id", "product_id")]
+    explicit.loc[explicit["date"] > cut, gone] = float("nan")       # jour sans ligne : rien n'est connu
+    b, cb, _ = BC.build(cfg, explicit, through=O2, proc=PROC)
+    pd.testing.assert_frame_equal(_rows(a), _rows(b))
+    ea, _ = BC.emit(cfg, short, O2, proc=PROC, cache=ca, known_through=O2)
+    eb, _ = BC.emit(cfg, explicit, O2, proc=PROC, cache=cb)
+    pd.testing.assert_frame_equal(_rows(ea), _rows(eb))
+    with pytest.raises(ValueError):
+        BC.emit(cfg, short, O2, proc=PROC, cache=ca)
+
+
+def test_selection_avec_un_jour_inconnu_par_semaine(cfg, panel):
+    """Reproduction (mise au point 50588) : commerce fermé le dimanche, jour sans vérité. La v1 exigeait 7 jours
+    connus par semaine : aucune semaine, sélection toujours « par défaut ». v2 = weekly_WAPE de M04 (jours inconnus
+    absents des sommes, même population pour tous les candidats)."""
+    p = panel.copy()
+    p.loc[p["date"].dt.dayofweek == 6, "quantity"] = float("nan")
+    out, _, _ = BC.build(cfg, p, through=O2, proc=PROC)
+    assert (out[out["origin"] == O2]["selection"] == "selection_glissante").all()
+    rows = pd.DataFrame({"series_key": "a", "origin": O1, "h": range(1, 8), "y_true": [1, 2, None, 4, 5, 6, 7],
+                         "y_pred": [2.0] * 7})
+    assert BC._weekly_wape(rows) == pytest.approx(abs(25 - 12) / 25)
+    assert BC._weekly_wape(rows[rows["h"] <= 6]) is None          # semaine non couverte jusqu'à h = 7
+    assert BC.Procedure().version == 2

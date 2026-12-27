@@ -21,13 +21,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-VERSION = 1
+VERSION = 2                     # v2 : weekly_WAPE aligné sur M04 (jours inconnus absents)
 SIMULATED, EMITTED = "historique_simule", "emise"
 DEFAULT_CANDIDATES = ("naive", "seasonal_naive", "weekday_mean")
 COLUMNS = ("series_key", "origin", "h", "date", "model", "y_pred", "fallback_method", "selection", "provenance")
@@ -106,6 +107,25 @@ def _extended(panel: pd.DataFrame, spec, horizon: int) -> pd.DataFrame:
     return pd.concat([panel, fut[panel.columns]], ignore_index=True)
 
 
+def _pad(panel: pd.DataFrame, spec, known_through) -> pd.DataFrame:
+    """Période connue jusqu'à `known_through` dont les derniers jours n'ont aucune ligne (fermeture, rupture, jour
+    sans information) : lignes à cible INCONNUE (NaN), jamais 0 — même représentation que l'import M03."""
+    if known_through is None:
+        return panel
+    s = spec
+    last = pd.Timestamp(panel[s.date_col].max())
+    kt = pd.Timestamp(known_through)
+    if kt <= last:
+        return panel
+    keys = panel[list(s.series_cols)].drop_duplicates()
+    days = pd.date_range(last + pd.Timedelta(days=1), kt)
+    gap = keys.merge(pd.DataFrame({s.date_col: days}), how="cross")
+    for c in panel.columns:
+        if c not in gap.columns:
+            gap[c] = np.nan
+    return pd.concat([panel, gap[panel.columns]], ignore_index=True)
+
+
 def _candidate(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int) -> pd.DataFrame:
     from src.evaluation.backtest import backtest
     from src.models.registry import make_model
@@ -121,15 +141,21 @@ def _candidate(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int) -> pd
 
 
 def _weekly_wape(rows: pd.DataFrame) -> Optional[float]:
+    """weekly_WAPE de M04 sur la première semaine (h = 1 … 7) : semaine complète dans le temps (la prévision couvre
+    h = 7), jours sans vérité connue ABSENTS des sommes comme dans `metrics.weekly_sums` (ML-31) ; même population
+    pour tous les candidats. L08-A-BIS (mise au point 50588) : la version 1 exigeait 7 jours connus, ce qui écartait
+    toutes les semaines d'un commerce fermé un jour par semaine (sélection toujours « par défaut »)."""
+    from src.evaluation.metrics import wape
     w = rows[(rows["h"] >= 1) & (rows["h"] <= 7)]
-    g = w.groupby(["series_key", "origin"], sort=False)
-    agg = g.agg(n=("h", "size"), yk=("y_true", lambda v: v.notna().all()), y=("y_true", "sum"),
-                p=("y_pred", "sum"))
-    agg = agg[(agg["n"] == 7) & agg["yk"]]
-    den = float(agg["y"].sum())
-    if not len(agg) or den <= 0:
+    reach = w.groupby(["series_key", "origin"], sort=False)["h"].transform("max")
+    w = w[reach >= 7].dropna(subset=["y_true", "y_pred"])
+    if not len(w):
         return None
-    return float((agg["y"] - agg["p"]).abs().sum() / den)
+    wk = w.groupby(["series_key", "origin"], sort=False)[["y_true", "y_pred"]].sum()
+    if float(wk["y_true"].sum()) <= 0:
+        return None
+    v = wape(wk["y_true"], wk["y_pred"])
+    return float(v) if math.isfinite(v) else None
 
 
 def select(ct: pd.DataFrame, o: pd.Timestamp, proc: Procedure) -> Dict[str, Any]:
@@ -156,12 +182,14 @@ def _truth(panel: pd.DataFrame, spec) -> pd.DataFrame:
                          "y_true": panel[col].to_numpy(float)})
 
 
-def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), cache: Optional[Cache] = None
-          ) -> Tuple[pd.DataFrame, Cache, Dict[str, Any]]:
-    """Reconstitution jusqu'à l'origine `through` (incluse). Renvoie (prévisions retenues, cache, informations)."""
+def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), cache: Optional[Cache] = None,
+          known_through=None) -> Tuple[pd.DataFrame, Cache, Dict[str, Any]]:
+    """Reconstitution jusqu'à l'origine `through` (incluse). Renvoie (prévisions retenues, cache, informations).
+    `known_through` : fin de la période connue quand ses derniers jours n'ont pas de ligne (valeurs inconnues)."""
     from src.features.build import FeatureSpec
     spec = FeatureSpec.from_config(cfg)
     through = pd.Timestamp(through)
+    panel = _pad(panel, spec, known_through)
     if pd.Timestamp(panel[spec.date_col].max()) < through:
         raise ValueError("Données antérieures à l'origine demandée : reconstitution impossible.")
     info: Dict[str, Any] = {"procedure": proc.as_dict(), "procedure_digest": proc.digest(), "cache": "absent",
@@ -200,14 +228,16 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
     return out[list(COLUMNS)], new_cache, info
 
 
-def emit(cfg, panel: pd.DataFrame, origin, *, proc: Procedure = Procedure(), cache: Cache) -> Tuple[pd.DataFrame,
-                                                                                                    Dict[str, Any]]:
+def emit(cfg, panel: pd.DataFrame, origin, *, proc: Procedure = Procedure(), cache: Cache,
+         known_through=None) -> Tuple[pd.DataFrame, Dict[str, Any]]:
     """Prévision émise à l'origine `origin` (fin du jour) par la MÊME procédure : sélection à `origin` sur le cache,
     prévision du candidat retenu par le chemin M04, données ≤ origin seulement."""
     from src.features.build import FeatureSpec
     spec = FeatureSpec.from_config(cfg)
     o = pd.Timestamp(origin)
-    past = panel[panel[spec.date_col] <= o]
+    past = _pad(panel[panel[spec.date_col] <= o], spec, known_through)
+    if pd.Timestamp(past[spec.date_col].max()) < o:
+        raise ValueError("Données antérieures à l'origine demandée : émission impossible.")
     sel = select(cache.candidates.merge(_truth(past, spec), on=["series_key", "date"], how="left"), o, proc)
     ext = _extended(past, spec, proc.horizon)
     rows = _candidate(cfg, ext, spec, sel["model"], [o], proc.horizon)

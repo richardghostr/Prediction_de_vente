@@ -172,3 +172,36 @@ Une preuve technique d'exécutabilité n'est pas une validation scientifique.
 - Priorité : STK-19, STK-20, STK-14, optimisation, recette, e-commerce, STK-21, P2.
 - Un traitement lourd à la fois ; garde-fous mémoire inchangés.
 - Toute expérience reportée est déclarée.
+
+## 11. Addendum de mise au point (27/12/2026, graine 50588, avant toute graine 50589 à 50592)
+
+Constats de mise au point (sortie hors dépôt) et corrections, versionnés avant les mesures :
+
+1. **Sélection glissante (STK-19)** : la version 1 de `backcast._weekly_wape` exigeait 7 jours connus par semaine.
+   Un commerce fermé le dimanche n'avait donc aucune semaine mesurable, et la sélection restait « par défaut ».
+   Correction : le weekly_WAPE suit la règle de M04 (`metrics.weekly_sums`, ML-31) : semaine complète dans le temps,
+   jours sans vérité absents des sommes, même population pour tous les candidats. La procédure passe en
+   **version 2**, ce qui invalide les caches v1 (motif `procedure_modifiee`). Test de reproduction ajouté.
+2. **Période connue sans ligne finale** : la veille de la décision peut n'avoir aucune ligne (dimanche fermé).
+   `build` / `emit` acceptent `known_through`. Les jours manquants y sont des lignes à cible **inconnue**, jamais 0.
+   Sans `known_through`, le refus est maintenu. Test d'équivalence avec des NaN explicites ajouté.
+3. **Règle de fermeture identique** : un jour fermé connu vaut 0 prévu, dans la prévision centrale comme dans les
+   prévisions d'étalonnage. Sinon le stock de sécurité devient négatif par construction (B
+   `stock_securite_negatif` observé à la mise au point).
+4. **Unité** : M03 détecte la colonne d'unité parmi les colonnes non associées. La recette ne l'associe donc pas dans
+   le mapping. Le cas « unité absente » est exercé sur un espace supermarché dédié, sans colonne d'unité.
+5. **Historique court** : M03 refuse l'import sous 140 jours (20 semaines). Le cas E est publié comme refus M03.
+   Aucune prévision ni décision n'est produite.
+6. **Recette** : décisions sur 28 jours (graine 50592). Les jours simulés ne sont pas réimportés dans M03 : la
+   version reste celle du jour 0 (réserve publiée). Le modèle actif du run doit appartenir aux candidats sans état
+   de la procédure. Le run de l'espace est restreint à ces candidats et à l'horizon 42 par son `pipeline.yaml`
+   (réglage déclaré de l'espace, sans réglage de M04).
+7. **E-commerce** : E1 et E3 sont **reportés**. Aucun plan de promotions annoncé n'existe dans le simulateur ni dans
+   la chaîne, et le construire dépasse le budget du lot. Seuls E0 (mêmes tirages, sans promotion) et E2 sont mesurés.
+   D1 et D2 sont évaluées sur 50589 puis vérifiées sur 50590. D3 n'est pas évaluée. Aucun critère n'est abaissé.
+8. **STK-21** : diagnostic par contrefactuels sur la graine 50591, sur la même entreprise :
+   - V : délais variables ;
+   - V_fixe : délai réel et historique fixés à 5 jours ;
+   - V_hist_fixe : délais réels variables, historique déclaré fixe.
+   Aucune hypothèse n'est adoptée. Toute hypothèse issue du diagnostic serait pré-enregistrée pour L08-B.
+9. **P2 (STK-18)** : reportée (budget).
