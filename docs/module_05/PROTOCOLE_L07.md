@@ -159,3 +159,25 @@ sinon elle est rejetée, le résultat est publié et la référence M0 est conse
 ## 10. Non-régression
 
 Aucun module L01-L06 modifié ; ensemble ciblé `tests/module05` vert ; rejeu L04 (69 A) inchangé par construction.
+
+## 11. Addendum avant mesure (27/12/2026, commité avant toute exécution des graines 50577, 50580-50582)
+
+Mise au point sur la graine de développement 50576 (49 jours, résultats non probants, non publiés comme mesure) :
+
+1. **Coût mesuré** : environ 0,6 à 0,85 s par jour simulé pour une entreprise de 6 à 8 séries en révision continue,
+   presque entièrement dans les modules produits (projection L02 ≈ 165 ms par jour, `constraints.propose` ≈ 20 ms et
+   `history_flags` ≈ 11 ms par série), qui ne sont pas modifiés. Le périmètre du §4 dépasserait nettement le budget.
+   Périmètre retenu, fixé ici sans lecture d'un résultat de la graine 50577 :
+   - révision continue : (s, S) avec repli et (s, S) avec B dans les cinq entreprises ; (s, Q) avec repli seulement chez
+     « périssables » ;
+   - M2 en boucle fermée (§8, Q1 à Q3) : supermarché, réseau, saisonnier, historique court, ventes seules ((R, S)) et
+     périssables ((s, S)). Q1 « dans chaque entreprise » porte sur ces six entreprises.
+2. **Référence stock_90 corrigée** : un jour fermé comptait comme inconnu, ce qui invalidait toutes les fenêtres d'une
+   entreprise fermée le dimanche et faisait retomber la référence sur la règle de continuité. Jour fermé = consommation
+   nulle, jour censuré = fenêtre exclue ; un repli éventuel est compté.
+3. **Scénario « périssables »** : la capacité déclarée (10 jours de ventes) était inférieure au lot Q déclaré (14 jours),
+   ce qui rendait (s, Q) incompatible par construction. Capacité portée à 20 jours de ventes moyennes.
+4. **Constats de mise au point, sans correction (produit L03-L06 inchangé, à publier)** : un seul jour censuré dans
+   l'année suffit au motif B `censure_partielle`, si bien que les ruptures d'une politique dégradent ses propres A ;
+   la règle `reprise_apres_absence` ne se déclenche pas si un jour censuré interrompt les 56 jours nuls (mesuré au §7,
+   Z1 : A dans les 56 jours suivant un signal Z1).
