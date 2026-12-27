@@ -170,3 +170,31 @@ Le JSON est strict.
   `capacite_au_dela_de_la_projection`, `quantite_non_determinee`), `decision_humaine`, `sans_objet` (aucune commande).
 - « Commandable » reste la conformité aux contraintes connues (A, commande déclenchée, contraintes connues ou
   déclarées absentes) ; l'explication dit toujours si la faisabilité logistique est non vérifiable.
+
+## 10. Nature de l'unité et pas de commande (L08-A-BIS, STK-14)
+
+`Declarations.unit_kind` : `denombrable`, `divisible` ou non renseignée. C'est une déclaration métier, jamais déduite
+des données.
+
+| Pas fournisseur (colis, multiple) | Nature de l'unité | Règle | Publication |
+|---|---|---|---|
+| déclaré | toute | pas = ppcm (colis, multiple), appliqué | `step.source = declare` |
+| déclaré, fractionnaire | dénombrable | conflit | C `pas_incompatible_unite` |
+| absent | dénombrable | commande à l'unité (pas 1) | avertissement `pas_unite_denombrable`, `step.source = pas_unite_denombrable` |
+| absent | divisible | quantité telle quelle | `step.source = aucun_unite_divisible` |
+| absent | inconnue, besoin non entier | quantité publiée sans modification, non commandable | B `pas_de_commande_inconnu` + question L09 |
+| absent | inconnue, besoin entier | inchangé depuis L05 | — |
+
+- Une quantité fixe (s, Q) n'est jamais modifiée. Si elle est incompatible : C `quantite_fixe_incompatible`, avec
+  les variantes encadrantes proposées à la décision humaine.
+- La question L09 est préparée, sans interface. Elle demande si le produit se commande à l'unité ou au poids, et quel
+  est le pas du fournisseur.
+- Publication séparée `quantity_contract` : besoin théorique, pas et son origine, quantités admissibles (inférieure,
+  supérieure, minimum, maximum après capacité), proposition, règle, excédent, déficit, commandabilité, niveau, motif,
+  question.
+- Représentation exacte : `Fraction` sur la représentation décimale déclarée. Par exemple, multiple 0,1 et besoin
+  13,3 donnent exactement 13,3.
+- **Règle d'exécutabilité unique** `constraints.executable(res, integer_units=…)`, partagée par la chaîne et le
+  simulateur. Une commande est exécutable si : niveau A, statut « commande », commandable, logistique démontrée,
+  quantité déterminée, et entière quand l'exécutant ne manipule que des unités entières. « Aucune commande » A est
+  exécutable (quantité 0).

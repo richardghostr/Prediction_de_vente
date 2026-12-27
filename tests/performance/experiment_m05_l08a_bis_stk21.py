@@ -77,7 +77,8 @@ def run(name: str, days: int) -> dict:
            "durees_distinctes": ch["d_durations"].value_counts().to_dict() if "d_durations" in ch else {},
            "portee": ch["d_scope"].value_counts(dropna=False).astype(int).rename(str).to_dict()
            if "d_scope" in ch else {},
-           "effectif_controle": ch["d_control_n"].describe().round(1).to_dict() if "d_control_n" in ch else {},
+           "effectif_controle": pd.to_numeric(ch["d_control_n"], errors="coerce").describe().round(1)
+           .where(lambda v: v.notna(), None).to_dict() if "d_control_n" in ch else {},
            "erreurs_etalonnage": _coverage_by_series(dec),
            "conservation": len(res.conservation)}
     print(f"{name}: {out['niveaux']} {out['duree_s']} s", flush=True)

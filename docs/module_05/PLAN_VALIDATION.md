@@ -146,3 +146,11 @@ Vérification 50585, une exécution : secours F1 **rejeté** (V2, V4) ; règle d
 sur 50 cycles, R2, R3) ; plafond de péremption P1 **rejeté** (satisfaction −3,9 pts). Recette M04 → M05 (50587) :
 traçabilité complète, 100 % C par absence d'étalonnage sur les artefacts M04 (STK-19, préalable à L08-B). Propositions
 pour L08-B : `PROPOSITIONS_PROTOCOLE_L08_B.md` (non adoptées). Jeux de sélection et finaux non ouverts.
+
+## 10. Consolidation L08-A-BIS (27/12/2026)
+
+Recette réelle M03 → M04 → M05 (50592) : premières commandes A positives exécutées avec le vrai moteur M04
+(supermarché 20, périssables 6). C'est une preuve d'exécutabilité, pas une validation. E-commerce : D1 rejetée
+(50590), D2 confirmée, D3 non évaluée (E1 reporté). STK-21 : cause isolée (variabilité des délais), toujours ouvert.
+Graines 50588 à 50592 consommées ; 50586 et 50593 non consommées. Jeux de sélection et finaux non ouverts.
+

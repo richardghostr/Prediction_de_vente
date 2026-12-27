@@ -1,0 +1,794 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_A_BIS.md §9",
+ "graine": 50592,
+ "jours": 28,
+ "moteur": "M03 (import, version, autorisation) → M04 (run_job, procédure glissante) → M05",
+ "cas": {
+  "A": "supermarche",
+  "B": "ecommerce",
+  "C": "pieces",
+  "D": "pieces",
+  "E": "historique_court",
+  "F": "fournisseur_variable",
+  "G": "perissables"
+ },
+ "entreprises": {
+  "supermarche": {
+   "entreprise": "supermarche",
+   "revision": "periodique",
+   "mode": "ventes_perdues",
+   "m03_m04": {
+    "slug": "qa-supermarche",
+    "dataset_version_id": "dsv-b028916b9b61847807abb670",
+    "refus_sans_autorisation": "training_consent_required",
+    "autorisation": "granted",
+    "job": "done",
+    "job_error": null,
+    "run_id": "20261227-181107",
+    "import": {
+     "series": 8,
+     "plan": "long (≥ 2 ans)"
+    },
+    "duree_s": 10.7,
+    "selected": "weekday_mean",
+    "run_version": "dsv-b028916b9b61847807abb670",
+    "horizons_mesures": {
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué",
+     "90": "non évalué"
+    },
+    "unites_par_serie": [
+     "u"
+    ]
+   },
+   "chaine": {
+    "jours": 28,
+    "decisions_chaine": 32,
+    "niveaux": {
+     "A": 27,
+     "C": 4,
+     "B": 1
+    },
+    "A": 27,
+    "A_executables": 27,
+    "A_positives_executees": 20,
+    "actions": {
+     "horizon_A": 27,
+     "repli": 5
+    },
+    "plafonnes_par_contrat": 0,
+    "motifs_contrat": {},
+    "conservation_erreurs": 0,
+    "double_commande": 0,
+    "reconstitution": {
+     "cache": {
+      "reutilise": 3,
+      "absent": 1
+     },
+     "emissions": 4,
+     "derniere_selection": {
+      "model": "weekday_mean",
+      "selection": "selection_glissante",
+      "origin": "2027-02-21"
+     }
+    }
+   },
+   "series": {
+    "S1|P0": {
+     "profil": "regulier",
+     "niveaux": {
+      "A": 4
+     },
+     "motifs": {},
+     "contrat": [],
+     "A_executees_positives": 3
+    },
+    "S1|P1": {
+     "profil": "regulier",
+     "niveaux": {
+      "A": 4
+     },
+     "motifs": {},
+     "contrat": [],
+     "A_executees_positives": 3
+    },
+    "S1|P2": {
+     "profil": "regulier",
+     "niveaux": {
+      "A": 4
+     },
+     "motifs": {},
+     "contrat": [],
+     "A_executees_positives": 3
+    },
+    "S1|P3": {
+     "profil": "saisonnier_hebdo",
+     "niveaux": {
+      "A": 3,
+      "B": 1
+     },
+     "motifs": {
+      "censure_partielle": 1
+     },
+     "contrat": [],
+     "A_executees_positives": 2
+    },
+    "S1|P4": {
+     "profil": "hausse_durable",
+     "niveaux": {
+      "A": 4
+     },
+     "motifs": {},
+     "contrat": [],
+     "A_executees_positives": 3
+    },
+    "S1|P5": {
+     "profil": "baisse_durable",
+     "niveaux": {
+      "A": 4
+     },
+     "motifs": {},
+     "contrat": [],
+     "A_executees_positives": 3
+    },
+    "S1|P6": {
+     "profil": "rupture_niveau",
+     "niveaux": {
+      "A": 4
+     },
+     "motifs": {},
+     "contrat": [],
+     "A_executees_positives": 3
+    },
+    "S1|P7": {
+     "profil": "censure_forte",
+     "niveaux": {
+      "C": 4
+     },
+     "motifs": {
+      "censure_excessive": 4
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    }
+   },
+   "duree_s": 63.7
+  },
+  "ecommerce": {
+   "entreprise": "ecommerce",
+   "revision": "continue",
+   "mode": "commandes_en_attente",
+   "m03_m04": {
+    "slug": "qa-ecommerce",
+    "dataset_version_id": "dsv-ae79afee3dcee3fef913f971",
+    "refus_sans_autorisation": "training_consent_required",
+    "autorisation": "granted",
+    "job": "done",
+    "job_error": null,
+    "run_id": "20261227-181209",
+    "import": {
+     "series": 8,
+     "plan": "long (≥ 2 ans)"
+    },
+    "duree_s": 7.2,
+    "selected": "weekday_mean",
+    "run_version": "dsv-ae79afee3dcee3fef913f971",
+    "horizons_mesures": {
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué",
+     "90": "non évalué"
+    },
+    "unites_par_serie": [
+     "u"
+    ]
+   },
+   "chaine": {
+    "jours": 28,
+    "decisions_chaine": 224,
+    "niveaux": {
+     "B": 224
+    },
+    "A": 0,
+    "A_executables": 0,
+    "A_positives_executees": 0,
+    "actions": {
+     "repli": 32
+    },
+    "plafonnes_par_contrat": 0,
+    "motifs_contrat": {},
+    "conservation_erreurs": 0,
+    "double_commande": 0,
+    "reconstitution": {
+     "cache": {
+      "reutilise": 27,
+      "absent": 1
+     },
+     "emissions": 28,
+     "derniere_selection": {
+      "model": "seasonal_naive",
+      "selection": "selection_glissante",
+      "origin": "2027-02-27"
+     }
+    }
+   },
+   "series": {
+    "W1|E0": {
+     "profil": "promotions",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E1": {
+     "profil": "promotions",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E2": {
+     "profil": "promotions",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E3": {
+     "profil": "promotions",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "etalonnage_commun_seulement": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E4": {
+     "profil": "correle",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E5": {
+     "profil": "correle",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E6": {
+     "profil": "regulier",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "W1|E7": {
+     "profil": "regulier",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "melange_delais_non_controle": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    }
+   },
+   "duree_s": 214.1
+  },
+  "pieces": {
+   "entreprise": "pieces",
+   "revision": "continue",
+   "mode": "commandes_en_attente",
+   "m03_m04": {
+    "slug": "qa-pieces",
+    "dataset_version_id": "dsv-0387432cdf0d9472a40628bc",
+    "refus_sans_autorisation": "training_consent_required",
+    "autorisation": "granted",
+    "job": "done",
+    "job_error": null,
+    "run_id": "20261227-181543",
+    "import": {
+     "series": 8,
+     "plan": "long (≥ 2 ans)"
+    },
+    "duree_s": 6.8,
+    "selected": "weekday_mean",
+    "run_version": "dsv-0387432cdf0d9472a40628bc",
+    "horizons_mesures": {
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué",
+     "90": "non évalué"
+    },
+    "unites_par_serie": [
+     "u"
+    ]
+   },
+   "chaine": {
+    "jours": 28,
+    "decisions_chaine": 224,
+    "niveaux": {
+     "C": 173,
+     "B": 51
+    },
+    "A": 0,
+    "A_executables": 0,
+    "A_positives_executees": 0,
+    "actions": {
+     "repli": 32
+    },
+    "plafonnes_par_contrat": 0,
+    "motifs_contrat": {},
+    "conservation_erreurs": 0,
+    "double_commande": 0,
+    "reconstitution": {
+     "cache": {
+      "reutilise": 27,
+      "absent": 1
+     },
+     "emissions": 28,
+     "derniere_selection": {
+      "model": "weekday_mean",
+      "selection": "selection_glissante",
+      "origin": "2027-02-27"
+     }
+    }
+   },
+   "series": {
+    "S1|Z0": {
+     "profil": "intermittent",
+     "niveaux": {
+      "B": 28
+     },
+     "motifs": {
+      "profil_intermittent_REEL_BIAIS": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z1": {
+     "profil": "intermittent",
+     "niveaux": {
+      "C": 14,
+      "B": 14
+     },
+     "motifs": {
+      "reprise_apres_absence": 14,
+      "profil_intermittent_REEL_BIAIS": 14
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z2": {
+     "profil": "intermittent",
+     "niveaux": {
+      "C": 19,
+      "B": 9
+     },
+     "motifs": {
+      "prevision_nulle_revue_humaine": 19,
+      "profil_intermittent_REEL_BIAIS": 9
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z3": {
+     "profil": "z1_inactif",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "z1_revue_humaine": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z4": {
+     "profil": "z1_reprise_progressive",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "z1_revue_humaine": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z5": {
+     "profil": "z1_reprise_brutale",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "z1_revue_humaine": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z6": {
+     "profil": "tres_rare",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "prevision_nulle_revue_humaine": 22,
+      "reprise_apres_absence": 6
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|Z7": {
+     "profil": "z1_minimum_declare",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "z1_revue_humaine": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    }
+   },
+   "duree_s": 208.4
+  },
+  "historique_court": {
+   "entreprise": "historique_court",
+   "revision": "periodique",
+   "mode": "ventes_perdues",
+   "m03_m04": {
+    "slug": "qa-historique-court",
+    "refus_m03": "Historique de 120 jours : il en faut au moins 140 (20 semaines) pour entraîner, valider et tester honnêtement.",
+    "job": null,
+    "duree_s": 0.2,
+    "horizons_mesures": {},
+    "unites_par_serie": null
+   },
+   "chaine": "non exécutée : import refusé par M03"
+  },
+  "fournisseur_variable": {
+   "entreprise": "fournisseur_variable",
+   "revision": "continue",
+   "mode": "ventes_perdues",
+   "m03_m04": {
+    "slug": "qa-fournisseur-variable",
+    "dataset_version_id": "dsv-1dee805ceb6160205159442c",
+    "refus_sans_autorisation": "training_consent_required",
+    "autorisation": "granted",
+    "job": "done",
+    "job_error": null,
+    "run_id": "20261227-181912",
+    "import": {
+     "series": 8,
+     "plan": "long (≥ 2 ans)"
+    },
+    "duree_s": 7.0,
+    "selected": "weekday_mean",
+    "run_version": "dsv-1dee805ceb6160205159442c",
+    "horizons_mesures": {
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué",
+     "90": "non évalué"
+    },
+    "unites_par_serie": [
+     "u"
+    ]
+   },
+   "chaine": {
+    "jours": 28,
+    "decisions_chaine": 224,
+    "niveaux": {
+     "C": 224
+    },
+    "A": 0,
+    "A_executables": 0,
+    "A_positives_executees": 0,
+    "actions": {
+     "repli": 32
+    },
+    "plafonnes_par_contrat": 0,
+    "motifs_contrat": {},
+    "conservation_erreurs": 0,
+    "double_commande": 0,
+    "reconstitution": {
+     "cache": {
+      "reutilise": 27,
+      "absent": 1
+     },
+     "emissions": 28,
+     "derniere_selection": {
+      "model": "weekday_mean",
+      "selection": "selection_glissante",
+      "origin": "2027-02-27"
+     }
+    }
+   },
+   "series": {
+    "S1|V0": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V1": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V2": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V3": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V4": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V5": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V6": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    },
+    "S1|V7": {
+     "profil": "regulier",
+     "niveaux": {
+      "C": 28
+     },
+     "motifs": {
+      "quantile_non_qualifie": 28
+     },
+     "contrat": [],
+     "A_executees_positives": 0
+    }
+   },
+   "duree_s": 207.5
+  },
+  "perissables": {
+   "entreprise": "perissables",
+   "revision": "continue",
+   "mode": "ventes_perdues",
+   "m03_m04": {
+    "slug": "qa-perissables",
+    "dataset_version_id": "dsv-683b722d12b64c790e361720",
+    "refus_sans_autorisation": "training_consent_required",
+    "autorisation": "granted",
+    "job": "done",
+    "job_error": null,
+    "run_id": "20261227-182239",
+    "import": {
+     "series": 6,
+     "plan": "long (≥ 2 ans)"
+    },
+    "duree_s": 6.1,
+    "selected": "weekday_mean",
+    "run_version": "dsv-683b722d12b64c790e361720",
+    "horizons_mesures": {
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué",
+     "90": "non évalué"
+    },
+    "unites_par_serie": [
+     "u"
+    ]
+   },
+   "chaine": {
+    "jours": 28,
+    "decisions_chaine": 168,
+    "niveaux": {
+     "B": 140,
+     "A": 28
+    },
+    "A": 28,
+    "A_executables": 28,
+    "A_positives_executees": 6,
+    "actions": {
+     "horizon_A": 28,
+     "repli": 17
+    },
+    "plafonnes_par_contrat": 0,
+    "motifs_contrat": {},
+    "conservation_erreurs": 0,
+    "double_commande": 0,
+    "reconstitution": {
+     "cache": {
+      "reutilise": 27,
+      "absent": 1
+     },
+     "emissions": 28,
+     "derniere_selection": {
+      "model": "weekday_mean",
+      "selection": "selection_glissante",
+      "origin": "2027-02-27"
+     }
+    }
+   },
+   "series": {
+    "S1|F0": {
+     "profil": "perissable",
+     "niveaux": {
+      "B": 24,
+      "A": 4
+     },
+     "motifs": {
+      "censure_partielle": 24
+     },
+     "contrat": [],
+     "A_executees_positives": 1
+    },
+    "S1|F1": {
+     "profil": "perissable",
+     "niveaux": {
+      "B": 18,
+      "A": 10
+     },
+     "motifs": {
+      "censure_partielle": 18
+     },
+     "contrat": [],
+     "A_executees_positives": 1
+    },
+    "S1|F2": {
+     "profil": "perissable",
+     "niveaux": {
+      "B": 24,
+      "A": 4
+     },
+     "motifs": {
+      "censure_partielle": 24
+     },
+     "contrat": [],
+     "A_executees_positives": 1
+    },
+    "S1|F3": {
+     "profil": "perissable",
+     "niveaux": {
+      "B": 25,
+      "A": 3
+     },
+     "motifs": {
+      "censure_partielle": 25
+     },
+     "contrat": [],
+     "A_executees_positives": 1
+    },
+    "S1|F4": {
+     "profil": "perissable",
+     "niveaux": {
+      "B": 24,
+      "A": 4
+     },
+     "motifs": {
+      "censure_partielle": 24
+     },
+     "contrat": [],
+     "A_executees_positives": 1
+    },
+    "S1|F5": {
+     "profil": "perissable",
+     "niveaux": {
+      "B": 25,
+      "A": 3
+     },
+     "motifs": {
+      "censure_partielle": 25
+     },
+     "contrat": [],
+     "A_executees_positives": 1
+    }
+   },
+   "duree_s": 177.4
+  }
+ },
+ "avertissement": "preuve d'exécutabilité technique, pas une validation scientifique",
+ "cas_H_isolation": {
+  "organisations": [
+   "org-supermarche",
+   "org-ecommerce"
+  ],
+  "autorisation_transferable": false,
+  "prevision_croisee": {
+   "niveau": "C",
+   "motifs": [
+    "modele_non_aligne",
+    "prevision_autre_organisation",
+    "version_donnees_differente"
+   ]
+  },
+  "versions_distinctes": true
+ },
+ "unite_absente": {
+  "unites_du_run": null,
+  "unite_reference_avec_colonne": [
+   "u"
+  ],
+  "contrat": {
+   "niveau": "C",
+   "motifs": [
+    "unite_prevision_inconnue"
+   ]
+  }
+ }
+}
