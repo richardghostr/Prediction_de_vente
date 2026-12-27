@@ -12,7 +12,7 @@
 | Étape | SHA |
 |---|---|
 | Départ (L03) | `b0899dc` |
-| Code, tests, contrat, rejeu, rapport | dernier commit de la PR #31 (CI consignée au lot suivant) |
+| Code, tests, contrat, rejeu, rapport | `48bbe7c` — CI verte 6/6 (run 52093508427), consignée en L05 |
 
 ## 2. Livré
 
@@ -164,7 +164,9 @@ L03 et L04 ne serviront pas de preuve indépendante.
    - n_min(τ) = ⌈5 / (1 − τ)⌉ : 50 fenêtres à τ = 90 %, 100 à τ = 95 % ;
    - fenêtres disjointes, origines hebdomadaires : environ 52 fenêtres par an et par série à P = 5, environ 26 à
      P = 12 ;
-   - une table propre à τ = 95 % et P = 12 demande donc environ 4 ans d'étalonnage ;
+   - une table propre à τ = 95 % et P = 12 demande donc environ 4 ans de fenêtres disjointes **pour chaque bloc**
+     qui exige 100 fenêtres (étalonnage, et contrôle s'il en exige autant), et non pour l'ensemble du protocole
+     (précision demandée en L05) ;
    - au contrôle, une série parfaitement étalonnée est sous τ − 5 points avec une probabilité de :
 
      | Fenêtres de contrôle | τ = 90 % | τ = 95 % |
@@ -226,3 +228,5 @@ Réserves :
 - réserves L03 inchangées.
 
 L05 et L06 ne sont pas commencés. Rien n'est fusionné ni déployé.
+
+**Résultat CI (consigné en L05)** : `48bbe7c`, run 52093508427, 6/6 réussis (GitGuardian, test Linux 3.11 en 11 min 18 s, windows-import-worker 3.11 et 3.14, windows-qa-script, windows-training). L04 validé par le propriétaire au SHA `48bbe7c`. Le constat de 69 séries A sur 270 vaut **uniquement** pour P = 5 et τ = 90 % ; il n'est extrapolé à aucune autre configuration.

@@ -90,6 +90,22 @@ CATALOG: Dict[str, tuple] = {
                                              "Choisissez une politique adaptée à votre cadence de commande."),
     "horizon_projection_insuffisant": (C, "La projection ne couvre pas toute la durée utile à la politique.",
                                        "projection plus longue", "Relancez la projection sur un horizon suffisant."),
+    # --- C : contraintes fournisseurs (L05) ; jamais produits par `qualify`
+    "fournisseur_non_determine": (C, "Plusieurs fournisseurs possibles et aucune règle de choix déclarée.",
+                                  "fournisseur retenu", "Indiquez le fournisseur à utiliser pour ce produit."),
+    "unite_commande_incompatible": (C, "Unité de commande du fournisseur différente de l'unité de la série : aucune "
+                                       "conversion n'est supposée.", "conversion qualifiée",
+                                    "Exprimez les contraintes dans l'unité des ventes ou déclarez la conversion."),
+    "unite_capacite_incompatible": (C, "Capacité de stockage dans une autre unité que la série.", "capacité dans "
+                                       "l'unité des ventes", "Exprimez la capacité dans l'unité des ventes."),
+    "contraintes_incompatibles": (C, "Contraintes de commande incompatibles entre elles (aucune quantité ne les "
+                                     "respecte toutes).", "contraintes cohérentes",
+                                  "Vérifiez minimum, multiple, conditionnement, plafond et capacité."),
+    "aucune_quantite_admissible": (C, "Aucune quantité admissible ne respecte toutes les contraintes pour ce besoin.",
+                                   "décision humaine", "Choisissez la quantité à la main ou revoyez les contraintes."),
+    "quantite_fixe_incompatible": (C, "La quantité fixe Q de la politique ne respecte pas les contraintes du "
+                                      "fournisseur ; elle n'est jamais modifiée d'office.", "Q compatible",
+                                   "Choisissez une variante ou modifiez Q."),
     # --- B : conditionnel
     "hypothese_stock_declaree": (B, "Stock déclaré comme hypothèse, non relevé.", "relevé de stock",
                                  "Importez un relevé pour remplacer l'hypothèse."),
@@ -151,6 +167,22 @@ CATALOG: Dict[str, tuple] = {
                           "demande non censurée", "Résultat conditionnel."),
     "delais_observes_insuffisants": (B, "Trop peu de délais observés pour une distribution : délai déclaré utilisé.",
                                      "réceptions", "Résultat conditionnel."),
+    # --- B : contraintes fournisseurs (L05)
+    "contraintes_fournisseur_inconnues": (B, "Contraintes du fournisseur inconnues (minimum, multiple, conditionnement "
+                                             "ou plafond) : quantité non commandable telle quelle.",
+                                          "contraintes de commande", "Importez les contraintes ou déclarez qu'il "
+                                                                     "n'y en a pas."),
+    "capacite_non_verifiable": (B, "Capacité de stockage déclarée mais stock à l'arrivée non projeté.",
+                                "projection jusqu'à l'arrivée", "Résultat conditionnel."),
+    "frequence_commande_differente": (B, "Fréquence de commande du fournisseur différente de la révision de la "
+                                         "politique.", "fréquence cohérente", "Alignez la politique sur le "
+                                                                              "fournisseur."),
+    "livraison_fournisseur_fermee": (B, "Réception prévue un jour fermé du calendrier du fournisseur.",
+                                     "date de livraison", "Vérifiez la date avec le fournisseur."),
+    "quantite_plafonnee_deficit": (B, "Le plafond ou la capacité empêche d'atteindre le besoin : déficit publié.",
+                                   "décision sur le déficit", "Résultat conditionnel."),
+    "regle_arrondi_non_applicable": (B, "La règle d'arrondi déclarée n'a pas de quantité admissible : l'autre sens "
+                                        "est publié.", "règle d'arrondi", "Résultat conditionnel."),
 }
 # Informations publiées sans effet sur le niveau
 INFO = {"prevision_emise_apres_decision_ecartee", "physique_inconnu", "consommation_jour_ferme_ignoree",
