@@ -184,6 +184,8 @@ from src.serve.web import mount_ui, router as web_router  # noqa: E402
 app.include_router(security_router)
 app.include_router(security_admin_router)
 app.include_router(web_router)
+from src.serve.inventory_api import router as inventory_router  # noqa: E402  (M05-L09-B)
+app.include_router(inventory_router)
 mount_ui(app)
 from src.serve.stable_reads import StableReadMiddleware  # noqa: E402
 app.add_middleware(StableReadMiddleware)          # le plus interne : après l'authentification (M03-L06)

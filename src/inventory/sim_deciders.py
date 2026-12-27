@@ -574,7 +574,8 @@ class HorizonDecider:
             for i in range(H_PROJ):
                 cons_rows.append({"organization_id": org, "store_id": store, "product_id": prod,
                                   "date": date + pd.Timedelta(days=i),
-                                  "quantity": (float(f[i]) if f is not None else np.nan), "unit": view.unit,
+                                  "quantity": (float(f[i]) if f is not None else np.nan),
+                                  "unit": self._unit(view, key),
                                   "issued_at": date - pd.Timedelta(days=1), "version": self.forecast_version,
                                   "source": "prévision"})
         cal = self._frames["calendars"]
@@ -598,16 +599,13 @@ class HorizonDecider:
         deliv = _declared_calendar(view, "livraison", store)
         # L08-A (STK-17) : délais observés sans les réceptions dont le délai nominal est indéterminable (report
         # calendaire), et report connu à t appliqué à la durée de protection (même règle que la projection)
-        rows = [{"placed": view.start + pd.Timedelta(days=ln["placed"]),
-                 "receipt": (view.start + pd.Timedelta(days=max(d for d, _ in ln["receipts"]))
-                             if ln["receipts"] else None),
-                 "status": ("recue" if ln["status"] == "recue" and ln["cancelled"] == 0 else "non_recue"),
-                 "supplier_id": sup} for ln in view.lines(key)]
+        rows = self._lead_rows(view, key)
         ul = PR.unambiguous_leads(rows, deliv, supplier_id=sup)
-        obs = [int(x) for x in (view._sim.spec[key].history_leads or [])] + ul["leads"]
-        period = PR.protection_period(date, review=self.review, lead_unit=PR.CALENDAR_DAYS,
+        obs = self._history_leads(view, key) + ul["leads"]
+        period = PR.protection_period(date, review=self.review, lead_unit=self._lead_unit(view, key),
                                       review_days=view.review_days if self.review == PR.PERIODIC else 0,
-                                      lead_days=view.planned_lead, observed_leads=obs, delivery_calendar=deliv,
+                                      lead_days=self._planned_lead(view, key), observed_leads=obs,
+                                      delivery_calendar=deliv,
                                       receipts_before_sales=True, thresholds=th,
                                       delivery_postponement="jour_ouvert_suivant")
         durs = [int(k) for k in (period.get("durations") or {})]
@@ -627,18 +625,22 @@ class HorizonDecider:
             h = dict(h, regime_change=None)
         cls = self._ctx["classes"].get(key) or {}
         dec = E.qualify(key, projection_row=row, projection_pins=pr.pins, protection=prot, history=h,
-                        profile_classes=cls, open_orders_known=True, horizon_evaluated=H_EVAL, thresholds=th)
-        x = BS.Inputs(key, store, prod, date, pr, period, prot, dec, view.unit, th)
+                        profile_classes=cls, open_orders_known=self._open_orders_known(view, key),
+                        horizon_evaluated=self._horizon_evaluated(view, key), thresholds=th)
+        unit = self._unit(view, key)
+        x = BS.Inputs(key, store, prod, date, pr, period, prot, dec, unit, th)
         params = dict(self.params)
-        params.update({k: v for k, v in (view.declared.get(key) or {}).items() if k in ("Q", "gap", "max_level")})
+        declared = self._declared(view, key)
+        params.update({k: v for k, v in declared.items() if k in ("Q", "gap", "max_level")})
         res = RU.REGISTRY[self.policy](x, params)
-        cap = (view.declared.get(key) or {}).get("capacity", view.capacity_declared)
+        cap = declared.get("capacity", view.capacity_declared)
         prop = CS.propose(res, x, constraints=self._frames["constraints"], calendars=self._frames["calendar_window"],
-                          declarations=CS.Declarations(supplier_id=sup, none_declared=self._frames["none_declared"],
+                          declarations=CS.Declarations(supplier_id=sup,
+                                                       none_declared=self._none_declared(view, key),
                                                        storage_capacity=cap,
-                                                       storage_capacity_unit=(view.unit if cap is not None
-                                                                              else None),
-                                                       unit_kind=getattr(view._sim.env, "unit_kind", None)),
+                                                       storage_capacity_unit=(declared.get("capacity_unit", unit)
+                                                                              if cap is not None else None),
+                                                       unit_kind=self._unit_kind(view, key)),
                           organization_id=view.organization_id)
         level = prop["level"]
         pst = prop["proposed"]["status"]
@@ -650,11 +652,13 @@ class HorizonDecider:
         if level == E.B and pst == BS.ORDER and qty is not None and float(qty).is_integer() and \
                 prop["feasibility"]["compliance"]["status"] == CS.COMPLIANT:
             scen_q = int(qty)
-        mins = (view.declared.get(key) or {}).get("minimum_stock")
+        mins = declared.get("minimum_stock")
         if mins is not None and (h.get("z1") or h.get("reprise")):
-            sc = SC.declared_minimum(dec, row, t=date, series_unit=view.unit, minimum=mins, unit=view.unit,
-                                     declared_by="responsable (scénario synthétique)",
-                                     declared_at=str(view.start.date()))
+            sc = SC.declared_minimum(dec, row, t=date, series_unit=unit, minimum=mins,
+                                     unit=declared.get("minimum_stock_unit", unit),
+                                     declared_by=declared.get("minimum_stock_by",
+                                                              "responsable (scénario synthétique)"),
+                                     declared_at=declared.get("minimum_stock_at", str(view.start.date())))
             if sc.get("quantity") is not None:
                 scen_q = int(math.ceil(float(sc["quantity"])))
         detail = {"chain_level": level, "qualification": dec.level, "primary": prop.get("primary_reason") or
@@ -671,8 +675,52 @@ class HorizonDecider:
                   "m0_qualified": self._ctx.get("alt", {}).get(key)}
         if pst == BS.NOT_REVIEW_DAY:
             executable = False
+        self._record(key, {"projection": pr, "projection_row": row, "period": period, "protection": prot,
+                           "qualification": dec, "history_flags": h, "policy_result": res, "proposal": prop,
+                           "executable": ex, "scenario_quantity": scen_q, "unit": unit})
         return {"executable": executable, "quantity": q_exec, "level": level, "scenario_quantity": scen_q,
                 "detail": detail}
+
+    # -------------------------------------------------------------------------------- points d'extension (L09-B)
+    # Comportement par défaut = simulateur (inchangé). La production (`src.inventory.recommend`) les redéfinit pour
+    # lire les données réelles de l'espace, sans dupliquer aucune règle de la chaîne.
+    def _unit(self, view, key: str):
+        return view.unit
+
+    def _lead_rows(self, view, key: str) -> List[Dict[str, Any]]:
+        sup = view.series_ids[key][2]
+        return [{"placed": view.start + pd.Timedelta(days=ln["placed"]),
+                 "receipt": (view.start + pd.Timedelta(days=max(d for d, _ in ln["receipts"]))
+                             if ln["receipts"] else None),
+                 "status": ("recue" if ln["status"] == "recue" and ln["cancelled"] == 0 else "non_recue"),
+                 "supplier_id": sup} for ln in view.lines(key)]
+
+    def _history_leads(self, view, key: str) -> List[int]:
+        return [int(x) for x in (view._sim.spec[key].history_leads or [])]
+
+    def _lead_unit(self, view, key: str) -> Optional[str]:
+        return PR.CALENDAR_DAYS
+
+    def _planned_lead(self, view, key: str):
+        return view.planned_lead
+
+    def _open_orders_known(self, view, key: str) -> bool:
+        return True
+
+    def _horizon_evaluated(self, view, key: str) -> Optional[int]:
+        return H_EVAL
+
+    def _declared(self, view, key: str) -> Dict[str, Any]:
+        return dict(view.declared.get(key) or {})
+
+    def _none_declared(self, view, key: str):
+        return self._frames["none_declared"]
+
+    def _unit_kind(self, view, key: str) -> Optional[str]:
+        return getattr(view._sim.env, "unit_kind", None)
+
+    def _record(self, key: str, payload: Dict[str, Any]) -> None:
+        """Résultats intermédiaires de la chaîne (aucun effet dans le simulateur)."""
 
 
 def _control_coverage(prot: Mapping[str, Any]) -> Optional[float]:

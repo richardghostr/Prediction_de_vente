@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 SCHEMA = "horizon.inventory"
-VERSION = "1.0"
+VERSION = "1.1"           # 1.1 (M05-L09-B) : table additive `item_setting` ; lots 1.0 relus tels quels
 
 KNOWN, DECLARED, ESTIMATED, UNKNOWN = "connue", "déclarée", "estimée", "inconnue"
 VALUE_STATUSES = (KNOWN, DECLARED, ESTIMATED, UNKNOWN)
@@ -44,6 +44,25 @@ ORDER_STATUSES = ("ouverte", "partiellement_recue", "recue", "annulee")
 CALENDAR_KINDS = ("ouverture", "livraison")
 CALENDAR_STATUSES = ("ouvert", "ferme")
 COST_KINDS = ("achat_unitaire", "possession_taux_annuel", "commande_fixe", "rupture_unitaire")
+# M05-L09-B : réglages déclarés par article. Valeur connue / inconnue / contrainte explicitement inexistante
+# (« aucun_… » = oui) / hypothèse (statut « déclarée ») ; une case vide n'est jamais 0.
+ITEM_SETTINGS = {
+    "fournisseur": "Fournisseur de réapprovisionnement (identifiant) ; lève l'ambiguïté entre plusieurs fournisseurs.",
+    "convention_delai": "jours_calendaires ou jours_de_livraison : unité du délai déclaré.",
+    "capacite_stockage": "Capacité de stockage (nombre, avec l'unité de la série).",
+    "stock_minimal": "Stock minimal déclaré (nombre, avec l'unité de la série).",
+    "aucun_minimum": "oui : aucun minimum de commande (contrainte explicitement inexistante).",
+    "aucun_multiple": "oui : aucun multiple de commande.",
+    "aucun_conditionnement": "oui : aucun conditionnement (pas d'une unité).",
+    "aucun_plafond": "oui : aucun plafond de commande.",
+    "nature_unite": "denombrable ou divisible : nature de l'unité de commande.",
+    "commandes_ouvertes": "aucune : aucune commande fournisseur en cours (déclaré).",
+}
+ITEM_SETTING_VALUES = {"convention_delai": ("jours_calendaires", "jours_de_livraison"),
+                       "aucun_minimum": ("oui",), "aucun_multiple": ("oui",), "aucun_conditionnement": ("oui",),
+                       "aucun_plafond": ("oui",), "nature_unite": ("denombrable", "divisible"),
+                       "commandes_ouvertes": ("aucune",)}
+ITEM_SETTING_NUMERIC = ("capacite_stockage", "stock_minimal")
 
 
 @dataclass(frozen=True)
@@ -170,6 +189,19 @@ TABLES: Dict[str, Dict[str, Any]] = {
             FieldDef("unit", "text", False, "Unité de la quantité du lot."),
         ),
         "quantities": ("lot_quantity",),
+    },
+    "item_setting": {
+        "label": "Réglages par article (facultatifs)",
+        "key": ("organization_id", "store_id", "product_id", "setting"),
+        "fields": (
+            FieldDef("store_id", "id", False, "Magasin ; vide = tous les magasins."),
+            FieldDef("product_id", "id", True, "Produit."),
+            FieldDef("supplier_id", "id", False, "Fournisseur concerné (facultatif)."),
+            FieldDef("setting", "enum", True, "Réglage déclaré.", tuple(ITEM_SETTINGS)),
+            FieldDef("value", "text", True, "Valeur déclarée (vide refusé : une absence n'est jamais 0)."),
+            FieldDef("unit", "text", False, "Unité d'une capacité ou d'un stock minimal."),
+        ),
+        "quantities": (),
     },
 }
 
@@ -343,6 +375,20 @@ def _semantic_checks(kind: str, out: pd.DataFrame, flag) -> None:
              "Montant sans devise : refusé (aucune devise supposée).")
     elif kind == "perishability":
         flag(out["lot_quantity"].notna() & out["unit"].isna(), "unite_absente", "Quantité de lot sans unité.")
+    elif kind == "item_setting":
+        s, v = out["setting"], out["value"].astype("string").str.strip().str.lower()
+        bad = pd.Series(False, index=out.index)
+        for name, allowed in ITEM_SETTING_VALUES.items():
+            bad |= (s == name) & v.notna() & ~v.isin(list(allowed))
+        flag(bad, "valeur_reglage_invalide", "Valeur hors des choix permis pour ce réglage.")
+        num = pd.to_numeric(out["value"].astype("string").str.replace(",", ".", regex=False), errors="coerce")
+        isnum = s.isin(list(ITEM_SETTING_NUMERIC))
+        flag(isnum & v.notna() & (num.isna() | (num < 0)), "valeur_reglage_illisible",
+             "Capacité ou stock minimal : nombre positif attendu.")
+        flag(isnum & out["unit"].isna(), "unite_absente", "Capacité ou stock minimal sans unité : refusé.")
+        out["value"] = out["value"].where(~isnum | num.isna(), num.astype(str))
+        choice = s.isin(list(ITEM_SETTING_VALUES))
+        out["value"] = out["value"].where(~choice, v)          # choix normalisés (identifiants jamais modifiés)
     flag(out["known_at"].notna() & out["effective_date"].notna() & (out["known_at"] < out["effective_date"])
          & ~_future_allowed(kind, out), "connu_avant_effet",
          "Information connue avant sa date d'effet : seule une commande ou une réception prévue peut l'être.")

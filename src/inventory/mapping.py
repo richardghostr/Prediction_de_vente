@@ -73,6 +73,8 @@ VOCAB: Dict[str, Tuple[str, ...]] = {
                     "verfallsdatum", "validade"),
     "lot_quantity": ("quantitelot", "lotqty", "lotquantity", "cantidadlote", "chargenmenge"),
     "value_status": ("statutvaleur", "valuestatus", "fiabilite"),
+    "setting": ("reglage", "parametre", "setting", "ajuste", "einstellung", "configuracao"),
+    "value": ("valeur", "value", "valor", "wert"),
 }
 AMBIGUOUS_STOCK = ("stock", "stocks", "inventaire", "inventory", "onhand", "soh", "existencias", "bestand",
                    "estoque")

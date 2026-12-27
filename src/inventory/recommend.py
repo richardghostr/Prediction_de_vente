@@ -1,0 +1,695 @@
+"""Recommandations de réapprovisionnement versionnées (M05-L09-B ; contrat `CONTRAT_RECOMMANDATIONS.md`).
+
+Production de la **même chaîne** que celle vérifiée en simulation et en transfert (L08-B, L09-A) :
+`sim_deciders.HorizonDecider._chain/_series` (projection L02, protection L03, qualification A/B/C, politique L04,
+contraintes L05, exécutabilité unique) alimentée par les données RÉELLES de l'espace au début du jour de décision t :
+
+- ventes : version active M03 (`load_sales`), statut de chaque jour (`day_status`) ; un jour inconnu reste inconnu ;
+- prévision : modèle ACTIF du run M04, reconstitué sans futur par `src.forecasting.backcast` (sans état, ou à état
+  sous cadence de réentraînement DÉCLARÉE) ; émission à l'origine t − 1 (`emise`) ; étalonnage sur les prévisions
+  reconstituées (`historique_simule`), jamais sur la prévision émise ; contrat M04 → M05 appliqué par série, un motif
+  B/C du contrat n'est jamais transformé en A ;
+- inventaire : tables `horizon.inventory` connues à t (`store`), déclarations par article (`item_setting`) ;
+- réglages : `decision_settings` (aucun réglage supposé).
+
+Aucune règle métier n'est réécrite ici : ce module adapte seulement les sources (points d'extension de
+`HorizonDecider`). Chaque jeu de recommandations est **immuable** : identifiant = empreinte de ses entrées ; une
+nouvelle version de ventes, de stock, de modèle ou de réglages ne modifie jamais un jeu passé, elle le rend
+**périmé** (`staleness`). Aucun bon de commande n'est produit ; aucune commande n'est transmise.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import os
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Tuple
+
+import numpy as np
+import pandas as pd
+
+from src.inventory import contract as C
+from src.inventory import decision_settings as DS
+from src.inventory import eligibility as E
+from src.inventory import forecast_contract as FC
+from src.inventory import protection as PR
+from src.inventory import sim_deciders as D
+from src.inventory import store as ST
+from src.inventory import temporal as T
+from src.inventory.policies import base as BS
+from src.inventory.policies import rules as RU
+
+SCHEMA = "horizon.inventory.recommendations/1"
+ENGINE_VERSION = 1
+DIR = "inventory/recommendations"
+CURRENT = f"{DIR}/current.json"
+H = D.H_PROJ
+MAX_SERIES = 20000                      # budget : au-delà, calcul refusé (413) plutôt que dégradé
+STATUS_MAP = {"observed": "observed", "explicit_zero": "explicit_zero", "stockout": "stockout",
+              "closed": "closed"}       # inconnu, imputé, invalide : absent (jamais une vente inventée)
+SITUATIONS = {
+    "proposition_calculee": "Proposition calculée (niveau A)",
+    "aucune_commande": "Aucune commande nécessaire",
+    "hors_revision": "Hors jour de commande",
+    "quantite_conditionnelle": "Quantité conditionnelle (simulation sous hypothèses)",
+    "action_a_examiner": "Action à examiner",
+    "contrainte_incompatible": "Contraintes incompatibles",
+    "calcul_impossible": "Calcul impossible",
+}
+LEVEL_TEXT = {E.A: "Proposition calculée, sous réserve de la qualification applicable",
+              E.B: "Simulation sous hypothèses", E.C: "Décision humaine nécessaire"}
+QUALIFICATION = {
+    "supermarche_experimental": "H_F0 conservée au niveau expérimental pour un profil de type supermarché (L08-B) ; "
+                                "transfert M04 vérifié sur graines de développement seulement (L09-A)",
+    "aucune": "Aucune politique qualifiée pour ce profil : simulation et décision humaine",
+}
+
+
+class RecommendationError(ValueError):
+    def __init__(self, code: str, message: str, status: int = 409):
+        super().__init__(message)
+        self.code, self.status = code, status
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def _digest(obj: Any) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str, ensure_ascii=False).encode()).hexdigest()
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
+
+def _clean(v: Any) -> Any:
+    """JSON strict : jamais NaN ni infini ; dates en ISO ; fractions en décimaux."""
+    if isinstance(v, dict):
+        return {str(k): _clean(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set, frozenset)):
+        return [_clean(x) for x in v]
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (float, np.floating)):
+        f = float(v)
+        return None if (np.isnan(f) or np.isinf(f)) else f
+    if isinstance(v, (pd.Timestamp, dt.date, dt.datetime)):
+        return None if pd.isna(v) else str(pd.Timestamp(v).date()) if pd.Timestamp(v) == pd.Timestamp(v).normalize() \
+            else pd.Timestamp(v).isoformat()
+    if v is pd.NaT:
+        return None
+    if hasattr(v, "numerator") and hasattr(v, "denominator") and not isinstance(v, (int, bool)):
+        return float(v)
+    if isinstance(v, (str, int, bool)) or v is None:
+        return v
+    if hasattr(v, "__dict__") and hasattr(v, "level"):          # Decision (qualification)
+        return _clean({k: getattr(v, k) for k in ("series_key", "level", "reasons", "primary", "digest")
+                       if hasattr(v, k)})
+    return str(v)
+
+
+# ------------------------------------------------------------------------------------------------ entrées
+def inventory_digest(workspace: Path) -> str:
+    """Version de l'inventaire : empreinte de la liste des lots publiés (ordre compris)."""
+    m = ST.manifest(workspace)
+    return _digest([(b.get("id"), b.get("table")) for b in m.get("batches", [])])[:16]
+
+
+def _active_run(ws) -> Tuple[str, Path, Dict[str, Any]]:
+    from src.workspace.jobs import job_status
+    runs = Path(ws.path) / "runs"
+    st = job_status(ws.config_path) or {}
+    rid = st.get("run_id") if st.get("state") == "done" else None
+    cands = [rid] if rid and (runs / rid / "run.json").exists() else sorted(
+        (p.name for p in runs.glob("*") if (p / "run.json").exists()), reverse=True)
+    if not cands:
+        raise RecommendationError("aucun_modele", "Aucun modèle entraîné : aucune prévision, donc aucune "
+                                                  "recommandation.")
+    rd = runs / cands[0]
+    return cands[0], rd, json.loads((rd / "run.json").read_text(encoding="utf-8"))
+
+
+Hist = Tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]
+
+
+def _history(panel: pd.DataFrame, cfg, key_cols) -> Dict[Tuple[str, str], Hist]:
+    date_col, y_col = cfg.data.date_col, cfg.data.target
+    status = panel["day_status"].map(STATUS_MAP).fillna("absent") if "day_status" in panel else \
+        np.where(panel[y_col].isna(), "absent", np.where(panel[y_col] == 0, "explicit_zero", "observed"))
+    p = panel.assign(_st=status)
+    out = {}
+    for (s, pr), g in p.groupby(key_cols, sort=True):
+        g = g.sort_values(date_col)
+        full = pd.date_range(g[date_col].min(), g[date_col].max(), freq="D")
+        g = g.set_index(date_col).reindex(full)
+        st_ = g["_st"].fillna("absent").to_numpy(dtype=object)
+        y = g[y_col].to_numpy(float)
+        y = np.where(np.isin(st_, ("observed", "explicit_zero")), y, np.nan)
+        out[(str(s), str(pr))] = (full, y, st_)
+    return out
+
+
+def _cut(h, t: pd.Timestamp):
+    dates, y, st = h
+    m = dates < t
+    return dates[m], y[m], st[m]
+
+
+class _View:
+    """Interface de `simulate.InfoView` lue dans les données réelles (connues au début du jour t)."""
+
+    def __init__(self, *, organization_id: str, date: pd.Timestamp, keys: List[str],
+                 series_ids: Dict[str, Tuple[str, str, Optional[str]]], unit: Optional[str], mode: str,
+                 review_days: int, review_weekday: Optional[int], history: Dict[str, Any],
+                 calendar_rows: List[Tuple]):
+        self.organization_id, self.date, self.start, self.t = organization_id, date, date, 0
+        self.keys, self.series_ids, self.unit, self.mode = keys, series_ids, unit, mode
+        self.review_days, self.review_weekday = review_days, review_weekday
+        self.planned_lead, self.stock_known, self.constraints = None, True, {}
+        self.capacity_declared, self.shelf_life_declared, self.lots_known = None, None, False
+        self.declared: Dict[str, Dict[str, Any]] = {}
+        self._hist, self._cal = history, calendar_rows
+
+    def history(self, key: str):
+        return self._hist[key]
+
+    def calendar_rows(self):
+        return self._cal
+
+    def lines(self, key: str):
+        return []
+
+
+class ProductionDecider(D.HorizonDecider):
+    """Chaîne `HorizonDecider` inchangée ; sources = données réelles de l'espace (points d'extension)."""
+
+    forecast_version = "m04-production"
+
+    def __init__(self, policy: str, params: Mapping[str, Any], *, review: str, src: Dict[str, Any]):
+        super().__init__(policy, params, review=review, level=DS.QUALIFIED_LEVEL, fallback=D.Fallback())
+        self.src = src
+        self.records: Dict[str, Dict[str, Any]] = {}
+        self.contract: Dict[str, Dict[str, Any]] = {}
+
+    # ---- cadres contractuels lus dans l'inventaire de l'espace
+    def _static_frames(self, view) -> None:
+        if self._org == view.organization_id:
+            return
+        self._org = view.organization_id
+        self._frames["calendars"] = self.src["frames"].get("calendar")
+        self._frames["constraints"] = self.src["frames"].get("order_constraint")
+        self._frames["none_declared"] = frozenset()
+
+    def _dynamic_frames(self, t, view):
+        f = self.src["frames"]
+        return {"snapshots": f.get("stock_snapshot"), "order_lines": f.get("purchase_order_line"),
+                "receipts": f.get("receipt")}
+
+    # ---- prévision M04 et étalonnage
+    def _central(self, view, key, y, st, dow, closed):
+        fc = FC.frame_for(self.src["bundle"], self._ctx_for(view, key, 0), H)
+        return None if fc is None else np.where(closed[:H], 0.0, fc.to_numpy(float))
+
+    def _calibration_preds(self, hist):
+        return self.src["calibration"]
+
+    def _ctx_for(self, view, key, protection_days):
+        return FC.DecisionContext(organization_id=view.organization_id, workspace=self.src["slug"], series_key=key,
+                                  t=view.date, protection_days=protection_days, series_unit=self._unit(view, key),
+                                  dataset_version_id=self.src["dataset_version_id"], calendar_digest=None,
+                                  active_run_id=self.src["run_id"])
+
+    def _series(self, t, view, key, pr, row, f):
+        out = super()._series(t, view, key, pr, row, f)
+        d = out["detail"]
+        need = max(d.get("duration_days") or [0])
+        chk = FC.check(self.src["bundle"], self._ctx_for(view, key, need))
+        self.contract[key] = chk
+        rank = {E.A: 0, E.B: 1, E.C: 2}
+        if rank[chk["level"]] > rank.get(out["level"], 2):     # B/C du contrat jamais transformé en A
+            out = dict(out, level=chk["level"], executable=False, quantity=0)
+        out["detail"] = dict(d, contrat_niveau=chk["level"], contrat_motifs=chk["reasons"])
+        return out
+
+    # ---- points d'extension (données réelles)
+    def _unit(self, view, key):
+        return self.src["units"].get(key)
+
+    def _lead_rows(self, view, key):
+        return self.src["lead_rows"].get(key, [])
+
+    def _history_leads(self, view, key):
+        return []
+
+    def _lead_unit(self, view, key):
+        return self.src["lead_unit"].get(key)
+
+    def _planned_lead(self, view, key):
+        return self.src["planned_lead"].get(key)
+
+    def _open_orders_known(self, view, key):
+        return bool(self.src["open_orders_known"].get(key))
+
+    def _horizon_evaluated(self, view, key):
+        return self.src["bundle"].evaluated_horizon
+
+    def _declared(self, view, key):
+        return dict(self.src["declared"].get(key) or {})
+
+    def _none_declared(self, view, key):
+        return self.src["none_declared"].get(key, frozenset())
+
+    def _unit_kind(self, view, key):
+        return self.src["unit_kind"].get(key)
+
+    def _record(self, key, payload):
+        self.records[key] = payload
+
+
+# ------------------------------------------------------------------------------------------------ déclarations
+def _known(frame: Optional[pd.DataFrame], kind: str, t: pd.Timestamp) -> Optional[pd.DataFrame]:
+    if frame is None or frame.empty:
+        return None
+    k = T.as_known_at(frame, t, C.TABLES[kind]["key"])
+    return k if not k.empty else None
+
+
+def _settings_by_item(frame: Optional[pd.DataFrame]) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    """Déclarations par article (dernière valeur connue par réglage) ; magasin vide = tous les magasins."""
+    out: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    if frame is None:
+        return out
+    for r in frame.sort_values("known_at").to_dict("records"):
+        if r.get("validation_status") == C.REJECTED:
+            continue
+        store = None if C.is_missing(r.get("store_id")) else str(r["store_id"])
+        out.setdefault((store, str(r["product_id"])), {})[str(r["setting"])] = {
+            "value": None if C.is_missing(r.get("value")) else str(r["value"]),
+            "unit": None if C.is_missing(r.get("unit")) else str(r["unit"]),
+            "status": r.get("value_status"), "supplier_id": None if C.is_missing(r.get("supplier_id"))
+            else str(r["supplier_id"]), "known_at": str(r.get("known_at")), "source": r.get("source")}
+    return out
+
+
+def _item(settings, store: str, product: str) -> Dict[str, Any]:
+    return {**settings.get((None, product), {}), **settings.get((store, product), {})}
+
+
+def _supplier(product: str, store: str, item: Dict[str, Any], frames) -> Tuple[Optional[str], List[str]]:
+    """Fournisseur de la série : déclaré, sinon unique connu ; plusieurs sans déclaration : non déterminé."""
+    if "fournisseur" in item and item["fournisseur"]["value"]:
+        return item["fournisseur"]["value"], []
+    cands = set()
+    for kind in ("order_constraint", "lead_time", "purchase_order_line"):
+        f = frames.get(kind)
+        if f is None:
+            continue
+        g = f[f["product_id"].astype(str) == product] if kind != "lead_time" else \
+            f[(f["product_id"].isna()) | (f["product_id"].astype(str) == product)]
+        if kind == "purchase_order_line":
+            g = g[g["store_id"].astype(str) == store]
+        cands |= {str(v) for v in g["supplier_id"].dropna()}
+    cands = sorted(cands)
+    return (cands[0] if len(cands) == 1 else None), cands
+
+
+def _lead(sup: Optional[str], product: str, frames) -> Optional[float]:
+    f = frames.get("lead_time")
+    if f is None or sup is None:
+        return None
+    g = f[f["supplier_id"].astype(str) == sup]
+    exact = g[g["product_id"].astype(str) == product]
+    g = exact if not exact.empty else g[g["product_id"].isna()]
+    if g.empty:
+        return None
+    v = C.quantity_or_none(g.sort_values("known_at").iloc[-1]["nominal_days"])
+    return v
+
+
+def _lead_rows(store: str, product: str, sup: Optional[str], frames, t) -> List[Dict[str, Any]]:
+    lines, recs = frames.get("purchase_order_line"), frames.get("receipt")
+    if lines is None:
+        return []
+    g = lines[(lines["store_id"].astype(str) == store) & (lines["product_id"].astype(str) == product)]
+    out = []
+    for r in g.to_dict("records"):
+        got = None
+        if recs is not None:
+            rr = recs[(recs["order_id"].astype(str) == str(r["order_id"])) &
+                      (recs["effective_date"] < t)]
+            got = rr["effective_date"].max() if not rr.empty else None
+        done = r["status"] == "recue" and (C.quantity_or_none(r.get("cancelled_quantity")) or 0) == 0
+        out.append({"placed": pd.Timestamp(r["order_date"]), "receipt": got,
+                    "status": "recue" if done and got is not None else "non_recue",
+                    "supplier_id": str(r["supplier_id"])})
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ calcul
+def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str] = None,
+            limit_series: Optional[int] = None) -> Dict[str, Any]:
+    """Calcule un jeu de recommandations immuable pour l'espace, le publie et renvoie son résumé.
+
+    Lourd (reconstitution M04) : jamais appelé à l'affichage d'une page ; route POST dédiée, verrou par espace."""
+    from src.data.load import load_sales
+    from src.forecasting import backcast as BC
+    from src.forecasting import units as U
+    from src.workspace import versions as V
+    t0 = time.time()
+    settings = DS.read(ws.path)
+    if not settings:
+        raise RecommendationError("reglages_absents", "Déclarez d'abord comment vous passez vos commandes "
+                                                      "(réglages de stock) : aucun réglage n'est supposé.")
+    try:
+        cfg = ws.config()
+    except (FileNotFoundError, OSError) as exc:          # espace sans ventes publiées : aucune configuration
+        raise RecommendationError("aucune_vente", "Aucune vente publiée dans cet espace : importez d'abord vos "
+                                                  "ventes, puis entraînez un modèle.") from exc
+    if list(cfg.data.series_cols) != ["store_id", "product_id"]:
+        raise RecommendationError("series_non_prises_en_charge", "Les recommandations exigent des séries magasin × "
+                                                                 "produit.")
+    run_id, rd, run = _active_run(ws)
+    dsv = (V.read_current(ws.path) or {}).get("dataset_version_id")
+    panel = load_sales(cfg).df
+    date_col = cfg.data.date_col
+    t = pd.Timestamp(decision_date).normalize() if decision_date else \
+        (panel[date_col].max() + pd.Timedelta(days=1)).normalize()
+    if t > panel[date_col].max() + pd.Timedelta(days=1):
+        raise RecommendationError("date_sans_donnees", "La date de décision dépasse le lendemain des dernières ventes "
+                                                       "connues : les jours manquants seraient inventés.", 422)
+    hist_all = _history(panel[panel[date_col] < t], cfg, ["store_id", "product_id"])
+    series = sorted(hist_all)
+    if limit_series:
+        series = series[:limit_series]
+    if len(series) > MAX_SERIES:
+        raise RecommendationError("trop_de_series", f"Plus de {MAX_SERIES} séries : calcul refusé.", 413)
+    units = {k: v for k, v in (U.key_map(U.for_run(rd), cfg.data.series_cols) or {}).items()
+             if v and v != U.UNKNOWN}                        # unité inconnue : absente, jamais supposée
+    frames_all = {k: ST.read(ws.path, k) for k in C.TABLES}
+    frames = {k: _known(v if v is not None and not v.empty else None, k, t) for k, v in frames_all.items()}
+    item_settings = _settings_by_item(frames.get("item_setting"))
+    keyfmt = lambda s, p: f"{s} / {p}"                                       # noqa: E731
+    selected = run.get("selected")
+    refit = settings.get("refit_every_days")
+    proc = BC.Procedure(candidates=(selected,), horizon=H,
+                        refit_every_days=refit if selected in ("lightgbm", "ensemble", "xgboost") else None)
+    origin = t - pd.Timedelta(days=1)
+    sub = panel[panel[date_col] <= origin]
+    sub = sub[pd.MultiIndex.from_frame(sub[["store_id", "product_id"]].astype(str)).isin(series)]
+    refusal = None
+    try:
+        rows, cache, binfo = BC.build(cfg, sub, through=origin, proc=proc, known_through=origin)
+        em, sel = BC.emit(cfg, sub, origin, proc=proc, cache=cache, known_through=origin)
+    except BC.ModeleAvecEtat as exc:
+        refusal = {"code": "etalonnage_historique_indisponible", "detail": str(exc)}
+        rows, em, binfo, sel = pd.DataFrame(), pd.DataFrame(), {}, {}
+    methods = {}
+    if len(em):
+        for k, g in em.groupby("series_key"):
+            fb = g["fallback_method"].dropna()
+            fb = fb[fb.astype(str) != ""]
+            methods[k] = FC.MODEL_METHOD if fb.empty else str(fb.iloc[0])
+    horizons = {int(k): (v or {}).get("status") for k, v in (run.get("horizons") or {}).items() if str(k).isdigit()}
+    bundle = FC.ForecastBundle(
+        organization_id=organization_id, workspace=ws.slug, run_id=run_id, dataset_version_id=run.get(
+            "dataset_version_id"), issued_at=origin + pd.Timedelta(hours=23, minutes=59), origin=origin,
+        evaluated_horizon=max([h for h, s in horizons.items() if s == FC.EVALUATED], default=0),
+        horizon_status=horizons, units={keyfmt(*k): units.get(keyfmt(*k)) for k in series}, currency=None,
+        calendar_digest=None, target="ventes_observees", provenance=FC.EMITTED, methods=methods,
+        intervals="uncertainty" in run,
+        forecasts=(em.assign(date=pd.to_datetime(em["date"]))[["series_key", "date", "h", "y_pred"]]
+                   if len(em) else pd.DataFrame(columns=["series_key", "date", "h", "y_pred"])))
+    # étalonnage : prévisions reconstituées + vérité connue à t (jamais la vérité future)
+    parts = []
+    if len(rows):
+        for k, g in rows.groupby("series_key"):
+            s, p = str(k).split(" / ", 1)
+            dates, y, st = hist_all[(s, p)] if (s, p) in hist_all else (None, None, None)
+            if dates is None:
+                continue
+            truth = pd.DataFrame({"date": dates, "y_true": y, "status": st})
+            g = g.merge(truth, on="date", how="inner")
+            g = g[g["status"] != "absent"]
+            closed = (g["status"] == "closed").to_numpy()
+            parts.append(pd.DataFrame({"series_key": k, "origin": g["origin"].to_numpy(), "h": g["h"].to_numpy(),
+                                       "y_true": g["y_true"].to_numpy(float),
+                                       "y_pred": np.where(closed, 0.0, g["y_pred"].to_numpy(float)),
+                                       "censored": (g["status"] == "stockout").to_numpy(), "closed": closed}))
+    calib = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
+        columns=["series_key", "origin", "h", "y_true", "y_pred", "censored", "closed"])
+    calib = calib[calib["h"] <= D.H_CAL].reset_index(drop=True)
+    # déclarations et sources par série
+    src = {"slug": ws.slug, "run_id": run_id, "dataset_version_id": dsv, "bundle": bundle, "calibration": calib,
+           "frames": frames, "units": {}, "lead_rows": {}, "lead_unit": {}, "planned_lead": {},
+           "open_orders_known": {}, "declared": {}, "none_declared": {}, "unit_kind": {}}
+    lines_known = frames.get("purchase_order_line") is not None
+    ids, suppliers_info = {}, {}
+    for s, p in series:
+        key = keyfmt(s, p)
+        item = _item(item_settings, s, p)
+        sup, cands = _supplier(p, s, item, frames)
+        ids[key] = (s, p, sup)
+        suppliers_info[key] = cands
+        src["units"][key] = units.get(key)
+        src["lead_rows"][key] = _lead_rows(s, p, sup, frames, t)
+        conv = (item.get("convention_delai") or {}).get("value")
+        src["lead_unit"][key] = {"jours_calendaires": PR.CALENDAR_DAYS, "jours_de_livraison": PR.DELIVERY_DAYS}.get(
+            conv)
+        src["planned_lead"][key] = _lead(sup, p, frames)
+        src["open_orders_known"][key] = lines_known or (item.get("commandes_ouvertes") or {}).get("value") == "aucune"
+        dec = {}
+        for name, field_ in (("capacite_stockage", "capacity"), ("stock_minimal", "minimum_stock")):
+            v = item.get(name)
+            if v and v["value"] is not None:
+                dec[field_] = float(v["value"])
+                dec[field_ + "_unit"] = v["unit"]
+                if name == "stock_minimal":
+                    dec["minimum_stock_by"] = v.get("source") or "utilisateur"
+                    dec["minimum_stock_at"] = v["known_at"]
+        src["declared"][key] = dec
+        src["none_declared"][key] = frozenset(
+            v2 for k2, v2 in (("aucun_minimum", "min_order_quantity"), ("aucun_multiple", "order_multiple"),
+                              ("aucun_conditionnement", "pack_size"), ("aucun_plafond", "max_order_quantity"))
+            if (item.get(k2) or {}).get("value") == "oui")
+        src["unit_kind"][key] = (item.get("nature_unite") or {}).get("value")
+    # calendrier déclaré → lignes du format InfoView (jours relatifs à t)
+    cal = frames.get("calendar")
+    cal_rows = []
+    if cal is not None:
+        for r in cal.to_dict("records"):
+            cal_rows.append((r["kind"], str(r["store_id"]), None if C.is_missing(r.get("supplier_id")) else
+                             str(r["supplier_id"]), int((pd.Timestamp(r["effective_date"]).normalize() - t).days),
+                             r["day_status"], int((pd.Timestamp(r["known_at"]).normalize() - t).days)))
+    review = PR.PERIODIC if settings["review"] == DS.PERIODIC else PR.CONTINUOUS
+    mode = "commandes_en_attente" if settings["stock_mode"] == DS.BACKORDER else "ventes_perdues"
+    policy, params = ((RU.PERIODIC, {"service_level": DS.QUALIFIED_LEVEL, "review_days": 7,
+                                     "review_anchor": str((t - pd.Timedelta(days=(t.weekday() - settings[
+                                         "review_weekday"]) % 7)).date())})
+                      if review == PR.PERIODIC else (RU.MIN_MAX, {"service_level": DS.QUALIFIED_LEVEL}))
+    results: Dict[str, Dict[str, Any]] = {}
+    by_unit: Dict[Optional[str], List[str]] = {}
+    for key in ids:
+        by_unit.setdefault(src["units"][key], []).append(key)
+    for unit, keys in by_unit.items():
+        if refusal is not None:
+            for key in keys:
+                results[key] = _refused(key, ids[key], refusal, unit)
+            continue
+        if "unit" in params or policy == RU.MIN_MAX:
+            params = dict(params, unit=unit)
+        view = _View(organization_id=organization_id, date=t, keys=keys, series_ids={k: ids[k] for k in keys},
+                     unit=unit, mode=mode, review_days=7 if review == PR.PERIODIC else 0,
+                     review_weekday=settings.get("review_weekday"),
+                     history={k: _cut(hist_all[ids[k][:2]], t) for k in keys}, calendar_rows=cal_rows)
+        dec = ProductionDecider(policy, params, review=review, src=src)
+        dec._static_frames(view)
+        dec._calibrate(0, view, [])
+        chain = dec._chain(0, view)
+        for key in keys:
+            rec = dec.records.get(key) or {}
+            results[key] = _undetermined_supplier(
+                _entry(key, ids[key], chain[key], rec, dec.contract.get(key), suppliers_info[key], unit, src, t))
+    meta = {
+        "schema": SCHEMA, "engine_version": ENGINE_VERSION, "organization_id": organization_id, "workspace": ws.slug,
+        "decision_date": str(t.date()), "computed_at": _now(), "computed_by": actor,
+        "dataset_version_id": dsv, "run_id": run_id, "run_dataset_version_id": run.get("dataset_version_id"),
+        "active_model": selected, "procedure": proc.as_dict(), "procedure_refusal": refusal,
+        "inventory_version": inventory_digest(ws.path), "settings_revision": settings["revision"],
+        "settings": DS.describe(settings), "policy": policy, "service_level": DS.QUALIFIED_LEVEL,
+        "series": len(results), "reconstitution": {k: v for k, v in (binfo or {}).items()
+                                                   if k in ("cache", "origines_calculees", "reentrainements",
+                                                            "refus_entrainement")},
+        "selection": {k: v for k, v in (sel or {}).items() if k in ("model", "selection", "origin")},
+        "qualification_scientifique": QUALIFICATION["supermarche_experimental"],
+        "avertissement": "Aide à la décision : aucune commande n'est passée ni transmise. Une proposition A n'est "
+                         "pas une recommandation commerciale validée (validation scientifique indépendante non "
+                         "réalisée). Le profil de l'espace n'est jamais déduit : la qualification expérimentale "
+                         "ne vaut que pour un profil de type supermarché ; pour les autres profils, aucune politique "
+                         "n'est "
+                         "qualifiée (docs/module_05/MATRICE_PROFILS_L09.md)."}
+    inputs = {k: meta[k] for k in ("organization_id", "workspace", "decision_date", "dataset_version_id", "run_id",
+                                   "procedure", "inventory_version", "settings_revision", "engine_version")}
+    meta["fingerprint"] = _digest(inputs)
+    meta["set_id"] = f"rec-{str(t.date()).replace('-', '')}-{meta['fingerprint'][:12]}"
+    meta["duration_s"] = round(time.time() - t0, 1)
+    doc = _clean({**meta, "recommendations": [results[k] for k in sorted(results)]})
+    path = Path(ws.path) / DIR / f"{meta['set_id']}.json"
+    if not path.exists():                              # immuable : même empreinte = même jeu, jamais réécrit
+        _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))
+    _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": meta["set_id"], "at": _now()}))
+    return {k: v for k, v in doc.items() if k != "recommendations"}
+
+
+def _undetermined_supplier(entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Plusieurs fournisseurs possibles sans déclaration : aucun choix arbitraire. Motif C publié en tête ; le niveau
+    ne peut que devenir plus prudent (jamais une A ni une quantité exécutable)."""
+    if entry.get("supplier_id") is not None or len(entry.get("supplier_candidates") or []) < 2:
+        return entry
+    r = _reason("fournisseur_non_determine")
+    reasons = [r] + [x for x in entry.get("reasons") or [] if x["code"] != r["code"]]
+    return {**entry, "level": E.C, "level_text": LEVEL_TEXT[E.C], "situation": "action_a_examiner",
+            "situation_text": SITUATIONS["action_a_examiner"], "executable": False, "executable_quantity": None,
+            "reasons": reasons, "primary_reason": r}
+
+
+def _situation(level: str, prop: Mapping[str, Any], codes: List[str]) -> str:
+    st = (prop.get("proposed") or {}).get("status")
+    if set(codes) & {"contraintes_incompatibles", "aucune_quantite_admissible", "quantite_fixe_incompatible"}:
+        return "contrainte_incompatible"
+    if st == BS.NOT_REVIEW_DAY:
+        return "hors_revision"
+    if level == E.A and st == BS.NO_ORDER:
+        return "aucune_commande"
+    if level == E.A and prop.get("orderable"):
+        return "proposition_calculee"
+    if level == E.B and (prop.get("proposed") or {}).get("quantity") is not None:
+        return "quantite_conditionnelle"
+    if level == E.C and (prop.get("theoretical") or {}).get("quantity") is None:
+        return "calcul_impossible"
+    return "action_a_examiner"
+
+
+def _days(pr, store: str, product: str) -> Optional[List[Dict[str, Any]]]:
+    """Trajectoire projetée (jamais une observation) : stock vendable, réceptions, consommation, manque."""
+    if pr is None or pr.days is None or pr.days.empty:
+        return None
+    d = pr.days[(pr.days["store_id"] == store) & (pr.days["product_id"] == product)]
+    cols = ["date", "sellable_start", "sellable_end", "receipts_confirmed", "receipts_planned", "consumption",
+            "shortfall", "stockout"]
+    return [{k: r.get(k) for k in cols} for r in d[cols].to_dict("records")]
+
+
+def _reason(code: str) -> Dict[str, Any]:
+    cat = E.CATALOG.get(code)
+    if not cat:
+        return {"code": code, "level": None, "text": code, "missing": None, "action": None}
+    return {"code": code, "level": cat[0], "text": cat[1], "missing": cat[2] if len(cat) > 2 else None,
+            "action": cat[3] if len(cat) > 3 else None}
+
+
+def _refused(key, ids, refusal, unit) -> Dict[str, Any]:
+    r = _reason(refusal["code"])
+    return {"series_key": key, "store_id": ids[0], "product_id": ids[1], "supplier_id": ids[2], "unit": unit,
+            "level": E.C, "level_text": LEVEL_TEXT[E.C], "situation": "calcul_impossible",
+            "situation_text": SITUATIONS["calcul_impossible"], "executable": False, "reasons": [r],
+            "primary_reason": r, "quantities": None, "detail": {"refus_procedure": refusal}}
+
+
+def _entry(key, ids, ch, rec, contract, supplier_cands, unit, src, t) -> Dict[str, Any]:
+    prop = rec.get("proposal") or {}
+    codes = [r["code"] for r in prop.get("reasons") or []]
+    for c in (contract or {}).get("reasons") or []:
+        if c not in codes:
+            codes.append(c)
+    level = ch["level"]
+    reasons = [_reason(c) for c in codes]
+    reasons.sort(key=lambda r: {E.C: 0, E.B: 1}.get(r["level"], 2))
+    sit = _situation(level, prop, codes)
+    period = rec.get("period") or {}
+    row = rec.get("projection_row") or {}
+    q = prop.get("quantity_contract") or {}
+    pol = prop.get("theoretical") or {}
+    risk = (rec.get("policy_result") or {}).get("risk_before_receipt")
+    return {
+        "series_key": key, "store_id": ids[0], "product_id": ids[1], "supplier_id": ids[2],
+        "supplier_candidates": supplier_cands, "unit": unit, "level": level, "level_text": LEVEL_TEXT[level],
+        "situation": sit, "situation_text": SITUATIONS[sit], "executable": bool(ch["executable"]),
+        "executable_quantity": ch["quantity"] if ch["executable"] else None,
+        "quantities": {"theoretical_need": q.get("theoretical_need"), "admissible": q.get("admissible"),
+                       "step": q.get("step"), "proposal": q.get("proposal"), "excess": q.get("excess"),
+                       "deficit": q.get("deficit"), "rule": q.get("rule"), "orderable": q.get("orderable"),
+                       "question": q.get("question")} if prop else None,
+        "expected_arrival": (rec.get("policy_result") or {}).get("expected_receipt_dates"),
+        "risk_before_receipt": risk,
+        "protection": {"durations": sorted(int(d) for d in (period.get("durations") or {})),
+                       "lead": period.get("lead"), "target_stock": (rec.get("protection") or {}).get("target_stock"),
+                       "scope": (rec.get("protection") or {}).get("scope")},
+        "projection": {k: row.get(k) for k in ("status", "base_measure", "base_date", "age_days", "sellable_at_t",
+                                               "on_order_known", "on_order_uncertain_max", "inventory_position",
+                                               "projected_shortfall", "first_risk_date", "reasons")
+                       if k in row},
+        "projection_days": _days(rec.get("projection"), ids[0], ids[1]),
+        "constraints": prop.get("constraints"), "feasibility": prop.get("feasibility"),
+        "policy": pol.get("policy") or ch["detail"].get("policy"),
+        "reasons": reasons, "primary_reason": reasons[0] if reasons else None,
+        "warnings": prop.get("warnings") or [], "explanation": prop.get("explanation") or [],
+        "contract_m04": contract, "chain": {k: ch["detail"].get(k) for k in (
+            "qualification", "z1", "reprise", "regime", "scope", "durations", "duration_days", "target",
+            "control_n", "control_coverage", "censure_ref_B", "inactivite_indeterminee")},
+        "digest": (prop.get("digests") or {}).get("proposal"),
+    }
+
+
+# ------------------------------------------------------------------------------------------------ lecture
+def current_id(workspace: Path) -> Optional[str]:
+    p = Path(workspace) / CURRENT
+    return json.loads(p.read_text(encoding="utf-8")).get("set_id") if p.exists() else None
+
+
+def load(workspace: Path, set_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    sid = set_id or current_id(workspace)
+    if not sid:
+        return None
+    if not sid.replace("-", "").isalnum():
+        raise RecommendationError("identifiant_invalide", "Identifiant de jeu invalide.", 404)
+    p = Path(workspace) / DIR / f"{sid}.json"
+    if not p.exists():
+        raise RecommendationError("jeu_inconnu", "Jeu de recommandations introuvable.", 404)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def staleness(ws, doc: Mapping[str, Any]) -> Dict[str, Any]:
+    """Un jeu est périmé dès qu'une de ses entrées a changé : il reste consultable, jamais réutilisable comme
+    décision actuelle."""
+    from src.workspace import versions as V
+    changes = []
+    if (V.read_current(ws.path) or {}).get("dataset_version_id") != doc.get("dataset_version_id"):
+        changes.append("nouvelle version des ventes")
+    try:
+        rid, _, _ = _active_run(ws)
+    except RecommendationError:
+        rid = None
+    if rid != doc.get("run_id"):
+        changes.append("nouveau modèle de prévision")
+    if inventory_digest(ws.path) != doc.get("inventory_version"):
+        changes.append("nouvelles données de stock")
+    try:
+        s = DS.read(ws.path)
+    except DS.SettingsError:
+        s = None
+    if (s or {}).get("revision") != doc.get("settings_revision"):
+        changes.append("réglages de stock modifiés")
+    return {"stale": bool(changes), "changes": changes}
