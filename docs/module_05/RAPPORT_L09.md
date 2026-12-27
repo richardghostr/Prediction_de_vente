@@ -10,9 +10,11 @@ niveau expérimental ; aucune recommandation globale ; STK-14, 15, 18, 21 au reg
 |---|---|---|
 | L09-A protocole | `eb53ffc` | `PROTOCOLE_TRANSFERT_L09.md` gelé, runner `tests/performance/transfer_m05_l09.py` |
 | L09-A mesures | `8821efd` | `benchmark/l09/transfert/` (50594-50596, diagnostic par modèle) |
-| L09-B/C | voir description de la PR #31 | code, tests, recettes, documents |
+| L09-B | `b55f465` | contrat 1.1, recommandations, API |
+| L09-C | `491fb34` | interface, recettes, banc |
+| Documents | `3b6219f` | rapport, contrats, guide, décisions |
 
-<<SHA_CI>>
+CI sur `3b6219f` : run 52186807027, **6/6 verte** (test Linux 3.11 13 min 18 s, Windows import worker 3.11 et 3.14, Windows training, script QA, GitGuardian). Ce commit-ci n'ajoute que ce paragraphe.
 
 ## 2. Transfert vers le véritable M04 (L09-A)
 
