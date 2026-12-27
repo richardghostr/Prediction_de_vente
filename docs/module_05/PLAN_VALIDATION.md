@@ -154,3 +154,8 @@ Recette réelle M03 → M04 → M05 (50592) : premières commandes A positives e
 (50590), D2 confirmée, D3 non évaluée (E1 reporté). STK-21 : cause isolée (variabilité des délais), toujours ouvert.
 Graines 50588 à 50592 consommées ; 50586 et 50593 non consommées. Jeux de sélection et finaux non ouverts.
 
+## 11. Sélection L08-B (27/12/2026)
+
+Protocole `PROTOCOLE_L08_B.md` gelé (`24fe8a9`) avant l'ouverture unique de 52001-52020 (désormais **consommées**).
+Résultat (`RAPPORT_L08_B.md`) : R15 **rejetée** ; référence H_F0 conservée (supermarché) ; aucune recommandation
+globale. Les graines finales 95001-95010 restent fermées. Conditions pour L09 : `RAPPORT_L08_B.md` §10.

@@ -1,0 +1,1008 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+ "graine": 52003,
+ "entreprise": "supermarche",
+ "revision": "periodique",
+ "mode": "ventes_perdues",
+ "series": 8,
+ "jours": 210,
+ "niveau": 0.9,
+ "fenetre_evaluation": [
+  28,
+  210
+ ],
+ "pas1": false,
+ "configurations": {
+  "repli_F0": {
+   "admissibilite": {
+    "conservation": 0,
+    "exogene_different": 0,
+    "contrainte_violee": 0,
+    "B_ou_C_execute_comme_A": 0,
+    "double_commande": 0,
+    "quantite_non_entiere": 0,
+    "admissible": true,
+    "par_construction": {
+     "information_future": "simulateur InfoView (tests module05 : aucune lecture après t)",
+     "melange_unites": "une unité déclarée par entreprise ; nature d'unité contrôlée par CS.executable",
+     "prevision_incompatible": "moteur simplifié interne (aucune prévision M04 dans la sélection)",
+     "attribution_secours": "sources séparées (horizon_A, repli, humain_simule) dans chaque compte"
+    }
+   },
+   "metriques": {
+    "series": 8,
+    "jours_evalues": 182,
+    "demande_vraie": {
+     "valeur": 35008.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "taux_satisfaction_quantites": {
+     "valeur": 1.0,
+     "numerateur": 35008.0,
+     "denominateur": 35008.0,
+     "nature": "synthetique_connue",
+     "unite": "part"
+    },
+    "frequence_rupture": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ruptures_totales": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ruptures_partielles": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ventes_perdues": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "unites_mises_en_attente": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "attente_moyenne": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1456.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "perimes": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "demarque": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "duree_moyenne_rupture": {
+     "valeur": null,
+     "numerateur": 0.0,
+     "denominateur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "jours ouverts",
+     "motif": "aucune_rupture"
+    },
+    "service_par_cycle": {
+     "valeur": 1.0,
+     "numerateur": 197.0,
+     "denominateur": 197.0,
+     "nature": "synthetique_connue",
+     "unite": "part des cycles complets"
+    },
+    "stock_moyen": {
+     "valeur": 310.71222527472526,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "stock_max": {
+     "valeur": 657.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "jours_de_couverture": {
+     "valeur": 12.922674817184642,
+     "numerateur": 310.71222527472526,
+     "denominateur": 24.043956043956044,
+     "nature": "synthetique_connue",
+     "unite": "jours"
+    },
+    "surstock_unites_moyennes": {
+     "valeur": 3.167682926829268,
+     "numerateur": 4156.0,
+     "denominateur": 1312.0,
+     "nature": "estimation",
+     "unite": "u"
+    },
+    "surstock_part_des_jours": {
+     "valeur": 0.07240853658536585,
+     "numerateur": 95.0,
+     "denominateur": 1312.0,
+     "nature": "estimation",
+     "unite": "part"
+    },
+    "surstock_convention": "stock de fin de journée au-delà de la demande vraie des 18 jours suivants",
+    "rotation": {
+     "valeur": 112.67017243704092,
+     "numerateur": 35008.0,
+     "denominateur": 310.71222527472526,
+     "nature": "synthetique_connue",
+     "unite": "ventes / stock moyen"
+    },
+    "commandes": {
+     "valeur": 205.0,
+     "nature": "synthetique_connue",
+     "unite": "lignes"
+    },
+    "frequence_commandes_par_serie_28j": {
+     "valeur": 3.9423076923076925,
+     "numerateur": 5740.0,
+     "denominateur": 1456.0,
+     "nature": "synthetique_connue",
+     "unite": "commandes / série / 28 jours"
+    },
+    "receptions_en_retard": {
+     "valeur": 0.03902439024390244,
+     "numerateur": 8.0,
+     "denominateur": 205.0,
+     "nature": "synthetique_connue",
+     "unite": "part des lignes reçues à date prévue connue"
+    },
+    "unites_commandees_par_source": {
+     "repli": 35190.0
+    }
+   },
+   "couts": {
+    "statut": "declares",
+    "devise": "EUR",
+    "commande": {
+     "valeur": 5125.0,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 205.0,
+     "taux": 25.0
+    },
+    "possession": {
+     "valeur": 9047.94,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 452397.0,
+     "taux": 0.02
+    },
+    "rupture": {
+     "valeur": 0.0,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 0.0,
+     "taux": 1.5
+    },
+    "peremption": {
+     "valeur": null,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "motif": "montant_non_declare"
+    },
+    "total_comparable": {
+     "valeur": 14172.94,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "postes_absents": [
+      "peremption"
+     ],
+     "note": "somme des seuls postes déclarés ; comparable entre politiques d'une même organisation, jamais entre devises"
+    }
+   },
+   "decisions": {
+    "decisions": 240,
+    "par_source": {
+     "repli": {
+      "decisions": 240,
+      "unites": 40824.0,
+      "commandes": 237
+     }
+    }
+   },
+   "comptes": {
+    "commandes_executees": {
+     "repli": 237
+    },
+    "unites_executees": {
+     "repli": 40824.0
+    }
+   },
+   "besoins": {
+    "jours_evalues": 200,
+    "jours_de_besoin": 9,
+    "definition": "position vraie < demande vraie jusqu'à l'arrivée d'une commande passée à la prochaine occasion (PROTOCOLE_L08_A §5)",
+    "couverture_besoins": {
+     "valeur": 1.0,
+     "numerateur": 9.0,
+     "denominateur": 9.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours de besoin avec une commande positive le jour même"
+    },
+    "reponses": {
+     "repli": 9
+    },
+    "besoins_sans_reponse_suivis_de_rupture": {
+     "valeur": null,
+     "numerateur": 0.0,
+     "denominateur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours de besoin sans commande suivis d'une rupture vraie avant l'arrivée possible",
+     "motif": "aucun_besoin_sans_reponse"
+    },
+    "episodes": {
+     "n": 5,
+     "sans_commande": 0,
+     "delai_moyen_jours": 0.0,
+     "delai_max_jours": 0,
+     "note": "délai entre le premier jour de besoin et la première commande positive"
+    }
+   },
+   "secours": {
+    "alertes_revue_humaine": 0,
+    "motifs_alertes": {},
+    "declenchements": {
+     "revision_hebdomadaire": 240
+    }
+   },
+   "niveau_nominal": null,
+   "variante": "repli_F0",
+   "duree_s": 0.1
+  },
+  "H_F0": {
+   "admissibilite": {
+    "conservation": 0,
+    "exogene_different": 0,
+    "contrainte_violee": 0,
+    "B_ou_C_execute_comme_A": 0,
+    "double_commande": 0,
+    "quantite_non_entiere": 0,
+    "admissible": true,
+    "par_construction": {
+     "information_future": "simulateur InfoView (tests module05 : aucune lecture après t)",
+     "melange_unites": "une unité déclarée par entreprise ; nature d'unité contrôlée par CS.executable",
+     "prevision_incompatible": "moteur simplifié interne (aucune prévision M04 dans la sélection)",
+     "attribution_secours": "sources séparées (horizon_A, repli, humain_simule) dans chaque compte"
+    }
+   },
+   "metriques": {
+    "series": 8,
+    "jours_evalues": 182,
+    "demande_vraie": {
+     "valeur": 35008.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "taux_satisfaction_quantites": {
+     "valeur": 0.9982004113345521,
+     "numerateur": 34945.0,
+     "denominateur": 35008.0,
+     "nature": "synthetique_connue",
+     "unite": "part"
+    },
+    "frequence_rupture": {
+     "valeur": 0.004966887417218543,
+     "numerateur": 6.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ruptures_totales": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ruptures_partielles": {
+     "valeur": 0.004966887417218543,
+     "numerateur": 6.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ventes_perdues": {
+     "valeur": 63.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "unites_mises_en_attente": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "attente_moyenne": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1456.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "perimes": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "demarque": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "duree_moyenne_rupture": {
+     "valeur": 1.0,
+     "numerateur": 6.0,
+     "denominateur": 6.0,
+     "nature": "synthetique_connue",
+     "unite": "jours ouverts"
+    },
+    "service_par_cycle": {
+     "valeur": 0.9693877551020408,
+     "numerateur": 190.0,
+     "denominateur": 196.0,
+     "nature": "synthetique_connue",
+     "unite": "part des cycles complets"
+    },
+    "stock_moyen": {
+     "valeur": 228.375,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "stock_max": {
+     "valeur": 624.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "jours_de_couverture": {
+     "valeur": 9.498228976234003,
+     "numerateur": 228.375,
+     "denominateur": 24.043956043956044,
+     "nature": "synthetique_connue",
+     "unite": "jours"
+    },
+    "surstock_unites_moyennes": {
+     "valeur": 1.2698170731707317,
+     "numerateur": 1666.0,
+     "denominateur": 1312.0,
+     "nature": "estimation",
+     "unite": "u"
+    },
+    "surstock_part_des_jours": {
+     "valeur": 0.02972560975609756,
+     "numerateur": 39.0,
+     "denominateur": 1312.0,
+     "nature": "estimation",
+     "unite": "part"
+    },
+    "surstock_convention": "stock de fin de journée au-delà de la demande vraie des 18 jours suivants",
+    "rotation": {
+     "valeur": 153.015873015873,
+     "numerateur": 34945.0,
+     "denominateur": 228.375,
+     "nature": "synthetique_connue",
+     "unite": "ventes / stock moyen"
+    },
+    "commandes": {
+     "valeur": 204.0,
+     "nature": "synthetique_connue",
+     "unite": "lignes"
+    },
+    "frequence_commandes_par_serie_28j": {
+     "valeur": 3.923076923076923,
+     "numerateur": 5712.0,
+     "denominateur": 1456.0,
+     "nature": "synthetique_connue",
+     "unite": "commandes / série / 28 jours"
+    },
+    "receptions_en_retard": {
+     "valeur": 0.0392156862745098,
+     "numerateur": 8.0,
+     "denominateur": 204.0,
+     "nature": "synthetique_connue",
+     "unite": "part des lignes reçues à date prévue connue"
+    },
+    "unites_commandees_par_source": {
+     "horizon_A": 11886.0,
+     "repli": 24654.0
+    }
+   },
+   "couts": {
+    "statut": "declares",
+    "devise": "EUR",
+    "commande": {
+     "valeur": 5100.0,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 204.0,
+     "taux": 25.0
+    },
+    "possession": {
+     "valeur": 6650.28,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 332514.0,
+     "taux": 0.02
+    },
+    "rupture": {
+     "valeur": 94.5,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 63.0,
+     "taux": 1.5
+    },
+    "peremption": {
+     "valeur": null,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "motif": "montant_non_declare"
+    },
+    "total_comparable": {
+     "valeur": 11844.779999999999,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "postes_absents": [
+      "peremption"
+     ],
+     "note": "somme des seuls postes déclarés ; comparable entre politiques d'une même organisation, jamais entre devises"
+    }
+   },
+   "decisions": {
+    "decisions": 240,
+    "par_source": {
+     "horizon_A": {
+      "decisions": 106,
+      "unites": 15306.0,
+      "commandes": 97
+     },
+     "repli": {
+      "decisions": 134,
+      "unites": 25344.0,
+      "commandes": 132
+     }
+    },
+    "chaine": {
+     "n": 240,
+     "repartition": {
+      "A": {
+       "valeur": 0.44166666666666665,
+       "numerateur": 106.0,
+       "denominateur": 240.0,
+       "nature": "synthetique_connue",
+       "unite": "part"
+      },
+      "B": {
+       "valeur": 0.44166666666666665,
+       "numerateur": 106.0,
+       "denominateur": 240.0,
+       "nature": "synthetique_connue",
+       "unite": "part"
+      },
+      "C": {
+       "valeur": 0.11666666666666667,
+       "numerateur": 28.0,
+       "denominateur": 240.0,
+       "nature": "synthetique_connue",
+       "unite": "part"
+      }
+     },
+     "executables": {
+      "valeur": 0.44166666666666665,
+      "numerateur": 106.0,
+      "denominateur": 240.0,
+      "nature": "synthetique_connue",
+      "unite": "part des décisions de la chaîne"
+     },
+     "motifs_principaux_non_A": {
+      "censure_partielle": 86,
+      "censure_excessive": 27,
+      "changement_de_regime_recent": 13,
+      "commande_en_retard_date_inconnue": 7,
+      "capacite_stockage_depassee": 1
+     },
+     "note": "toutes les décisions de la chaîne, y compris celles qui n'ont donné lieu à aucune action"
+    }
+   },
+   "comptes": {
+    "commandes_executees": {
+     "repli": 132,
+     "horizon_A": 97
+    },
+    "unites_executees": {
+     "horizon_A": 15306.0,
+     "repli": 25344.0
+    },
+    "chaine": {
+     "decisions": 240,
+     "A_commande_positive": 97,
+     "A_sans_commande": 9,
+     "A_commande_executable": 97,
+     "B": 106,
+     "C": 28,
+     "part_intervention_humaine": {
+      "valeur": 0.5583333333333333,
+      "numerateur": 134.0,
+      "denominateur": 240.0,
+      "nature": "synthetique_connue",
+      "unite": "part des décisions de la chaîne non A (B ou C)"
+     }
+    }
+   },
+   "besoins": {
+    "jours_evalues": 200,
+    "jours_de_besoin": 90,
+    "definition": "position vraie < demande vraie jusqu'à l'arrivée d'une commande passée à la prochaine occasion (PROTOCOLE_L08_A §5)",
+    "couverture_besoins": {
+     "valeur": 1.0,
+     "numerateur": 90.0,
+     "denominateur": 90.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours de besoin avec une commande positive le jour même"
+    },
+    "reponses": {
+     "horizon_A": 75,
+     "repli": 15
+    },
+    "besoins_sans_reponse_suivis_de_rupture": {
+     "valeur": null,
+     "numerateur": 0.0,
+     "denominateur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours de besoin sans commande suivis d'une rupture vraie avant l'arrivée possible",
+     "motif": "aucun_besoin_sans_reponse"
+    },
+    "matrice_categorie_reponse": {
+     "A_commande_executable": {
+      "horizon_A": 75
+     },
+     "B": {
+      "repli": 14
+     },
+     "C": {
+      "repli": 1
+     }
+    },
+    "motifs_besoins_sans_commande_horizon": {
+     "censure_partielle": 11,
+     "commande_en_retard_date_inconnue": 3,
+     "censure_excessive": 1
+    },
+    "episodes": {
+     "n": 13,
+     "sans_commande": 0,
+     "delai_moyen_jours": 0.0,
+     "delai_max_jours": 0,
+     "note": "délai entre le premier jour de besoin et la première commande positive"
+    }
+   },
+   "secours": {
+    "alertes_revue_humaine": 0,
+    "motifs_alertes": {},
+    "declenchements": {
+     "revision_hebdomadaire": 134
+    }
+   },
+   "niveau_nominal": 0.9,
+   "cycles": {
+    "complets": 75,
+    "sans_rupture": 69,
+    "incomplets_fin": 1,
+    "hors_fenetre": 21,
+    "chevauchements": 3,
+    "clos_par_secours": 8,
+    "sans_reception": 0,
+    "part_sans_rupture": 0.92,
+    "evaluable": true
+   },
+   "couverture_controle": {
+    "decisions_A": 106,
+    "moyenne": 0.891890758516932,
+    "mediane": 0.8833333333333333
+   },
+   "variante": "H_F0",
+   "duree_s": 9.1
+  },
+  "H_F0_R15": {
+   "admissibilite": {
+    "conservation": 0,
+    "exogene_different": 0,
+    "contrainte_violee": 0,
+    "B_ou_C_execute_comme_A": 0,
+    "double_commande": 0,
+    "quantite_non_entiere": 0,
+    "admissible": true,
+    "par_construction": {
+     "information_future": "simulateur InfoView (tests module05 : aucune lecture après t)",
+     "melange_unites": "une unité déclarée par entreprise ; nature d'unité contrôlée par CS.executable",
+     "prevision_incompatible": "moteur simplifié interne (aucune prévision M04 dans la sélection)",
+     "attribution_secours": "sources séparées (horizon_A, repli, humain_simule) dans chaque compte"
+    }
+   },
+   "metriques": {
+    "series": 8,
+    "jours_evalues": 182,
+    "demande_vraie": {
+     "valeur": 35008.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "taux_satisfaction_quantites": {
+     "valeur": 0.995258226691042,
+     "numerateur": 34842.0,
+     "denominateur": 35008.0,
+     "nature": "synthetique_connue",
+     "unite": "part"
+    },
+    "frequence_rupture": {
+     "valeur": 0.009105960264900662,
+     "numerateur": 11.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ruptures_totales": {
+     "valeur": 0.0016556291390728477,
+     "numerateur": 2.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ruptures_partielles": {
+     "valeur": 0.0074503311258278145,
+     "numerateur": 9.0,
+     "denominateur": 1208.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours ouverts"
+    },
+    "ventes_perdues": {
+     "valeur": 166.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "unites_mises_en_attente": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "attente_moyenne": {
+     "valeur": 0.0,
+     "numerateur": 0.0,
+     "denominateur": 1456.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "perimes": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "demarque": {
+     "valeur": 0.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "duree_moyenne_rupture": {
+     "valeur": 1.2222222222222223,
+     "numerateur": 11.0,
+     "denominateur": 9.0,
+     "nature": "synthetique_connue",
+     "unite": "jours ouverts"
+    },
+    "service_par_cycle": {
+     "valeur": 0.9521276595744681,
+     "numerateur": 179.0,
+     "denominateur": 188.0,
+     "nature": "synthetique_connue",
+     "unite": "part des cycles complets"
+    },
+    "stock_moyen": {
+     "valeur": 177.53228021978023,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "stock_max": {
+     "valeur": 627.0,
+     "nature": "synthetique_connue",
+     "unite": "u"
+    },
+    "jours_de_couverture": {
+     "valeur": 7.383655164533821,
+     "numerateur": 177.53228021978023,
+     "denominateur": 24.043956043956044,
+     "nature": "synthetique_connue",
+     "unite": "jours"
+    },
+    "surstock_unites_moyennes": {
+     "valeur": 0.9611280487804879,
+     "numerateur": 1261.0,
+     "denominateur": 1312.0,
+     "nature": "estimation",
+     "unite": "u"
+    },
+    "surstock_part_des_jours": {
+     "valeur": 0.024390243902439025,
+     "numerateur": 32.0,
+     "denominateur": 1312.0,
+     "nature": "estimation",
+     "unite": "part"
+    },
+    "surstock_convention": "stock de fin de journée au-delà de la demande vraie des 18 jours suivants",
+    "rotation": {
+     "valeur": 196.25726632287115,
+     "numerateur": 34842.0,
+     "denominateur": 177.53228021978023,
+     "nature": "synthetique_connue",
+     "unite": "ventes / stock moyen"
+    },
+    "commandes": {
+     "valeur": 196.0,
+     "nature": "synthetique_connue",
+     "unite": "lignes"
+    },
+    "frequence_commandes_par_serie_28j": {
+     "valeur": 3.769230769230769,
+     "numerateur": 5488.0,
+     "denominateur": 1456.0,
+     "nature": "synthetique_connue",
+     "unite": "commandes / série / 28 jours"
+    },
+    "receptions_en_retard": {
+     "valeur": 0.03571428571428571,
+     "numerateur": 7.0,
+     "denominateur": 196.0,
+     "nature": "synthetique_connue",
+     "unite": "part des lignes reçues à date prévue connue"
+    },
+    "unites_commandees_par_source": {
+     "horizon_A": 19068.0,
+     "repli": 16410.0
+    }
+   },
+   "couts": {
+    "statut": "declares",
+    "devise": "EUR",
+    "commande": {
+     "valeur": 4900.0,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 196.0,
+     "taux": 25.0
+    },
+    "possession": {
+     "valeur": 5169.74,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 258487.0,
+     "taux": 0.02
+    },
+    "rupture": {
+     "valeur": 249.0,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "quantite": 166.0,
+     "taux": 1.5
+    },
+    "peremption": {
+     "valeur": null,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "motif": "montant_non_declare"
+    },
+    "total_comparable": {
+     "valeur": 10318.74,
+     "nature": "hypothese",
+     "unite": "EUR",
+     "postes_absents": [
+      "peremption"
+     ],
+     "note": "somme des seuls postes déclarés ; comparable entre politiques d'une même organisation, jamais entre devises"
+    }
+   },
+   "decisions": {
+    "decisions": 240,
+    "par_source": {
+     "horizon_A": {
+      "decisions": 154,
+      "unites": 22488.0,
+      "commandes": 137
+     },
+     "repli": {
+      "decisions": 86,
+      "unites": 17100.0,
+      "commandes": 84
+     }
+    },
+    "chaine": {
+     "n": 240,
+     "repartition": {
+      "A": {
+       "valeur": 0.6416666666666667,
+       "numerateur": 154.0,
+       "denominateur": 240.0,
+       "nature": "synthetique_connue",
+       "unite": "part"
+      },
+      "B": {
+       "valeur": 0.2375,
+       "numerateur": 57.0,
+       "denominateur": 240.0,
+       "nature": "synthetique_connue",
+       "unite": "part"
+      },
+      "C": {
+       "valeur": 0.12083333333333333,
+       "numerateur": 29.0,
+       "denominateur": 240.0,
+       "nature": "synthetique_connue",
+       "unite": "part"
+      }
+     },
+     "executables": {
+      "valeur": 0.6416666666666667,
+      "numerateur": 154.0,
+      "denominateur": 240.0,
+      "nature": "synthetique_connue",
+      "unite": "part des décisions de la chaîne"
+     },
+     "motifs_principaux_non_A": {
+      "censure_partielle": 38,
+      "censure_excessive": 27,
+      "changement_de_regime_recent": 13,
+      "commande_en_retard_date_inconnue": 6,
+      "capacite_stockage_depassee": 2
+     },
+     "note": "toutes les décisions de la chaîne, y compris celles qui n'ont donné lieu à aucune action"
+    }
+   },
+   "comptes": {
+    "commandes_executees": {
+     "horizon_A": 137,
+     "repli": 84
+    },
+    "unites_executees": {
+     "horizon_A": 22488.0,
+     "repli": 17100.0
+    },
+    "chaine": {
+     "decisions": 240,
+     "A_commande_positive": 137,
+     "A_sans_commande": 17,
+     "A_commande_executable": 137,
+     "B": 57,
+     "C": 29,
+     "part_intervention_humaine": {
+      "valeur": 0.35833333333333334,
+      "numerateur": 86.0,
+      "denominateur": 240.0,
+      "nature": "synthetique_connue",
+      "unite": "part des décisions de la chaîne non A (B ou C)"
+     }
+    }
+   },
+   "besoins": {
+    "jours_evalues": 200,
+    "jours_de_besoin": 126,
+    "definition": "position vraie < demande vraie jusqu'à l'arrivée d'une commande passée à la prochaine occasion (PROTOCOLE_L08_A §5)",
+    "couverture_besoins": {
+     "valeur": 0.9841269841269841,
+     "numerateur": 124.0,
+     "denominateur": 126.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours de besoin avec une commande positive le jour même"
+    },
+    "reponses": {
+     "horizon_A": 111,
+     "repli": 13,
+     "aucune": 2
+    },
+    "besoins_sans_reponse_suivis_de_rupture": {
+     "valeur": 1.0,
+     "numerateur": 2.0,
+     "denominateur": 2.0,
+     "nature": "synthetique_connue",
+     "unite": "part des jours de besoin sans commande suivis d'une rupture vraie avant l'arrivée possible"
+    },
+    "matrice_categorie_reponse": {
+     "A_commande_executable": {
+      "horizon_A": 111
+     },
+     "A_sans_commande": {
+      "aucune": 2
+     },
+     "B": {
+      "repli": 12
+     },
+     "C": {
+      "repli": 1
+     }
+    },
+    "motifs_besoins_sans_commande_horizon": {
+     "censure_partielle": 9,
+     "commande_en_retard_date_inconnue": 3,
+     "censure_excessive": 1
+    },
+    "episodes": {
+     "n": 17,
+     "sans_commande": 0,
+     "delai_moyen_jours": 0.8235294117647058,
+     "delai_max_jours": 7,
+     "note": "délai entre le premier jour de besoin et la première commande positive"
+    }
+   },
+   "secours": {
+    "alertes_revue_humaine": 0,
+    "motifs_alertes": {},
+    "declenchements": {
+     "revision_hebdomadaire": 86
+    }
+   },
+   "niveau_nominal": 0.9,
+   "cycles": {
+    "complets": 111,
+    "sans_rupture": 104,
+    "incomplets_fin": 5,
+    "hors_fenetre": 21,
+    "chevauchements": 3,
+    "clos_par_secours": 10,
+    "sans_reception": 0,
+    "part_sans_rupture": 0.9369369369369369,
+    "evaluable": true
+   },
+   "couverture_controle": {
+    "decisions_A": 154,
+    "moyenne": 0.8965529750792011,
+    "mediane": 0.8833333333333333
+   },
+   "R15": {
+    "decisions_nouvellement_A": 48,
+    "commandes_nouvellement_A": 40,
+    "cycles": {
+     "<60": {
+      "valeur": null,
+      "numerateur": 0.0,
+      "denominateur": 0.0,
+      "nature": "synthetique_connue",
+      "unite": "part des cycles après une commande A",
+      "motif": "aucun_cycle"
+     },
+     ">=60": {
+      "valeur": 0.9722222222222222,
+      "numerateur": 35.0,
+      "denominateur": 36.0,
+      "nature": "synthetique_connue",
+      "unite": "part des cycles après une commande A"
+     },
+     "inconnu": {
+      "valeur": null,
+      "numerateur": 0.0,
+      "denominateur": 0.0,
+      "nature": "synthetique_connue",
+      "unite": "part des cycles après une commande A",
+      "motif": "aucun_cycle"
+     }
+    }
+   },
+   "variante": "H_F0_R15",
+   "duree_s": 9.0
+  }
+ },
+ "duree_totale_s": 18.7,
+ "memoire_pic_processus_mio": 102.8
+}

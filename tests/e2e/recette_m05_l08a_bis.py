@@ -273,7 +273,7 @@ class BisDecider(D.HorizonDecider):
 
 
 # ------------------------------------------------------------------------------------------------ recette
-def recipe(company: str, seed: int, days: int) -> Dict[str, Any]:
+def recipe(company: str, seed: int, days: int, censure: str = "reference") -> Dict[str, Any]:
     env = X7.env_for(company, seed, days)
     t0 = time.time()
     m4 = m03_m04(env, company)
@@ -289,6 +289,9 @@ def recipe(company: str, seed: int, days: int) -> Dict[str, Any]:
         return out, m4
     review = env.labels["revision"]
     kw = dict(review=PR.PERIODIC if review == "periodique" else PR.CONTINUOUS, m4=m4, fallback=D.Fallback())
+    if censure == "R15":                    # L08-B §11 : vérification de transfert de la configuration R15
+        kw["thresholds"] = PR.Thresholds(censure_rule="qualite_fenetres")
+    out["configuration"] = {"secours": "F0", "censure": censure}
     if review == "periodique":
         dec = BisDecider(RU.PERIODIC, {"service_level": LEVEL, "review_days": 7,
                                        "review_anchor": str(env.start.date())}, **kw)
@@ -392,6 +395,8 @@ def main(argv=None) -> int:
     ap.add_argument("--companies", default=",".join(COMPANIES))
     ap.add_argument("--days", type=int, default=DAYS)
     ap.add_argument("--mise-au-point", action="store_true", help="graine 50588, sortie hors dépôt obligatoire")
+    ap.add_argument("--censure", choices=("reference", "R15"), default="reference",
+                    help="L08-B §11 : règle de censure de la configuration à vérifier avec le M04 réel")
     ap.add_argument("--graine", type=int, help="L08-B : graine de développement 50501-50599, --out obligatoire")
     a = ap.parse_args(argv)
     seed = 50588 if a.mise_au_point else SEED
@@ -415,7 +420,7 @@ def main(argv=None) -> int:
     keep: Dict[str, Any] = {}
     try:
         for c in a.companies.split(","):
-            r, m4 = recipe(c, seed, a.days)
+            r, m4 = recipe(c, seed, a.days, a.censure)
             out["entreprises"][c] = r
             keep[c] = (m4, X7.env_for(c, seed, 1))
             ch = r.get("chaine")
