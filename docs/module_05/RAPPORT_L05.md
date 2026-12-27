@@ -13,7 +13,7 @@
 | Étape | SHA |
 |---|---|
 | Départ (L04) | `48bbe7c` |
-| Code, tests, contrat, rapport | dernier commit de la PR #31 (CI consignée au lot suivant) |
+| Code, tests, contrat, rapport | `27f4661` — CI verte 6/6 (run 52096963635), consignée en L06 |
 
 ## 2. Livré
 
@@ -204,3 +204,5 @@ Recette graphique : non réalisée (aucune interface en L05).
 Le verdict M04 et les réserves L03-L04 restent inchangés.
 
 L06 n'est pas commencé. Rien n'est fusionné ni déployé.
+
+**Résultat CI (consigné en L06)** : `27f4661`, run 52096963635, 6/6 réussis (GitGuardian, test Linux 3.11 en 12 min 7 s, windows-import-worker 3.11 et 3.14, windows-qa-script, windows-training). L05 validé par le propriétaire au SHA `27f4661`.
