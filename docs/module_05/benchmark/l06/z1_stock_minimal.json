@@ -1,0 +1,369 @@
+{
+ "duree_s": 0.7,
+ "graine": 50566,
+ "nature": "diagnostic de développement (L07-L08 pour la validation)",
+ "protocole": "docs/module_05/PROTOCOLE_L06.md §5 H3",
+ "resultats": {
+  "commandes_rares m=0": {
+   "tirage_0": {
+    "demande": 8600.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 8600.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 8840.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 8840.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "commandes_rares m=1": {
+   "tirage_0": {
+    "demande": 8600.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.8684931506849315,
+    "taux_service_quantites": 0.022325581395348838,
+    "unites_non_satisfaites": 8408.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 8840.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.863013698630137,
+    "taux_service_quantites": 0.022850678733031673,
+    "unites_non_satisfaites": 8638.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "commandes_rares m=2": {
+   "tirage_0": {
+    "demande": 8600.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 1.736986301369863,
+    "taux_service_quantites": 0.044651162790697675,
+    "unites_non_satisfaites": 8216.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 8840.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 1.726027397260274,
+    "taux_service_quantites": 0.045701357466063346,
+    "unites_non_satisfaites": 8436.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "commandes_rares m=5": {
+   "tirage_0": {
+    "demande": 8600.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 4.342465753424658,
+    "taux_service_quantites": 0.11162790697674418,
+    "unites_non_satisfaites": 7640.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 8840.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 4.315068493150685,
+    "taux_service_quantites": 0.11425339366515837,
+    "unites_non_satisfaites": 7830.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "faible_volume m=0": {
+   "tirage_0": {
+    "demande": 3524.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 3524.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 3493.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 3493.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "faible_volume m=1": {
+   "tirage_0": {
+    "demande": 3524.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.696415770609319,
+    "stock_moyen_par_serie": 0.24397260273972604,
+    "taux_service_quantites": 0.31498297389330304,
+    "unites_non_satisfaites": 2414.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 3493.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.695369030390738,
+    "stock_moyen_par_serie": 0.2519178082191781,
+    "taux_service_quantites": 0.3149155453764672,
+    "unites_non_satisfaites": 2393.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "faible_volume m=2": {
+   "tirage_0": {
+    "demande": 3524.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.43942652329749105,
+    "stock_moyen_par_serie": 0.6305479452054794,
+    "taux_service_quantites": 0.5706583427922814,
+    "unites_non_satisfaites": 1513.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 3493.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.43342981186685964,
+    "stock_moyen_par_serie": 0.6402739726027398,
+    "taux_service_quantites": 0.5714285714285714,
+    "unites_non_satisfaites": 1497.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "faible_volume m=5": {
+   "tirage_0": {
+    "demande": 3524.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.047311827956989246,
+    "stock_moyen_par_serie": 2.7075342465753423,
+    "taux_service_quantites": 0.9557321225879682,
+    "unites_non_satisfaites": 156.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 3493.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.049204052098408106,
+    "stock_moyen_par_serie": 2.733698630136986,
+    "taux_service_quantites": 0.9524763813340967,
+    "unites_non_satisfaites": 166.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "inactif m=0": {
+   "tirage_0": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "inactif m=1": {
+   "tirage_0": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 1.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 1.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "inactif m=2": {
+   "tirage_0": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 2.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 2.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "inactif m=5": {
+   "tirage_0": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 5.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 0.0,
+    "jours_sous_couverts_sur_jours_avec_demande": null,
+    "stock_moyen_par_serie": 5.0,
+    "taux_service_quantites": null,
+    "unites_non_satisfaites": 0.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "intermittent m=0": {
+   "tirage_0": {
+    "demande": 722.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 722.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 688.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 688.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "intermittent m=1": {
+   "tirage_0": {
+    "demande": 722.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.7401129943502824,
+    "stock_moyen_par_serie": 0.7975342465753424,
+    "taux_service_quantites": 0.4113573407202216,
+    "unites_non_satisfaites": 425.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 688.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.6936416184971098,
+    "stock_moyen_par_serie": 0.8017808219178082,
+    "taux_service_quantites": 0.42296511627906974,
+    "unites_non_satisfaites": 397.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "intermittent m=2": {
+   "tirage_0": {
+    "demande": 722.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.3813559322033898,
+    "stock_moyen_par_serie": 1.6475342465753424,
+    "taux_service_quantites": 0.7146814404432132,
+    "unites_non_satisfaites": 206.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 688.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.3583815028901734,
+    "stock_moyen_par_serie": 1.6635616438356164,
+    "taux_service_quantites": 0.7165697674418605,
+    "unites_non_satisfaites": 195.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "intermittent m=5": {
+   "tirage_0": {
+    "demande": 722.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.03389830508474576,
+    "stock_moyen_par_serie": 4.520821917808219,
+    "taux_service_quantites": 0.9709141274238227,
+    "unites_non_satisfaites": 21.0,
+    "unites_perdues_a_la_reprise_30j": null
+   },
+   "tirage_1": {
+    "demande": 688.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.023121387283236993,
+    "stock_moyen_par_serie": 4.536712328767123,
+    "taux_service_quantites": 0.9869186046511628,
+    "unites_non_satisfaites": 9.0,
+    "unites_perdues_a_la_reprise_30j": null
+   }
+  },
+  "z1_reprise m=0": {
+   "tirage_0": {
+    "demande": 33367.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 33367.0,
+    "unites_perdues_a_la_reprise_30j": 2966.0
+   },
+   "tirage_1": {
+    "demande": 33374.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 1.0,
+    "stock_moyen_par_serie": 0.0,
+    "taux_service_quantites": 0.0,
+    "unites_non_satisfaites": 33374.0,
+    "unites_perdues_a_la_reprise_30j": 3040.0
+   }
+  },
+  "z1_reprise m=1": {
+   "tirage_0": {
+    "demande": 33367.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.9920444311017712,
+    "stock_moyen_par_serie": 0.08356164383561644,
+    "taux_service_quantites": 0.04015943896664369,
+    "unites_non_satisfaites": 32027.0,
+    "unites_perdues_a_la_reprise_30j": 2846.0
+   },
+   "tirage_1": {
+    "demande": 33374.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.9941397445529677,
+    "stock_moyen_par_serie": 0.08356164383561644,
+    "taux_service_quantites": 0.04015101576077186,
+    "unites_non_satisfaites": 32034.0,
+    "unites_perdues_a_la_reprise_30j": 2920.0
+   }
+  },
+  "z1_reprise m=2": {
+   "tirage_0": {
+    "demande": 33367.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.9807865505854098,
+    "stock_moyen_par_serie": 0.17,
+    "taux_service_quantites": 0.08031887793328737,
+    "unites_non_satisfaites": 30687.0,
+    "unites_perdues_a_la_reprise_30j": 2726.0
+   },
+   "tirage_1": {
+    "demande": 33374.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.980465815176559,
+    "stock_moyen_par_serie": 0.17027397260273971,
+    "taux_service_quantites": 0.08030203152154372,
+    "unites_non_satisfaites": 30694.0,
+    "unites_perdues_a_la_reprise_30j": 2800.0
+   }
+  },
+  "z1_reprise m=5": {
+   "tirage_0": {
+    "demande": 33367.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.9402581807265086,
+    "stock_moyen_par_serie": 0.4421917808219178,
+    "taux_service_quantites": 0.2007372553720742,
+    "unites_non_satisfaites": 26669.0,
+    "unites_perdues_a_la_reprise_30j": 2366.0
+   },
+   "tirage_1": {
+    "demande": 33374.0,
+    "jours_sous_couverts_sur_jours_avec_demande": 0.9371900826446281,
+    "stock_moyen_par_serie": 0.4417808219178082,
+    "taux_service_quantites": 0.20057529813627376,
+    "unites_non_satisfaites": 26680.0,
+    "unites_perdues_a_la_reprise_30j": 2440.0
+   }
+  }
+ },
+ "tirages": "SeedSequence(50566).spawn(2)"
+}

@@ -1,0 +1,6781 @@
+{
+ "configurations": {
+  "tau=0.90 P=12": {
+   "M0": {
+    "A_avec_alerte_regime": {
+     "R1": {},
+     "R1b": {}
+    },
+    "A_par_profil": {},
+    "abc": {
+     "counts": {
+      "A": 0,
+      "B": 42,
+      "C": 298
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "etalonnage_heterogene": 223,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 42,
+      "reprise_apres_absence": 9,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.12352941176470589,
+      "C": 0.8764705882352941
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "etalonnage_heterogene": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 20,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 1.0,
+       "C": 0.0
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": false,
+     "C2": true,
+     "C3": true,
+     "C4": null
+    },
+    "groupes": {
+     "intermittent": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 2330,
+      "n_series": 60
+     },
+     "regulier": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 12716,
+      "n_series": 260
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "etalonnage_heterogene": 223,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 42,
+     "reprise_apres_absence": 9,
+     "z1_revue_humaine": 44
+    },
+    "portees": {
+     "None": 280,
+     "profil": 60
+    },
+    "verification_A": {
+     "n": 0,
+     "series": 0
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 5.523752829661661,
+     "couverture": 0.9117903930131004,
+     "ecart_type_entre_series": 0.08170711401014544,
+     "largeur_relative": 1.3333333333333335,
+     "limite_attendu_plus_2et": 9.970127731794808,
+     "n": 1145,
+     "par_profil": {
+      "commandes_rares": {
+       "couverture": 0.9131944444444444,
+       "n": 288,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.975,
+       "n": 480,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.830238726790451,
+       "n": 377,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.30736427341820005,
+     "series": 60,
+     "series_sous_tau_moins_10": 8
+    }
+   },
+   "M1": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 1,
+      "rupture_avant": 20
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 20
+     }
+    },
+    "A_par_profil": {
+     "baisse": 15,
+     "correle": 7,
+     "croissance": 17,
+     "fermeture": 20,
+     "promotions": 11,
+     "regulier": 20,
+     "rupture_apres": 20,
+     "rupture_avant": 20,
+     "saisonnier": 5,
+     "saisonnier_tendance": 4
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 139,
+      "B": 83,
+      "C": 118
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "censure_partielle": 3,
+      "couverture_insuffisante": 22,
+      "etalonnage_heterogene": 20,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "profil_intermittent_non_qualifie": 1,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 39,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.4088235294117647,
+      "B": 0.24411764705882352,
+      "C": 0.34705882352941175
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 15,
+       "B": 5,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 5
+      },
+      "shares": {
+       "A": 0.75,
+       "B": 0.25,
+       "C": 0.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 3,
+       "C": 17
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "censure_partielle": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.15,
+       "C": 0.85
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 7,
+       "B": 0,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 13
+      },
+      "shares": {
+       "A": 0.35,
+       "B": 0.0,
+       "C": 0.65
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 17,
+       "B": 3,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.15,
+       "C": 0.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 19,
+       "profil_intermittent_non_qualifie": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 11,
+       "B": 0,
+       "C": 9
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 9
+      },
+      "shares": {
+       "A": 0.55,
+       "B": 0.0,
+       "C": 0.45
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 5,
+       "B": 15,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.25,
+       "B": 0.75,
+       "C": 0.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 16,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 16
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.8,
+       "C": 0.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,2-0,4": {
+      "controle": null,
+      "motif": "groupe trop petit (1 séries, au moins 5)",
+      "n": 50,
+      "n_series": 1
+     },
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1380,
+      "n_series": 41
+     },
+     "lisse|0,2-0,4": {
+      "controle": "couverture_insuffisante",
+      "motif": null,
+      "n": 1100,
+      "n_series": 22
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "lisse|<0,2": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 10716,
+      "n_series": 220
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "censure_partielle": 3,
+     "couverture_insuffisante": 22,
+     "etalonnage_heterogene": 20,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "profil_intermittent_non_qualifie": 1,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 39,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 139,
+     "par_profil": {
+      "baisse": 15,
+      "correle": 7,
+      "croissance": 17,
+      "fermeture": 20,
+      "promotions": 11,
+      "regulier": 20,
+      "rupture_apres": 20,
+      "rupture_avant": 20,
+      "saisonnier": 5,
+      "saisonnier_tendance": 4
+     },
+     "verification": {
+      "attendu_binomial": 11.825409137135237,
+      "couverture": 0.9364508393285371,
+      "ecart_type_entre_series": 0.05273564773908628,
+      "largeur_relative": 0.21597540245133767,
+      "limite_attendu_plus_2et": 18.40396940647225,
+      "n": 3336,
+      "par_profil": {
+       "baisse": {
+        "couverture": 0.9277777777777778,
+        "n": 360,
+        "series": 15
+       },
+       "correle": {
+        "couverture": 0.9583333333333334,
+        "n": 168,
+        "series": 7
+       },
+       "croissance": {
+        "couverture": 0.9632352941176471,
+        "n": 408,
+        "series": 17
+       },
+       "fermeture": {
+        "couverture": 0.9208333333333333,
+        "n": 480,
+        "series": 20
+       },
+       "promotions": {
+        "couverture": 0.9166666666666666,
+        "n": 264,
+        "series": 11
+       },
+       "regulier": {
+        "couverture": 0.9729166666666667,
+        "n": 480,
+        "series": 20
+       },
+       "rupture_apres": {
+        "couverture": 0.8729166666666667,
+        "n": 480,
+        "series": 20
+       },
+       "rupture_avant": {
+        "couverture": 0.9833333333333333,
+        "n": 480,
+        "series": 20
+       },
+       "saisonnier": {
+        "couverture": 0.8833333333333333,
+        "n": 120,
+        "series": 5
+       },
+       "saisonnier_tendance": {
+        "couverture": 0.9166666666666666,
+        "n": 96,
+        "series": 4
+       }
+      },
+      "perte_pinball_relative": 0.02738964446172371,
+      "series": 139,
+      "series_sous_tau_moins_10": 2
+     }
+    },
+    "portees": {
+     "None": 43,
+     "profil": 297
+    },
+    "verification_A": {
+     "attendu_binomial": 11.825409137135237,
+     "couverture": 0.9364508393285371,
+     "ecart_type_entre_series": 0.05273564773908628,
+     "largeur_relative": 0.21597540245133767,
+     "limite_attendu_plus_2et": 18.40396940647225,
+     "n": 3336,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9277777777777778,
+       "n": 360,
+       "series": 15
+      },
+      "correle": {
+       "couverture": 0.9583333333333334,
+       "n": 168,
+       "series": 7
+      },
+      "croissance": {
+       "couverture": 0.9632352941176471,
+       "n": 408,
+       "series": 17
+      },
+      "fermeture": {
+       "couverture": 0.9208333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9166666666666666,
+       "n": 264,
+       "series": 11
+      },
+      "regulier": {
+       "couverture": 0.9729166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.8729166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9833333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.8833333333333333,
+       "n": 120,
+       "series": 5
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9166666666666666,
+       "n": 96,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.02738964446172371,
+     "series": 139,
+     "series_sous_tau_moins_10": 2
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 23.49963706984336,
+     "couverture": 0.911688731030029,
+     "ecart_type_entre_series": 0.07430956179571302,
+     "largeur_relative": 0.2146530792938561,
+     "limite_attendu_plus_2et": 32.751915232987464,
+     "n": 6194,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9291666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "censure_forte": {
+       "couverture": 0.9418282548476454,
+       "n": 361,
+       "series": 20
+      },
+      "commandes_rares": {
+       "couverture": 0.9583333333333334,
+       "n": 288,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.9583333333333334,
+       "n": 168,
+       "series": 7
+      },
+      "croissance": {
+       "couverture": 0.9625,
+       "n": 480,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9144736842105263,
+       "n": 456,
+       "series": 19
+      },
+      "fermeture": {
+       "couverture": 0.9208333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.8488063660477454,
+       "n": 377,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9166666666666666,
+       "n": 264,
+       "series": 11
+      },
+      "regulier": {
+       "couverture": 0.9729166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.8729166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9833333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.8625,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9041666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "z1_reprise": {
+       "couverture": 0.7613636363636364,
+       "n": 440,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.028830286752925705,
+     "series": 277,
+     "series_sous_tau_moins_10": 28
+    }
+   },
+   "M2": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 2,
+      "rupture_avant": 20
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 20
+     }
+    },
+    "A_par_profil": {
+     "baisse": 15,
+     "correle": 20,
+     "croissance": 17,
+     "fermeture": 20,
+     "promotions": 20,
+     "regulier": 20,
+     "rupture_apres": 20,
+     "rupture_avant": 20,
+     "saisonnier": 5,
+     "saisonnier_tendance": 4
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 161,
+      "B": 83,
+      "C": 96
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "censure_partielle": 3,
+      "etalonnage_heterogene": 20,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "profil_intermittent_non_qualifie": 1,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 39,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.47352941176470587,
+      "B": 0.24411764705882352,
+      "C": 0.2823529411764706
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 15,
+       "B": 5,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 5
+      },
+      "shares": {
+       "A": 0.75,
+       "B": 0.25,
+       "C": 0.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 3,
+       "C": 17
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "censure_partielle": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.15,
+       "C": 0.85
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 17,
+       "B": 3,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.15,
+       "C": 0.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 19,
+       "profil_intermittent_non_qualifie": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 5,
+       "B": 15,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.25,
+       "B": 0.75,
+       "C": 0.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 16,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 16
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.8,
+       "C": 0.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,2-0,4": {
+      "controle": null,
+      "motif": "groupe trop petit (1 séries, au moins 5)",
+      "n": 50,
+      "n_series": 1
+     },
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1380,
+      "n_series": 41
+     },
+     "lisse|0,2-0,4": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1100,
+      "n_series": 22
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "lisse|<0,2": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 10716,
+      "n_series": 220
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "censure_partielle": 3,
+     "etalonnage_heterogene": 20,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "profil_intermittent_non_qualifie": 1,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 39,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 161,
+     "par_profil": {
+      "baisse": 15,
+      "correle": 20,
+      "croissance": 17,
+      "fermeture": 20,
+      "promotions": 20,
+      "regulier": 20,
+      "rupture_apres": 20,
+      "rupture_avant": 20,
+      "saisonnier": 5,
+      "saisonnier_tendance": 4
+     },
+     "verification": {
+      "attendu_binomial": 13.697056626465994,
+      "couverture": 0.9195134575569358,
+      "ecart_type_entre_series": 0.06163116311963772,
+      "largeur_relative": 0.23747358030882332,
+      "limite_attendu_plus_2et": 20.77710778365284,
+      "n": 3864,
+      "par_profil": {
+       "baisse": {
+        "couverture": 0.9027777777777778,
+        "n": 360,
+        "series": 15
+       },
+       "correle": {
+        "couverture": 0.9,
+        "n": 480,
+        "series": 20
+       },
+       "croissance": {
+        "couverture": 0.9534313725490197,
+        "n": 408,
+        "series": 17
+       },
+       "fermeture": {
+        "couverture": 0.9208333333333333,
+        "n": 480,
+        "series": 20
+       },
+       "promotions": {
+        "couverture": 0.8916666666666667,
+        "n": 480,
+        "series": 20
+       },
+       "regulier": {
+        "couverture": 0.9416666666666667,
+        "n": 480,
+        "series": 20
+       },
+       "rupture_apres": {
+        "couverture": 0.8729166666666667,
+        "n": 480,
+        "series": 20
+       },
+       "rupture_avant": {
+        "couverture": 0.98125,
+        "n": 480,
+        "series": 20
+       },
+       "saisonnier": {
+        "couverture": 0.875,
+        "n": 120,
+        "series": 5
+       },
+       "saisonnier_tendance": {
+        "couverture": 0.9375,
+        "n": 96,
+        "series": 4
+       }
+      },
+      "perte_pinball_relative": 0.0331254526179846,
+      "series": 161,
+      "series_sous_tau_moins_10": 9
+     }
+    },
+    "portees": {
+     "None": 21,
+     "profil": 319
+    },
+    "verification_A": {
+     "attendu_binomial": 13.697056626465994,
+     "couverture": 0.9195134575569358,
+     "ecart_type_entre_series": 0.06163116311963772,
+     "largeur_relative": 0.23747358030882332,
+     "limite_attendu_plus_2et": 20.77710778365284,
+     "n": 3864,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9027777777777778,
+       "n": 360,
+       "series": 15
+      },
+      "correle": {
+       "couverture": 0.9,
+       "n": 480,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9534313725490197,
+       "n": 408,
+       "series": 17
+      },
+      "fermeture": {
+       "couverture": 0.9208333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.8916666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "regulier": {
+       "couverture": 0.9416666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.8729166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.98125,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.875,
+       "n": 120,
+       "series": 5
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9375,
+       "n": 96,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.0331254526179846,
+     "series": 161,
+     "series_sous_tau_moins_10": 9
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 25.371284559174118,
+     "couverture": 0.911038381434097,
+     "ecart_type_entre_series": 0.0672860257736544,
+     "largeur_relative": 0.23366493404697908,
+     "limite_attendu_plus_2et": 34.98660152635084,
+     "n": 6722,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9041666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "censure_forte": {
+       "couverture": 0.9279778393351801,
+       "n": 361,
+       "series": 20
+      },
+      "commandes_rares": {
+       "couverture": 0.9548611111111112,
+       "n": 288,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.9,
+       "n": 480,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9541666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9385964912280702,
+       "n": 456,
+       "series": 19
+      },
+      "fermeture": {
+       "couverture": 0.9208333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.8806366047745358,
+       "n": 377,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.8916666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "regulier": {
+       "couverture": 0.9416666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.8729166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.98125,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.88125,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.925,
+       "n": 480,
+       "series": 20
+      },
+      "z1_reprise": {
+       "couverture": 0.7977272727272727,
+       "n": 440,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.032866546695448154,
+     "series": 299,
+     "series_sous_tau_moins_10": 20
+    }
+   }
+  },
+  "tau=0.90 P=5": {
+   "M0": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 2,
+      "rupture_avant": 9
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 9
+     }
+    },
+    "A_par_profil": {
+     "baisse": 12,
+     "correle": 16,
+     "croissance": 13,
+     "promotions": 16,
+     "regulier": 18,
+     "rupture_apres": 17,
+     "rupture_avant": 9,
+     "saisonnier": 4,
+     "saisonnier_tendance": 4
+    },
+    "abc": {
+     "counts": {
+      "A": 109,
+      "B": 76,
+      "C": 155
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "couverture_insuffisante": 33,
+      "etalonnage_heterogene": 43,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "quantile_non_qualifie": 4,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 35,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.3205882352941177,
+      "B": 0.2235294117647059,
+      "C": 0.45588235294117646
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 12,
+       "B": 3,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 5,
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.6,
+       "B": 0.15,
+       "C": 0.25
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "etalonnage_heterogene": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 13,
+       "B": 2,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 2,
+       "quantile_non_qualifie": 3,
+       "saisonnier_tendance_ML46": 2
+      },
+      "shares": {
+       "A": 0.65,
+       "B": 0.1,
+       "C": 0.25
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 1,
+       "profil_intermittent_REEL_BIAIS": 19
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 18,
+       "B": 0,
+       "C": 2
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 2
+      },
+      "shares": {
+       "A": 0.9,
+       "B": 0.0,
+       "C": 0.1
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 17,
+       "B": 0,
+       "C": 3
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.0,
+       "C": 0.15
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 9,
+       "B": 0,
+       "C": 11
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 11
+      },
+      "shares": {
+       "A": 0.45,
+       "B": 0.0,
+       "C": 0.55
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 4,
+       "B": 15,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 1,
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.75,
+       "C": 0.05
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 15,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "quantile_non_qualifie": 1,
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.75,
+       "C": 0.05
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": null
+    },
+    "groupes": {
+     "intermittent": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 4519,
+      "n_series": 60
+     },
+     "regulier": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 25606,
+      "n_series": 260
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "couverture_insuffisante": 33,
+     "etalonnage_heterogene": 43,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "quantile_non_qualifie": 4,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 35,
+     "z1_revue_humaine": 44
+    },
+    "portees": {
+     "None": 136,
+     "profil": 41,
+     "serie": 163
+    },
+    "verification_A": {
+     "attendu_binomial": 2.3436383080441456,
+     "couverture": 0.9131248829807153,
+     "ecart_type_entre_series": 0.04854733981094732,
+     "largeur_relative": 0.3079997783857507,
+     "limite_attendu_plus_2et": 5.372332489121364,
+     "n": 5341,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.8826530612244898,
+       "n": 588,
+       "series": 12
+      },
+      "correle": {
+       "couverture": 0.8979591836734694,
+       "n": 784,
+       "series": 16
+      },
+      "croissance": {
+       "couverture": 0.9387755102040817,
+       "n": 637,
+       "series": 13
+      },
+      "promotions": {
+       "couverture": 0.9170918367346939,
+       "n": 784,
+       "series": 16
+      },
+      "regulier": {
+       "couverture": 0.9013605442176871,
+       "n": 882,
+       "series": 18
+      },
+      "rupture_apres": {
+       "couverture": 0.9027611044417767,
+       "n": 833,
+       "series": 17
+      },
+      "rupture_avant": {
+       "couverture": 0.9682539682539683,
+       "n": 441,
+       "series": 9
+      },
+      "saisonnier": {
+       "couverture": 0.923469387755102,
+       "n": 196,
+       "series": 4
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9285714285714286,
+       "n": 196,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.04547626281490842,
+     "series": 109,
+     "series_sous_tau_moins_10": 1
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 5.036187297525235,
+     "couverture": 0.9085555198629404,
+     "ecart_type_entre_series": 0.05380870737881668,
+     "largeur_relative": 0.3124836520755979,
+     "limite_attendu_plus_2et": 9.457120469807414,
+     "n": 9339,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.8789115646258503,
+       "n": 735,
+       "series": 15
+      },
+      "commandes_rares": {
+       "couverture": 0.8513274336283185,
+       "n": 565,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.8979591836734694,
+       "n": 784,
+       "series": 16
+      },
+      "croissance": {
+       "couverture": 0.9414965986394558,
+       "n": 735,
+       "series": 15
+      },
+      "faible_volume": {
+       "couverture": 0.9112244897959184,
+       "n": 980,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.8685636856368564,
+       "n": 738,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9170918367346939,
+       "n": 784,
+       "series": 16
+      },
+      "regulier": {
+       "couverture": 0.9013605442176871,
+       "n": 882,
+       "series": 18
+      },
+      "rupture_apres": {
+       "couverture": 0.9027611044417767,
+       "n": 833,
+       "series": 17
+      },
+      "rupture_avant": {
+       "couverture": 0.9682539682539683,
+       "n": 441,
+       "series": 9
+      },
+      "saisonnier": {
+       "couverture": 0.9183673469387755,
+       "n": 931,
+       "series": 19
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9452201933404941,
+       "n": 931,
+       "series": 19
+      }
+     },
+     "perte_pinball_relative": 0.047206052272145076,
+     "series": 204,
+     "series_sous_tau_moins_10": 6
+    }
+   },
+   "M1": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 2,
+      "rupture_avant": 9
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 9
+     }
+    },
+    "A_par_profil": {
+     "baisse": 12,
+     "correle": 16,
+     "croissance": 13,
+     "fermeture": 20,
+     "promotions": 16,
+     "regulier": 18,
+     "rupture_apres": 17,
+     "rupture_avant": 9,
+     "saisonnier": 4,
+     "saisonnier_tendance": 4
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 129,
+      "B": 83,
+      "C": 128
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "censure_partielle": 3,
+      "couverture_excessive": 4,
+      "couverture_insuffisante": 33,
+      "etalonnage_heterogene": 20,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 35,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.37941176470588234,
+      "B": 0.24411764705882352,
+      "C": 0.3764705882352941
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 12,
+       "B": 3,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 5,
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.6,
+       "B": 0.15,
+       "C": 0.25
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 3,
+       "C": 17
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "censure_partielle": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.15,
+       "C": 0.85
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 13,
+       "B": 5,
+       "C": 2
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_excessive": 3,
+       "couverture_insuffisante": 2,
+       "saisonnier_tendance_ML46": 2
+      },
+      "shares": {
+       "A": 0.65,
+       "B": 0.25,
+       "C": 0.1
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 1,
+       "profil_intermittent_REEL_BIAIS": 19
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 18,
+       "B": 0,
+       "C": 2
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 2
+      },
+      "shares": {
+       "A": 0.9,
+       "B": 0.0,
+       "C": 0.1
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 17,
+       "B": 0,
+       "C": 3
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.0,
+       "C": 0.15
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 9,
+       "B": 0,
+       "C": 11
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 11
+      },
+      "shares": {
+       "A": 0.45,
+       "B": 0.0,
+       "C": 0.55
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 4,
+       "B": 15,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 1,
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.75,
+       "C": 0.05
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 16,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_excessive": 1,
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.8,
+       "C": 0.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1500,
+      "n_series": 15
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3019,
+      "n_series": 45
+     },
+     "lisse|0,2-0,4": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 4300,
+      "n_series": 43
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3600,
+      "n_series": 36
+     },
+     "lisse|<0,2": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 17706,
+      "n_series": 181
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "censure_partielle": 3,
+     "couverture_excessive": 4,
+     "couverture_insuffisante": 33,
+     "etalonnage_heterogene": 20,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 35,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 20,
+     "par_profil": {
+      "fermeture": 20
+     },
+     "verification": {
+      "attendu_binomial": 0.43002537762277904,
+      "couverture": 0.8989795918367347,
+      "ecart_type_entre_series": 0.04674984158757269,
+      "largeur_relative": 0.19115272844688397,
+      "limite_attendu_plus_2et": 1.7273754249928763,
+      "n": 980,
+      "par_profil": {
+       "fermeture": {
+        "couverture": 0.8989795918367347,
+        "n": 980,
+        "series": 20
+       }
+      },
+      "perte_pinball_relative": 0.026330930337392765,
+      "series": 20,
+      "series_sous_tau_moins_10": 1
+     }
+    },
+    "portees": {
+     "None": 20,
+     "profil": 157,
+     "serie": 163
+    },
+    "verification_A": {
+     "attendu_binomial": 2.7736636856669246,
+     "couverture": 0.9109318145862997,
+     "ecart_type_entre_series": 0.048543780709429184,
+     "largeur_relative": 0.29303738074280916,
+     "limite_attendu_plus_2et": 6.068524166461551,
+     "n": 6321,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.8826530612244898,
+       "n": 588,
+       "series": 12
+      },
+      "correle": {
+       "couverture": 0.8979591836734694,
+       "n": 784,
+       "series": 16
+      },
+      "croissance": {
+       "couverture": 0.9387755102040817,
+       "n": 637,
+       "series": 13
+      },
+      "fermeture": {
+       "couverture": 0.8989795918367347,
+       "n": 980,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9170918367346939,
+       "n": 784,
+       "series": 16
+      },
+      "regulier": {
+       "couverture": 0.9013605442176871,
+       "n": 882,
+       "series": 18
+      },
+      "rupture_apres": {
+       "couverture": 0.9027611044417767,
+       "n": 833,
+       "series": 17
+      },
+      "rupture_avant": {
+       "couverture": 0.9682539682539683,
+       "n": 441,
+       "series": 9
+      },
+      "saisonnier": {
+       "couverture": 0.923469387755102,
+       "n": 196,
+       "series": 4
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9285714285714286,
+       "n": 196,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.043033212556695545,
+     "series": 129,
+     "series_sous_tau_moins_10": 2
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 7.289082235930958,
+     "couverture": 0.9052463304752216,
+     "ecart_type_entre_series": 0.05671612819510392,
+     "largeur_relative": 0.2895147597781466,
+     "limite_attendu_plus_2et": 12.612316435652795,
+     "n": 13762,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.8826530612244898,
+       "n": 980,
+       "series": 20
+      },
+      "censure_forte": {
+       "couverture": 0.934918648310388,
+       "n": 799,
+       "series": 20
+      },
+      "commandes_rares": {
+       "couverture": 0.8707964601769912,
+       "n": 565,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.8959183673469387,
+       "n": 980,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.939795918367347,
+       "n": 980,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9071428571428571,
+       "n": 980,
+       "series": 20
+      },
+      "fermeture": {
+       "couverture": 0.8989795918367347,
+       "n": 980,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.8902439024390244,
+       "n": 738,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9102040816326531,
+       "n": 980,
+       "series": 20
+      },
+      "regulier": {
+       "couverture": 0.9061224489795918,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.8979591836734694,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9571428571428572,
+       "n": 980,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.9153061224489796,
+       "n": 980,
+       "series": 20
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9438775510204082,
+       "n": 980,
+       "series": 20
+      },
+      "z1_reprise": {
+       "couverture": 0.8045454545454546,
+       "n": 880,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.04310652436068901,
+     "series": 300,
+     "series_sous_tau_moins_10": 16
+    }
+   },
+   "M2": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 2,
+      "rupture_avant": 9
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 9
+     }
+    },
+    "A_par_profil": {
+     "baisse": 12,
+     "correle": 16,
+     "croissance": 13,
+     "fermeture": 20,
+     "promotions": 16,
+     "regulier": 18,
+     "rupture_apres": 17,
+     "rupture_avant": 9,
+     "saisonnier": 4,
+     "saisonnier_tendance": 4
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 129,
+      "B": 83,
+      "C": 128
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "censure_partielle": 3,
+      "couverture_excessive": 4,
+      "couverture_insuffisante": 33,
+      "etalonnage_heterogene": 20,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 35,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.37941176470588234,
+      "B": 0.24411764705882352,
+      "C": 0.3764705882352941
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 12,
+       "B": 3,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 5,
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.6,
+       "B": 0.15,
+       "C": 0.25
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 3,
+       "C": 17
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "censure_partielle": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.15,
+       "C": 0.85
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 13,
+       "B": 5,
+       "C": 2
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_excessive": 3,
+       "couverture_insuffisante": 2,
+       "saisonnier_tendance_ML46": 2
+      },
+      "shares": {
+       "A": 0.65,
+       "B": 0.25,
+       "C": 0.1
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 1,
+       "profil_intermittent_REEL_BIAIS": 19
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 18,
+       "B": 0,
+       "C": 2
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 2
+      },
+      "shares": {
+       "A": 0.9,
+       "B": 0.0,
+       "C": 0.1
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 17,
+       "B": 0,
+       "C": 3
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.0,
+       "C": 0.15
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 9,
+       "B": 0,
+       "C": 11
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 11
+      },
+      "shares": {
+       "A": 0.45,
+       "B": 0.0,
+       "C": 0.55
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 4,
+       "B": 15,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_insuffisante": 1,
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.75,
+       "C": 0.05
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 16,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "couverture_excessive": 1,
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.8,
+       "C": 0.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1500,
+      "n_series": 15
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3019,
+      "n_series": 45
+     },
+     "lisse|0,2-0,4": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 4300,
+      "n_series": 43
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3600,
+      "n_series": 36
+     },
+     "lisse|<0,2": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 17706,
+      "n_series": 181
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "censure_partielle": 3,
+     "couverture_excessive": 4,
+     "couverture_insuffisante": 33,
+     "etalonnage_heterogene": 20,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 35,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 20,
+     "par_profil": {
+      "fermeture": 20
+     },
+     "verification": {
+      "attendu_binomial": 0.43002537762277904,
+      "couverture": 0.9040816326530612,
+      "ecart_type_entre_series": 0.04702742294613435,
+      "largeur_relative": 0.19738287134093513,
+      "limite_attendu_plus_2et": 1.7273754249928763,
+      "n": 980,
+      "par_profil": {
+       "fermeture": {
+        "couverture": 0.9040816326530612,
+        "n": 980,
+        "series": 20
+       }
+      },
+      "perte_pinball_relative": 0.026437822456240406,
+      "series": 20,
+      "series_sous_tau_moins_10": 1
+     }
+    },
+    "portees": {
+     "None": 20,
+     "profil": 157,
+     "serie": 163
+    },
+    "verification_A": {
+     "attendu_binomial": 2.7736636856669246,
+     "couverture": 0.9117228286663502,
+     "ecart_type_entre_series": 0.048425569295260845,
+     "largeur_relative": 0.29383515762636686,
+     "limite_attendu_plus_2et": 6.068524166461551,
+     "n": 6321,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.8826530612244898,
+       "n": 588,
+       "series": 12
+      },
+      "correle": {
+       "couverture": 0.8979591836734694,
+       "n": 784,
+       "series": 16
+      },
+      "croissance": {
+       "couverture": 0.9387755102040817,
+       "n": 637,
+       "series": 13
+      },
+      "fermeture": {
+       "couverture": 0.9040816326530612,
+       "n": 980,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9170918367346939,
+       "n": 784,
+       "series": 16
+      },
+      "regulier": {
+       "couverture": 0.9013605442176871,
+       "n": 882,
+       "series": 18
+      },
+      "rupture_apres": {
+       "couverture": 0.9027611044417767,
+       "n": 833,
+       "series": 17
+      },
+      "rupture_avant": {
+       "couverture": 0.9682539682539683,
+       "n": 441,
+       "series": 9
+      },
+      "saisonnier": {
+       "couverture": 0.923469387755102,
+       "n": 196,
+       "series": 4
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9285714285714286,
+       "n": 196,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.04304685258195279,
+     "series": 129,
+     "series_sous_tau_moins_10": 2
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 7.289082235930958,
+     "couverture": 0.9056823136172067,
+     "ecart_type_entre_series": 0.056360538849797956,
+     "largeur_relative": 0.28739623686307675,
+     "limite_attendu_plus_2et": 12.612316435652795,
+     "n": 13762,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.8724489795918368,
+       "n": 980,
+       "series": 20
+      },
+      "censure_forte": {
+       "couverture": 0.9274092615769712,
+       "n": 799,
+       "series": 20
+      },
+      "commandes_rares": {
+       "couverture": 0.8743362831858407,
+       "n": 565,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.8908163265306123,
+       "n": 980,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9448979591836735,
+       "n": 980,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9071428571428571,
+       "n": 980,
+       "series": 20
+      },
+      "fermeture": {
+       "couverture": 0.9040816326530612,
+       "n": 980,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.9010840108401084,
+       "n": 738,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9081632653061225,
+       "n": 980,
+       "series": 20
+      },
+      "regulier": {
+       "couverture": 0.9030612244897959,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.9,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9591836734693877,
+       "n": 980,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.9163265306122449,
+       "n": 980,
+       "series": 20
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9448979591836735,
+       "n": 980,
+       "series": 20
+      },
+      "z1_reprise": {
+       "couverture": 0.8113636363636364,
+       "n": 880,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.043186089913851367,
+     "series": 300,
+     "series_sous_tau_moins_10": 14
+    }
+   }
+  },
+  "tau=0.95 P=12": {
+   "M0": {
+    "A_avec_alerte_regime": {
+     "R1": {},
+     "R1b": {}
+    },
+    "A_par_profil": {},
+    "abc": {
+     "counts": {
+      "A": 0,
+      "B": 42,
+      "C": 298
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "etalonnage_heterogene": 223,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 42,
+      "reprise_apres_absence": 9,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.12352941176470589,
+      "C": 0.8764705882352941
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "etalonnage_heterogene": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 20,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 1.0,
+       "C": 0.0
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": false,
+     "C2": true,
+     "C3": true,
+     "C4": null
+    },
+    "groupes": {
+     "intermittent": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 2330,
+      "n_series": 60
+     },
+     "regulier": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 12716,
+      "n_series": 260
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "etalonnage_heterogene": 223,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 42,
+     "reprise_apres_absence": 9,
+     "z1_revue_humaine": 44
+    },
+    "portees": {
+     "None": 280,
+     "profil": 60
+    },
+    "verification_A": {
+     "n": 0,
+     "series": 0
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 2.9133725483506545,
+     "couverture": 0.9475982532751092,
+     "ecart_type_entre_series": 0.068067748911975,
+     "largeur_relative": 2.333333333333334,
+     "limite_attendu_plus_2et": 6.1959249194104,
+     "n": 1145,
+     "par_profil": {
+      "commandes_rares": {
+       "couverture": 0.9618055555555556,
+       "n": 288,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9979166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.8726790450928382,
+       "n": 377,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.22802965854698373,
+     "series": 60,
+     "series_sous_tau_moins_10": 8
+    }
+   },
+   "M1": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 2
+     },
+     "R1b": {
+      "promotions": 1
+     }
+    },
+    "A_par_profil": {
+     "correle": 20,
+     "promotions": 20
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 40,
+      "B": 41,
+      "C": 259
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "etalonnage_heterogene": 183,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "profil_intermittent_non_qualifie": 1,
+      "reprise_apres_absence": 9,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.11764705882352941,
+      "B": 0.12058823529411765,
+      "C": 0.7617647058823529
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "etalonnage_heterogene": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 19,
+       "profil_intermittent_non_qualifie": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,2-0,4": {
+      "controle": null,
+      "motif": "effectif insuffisant (50 fenêtres, au moins 100)",
+      "n": 50,
+      "n_series": 1
+     },
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1380,
+      "n_series": 41
+     },
+     "lisse|0,2-0,4": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1100,
+      "n_series": 22
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "lisse|<0,2": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 10716,
+      "n_series": 220
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "etalonnage_heterogene": 183,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "profil_intermittent_non_qualifie": 1,
+     "reprise_apres_absence": 9,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 40,
+     "par_profil": {
+      "correle": 20,
+      "promotions": 20
+     },
+     "verification": {
+      "attendu_binomial": 1.1912998763378446,
+      "couverture": 0.9447916666666667,
+      "ecart_type_entre_series": 0.04505735157058786,
+      "largeur_relative": 0.957962238547891,
+      "limite_attendu_plus_2et": 3.3414812560858698,
+      "n": 960,
+      "par_profil": {
+       "correle": {
+        "couverture": 0.95,
+        "n": 480,
+        "series": 20
+       },
+       "promotions": {
+        "couverture": 0.9395833333333333,
+        "n": 480,
+        "series": 20
+       }
+      },
+      "perte_pinball_relative": 0.05906759019303595,
+      "series": 40,
+      "series_sous_tau_moins_10": 1
+     }
+    },
+    "portees": {
+     "None": 241,
+     "profil": 99
+    },
+    "verification_A": {
+     "attendu_binomial": 1.1912998763378446,
+     "couverture": 0.9447916666666667,
+     "ecart_type_entre_series": 0.04505735157058786,
+     "largeur_relative": 0.957962238547891,
+     "limite_attendu_plus_2et": 3.3414812560858698,
+     "n": 960,
+     "par_profil": {
+      "correle": {
+       "couverture": 0.95,
+       "n": 480,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9395833333333333,
+       "n": 480,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.05906759019303595,
+     "series": 40,
+     "series_sous_tau_moins_10": 1
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 4.0748899277800525,
+     "couverture": 0.948582412301778,
+     "ecart_type_entre_series": 0.048574106040272284,
+     "largeur_relative": 1.1085507235145005,
+     "limite_attendu_plus_2et": 7.984218263366576,
+     "n": 2081,
+     "par_profil": {
+      "commandes_rares": {
+       "couverture": 0.9756944444444444,
+       "n": 288,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.95,
+       "n": 480,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9736842105263158,
+       "n": 456,
+       "series": 19
+      },
+      "intermittent": {
+       "couverture": 0.9071618037135278,
+       "n": 377,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9395833333333333,
+       "n": 480,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.0704209010568211,
+     "series": 99,
+     "series_sous_tau_moins_10": 3
+    }
+   },
+   "M2": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 2,
+      "rupture_avant": 20
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 20
+     }
+    },
+    "A_par_profil": {
+     "baisse": 15,
+     "correle": 20,
+     "croissance": 17,
+     "fermeture": 20,
+     "promotions": 20,
+     "regulier": 20,
+     "rupture_apres": 20,
+     "rupture_avant": 20,
+     "saisonnier": 5,
+     "saisonnier_tendance": 4
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 161,
+      "B": 83,
+      "C": 96
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "censure_partielle": 3,
+      "etalonnage_heterogene": 20,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 41,
+      "profil_intermittent_non_qualifie": 1,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 39,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.47352941176470587,
+      "B": 0.24411764705882352,
+      "C": 0.2823529411764706
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 15,
+       "B": 5,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 5
+      },
+      "shares": {
+       "A": 0.75,
+       "B": 0.25,
+       "C": 0.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 3,
+       "C": 17
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "censure_partielle": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.15,
+       "C": 0.85
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 17,
+       "B": 3,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.15,
+       "C": 0.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 19,
+       "C": 1
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 19,
+       "profil_intermittent_non_qualifie": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.95,
+       "C": 0.05
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 5,
+       "B": 15,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 15
+      },
+      "shares": {
+       "A": 0.25,
+       "B": 0.75,
+       "C": 0.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 16,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 16
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.8,
+       "C": 0.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,2-0,4": {
+      "controle": null,
+      "motif": "effectif insuffisant (50 fenêtres, au moins 100)",
+      "n": 50,
+      "n_series": 1
+     },
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1380,
+      "n_series": 41
+     },
+     "lisse|0,2-0,4": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1100,
+      "n_series": 22
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 900,
+      "n_series": 18
+     },
+     "lisse|<0,2": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 10716,
+      "n_series": 220
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "censure_partielle": 3,
+     "etalonnage_heterogene": 20,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 41,
+     "profil_intermittent_non_qualifie": 1,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 39,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 161,
+     "par_profil": {
+      "baisse": 15,
+      "correle": 20,
+      "croissance": 17,
+      "fermeture": 20,
+      "promotions": 20,
+      "regulier": 20,
+      "rupture_apres": 20,
+      "rupture_avant": 20,
+      "saisonnier": 5,
+      "saisonnier_tendance": 4
+     },
+     "verification": {
+      "attendu_binomial": 4.794982002259824,
+      "couverture": 0.9627329192546584,
+      "ecart_type_entre_series": 0.043217137091747175,
+      "largeur_relative": 0.3430910515208398,
+      "limite_attendu_plus_2et": 9.108762462877387,
+      "n": 3864,
+      "par_profil": {
+       "baisse": {
+        "couverture": 0.9555555555555556,
+        "n": 360,
+        "series": 15
+       },
+       "correle": {
+        "couverture": 0.9604166666666667,
+        "n": 480,
+        "series": 20
+       },
+       "croissance": {
+        "couverture": 0.9901960784313726,
+        "n": 408,
+        "series": 17
+       },
+       "fermeture": {
+        "couverture": 0.9625,
+        "n": 480,
+        "series": 20
+       },
+       "promotions": {
+        "couverture": 0.9541666666666667,
+        "n": 480,
+        "series": 20
+       },
+       "regulier": {
+        "couverture": 0.98125,
+        "n": 480,
+        "series": 20
+       },
+       "rupture_apres": {
+        "couverture": 0.9020833333333333,
+        "n": 480,
+        "series": 20
+       },
+       "rupture_avant": {
+        "couverture": 0.9958333333333333,
+        "n": 480,
+        "series": 20
+       },
+       "saisonnier": {
+        "couverture": 0.9666666666666667,
+        "n": 120,
+        "series": 5
+       },
+       "saisonnier_tendance": {
+        "couverture": 0.96875,
+        "n": 96,
+        "series": 4
+       }
+      },
+      "perte_pinball_relative": 0.021317993968671182,
+      "series": 161,
+      "series_sous_tau_moins_10": 2
+     }
+    },
+    "portees": {
+     "None": 21,
+     "profil": 319
+    },
+    "verification_A": {
+     "attendu_binomial": 4.794982002259824,
+     "couverture": 0.9627329192546584,
+     "ecart_type_entre_series": 0.043217137091747175,
+     "largeur_relative": 0.3430910515208398,
+     "limite_attendu_plus_2et": 9.108762462877387,
+     "n": 3864,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9555555555555556,
+       "n": 360,
+       "series": 15
+      },
+      "correle": {
+       "couverture": 0.9604166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9901960784313726,
+       "n": 408,
+       "series": 17
+      },
+      "fermeture": {
+       "couverture": 0.9625,
+       "n": 480,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9541666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "regulier": {
+       "couverture": 0.98125,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.9020833333333333,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9958333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.9666666666666667,
+       "n": 120,
+       "series": 5
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.96875,
+       "n": 96,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.021317993968671182,
+     "series": 161,
+     "series_sous_tau_moins_10": 2
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 10.167254538611378,
+     "couverture": 0.9555191907170485,
+     "ecart_type_entre_series": 0.05131621666650157,
+     "largeur_relative": 0.3378536779831952,
+     "limite_attendu_plus_2et": 16.401166052168435,
+     "n": 6722,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9583333333333334,
+       "n": 480,
+       "series": 20
+      },
+      "censure_forte": {
+       "couverture": 0.9806094182825484,
+       "n": 361,
+       "series": 20
+      },
+      "commandes_rares": {
+       "couverture": 0.9722222222222222,
+       "n": 288,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.9604166666666667,
+       "n": 480,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9916666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9780701754385965,
+       "n": 456,
+       "series": 19
+      },
+      "fermeture": {
+       "couverture": 0.9625,
+       "n": 480,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.9230769230769231,
+       "n": 377,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9541666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "regulier": {
+       "couverture": 0.98125,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.9020833333333333,
+       "n": 480,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9958333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.9541666666666667,
+       "n": 480,
+       "series": 20
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9708333333333333,
+       "n": 480,
+       "series": 20
+      },
+      "z1_reprise": {
+       "couverture": 0.8454545454545455,
+       "n": 440,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.021437014711453276,
+     "series": 299,
+     "series_sous_tau_moins_10": 12
+    }
+   }
+  },
+  "tau=0.95 P=5": {
+   "M0": {
+    "A_avec_alerte_regime": {
+     "R1": {},
+     "R1b": {}
+    },
+    "A_par_profil": {},
+    "abc": {
+     "counts": {
+      "A": 0,
+      "B": 42,
+      "C": 298
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "etalonnage_heterogene": 223,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 42,
+      "reprise_apres_absence": 9,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.12352941176470589,
+      "C": 0.8764705882352941
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "etalonnage_heterogene": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 20,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 1.0,
+       "C": 0.0
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": false,
+     "C2": true,
+     "C3": true,
+     "C4": null
+    },
+    "groupes": {
+     "intermittent": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 4519,
+      "n_series": 60
+     },
+     "regulier": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 25606,
+      "n_series": 260
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "etalonnage_heterogene": 223,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 42,
+     "reprise_apres_absence": 9,
+     "z1_revue_humaine": 44
+    },
+    "portees": {
+     "None": 280,
+     "profil": 60
+    },
+    "verification_A": {
+     "n": 0,
+     "series": 0
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 0.5830240845960402,
+     "couverture": 0.9526938239159002,
+     "ecart_type_entre_series": 0.05155653301812141,
+     "largeur_relative": 3.0,
+     "limite_attendu_plus_2et": 2.096933108252341,
+     "n": 2283,
+     "par_profil": {
+      "commandes_rares": {
+       "couverture": 0.9451327433628318,
+       "n": 565,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9948979591836735,
+       "n": 980,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.9024390243902439,
+       "n": 738,
+       "series": 20
+      }
+     },
+     "perte_pinball_relative": 0.3315851414304049,
+     "series": 60,
+     "series_sous_tau_moins_10": 3
+    }
+   },
+   "M1": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 1
+     },
+     "R1b": {
+      "promotions": 1
+     }
+    },
+    "A_par_profil": {
+     "correle": 20,
+     "promotions": 16
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 36,
+      "B": 42,
+      "C": 262
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "etalonnage_heterogene": 187,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 42,
+      "reprise_apres_absence": 9,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.10588235294117647,
+      "B": 0.12352941176470589,
+      "C": 0.7705882352941177
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "etalonnage_heterogene": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 20,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 1.0,
+       "C": 0.0
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1500,
+      "n_series": 15
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3019,
+      "n_series": 45
+     },
+     "lisse|0,2-0,4": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 4300,
+      "n_series": 43
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3600,
+      "n_series": 36
+     },
+     "lisse|<0,2": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 17706,
+      "n_series": 181
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "etalonnage_heterogene": 187,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 42,
+     "reprise_apres_absence": 9,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 36,
+     "par_profil": {
+      "correle": 20,
+      "promotions": 16
+     },
+     "verification": {
+      "attendu_binomial": 0.10076997086371516,
+      "couverture": 0.9512471655328798,
+      "ecart_type_entre_series": 0.026027755744328775,
+      "largeur_relative": 1.152536097741577,
+      "limite_attendu_plus_2et": 0.734766497673854,
+      "n": 1764,
+      "par_profil": {
+       "correle": {
+        "couverture": 0.9551020408163265,
+        "n": 980,
+        "series": 20
+       },
+       "promotions": {
+        "couverture": 0.9464285714285714,
+        "n": 784,
+        "series": 16
+       }
+      },
+      "perte_pinball_relative": 0.08029337257169908,
+      "series": 36,
+      "series_sous_tau_moins_10": 0
+     }
+    },
+    "portees": {
+     "None": 244,
+     "profil": 96
+    },
+    "verification_A": {
+     "attendu_binomial": 0.10076997086371516,
+     "couverture": 0.9512471655328798,
+     "ecart_type_entre_series": 0.026027755744328775,
+     "largeur_relative": 1.152536097741577,
+     "limite_attendu_plus_2et": 0.734766497673854,
+     "n": 1764,
+     "par_profil": {
+      "correle": {
+       "couverture": 0.9551020408163265,
+       "n": 980,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9464285714285714,
+       "n": 784,
+       "series": 16
+      }
+     },
+     "perte_pinball_relative": 0.08029337257169908,
+     "series": 36,
+     "series_sous_tau_moins_10": 0
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 0.6837940554597552,
+     "couverture": 0.9510748702742773,
+     "ecart_type_entre_series": 0.03588744409213061,
+     "largeur_relative": 1.4392800559065277,
+     "limite_attendu_plus_2et": 2.3250960166830072,
+     "n": 4047,
+     "par_profil": {
+      "commandes_rares": {
+       "couverture": 0.9575221238938053,
+       "n": 565,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.9551020408163265,
+       "n": 980,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.960204081632653,
+       "n": 980,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.9336043360433605,
+       "n": 738,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.9464285714285714,
+       "n": 784,
+       "series": 16
+      }
+     },
+     "perte_pinball_relative": 0.10093098773247576,
+     "series": 96,
+     "series_sous_tau_moins_10": 0
+    }
+   },
+   "M2": {
+    "A_avec_alerte_regime": {
+     "R1": {
+      "correle": 1,
+      "promotions": 1,
+      "rupture_avant": 20
+     },
+     "R1b": {
+      "promotions": 1,
+      "rupture_avant": 20
+     }
+    },
+    "A_par_profil": {
+     "baisse": 15,
+     "correle": 20,
+     "croissance": 17,
+     "fermeture": 20,
+     "promotions": 16,
+     "regulier": 20,
+     "rupture_apres": 20,
+     "rupture_avant": 20,
+     "saisonnier": 5,
+     "saisonnier_tendance": 4
+    },
+    "A_perdus": {
+     "n": 0,
+     "par_profil": {}
+    },
+    "C5_motifs_hors_etalonnage_identiques": true,
+    "abc": {
+     "counts": {
+      "A": 157,
+      "B": 80,
+      "C": 103
+     },
+     "n": 340,
+     "primary_reasons": {
+      "censure_excessive": 17,
+      "censure_partielle": 3,
+      "etalonnage_heterogene": 28,
+      "prevision_nulle_revue_humaine": 5,
+      "profil_intermittent_REEL_BIAIS": 42,
+      "reprise_apres_absence": 9,
+      "saisonnier_tendance_ML46": 35,
+      "z1_revue_humaine": 44
+     },
+     "shares": {
+      "A": 0.46176470588235297,
+      "B": 0.23529411764705882,
+      "C": 0.3029411764705882
+     }
+    },
+    "abc_par_profil": {
+     "baisse": {
+      "counts": {
+       "A": 15,
+       "B": 5,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 5
+      },
+      "shares": {
+       "A": 0.75,
+       "B": 0.25,
+       "C": 0.0
+      }
+     },
+     "censure_forte": {
+      "counts": {
+       "A": 0,
+       "B": 3,
+       "C": 17
+      },
+      "n": 20,
+      "primary_reasons": {
+       "censure_excessive": 17,
+       "censure_partielle": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.15,
+       "C": 0.85
+      }
+     },
+     "commandes_rares": {
+      "counts": {
+       "A": 0,
+       "B": 7,
+       "C": 13
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 3,
+       "profil_intermittent_REEL_BIAIS": 7,
+       "reprise_apres_absence": 7,
+       "z1_revue_humaine": 3
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.35,
+       "C": 0.65
+      }
+     },
+     "correle": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "croissance": {
+      "counts": {
+       "A": 17,
+       "B": 3,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 3
+      },
+      "shares": {
+       "A": 0.85,
+       "B": 0.15,
+       "C": 0.0
+      }
+     },
+     "faible_volume": {
+      "counts": {
+       "A": 0,
+       "B": 20,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "profil_intermittent_REEL_BIAIS": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 1.0,
+       "C": 0.0
+      }
+     },
+     "fermeture": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "historique_court": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "inactif": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     },
+     "intermittent": {
+      "counts": {
+       "A": 0,
+       "B": 15,
+       "C": 5
+      },
+      "n": 20,
+      "primary_reasons": {
+       "prevision_nulle_revue_humaine": 2,
+       "profil_intermittent_REEL_BIAIS": 15,
+       "reprise_apres_absence": 2,
+       "z1_revue_humaine": 1
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.75,
+       "C": 0.25
+      }
+     },
+     "promotions": {
+      "counts": {
+       "A": 16,
+       "B": 0,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 4
+      },
+      "shares": {
+       "A": 0.8,
+       "B": 0.0,
+       "C": 0.2
+      }
+     },
+     "regulier": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_apres": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "rupture_avant": {
+      "counts": {
+       "A": 20,
+       "B": 0,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {},
+      "shares": {
+       "A": 1.0,
+       "B": 0.0,
+       "C": 0.0
+      }
+     },
+     "saisonnier": {
+      "counts": {
+       "A": 5,
+       "B": 11,
+       "C": 4
+      },
+      "n": 20,
+      "primary_reasons": {
+       "etalonnage_heterogene": 4,
+       "saisonnier_tendance_ML46": 11
+      },
+      "shares": {
+       "A": 0.25,
+       "B": 0.55,
+       "C": 0.2
+      }
+     },
+     "saisonnier_tendance": {
+      "counts": {
+       "A": 4,
+       "B": 16,
+       "C": 0
+      },
+      "n": 20,
+      "primary_reasons": {
+       "saisonnier_tendance_ML46": 16
+      },
+      "shares": {
+       "A": 0.2,
+       "B": 0.8,
+       "C": 0.0
+      }
+     },
+     "z1_reprise": {
+      "counts": {
+       "A": 0,
+       "B": 0,
+       "C": 20
+      },
+      "n": 20,
+      "primary_reasons": {
+       "z1_revue_humaine": 20
+      },
+      "shares": {
+       "A": 0.0,
+       "B": 0.0,
+       "C": 1.0
+      }
+     }
+    },
+    "criteres": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true
+    },
+    "groupes": {
+     "intermittent|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 1500,
+      "n_series": 15
+     },
+     "intermittent|>=0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3019,
+      "n_series": 45
+     },
+     "lisse|0,2-0,4": {
+      "controle": "etalonnage_heterogene",
+      "motif": null,
+      "n": 4300,
+      "n_series": 43
+     },
+     "lisse|0,4-0,8": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 3600,
+      "n_series": 36
+     },
+     "lisse|<0,2": {
+      "controle": "qualifie",
+      "motif": null,
+      "n": 17706,
+      "n_series": 181
+     }
+    },
+    "motifs_principaux": {
+     "censure_excessive": 17,
+     "censure_partielle": 3,
+     "etalonnage_heterogene": 28,
+     "prevision_nulle_revue_humaine": 5,
+     "profil_intermittent_REEL_BIAIS": 42,
+     "reprise_apres_absence": 9,
+     "saisonnier_tendance_ML46": 35,
+     "z1_revue_humaine": 44
+    },
+    "nouveaux_A": {
+     "n": 157,
+     "par_profil": {
+      "baisse": 15,
+      "correle": 20,
+      "croissance": 17,
+      "fermeture": 20,
+      "promotions": 16,
+      "regulier": 20,
+      "rupture_apres": 20,
+      "rupture_avant": 20,
+      "saisonnier": 5,
+      "saisonnier_tendance": 4
+     },
+     "verification": {
+      "attendu_binomial": 0.4394690396000911,
+      "couverture": 0.9616534511893929,
+      "ecart_type_entre_series": 0.029975200757345513,
+      "largeur_relative": 0.4031370304504621,
+      "limite_attendu_plus_2et": 1.7634613248783564,
+      "n": 7693,
+      "par_profil": {
+       "baisse": {
+        "couverture": 0.9496598639455782,
+        "n": 735,
+        "series": 15
+       },
+       "correle": {
+        "couverture": 0.9510204081632653,
+        "n": 980,
+        "series": 20
+       },
+       "croissance": {
+        "couverture": 0.9843937575030012,
+        "n": 833,
+        "series": 17
+       },
+       "fermeture": {
+        "couverture": 0.9540816326530612,
+        "n": 980,
+        "series": 20
+       },
+       "promotions": {
+        "couverture": 0.951530612244898,
+        "n": 784,
+        "series": 16
+       },
+       "regulier": {
+        "couverture": 0.9755102040816327,
+        "n": 980,
+        "series": 20
+       },
+       "rupture_apres": {
+        "couverture": 0.9336734693877551,
+        "n": 980,
+        "series": 20
+       },
+       "rupture_avant": {
+        "couverture": 0.9908163265306122,
+        "n": 980,
+        "series": 20
+       },
+       "saisonnier": {
+        "couverture": 0.9469387755102041,
+        "n": 245,
+        "series": 5
+       },
+       "saisonnier_tendance": {
+        "couverture": 0.9846938775510204,
+        "n": 196,
+        "series": 4
+       }
+      },
+      "perte_pinball_relative": 0.02625937261178133,
+      "series": 157,
+      "series_sous_tau_moins_10": 0
+     }
+    },
+    "portees": {
+     "None": 63,
+     "profil": 277
+    },
+    "verification_A": {
+     "attendu_binomial": 0.4394690396000911,
+     "couverture": 0.9616534511893929,
+     "ecart_type_entre_series": 0.029975200757345513,
+     "largeur_relative": 0.4031370304504621,
+     "limite_attendu_plus_2et": 1.7634613248783564,
+     "n": 7693,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9496598639455782,
+       "n": 735,
+       "series": 15
+      },
+      "correle": {
+       "couverture": 0.9510204081632653,
+       "n": 980,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9843937575030012,
+       "n": 833,
+       "series": 17
+      },
+      "fermeture": {
+       "couverture": 0.9540816326530612,
+       "n": 980,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.951530612244898,
+       "n": 784,
+       "series": 16
+      },
+      "regulier": {
+       "couverture": 0.9755102040816327,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.9336734693877551,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9908163265306122,
+       "n": 980,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.9469387755102041,
+       "n": 245,
+       "series": 5
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9846938775510204,
+       "n": 196,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.02625937261178133,
+     "series": 157,
+     "series_sous_tau_moins_10": 0
+    },
+    "verification_toutes_portees_qualifiees": {
+     "attendu_binomial": 1.2940833883429739,
+     "couverture": 0.958076740881099,
+     "ecart_type_entre_series": 0.03484749020972645,
+     "largeur_relative": 0.41708235801001675,
+     "limite_attendu_plus_2et": 3.5575549043092836,
+     "n": 12666,
+     "par_profil": {
+      "baisse": {
+       "couverture": 0.9448979591836735,
+       "n": 980,
+       "series": 20
+      },
+      "censure_forte": {
+       "couverture": 0.9637046307884856,
+       "n": 799,
+       "series": 20
+      },
+      "commandes_rares": {
+       "couverture": 0.95929203539823,
+       "n": 565,
+       "series": 20
+      },
+      "correle": {
+       "couverture": 0.9510204081632653,
+       "n": 980,
+       "series": 20
+      },
+      "croissance": {
+       "couverture": 0.9836734693877551,
+       "n": 980,
+       "series": 20
+      },
+      "faible_volume": {
+       "couverture": 0.9581632653061225,
+       "n": 980,
+       "series": 20
+      },
+      "fermeture": {
+       "couverture": 0.9540816326530612,
+       "n": 980,
+       "series": 20
+      },
+      "intermittent": {
+       "couverture": 0.94579945799458,
+       "n": 738,
+       "series": 20
+      },
+      "promotions": {
+       "couverture": 0.951530612244898,
+       "n": 784,
+       "series": 16
+      },
+      "regulier": {
+       "couverture": 0.9755102040816327,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_apres": {
+       "couverture": 0.9336734693877551,
+       "n": 980,
+       "series": 20
+      },
+      "rupture_avant": {
+       "couverture": 0.9908163265306122,
+       "n": 980,
+       "series": 20
+      },
+      "saisonnier": {
+       "couverture": 0.9451530612244898,
+       "n": 784,
+       "series": 16
+      },
+      "saisonnier_tendance": {
+       "couverture": 0.9714285714285714,
+       "n": 980,
+       "series": 20
+      },
+      "z1_reprise": {
+       "couverture": 0.8409090909090909,
+       "n": 176,
+       "series": 4
+      }
+     },
+     "perte_pinball_relative": 0.026789390854523115,
+     "series": 276,
+     "series_sous_tau_moins_10": 2
+    }
+   }
+  }
+ },
+ "duree_s": 154.1,
+ "fin_etalonnage": "2024-12-10",
+ "fin_verification": "2026-12-10",
+ "graine": 50560,
+ "groupes": {
+  "P=12": {
+   "M0": {
+    "baisse": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "censure_forte": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "commandes_rares": {
+     "indetermine": 0,
+     "intermittent": 20,
+     "regulier": 0
+    },
+    "correle": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "croissance": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "faible_volume": {
+     "indetermine": 0,
+     "intermittent": 20,
+     "regulier": 0
+    },
+    "fermeture": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "historique_court": {
+     "indetermine": 20,
+     "intermittent": 0,
+     "regulier": 0
+    },
+    "inactif": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "intermittent": {
+     "indetermine": 0,
+     "intermittent": 20,
+     "regulier": 0
+    },
+    "promotions": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "regulier": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "rupture_apres": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "rupture_avant": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "saisonnier": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "saisonnier_tendance": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "z1_reprise": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    }
+   },
+   "M1": {
+    "baisse": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "censure_forte": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "commandes_rares": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 20,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "correle": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 13,
+     "lisse|0,4-0,8": 7,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "croissance": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "faible_volume": {
+     "intermittent|0,2-0,4": 1,
+     "intermittent|0,4-0,8": 18,
+     "intermittent|>=0,8": 1,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "fermeture": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "historique_court": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 20
+    },
+    "inactif": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "intermittent": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 20,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "promotions": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 9,
+     "lisse|0,4-0,8": 11,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "regulier": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "rupture_apres": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "rupture_avant": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "saisonnier": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "saisonnier_tendance": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "z1_reprise": {
+     "intermittent|0,2-0,4": 0,
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    }
+   }
+  },
+  "P=5": {
+   "M0": {
+    "baisse": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "censure_forte": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "commandes_rares": {
+     "indetermine": 0,
+     "intermittent": 20,
+     "regulier": 0
+    },
+    "correle": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "croissance": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "faible_volume": {
+     "indetermine": 0,
+     "intermittent": 20,
+     "regulier": 0
+    },
+    "fermeture": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "historique_court": {
+     "indetermine": 20,
+     "intermittent": 0,
+     "regulier": 0
+    },
+    "inactif": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "intermittent": {
+     "indetermine": 0,
+     "intermittent": 20,
+     "regulier": 0
+    },
+    "promotions": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "regulier": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "rupture_apres": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "rupture_avant": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "saisonnier": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "saisonnier_tendance": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    },
+    "z1_reprise": {
+     "indetermine": 0,
+     "intermittent": 0,
+     "regulier": 20
+    }
+   },
+   "M1": {
+    "baisse": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "censure_forte": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "commandes_rares": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 20,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "correle": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 20,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "croissance": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "faible_volume": {
+     "intermittent|0,4-0,8": 15,
+     "intermittent|>=0,8": 5,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "fermeture": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "historique_court": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 20
+    },
+    "inactif": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 19,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 1,
+     "sans_vente|indeterminee": 0
+    },
+    "intermittent": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 20,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "promotions": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 4,
+     "lisse|0,4-0,8": 16,
+     "lisse|<0,2": 0,
+     "sans_vente|indeterminee": 0
+    },
+    "regulier": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "rupture_apres": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "rupture_avant": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "saisonnier": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 4,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 16,
+     "sans_vente|indeterminee": 0
+    },
+    "saisonnier_tendance": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 0,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 20,
+     "sans_vente|indeterminee": 0
+    },
+    "z1_reprise": {
+     "intermittent|0,4-0,8": 0,
+     "intermittent|>=0,8": 0,
+     "lisse|0,2-0,4": 16,
+     "lisse|0,4-0,8": 0,
+     "lisse|<0,2": 4,
+     "sans_vente|indeterminee": 0
+    }
+   }
+  }
+ },
+ "lignes_de_prevision": 1383501,
+ "memoire_pic_python_mio": 694.6,
+ "pre_enregistrement": "e7ac934",
+ "protocole": "docs/module_05/PROTOCOLE_L06.md",
+ "qualification": "2025-12-10",
+ "regime_R1": {
+  "R1": {
+   "_detection_rupture_avant": 1.0,
+   "_fausses_alertes_stables": 0.15,
+   "baisse": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "censure_forte": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "commandes_rares": {
+    "alertes": 14,
+    "evaluables": 20
+   },
+   "correle": {
+    "alertes": 1,
+    "evaluables": 20
+   },
+   "croissance": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "faible_volume": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "fermeture": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "historique_court": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "inactif": {
+    "alertes": 20,
+    "evaluables": 20
+   },
+   "intermittent": {
+    "alertes": 1,
+    "evaluables": 20
+   },
+   "promotions": {
+    "alertes": 2,
+    "evaluables": 20
+   },
+   "regulier": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "rupture_apres": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "rupture_avant": {
+    "alertes": 20,
+    "evaluables": 20
+   },
+   "saisonnier": {
+    "alertes": 2,
+    "evaluables": 20
+   },
+   "saisonnier_tendance": {
+    "alertes": 1,
+    "evaluables": 20
+   },
+   "z1_reprise": {
+    "alertes": 20,
+    "evaluables": 20
+   }
+  },
+  "R1b": {
+   "_detection_rupture_avant": 1.0,
+   "_fausses_alertes_stables": 0.008333333333333333,
+   "_statut": "exploratoire (conçue après lecture de R1 sur 50560 et 50561)",
+   "baisse": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "censure_forte": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "commandes_rares": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "correle": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "croissance": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "faible_volume": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "fermeture": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "historique_court": {
+    "alertes": 0,
+    "evaluables": 0
+   },
+   "inactif": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "intermittent": {
+    "alertes": 1,
+    "evaluables": 20
+   },
+   "promotions": {
+    "alertes": 1,
+    "evaluables": 20
+   },
+   "regulier": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "rupture_apres": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "rupture_avant": {
+    "alertes": 20,
+    "evaluables": 20
+   },
+   "saisonnier": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "saisonnier_tendance": {
+    "alertes": 0,
+    "evaluables": 20
+   },
+   "z1_reprise": {
+    "alertes": 0,
+    "evaluables": 20
+   }
+  }
+ },
+ "series": 340,
+ "seuils_empreinte": "636718c50f56b95a"
+}

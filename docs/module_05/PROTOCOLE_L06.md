@@ -237,3 +237,41 @@ Statuts publiés séparément :
 - faisabilité logistique démontrée ;
 - faisabilité non vérifiable ;
 - décision humaine nécessaire.
+
+## 10. Addendum avant vérification (27/12/2026, commité avant toute exécution des graines 50570, 50571, 50575)
+
+Rédigé après les seules graines d'ajustement 50560 et 50561 (principal) et 50567 (délais). Résultats d'ajustement
+conservés dans `docs/module_05/benchmark/l06/` ; ils ne servent jamais de preuve d'adoption.
+
+1. **Départage M1 / M2.** Le protocole ne départageait pas deux méthodes qui satisfont toutes deux C1 à C6. Règle
+   fixée ici, avant vérification :
+   - si M1 satisfait C1 à C6, M1 est retenue (moteur L03 inchangé, une table par groupe, explication directe) ;
+   - M2, même si elle satisfait aussi les critères, est publiée « satisfait les critères, non adoptée » et transmise
+     à L07 pour comparaison ;
+   - M2 n'est adoptée que si M1 échoue et que M2 satisfait C1 à C6.
+2. **M1 en code produit.** M1 est implémentée dans `src/inventory/grouping.py`. L'expérience appelle ce code (groupes
+   identiques à la version de l'ajustement, contrôlé sur 50560). Le tri des rapports avant l'écart-type supprime une
+   dépendance de l'ordre des lignes au dernier chiffre.
+3. **R1b, exploratoire.** Conçue après lecture de R1 sur 50560 et 50561 :
+   - constat d'ajustement : 15 % de fausses alertes de R1 sur les profils stables, dont 14 sur 20 en « commandes
+     rares » ;
+   - définition de R1b : même rapport m28 / mb et mêmes bornes [2/3 ; 3/2], mais l'écart est rapporté à l'écart-type
+     des moyennes de 28 jours de la série sur [D − 364, D − 28), au lieu du bruit de Poisson ;
+   - au moins 6 blocs d'au moins 14 jours observés, sinon la règle est non évaluable ;
+   - R1b est jugée sur les graines de vérification avec les critères de R1 (détection ≥ 80 %, fausses alertes
+     ≤ 5 %) et reste marquée exploratoire.
+
+   R1, pré-enregistrée, est jugée telle quelle.
+4. **Délais (plan d'expérience corrigé).** Les tables du mélange étaient étalonnées sur les séries régulières et
+   corrélées confondues : surcouverture artificielle de 1,0. Elles sont désormais étalonnées par famille. Le biais
+   des commandes non reçues est mesuré sur les 12 dernières commandes de 4 000 dates de décision. La règle G1 est
+   inchangée.
+5. **Z1.** Les deux tirages sont dérivés de la graine 50566 (`SeedSequence(50566).spawn(2)`). Ce diagnostic de
+   développement n'est pas une validation.
+6. **L06-A.** Défauts démontrés par des tests écrits avant correction :
+   - capacité vérifiée seulement le jour d'arrivée ;
+   - capacité déjà dépassée par les réceptions prévues, publiée en A ;
+   - absence de statut de faisabilité ;
+   - calendrier fournisseur absent non signalé.
+
+   Corrections : D-M05-48.

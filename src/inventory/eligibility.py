@@ -106,6 +106,9 @@ CATALOG: Dict[str, tuple] = {
     "quantite_fixe_incompatible": (C, "La quantité fixe Q de la politique ne respecte pas les contraintes du "
                                       "fournisseur ; elle n'est jamais modifiée d'office.", "Q compatible",
                                    "Choisissez une variante ou modifiez Q."),
+    "capacite_stockage_depassee": (C, "Les réceptions déjà prévues dépassent la capacité de stockage déclarée, même "
+                                      "sans nouvelle commande.", "stock projeté ≤ capacité",
+                                   "Décision humaine : décaler une réception ou revoir la capacité."),
     # --- B : conditionnel
     "hypothese_stock_declaree": (B, "Stock déclaré comme hypothèse, non relevé.", "relevé de stock",
                                  "Importez un relevé pour remplacer l'hypothèse."),

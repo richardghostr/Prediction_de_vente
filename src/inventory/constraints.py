@@ -10,8 +10,9 @@ Une quantité théorique L04 devient une **proposition** seulement si les inform
 - aucune conversion d'unité (cartons, pièces, kilogrammes) : unité de commande ≠ unité de la série → C ;
 - plusieurs fournisseurs sans règle déclarée → C, jamais de choix d'office ;
 - quantités admissibles q > 0 : multiples du pas (PPCM exact du conditionnement et du multiple), q ≥ minimum,
-  q ≤ plafond par commande, et stock à l'arrivée + q ≤ capacité de stockage si elle est déclarée (deux limites
-  distinctes) ; calcul en fractions exactes (unités fractionnaires légitimes) ;
+  q ≤ plafond par commande, et stock projeté + q ≤ capacité de stockage si elle est déclarée, **chaque jour de la
+  projection à partir de l'arrivée** (L06 : réceptions tardives comprises ; deux limites distinctes) ; calcul en
+  fractions exactes (unités fractionnaires légitimes) ;
 - le minimum ne s'applique que si une commande est déclenchée (quantité théorique > 0) ;
 - arrondi : au-dessus par défaut (la quantité théorique est le minimum pour atteindre la cible qualifiée), règle
   déclarée sinon ; les deux voisins admissibles, l'excédent et le déficit sont toujours publiés ;
@@ -19,6 +20,11 @@ Une quantité théorique L04 devient une **proposition** seulement si les inform
   Q n'est jamais changé (variantes conditionnelles publiées à part) ;
 - le niveau final n'est jamais meilleur que celui de la politique ; « commandable » seulement en A avec toutes les
   contraintes connues ou déclarées absentes.
+
+L06-A : trois statuts publiés séparément dans `feasibility` (D-M05-48) — conformité aux contraintes connues
+(`conforme` / `incomplete` / `conflit`), faisabilité logistique (`demontree` jusqu'à une date / `non_verifiable` avec
+la liste de ce qui manque / `decision_humaine`). « Commandable » signifie conforme aux contraintes connues ; il
+n'affirme jamais une capacité ou un calendrier inconnus.
 """
 from __future__ import annotations
 
@@ -41,6 +47,12 @@ VERSION = 1
 FIELDS = ("pack_size", "min_order_quantity", "order_multiple", "max_order_quantity")
 UP, DOWN, NEAREST = "superieur", "inferieur", "plus_proche"
 KNOWN, NONE_DECLARED, UNKNOWN = "connue", "aucune_declaree", "inconnue"
+COMPLIANT, INCOMPLETE, CONFLICT = "conforme", "incomplete", "conflit"
+DEMONSTRATED, NOT_VERIFIABLE, HUMAN, NOT_APPLICABLE = "demontree", "non_verifiable", "decision_humaine", "sans_objet"
+CONFLICT_CODES = ("contraintes_incompatibles", "aucune_quantite_admissible", "quantite_fixe_incompatible",
+                  "unite_commande_incompatible", "unite_capacite_incompatible")
+HUMAN_CODES = CONFLICT_CODES + ("capacite_stockage_depassee", "livraison_fournisseur_fermee",
+                                "fournisseur_non_determine")
 WARNINGS = {
     "excedent_arrondi": "Quantité proposée supérieure au besoin théorique (arrondi aux contraintes).",
     "deficit_arrondi": "Quantité proposée inférieure au besoin théorique (règle d'arrondi déclarée).",
@@ -52,6 +64,7 @@ WARNINGS = {
                               "attente).",
     "capacite_inconnue": "Capacité de stockage non déclarée : non vérifiée.",
     "calendrier_fournisseur_inconnu": "Calendrier de livraison du fournisseur inconnu pour la date de réception.",
+    "capacite_borne_prudente": "Capacité vérifiée avec une borne prudente (mode de projection sans ventes perdues).",
     "frequence_fournisseur_revue_continue": "Le fournisseur impose une fréquence de commande ; la politique suppose "
                                             "une révision continue.",
 }
@@ -177,11 +190,48 @@ def _choose(need: Fraction, nb: Dict[str, Any], rounding: str) -> Tuple[Optional
 
 
 # ------------------------------------------------------------------------------------------------ surstock
-def _stock_at(days: pd.DataFrame, day: pd.Timestamp) -> Optional[float]:
-    r = days[days["date"] == day]
-    if r.empty or pd.isna(r.iloc[0]["sellable_start"]):
+def capacity_bound(x: BS.Inputs, arrival, capacity: Fraction) -> Optional[Dict[str, Any]]:
+    """Plus grande quantité q telle que le stock projeté reste ≤ capacité chaque jour de la projection à partir de
+    l'arrivée de q (L06-A). Sans commande, A_d = stock vendable + réceptions du jour d ; avec q (ventes perdues,
+    réceptions avant ventes), A_d(q) = A_d + max(0, q − R_d), R_d = ventes perdues sans commande entre l'arrivée et
+    la veille de d (q sert d'abord ces ventes). Donc q ≤ min_d (capacité − A_d + R_d), et si un A_d dépasse déjà la
+    capacité, aucune quantité ne la respecte. Autre mode : R_d = 0 (borne prudente, A_d(q) ≤ A_d + q).
+    None : stock non projeté à partir de l'arrivée."""
+    days = BS._days(x)
+    if days.empty or arrival is None:
         return None
-    return float(r.iloc[0]["sellable_start"] + r.iloc[0]["receipts_planned"] + r.iloc[0]["receipts_confirmed"])
+    arr = pd.Timestamp(arrival)
+    sub = days[days["date"] >= arr]
+    if sub.empty or sub["date"].min() != arr or sub["sellable_start"].isna().any():
+        return None
+    pins = x.projection.pins
+    exact = pins.get("mode") == "ventes_perdues" and pins.get("intraday") == "receptions_avant_ventes" and \
+        not sub["shortfall"].isna().any()
+    lost, best, peak, bound_day = Fraction(0), None, None, None
+    for r in sub.itertuples():
+        a = _frac(float(r.sellable_start + r.receipts_planned + r.receipts_confirmed))
+        b = capacity - a + (lost if exact else 0)
+        if best is None or b < best:
+            best, bound_day = b, r.date
+        peak = a if peak is None else max(peak, a)
+        if exact:
+            lost += _frac(float(r.shortfall))
+    first = sub.iloc[0]
+    return {"max_quantity": best, "binding_day": str(pd.Timestamp(bound_day).date()),
+            "stock_at_arrival": float(first["sellable_start"] + first["receipts_planned"]
+                                      + first["receipts_confirmed"]),
+            "peak_without_order": _out(peak), "exceeded_without_order": peak > capacity, "exact": exact,
+            "verified_through": str(pd.Timestamp(sub["date"].max()).date())}
+
+
+def _late_beyond_projection(x: BS.Inputs, policy_result: Mapping[str, Any]) -> bool:
+    days = BS._days(x)
+    pos = policy_result.get("position") or {}
+    late = float(pos.get("receipts_after_window") or 0.0)
+    if days.empty:
+        return late > 0
+    win_end = pd.Timestamp(x.t).normalize() + pd.Timedelta(days=int(pos.get("window_days") or 0) - 1)
+    return late > float(days.loc[days["date"] > win_end, "receipts_planned"].sum()) + 1e-9
 
 
 def overstock(x: BS.Inputs, policy_result: Mapping[str, Any], q: Optional[float]) -> Dict[str, Any]:
@@ -245,21 +295,34 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
     lo, hi_order = fv["min_order_quantity"], fv["max_order_quantity"]
     if lo is not None and hi_order is not None and lo > hi_order:
         codes.append("contraintes_incompatibles")
-    # capacité de stockage (déclarée seulement) : stock projeté à l'arrivée + q ≤ capacité
-    cap_hi, cap = None, None
+    # capacité de stockage (déclarée seulement) : stock projeté + q ≤ capacité chaque jour à partir de l'arrivée
+    cap_hi, cap, capinfo = None, None, None
+    unverified: List[str] = []
+    dates = policy_result.get("expected_receipt_dates") or []
     if declarations.storage_capacity is None:
         warnings.append("capacite_inconnue")
+        unverified.append("capacite_stockage")
     elif declarations.storage_capacity_unit is None or x.series_unit is None or \
             str(declarations.storage_capacity_unit).strip().lower() != str(x.series_unit).strip().lower():
         codes.append("unite_capacite_incompatible")
+        unverified.append("capacite_stockage")
     else:
-        dates = policy_result.get("expected_receipt_dates") or []
-        stocks = [_stock_at(BS._days(x), pd.Timestamp(d)) for d in dates]
-        if not dates or any(s is None for s in stocks):
+        capinfo = capacity_bound(x, min(pd.Timestamp(d) for d in dates) if dates else None,
+                                 _frac(declarations.storage_capacity))
+        if capinfo is None:
             codes.append("capacite_non_verifiable")
+            unverified.append("capacite_stockage")
         else:
-            cap = max(stocks)
-            cap_hi = _frac(declarations.storage_capacity) - _frac(cap)
+            cap = capinfo["stock_at_arrival"]
+            if capinfo["exceeded_without_order"]:
+                codes.append("capacite_stockage_depassee")       # décision humaine : déjà dépassée sans commande
+            else:
+                cap_hi = capinfo["max_quantity"]
+            if not capinfo["exact"]:
+                warnings.append("capacite_borne_prudente")
+            if _late_beyond_projection(x, policy_result):
+                unverified.append("capacite_au_dela_de_la_projection")
+            capinfo = dict(capinfo, max_quantity=_out(capinfo["max_quantity"]))
     hi = hi_order if cap_hi is None else (cap_hi if hi_order is None else min(hi_order, cap_hi))
     # fréquence de commande et calendrier du fournisseur
     review = (x.period or {}).get("review")
@@ -269,6 +332,8 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
             codes.append("frequence_commande_differente")
         elif review == PR.CONTINUOUS:
             warnings.append("frequence_fournisseur_revue_continue")
+    # calendrier de livraison : absent ou incomplet = inconnu (jamais supposé ouvert, L06-A)
+    status: Dict[pd.Timestamp, Any] = {}
     if sc["supplier_id"] is not None and calendars is not None and not calendars.empty:
         # un calendrier décrit des jours futurs : seule la date de connaissance est filtrée (pas la date d'effet)
         k = T.as_known_at(calendars[calendars["organization_id"] == organization_id], t,
@@ -276,19 +341,21 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
         k = k[(k["kind"] == "livraison") & (k["supplier_id"] == sc["supplier_id"]) &
               (k["store_id"] == x.store_id)] if not k.empty else k
         status = {pd.Timestamp(d).normalize(): s for d, s in zip(k.get("effective_date", []), k.get("day_status", []))}
-        for d in policy_result.get("expected_receipt_dates") or []:
-            st = status.get(pd.Timestamp(d))
-            if st == "ferme":
-                codes.append("livraison_fournisseur_fermee")
-            elif st is None:
-                warnings.append("calendrier_fournisseur_inconnu")
+    for d in dates:
+        st = status.get(pd.Timestamp(d))
+        if st == "ferme":
+            codes.append("livraison_fournisseur_fermee")
+        elif st is None:
+            warnings.append("calendrier_fournisseur_inconnu")
+            if "calendrier_fournisseur" not in unverified:
+                unverified.append("calendrier_fournisseur")
 
     theo = {"quantity": policy_result.get("quantity"), "bounds": policy_result.get("quantity_bounds"),
             "outcome": policy_result.get("outcome"), "level": policy_result.get("level"),
             "result_digest": (policy_result.get("digests") or {}).get("result")}
     adm: Dict[str, Any] = {"step": _out(step), "min": _out(lo), "max_order": _out(hi_order),
                            "max_after_capacity": _out(hi), "stock_at_arrival": cap, "down": None, "up": None,
-                           "empty": None}
+                           "empty": None, "capacity_check": capinfo}
     prop: Dict[str, Any] = {"quantity": None, "rule": declarations.rounding, "excess": None, "deficit": None,
                             "variants_for_human_decision": [], "status": BS.UNDETERMINED}
     base_level = policy_result.get("level")
@@ -400,6 +467,24 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
             warnings.append("surstock_possible")
     complete = not unknown and "fournisseur_non_determine" not in codes
     orderable = bool(level == E.A and prop["status"] == BS.ORDER and complete)
+    allc = set(codes)
+    comp = CONFLICT if allc & set(CONFLICT_CODES) else COMPLIANT if complete and sc["supplier_id"] is not None \
+        else INCOMPLETE
+    human = sorted(allc & set(HUMAN_CODES))
+    if human:
+        log = {"status": HUMAN, "reasons": human, "unverified": unverified, "verified_through": None}
+    elif prop["status"] == BS.NO_ORDER:
+        log = {"status": NOT_APPLICABLE, "reasons": [], "unverified": [], "verified_through": None}
+    elif prop["status"] != BS.ORDER:
+        log = {"status": NOT_VERIFIABLE, "reasons": [], "unverified": unverified + ["quantite_non_determinee"],
+               "verified_through": None}
+    else:
+        log = {"status": DEMONSTRATED if not unverified else NOT_VERIFIABLE, "reasons": [], "unverified": unverified,
+               "verified_through": capinfo["verified_through"] if capinfo and not unverified else None}
+    feas = {"compliance": {"status": comp, "unknown_fields": unknown},
+            "logistics": log,
+            "note": "conformité = contraintes connues respectées ; la faisabilité logistique n'est démontrée qu'avec "
+                    "une capacité déclarée vérifiée sur la projection et un calendrier fournisseur connu"}
     res = {"version": VERSION, "policy": policy_result.get("policy"), "series_key": x.series_key,
            "organization_id": organization_id, "store_id": x.store_id, "product_id": x.product_id,
            "decision_date": str(t.date()), "unit": x.series_unit, "level": level, "usage": BS.USAGE[level],
@@ -408,7 +493,7 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
                               "n'est pas validée (L07-L08)" if orderable else
                               "non commandable telle quelle : voir les motifs"),
            "theoretical": theo, "constraints": sc, "declarations": declarations.as_dict(), "admissible": adm,
-           "proposed": prop, "economic": eco, "overstock": ov,
+           "proposed": prop, "economic": eco, "overstock": ov, "feasibility": feas,
            "reasons": reasons, "primary_reason": reasons[0]["code"] if reasons else None,
            "hypotheses": [r for r in reasons if r["level"] == E.B],
            "warnings": [{"code": w, "message": WARNINGS.get(w, w)} for w in sorted(set(warnings))]}
@@ -443,6 +528,19 @@ def explain(r: Mapping[str, Any]) -> List[str]:
         out.append("Aucune commande : le minimum de commande ne s'applique pas sans commande déclenchée.")
     else:
         out.append("Quantité proposée impossible à déterminer.")
-    out.append("Commandable : oui (candidat, politique non validée)." if r["orderable"] else
-               "Commandable : non (simulation ou information manquante).")
+    out.append("Commandable : oui (candidat conforme aux contraintes connues, politique non validée)."
+               if r["orderable"] else "Commandable : non (simulation ou information manquante).")
+    lg = (r.get("feasibility") or {}).get("logistics") or {}
+    if lg.get("status") == DEMONSTRATED:
+        out.append(f"Faisabilité logistique démontrée jusqu'au {lg['verified_through']} (capacité, calendrier).")
+    elif lg.get("status") == NOT_VERIFIABLE:
+        out.append("Faisabilité logistique non vérifiable : " + ", ".join(
+            UNVERIFIED.get(u, u) for u in lg.get("unverified") or []) + ".")
+    elif lg.get("status") == HUMAN:
+        out.append("Décision humaine nécessaire (faisabilité logistique).")
     return out
+
+
+UNVERIFIED = {"capacite_stockage": "capacité de stockage", "calendrier_fournisseur": "calendrier du fournisseur",
+              "capacite_au_dela_de_la_projection": "capacité au-delà de la projection",
+              "quantite_non_determinee": "quantité non déterminée"}
