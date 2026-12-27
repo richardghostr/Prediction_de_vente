@@ -17,6 +17,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 import numpy as np
 import pandas as pd
 
+from src.inventory.policies import base as BS
+
 KNOWN, ESTIMATE, HYPOTHESIS = "synthetique_connue", "estimation", "hypothese"
 
 
@@ -253,7 +255,7 @@ def _category(row: Mapping[str, Any]) -> str:
     if lvl is None or (isinstance(lvl, float) and np.isnan(lvl)):
         return "hors_chaine"
     if lvl == "A":
-        if row.get("d_proposed_status") == "commande":
+        if row.get("d_proposed_status") == BS.ORDER:
             return "A_commande_executable" if bool(row.get("executable")) else "A_commande_non_executable"
         return "A_sans_commande"
     return str(lvl)

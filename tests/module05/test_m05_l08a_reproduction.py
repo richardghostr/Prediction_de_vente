@@ -325,3 +325,15 @@ def test_quantite_consommable_avant_expiration_fefo():
     assert out["max_quantity"] == pytest.approx(25.0) and out["status"] == PE.VERIFIED
     miss = PE.shelf_life_cap(t=T0, consumption=cons_, lots=None, arrival="2026-12-11", shelf_life_days=3)
     assert miss["max_quantity"] is None and "dates_expiration_lots" in miss["missing"]
+
+
+def test_categorie_de_chaine_lit_le_statut_publie_par_la_politique():
+    """Défaut de mesure L08-A (constaté sur les fichiers « avant ») : la catégorie comparait le statut à « commande »
+    alors que la politique publie `BS.ORDER` ; toute décision A tombait dans « A sans commande »."""
+    from src.inventory.policies import base as BS
+    assert M._category({"d_chain_level": "A", "d_proposed_status": BS.ORDER, "executable": True}) == \
+        "A_commande_executable"
+    assert M._category({"d_chain_level": "A", "d_proposed_status": BS.ORDER, "executable": False}) == \
+        "A_commande_non_executable"
+    assert M._category({"d_chain_level": "A", "d_proposed_status": BS.NO_ORDER, "executable": True}) == \
+        "A_sans_commande"
