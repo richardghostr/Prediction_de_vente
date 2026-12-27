@@ -47,10 +47,10 @@ indexés par le jour de passation.
 | commerce électronique | continue | attente | 2 (1 ou 2 réalisés) | 8 | promotions ×3 inconnues de la prévision, chocs hebdomadaires corrélés, réservations ; coûts, capacité |
 | réseau multi-magasins | périodique 7 j | ventes perdues | 3 | 9 (3 × 3) | baisse de niveau ×0,5 à j90 (S3), fermeture S2 j60-69 ; capacité **non** déclarée |
 | grossiste | continue | attente | 5 | 6 | commandes rares et volumineuses ; minimum 20, multiple 10 ; capacité |
-| saisonnier | périodique 7 j | ventes perdues | 7 | 6 | saison, tendance (3 séries) ; plafond de commande **inconnu** |
-| pièces détachées | continue | attente | 10 | 8 | intermittent ; Z1 : inactif, reprise progressive, reprise brutale, très rare, stock minimal déclaré (2) |
+| saisonnier | périodique 7 j | ventes perdues | 7 | 6 | saison, tendance (3 séries) ; plafond de commande **inconnu** ; capacité non déclarée |
+| pièces détachées | continue | attente | 10 | 8 | intermittent ; Z1 : inactif, reprise progressive, reprise brutale, très rare, stock minimal déclaré (2) ; capacité non déclarée |
 | périssables | continue | ventes perdues | 1 | 6 | durée de vie réelle 6 j, non déclarée ; multiple 4 ; capacité ; coûts (péremption non déclarée) |
-| historique court | périodique 7 j | ventes perdues | 3 | 6 | 120 jours d'historique ; calendrier de livraison incomplet (un jour inconnu tous les 30 j) |
+| historique court | périodique 7 j | ventes perdues | 3 | 6 | 120 jours d'historique ; calendrier de livraison incomplet (un jour inconnu tous les 30 j) ; capacité non déclarée |
 | fournisseur variable | continue | ventes perdues | 5 (3-9 réalisés) | 8 | retard +7 j des commandes passées j100-114, réceptions partielles 20 %, annulation du reste 5 %, démarque ; G1 |
 | ventes seules | périodique 7 j | ventes perdues | inconnu | 6 | stock non publié, aucun délai connu : jamais A attendu |
 
