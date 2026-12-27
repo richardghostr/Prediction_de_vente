@@ -67,6 +67,12 @@ class Thresholds:
     # durcissement après la mesure de développement (D-M05-28) : la dispersion par série devient bloquante pour les
     # portées profil et global — séries sous τ − 10 points plus nombreuses que l'attendu binomial + 2 écarts-types
     heterogeneity_z: float = 2.0
+    # M05-L06 (R1b, D-M05-50) : changement de régime récent → B. Exploratoire, vérifiée sur graines indépendantes.
+    regime_recent_days: int = 28
+    regime_base_days: int = 364
+    regime_ratio: float = 1.5          # alerte si m28 / mb hors de [1/1,5 ; 1,5]
+    regime_z: float = 3.0              # … et |m28 − mb| > 3 écarts-types des moyennes de 28 jours de la série
+    regime_min_blocks: int = 6
 
     def n_min(self, level: float) -> int:
         return U.n_min(level)
@@ -174,7 +180,7 @@ def protection_period(t, *, review: str, lead_unit: Optional[str], review_days: 
         arrivals.setdefault(p, []).append(now)                # None : arrivée non datable (calendrier)
     return {"durations": dict(sorted(durations.items())), "reasons": sorted(set(reasons)), "lead_source": source,
             "review": review, "review_days": r, "lead_unit": unit, "leads": leads,
-            "max_days": max(durations),
+            "max_days": max(durations), "decision_date": str(pd.Timestamp(t).normalize().date()),
             "arrivals": {k: sorted(set(v), key=lambda x: (x is None, x or 0)) for k, v in arrivals.items()}}
 
 
@@ -392,7 +398,8 @@ def _weighted_quantile(values: np.ndarray, weights: np.ndarray, level: float) ->
 
 def protect(series_key: str, *, period: Dict[str, Any], central: Mapping[int, Optional[float]],
             central_kind: Optional[str], level: float, scoped: Mapping[int, Tuple],
-            thresholds: Thresholds = Thresholds()) -> Dict[str, Any]:
+            thresholds: Thresholds = Thresholds(),
+            mixture_control: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Quantile étalonné de la consommation cumulée sur la durée de protection et stock de sécurité.
 
     `central` : durée → somme des prévisions centrales émises au plus tard à `t` pour les jours t … t + P − 1
@@ -438,7 +445,14 @@ def protect(series_key: str, *, period: Dict[str, Any], central: Mapping[int, Op
                 vals.append(cen[p] * r)
                 wts.append(np.full(len(r), prob / len(r)))
             q = _weighted_quantile(np.concatenate(vals), np.concatenate(wts), level)
-            reasons.append("melange_delais_non_controle")   # chaque durée est contrôlée, pas le mélange (D-M05-28)
+            mc = mixture_control or {}
+            if mc.get("kind") == "melange_delais" and mc.get("level") == level and \
+                    mc.get("verdict") in (QUALIFIED, QUALIFIED_DISCRETE) and mc.get("period") and \
+                    period.get("decision_date") and \
+                    pd.Timestamp(mc["period"][1]) < pd.Timestamp(period["decision_date"]):
+                res["mixture_control"] = {k: mc.get(k) for k in ("n", "coverage", "verdict", "period", "digest")}
+            else:                                           # G1 absent ou non qualifié (D-M05-28, D-M05-51)
+                reasons.append("melange_delais_non_controle")
         res.update(central=mean_central, quantile=q, target_stock=q,
                    scope=sorted({v[0] for v in picks.values()})[0] if len({v[0] for v in picks.values()}) == 1
                    else "mixte",
@@ -496,4 +510,55 @@ def history_flags(dates: Iterable, y: Iterable, status: Iterable, t, thresholds:
             before = full[full.index < recent.index[0]].iloc[-k:]
             reprise = bool(len(before) == k and before.notna().all() and (before == 0).all())
     return {"age_days": age, "observed_days": int(f["y"].notna().sum()), "censored_share": share,
-            "censored_days": stock, "z1": z1, "reprise": reprise}
+            "censored_days": stock, "z1": z1, "reprise": reprise, "regime_change": regime_change(full, t, th)}
+
+
+def regime_change(full: pd.Series, t, thresholds: Thresholds = Thresholds()) -> Optional[bool]:
+    """R1b (M05-L06, D-M05-50) : changement de niveau récent, avec le passé seulement. `full` : ventes quotidiennes
+    observées (NaN = jour non observé : rupture, fermeture, inconnu) indexées par date, jours < t.
+
+    m28 = moyenne des 28 derniers jours observés, mb = moyenne de [t − 364, t − 28) ; alerte si m28 / mb sort de
+    [2/3 ; 3/2] et |m28 − mb| dépasse 3 écarts-types des moyennes de blocs de 28 jours de la série sur la même base
+    (les ventes groupées ne sont pas poissonniennes). None : non évaluable (moins de 14 jours récents, 28 jours de
+    base ou 6 blocs d'au moins 14 jours observés)."""
+    th = thresholds
+    t = pd.Timestamp(t).normalize()
+    rd, bd = th.regime_recent_days, th.regime_base_days
+    rec = full[(full.index >= t - pd.Timedelta(days=rd)) & (full.index < t)].dropna()
+    base = full[(full.index >= t - pd.Timedelta(days=bd)) & (full.index < t - pd.Timedelta(days=rd))].dropna()
+    if len(rec) < 14 or len(base) < 28:
+        return None
+    means = []
+    for k in range((bd - rd) // rd):
+        a = t - pd.Timedelta(days=bd - k * rd)
+        b = base[(base.index >= a) & (base.index < a + pd.Timedelta(days=rd))]
+        if len(b) >= 14:
+            means.append(float(b.mean()))
+    if len(means) < th.regime_min_blocks:
+        return None
+    m28, mb = float(rec.mean()), float(base.mean())
+    if mb == 0:
+        return bool(m28 > 0)
+    out = not (1 / th.regime_ratio <= m28 / mb <= th.regime_ratio)
+    sd = float(np.std(means, ddof=1))
+    return bool(out if sd == 0 else out and abs(m28 - mb) / sd > th.regime_z)
+
+
+def control_mixture(cases: pd.DataFrame, level: float, t, *, calibration_end,
+                    thresholds: Thresholds = Thresholds()) -> Dict[str, Any]:
+    """G1 (M05-L06, D-M05-51) : contrôle direct du mélange de délais. `cases` : une ligne par commande passée à une
+    origine du bloc de contrôle — `series_key`, `origin`, `last_day` (dernier jour de la durée **réalisée**),
+    `y_cum` (consommation sur la durée réalisée), `q` (quantile du mélange calculé à l'origine, avant observation).
+    Seules les origines ≥ fin d'étalonnage et les durées réalisées terminées avant t sont lues ; une commande non
+    reçue n'a pas de durée réalisée (son exclusion est publiée par l'appelant). Mêmes verdicts que `control`."""
+    t = pd.Timestamp(t).normalize()
+    start = pd.Timestamp(calibration_end).normalize()
+    cw = cases[(pd.to_datetime(cases["origin"]) >= start) & (pd.to_datetime(cases["last_day"]) < t)]
+    cw = cw[cw["q"].notna()]
+    sub = pd.DataFrame({"series_key": cw["series_key"].to_numpy(), "y_cum": cw["y_cum"].to_numpy(float),
+                        "p_cum": cw["q"].to_numpy(float)})
+    out = _cover(sub, 1.0, level, thresholds, pooled=sub["series_key"].nunique() > 1)
+    out.pop("relative_width", None)
+    out.update(kind="melange_delais", level=level, period=[str(start.date()), str((t - pd.Timedelta(days=1)).date())])
+    out["digest"] = digest(out)
+    return out

@@ -166,6 +166,9 @@ CATALOG: Dict[str, tuple] = {
                                "Résultat conditionnel."),
     "melange_delais_non_controle": (B, "Délai variable : chaque durée est étalonnée, mais le mélange n'a pas de "
                                        "contrôle propre.", "contrôle du mélange", "Résultat conditionnel."),
+    "changement_de_regime_recent": (B, "Niveau des ventes récent très différent de l'année écoulée : l'étalonnage "
+                                       "historique peut ne plus représenter la demande.", "régime stable",
+                                    "Résultat conditionnel ; vérifier la cause (hausse, baisse, événement)."),
     "censure_partielle": (B, "Quelques jours en rupture : fenêtres censurées exclues de l'étalonnage.",
                           "demande non censurée", "Résultat conditionnel."),
     "delais_observes_insuffisants": (B, "Trop peu de délais observés pour une distribution : délai déclaré utilisé.",
@@ -255,6 +258,8 @@ def qualify(series_key: str, *, projection_row: Optional[Mapping[str, Any]],
         codes.append("z1_revue_humaine")
     if h.get("reprise"):
         codes.append("reprise_apres_absence")
+    if h.get("regime_change"):
+        codes.append("changement_de_regime_recent")        # R1b (D-M05-50) : dégradation explicite, jamais un A
     share = h.get("censored_share")
     if share is not None and share > th.censored_share_max:
         codes.append("censure_excessive")

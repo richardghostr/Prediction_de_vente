@@ -150,3 +150,100 @@ def test_missing_information_is_never_called_safe(kw, missing):
     args.update(kw)
     r = PE.expiry_check(**args)
     assert r["status"] == PE.NOT_VERIFIABLE and missing in r["missing"] and r["new_lot_at_risk"] is None
+
+
+# ------------------------------------------------------------------------------------------ R1b : changement de régime
+from src.inventory import protection as PR  # noqa: E402
+from tests.module05.test_m05_l03_protection import _good, _scoped  # noqa: E402
+
+D400 = pd.date_range(end=T0 - pd.Timedelta(days=1), periods=400)
+
+
+def _flags(y, t=T0, dates=D400, status=None):
+    st = status or ["observed" if v else "explicit_zero" for v in y]
+    return PR.history_flags(dates, y, st, t)
+
+
+def test_regime_change_detects_level_shifts_and_ignores_stable_and_lumpy_series():
+    """Graine 50562. Poisson(10) stable : pas d'alerte. Ventes rares et groupées (3 % × 40) : pas d'alerte (la
+    dispersion propre de la série est lue, pas un bruit de Poisson). Niveau doublé ou divisé par 2,5 depuis 42 jours :
+    alerte."""
+    rng = np.random.default_rng(50562)
+    assert _flags(rng.poisson(10, 400))["regime_change"] is False
+    assert _flags((rng.random(400) < 0.03) * 40.0)["regime_change"] is False
+    assert _flags(np.r_[rng.poisson(10, 358), rng.poisson(20, 42)])["regime_change"] is True
+    assert _flags(np.r_[rng.poisson(20, 358), rng.poisson(8, 42)])["regime_change"] is True
+
+
+def test_regime_change_uses_the_past_only_and_needs_enough_history():
+    """Les ventes ≥ t ne changent rien ; 100 jours d'historique : non évaluable (None, aucune alerte) ; jours en
+    rupture exclus (jamais lus comme des ventes nulles)."""
+    rng = np.random.default_rng(50562)
+    y = rng.poisson(10, 400).astype(float)
+    d = pd.date_range(end=T0 + pd.Timedelta(days=29), periods=430)
+    future = np.r_[y, np.full(30, 500.0)]
+    assert _flags(future, dates=d)["regime_change"] == _flags(y)["regime_change"] is False
+    assert _flags(y[-100:], dates=D400[-100:])["regime_change"] is None
+    st = ["observed"] * 372 + ["stockout"] * 28
+    assert _flags(np.r_[y[:372], np.zeros(28)], status=st)["regime_change"] is None
+
+
+def test_regime_change_degrades_a_to_b_never_c_never_a():
+    d = _good(history={"age_days": 700, "observed_days": 700, "censored_share": 0.0, "z1": False, "reprise": False,
+                       "regime_change": True})
+    assert d.level == E.B and d.primary == "changement_de_regime_recent"
+    assert _good(history={"age_days": 700, "observed_days": 700, "censored_share": 0.0, "z1": False,
+                          "reprise": False, "regime_change": None}).level == E.A
+
+
+# ------------------------------------------------------------------------------------------ G1 : contrôle du mélange
+PER2 = {"durations": {10: 0.5, 12: 0.5}, "reasons": [], "review": PR.PERIODIC, "lead_source": PR.LEAD_MEASURED,
+        "decision_date": "2026-12-10"}
+RR = [0.5, 1.0, 1.5, 2.0]
+
+
+def _cases(n_cov, n, *, series=6, origin="2026-01-05", last="2026-01-20"):
+    """n commandes du bloc de contrôle, quantile 100, n_cov consommations ≤ 100 (90), les autres 120."""
+    return pd.DataFrame({"series_key": [f"s{i % series}" for i in range(n)], "origin": pd.Timestamp(origin),
+                         "last_day": pd.Timestamp(last), "y_cum": [90.0] * n_cov + [120.0] * (n - n_cov),
+                         "q": 100.0})
+
+
+def _mix(mc):
+    return PR.protect("k", period=PER2, central={10: 100.0, 12: 120.0}, central_kind=PR.MEAN, level=0.90,
+                      scoped={10: _scoped(2.0, RR), 12: _scoped(2.0, RR)}, mixture_control=mc)
+
+
+def test_mixture_control_qualified_removes_the_b_reason_only_when_valid():
+    """60 commandes, 54 couvertes : 90 % à τ = 90 % (n_min 50) → qualifié : le motif « mélange non contrôlé » est
+    retiré et le contrôle publié. Le quantile du mélange est inchangé."""
+    mc = PR.control_mixture(_cases(54, 60), 0.90, T0, calibration_end="2026-01-01")
+    assert mc["verdict"] in (PR.QUALIFIED, PR.QUALIFIED_DISCRETE) and mc["n"] == 60 and mc["coverage"] == 0.9
+    r = _mix(mc)
+    assert "melange_delais_non_controle" not in r["reasons"] and r["mixture_control"]["n"] == 60
+    assert r["quantile"] == _mix(None)["quantile"]
+    assert "melange_delais_non_controle" in _mix(None)["reasons"]
+
+
+@pytest.mark.parametrize("cases, level, why", [
+    (_cases(45, 60), 0.90, "couverture 75 % : insuffisante"),
+    (_cases(40, 40), 0.90, "40 < n_min 50 : non mesurable"),
+    (_cases(54, 60), 0.95, "autre niveau que celui de la protection"),
+    (_cases(54, 60, last="2026-12-10"), 0.90, "durées réalisées non terminées avant t : rien à contrôler"),
+    (_cases(54, 60, origin="2025-12-01"), 0.90, "origines antérieures à la fin de l'étalonnage : ignorées"),
+])
+def test_mixture_control_never_removes_the_reason_without_evidence(cases, level, why):
+    mc = PR.control_mixture(cases, level, T0, calibration_end="2026-01-01")
+    assert "melange_delais_non_controle" in _mix(mc)["reasons"], why
+
+
+def test_mixture_control_must_end_before_the_decision():
+    mc = PR.control_mixture(_cases(54, 60), 0.90, T0, calibration_end="2026-01-01")
+    late = dict(PER2, decision_date="2026-06-01")
+    r = PR.protect("k", period=late, central={10: 100.0, 12: 120.0}, central_kind=PR.MEAN, level=0.90,
+                   scoped={10: _scoped(2.0, RR), 12: _scoped(2.0, RR)}, mixture_control=mc)
+    assert "melange_delais_non_controle" in r["reasons"]
+    nodate = {k: v for k, v in PER2.items() if k != "decision_date"}
+    r = PR.protect("k", period=nodate, central={10: 100.0, 12: 120.0}, central_kind=PR.MEAN, level=0.90,
+                   scoped={10: _scoped(2.0, RR), 12: _scoped(2.0, RR)}, mixture_control=mc)
+    assert "melange_delais_non_controle" in r["reasons"]
