@@ -159,3 +159,11 @@ Graines 50588 à 50592 consommées ; 50586 et 50593 non consommées. Jeux de sé
 Protocole `PROTOCOLE_L08_B.md` gelé (`24fe8a9`) avant l'ouverture unique de 52001-52020 (désormais **consommées**).
 Résultat (`RAPPORT_L08_B.md`) : R15 **rejetée** ; référence H_F0 conservée (supermarché) ; aucune recommandation
 globale. Les graines finales 95001-95010 restent fermées. Conditions pour L09 : `RAPPORT_L08_B.md` §10.
+
+## 12. Intégration L09 (27/12/2026)
+
+- L09-A : protocole de transfert gelé (`eb53ffc`), 50594-50596 consommées, verdict « transfert observé en
+  développement » (D-M05-81). Validation indépendante non réalisée ; adoption commerciale non autorisée.
+- L09-B/C : import, réglages, API, interface et exports livrés ; critères du plan L09 vérifiés par tests
+  (`test_m05_l09_api.py`), recette HTTP (53/53) et navigateur Edge (43/43, 375 / 768 / 1 366 px), graine 50597.
+- Restent fermés : 95001-95010, 91001-91005, 33201. Réserve : 50586, 50599. L10 non commencé.

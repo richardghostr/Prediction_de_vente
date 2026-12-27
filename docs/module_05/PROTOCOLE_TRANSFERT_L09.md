@@ -99,4 +99,18 @@ Dans tous les cas, les autres profils gardent leurs verdicts L08-B.
 
 ## 8. Résultats
 
-Publiés dans `benchmark/l09/transfert/` et `RAPPORT_L09.md` §2-§3.
+Publiés dans `benchmark/l09/transfert/` (commit `8821efd`, protocole et runner gelés en `eb53ffc`) et
+`RAPPORT_L09.md` §2-§3. Ajouté après mesure, sans changer aucune règle ci-dessus.
+
+**Verdict : transfert observé en développement** (règles 1 à 6 satisfaites sur 50594, 50595 et 50596 ; aucun rejet).
+
+| Graine | Satisfaction T0 / T1 / T2 | Δ T2 − T1 | Rupture T1 → T2 | A positives exécutées T1 / T2 | Cycles T2 (part sans rupture) |
+|---|---|---|---|---|---|
+| 50594 | 1,000 / 0,9986 / 0,9988 | +0,02 pt | 0,50 % → 0,58 % | 83 / 90 | 69 (0,928) |
+| 50595 | 1,000 / 0,9991 / 0,9989 | −0,02 pt | 0,41 % → 0,58 % | 56 / 82 | 60 (0,917) |
+| 50596 | 1,000 / 0,9986 / 0,9980 | −0,07 pt | 0,50 % → 0,50 % | 93 / 100 | 78 (0,936) |
+
+Face à T0 (secours seul) : satisfaction −0,11 à −0,20 pt, stock moyen −23 à −29 % (publié, sans règle de choix).
+Portée : développement, 3 graines, supermarché seulement ; validation scientifique indépendante **non réalisée** ;
+adoption commerciale **non autorisée**. Graines 50594-50596 consommées.
+

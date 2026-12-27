@@ -60,3 +60,21 @@ Chaque ligne porte :
 10. **Ancienne colonne de stock des ventes.** Elle n'est jamais réinterprétée d'office : `legacy_stock_status` vaut
     `non_qualifiee`, et aucun relevé n'en est tiré tant que l'utilisateur n'a pas déclaré sa signification
     (`qualify_legacy_stock`). Elle continue de marquer les ruptures pour l'apprentissage, comme avant.
+
+## Addendum v1.1 (M05-L09-B, 27/12/2026)
+
+Nouvelle table facultative **`item_setting`** (clé : organisation, magasin, produit, réglage ; magasin vide = tous
+les magasins), qui permet de distinguer une valeur **connue**, **inconnue** (aucune ligne) et **explicitement
+inexistante** :
+
+| Réglage | Valeur admise | Sens |
+|---|---|---|
+| `fournisseur` | identifiant (casse conservée) | fournisseur retenu ; sans lui, plusieurs candidats donnent C `fournisseur_non_determine` (aucun choix arbitraire) |
+| `convention_delai` | `jours_calendaires`, `jours_de_livraison` | convention du délai déclaré |
+| `capacite_stockage`, `stock_minimal` | nombre ≥ 0, **unité obligatoire** | jamais converti implicitement |
+| `aucun_minimum`, `aucun_multiple`, `aucun_conditionnement`, `aucun_plafond` | `oui` | contrainte **explicitement inexistante** (une case vide reste inconnue, jamais 0) |
+| `nature_unite` | `denombrable`, `divisible` | quantités entières ou non |
+| `commandes_ouvertes` | `aucune` | absence déclarée de commande ouverte |
+
+Rejets : `valeur_reglage_invalide`, `valeur_reglage_illisible` (nombre négatif ou illisible), `unite_absente`.
+Contrats v1.0 relus sans changement (table absente = tout inconnu).

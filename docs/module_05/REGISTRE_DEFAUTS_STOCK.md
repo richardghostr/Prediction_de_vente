@@ -42,3 +42,29 @@ Un défaut confiné **n'est pas résolu** : sa cause disparaît seulement avec l
 | STK-20 | P2 | M05 ne consomme ni la qualification d'horizon, ni les unités, ni les intervalles publiés par M04 | recette 50587 (`qualification_lue_par_m05` faux) | Horizon non qualifié ou unité inconnue non signalés dans la décision | M06 | **résolu (L08-A-BIS)** : contrat versionné `forecast_contract` v1 (`CONTRAT_M04_M05.md`), 19 tests, recette 50592 (isolation, unité absente, plafonnement) |
 | STK-21 | P2 | Fournisseur variable : 100 % C `etalonnage_heterogene` avant et après ; G1 inaccessible | 50583, 50585 (1 680 sur 1 680) | Aucune décision Horizon pour un fournisseur à délais variables | L08-B | ouvert (protection conservée) ; **L08-A-BIS** : diagnostic par contrefactuels 50591 et recette réelle 50592 (C `quantile_non_qualifie`) ; `RAPPORT_L08_A_BIS.md` §7 ; **L08-B** : 0 A sur 52001-52020, Horizon identique au repli, verdict « aucune politique recommandable » |
 | M-1 | P2 | Mesure L08-A : catégorie de chaîne comparée à « commande » au lieu de `commande_theorique` | `test_categorie_de_chaine_lit_le_statut_publie_par_la_politique` | Fichiers « avant » : A+ et A0 confondus | L08-A | **résolu** avant la campagne « après » (fichiers « avant » publiés tels quels) |
+
+## Intégration L09 (27/12/2026)
+
+Aucun défaut n'est déclaré résolu sur la seule présence d'une interface. Suivi des défauts visés par L09 :
+
+| ID | État après L09 | Preuve |
+|---|---|---|
+| STK-01 | **en partie traité** : import par l'interface (aperçu → correspondance → publication), saisie manuelle tracée et contraintes explicitement inexistantes (`item_setting`, contrat v1.1) livrés et testés. Reste : validation finale (L11) | `test_m05_l09_api.py`, recette HTTP 53/53 |
+| STK-02, STK-03, STK-08 | **ouverts pour l'existant** : le nouvel onglet Stocks n'affiche jamais `stock_90` ; l'ancien affichage des prévisions (`stock_90`, table commune, 7 jours) n'est pas retiré en L09 | `src/web/assets/js/views/stocks.js` ; ancien affichage inchangé |
+| STK-05 | **confiné** (L01) ; l'onglet Stocks n'affiche aucune promesse par produit, aucun score ni probabilité (contrôle de la recette navigateur) | `browser_recette_m05_l09.mjs` |
+| STK-06 | **en partie traité** : une quantité n'est affichée et exportée que pour une proposition A calculée ; B = quantité conditionnelle ; C = aucune quantité ; jamais « commandez » | recette navigateur, export CSV |
+| STK-09 | **confiné** : export dédié des recommandations (quantité seulement en A, mention « pas un bon de commande », jeu périmé signalé, cellules protégées) ; « Compléter votre fichier » inchangé et confiné | `views.export`, `test_m05_l09_api.py` |
+| STK-10 | **confiné** : aucun conseil global ; motifs par série | recette navigateur |
+| STK-14, STK-15, STK-18, STK-21 | **ouverts** (décision du propriétaire, L08-B) | `RAPPORT_L08_B.md` |
+| STK-11 | ouvert (L10, non commencé) | — |
+
+Défauts trouvés et corrigés pendant L09 (avant publication) :
+
+| ID | Défaut | Correction |
+|---|---|---|
+| L09-1 | Calcul des recommandations sur un espace sans configuration de pipeline : erreur 500 | 409 `aucune_vente` (`recommend.compute`) |
+| L09-2 | Plusieurs fournisseurs candidats sans choix déclaré : aucun motif dédié | C `fournisseur_non_determine` en tête des motifs |
+| L09-3 | Vue d'ensemble froide quadratique (44 s pour 10 000 références) ; simulation d'un produit projetant toutes les séries (12 s pour 1 000) | regroupement unique par série : 2,1 s ; projection restreinte : 0,25 s (`RAPPORT_L09.md` §9) |
+| L09-4 | La fiche de stock se refermait au routage (paramètre `p`) | exception de route pour `stocks` |
+| L09-5 | Débordement horizontal des onglets à 375 px | `.stk-tabs` défilant |
+
