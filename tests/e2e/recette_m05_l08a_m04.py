@@ -101,7 +101,15 @@ class M04Decider(D.HorizonDecider):
             status[(store, prod)] = pd.Series(st, index=dates)
         panel = pd.concat(rows, ignore_index=True)
         assert panel["date"].max() <= origin, "historique postérieur à l'origine"
-        sp = plan_splits(panel["date"].min(), panel["date"].max())
+        from src.data.load import DataValidationError
+        try:
+            sp = plan_splits(panel["date"].min(), panel["date"].max())
+        except DataValidationError as exc:          # refus M04 publié : aucune prévision, la chaîne doit s'abstenir
+            self.trace = {"refus_m04": str(exc), "series_prevues": 0, "series": len(view.keys),
+                          "duree_m04_s": round(time.time() - t0, 1)}
+            self.m04 = {"fc": {}, "preds": pd.DataFrame(columns=["series_key", "origin", "h", "y_true", "y_pred",
+                                                                 "censored", "closed"])}
+            return self.m04
         data_dir = self.work / "data"
         data_dir.mkdir(parents=True, exist_ok=True)
         for split in ("train", "validation", "test"):
@@ -110,7 +118,7 @@ class M04Decider(D.HorizonDecider):
             part.assign(date=part["date"].dt.strftime("%Y-%m-%d")).to_csv(data_dir / f"{split}.csv", index=False)
         over = RN._deep_merge(sp["overrides"] or {}, {
             "forecast": {"horizon": H}, "data": {"known_future": [], "carried_forward": []},
-            "features": {"calendar_events": False}})
+            "features": {"calendar_events": False, "lags": [H, H + 7, H + 14, H + 21]}})
         cfgp = RN.write_config(ROOT / "configs" / "pipeline.yaml", data_dir, self.work, 42, over)
         cfg = load_config(cfgp)
         import_sources(cfg)
@@ -152,6 +160,8 @@ class M04Decider(D.HorizonDecider):
             "aucun_entrainement_sur_le_futur": bool(trained_through <= origin),
             "horizon_entraine": info["evaluated_horizon"], "horizon_demande": H,
             "qualification_horizon": info["horizon_qualification"], "strategie": info["strategy"],
+            "horizons_du_run": {str(k): (v or {}).get("status") for k, v in (run.get("horizons") or {}).items()},
+            "qualification_lue_par_m05": False,
             "unites": info["units"], "calendrier": info["calendar"], "replis": info["fallback"],
             "series_en_abstention": info["abstained_series"], "totaux": info["totals"],
             "quantiles_publies": qcols, "incertitude_run": "uncertainty" in run,
@@ -183,8 +193,8 @@ class M04Decider(D.HorizonDecider):
         return np.where(closed[:len(f)], 0.0, f)
 
 
-def recipe(company: str, work: Path) -> Dict[str, Any]:
-    env = X7.env_for(company, SEED, 1)                 # un seul jour : la décision à l'origine t
+def recipe(company: str, work: Path, seed: int = SEED) -> Dict[str, Any]:
+    env = X7.env_for(company, seed, 1)                 # un seul jour : la décision à l'origine t
     review = env.labels["revision"]
     kw = dict(review=PR.PERIODIC if review == "periodique" else PR.CONTINUOUS, work=work / company,
               fallback=D.Fallback())
@@ -219,7 +229,12 @@ def main(argv=None) -> int:
     ap.add_argument("--out")
     ap.add_argument("--keep", action="store_true", help="conserver le dossier QA (inspection)")
     ap.add_argument("--companies", default=",".join(COMPANIES))
+    ap.add_argument("--mise-au-point", action="store_true",
+                    help="graine de banc 50584, sortie obligatoire hors dépôt (--out), jamais publiée")
     a = ap.parse_args(argv)
+    seed = 50584 if a.mise_au_point else SEED
+    if a.mise_au_point and not a.out:
+        raise SystemExit("Mise au point : --out hors dépôt obligatoire.")
     X7.ram_guard()
     base = Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "Horizon-QA"
     base.mkdir(parents=True, exist_ok=True)
@@ -227,11 +242,11 @@ def main(argv=None) -> int:
     (work / ".horizon-owner.json").write_text(json.dumps(OWNER), encoding="utf-8")
     os.environ["WORKSPACES_DIR"] = str(work / "workspaces")
     os.environ["HORIZON_SECURITY_DB"] = str(work / "workspaces" / ".horizon-security.sqlite")
-    out = {"protocole": PROTOCOL, "graine": SEED, "moteur": "M04 réel (pipeline interne)",
+    out = {"protocole": PROTOCOL, "graine": seed, "moteur": "M04 réel (pipeline interne)",
            "separe_du_moteur_simplifie": True, "entreprises": {}}
     try:
         for c in a.companies.split(","):
-            out["entreprises"][c] = recipe(c, work)
+            out["entreprises"][c] = recipe(c, work, seed)
             print(f"{c}: {out['entreprises'][c]['niveaux']} ({out['entreprises'][c]['duree_s']} s)", flush=True)
     finally:
         if not a.keep:
