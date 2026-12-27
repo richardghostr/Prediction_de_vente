@@ -15,7 +15,9 @@ Niveaux de preuve employés : **documenté** / **implémenté** / **testé** (py
 | L08-A-BIS validé | `b821cc5`, CI run 52146917263 : 6/6 verte (consigné dans `RAPPORT_L08_A_BIS.md` §1) |
 | Gel du protocole et du runner | `24fe8a9` (poussé avant l'ouverture ; le runner refuse les graines 52001-52020 si protocole ou runner diffèrent du commit, ou si « Statut : **gelé** » manque) |
 | Campagne de sélection | 27/12/2026 19:38:47 → 22:12:11, code de sortie 0, **0 incident**, sur `24fe8a9` sans modification des fichiers importés |
-| SHA final et CI finale | voir la description de la PR #31 (mise à jour après le push de ce rapport) |
+| Premier push des résultats | `9f75f07`, CI run 52172642407 : 5/6 ; `test` (Linux) en échec sur 2 tests de `test_m05_l08b_qa_cleanup.py` : sous POSIX, retirer un fichier exige l'écriture sur son dossier parent, rendu inscriptible trop tard (parcours ascendant). Défaut réel de `qa_owned.remove_owned`, invisible sous Windows |
+| Correction | dossiers rendus inscriptibles par un parcours descendant AVANT la suppression ; tests inchangés |
+| SHA final et CI finale | voir la description de la PR #31 |
 
 ## 2. Compatibilité M04 → M05 (STK-19, par modèle)
 

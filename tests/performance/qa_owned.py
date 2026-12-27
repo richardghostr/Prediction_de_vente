@@ -40,6 +40,14 @@ def remove_owned(path: Path) -> None:
     if not is_owned(path):
         raise PermissionError(f"{path} : aucun marqueur d'appartenance Horizon, dossier conservé")
     marker = path / MARKER
+    # POSIX : retirer un fichier exige l'écriture sur son dossier parent ; les dossiers sont donc rendus
+    # inscriptibles AVANT la suppression ascendante (liens symboliques jamais suivis).
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+    for root, dirs, _files in os.walk(path, topdown=True):
+        for d in dirs:
+            q = Path(root) / d
+            if not q.is_symlink():
+                os.chmod(q, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
     for root, dirs, files in os.walk(path, topdown=False):
         r = Path(root)
         for f in files:
