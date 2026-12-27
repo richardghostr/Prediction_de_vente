@@ -42,7 +42,7 @@ Cas limites communs :
 
 | Métrique | Définition |
 |---|---|
-| Taux de rupture | Part des jours ouverts où le disponible est nul alors que la demande vraie est positive |
+| Taux de rupture | Part des jours ouverts où le disponible ne couvre pas la demande vraie, en distinguant rupture totale (disponible nul) et **partielle** (disponible positif mais insuffisant) |
 | Taux de service par cycle | Part des cycles de réapprovisionnement sans rupture |
 | Taux de satisfaction des quantités | Demande servie / demande vraie (synthétique) ; ventes / (ventes + perdues estimées) sur des données réelles, marqué « estimé » |
 | Ventes perdues | Observées si le scénario les connaît, sinon estimées, et toujours séparées |
@@ -51,6 +51,37 @@ Cas limites communs :
 | Coût total | Seulement si les coûts sont déclarés dans le scénario |
 | Fréquence de commande | Commandes par période |
 | Couverture des décisions | Part A / B / C, motifs |
+
+## 3 bis. Précisions du propriétaire (M05-L01, 27/12/2026)
+
+1. **Deux mesures distinctes, jamais confondues** :
+   - taux de service par cycle : part des cycles sans rupture ;
+   - taux de satisfaction des quantités : demande servie / demande.
+2. **Ruptures partielles.** Le stock ne suffit pas à toute la consommation du jour, même si le disponible du matin
+   n'était pas nul. Elles sont détectées et comptées à part des ruptures totales.
+3. **Couverture A/B/C et motifs d'abstention publiés.**
+   - Un **seuil minimal d'évaluabilité** (part des séries de la population évaluées au niveau A ou B) sera justifié
+     et fixé **avant** la sélection (L08). Une politique qui ne l'atteint pas n'est pas sélectionnable : elle ne
+     peut pas gagner en excluant les séries difficiles.
+   - Les métriques sont aussi publiées sur la population complète, abstentions comprises, avec la règle de repli
+     déclarée pour les séries abstenues.
+4. **Comparaisons sur des populations et des conditions comparables.**
+   - Mêmes séries, mêmes scénarios, mêmes données connues à chaque date.
+   - Toute différence de population entre deux politiques est publiée, et la comparaison est faite aussi sur
+     l'intersection.
+5. **Aucune garantie de service.** Une cible de service non démontrée n'est jamais présentée comme une garantie.
+   Elle reste une « cible » tant que la couverture mesurée, par profil, ne la confirme pas.
+6. **Priorité stricte des motifs bloquants.**
+   - Un motif du niveau C (`ARCHITECTURE_CIBLE.md` §2) l'emporte toujours sur les conditions du niveau A.
+   - Une simulation conditionnelle (niveau B) ne devient jamais une recommandation opérationnelle sans une action
+     explicite de l'utilisateur qui remplace ses hypothèses par des données connues.
+   - Les tests de L03 et L06 le vérifieront.
+7. **Données publiques.**
+   - Online Retail II et Iowa sont autorisés **uniquement sur leurs parties de développement déjà disponibles**,
+     pour éprouver les niveaux B et C.
+   - Aucun stock ni délai réel n'en est inventé : toute hypothèse de stock sur ces jeux est déclarée comme telle,
+     et un résultat obtenu sous hypothèse n'est jamais présenté comme observé.
+8. **Critères chiffrés provisoires** jusqu'à leur gel, avant toute lecture du jeu de sélection (L08).
 
 ## 4. Politiques de référence
 
