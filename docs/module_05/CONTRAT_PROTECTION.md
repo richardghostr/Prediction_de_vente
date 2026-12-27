@@ -114,7 +114,8 @@ On mesure la couverture inclusive `P(Y ≤ q)` sur le bloc de contrôle, avec un
 | couverture > τ + 5 points et critère discret C5-D satisfait (`P(Y < q) ≤ τ + m`) | `qualifie_discret` | quantité possible : l'excès vient seulement de l'atome de probabilité sur la borne |
 | couverture > τ + 5 points sans le critère discret | `couverture_excessive` | B si aucune autre portée n'est qualifiée |
 | couverture < τ − 5 points | `couverture_insuffisante` | C si aucune autre portée n'est qualifiée |
-| moins de n_min(τ) fenêtres | `non_mesurable` | aucune quantité |
+| moins de n_min(τ) fenêtres | `non_mesurable` | aucune quantité ; pas un constat, donc aucun motif si une autre portée est qualifiée |
+| profil ou global : séries sous τ − 10 points plus nombreuses que l'attendu binomial + 2 écarts-types (§8) | `etalonnage_heterogene` | aucune quantité à cette portée ; C si aucune portée plus fine n'est qualifiée |
 
 ## 5. Seuils (fixés avant mesure, configurables dans `protection.Thresholds`)
 
@@ -152,7 +153,7 @@ Toute valeur différente change l'empreinte des décisions.
 - censure excessive ;
 - historique insuffisant (ML-45) ;
 - profil intermittent ou sporadique (REEL-BIAIS) sans étalonnage qualifié à la portée série ou profil ;
-- couverture insuffisante, quantile non qualifié ;
+- couverture insuffisante, étalonnage hétérogène (§8), quantile non qualifié ;
 - délai inconnu, convention du délai inconnue, calendrier de livraison incomplet, période de révision inconnue.
 
 **Niveau B** (conditionnel) :
@@ -166,7 +167,8 @@ Toute valeur différente change l'empreinte des décisions.
 - historique de moins de 6 mois ;
 - saisonnier avec tendance (ML-46) ; profil intermittent étalonné (REEL-BIAIS, à qualifier en L06) ;
 - nature de la prévision centrale inconnue, stock de sécurité négatif ;
-- censure partielle.
+- censure partielle ;
+- délai variable dont le mélange n'a pas de contrôle propre (`melange_delais_non_controle`, §8).
 
 **Niveau A :** aucun motif.
 
@@ -235,3 +237,39 @@ les profils « régulier » et « corrélé ».
 
 **Critère.** Couverture par profil à ±5 points de la cible (ou critère discret), sinon abstention motivée. Tous les
 résultats sont publiés, y compris les échecs. Aucune série n'est exclue en silence.
+
+## 8. Durcissements décidés après la mesure de développement (D-M05-28)
+
+La mesure faite selon le §7, avec les seuils du §5 inchangés, a mis en évidence un défaut de la règle
+pré-enregistrée. Les résultats obtenus avec cette règle sont archivés tels quels dans
+`benchmark/m05_l03_developpement_regle_initiale.json`.
+
+**Le défaut.** À τ = 95 % et `P` = 12, le groupe M04 « régulier » est juste en moyenne : 95,1 % de couverture sur
+4 284 fenêtres. Il réunit pourtant des produits que le même quantile ne décrit pas :
+- profil régulier : 100 % ;
+- profil corrélé (chocs hebdomadaires) : 80,4 %.
+
+La règle initiale donnait le niveau A aux 30 séries « corrélées ». La dispersion était publiée (28 séries sur 180
+sous 85 %), mais **sans effet** sur le résultat.
+
+**Deux durcissements**, sans aucun assouplissement :
+
+1. **Dispersion par série bloquante** pour les portées profil et global (`Thresholds.heterogeneity_z = 2`).
+   - Pour chaque série mesurée (au moins 5 fenêtres de contrôle), on calcule la probabilité qu'une série
+     parfaitement étalonnée soit couverte à moins de τ − 10 points : `P(X < (τ − 0,10)·n)`, avec
+     X ~ Binomiale(n, τ).
+   - Le groupe est `etalonnage_heterogene` si le nombre observé de séries sous ce seuil dépasse la somme de ces
+     probabilités + 2 écarts-types.
+   - Une série isolée dans le bruit attendu reste tolérée, mais publiée (test
+     `one_undercovered_series_within_binomial_noise_is_tolerated`).
+   - Limite : la sur-couverture par série (protection excessive) n'est pas bloquante. Elle est publiée par le
+     diagnostic.
+2. **Délai variable.** Chaque durée du mélange est contrôlée, mais pas le mélange lui-même. La mesure trouve 85,5 %
+   pour les commandes rares à τ = 95 %. Un quantile de mélange porte donc le motif B `melange_delais_non_controle`.
+
+**Conséquence.** Aucun niveau A sur les données de développement (§9 et `RAPPORT_L03.md`). C'est l'abstention motivée
+prévue par le critère L00. Le seuil de tolérance (±5 points) et les autres seuils du §5 sont inchangés.
+
+## 9. Résultats de développement
+
+Voir `RAPPORT_L03.md` §4 et `benchmark/m05_l03_developpement.json`.

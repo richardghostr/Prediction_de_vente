@@ -51,6 +51,9 @@ CATALOG: Dict[str, tuple] = {
     "profil_intermittent_non_qualifie": (C, "Ventes rares ou par grosses commandes : la protection n'est pas "
                                             "étalonnée pour ce profil (REEL-BIAIS).", "étalonnage propre au profil",
                                          "Décidez du stock à la main."),
+    "etalonnage_heterogene": (C, "Le quantile commun au profil est juste en moyenne, mais trop de produits du profil "
+                                 "sont sous-couverts : il ne vaut pas pour ce produit.", "étalonnage propre",
+                              "Aucun stock de sécurité chiffré : décision humaine."),
     "couverture_insuffisante": (C, "Le quantile étalonné a été dépassé trop souvent au contrôle.",
                                 "quantile fiable", "Aucun stock de sécurité chiffré : décision humaine."),
     "quantile_non_qualifie": (C, "Aucun quantile étalonné et contrôlé pour cette durée de protection.",
@@ -119,6 +122,8 @@ CATALOG: Dict[str, tuple] = {
                                            "Résultat conditionnel."),
     "stock_securite_negatif": (B, "Le quantile est inférieur à la prévision centrale.", "vérification",
                                "Résultat conditionnel."),
+    "melange_delais_non_controle": (B, "Délai variable : chaque durée est étalonnée, mais le mélange n'a pas de "
+                                       "contrôle propre.", "contrôle du mélange", "Résultat conditionnel."),
     "censure_partielle": (B, "Quelques jours en rupture : fenêtres censurées exclues de l'étalonnage.",
                           "demande non censurée", "Résultat conditionnel."),
     "delais_observes_insuffisants": (B, "Trop peu de délais observés pour une distribution : délai déclaré utilisé.",

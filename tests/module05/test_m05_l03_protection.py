@@ -228,7 +228,7 @@ def test_variable_lead_time_mixture_quantile():
     r = PR.protect("k", period=per, central={10: 100.0, 12: 120.0}, central_kind=PR.MEAN, level=0.75,
                    scoped={10: _scoped(2.0, rr), 12: _scoped(2.0, rr)})
     assert r["quantile"] == pytest.approx(180) and r["central"] == pytest.approx(110)
-    assert r["safety_stock"] == pytest.approx(70)
+    assert r["safety_stock"] == pytest.approx(70) and "melange_delais_non_controle" in r["reasons"]
 
 
 # --------------------------------------------------------------------------------------------- historique
@@ -419,3 +419,68 @@ def test_end_to_end_reproducible_and_leak_free():
     assert c[0]["digest"] == a[0]["digest"] and c[1]["digest"] == a[1]["digest"]
     scope, tb, ct, why = PR.select_scope("s0", "regulier", a[0], a[1])
     assert scope in (PR.SCOPE_SERIES, PR.SCOPE_GROUP, PR.SCOPE_GLOBAL, None)
+
+
+# --------------------------------------------------------------------------------------------- durcissement D-M05-28
+def _group_case(ctrl_ratios_by_series):
+    """Étalonnage : 6 séries, rapports 0,02 … 1,00 répartis (100 fenêtres → rapport 90 % = 0,92). Contrôle : les
+    rapports donnés par série."""
+    keys = [f"s{i}" for i in range(6)]
+    r = [round(0.01 * i, 2) for i in range(1, 101)]
+    groups = {k: "g" for k in keys}
+    tb = PR.calibrate(ratio_windows(r, series=keys), 0.9, "2026-01-01", groups=groups, calibration_end="2026-01-01")
+    rows = []
+    for k, rr in ctrl_ratios_by_series.items():
+        for i, x in enumerate(rr):
+            o = pd.Timestamp("2026-01-01") + pd.Timedelta(days=7 * i)
+            rows.append({"series_key": k, "origin": o, "y_cum": 10.0 * x, "p_cum": 10.0,
+                         "last_day": o + pd.Timedelta(days=3)})
+    w = pd.DataFrame(rows)
+    return tb, PR.control(tb, w, "2027-12-01", groups=groups)
+
+
+def test_homogeneous_group_passes_heterogeneous_group_is_refused():
+    """Rapport étalonné 0,91 (100 rapports 0,01 … 1,00, rang ⌈101 × 0,9⌉ = 91). Seuil par série : τ − 10 points
+    = 80 %. Attendu binomial par série (n = 10, τ = 0,9) : P(X ≤ 7) = 0,0702 ; pour 6 séries 0,421, écart-type
+    √(6 × 0,0702 × 0,9298) = 0,626, limite 0,421 + 2 × 0,626 = 1,673.
+    - Homogène : chaque série 9/10 (0,5 × 9, 1,5 × 1) → 90 %, aucune série sous 80 % → qualifié.
+    - Juste en moyenne : 3 séries 10/10, 3 séries 8/10 → 90 %, aucune série SOUS 80 % → qualifié.
+    - Hétérogène : 3 séries 10/10, 3 séries 7/10 → 85 % (dans la tolérance ±5), mais 3 séries sous 80 % > 1,673
+      → `etalonnage_heterogene`, aucune quantité."""
+    tb, ct = _group_case({f"s{i}": [0.5] * 9 + [1.5] for i in range(6)})
+    assert tb["groups"]["g"]["ratio_quantile"] == pytest.approx(0.91)
+    g = ct["groups"]["g"]
+    assert g["coverage"] == pytest.approx(0.9) and g["verdict"] == PR.QUALIFIED and not g["heterogeneous"]
+    m = _group_case({**{f"s{i}": [0.5] * 10 for i in range(3)},
+                     **{f"s{i}": [0.5] * 8 + [1.5] * 2 for i in range(3, 6)}})[1]["groups"]["g"]
+    assert m["coverage"] == pytest.approx(0.9) and m["series_below_gap"] == 0 and m["verdict"] == PR.QUALIFIED
+    het = {**{f"s{i}": [0.5] * 10 for i in range(3)}, **{f"s{i}": [0.5] * 7 + [1.5] * 3 for i in range(3, 6)}}
+    tb2, ct2 = _group_case(het)
+    h = ct2["groups"]["g"]
+    assert PR._binom_cdf(7, 10, 0.9) == pytest.approx(0.0702, abs=1e-4)
+    assert h["coverage"] == pytest.approx(0.85) and h["series_below_gap"] == 3
+    assert h["series_below_gap_expected"] == pytest.approx(0.4211, abs=1e-4)
+    assert h["series_below_gap_limit"] == pytest.approx(1.6727, abs=1e-4)
+    assert h["verdict"] == PR.HETEROGENEOUS and h["heterogeneous"]
+    expected = (None, None, None, ["etalonnage_heterogene", "quantile_non_qualifie"])
+    assert PR.select_scope("s0", "g", tb2, ct2) == expected
+
+
+def test_one_undercovered_series_within_binomial_noise_is_tolerated():
+    """5 séries 10/10 et 1 série 4/10 : moyenne 90 %, 1 série sous 80 % ≤ limite 1,673 → qualifié (une série isolée
+    reste dans le bruit attendu ; elle est publiée, `series_below_gap` = 1)."""
+    g = _group_case({**{f"s{i}": [0.5] * 10 for i in range(5)}, "s5": [0.5] * 4 + [1.5] * 6})[1]["groups"]["g"]
+    assert g["coverage"] == pytest.approx(0.9) and g["series_below_gap"] == 1 and g["verdict"] == PR.QUALIFIED
+
+
+def test_unmeasurable_own_table_adds_no_reason():
+    """Table propre de la série non mesurable au contrôle (trop peu de fenêtres), profil qualifié : portée profil,
+    aucun motif (une absence de mesure n'est pas un constat)."""
+    tables = {"series": {"s0": {"ratio_quantile": 1.2}}, "groups": {"g": {"ratio_quantile": 1.3}},
+              "global": {"ratio_quantile": 1.4}}
+    ctrl = {"series": {"s0": {"verdict": PR.NOT_MEASURABLE}}, "groups": {"g": {"verdict": PR.QUALIFIED}},
+            "global": {"verdict": PR.QUALIFIED}}
+    scope, tb, _, why = PR.select_scope("s0", "g", tables, ctrl)
+    assert scope == PR.SCOPE_GROUP and tb["ratio_quantile"] == 1.3 and why == []
+    ctrl["series"]["s0"]["verdict"] = PR.INSUFFICIENT
+    assert PR.select_scope("s0", "g", tables, ctrl)[3] == ["couverture_insuffisante"]

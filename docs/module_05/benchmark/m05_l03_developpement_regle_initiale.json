@@ -1,0 +1,1162 @@
+{
+ "protocole": "docs/module_05/CONTRAT_PROTECTION.md §7",
+ "pre_enregistrement": "3204afd",
+ "graines": [
+  50510,
+  50511
+ ],
+ "decision": "2026-12-10",
+ "fin_etalonnage": "2025-12-10",
+ "seuils": {
+  "tolerance": 0.05,
+  "min_origins": 2,
+  "min_group_series": 5,
+  "max_series_share": 0.5,
+  "freshness_days": 1.0,
+  "censored_share_max": 0.05,
+  "censor_window_days": 364,
+  "min_lead_observations": 10,
+  "short_history_days": 182,
+  "z1_days": 56,
+  "series_spread_gap": 0.1,
+  "series_spread_min_windows": 5
+ },
+ "seuils_empreinte": "e257e10da4f24a4f",
+ "profils_generes_x_classes_M04": {
+  "censure_forte": {
+   "indetermine": 0,
+   "intermittent": 0,
+   "regulier": 30
+  },
+  "commandes_rares": {
+   "indetermine": 0,
+   "intermittent": 30,
+   "regulier": 0
+  },
+  "correle": {
+   "indetermine": 0,
+   "intermittent": 0,
+   "regulier": 30
+  },
+  "faible_volume": {
+   "indetermine": 0,
+   "intermittent": 30,
+   "regulier": 0
+  },
+  "historique_court": {
+   "indetermine": 30,
+   "intermittent": 0,
+   "regulier": 0
+  },
+  "regulier": {
+   "indetermine": 0,
+   "intermittent": 0,
+   "regulier": 30
+  },
+  "saisonnier": {
+   "indetermine": 0,
+   "intermittent": 0,
+   "regulier": 30
+  },
+  "saisonnier_tendance": {
+   "indetermine": 0,
+   "intermittent": 0,
+   "regulier": 30
+  },
+  "z1_reprise": {
+   "indetermine": 0,
+   "intermittent": 0,
+   "regulier": 30
+  }
+ },
+ "fixes": {
+  "tau=0.90 P=5": {
+   "exclusions": {
+    "incompletes": 0,
+    "censurees": 893,
+    "jour_inconnu": 0,
+    "chevauchement": 0,
+    "posterieures_a_l_etalonnage": 12451
+   },
+   "controle_exclusions_prevision_nulle": {
+    "excluded_zero_forecast": 1053,
+    "excluded_zero_forecast_with_sales": 113
+   },
+   "groupes": {
+    "intermittent": {
+     "etalonnage": {
+      "n": 4653,
+      "n_series": 60,
+      "n_origins": 100,
+      "max_series_share": 0.02149151085321298,
+      "excluded_zero_forecast": 1347,
+      "excluded_zero_forecast_with_sales": 203,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 2.2672064777327936,
+      "motif": null
+     },
+     "controle": {
+      "n": 2337,
+      "coverage": 0.9080017115960634,
+      "relative_width": 1.2672064777327934,
+      "discrete": {
+       "level": 0.9,
+       "n": 2337,
+       "below": 0.9080017115960634,
+       "at_or_below": 0.9080017115960634,
+       "margin": 0.02241143205676182,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 60,
+      "series_below_gap": 0
+     }
+    },
+    "regulier": {
+     "etalonnage": {
+      "n": 17394,
+      "n_series": 180,
+      "n_origins": 100,
+      "max_series_share": 0.0057491088881223415,
+      "excluded_zero_forecast": 0,
+      "excluded_zero_forecast_with_sales": 0,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 1.2572232498762475,
+      "motif": null
+     },
+     "controle": {
+      "n": 8521,
+      "coverage": 0.9057622344795212,
+      "relative_width": 0.2572232498762474,
+      "discrete": {
+       "level": 0.9,
+       "n": 8521,
+       "below": 0.9057622344795212,
+       "at_or_below": 0.9057622344795212,
+       "margin": 0.0164998894125445,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 180,
+      "series_below_gap": 31
+     }
+    }
+   },
+   "global": {
+    "etalonnage": {
+     "n": 22047,
+     "n_series": 240,
+     "n_origins": 100,
+     "max_series_share": 0.004535764503106999,
+     "excluded_zero_forecast": 1347,
+     "excluded_zero_forecast_with_sales": 203,
+     "period": [
+      "2024-01-10",
+      "2025-12-08"
+     ],
+     "ratio_quantile": 1.3525829737468242,
+     "motif": null
+    },
+    "controle": {
+     "n": 11398,
+     "coverage": 0.9032286366029127,
+     "relative_width": 0.3525829737468243,
+     "discrete": {
+      "level": 0.9,
+      "n": 11398,
+      "below": 0.9032286366029127,
+      "at_or_below": 0.9032286366029127,
+      "margin": 0.015620007874260992,
+      "ok": true,
+      "motif": null
+     },
+     "verdict": "qualifie",
+     "series_measured": 270,
+     "series_below_gap": 58
+    }
+   },
+   "series_qualifiees_a_leur_portee_propre": 139,
+   "series_avec_table_propre": 229,
+   "portee_retenue_par_profil_genere": {
+    "regulier": {
+     "serie": 28,
+     "profil": 2
+    },
+    "saisonnier": {
+     "serie": 27,
+     "profil": 3
+    },
+    "saisonnier_tendance": {
+     "serie": 28,
+     "profil": 2
+    },
+    "faible_volume": {
+     "serie": 27,
+     "profil": 3
+    },
+    "commandes_rares": {
+     "profil": 30
+    },
+    "correle": {
+     "serie": 29,
+     "profil": 1
+    },
+    "z1_reprise": {
+     "profil": 30
+    },
+    "historique_court": {
+     "global": 30
+    },
+    "censure_forte": {
+     "profil": 30
+    }
+   }
+  },
+  "tau=0.90 P=12": {
+   "exclusions": {
+    "incompletes": 0,
+    "censurees": 1608,
+    "jour_inconnu": 0,
+    "chevauchement": 17287,
+    "posterieures_a_l_etalonnage": 6275
+   },
+   "controle_exclusions_prevision_nulle": {
+    "excluded_zero_forecast": 497,
+    "excluded_zero_forecast_with_sales": 95
+   },
+   "groupes": {
+    "intermittent": {
+     "etalonnage": {
+      "n": 2366,
+      "n_series": 60,
+      "n_origins": 50,
+      "max_series_share": 0.021132713440405747,
+      "excluded_zero_forecast": 634,
+      "excluded_zero_forecast_with_sales": 203,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 2.026315789473684,
+      "motif": null
+     },
+     "controle": {
+      "n": 1213,
+      "coverage": 0.9159109645507008,
+      "relative_width": 1.0263157894736843,
+      "discrete": {
+       "level": 0.9,
+       "n": 1213,
+       "below": 0.9159109645507008,
+       "at_or_below": 0.9159109645507008,
+       "margin": 0.02722744412260643,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 60,
+      "series_below_gap": 3
+     }
+    },
+    "regulier": {
+     "etalonnage": {
+      "n": 8568,
+      "n_series": 180,
+      "n_origins": 99,
+      "max_series_share": 0.005835667600373483,
+      "excluded_zero_forecast": 0,
+      "excluded_zero_forecast_with_sales": 0,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 1.203125,
+      "motif": null
+     },
+     "controle": {
+      "n": 4284,
+      "coverage": 0.9024276377217554,
+      "relative_width": 0.203125,
+      "discrete": {
+       "level": 0.9,
+       "n": 4284,
+       "below": 0.9024276377217554,
+       "at_or_below": 0.9024276377217554,
+       "margin": 0.019166984970282113,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 180,
+      "series_below_gap": 28
+     }
+    }
+   },
+   "global": {
+    "etalonnage": {
+     "n": 10934,
+     "n_series": 240,
+     "n_origins": 99,
+     "max_series_share": 0.004572891896835559,
+     "excluded_zero_forecast": 634,
+     "excluded_zero_forecast_with_sales": 203,
+     "period": [
+      "2024-01-10",
+      "2025-12-08"
+     ],
+     "ratio_quantile": 1.3150684931506849,
+     "motif": null
+    },
+    "controle": {
+     "n": 5767,
+     "coverage": 0.9070573955262702,
+     "relative_width": 0.31506849315068486,
+     "discrete": {
+      "level": 0.9,
+      "n": 5767,
+      "below": 0.9070573955262702,
+      "at_or_below": 0.9070573955262702,
+      "margin": 0.0179008947172521,
+      "ok": true,
+      "motif": null
+     },
+     "verdict": "qualifie",
+     "series_measured": 270,
+     "series_below_gap": 60
+    }
+   },
+   "series_qualifiees_a_leur_portee_propre": 0,
+   "series_avec_table_propre": 180,
+   "portee_retenue_par_profil_genere": {
+    "regulier": {
+     "profil": 30
+    },
+    "saisonnier": {
+     "profil": 30
+    },
+    "saisonnier_tendance": {
+     "profil": 30
+    },
+    "faible_volume": {
+     "profil": 30
+    },
+    "commandes_rares": {
+     "profil": 30
+    },
+    "correle": {
+     "profil": 30
+    },
+    "z1_reprise": {
+     "profil": 30
+    },
+    "historique_court": {
+     "global": 30
+    },
+    "censure_forte": {
+     "profil": 30
+    }
+   }
+  },
+  "tau=0.95 P=5": {
+   "exclusions": {
+    "incompletes": 0,
+    "censurees": 893,
+    "jour_inconnu": 0,
+    "chevauchement": 0,
+    "posterieures_a_l_etalonnage": 12451
+   },
+   "controle_exclusions_prevision_nulle": {
+    "excluded_zero_forecast": 1053,
+    "excluded_zero_forecast_with_sales": 113
+   },
+   "groupes": {
+    "intermittent": {
+     "etalonnage": {
+      "n": 4653,
+      "n_series": 60,
+      "n_origins": 100,
+      "max_series_share": 0.02149151085321298,
+      "excluded_zero_forecast": 1347,
+      "excluded_zero_forecast_with_sales": 203,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 3.36,
+      "motif": null
+     },
+     "controle": {
+      "n": 2337,
+      "coverage": 0.959349593495935,
+      "relative_width": 2.36,
+      "discrete": {
+       "level": 0.95,
+       "n": 2337,
+       "below": 0.959349593495935,
+       "at_or_below": 0.959349593495935,
+       "margin": 0.019016696346674328,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 60,
+      "series_below_gap": 2
+     }
+    },
+    "regulier": {
+     "etalonnage": {
+      "n": 17394,
+      "n_series": 180,
+      "n_origins": 100,
+      "max_series_share": 0.0057491088881223415,
+      "excluded_zero_forecast": 0,
+      "excluded_zero_forecast_with_sales": 0,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 1.398834730709109,
+      "motif": null
+     },
+     "controle": {
+      "n": 8521,
+      "coverage": 0.9502405820913038,
+      "relative_width": 0.39883473070910885,
+      "discrete": {
+       "level": 0.95,
+       "n": 8521,
+       "below": 0.9502405820913038,
+       "at_or_below": 0.9502405820913038,
+       "margin": 0.014722060182245238,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 180,
+      "series_below_gap": 30
+     }
+    }
+   },
+   "global": {
+    "etalonnage": {
+     "n": 22047,
+     "n_series": 240,
+     "n_origins": 100,
+     "max_series_share": 0.004535764503106999,
+     "excluded_zero_forecast": 1347,
+     "excluded_zero_forecast_with_sales": 203,
+     "period": [
+      "2024-01-10",
+      "2025-12-08"
+     ],
+     "ratio_quantile": 1.719457013574661,
+     "motif": null
+    },
+    "controle": {
+     "n": 11398,
+     "coverage": 0.9506931040533427,
+     "relative_width": 0.719457013574661,
+     "discrete": {
+      "level": 0.95,
+      "n": 11398,
+      "below": 0.9506931040533427,
+      "at_or_below": 0.9506931040533427,
+      "margin": 0.014082841064301087,
+      "ok": true,
+      "motif": null
+     },
+     "verdict": "qualifie",
+     "series_measured": 270,
+     "series_below_gap": 38
+    }
+   },
+   "series_qualifiees_a_leur_portee_propre": 0,
+   "series_avec_table_propre": 180,
+   "portee_retenue_par_profil_genere": {
+    "regulier": {
+     "profil": 30
+    },
+    "saisonnier": {
+     "profil": 30
+    },
+    "saisonnier_tendance": {
+     "profil": 30
+    },
+    "faible_volume": {
+     "profil": 30
+    },
+    "commandes_rares": {
+     "profil": 30
+    },
+    "correle": {
+     "profil": 30
+    },
+    "z1_reprise": {
+     "profil": 30
+    },
+    "historique_court": {
+     "global": 30
+    },
+    "censure_forte": {
+     "profil": 30
+    }
+   }
+  },
+  "tau=0.95 P=12": {
+   "exclusions": {
+    "incompletes": 0,
+    "censurees": 1608,
+    "jour_inconnu": 0,
+    "chevauchement": 17287,
+    "posterieures_a_l_etalonnage": 6275
+   },
+   "controle_exclusions_prevision_nulle": {
+    "excluded_zero_forecast": 497,
+    "excluded_zero_forecast_with_sales": 95
+   },
+   "groupes": {
+    "intermittent": {
+     "etalonnage": {
+      "n": 2366,
+      "n_series": 60,
+      "n_origins": 50,
+      "max_series_share": 0.021132713440405747,
+      "excluded_zero_forecast": 634,
+      "excluded_zero_forecast_with_sales": 203,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 2.4918032786885247,
+      "motif": null
+     },
+     "controle": {
+      "n": 1213,
+      "coverage": 0.957131079967024,
+      "relative_width": 1.4918032786885251,
+      "discrete": {
+       "level": 0.95,
+       "n": 1213,
+       "below": 0.957131079967024,
+       "at_or_below": 0.957131079967024,
+       "margin": 0.022515447997655865,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 60,
+      "series_below_gap": 6
+     }
+    },
+    "regulier": {
+     "etalonnage": {
+      "n": 8568,
+      "n_series": 180,
+      "n_origins": 99,
+      "max_series_share": 0.005835667600373483,
+      "excluded_zero_forecast": 0,
+      "excluded_zero_forecast_with_sales": 0,
+      "period": [
+       "2024-01-10",
+       "2025-12-08"
+      ],
+      "ratio_quantile": 1.3262402573301992,
+      "motif": null
+     },
+     "controle": {
+      "n": 4284,
+      "coverage": 0.9507469654528478,
+      "relative_width": 0.3262402573301993,
+      "discrete": {
+       "level": 0.95,
+       "n": 4284,
+       "below": 0.9507469654528478,
+       "at_or_below": 0.9507469654528478,
+       "margin": 0.01665966018373599,
+       "ok": true,
+       "motif": null
+      },
+      "verdict": "qualifie",
+      "series_measured": 180,
+      "series_below_gap": 28
+     }
+    }
+   },
+   "global": {
+    "etalonnage": {
+     "n": 10934,
+     "n_series": 240,
+     "n_origins": 99,
+     "max_series_share": 0.004572891896835559,
+     "excluded_zero_forecast": 634,
+     "excluded_zero_forecast_with_sales": 203,
+     "period": [
+      "2024-01-10",
+      "2025-12-08"
+     ],
+     "ratio_quantile": 1.6780045351473922,
+     "motif": null
+    },
+    "controle": {
+     "n": 5767,
+     "coverage": 0.9521414947112884,
+     "relative_width": 0.6780045351473922,
+     "discrete": {
+      "level": 0.95,
+      "n": 5767,
+      "below": 0.9521414947112884,
+      "at_or_below": 0.9521414947112884,
+      "margin": 0.015739866939342713,
+      "ok": true,
+      "motif": null
+     },
+     "verdict": "qualifie",
+     "series_measured": 270,
+     "series_below_gap": 38
+    }
+   },
+   "series_qualifiees_a_leur_portee_propre": 0,
+   "series_avec_table_propre": 0,
+   "portee_retenue_par_profil_genere": {
+    "regulier": {
+     "profil": 30
+    },
+    "saisonnier": {
+     "profil": 30
+    },
+    "saisonnier_tendance": {
+     "profil": 30
+    },
+    "faible_volume": {
+     "profil": 30
+    },
+    "commandes_rares": {
+     "profil": 30
+    },
+    "correle": {
+     "profil": 30
+    },
+    "z1_reprise": {
+     "profil": 30
+    },
+    "historique_court": {
+     "global": 30
+    },
+    "censure_forte": {
+     "profil": 30
+    }
+   }
+  }
+ },
+ "delai_variable": {
+  "tau=0.90": {
+   "censure_forte": {
+    "n": 264,
+    "couverts": 255,
+    "series_sans_quantile": 0,
+    "couverture": 0.9659090909090909
+   },
+   "commandes_rares": {
+    "n": 780,
+    "couverts": 641,
+    "series_sans_quantile": 0,
+    "couverture": 0.8217948717948718
+   },
+   "correle": {
+    "n": 780,
+    "couverts": 604,
+    "series_sans_quantile": 0,
+    "couverture": 0.7743589743589744
+   },
+   "faible_volume": {
+    "n": 780,
+    "couverts": 741,
+    "series_sans_quantile": 0,
+    "couverture": 0.95
+   },
+   "historique_court": {
+    "n": 270,
+    "couverts": 266,
+    "series_sans_quantile": 0,
+    "couverture": 0.9851851851851852
+   },
+   "regulier": {
+    "n": 780,
+    "couverts": 748,
+    "series_sans_quantile": 0,
+    "couverture": 0.958974358974359
+   },
+   "saisonnier": {
+    "n": 780,
+    "couverts": 702,
+    "series_sans_quantile": 0,
+    "couverture": 0.9
+   },
+   "saisonnier_tendance": {
+    "n": 780,
+    "couverts": 730,
+    "series_sans_quantile": 0,
+    "couverture": 0.9358974358974359
+   },
+   "z1_reprise": {
+    "n": 780,
+    "couverts": 684,
+    "series_sans_quantile": 0,
+    "couverture": 0.8769230769230769
+   }
+  },
+  "tau=0.95": {
+   "censure_forte": {
+    "n": 264,
+    "couverts": 263,
+    "series_sans_quantile": 0,
+    "couverture": 0.9962121212121212
+   },
+   "commandes_rares": {
+    "n": 780,
+    "couverts": 667,
+    "series_sans_quantile": 0,
+    "couverture": 0.8551282051282051
+   },
+   "correle": {
+    "n": 780,
+    "couverts": 644,
+    "series_sans_quantile": 0,
+    "couverture": 0.8256410256410256
+   },
+   "faible_volume": {
+    "n": 780,
+    "couverts": 758,
+    "series_sans_quantile": 0,
+    "couverture": 0.9717948717948718
+   },
+   "historique_court": {
+    "n": 270,
+    "couverts": 270,
+    "series_sans_quantile": 0,
+    "couverture": 1.0
+   },
+   "regulier": {
+    "n": 780,
+    "couverts": 777,
+    "series_sans_quantile": 0,
+    "couverture": 0.9961538461538462
+   },
+   "saisonnier": {
+    "n": 780,
+    "couverts": 764,
+    "series_sans_quantile": 0,
+    "couverture": 0.9794871794871794
+   },
+   "saisonnier_tendance": {
+    "n": 780,
+    "couverts": 768,
+    "series_sans_quantile": 0,
+    "couverture": 0.9846153846153847
+   },
+   "z1_reprise": {
+    "n": 780,
+    "couverts": 722,
+    "series_sans_quantile": 0,
+    "couverture": 0.9256410256410257
+   }
+  }
+ },
+ "reference_somme_quantiles_journaliers": {
+  "tau=0.90 P=12": {
+   "regulier / regulier": {
+    "n": 780,
+    "couverture_somme_journaliere": 1.0,
+    "couverture_directe": 0.9923076923076923,
+    "largeur_relative_somme_journaliere": 0.49919028340080973,
+    "largeur_relative_directe": 0.203125
+   },
+   "correle / regulier": {
+    "n": 780,
+    "couverture_somme_journaliere": 0.8769230769230769,
+    "couverture_directe": 0.7282051282051282,
+    "largeur_relative_somme_journaliere": 0.49919028340080973,
+    "largeur_relative_directe": 0.203125
+   }
+  },
+  "tau=0.95 P=12": {
+   "regulier / regulier": {
+    "n": 780,
+    "couverture_somme_journaliere": 1.0,
+    "couverture_directe": 1.0,
+    "largeur_relative_somme_journaliere": 0.7299969107198019,
+    "largeur_relative_directe": 0.32624025733019923
+   },
+   "correle / regulier": {
+    "n": 780,
+    "couverture_somme_journaliere": 0.9243589743589744,
+    "couverture_directe": 0.8038461538461539,
+    "largeur_relative_somme_journaliere": 0.7299969107198019,
+    "largeur_relative_directe": 0.32624025733019923
+   }
+  }
+ },
+ "niveaux_ABC": {
+  "tau=0.90 P=12": {
+   "total": {
+    "n": 270,
+    "counts": {
+     "A": 0,
+     "B": 192,
+     "C": 78
+    },
+    "shares": {
+     "A": 0.0,
+     "B": 0.7111111111111111,
+     "C": 0.28888888888888886
+    },
+    "primary_reasons": {
+     "non_mesurable": 73,
+     "saisonnier_tendance_ML46": 47,
+     "profil_intermittent_REEL_BIAIS": 38,
+     "etalonnage_commun_seulement": 30,
+     "censure_excessive": 26,
+     "z1_revue_humaine": 24,
+     "reprise_apres_absence": 24,
+     "censure_partielle": 4,
+     "prevision_nulle_revue_humaine": 4
+    }
+   },
+   "par_profil_genere": {
+    "censure_forte": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 4,
+      "C": 26
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.13333333333333333,
+      "C": 0.8666666666666667
+     },
+     "primary_reasons": {
+      "censure_excessive": 26,
+      "censure_partielle": 4
+     }
+    },
+    "commandes_rares": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 8,
+      "C": 22
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.26666666666666666,
+      "C": 0.7333333333333333
+     },
+     "primary_reasons": {
+      "z1_revue_humaine": 9,
+      "reprise_apres_absence": 9,
+      "profil_intermittent_REEL_BIAIS": 8,
+      "prevision_nulle_revue_humaine": 4
+     }
+    },
+    "correle": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "non_mesurable": 30
+     }
+    },
+    "faible_volume": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "profil_intermittent_REEL_BIAIS": 30
+     }
+    },
+    "historique_court": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "etalonnage_commun_seulement": 30
+     }
+    },
+    "regulier": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "non_mesurable": 30
+     }
+    },
+    "saisonnier": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "saisonnier_tendance_ML46": 22,
+      "non_mesurable": 8
+     }
+    },
+    "saisonnier_tendance": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "saisonnier_tendance_ML46": 25,
+      "non_mesurable": 5
+     }
+    },
+    "z1_reprise": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 0,
+      "C": 30
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.0,
+      "C": 1.0
+     },
+     "primary_reasons": {
+      "reprise_apres_absence": 15,
+      "z1_revue_humaine": 15
+     }
+    }
+   }
+  },
+  "tau=0.95 P=12": {
+   "total": {
+    "n": 270,
+    "counts": {
+     "A": 73,
+     "B": 119,
+     "C": 78
+    },
+    "shares": {
+     "A": 0.27037037037037037,
+     "B": 0.44074074074074077,
+     "C": 0.28888888888888886
+    },
+    "primary_reasons": {
+     "saisonnier_tendance_ML46": 47,
+     "profil_intermittent_REEL_BIAIS": 38,
+     "etalonnage_commun_seulement": 30,
+     "censure_excessive": 26,
+     "z1_revue_humaine": 24,
+     "reprise_apres_absence": 24,
+     "censure_partielle": 4,
+     "prevision_nulle_revue_humaine": 4
+    }
+   },
+   "par_profil_genere": {
+    "censure_forte": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 4,
+      "C": 26
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.13333333333333333,
+      "C": 0.8666666666666667
+     },
+     "primary_reasons": {
+      "censure_excessive": 26,
+      "censure_partielle": 4
+     }
+    },
+    "commandes_rares": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 8,
+      "C": 22
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.26666666666666666,
+      "C": 0.7333333333333333
+     },
+     "primary_reasons": {
+      "z1_revue_humaine": 9,
+      "reprise_apres_absence": 9,
+      "profil_intermittent_REEL_BIAIS": 8,
+      "prevision_nulle_revue_humaine": 4
+     }
+    },
+    "correle": {
+     "n": 30,
+     "counts": {
+      "A": 30,
+      "B": 0,
+      "C": 0
+     },
+     "shares": {
+      "A": 1.0,
+      "B": 0.0,
+      "C": 0.0
+     },
+     "primary_reasons": {}
+    },
+    "faible_volume": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "profil_intermittent_REEL_BIAIS": 30
+     }
+    },
+    "historique_court": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 30,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 1.0,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "etalonnage_commun_seulement": 30
+     }
+    },
+    "regulier": {
+     "n": 30,
+     "counts": {
+      "A": 30,
+      "B": 0,
+      "C": 0
+     },
+     "shares": {
+      "A": 1.0,
+      "B": 0.0,
+      "C": 0.0
+     },
+     "primary_reasons": {}
+    },
+    "saisonnier": {
+     "n": 30,
+     "counts": {
+      "A": 8,
+      "B": 22,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.26666666666666666,
+      "B": 0.7333333333333333,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "saisonnier_tendance_ML46": 22
+     }
+    },
+    "saisonnier_tendance": {
+     "n": 30,
+     "counts": {
+      "A": 5,
+      "B": 25,
+      "C": 0
+     },
+     "shares": {
+      "A": 0.16666666666666666,
+      "B": 0.8333333333333334,
+      "C": 0.0
+     },
+     "primary_reasons": {
+      "saisonnier_tendance_ML46": 25
+     }
+    },
+    "z1_reprise": {
+     "n": 30,
+     "counts": {
+      "A": 0,
+      "B": 0,
+      "C": 30
+     },
+     "shares": {
+      "A": 0.0,
+      "B": 0.0,
+      "C": 1.0
+     },
+     "primary_reasons": {
+      "reprise_apres_absence": 15,
+      "z1_revue_humaine": 15
+     }
+    }
+   }
+  }
+ },
+ "duree_s": 42.4,
+ "lignes_de_prevision": 514332
+}

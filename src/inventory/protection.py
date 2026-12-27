@@ -43,6 +43,7 @@ LEAD_DECLARED, LEAD_MEASURED, LEAD_SCENARIOS, LEAD_HYPOTHESIS = (
 SCOPE_SERIES, SCOPE_GROUP, SCOPE_GLOBAL = "serie", "profil", "global"
 QUALIFIED, QUALIFIED_DISCRETE = "qualifie", "qualifie_discret"
 EXCESSIVE, INSUFFICIENT, NOT_MEASURABLE = "couverture_excessive", "couverture_insuffisante", "non_mesurable"
+HETEROGENEOUS = "etalonnage_heterogene"
 METHOD = "rapport cumulé réel/prévu sur la durée de protection, statistique d'ordre prudente (étalonnage direct)"
 VERSION = 1
 
@@ -63,6 +64,9 @@ class Thresholds:
     z1_days: int = 56                  # règle Z1 de M04 (`zero_rule.DAYS`)
     series_spread_gap: float = 0.10    # dispersion publiée : séries dont la couverture est < τ − 10 points
     series_spread_min_windows: int = 5
+    # durcissement après la mesure de développement (D-M05-28) : la dispersion par série devient bloquante pour les
+    # portées profil et global — séries sous τ − 10 points plus nombreuses que l'attendu binomial + 2 écarts-types
+    heterogeneity_z: float = 2.0
 
     def n_min(self, level: float) -> int:
         return U.n_min(level)
@@ -269,7 +273,11 @@ def calibrate(w: pd.DataFrame, level: float, t, *, groups: Optional[Mapping[str,
     return tables
 
 
-def _cover(sub: pd.DataFrame, rq: float, level: float, th: Thresholds) -> Dict[str, Any]:
+def _binom_cdf(k: int, n: int, p: float) -> float:
+    return float(sum(math.comb(n, j) * p ** j * (1 - p) ** (n - j) for j in range(0, max(-1, k) + 1)))
+
+
+def _cover(sub: pd.DataFrame, rq: float, level: float, th: Thresholds, pooled: bool = False) -> Dict[str, Any]:
     y = sub["y_cum"].to_numpy(float)
     p = sub["p_cum"].to_numpy(float)
     q = p * rq
@@ -290,7 +298,19 @@ def _cover(sub: pd.DataFrame, rq: float, level: float, th: Thresholds) -> Dict[s
     per = sub.assign(_c=(y <= q + U.DISCRETE_TOL)).groupby("series_key")["_c"].agg(["mean", "size"])
     per = per[per["size"] >= th.series_spread_min_windows]
     out["series_measured"] = int(len(per))
-    out["series_below_gap"] = int((per["mean"] < level - th.series_spread_gap).sum())
+    below = int((per["mean"] < level - th.series_spread_gap).sum())
+    out["series_below_gap"] = below
+    # attendu si chaque série était couverte au niveau τ : P(couverture < τ − écart) = P(X < (τ − écart)·n),
+    # X ~ Binomiale(n, τ)
+    probs = [_binom_cdf(int(math.ceil(round((level - th.series_spread_gap) * int(m), 9))) - 1, int(m), level)
+             for m in per["size"]]
+    exp = float(sum(probs))
+    sd = float(math.sqrt(sum(x * (1 - x) for x in probs)))
+    out["series_below_gap_expected"] = exp
+    out["series_below_gap_limit"] = exp + th.heterogeneity_z * sd
+    out["heterogeneous"] = bool(pooled and below > exp + th.heterogeneity_z * sd)
+    if out["heterogeneous"] and out["verdict"] in (QUALIFIED, QUALIFIED_DISCRETE):
+        out["verdict"] = HETEROGENEOUS
     return out
 
 
@@ -317,9 +337,9 @@ def control(tables: Dict[str, Any], w: pd.DataFrame, t, *, groups: Optional[Mapp
         for name, g in cw.groupby(gcol, sort=True):
             tb = tables["groups"].get(str(name))
             if tb and tb["ratio_quantile"] is not None:
-                out["groups"][str(name)] = _cover(g, tb["ratio_quantile"], level, thresholds)
+                out["groups"][str(name)] = _cover(g, tb["ratio_quantile"], level, thresholds, pooled=True)
     if tables["global"]["ratio_quantile"] is not None and len(cw):
-        out["global"] = _cover(cw, tables["global"]["ratio_quantile"], level, thresholds)
+        out["global"] = _cover(cw, tables["global"]["ratio_quantile"], level, thresholds, pooled=True)
     out["digest"] = digest(out)
     return out
 
@@ -341,11 +361,13 @@ def select_scope(series_key: str, group: Optional[str], tables: Dict[str, Any], 
         if ct["verdict"] in (QUALIFIED, QUALIFIED_DISCRETE):
             if scope == SCOPE_GLOBAL:
                 reasons.append("etalonnage_commun_seulement")
-            if seen_bad:
+            if seen_bad:                      # un constat plus fin (série ou profil) n'est jamais effacé
                 reasons.append(seen_bad)
             return scope, tb, ct, sorted(set(reasons))
-        if scope != SCOPE_GLOBAL and seen_bad is None:
-            seen_bad = ct["verdict"]
+        if ct["verdict"] in (EXCESSIVE, INSUFFICIENT, HETEROGENEOUS) and seen_bad is None:
+            seen_bad = ct["verdict"]          # une table non mesurable n'est pas un constat : aucun motif
+    if seen_bad == HETEROGENEOUS:
+        reasons.append(HETEROGENEOUS)
     if seen_bad == EXCESSIVE or (ctrl["global"] or {}).get("verdict") == EXCESSIVE:
         reasons.append(EXCESSIVE)
     elif seen_bad == INSUFFICIENT or (ctrl["global"] or {}).get("verdict") == INSUFFICIENT:
@@ -410,6 +432,7 @@ def protect(series_key: str, *, period: Dict[str, Any], central: Mapping[int, Op
                 vals.append(cen[p] * r)
                 wts.append(np.full(len(r), prob / len(r)))
             q = _weighted_quantile(np.concatenate(vals), np.concatenate(wts), level)
+            reasons.append("melange_delais_non_controle")   # chaque durée est contrôlée, pas le mélange (D-M05-28)
         res.update(central=mean_central, quantile=q, target_stock=q,
                    scope=sorted({v[0] for v in picks.values()})[0] if len({v[0] for v in picks.values()}) == 1
                    else "mixte",
