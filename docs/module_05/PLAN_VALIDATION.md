@@ -138,3 +138,11 @@ Décisions D-M05-55 à 61. Pour L08 :
   (STK-14) ; gains mesurés contre le repli seul ;
 - M2 rejetée (D-M05-59) ; M0 reste la référence ;
 - péremption : critère explicite à fixer avant mesure (STK-18).
+
+## 9. Consolidation L08-A (27/12/2026)
+
+Protocole `PROTOCOLE_L08_A.md` (§1-§11 avant mesure, addendum §12 avant vérification), rapport `RAPPORT_L08_A.md`.
+Vérification 50585, une exécution : secours F1 **rejeté** (V2, V4) ; règle de censure R15 **candidate L08-B** (R1 0,86
+sur 50 cycles, R2, R3) ; plafond de péremption P1 **rejeté** (satisfaction −3,9 pts). Recette M04 → M05 (50587) :
+traçabilité complète, 100 % C par absence d'étalonnage sur les artefacts M04 (STK-19, préalable à L08-B). Propositions
+pour L08-B : `PROPOSITIONS_PROTOCOLE_L08_B.md` (non adoptées). Jeux de sélection et finaux non ouverts.
