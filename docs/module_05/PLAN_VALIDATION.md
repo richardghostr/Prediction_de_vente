@@ -110,3 +110,17 @@ Ces critères sont **à geler en L08**. Ils ne sont fixés définitivement qu'av
 - `docs/module_05/benchmark/m05_l00_couverture.json` : couverture et satisfaction des quantités du `stock_90`
   actuel, par profil (sonde 50501) ;
 - `tests/module05/test_m05_l00_caracterisation.py` : comportements actuels figés (9 tests).
+
+## 7. Robustesse statistique (L06, 27/12/2026)
+
+Protocole pré-enregistré `PROTOCOLE_L06.md` (critères C1-C6, R1, G1) ; résultats `RAPPORT_L06.md`. Décisions
+D-M05-48 à 54. Points à reprendre en L07-L08 :
+
+- critères de regroupement : M1 et M2 rejetées ; M2 à τ 90 % ne peut être réévaluée que sous un **nouveau** protocole
+  et sur des graines neuves ;
+- G1 (contrôle direct du mélange) adoptée ; le simulateur fournit les durées réalisées et publie les commandes non
+  reçues ;
+- R1b adoptée (durcissement) ; la rupture **après** décision n'est pas détectable à t et relève du suivi (L10) ;
+- la tolérance ±5 sur environ 50 fenêtres laisse passer des séries sous τ − 5 (≈ 26 % des mal étalonnées en
+  Monte-Carlo) : les métriques de politique (service en quantités, ruptures, stock moyen) restent nécessaires ;
+- graines L06 consommées (50560-50575 selon `PROTOCOLE_L06.md` §2) : ne pas les réutiliser comme vérification.

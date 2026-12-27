@@ -273,3 +273,18 @@ prévue par le critère L00. Le seuil de tolérance (±5 points) et les autres s
 ## 9. Résultats de développement
 
 Voir `RAPPORT_L03.md` §4 et `benchmark/m05_l03_developpement.json`.
+
+## 10. Compléments L06 (27/12/2026, D-M05-49 à 51)
+
+- **Changement de régime (R1b)** : `history_flags` publie `regime_change` (True, False, None = non évaluable). Calcul
+  avec les jours < t seulement : m28 (28 derniers jours observés) et mb ([t − 364, t − 28)) ; alerte si
+  m28 / mb ∉ [2/3 ; 3/2] et |m28 − mb| > 3 écarts-types des moyennes de blocs de 28 jours de la série (au moins 6 blocs
+  de 14 jours observés). True → motif B `changement_de_regime_recent`. Paramètres dans `Thresholds` (empreinte).
+  Exploratoire vérifiée : détection 100 %, fausses alertes 1,7 % sur graines indépendantes.
+- **Mélange de délais (G1)** : `control_mixture(cases, level, t, calibration_end=…)` contrôle la consommation sur la
+  durée **réalisée** de chaque commande reçue contre le quantile du mélange calculé à l'origine (mêmes verdicts que
+  `control`). `protect(..., mixture_control=…)` ne retire `melange_delais_non_controle` que si le contrôle est
+  qualifié, au même τ, et terminé avant `decision_date` (publiée par `protection_period`).
+- **Regroupements** : la portée « profil » reste la classe de demande M04. Les groupes homogènes
+  (`grouping.homogeneous_groups`, calculés sur l'étalonnage seulement) ont été évalués et rejetés (C6) ; ils restent
+  disponibles comme description, sans effet sur les niveaux.

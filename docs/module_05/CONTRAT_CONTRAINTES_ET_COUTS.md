@@ -155,3 +155,18 @@ Chaque proposition publie :
 - les empreintes : résultat de la politique, contraintes, déclarations, demande, économie et proposition.
 
 Le JSON est strict.
+
+## 9. Conformité et faisabilité logistique (L06-A, D-M05-48)
+
+- Capacité de stockage déclarée : vérifiée **chaque jour de la projection à partir de l'arrivée**. Sans commande,
+  A_d = stock vendable + réceptions du jour ; avec q (ventes perdues, réceptions avant ventes),
+  A_d(q) = A_d + max(0, q − R_d), R_d = ventes perdues évitées depuis l'arrivée. Borne q ≤ min_d (capacité − A_d + R_d),
+  publiée avec le jour limitant (`admissible.capacity_check`) ; autre mode : borne prudente (R_d = 0, avertissement).
+- Réceptions prévues dépassant déjà la capacité : C `capacite_stockage_depassee`, décision humaine.
+- Calendrier fournisseur absent ou sans le jour d'arrivée : `calendrier_fournisseur_inconnu`, jamais supposé ouvert.
+- `feasibility.compliance.status` : `conforme`, `incomplete` (champ inconnu, fournisseur non déterminé), `conflit`.
+- `feasibility.logistics.status` : `demontree` (capacité vérifiée et calendrier connu, jusqu'à `verified_through`),
+  `non_verifiable` (`unverified` : `capacite_stockage`, `calendrier_fournisseur`,
+  `capacite_au_dela_de_la_projection`, `quantite_non_determinee`), `decision_humaine`, `sans_objet` (aucune commande).
+- « Commandable » reste la conformité aux contraintes connues (A, commande déclenchée, contraintes connues ou
+  déclarées absentes) ; l'explication dit toujours si la faisabilité logistique est non vérifiable.
