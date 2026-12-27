@@ -137,6 +137,49 @@ export function forecastChart(el, { history, forecast, scenario = null, unit = "
   }));
 }
 
+/** Stock d'un produit (M05-L09) : relevés RÉELS (points, jamais reliés ni reconstitués) distincts du stock
+ *  PROJETÉ (ligne pointillée, à partir de la prévision). Repères : date de décision, réceptions, première rupture.
+ *  `scenario` (facultatif) = stock projeté sous hypothèses, jamais confondu avec la projection de référence. */
+export function stockChart(el, { observed = [], projected = [], scenario = null, decisionDate = null, arrivals = [],
+  firstRisk = null, unit = "", minimum = null } = {}) {
+  const dates = [...new Set([...observed.map((d) => d.date), ...projected.map((d) => d.date),
+    ...(scenario || []).map((d) => d.date)])].sort();
+  const at = (arr, k = "y") => { const m = Object.fromEntries(arr.map((d) => [d.date, d[k]])); return dates.map((d) => m[d] ?? null); };
+  const obs = at(observed), proj = at(projected), sc = scenario ? at(scenario) : null;
+  const u = unit ? ` ${unit}` : "";
+  return mount(el, (t) => ({
+    ...base(t),
+    tooltip: { ...base(t).tooltip, formatter: (ps) => {
+      const i = ps[0].dataIndex;
+      let h = `<div style="font-weight:600;margin-bottom:2px">${dateWeek(dates[i])}</div>`;
+      if (obs[i] != null) h += row(t.s1, "Relevé réel", num(obs[i]) + u);
+      if (proj[i] != null) h += row(t.s2, "Stock projeté (fin de journée)", num(proj[i]) + u);
+      if (sc && sc[i] != null) h += row(t.s3, "Scénario (hypothèses)", num(sc[i]) + u);
+      return h;
+    } },
+    xAxis: { type: "category", data: dates, boundaryGap: false, ...axisCommon(t),
+      axisLabel: { color: t.ink3, hideOverlap: true, formatter: (v) => dateShort(v) } },
+    yAxis: valueAxis(t),
+    series: [
+      { name: "Relevé réel", type: "line", data: obs, connectNulls: false, showSymbol: true, symbol: "circle", symbolSize: 8,
+        lineStyle: { width: 0 }, itemStyle: { color: t.s1, borderColor: t.surface, borderWidth: 2 }, emphasis: { disabled: true },
+        markLine: { silent: true, symbol: "none", lineStyle: { color: t.ink3, type: "solid", width: 1 },
+          label: { color: t.ink3, fontSize: 11, formatter: (p) => p.name },
+          data: [
+            ...(decisionDate && dates.includes(decisionDate) ? [{ name: "Décision", xAxis: decisionDate }] : []),
+            ...arrivals.filter((d) => dates.includes(d)).map((d) => ({ name: "Arrivée", xAxis: d, lineStyle: { type: "dashed", color: t.ink3 } })),
+            ...(firstRisk && dates.includes(firstRisk) ? [{ name: "Rupture", xAxis: firstRisk, lineStyle: { type: "dotted", color: t.ink2, width: 2 } }] : []),
+            { name: "0", yAxis: 0, lineStyle: { color: t.grid } },
+            ...(minimum != null ? [{ name: "Stock minimal", yAxis: minimum, lineStyle: { type: "dashed", color: t.ink3 } }] : []),
+          ] } },
+      { name: "Stock projeté", type: "line", data: proj, showSymbol: false, symbolSize: 8,
+        lineStyle: { width: 2, type: "dashed", color: t.s2 }, itemStyle: { color: t.s2 }, emphasis: { disabled: true } },
+      ...(sc ? [{ name: "Scénario", type: "line", data: sc, showSymbol: false, symbolSize: 8,
+        lineStyle: { width: 2, color: t.s3 }, itemStyle: { color: t.s3 }, emphasis: { disabled: true } }] : []),
+    ],
+  }));
+}
+
 /** Barres horizontales groupées : période précédente (réel) vs prévision. */
 export function compareBars(el, rows, { onClick } = {}) {
   const r = [...rows].reverse();

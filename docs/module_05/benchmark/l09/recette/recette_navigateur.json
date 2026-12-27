@@ -1,0 +1,229 @@
+{
+ "base": "http://127.0.0.1:8031",
+ "browser": "Microsoft Edge headless (CDP)",
+ "checks": [
+  {
+   "check": "Vue d'ensemble : affichée en moins de 5 s",
+   "ok": true,
+   "detail": "1426 ms"
+  },
+  {
+   "check": "Vue d'ensemble : quatre questions métier lisibles (indicateurs, niveaux, qualité)",
+   "ok": true,
+   "detail": "Horizon\nPrévision des ventes\nRL\nRecette L09 supermarche\nEspace entreprise\nTableau de bord\n1\nPrévisions\n2\nDonnées\n3\nFiabilité\n4\nStocks\n5\nFIABILITÉ DES PRÉVISIONS\n± 30 % par jour\nMoyenne\nVentes prises en compte jusqu'au 22 août 2025\nSimple\nExpert\nThème clair\nStocks\nRecette L09 supermarche · données ju"
+  },
+  {
+   "check": "Vue d'ensemble : aucun « NaN / undefined / null » affiché",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Vue d'ensemble : chaque indicateur porte son périmètre et sa date",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Vue d'ensemble : niveaux A/B/C traduits en mots, sans score",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Vue d'ensemble : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+   "ok": true,
+   "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":3,\"lang\":\"fr\"}"
+  },
+  {
+   "check": "Vue d'ensemble : aucun débordement horizontal (1 366 px)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "Indicateur « Réceptions en retard » cliquable vers la liste filtrée",
+   "ok": true,
+   "detail": "#/recette-l09-supermarche-5/stocks?tab=produits&flag=retard"
+  },
+  {
+   "check": "Liste filtrée : affichée en moins de 5 s",
+   "ok": true,
+   "detail": "1431 ms"
+  },
+  {
+   "check": "Liste filtrée : YAOURT en retard",
+   "ok": true,
+   "detail": "Horizon\nPrévision des ventes\nRL\nRecette L09 supermarche\nEspace entreprise\nTableau de bord\n1\nPrévisions\n2\nDonnées\n3\nFiabilité\n4\nStocks\n5\nFIABILITÉ DES PRÉVISIONS\n± 30 % par jour\nMoyenne\nVentes prises en compte jusqu'au 22 août 2025\nSimple\nExpert\nThème clair\nStocks\nRecette L09 supermarche · données jusqu'au 22 août 2025\nSynthetic L03 A\nDéconnexion\nRechercher\nCtrl K\nStocks et réapprovisionnement\n\nSit"
+  },
+  {
+   "check": "Produits : affichée en moins de 5 s",
+   "ok": true,
+   "detail": "1426 ms"
+  },
+  {
+   "check": "Recherche serveur : identifiant « 007 » conservé avec ses zéros",
+   "ok": true,
+   "detail": "Horizon\nPrévision des ventes\nRL\nRecette L09 supermarche\nEspace entreprise\nTableau de bord\n1\nPrévisions\n2\nDonnées\n3\nFiabilité\n4\nStocks\n5\nFIABILITÉ DES PRÉVISIONS\n± 30 % par jour\nMoyenne\nVentes prises en compte jusqu'au 22 août 2025\nSimple\nExpert\nThème clair\nStocks\nRecette L09 supermarche · données ju"
+  },
+  {
+   "check": "Produits : stock inconnu affiché « inconnue », jamais 0",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Clavier : une ligne de produit reçoit le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : questions « Que me reste-t-il / rupture / action »",
+   "ok": true,
+   "detail": "Que me reste-t-il ?\nDisponible\n30 piece (final, relevé du 22 août 2025)\nRéservé\n0 piece\nEn transit\ninconnue\nCommandes ouvertes\n1 · reste à recevoir 12 piece · 1 en retard\nLots proches de la péremption\n1\nQuand vais-je risquer une rupture ?\n0\n5\n10\n15\n20\n25\n30\n22 août\n25 août\n28 août\n31 août\n3 sept.\n6 "
+  },
+  {
+   "check": "Fiche : relevés réels distincts de la projection (légende)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : niveau traduit et explications (pourquoi, date, risque, ignoré)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : aide à la décision, rien transmis",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Simulateur présent sur la fiche (projection disponible)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Simulation : hypothèses visibles et comparaison référence / scénario",
+   "ok": true,
+   "detail": "Hypothèses : conditionnement de 6 : quantité arrondie au-dessus à 42 ; commande hypothétique de 42 le 2025-08-23 reçue le 2025-08-28 (délai 3 j + retard 2 j)\n\n\tRéférence\tScénario\nStock minimal projeté\t0 piece\t0 piece\nStock en fin de période\t0 piece\t0 piece\nVentes manquées projetées\t398 piece\t356 pie"
+  },
+  {
+   "check": "Simulation : « aucune donnée n'est modifiée » affiché",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Simulation : gaspillage « non calculable », jamais 0",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche produit : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+   "ok": true,
+   "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":2,\"lang\":\"fr\"}"
+  },
+  {
+   "check": "Fournisseurs : affichée en moins de 5 s",
+   "ok": true,
+   "detail": "1420 ms"
+  },
+  {
+   "check": "Fournisseurs : faits et effectifs, aucune note",
+   "ok": true,
+   "detail": "Horizon\nPrévision des ventes\nRL\nRecette L09 supermarche\nEspace entreprise\nTableau de bord\n1\nPrévisions\n2\nDonnées\n3\nFiabilité\n4\nStocks\n5\nFIABILITÉ DES PRÉVISIONS\n± 30 % par jour\nMoyenne\nVentes prises en compte jusqu'au 22 août 2025\nSimple\nExpert\nThème clair\nStocks\nRecette L09 supermarche · données ju"
+  },
+  {
+   "check": "Préparation : affichée en moins de 5 s",
+   "ok": true,
+   "detail": "1422 ms"
+  },
+  {
+   "check": "Préparation : « ne garantit pas » une proposition A",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Préparation : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+   "ok": true,
+   "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":4,\"lang\":\"fr\"}"
+  },
+  {
+   "check": "Imports : affichée en moins de 5 s",
+   "ok": true,
+   "detail": "1435 ms"
+  },
+  {
+   "check": "Imports : historique avec auteur et un fichier de ventes jamais lu comme inventaire",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Imports : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+   "ok": true,
+   "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":3,\"lang\":\"fr\"}"
+  },
+  {
+   "check": "768 px : vue d'ensemble sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "768 px : page produits sans débordement de la page",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "375 px : vue d'ensemble sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "375 px : page produits sans débordement de la page",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "Ventes seules : indicateurs « indisponible » (jamais 0 inventé)",
+   "ok": true,
+   "detail": "Horizon\nPrévision des ventes\nRL\nRecette L09 ventes seules\nEspace entreprise\nTableau de bord\n1\nPrévisions\n2\nDonnées\n3\nFiabilité\n4\nStocks\n5\nFIABILITÉ DES PRÉVISIONS\n± 23 % par jour\nMoyenne\nVentes prises en compte jusqu'au 28 juil. 2024\nSimple\nExpert\nThème clair\nStocks\nRecette L09 ventes seules · donné"
+  },
+  {
+   "check": "Organisation A : espace de B introuvable (404)",
+   "ok": true,
+   "detail": "404"
+  },
+  {
+   "check": "Lecteur : pas de bouton de calcul",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Lecteur : import réservé, message explicite",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Lecteur : simulation refusée par le serveur (403)",
+   "ok": true,
+   "detail": "403"
+  },
+  {
+   "check": "Durée totale de la recette navigateur",
+   "ok": true,
+   "detail": "42 s"
+  },
+  {
+   "check": "Aucune exception JavaScript",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Aucune erreur console hors réseau",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "js_errors": [],
+ "console_errors": [],
+ "network_errors": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8031/api/auth/me",
+  "Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8031/api/spaces/recette-l09-org-b-3/inventory/summary",
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8031/api/auth/me",
+  "Failed to load resource: the server responded with a status of 403 (Forbidden) http://127.0.0.1:8031/api/spaces/recette-l09-supermarche-5/inventory/simulate"
+ ]
+}

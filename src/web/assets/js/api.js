@@ -193,6 +193,28 @@ export const api = {
   // dépréciées conservées côté serveur pour les clients API, scripts et tests).
   /** Dépôt qui ouvre un import guidé (M03-L09) : rend `{import, upload}`. */
   startImport(id, file, onProgress) { return sendFiles(sp(id) + "/imports", file, onProgress); },
+
+  // M05-L09 : stocks et réapprovisionnement. Tout est recalculé côté serveur ; l'interface n'envoie jamais un
+  // niveau, une qualification, un quantile ni une quantité retenue (seulement des hypothèses de simulation).
+  inv: {
+    summary: (id) => request("GET", sp(id) + "/inventory/summary"),
+    items: (id, params) => request("GET", sp(id) + "/inventory/items" + q(params || {})),
+    item: (id, store, product) => request("GET", sp(id) + "/inventory/items/" + encodeURIComponent(store) + "/" + encodeURIComponent(product)),
+    suppliers: (id) => request("GET", sp(id) + "/inventory/suppliers"),
+    readiness: (id) => request("GET", sp(id) + "/inventory/readiness"),
+    schema: (id) => request("GET", sp(id) + "/inventory/schema"),
+    settings: (id) => request("GET", sp(id) + "/inventory/settings"),
+    saveSettings: (id, body) => request("PUT", sp(id) + "/inventory/settings", body),
+    imports: (id) => request("GET", sp(id) + "/inventory/imports"),
+    preview(id, kind, file, onProgress) { return sendFiles(sp(id) + "/inventory/imports/preview" + q({ kind }), file, onProgress); },
+    publish: (id, body) => request("POST", sp(id) + "/inventory/imports/publish", body),
+    entry: (id, body) => request("POST", sp(id) + "/inventory/entries", body),
+    compute: (id, decisionDate) => request("POST", sp(id) + "/inventory/recommendations/compute", { decision_date: decisionDate || null }),
+    recommendations: (id) => request("GET", sp(id) + "/inventory/recommendations"),
+    verify: (id, body) => request("POST", sp(id) + "/inventory/recommendations/verify", body),
+    simulate: (id, body) => request("POST", sp(id) + "/inventory/simulate", body),
+    exportUrl: (id, kind) => "/api" + sp(id) + "/inventory/export.csv" + q({ kind }),
+  },
 };
 
 /** Envoi de fichiers avec progression (XMLHttpRequest : `fetch` ne donne pas l'avancement de l'envoi). */

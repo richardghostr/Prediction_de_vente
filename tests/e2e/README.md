@@ -19,3 +19,17 @@ Le fichier d'identifiants est écrit dans le dossier temporaire (`HORIZON_RECETT
 dans le dépôt. Les fichiers CSV de la recette navigateur (`ventes_jjmm_ambigu.csv`, `ventes_iso.csv`, `ventes_quarantaine.csv`,
 produits par `make_files.py`) sont synthétiques. Chaque recette suppose des comptes **neufs** (`prepare` dans un
 `WORKSPACES_DIR` vide) : la mémoire d'organisation d'une exécution précédente fausserait les contrôles « rien appris » ; voir `RAPPORT_L04.md`.
+
+## Recette M05-L09 (stocks)
+
+Serveur isolé lancé avec le contrôle de contexte d'entraînement **actif** ; la préparation en processus (import des
+ventes, entraînement léger M04) le désactive pour elle seule (`HORIZON_ENV=development`,
+`HORIZON_ENFORCE_TRAINING_CONTEXT=0`, D-M05-87). Graine 50597 (consommée).
+
+```
+python -X utf8 tests/e2e/http_recette.py prepare                       # comptes neufs
+python -X utf8 tests/e2e/recette_m05_l09.py 8031 <qa>/recette_http.json  # scénarios A à O (53 contrôles)
+node tests/e2e/browser_recette_m05_l09.mjs 8031 <creds.json> <qa>/preuves <qa>/recette_http.json   # Edge, 375/768/1366 px
+```
+
+Preuves archivées : `docs/module_05/benchmark/l09/recette/` (sans identifiants).

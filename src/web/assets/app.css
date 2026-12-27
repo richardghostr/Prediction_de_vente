@@ -549,3 +549,19 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   .member-row > button { grid-column: 2; grid-row: 2; }
   .invite-link-row { align-items: stretch; flex-direction: column; }
 }
+
+/* M05-L09-C : stocks */
+.stk-tabs { display: flex; max-width: 100%; overflow-x: auto; }
+.stk-tabs a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; padding: 6px 10px; border-radius: 8px; }
+.stk-tabs a.on { background: var(--surface); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.stk-tabs a:focus-visible, .stk-kpi:focus-visible, table.t tbody tr.click:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stk-kpi:hover { box-shadow: 0 0 0 1px var(--accent); }
+#stk-item section { margin-bottom: 18px; }
+#stk-item h3 { font-size: 14px; margin: 0 0 8px; }
+#stk-item details { margin: 6px 0; }
+#stk-item .chart { height: 240px; }
+@media (max-width: 600px) {
+  .stk-opt { display: none; }
+  .stk-tabs { overflow-x: auto; flex-wrap: nowrap !important; }
+  .stk-tabs a { white-space: nowrap; }
+}

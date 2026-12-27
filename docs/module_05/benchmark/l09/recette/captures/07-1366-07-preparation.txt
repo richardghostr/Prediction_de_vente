@@ -1,0 +1,136 @@
+Horizon
+Prévision des ventes
+RL
+Recette L09 supermarche
+Espace entreprise
+Tableau de bord
+1
+Prévisions
+2
+Données
+3
+Fiabilité
+4
+Stocks
+5
+FIABILITÉ DES PRÉVISIONS
+± 30 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 22 août 2025
+Simple
+Expert
+Thème clair
+Stocks
+Recette L09 supermarche · données jusqu'au 22 août 2025
+Synthetic L03 A
+Déconnexion
+Rechercher
+Ctrl K
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Fournisseurs
+Préparation des données
+Imports et saisie
+Recommandations à jour · calculées le 27 déc. 2026, 23:48 pour une décision au 23 août 2025
+H_F0 conservée au niveau expérimental pour un profil de type supermarché (L08-B) ; transfert M04 vérifié sur graines de développement seulement (L09-A)
+Aide à la décision : aucune commande n'est passée ni transmise. Une proposition A n'est pas une recommandation commerciale validée (validation scientifique indépendante non réalisée). Le profil de l'espace n'est jamais déduit : la qualification expérimentale ne vaut que pour un profil de type supermarché ; pour les autres profils, aucune politique n'est qualifiée (docs/module_05/MATRICE_PROFILS_L09.md).
+Recalculer
+Ce qui permet le calcul
+Renseigner une information rend un calcul possible ; cela ne garantit pas une proposition calculée (A). Certaines limites tiennent au moteur ou à l'historique, pas à vos données.
+Commande chaque semaine, le samedi ; la vente est perdue en rupture ; niveau de service visé 0,90 ; réentraînement des modèles tous les 28 jours.
+Modèle de prévision entraîné
+Données de stock importées : calendar, cost, item_setting, lead_time, order_constraint, perishability, purchase_order_line, receipt, stock_snapshot
+Pourquoi certains calculs sont indisponibles
+Commande en retard sans nouvelle date. · 2 produit(s)
+Information manquante : date de réception
+Limite du moteur ou de l'historique : Indiquez la nouvelle date prévue.
+Plusieurs fournisseurs possibles et aucune règle de choix déclarée. · 2 produit(s)
+Information manquante : fournisseur retenu
+Action : Déclarer le fournisseur de réapprovisionnement · Formulaire
+Délai de réapprovisionnement inconnu. · 2 produit(s)
+Information manquante : délai déclaré ou mesuré
+Action : Déclarer le délai du fournisseur · Formulaire
+Contraintes du fournisseur inconnues (minimum, multiple, conditionnement ou plafond) : quantité non commandable telle quelle. · 2 produit(s)
+Information manquante : contraintes de commande
+Action : Déclarer conditionnement, minimum et multiple, ou « aucun » · Formulaire
+Réservations inconnues : le disponible n'est pas connu. · 1 produit(s)
+Information manquante : disponible ou réservé
+Limite du moteur ou de l'historique : Importez le stock disponible ou réservé.
+Seul un étalonnage commun à tous les produits est qualifié. · 1 produit(s)
+Information manquante : étalonnage par profil
+Limite du moteur ou de l'historique : Résultat conditionnel.
+Contraintes de commande incompatibles entre elles (aucune quantité ne les respecte toutes). · 1 produit(s)
+Information manquante : contraintes cohérentes
+Limite du moteur ou de l'historique : Vérifiez minimum, multiple, conditionnement, plafond et capacité.
+Aucune vente sur les 56 derniers jours observés (règle Z1). Une longue absence de vente ne prouve pas l'arrêt du produit. · 1 produit(s)
+Information manquante : décision sur la continuité du produit
+Limite du moteur ou de l'historique : Confirmez si le produit est toujours vendu ; déclarez un stock minimal si oui.
+La prévision est nulle sur toute la durée de protection. · 1 produit(s)
+Information manquante : décision sur la continuité du produit
+Limite du moteur ou de l'historique : Vérifiez si le produit est toujours actif.
+Ventes rares ou par grosses commandes : la protection n'est pas étalonnée pour ce profil (REEL-BIAIS). · 1 produit(s)
+Information manquante : étalonnage propre au profil
+Limite du moteur ou de l'historique : Décidez du stock à la main.
+Réglages de commande
+Commande chaque semaine, le samedi ; la vente est perdue en rupture ; niveau de service visé 0,90 ; réentraînement des modèles tous les 28 jours.
+Révision des commandes
+Une fois par semaine
+Dès que nécessaire (continue)
+Jour de commande
+lundi
+mardi
+mercredi
+jeudi
+vendredi
+samedi
+dimanche
+En cas de rupture
+la vente est perdue
+le client attend (commande en attente)
+Réentraîner le modèle tous les… (jours, facultatif)
+
+Niveau de service visé : 0,9 (seul niveau qualifié, non modifiable).
+
+Enregistrer
+Historique (1)
+Saisie manuelle
+Une saisie est une information nouvelle, datée et attribuée ; elle n'efface jamais l'historique.
+Type d'information
+Relevé de stock
+Délai fournisseur
+Commande fournisseur
+Réception
+Contrainte de commande
+Réglage d'article
+effective_date *  Date à laquelle l'information est vraie (relevé, commande, réception).
+value_status 
+—
+connue
+déclarée
+inconnue
+ connue, déclarée ou inconnue (défaut : connue si renseignée, sinon inconnue).
+store_id *  Magasin ou entrepôt.
+product_id *  Produit, code tel qu'écrit.
+measure * 
+—
+physique
+disponible
+reserve
+initial
+final
+en_transit
+attente_clients
+ Nature de la quantité.
+quantity  Quantité ; vide = inconnue (jamais 0).
+unit *  Unité de la quantité, jamais convertie.
+Motif (facultatif)
+
+Une case vide reste inconnue : elle n'est jamais enregistrée comme 0.
+
+Enregistrer la saisie
