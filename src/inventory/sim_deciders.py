@@ -379,6 +379,9 @@ class HorizonDecider:
             self._calibrate(t, view, [])
         chain = self._chain(t, view) if self.is_decision_day(t, view) else {}
         out: Dict[str, S.Decision] = {}
+        for key, c in chain.items():           # journal complet de la chaîne (y compris sans action ce jour-là)
+            self.log.append({"day": t, "key": key, "executable": c["executable"],
+                             **{f"d_{k}": v for k, v in c["detail"].items()}})
         for key in view.keys:
             c = chain.get(key)
             if c is not None and c["executable"]:
@@ -436,6 +439,7 @@ class HorizonDecider:
         durs = [int(k) for k in (period.get("durations") or {})]
         central = {d: (float(np.sum(f[:d])) if f is not None and d <= len(f) else None) for d in durs}
         self._ctx.setdefault("alt", {}).pop(key, None)       # portée de comparaison d'une expérience (M2)
+        self._ctx["n_durations"] = len(durs)
         scoped = {d: self._scope(key, d) for d in durs}
         mc = self._mixture_control(t, view, period) if len(durs) > 1 else None
         prot = PR.protect(key, period=period, central=central, central_kind=PR.MEAN, level=self.level,

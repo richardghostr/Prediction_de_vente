@@ -155,8 +155,8 @@ def cycles_after_A(res, env):
             for k, v in out.items()}
 
 
-def r1b_block(env, res, breaks):
-    d = res.decisions
+def r1b_block(env, res, chain, breaks):
+    d = chain
     if d.empty or "d_regime" not in d.columns:
         return {}
     out = {"series": {}}
@@ -181,8 +181,8 @@ def r1b_block(env, res, breaks):
     return out
 
 
-def z1_block(env, res):
-    d = res.decisions
+def z1_block(env, res, chain):
+    d = chain
     out = {"series": {}}
     for s in env.series:
         pf = s.labels.get("profil", "")
@@ -208,8 +208,8 @@ def z1_block(env, res):
     return out
 
 
-def g1_block(res):
-    d = res.decisions
+def g1_block(chain):
+    d = chain
     if d.empty or "d_durations" not in d.columns:
         return {}
     ch = d[d["d_chain_level"].notna()]
@@ -220,17 +220,18 @@ def g1_block(res):
                                      mix.loc[mix["d_chain_level"] != E.A, "d_primary"].value_counts().head(6).items()}}
 
 
-def by_profile(env, res):
+def by_profile(env, res, chain):
     prof = {}
     for s in env.series:
         prof.setdefault(s.labels.get("profil", "?"), []).append(s.key)
     out = {}
     for p, keys in prof.items():
         m = metrics_block(env, res, keys)
-        dd = res.decisions[res.decisions["key"].isin(keys)]
+        dd = chain[chain["key"].isin(keys)] if not chain.empty else chain
         out[p] = {"series": len(keys), "satisfaction": m["taux_satisfaction_quantites"],
                   "frequence_rupture": m["frequence_rupture"], "stock_moyen": m["stock_moyen"],
-                  "service_par_cycle": m["service_par_cycle"], "abc": M.decisions_summary(dd).get("chaine")}
+                  "service_par_cycle": m["service_par_cycle"],
+                  "abc": M.decisions_summary(dd).get("chaine") if not dd.empty else None}
     return out
 
 
@@ -248,8 +249,10 @@ def campagne(company: str, seed: int, days: int | None):
     for name, make in strategies(base):
         env = env_for(company, seed, days)
         t0 = time.time()
-        res = S.run(env, make(), eval_start=CO.BURN_IN)
+        decider = make()
+        res = S.run(env, decider, eval_start=CO.BURN_IN)
         el = time.time() - t0
+        chain = chain_log(decider)
         dm = res.days[["key", "day", "demand", "demand_closed_ignored", "open"]].reset_index(drop=True)
         if demand_ref is None:
             demand_ref = dm
@@ -257,18 +260,18 @@ def campagne(company: str, seed: int, days: int | None):
         res_all[name] = res
         blk = {"duree_s": round(el, 1), "ecarts_conservation": len(res.conservation),
                "exogene_identique": exo_same, "metriques": metrics_block(env, res),
-               "couts": M.costs(res.days, res.lines, env.costs), "decisions": M.decisions_summary(res.decisions),
-               "par_profil": by_profile(env, res),
+               "couts": M.costs(res.days, res.lines, env.costs),
+               "decisions": decisions_block(res, chain), "par_profil": by_profile(env, res, chain),
                "final": {"stock_physique": int(sum(v["physical"] for v in res.terminal.values())),
                          "commandes_ouvertes": int(sum(v["open_orders"] for v in res.terminal.values())),
                          "attente": int(sum(v["backlog"] for v in res.terminal.values()))}}
         if name not in ("repli_seul", "reference_stock90"):
             blk["fiabilite_A_cycles"] = cycles_after_A(res, env)
-            blk["G1"] = g1_block(res)
+            blk["G1"] = g1_block(chain)
             if company in BREAKS:
-                blk["R1b"] = r1b_block(env, res, BREAKS[company])
+                blk["R1b"] = r1b_block(env, res, chain, BREAKS[company])
             if company == "pieces":
-                blk["Z1"] = z1_block(env, res)
+                blk["Z1"] = z1_block(env, res, chain)
             ex = res.decisions[res.decisions["source"].isin([S.HORIZON_A, S.SCENARIO_B])]["key"].unique() \
                 if not res.decisions.empty else []
             silent = [k for k in env_keys(env) if k not in set(ex)]
@@ -284,6 +287,26 @@ def campagne(company: str, seed: int, days: int | None):
     tracemalloc.stop()
     out["duree_totale_s"] = round(time.time() - t_all, 1)
     out["memoire_pic_python_mio"] = round(peak / 2 ** 20, 1)
+    return out
+
+
+def chain_log(decider) -> pd.DataFrame:
+    """Journal complet de la chaîne Horizon (une ligne par série et jour de décision, action ou non)."""
+    log = getattr(decider, "log", None)
+    if not log:
+        return pd.DataFrame(columns=["day", "key", "executable", "d_chain_level"])
+    return pd.DataFrame(log).assign(d_executable=lambda f: f["executable"])
+
+
+def decisions_block(res, chain):
+    """Actions passées au moteur (par source) et qualification de la chaîne (journal complet)."""
+    out = M.decisions_summary(res.decisions)
+    out.pop("chaine", None)
+    if not chain.empty:
+        ch = M.decisions_summary(chain.assign(source="chaine", quantity=0))
+        out["chaine"] = ch.get("chaine")
+        out["chaine"]["note"] = ("toutes les décisions de la chaîne, "
+                                 "y compris celles qui n'ont donné lieu à aucune action")
     return out
 
 
@@ -361,6 +384,8 @@ def m2_boucle(company: str, seed: int, days: int | None):
         s0 = PR.select_scope(key, ctx["groups_m0"].get(key), tb0, ct0)
         alt = ctx.setdefault("alt", {})
         alt[key] = bool(alt.get(key, True) and s0[0] is not None)
+        if ctx.get("n_durations", 1) > 1:
+            return s0          # addendum §12 : M2 (un quantile rétréci) ne définit pas de mélange → portée M0
         return X6.scope_for("M2", key, g, tb, ct, m2)
 
     out = {"protocole": PROTOCOL + " §8", "graine": seed, "entreprise": company, "politique": pol, "methodes": {}}
@@ -372,12 +397,15 @@ def m2_boucle(company: str, seed: int, days: int | None):
         res = S.run(env, dec, eval_start=CO.BURN_IN)
         blk = {"duree_s": round(time.time() - t0, 1), "ecarts_conservation": len(res.conservation),
                "metriques": metrics_block(env, res), "decisions": M.decisions_summary(res.decisions)}
-        if meth == "M2" and not res.decisions.empty and "d_m0_qualified" in res.decisions.columns:
-            dd = res.decisions
-            newly = dd[(dd["d_chain_level"] == E.A) & (dd["d_m0_qualified"] == False)]  # noqa: E712
+        chain = chain_log(dec)
+        blk["decisions"] = decisions_block(res, chain)
+        if meth == "M2" and not chain.empty and "d_m0_qualified" in chain.columns:
+            newly = chain[(chain["d_chain_level"] == E.A) & (chain["d_m0_qualified"] == False)]  # noqa: E712
             blk["decisions_nouvellement_A"] = int(len(newly))
+            dd = res.decisions
+            keyset = set(zip(newly["day"], newly["key"]))
             sub = S.SimResult(res.organization_id, res.days, res.lines,
-                              dd[dd.index.isin(newly.index)], [], {}, {})
+                              dd[[(d_, k_) in keyset for d_, k_ in zip(dd["day"], dd["key"])]], [], {}, {})
             blk["cycles_nouvellement_A"] = cycles_after_A(sub, env)
         out["methodes"][meth] = blk
         print(f"M2 boucle {company} {meth}: {blk['duree_s']} s", flush=True)
@@ -410,9 +438,55 @@ def synthese(seed: int):
     return out
 
 
+def m2_verdict() -> dict:
+    """Verdict pré-enregistré (PROTOCOLE_L07 §8) calculé à partir des fichiers publiés, sans nouvelle mesure."""
+    base = OUT / "m2"
+    fige = {sd: json.loads((base / f"fige_{sd}.json").read_text(encoding="utf-8")) for sd in SEEDS["m2_fige"]}
+    confs = sorted({c for f in fige.values() for c in f["configurations"]})
+    c6 = {}
+    for conf in confs:
+        blocs = [f["configurations"][conf] for f in fige.values()]
+        concernee = all(b["verification_A"]["series"] >= 5 for b in blocs)
+        ok = all(all(b["criteres"][k] for k in ("C1", "C2", "C3", "C4", "C5")) for b in blocs)
+        c6[conf] = {"concernee": concernee, "satisfait": (ok if concernee else None),
+                    "C7": all(b["criteres"]["C7"] for b in blocs),
+                    "criteres_par_graine": {str(sd): f["configurations"][conf]["criteres"] for sd, f in fige.items()}}
+    loop = {}
+    num = {"M0": [0.0, 0.0], "M2": [0.0, 0.0]}
+    stock = {"M0": 0.0, "M2": 0.0}
+    cyc_n, cyc_ok = 0, 0
+    for c in M2_LOOP_COMPANIES:
+        r = json.loads((base / f"boucle_{SEEDS['m2_boucle'][0]}_{c}.json").read_text(encoding="utf-8"))
+        m = {k: r["methodes"][k]["metriques"] for k in ("M0", "M2")}
+        for k in ("M0", "M2"):
+            sat = m[k]["taux_satisfaction_quantites"]
+            num[k][0] += sat["numerateur"]
+            num[k][1] += sat["denominateur"]
+            stock[k] += m[k]["stock_moyen"]["valeur"] * m[k]["series"]
+        cy = r["methodes"]["M2"].get("cycles_nouvellement_A") or {}
+        cyc_n += int(sum((v or {}).get("denominateur") or 0 for v in cy.values()))
+        cyc_ok += int(sum((v or {}).get("numerateur") or 0 for v in cy.values()))
+        s0, s2 = (m[k]["taux_satisfaction_quantites"]["valeur"] for k in ("M0", "M2"))
+        loop[c] = {"satisfaction_M0": s0, "satisfaction_M2": s2, "Q1": bool(s2 >= s0 - 0.01),
+                   "nouvellement_A": r["methodes"]["M2"].get("decisions_nouvellement_A"),
+                   "ecarts_conservation": [r["methodes"][k]["ecarts_conservation"] for k in ("M0", "M2")]}
+    s0, s2 = num["M0"][0] / num["M0"][1], num["M2"][0] / num["M2"][1]
+    q1 = bool(s2 >= s0 - 0.01 and all(v["Q1"] for v in loop.values()))
+    q2 = bool(stock["M2"] <= 1.10 * stock["M0"])
+    q3 = None if cyc_n < 20 else bool(cyc_ok / cyc_n >= 0.90 - 0.05)
+    crit = {"C6": all(v["satisfait"] is not False for v in c6.values()),
+            "C7": all(v["C7"] for v in c6.values()), "Q1": q1, "Q2": q2, "Q3": bool(q3)}
+    loop_out = {"entreprises": loop, "satisfaction_ensemble": {"M0": s0, "M2": s2},
+                "stock_total_rapport_M2_M0": stock["M2"] / stock["M0"],
+                "cycles_nouvellement_A": {"n": cyc_n, "sans_rupture": cyc_ok,
+                                          "statut": "non_concluant" if q3 is None else "mesure"}}
+    return {"protocole": PROTOCOL + " §8 et §12", "volet_fige": c6, "boucle_fermee": loop_out, "criteres": crit,
+            "decision": "candidate_L08" if all(crit.values()) else "rejetee_reference_M0_conservee"}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("campagne", "m2_fige", "m2_boucle", "synthese"))
+    ap.add_argument("cmd", choices=("campagne", "m2_fige", "m2_boucle", "synthese", "m2_verdict"))
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--company", choices=CO.COMPANIES)
     ap.add_argument("--days", type=int)
@@ -433,6 +507,9 @@ def main():
             raise SystemExit(f"Entreprise hors du volet M2 en boucle fermée (addendum §11) : {a.company}.")
         res = m2_boucle(a.company, a.seed, a.days)
         path = OUT / "m2" / f"boucle_{a.seed}_{a.company}.json"
+    elif a.cmd == "m2_verdict":
+        res = m2_verdict()
+        path = OUT / "m2" / "verdict.json"
     else:
         res = synthese(a.seed)
         path = OUT / str(a.seed) / "synthese.json"

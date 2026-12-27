@@ -81,6 +81,16 @@ def test_routage_A_execute_B_et_C_au_repli():
     assert set(tue) == {"S|A"}
 
 
+def test_journal_de_chaine_complet_meme_sans_action():
+    """Le journal publie chaque qualification de la chaîne, y compris celles qui ne donnent lieu à aucune action."""
+    e = _env(n_days=2, keys=("S|A", "S|B", "S|C"))
+    dec = _Stub(CHAIN)
+    out = dec.decide(1, S.InfoView(S._Run(e), 1))                         # mardi : seule A agit
+    assert set(out) == {"S|A"}
+    assert [(r["day"], r["key"], r["executable"]) for r in dec.log] == [
+        (1, "S|A", True), (1, "S|B", False), (1, "S|C", False)]
+
+
 # ------------------------------------------------------------------------------------------- chaîne réelle
 def _horizon(strategy=D.HORIZON_PLUS_FALLBACK):
     return D.HorizonDecider(RU.PERIODIC, {"service_level": 0.9, "review_days": 7,

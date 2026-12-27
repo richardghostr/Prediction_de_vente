@@ -181,3 +181,21 @@ Mise au point sur la graine de développement 50576 (49 jours, résultats non pr
    l'année suffit au motif B `censure_partielle`, si bien que les ruptures d'une politique dégradent ses propres A ;
    la règle `reprise_apres_absence` ne se déclenche pas si un jour censuré interrompt les 56 jours nuls (mesuré au §7,
    Z1 : A dans les 56 jours suivant un signal Z1).
+
+## 12. Addendum après exécution (27/12/2026), sans changement de critère
+
+1. **Arrêt de M2 en boucle fermée** chez « supermarché » et « réseau » (graine 50582) : `protection.protect` a levé
+   `TypeError` parce que la portée M2 (un quantile rétréci, sans rapports par durée) ne peut pas alimenter un mélange de
+   délais (plusieurs durées). Aucun résultat de ces deux entreprises n'a été produit ni lu. M2 n'est pas défini pour un
+   mélange : pour une décision dont la protection porte sur plus d'une durée, M2 reprend la portée M0 (même règle que
+   l'expérience L06, où M2 ne concernait que le délai fixe). Seules ces deux entreprises sont relancées, sur la même
+   graine 50582, aucune autre n'est rejouée. Une décision « nouvellement A » reste définie comme A sous M2 et non
+   qualifiée sous M0.
+2. **Journal complet de la chaîne** : les résultats de la campagne 50577 (SHA `1d90088`) comptent les décisions
+   transmises au moteur (actions et abstentions A « ne pas commander »). Le décideur publie désormais en plus le journal
+   de toutes les qualifications de la chaîne ; il sert aux comptes M2 (« nouvellement A »). La campagne 50577 n'est pas
+   rejouée (budget, graine consommée) ; ses comptes restent ceux du SHA `1d90088`.
+3. **Rejeu déterministe** des quatre autres entreprises du volet en boucle (même graine 50582, même code de décision)
+   pour publier le journal de chaîne : métriques M0 et M2 identiques, octet pour octet, à la première exécution.
+4. **Verdict** calculé par `experiment_m05_l07.py m2_verdict` à partir des seuls fichiers publiés
+   (`benchmark/l07/m2/verdict.json`), selon les règles du §8 sans modification.
