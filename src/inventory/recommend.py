@@ -33,6 +33,7 @@ import pandas as pd
 
 from src.inventory import contract as C
 from src.inventory import decision_settings as DS
+from src.inventory import recon_cache as RC
 from src.inventory import eligibility as E
 from src.inventory import forecast_contract as FC
 from src.inventory import protection as PR
@@ -379,6 +380,38 @@ STEPS = (("lecture_ventes", "Lecture des ventes", 1), ("historiques", "Historiqu
 CANCELLED = "calcul_annule"
 
 
+CALIB_COLUMNS = ["series_key", "origin", "h", "y_true", "y_pred", "censored", "closed"]
+
+
+def _calibration_rows(rows: pd.DataFrame, hist_all) -> pd.DataFrame:
+    """Prévisions reconstituées (h ≤ H_CAL) jointes à la vérité connue à t, série par série (jour absent écarté,
+    jour fermé prévu 0). M05-L10-BIS (STK-23) : une seule jointure au lieu d'une par série ; mêmes lignes, même
+    ordre (séries triées, ordre d'origine des lignes dans chaque série), mêmes valeurs que la version L10."""
+    if not len(rows):
+        return pd.DataFrame(columns=CALIB_COLUMNS)
+    rows = rows.loc[(rows["h"] <= D.H_CAL).to_numpy(), ["series_key", "origin", "h", "date", "y_pred"]]
+    # filtre ligne à ligne (identique s'il est fait à la fin) ; tri stable par série AVANT la jointure, qui garde
+    # l'ordre de la gauche : même ordre que l'ancien regroupement par série, sans recopier le résultat
+    rows = rows.iloc[np.argsort(rows["series_key"].to_numpy(str), kind="stable")]
+    truths = []
+    for k in pd.unique(rows["series_key"]):
+        s, p = str(k).split(" / ", 1)
+        if (s, p) not in hist_all:
+            continue
+        dates, y, st = hist_all[(s, p)]
+        truths.append(pd.DataFrame({"series_key": k, "date": dates, "y_true": y, "status": st}))
+    if not truths:
+        return pd.DataFrame(columns=CALIB_COLUMNS)
+    g = rows.merge(pd.concat(truths, ignore_index=True), on=["series_key", "date"], how="inner")
+    del rows
+    g = g[(g["status"] != "absent").to_numpy()]
+    closed = (g["status"] == "closed").to_numpy()
+    return pd.DataFrame({"series_key": g["series_key"].to_numpy(object), "origin": g["origin"].to_numpy(),
+                         "h": g["h"].to_numpy(), "y_true": g["y_true"].to_numpy(float),
+                         "y_pred": np.where(closed, 0.0, g["y_pred"].to_numpy(float)),
+                         "censored": (g["status"] == "stockout").to_numpy(), "closed": closed})
+
+
 def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str] = None,
             limit_series: Optional[int] = None, progress=None, cancel=None) -> Dict[str, Any]:
     """Calcule un jeu de recommandations immuable pour l'espace, le publie et renvoie son résumé.
@@ -452,14 +485,33 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     sub = panel[panel[date_col] <= origin]
     sub = sub[pd.MultiIndex.from_frame(sub[["store_id", "product_id"]].astype(str)).isin(series)]
     refusal = None
-    try:
-        rows, cache, binfo = BC.build(cfg, sub, through=origin, proc=proc, known_through=origin)
+    # L10-BIS (STK-23) : reconstitution réutilisée à l'identique si rien de ce qu'elle lit n'a changé
+    rkey = RC.key(organization_id=organization_id, workspace=ws.slug, dataset_version_id=dsv, run_id=run_id,
+                  run=run, config_path=Path(ws.config_path), settings_path=Path(ws.path) / "settings.yaml",
+                  procedure=proc.as_dict(), origin=origin, h_cal=D.H_CAL, engine_version=ENGINE_VERSION,
+                  backcast_version=BC.VERSION, panel=sub)
+    hit, why = RC.load(ws.path, rkey)
+    disk = {"statut": "reutilise" if hit else "calcule", "motif": None if hit else why,
+            "composantes_modifiees": RC.changed_components(ws.path, rkey) if why == "cle_differente" else []}
+    if hit:
+        rows, em, sel, binfo = hit
         lap("reconstitution_m04")
-        em, sel = BC.emit(cfg, sub, origin, proc=proc, cache=cache, known_through=origin)
         lap("emission_m04")
-    except BC.ModeleAvecEtat as exc:
-        refusal = {"code": "etalonnage_historique_indisponible", "detail": str(exc)}
-        rows, em, binfo, sel = pd.DataFrame(), pd.DataFrame(), {}, {}
+    else:
+        try:
+            rows, cache, binfo = BC.build(cfg, sub, through=origin, proc=proc, known_through=origin)
+            lap("reconstitution_m04")
+            em, sel = BC.emit(cfg, sub, origin, proc=proc, cache=cache, known_through=origin)
+            del cache                                   # L10-BIS : plus lu après l'émission (mémoire libérée)
+            lap("emission_m04")
+            rows = rows.loc[(rows["h"] <= D.H_CAL).to_numpy(), ["series_key", "origin", "h", "date", "y_pred"]]
+            sel = {k: v for k, v in (sel or {}).items() if k in ("model", "selection", "origin")}
+            binfo = {k: v for k, v in (binfo or {}).items()
+                     if k in ("cache", "origines_calculees", "reentrainements", "refus_entrainement")}
+            disk["enregistre"] = RC.save(ws.path, rkey, rows, em, sel, binfo)
+        except BC.ModeleAvecEtat as exc:
+            refusal = {"code": "etalonnage_historique_indisponible", "detail": str(exc)}
+            rows, em, binfo, sel = pd.DataFrame(), pd.DataFrame(), {}, {}
     methods = {}
     if len(em):
         for k, g in em.groupby("series_key"):
@@ -477,24 +529,8 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         forecasts=(em.assign(date=pd.to_datetime(em["date"]))[["series_key", "date", "h", "y_pred"]]
                    if len(em) else pd.DataFrame(columns=["series_key", "date", "h", "y_pred"])))
     # étalonnage : prévisions reconstituées + vérité connue à t (jamais la vérité future)
-    parts = []
-    if len(rows):
-        for k, g in rows.groupby("series_key"):
-            s, p = str(k).split(" / ", 1)
-            dates, y, st = hist_all[(s, p)] if (s, p) in hist_all else (None, None, None)
-            if dates is None:
-                continue
-            truth = pd.DataFrame({"date": dates, "y_true": y, "status": st})
-            g = g.merge(truth, on="date", how="inner")
-            g = g[g["status"] != "absent"]
-            closed = (g["status"] == "closed").to_numpy()
-            parts.append(pd.DataFrame({"series_key": k, "origin": g["origin"].to_numpy(), "h": g["h"].to_numpy(),
-                                       "y_true": g["y_true"].to_numpy(float),
-                                       "y_pred": np.where(closed, 0.0, g["y_pred"].to_numpy(float)),
-                                       "censored": (g["status"] == "stockout").to_numpy(), "closed": closed}))
-    calib = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
-        columns=["series_key", "origin", "h", "y_true", "y_pred", "censored", "closed"])
-    calib = calib[calib["h"] <= D.H_CAL].reset_index(drop=True)
+    calib = _calibration_rows(rows, hist_all)
+    del rows
     lap("donnees_etalonnage")
     # déclarations et sources par série
     src = {"slug": ws.slug, "run_id": run_id, "dataset_version_id": dsv, "bundle": bundle, "calibration": calib,
@@ -587,6 +623,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         "series": len(results), "reconstitution": {k: v for k, v in (binfo or {}).items()
                                                    if k in ("cache", "origines_calculees", "reentrainements",
                                                             "refus_entrainement")},
+        "cache_reconstitution": disk,
         "selection": {k: v for k, v in (sel or {}).items() if k in ("model", "selection", "origin")},
         "qualification_scientifique": QUALIFICATION["supermarche_experimental"],
         "qualification_simple": QUALIFICATION_SIMPLE,
@@ -761,10 +798,22 @@ def _days(pr, store: str, product: str) -> Optional[List[Dict[str, Any]]]:
     """Trajectoire projetée (jamais une observation) : stock vendable, réceptions, consommation, manque."""
     if pr is None or pr.days is None or pr.days.empty:
         return None
-    d = pr.days[(pr.days["store_id"] == store) & (pr.days["product_id"] == product)]
     cols = ["date", "sellable_start", "sellable_end", "receipts_confirmed", "receipts_planned", "consumption",
             "shortfall", "stockout"]
-    return [{k: r.get(k) for k in cols} for r in d[cols].to_dict("records")]
+    # L10-BIS (STK-23) : positions de chaque série indexées une fois par projection (même filtre d'égalité, mêmes
+    # lignes dans le même ordre) au lieu d'un filtrage de toute la table par série
+    idx = getattr(pr, "_days_index", None)
+    if idx is None or idx[0] is not pr.days:
+        dd = pr.days
+        pos = {}
+        for i, (s, p) in enumerate(zip(dd["store_id"].tolist(), dd["product_id"].tolist())):
+            pos.setdefault((s, p), []).append(i)
+        idx = (dd, pos, dd[cols])
+        pr._days_index = idx
+    hit = [i for k, v in idx[1].items() if k[0] == store and k[1] == product for i in v] \
+        if (store, product) not in idx[1] else idx[1][(store, product)]
+    d = idx[2].iloc[sorted(hit)] if hit else idx[2].iloc[:0]
+    return [{k: r.get(k) for k in cols} for r in d.to_dict("records")]
 
 
 def _reason(code: str) -> Dict[str, Any]:

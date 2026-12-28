@@ -210,11 +210,44 @@ def _candidate(cfg, ext: pd.DataFrame, spec, name: str, ors, horizon: int, proc:
         return _spaced(cfg, ext, spec, name, ors, horizon, proc,
                        cache_models if cache_models is not None else {}, fits if fits is not None else [])
     end = pd.Timestamp(ext[spec.date_col].max())
-    df = backtest(model, ext, ors, horizon, end, spec)
-    out = df[["series_key", "origin", "h", spec.date_col, "y_pred", "fallback_method"]].rename(
-        columns={spec.date_col: "date"})
+    # M05-L10-BIS (STK-23) : origines traitées par blocs. Chaque origine est prévue indépendamment par `backtest`
+    # (historique ≤ origine, mêmes contrôles) : les lignes sont identiques à un appel unique, mais seules les colonnes
+    # utiles d'un bloc sont gardées, avec des clés de série partagées au lieu d'une chaîne neuve par ligne.
+    parts, pool = [], {}
+    ors = list(ors)
+    for i in range(0, len(ors), ORIGIN_BLOCK):
+        try:
+            df = backtest(model, ext, ors[i:i + ORIGIN_BLOCK], horizon, end, spec)
+        except ValueError as exc:            # bloc sans aucune série connue : rien à prévoir dans CE bloc
+            if "No objects to concatenate" not in str(exc):
+                raise
+            continue
+        part = df[["series_key", "origin", "h", spec.date_col, "y_pred", "fallback_method"]].rename(
+            columns={spec.date_col: "date"})
+        del df
+        part["series_key"] = _shared(part["series_key"], pool)
+        part["fallback_method"] = _shared(part["fallback_method"], pool)
+        parts.append(part)
+    if not parts:                            # même erreur qu'un appel unique sur toutes les origines
+        raise ValueError("No objects to concatenate")
+    out = pd.concat(parts, ignore_index=True) if len(parts) != 1 else parts[0]
     out["model"] = name
     return out
+
+
+ORIGIN_BLOCK = 12               # origines par appel de `backtest` (mémoire bornée, résultat identique)
+
+
+def _shared(col: pd.Series, pool: Dict[Any, Any]) -> pd.Series:
+    """Même colonne (mêmes valeurs, type objet) dont les chaînes égales sont un seul objet Python. Une colonne qui
+    n'est pas entièrement textuelle (valeur manquante, nombre) est rendue telle quelle."""
+    vals = col.to_numpy(object)
+    if not len(vals) or pd.api.types.infer_dtype(vals, skipna=False) != "string":
+        return col
+    uniq, first, inv = np.unique(vals.astype(str), return_index=True, return_inverse=True)
+    objs = np.empty(len(uniq), dtype=object)
+    objs[:] = [pool.setdefault(u, vals[f]) for u, f in zip(uniq, first)]
+    return pd.Series(objs[inv.reshape(-1)], index=col.index, dtype=object)
 
 
 def _weekly_wape(rows: pd.DataFrame) -> Optional[float]:
@@ -269,6 +302,50 @@ def select(ct: pd.DataFrame, o: pd.Timestamp, proc: Procedure, *, sorted_by_orig
     return {"model": best, "selection": "selection_glissante", "origins": n_or, "scores": scores}
 
 
+class _SingleSelect:
+    """`select` pour UN seul candidat (chemin de production M05), M05-L10-BIS (STK-23) : les sommes hebdomadaires
+    (h = 1 … 7) de chaque (série, origine) sont calculées une fois au lieu d'une fois par fenêtre. Résultat identique
+    à `select` : avec un seul candidat, `ct` ne contient que h = 1 … 7 (`build`), une fenêtre d'origines contient
+    donc des groupes entiers (date ≤ origine + 7 ≤ o) ; mêmes groupes, mêmes lignes dans le même ordre, mêmes
+    sommes, même `wape` (contrôlé contre `select`, `tests/module05/test_m05_l10bis_perf.py`)."""
+
+    def __init__(self, ct: pd.DataFrame, proc: Procedure):
+        if len(proc.candidates) != 1:
+            raise ValueError("_SingleSelect : un seul candidat")
+        h = ct["h"].to_numpy()
+        if len(h) and (h.min() < 1 or h.max() > 7):
+            raise ValueError("_SingleSelect : lignes h = 1 … 7 seulement")
+        self.proc = proc
+        self.origins = np.sort(pd.unique(ct["origin"].to_numpy()))
+        w = ct
+        reach = w.groupby(["series_key", "origin"], sort=False)["h"].transform("max")
+        w = w[reach >= 7].dropna(subset=["y_true", "y_pred"])
+        wk = w.groupby(["series_key", "origin"], sort=False)[["y_true", "y_pred"]].sum()
+        org = wk.index.get_level_values("origin").to_numpy()
+        if len(org) and not (np.diff(org.astype("datetime64[ns]").astype(np.int64)) >= 0).all():
+            raise ValueError("_SingleSelect : `ct` doit être trié par origine (`_by_origin`)")
+        self.wk, self.wk_origin = wk, org
+
+    def __call__(self, o: pd.Timestamp) -> Dict[str, Any]:
+        from src.evaluation.metrics import wape
+        proc = self.proc
+        lo = (o - pd.Timedelta(days=proc.selection_days)).to_datetime64()
+        hi = (o - pd.Timedelta(days=7)).to_datetime64()
+        n_or = int(((self.origins >= lo) & (self.origins <= hi)).sum())
+        m = proc.candidates[0]
+        if n_or < proc.min_selection_origins:
+            return {"model": m, "selection": "selection_par_defaut", "origins": n_or, "scores": {}}
+        i0, i1 = self.wk_origin.searchsorted(lo, "left"), self.wk_origin.searchsorted(hi, "right")
+        wk = self.wk.iloc[i0:i1]
+        score = None
+        if len(wk) and float(wk["y_true"].sum()) > 0:
+            v = wape(wk["y_true"], wk["y_pred"])
+            score = float(v) if math.isfinite(v) else None
+        if score is None:
+            return {"model": m, "selection": "selection_par_defaut", "origins": n_or, "scores": {m: None}}
+        return {"model": m, "selection": "selection_glissante", "origins": n_or, "scores": {m: score}}
+
+
 def _truth(panel: pd.DataFrame, spec) -> pd.DataFrame:
     from src.evaluation.backtest import EVAL_TARGET, join_key
     col = EVAL_TARGET if EVAL_TARGET in panel.columns else spec.target
@@ -308,7 +385,8 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
     cand = pd.concat([reuse, *new], ignore_index=True) if (len(reuse) or new) else pd.DataFrame(
         columns=["series_key", "origin", "h", "date", "y_pred", "fallback_method", "model"])
     # une prévision ne lit jamais au-delà de son origine : seules les lignes d'origine ≤ through sont gardées
-    cand = cand[cand["origin"] <= through].reset_index(drop=True)
+    keep = (cand["origin"] <= through).to_numpy()
+    cand = cand.reset_index(drop=True) if keep.all() else cand[keep].reset_index(drop=True)
     info["origines_calculees"] = len(ors)
     last = pd.Timestamp(cand["origin"].max()) if len(cand) else None
     new_cache = Cache(proc.digest(), data_digest(panel, spec, last), last, cand, models, fits)
@@ -318,14 +396,26 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
     # que h = 1 … 7 ; seules ces lignes sont jointes à la vérité (même résultat, 7/H du volume en mémoire, L10-D)
     src = cand[(cand["h"] >= 1) & (cand["h"] <= 7)] if len(proc.candidates) == 1 else cand
     ct = _by_origin(src.merge(_truth(panel, spec), on=["series_key", "date"], how="left"))
-    picked = []
-    by_o = {pd.Timestamp(o): g for o, g in cand.groupby("origin", sort=True)}
-    for o, g in by_o.items():
-        sel = select(ct, o, proc, sorted_by_origin=True)
-        rows = g[g["model"] == sel["model"]].copy()
-        rows["selection"] = sel["selection"]
-        picked.append(rows)
-    out = pd.concat(picked, ignore_index=True) if picked else pd.DataFrame(columns=list(COLUMNS))
+    # M05-L10-BIS (STK-23) : même résultat que la concaténation des groupes par origine (ordre des origines croissant,
+    # ordre d'origine des lignes dans chaque groupe), sans copier chaque groupe.
+    chosen = {}
+    pick = _SingleSelect(ct, proc) if len(proc.candidates) == 1 else \
+        (lambda o: select(ct, o, proc, sorted_by_origin=True))
+    for o in sorted(pd.unique(cand["origin"])):
+        sel = pick(pd.Timestamp(o))
+        chosen[pd.Timestamp(o)] = (sel["model"], sel["selection"])
+    if chosen:
+        org = pd.to_datetime(cand["origin"])
+        want = org.map({o: m for o, (m, _) in chosen.items()})
+        mask = (cand["model"] == want).to_numpy()
+        if mask.all() and org.is_monotonic_increasing:   # cas courant (un candidat) : aucune ligne à déplacer ;
+            out = cand.copy(deep=False)                    # copie superficielle, le cache n'est jamais modifié
+        else:
+            out = cand[mask]
+            out = out.iloc[np.argsort(org[mask].to_numpy(), kind="stable")].reset_index(drop=True)
+        out["selection"] = pd.to_datetime(out["origin"]).map({o: v for o, (_, v) in chosen.items()}).to_numpy(object)
+    else:
+        out = pd.DataFrame(columns=list(COLUMNS))
     out["provenance"] = SIMULATED
     info["selection"] = out.groupby("selection")["origin"].nunique().to_dict() if len(out) else {}
     info["modeles"] = out.groupby("model")["origin"].nunique().to_dict() if len(out) else {}
