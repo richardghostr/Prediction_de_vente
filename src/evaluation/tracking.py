@@ -165,7 +165,7 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
             if cov and n_cov >= need:
                 if sum(c * n for c, n in cov) / n_cov < MIN_COVERAGE:
                     level = "watch"
-                    reasons.append("les ventes dépassent le quantile 90 % des ventes sur 7 jours plus souvent qu'attendu")
+                    reasons.append("les ventes dépassent le quantile nominal 90 % des ventes sur 7 jours plus souvent qu'attendu")
             elif cov:
                 not_eval.append(f"couverture du quantile 90 % des ventes sur 7 jours non évaluée : effectif insuffisant ({n_cov} "
                                 f"valeur(s), au moins {need})")
