@@ -1,0 +1,52 @@
+# M06 — Registre des défauts UX (UX-01 …)
+
+Ouvert en L00 sur `main` `e77fe93`. Instance QA isolée, données synthétiques (port 8061, `HORIZON_TODAY=2025-08-23`), comptes : administrateur, analyste, lecteur (organisation A), administrateur (organisation B).
+
+**Priorités**
+- **P0** : fuite entre organisations, action interdite rendue possible, donnée fausse présentée comme vraie, perte de données.
+- **P1** : information trompeuse ou impasse sur un parcours principal.
+- **P2** : gêne nette, incohérence, accessibilité non conforme.
+- **P3** : finition.
+
+**Preuves**
+- *code* : fichier et ligne ;
+- *observé* : capture `captures/avant/NN` ;
+- *mesuré* : `mesures_ux.json` ;
+- *HTTP* : requête rejouée ;
+- *hypothèse* : à confirmer.
+
+**Aucun P0 observé.**
+- L'organisation B ne voit que ses espaces (capture 62).
+- Le lecteur ne peut ni exporter ni écrire : le serveur répond 403 (HTTP).
+- Non testé en L00 : le changement d'organisation dans un même onglet sans rechargement. Il est porté au plan de validation (V-ISO-02).
+
+| ID | Écran | Description | Preuve | Utilisateur | Impact | Prio. | Correction proposée | Test | Lot |
+|---|---|---|---|---|---|---|---|---|---|
+| UX-01 | Fiche série | Texte « 8 fois sur 10 » et légende « Fourchette 80 % » affichés même quand aucune fourchette n'existe. La page Fiabilité dit pourtant « Fourchettes indisponibles » | code `series.js:81,90` ; observé 33 | tous | fausse promesse d'incertitude | **P1** | n'afficher le texte et la légende que si une fourchette est publiée ; sinon donner le motif (`band_motif`, comme `dashboard.js`) | unitaire (rendu sans bande) + e2e | L01 |
+| UX-02 | Tableau de bord, Prévisions, Stocks | « Exporter CSV » et les exports Stocks sont visibles par le lecteur. Le clic donne un 403 JSON brut | code `dashboard.js:32`, `forecasts.js:61`, `stocks.js:105-106` ; HTTP | lecteur | impasse, page JSON | **P1** | masquer selon `canWrite` / `ACTION_ROLES` (l'export exige le rôle analyste), avec une mention « Export réservé aux analystes ». Le serveur reste l'autorité | e2e par rôle | L01 |
+| UX-03 | Toutes | Unité brute « piece », singulier et pluriel mal gérés (« 461 piece », « piece prévu(e)s »), « u. » dans la fiche série | observé 18, 33 | tous | lisibilité, crédibilité | P2 | formateur d'unité unique (`pièce/pièces`, `kg`, `L`) utilisé partout | unitaire du formateur | L01 |
+| UX-04 | Tableau de bord | Les barres « Par produit » et « Par magasin » mettent des kg et des pièces sur un même axe | observé 18 | direction | comparaison trompeuse | **P1** | une échelle par unité (petits multiples) ou un filtre d'unité obligatoire. Jamais de somme entre unités | unitaire (agrégat par unité) + visuel | L01 |
+| UX-05 | Tableau de bord | 2 indicateurs sur 4 vides (« — » : chiffre d'affaires sans prix, an dernier). La carte « Ventes totales » est vide, seule la légende s'affiche | observé 18, 23 | direction | écran pauvre, questions | P2 | ne pas afficher un indicateur non calculable : le remplacer par l'action qui le rend possible (« Ajoutez les prix pour voir le chiffre d'affaires ») ; corriger la carte vide | e2e | L03 |
+| UX-06 | Tableau de bord / barre latérale | Deux chiffres « Fiabilité » qui se contredisent (± 10 % par semaine et ± 27 % par jour) sans indication de granularité visible | observé 18 | direction | confiance | P2 | toujours écrire la granularité (« par jour », « par semaine ») ; un seul chiffre de référence par écran | e2e texte | L03 |
+| UX-07 | Espace en échec | Exception anglaise brute « TrainingAuthorizationRevoked: Training authorization context is unavailable » en mode simple, et aucun h1 | observé 52 | tous | incompréhensible | **P1** | traduire les codes d'erreur côté interface (table de messages), avec l'action suivante. Garder le code en mode expert | unitaire (table) + e2e | L01 |
+| UX-08 | Navigation | Même page nommée « Modèles » (expert, palette) et « Fiabilité » (simple) | code `app.js:21` ; observé | tous | désorientation | P2 | un seul nom, quel que soit le mode (proposition : « Fiabilité des modèles ») | e2e libellés | L02 |
+| UX-09 | Navigation | Promotions et prix à venir rangés sous Données, « Compléter votre fichier » sous Prévisions | code `plan.js`, `fillfile.js` ; observé | achats, analyste | fonctions introuvables | P2 | ranger selon l'architecture cible (`ARCHITECTURE_INFORMATION.md`) | e2e navigation | L02 |
+| UX-10 | Stocks | Bandeau d'aperçu très long. Deux messages « Calcul annulé » contradictoires (état laissé par la recette). Priorités en listes de liens, sans file de travail | observé 20, 28-32 | achats, stocks | effort, doute | P2 | file de priorités unique, bandeau réduit, un seul état de calcul | e2e | L05 |
+| UX-11 | Stocks, Modèles, Tableau de bord | Débordement horizontal de page : 22 px à 320 px (Stocks, Modèles), 5 px (tableau de bord) ; 109 px à 375 px en mode expert (Modèles) | mesuré | mobile | défilement latéral (WCAG 1.4.10) | P2 | conteneurs `min-width:0`, tableaux défilants dans leur cadre ; contrôle automatique de débordement dans la CI | e2e largeurs | L04 |
+| UX-12 | Tableau de bord, Modèles, fiche série | Graphiques ECharts sans nom accessible (aucun des graphiques mesurés n'est nommé). Éléments interactifs sans nom : Données 4, Prévisions 1 | mesuré | lecteur d'écran | non perceptible (WCAG 1.1.1, 4.1.2) | P2 | `role="img"` + `aria-label` récapitulatif, tableau équivalent (la bascule existe déjà), noms sur les boutons icônes | axe automatique + manuel | L04 |
+| UX-13 | Stocks, Données | Cibles inférieures à 24 px : Stocks 15, Données 8, onglet Suivi 3 | mesuré | tactile, motricité | WCAG 2.5.8 | P2 | hauteur minimale de 24 px (44 px sur mobile pour les actions principales) | mesure automatique | L04 |
+| UX-14 | Coque | Aucun lien d'évitement. Les badges 1-5 de la navigation ressemblent à des compteurs | mesuré ; observé | clavier, tous | WCAG 2.4.1 ; confusion | P3 | lien « Aller au contenu » ; afficher les raccourcis sous forme de touches (`kbd`) | e2e | L02 |
+| UX-15 | Connexion | Logo « H » différent de l'icône de l'application. L'écran passe en sombre selon le système, avant le choix de l'utilisateur | observé 01 | tous | identité | P3 | identité unique (L03) | visuel | L03 |
+| UX-16 | Mobile | Titres tronqués (« Tableau de b… »), tableau « Comment lire » rogné, « ± 10 % » coupé en fin de ligne | observé 03-12 | mobile | lisibilité | P3 | titres sur deux lignes, espaces insécables dans les valeurs | e2e largeurs | L04 |
+| UX-17 | Barre latérale | Noms d'espaces tronqués ou ambigus | observé | multi-espaces | erreur d'espace | P3 | nom complet en info-bulle et dans le sélecteur ; organisation affichée | e2e | L02 |
+| UX-18 | Données, Modèles | « il y a 493 jours » : date relative calculée avec l'horloge du navigateur alors que le serveur fixe une autre date | observé ; **hypothèse** : artefact QA (`HORIZON_TODAY`) | tous | âge des données faux si les horloges divergent | P2 | âge calculé côté serveur, ou date de référence fournie par l'API | unitaire + e2e avec date serveur | L03 |
+| UX-19 | Raccourcis | Le dialogue annonce « 1 · 2 · 3 · 4 » alors que la touche 5 (Stocks) existe | code `app.js:436` | clavier | découvrabilité | P3 | générer la liste depuis `VIEWS` | unitaire | L02 |
+| UX-20 | Toutes | Aucun filtre partagé (magasin, rayon, période) entre les vues ; contexte perdu à chaque changement de vue | code ; observé | direction, achats | répétition | P2 | contexte partagé dans l'URL, remis à zéro à chaque changement d'espace ou d'organisation (D-M06-05) | e2e + test d'isolation | L02 |
+| UX-21 | Toutes | ECharts (1,03 Mo) chargé sur chaque page, même sans graphique | code `index.html` | tous | poids initial | P2 | chargement à la demande (`import()` dynamique, autorisé par la CSP `'self'`) ou graphiques SVG maison | mesure du poids | L06 |
+| UX-22 | Toutes | Environ 135 `addEventListener` pour 2 `removeEventListener`. Nœuds DOM en hausse (4 977 → 10 060) au fil des navigations | code ; mesuré ; **hypothèse** : nœuds détachés | session longue | mémoire | P3 | délégation d'événements par vue, nettoyage à la sortie ; mesure de tas sur 50 navigations | mesure CDP | L06 |
+| UX-23 | Stocks | Six onglets ; actions dispersées (suivi, préparation, imports) | observé 28-32 | achats | effort | P2 | file de travail + fiche ; préparation et imports déplacés vers Données | e2e parcours P-11 à P-14 | L05 |
+| UX-24 | Toutes | Un texte à contraste faible mesuré sur presque chaque page ; 21 dans la palette de commandes | mesuré | malvoyants | WCAG 1.4.3 | P2 | identifier l'encre `--muted` concernée ; ratio de 4,5:1 minimum | mesure automatique | L04 |
+| UX-25 | Mode simple / expert | La bascule change libellés et colonnes sans dire ce qui change | observé 18 / 40 | tous | désorientation | P2 | message de changement ; même structure de page dans les deux modes | e2e | L02 |
+| UX-26 | Compte | Pas de profil ni de changement de mot de passe (PASSWORD-RESET, M02) | code | tous | autonomie | P2 | page Paramètres > Profil. Le flux mot de passe dépend de M02 et n'est pas inventé côté interface | e2e + sécurité | L09 |
+
+Défaut documentaire associé (L00) : `docs/module_05/TRANSMISSION_MODULE_06.md` §3 cite **L10-10** comme ouvert alors que `RAPPORT_L10_BIS.md` (§1, §6, §8) le déclare **résolu**. Selon ce rapport, la correction a été vérifiée par la recette navigateur 86/86 (L00 ne l'a pas rejouée). Le débordement de page de 22 px à 320 px mesuré en L00 (UX-11) touche Stocks et Modèles, mais l'élément en cause n'a pas été identifié. Il est suivi sous UX-11, sans rouvrir L10-10 (voir `AUDIT_UX_UI.md` §7).

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon M06-L00 — Comparer les trois directions</title>
+<style>
+  :root { --ink: #1b2230; --muted: #5b6676; --line: #dde1e8; --bg: #eef0f4; --panel: #fff; --acc: #1b64be; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 16px 24px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  h1 { font-size: 19px; margin: 0 0 4px; } p { margin: 0 0 6px; color: var(--muted); max-width: 110ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .bar button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 6px 12px; cursor: pointer; min-height: 34px; }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .bar .sep { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
+  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  main { padding: 16px 24px 40px; }
+  .dir { display: grid; grid-template-columns: minmax(0, 1fr) 392px; gap: 16px; margin-bottom: 26px; }
+  .dir[hidden] { display: none; }
+  .dir h2 { grid-column: 1 / -1; font-size: 16px; margin: 0; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .dir h2 a { font-size: 13px; font-weight: 400; color: var(--acc); }
+  .dir .why { grid-column: 1 / -1; margin: -6px 0 0; }
+  .frame { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .frame .cap { font-size: 12px; color: var(--muted); padding: 4px 10px; border-bottom: 1px solid var(--line); }
+  iframe { display: block; border: 0; width: 100%; }
+  .desk iframe { height: 760px; } .mob iframe { width: 390px; height: 760px; }
+  .side-by-side .dir { grid-template-columns: 1fr; }
+  .side-by-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .side-by-side .mob { display: none; } .side-by-side .desk iframe { height: 640px; }
+  table { border-collapse: collapse; background: var(--panel); font-size: 13px; margin-top: 8px; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  @media (max-width: 900px) { .dir { grid-template-columns: 1fr; } .side-by-side { grid-template-columns: 1fr; } .mob iframe { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Horizon, module 06 (L00) : trois directions visuelles à comparer</h1>
+  <p>Prototypes de conception sur <b>données synthétiques</b> partagées (aucune donnée réelle, aucun résultat de modèle Horizon, aucune promesse de prédiction commerciale). Les écrans grisés sont hors périmètre. Chaque prototype fonctionne seul, sans connexion ni dépendance externe.</p>
+  <div class="bar" role="group" aria-label="Affichage">
+    <button type="button" data-show="all" aria-pressed="true">Les trois, l'une après l'autre</button>
+    <button type="button" data-show="a" aria-pressed="false">A seule</button>
+    <button type="button" data-show="b" aria-pressed="false">B seule</button>
+    <button type="button" data-show="c" aria-pressed="false">C seule</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" id="sbs" aria-pressed="false">Côte à côte (ordinateur)</button>
+    <span class="sep" aria-hidden="true"></span>
+    <label>Même écran pour les trois :
+      <select id="screen"><option value="">écran d'accueil</option><option value="ventes">Ventes</option><option value="previsions">Prévisions</option><option value="stocks">Stocks</option><option value="produit/N%7CBEU-250">Fiche produit (Beurre, Nord)</option></select></label>
+  </div>
+</header>
+<main id="m">
+  <section class="dir" data-d="a"><h2>A. Executive Intelligence <a href="a-executive/index.html" target="_blank" rel="noopener">ouvrir en plein écran</a></h2>
+    <p class="why">Lecture rapide pour la direction : une phrase-titre répond à la question de la page, peu de cadres, titres à empattements, navigation horizontale.</p>
+    <div class="frame desk"><div class="cap">Ordinateur</div><iframe title="Direction A, ordinateur" src="a-executive/index.html"></iframe></div>
+    <div class="frame mob"><div class="cap">Mobile, 390 px</div><iframe title="Direction A, mobile" src="a-executive/index.html"></iframe></div></section>
+  <section class="dir" data-d="b"><h2>B. Operational Intelligence <a href="b-operational/index.html" target="_blank" rel="noopener">ouvrir en plein écran</a></h2>
+    <p class="why">Poste de travail quotidien : file de décisions et détail côte à côte, tableaux denses, clavier d'abord (j / k, /, g puis lettre), vues enregistrées.</p>
+    <div class="frame desk"><div class="cap">Ordinateur</div><iframe title="Direction B, ordinateur" src="b-operational/index.html"></iframe></div>
+    <div class="frame mob"><div class="cap">Mobile, 390 px</div><iframe title="Direction B, mobile" src="b-operational/index.html"></iframe></div></section>
+  <section class="dir" data-d="c"><h2>C. Horizon Signature <a href="c-signature/index.html" target="_blank" rel="noopener">ouvrir en plein écran</a></h2>
+    <p class="why">Identité propre : la ligne d'horizon (observé en bleu, prévu en orange), contexte lu comme une phrase, frise des 14 prochains jours, navigation par univers.</p>
+    <div class="frame desk"><div class="cap">Ordinateur</div><iframe title="Direction C, ordinateur" src="c-signature/index.html"></iframe></div>
+    <div class="frame mob"><div class="cap">Mobile, 390 px</div><iframe title="Direction C, mobile" src="c-signature/index.html"></iframe></div></section>
+  <h2 style="font-size:16px">Repères de comparaison</h2>
+  <table><thead><tr><th scope="col">Critère</th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th></tr></thead><tbody>
+    <tr><th scope="row">Public principal</th><td>direction, petit commerce</td><td>achats, gestion des stocks, analyste</td><td>tous, avec une identité de marque</td></tr>
+    <tr><th scope="row">Navigation</th><td>barre horizontale, onglets en bas sur mobile</td><td>rail d'icônes, recherche, raccourcis</td><td>barre latérale par univers, tiroir sur mobile</td></tr>
+    <tr><th scope="row">Densité</th><td>faible</td><td>forte</td><td>moyenne</td></tr>
+    <tr><th scope="row">Typographie</th><td>Palatino Linotype + Segoe UI</td><td>Segoe UI 13 px, chiffres tabulaires</td><td>Bahnschrift + Segoe UI</td></tr>
+    <tr><th scope="row">Graphique distinctif</th><td>courbe principale annotée</td><td>petits multiples, matrice situation × magasin</td><td>frise des ruptures, carte de chaleur hebdomadaire</td></tr>
+    <tr><th scope="row">Stocks</th><td>listes par situation</td><td>file triée + détail</td><td>colonnes par échéance</td></tr>
+  </tbody></table>
+  <p style="margin-top:10px">Polices : toutes sont livrées avec Windows 10 et 11 ; ailleurs, une police système de remplacement s'applique.</p>
+</main>
+<script>
+  // Script de la page de comparaison seulement (fichier autonome, ouvert en local).
+  (function () {
+    var m = document.getElementById("m");
+    document.querySelectorAll("[data-show]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll("[data-show]").forEach(function (o) { o.setAttribute("aria-pressed", o === b); });
+        document.querySelectorAll(".dir").forEach(function (d) { d.hidden = b.dataset.show !== "all" && d.dataset.d !== b.dataset.show; });
+      });
+    });
+    var sbs = document.getElementById("sbs");
+    sbs.addEventListener("click", function () {
+      var on = sbs.getAttribute("aria-pressed") !== "true"; sbs.setAttribute("aria-pressed", on);
+      if (on) { var w = document.createElement("div"); w.className = "side-by-side"; w.id = "w"; document.querySelectorAll(".dir").forEach(function (d) { w.appendChild(d); }); m.insertBefore(w, m.firstChild); }
+      else { var w2 = document.getElementById("w"); while (w2.firstChild) m.insertBefore(w2.firstChild, w2); w2.remove(); }
+    });
+    document.getElementById("screen").addEventListener("change", function (e) {
+      var v = e.target.value;
+      document.querySelectorAll("iframe").forEach(function (f) {
+        var base = f.getAttribute("src").split("#")[0];
+        var route = v || (base.indexOf("b-operational") >= 0 ? "file" : "accueil");
+        f.src = base + "#" + route;
+      });
+    });
+  })();
+</script>
+</body>
+</html>

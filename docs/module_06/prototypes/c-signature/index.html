@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon — Direction C, Horizon Signature (prototype)</title>
+<link rel="stylesheet" href="../shared/charts.css">
+<link rel="stylesheet" href="c.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="shell">
+  <aside class="side" id="side" aria-label="Navigation principale">
+    <a class="brand" href="#accueil"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 15h20" stroke="#f47230" stroke-width="2.2"/><path d="M5 15a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M3 19h20" stroke="currentColor" stroke-width="1" opacity=".5"/></svg><span>Horizon</span></a>
+    <div class="space"><span>Espace</span><b>Épicerie Durand</b><small>démonstration</small></div>
+    <nav>
+      <p class="grp">Piloter</p><a href="#accueil" data-r="accueil">Vue d'ensemble</a><a href="#ventes" data-r="ventes">Ventes</a>
+      <p class="grp">Prévoir</p><a href="#previsions" data-r="previsions">Prévisions</a>
+      <p class="grp">Approvisionner</p><a href="#stocks" data-r="stocks">Priorités de stock</a>
+      <p class="grp">Données et modèles</p><span class="off" title="Hors périmètre du prototype">Imports et qualité</span><span class="off" title="Hors périmètre du prototype">Fiabilité des modèles</span>
+    </nav>
+    <button class="theme" id="theme" type="button" aria-pressed="false">Thème sombre</button>
+    <p class="synth" role="note">Données synthétiques. Prototype de conception : aucune donnée ni décision réelle.</p>
+  </aside>
+  <div class="body">
+    <header class="ctxbar">
+      <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+      <p class="ctx" id="ctx"></p>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<script src="../shared/data.js"></script>
+<script src="../shared/core.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="c.js"></script>
+</body>
+</html>
