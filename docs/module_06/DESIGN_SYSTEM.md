@@ -1,0 +1,94 @@
+# M06 — Design system Horizon Pilotage (appliqué, L03)
+
+**Statut** : appliqué en L03 (28/12/2026), en attente de validation esthétique du propriétaire. Remplace, pour
+l'interface réelle, les jetons proposés en L00 (`DESIGN_SYSTEM_PROPOSE.md`, conservé pour l'historique).
+Source unique : `src/web/assets/app.css` (en-tête « Jetons ») ; `shell.css` n'en déclare aucun (D-M06-31).
+
+## 1. Principes
+
+- Logiciel professionnel B2B, sobre : aucune illustration, aucun dégradé décoratif, aucune ombre portée sur les
+  cartes, rayons de 4 à 8 px, icônes seulement là où elles aident à lire (navigation, actions, états).
+- La couleur porte un sens : action, état, ou nature d'une donnée (observé, prévision, comparaison, simulation,
+  rupture, indisponible). Elle n'est jamais le seul porteur (flèche, libellé, légende, tableau).
+- Chiffres tabulaires partout (`font-variant-numeric: tabular-nums` sur `body`).
+- Densité pensée pour 1366×768 : contexte, situation et indicateurs visibles sans défiler (recette).
+
+## 2. Couleurs (clair / sombre)
+
+Contraste mesuré sur le fond (`--bg`) puis la surface (`--surface`) ; seuil WCAG : 4,5:1 texte, 3:1 éléments.
+
+| Rôle | Jeton | Clair | Sombre | Contraste clair | Contraste sombre |
+|---|---|---|---|---|---|
+| Fond | `--bg` | #f4f6f8 | #0e1925 | — | — |
+| Surface / surfaces secondaires | `--surface`, `-2`, `-3`, `--raised` | #ffffff, #f1f4f6, #e6ebef | #142334, #1a2c40, #22364b | — | — |
+| Texte principal | `--ink` | #15263a | #e8eef3 | 14,2 / 15,3 | 15,2 / 13,6 |
+| Texte secondaire | `--ink-2` | #3c4f62 | #c3cfd9 | 7,8 / 8,4 | 11,2 / 10,0 |
+| Texte d'appoint | `--ink-3` | #536577 | #a3b3c1 | 5,6 / 6,0 | 8,3 / 7,4 |
+| Libellés discrets | `--ink-4` | #5c6e80 | #90a2b2 | 4,9 / 5,3 | 6,8 / 6,1 |
+| Bordures | `--border`, `--border-strong`, `--grid` | #dfe5e9, #c3ccd5, #e3e8ec | #2b3e52, #42566b, #26384b | — | — |
+| Action (bouton principal) | `--accent` / `--accent-ink` | #007966 / blanc | #69dcc2 / #0b2031 | 5,4 (texte du bouton) | 10,0 |
+| Lien | `--link` | #006556 | #69dcc2 | 6,5 / 7,0 | 10,7 / 9,6 |
+| Sélection | `--selection` | #e2f3ef | #173a3b | — | — |
+| Focus | `--focus` | #0b7fbf | #69dcc2 | 4,0 / 4,4 | 10,7 / 9,6 |
+| Succès | `--good-ink` | #0b6b35 | #6fdc9d | 6,1 / 6,6 | 10,5 / 9,4 |
+| Information | `--info-ink` | #0a5e8c | #8ccbf0 | 6,5 / 7,0 | 10,1 / 9,0 |
+| Avertissement | `--warning-ink` | #7a5200 | #f7cd6b | 6,4 / 6,9 | 11,7 / 10,5 |
+| Sérieux | `--serious-ink` | #9a3c10 | #f5ae86 | 6,4 / 6,9 | 9,5 / 8,6 |
+| Erreur / critique | `--critical-ink` | #b02223 | #f59293 | 6,3 / 6,8 | 8,0 / 7,1 |
+| Navigation | `--nav-top/bottom`, `--nav-ink`, `--nav-mark` | #102c3e → #0b2031, #d9e5ec, #69dcc2 | #0d2233 → #081826 | 11,3 (texte) | — |
+
+Chaque état a aussi une teinte pleine (`--good`, `--info`, …) pour les puces et une teinte douce (`-soft`) pour les
+fonds de bandeau.
+
+**Données** (graphiques) :
+
+| Nature | Jeton | Clair | Sombre |
+|---|---|---|---|
+| Observé | `--obs` | #257de0 | #338ced |
+| Prévision | `--fc` | #f47230 | #e76624 |
+| Comparaison historique | `--cmp` | #7d8b99 | #8899a9 |
+| Simulation | `--sim` | #00a383 | #00a888 |
+| Rupture | `--rupture` | = `--critical` | = `--critical` |
+| Indisponible | `--na` | #c3ccd5 | #42566b |
+
+Palette observé / prévision / simulation passée au validateur de palettes (bande de luminosité, séparation en
+vision des couleurs altérée) dans les deux thèmes. Réserve : l'orange de prévision en clair est à 2,88:1 sur la
+surface ; il est toujours accompagné de la légende, d'un trait de séparation au dernier jour observé et d'un
+tableau équivalent (requalification en L04).
+
+## 3. Typographie
+
+Inter locale (OFL, `assets/fonts/`), repli système. Échelle : 11,5 / 12,5 / 14 (texte) / 15 / 17 / 20 px, chiffres
+clés 26 px (`--fs-num`). Poids 400, 500, 600, 700. Titres de page 20 px, de section 15-17 px.
+
+## 4. Géométrie
+
+| Jeton | Valeur |
+|---|---|
+| Espacements `--sp-1` … `--sp-6` | 4, 8, 12, 16, 24, 32 px |
+| Rayons `--r-sm`, `--r`, `--r-lg` | 4, 6, 8 px |
+| Hauteurs de contrôle `--h-sm`, `--h`, `--h-lg` | 28, 32, 40 px (40 sur la connexion et sur écran tactile) |
+| Barre latérale / barre de contexte | 236 / 52 px ; contenu ≤ 1 480 px |
+| Élévation | ombres seulement sur les éléments flottants (menus, toast, fenêtres) |
+
+## 5. Mouvement (D-M06-37)
+
+`--t-fast` 120 ms (survol, contrôles), `--t-comp` 180 ms (composants), `--t-panel` 220 ms (tiroir, panneaux),
+graphiques 260 ms ; courbe `--ease`. `prefers-reduced-motion` : aucune transition ni animation de graphique.
+
+## 6. Composants et états
+
+| Composant | Fichier | États |
+|---|---|---|
+| Bouton (`.btn`, `.primary`, `.ghost`, `.sm`) | `app.css` | repos, survol, actif, focus visible, indisponible, chargement (`aria-busy`) |
+| Champ, liste, segment | `app.css` | repos, focus, lecture seule, indisponible, invalide (`aria-invalid`) |
+| Variation (`components.variation`) | `components.js` | favorable, défavorable, neutre, stable, absente (rien) |
+| Fait de contexte, indicateur (`kpiCell`), indicateur remplacé par une action (`kpiAction`) | `components.js` | complet, partiel (`.partial`), non calculable → action |
+| Situation (`statusItem`) | `components.js` | information, avertissement, sérieux, critique ; action selon les droits |
+| En-tête de section, bascule graphique / tableau | `components.js` | — |
+| Étiquette (`.tag`) | `app.css` | à jour, à compléter, ancienne, période passée |
+| Graphique (`charts.js`) | `charts.js` | chargement (squelette), dessiné, échec (`.chart-fail`), sans fourchette (dit) |
+| Connexion | `boot.js`, `app.css` | vide, erreur de champ, erreur serveur, envoi, trop de tentatives (429) |
+
+Une galerie de composants séparée n'a pas été jugée utile : les états sont couverts par la recette navigateur et
+les captures (`captures/l03/recette/`).

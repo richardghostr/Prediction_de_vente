@@ -1,6 +1,6 @@
 # M06 — Plan d'implémentation (L00 à L11)
 
-**Statut** : proposition. Seul L00 est autorisé et livré. **L01 attend la validation du propriétaire.** Les lots L02 et L03 attendent en plus le choix de la direction (D-M06-01).
+**Statut** (28/12/2026) : L00 (`21587f4`), L01 (`1777013`) et L02 (`a4b95c5`) livrés et validés par le propriétaire ; direction Horizon Pilotage adoptée (D-M06-01). **L03 livré, en attente de validation esthétique du propriétaire** (`RAPPORT_L03.md`). L04 et suivants : non autorisés.
 
 ## 1. Options technologiques (audit technique frontend)
 
@@ -32,7 +32,7 @@ Point de départ :
 | **L00** | audit, inventaire, parcours, architecture de l'information, design system, prototypes A/B/C, plans | — | — | livré (ce document) | captures, mesures, CI |
 | **L01** | corrections P1 sans refonte : fourchette réelle seulement, exports masqués selon le rôle, formateur d'unités, une échelle par unité, table de messages d'erreur. Correction documentaire L10-10 | UX-01, 02, 03, 04, 07 | validation L00 | 0 P1 ouvert ; aucune régression | unitaires (`node:test`) des formateurs et de la table de messages ; e2e par rôle (lecteur, analyste, administrateur) ; recettes M05 rejouées |
 | **L02** | coque et architecture de l'information : navigation par univers, renommages, déplacements, contexte partagé dans l'URL, remise à zéro au changement d'espace ou d'organisation, lien d'évitement, raccourcis générés | UX-08, 09, 14, 17, 19, 20, 25 | L01, D-M06-01 | toutes les anciennes ancres redirigées ; test d'isolation V-ISO-02 vert | e2e navigation, isolation, redirections |
-| **L03** | direction artistique : jetons, typographie, identité (connexion comprise), accueil « ce qui compte aujourd'hui », indicateurs calculables seulement, âge des données côté serveur | UX-05, 06, 15, 18 | D-M06-01 | captures avant / après validées par le propriétaire | e2e textes ; captures |
+| **L03** | direction artistique : jetons, typographie, identité (connexion comprise), accueil « ce qui compte aujourd'hui », indicateurs calculables seulement, âge des données côté serveur | UX-05, 06, 15, 18 | D-M06-01 | captures avant / après validées par le propriétaire | e2e textes ; captures. **Livré (28/12)** avec les corrections préalables UX-28 (mesure avec tâche réelle), UX-29, UX-32, mobile < 400 px et recherche de magasins au-delà de 2 000 : `RAPPORT_L03.md` |
 | **L04** | accessibilité et responsive : graphiques nommés + tableau, cibles, contraste, débordement nul de 320 à 1920 px ; contrôles automatiques en CI | UX-11, 12, 13, 16, 24 | L03 | objectifs de `AUDIT_UX_UI.md` §5 atteints ; tests manuels NVDA consignés | audit automatique (script L00 étendu) ; manuel |
 | **L05** | Approvisionner : file de travail, fiche produit unique (ventes, prévision, stock, décision, simulation), suivi depuis la fiche | UX-10, 23 | L02, L04 | parcours P-11 à P-15 sans changement d'onglet ; niveaux A/B/C et motifs inchangés | e2e parcours ; recette M05 L10 |
 | **L06** | Piloter : ventes, comparaison de périodes, vues enregistrées, export de la sélection, an dernier si 364 j d'historique ; graphiques chargés à la demande ; nettoyage des écouteurs | UX-21, 22 | L04 | P-07 possible ; JS initial ≤ 150 Ko compressé hors graphiques ; tas stable sur 50 navigations | e2e ; mesures CDP |

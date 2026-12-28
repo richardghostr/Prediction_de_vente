@@ -101,3 +101,33 @@ Défauts trouvés et corrigés pendant L02 :
 | UX-30 | `app.js` : déclaration en double (`toggleSpaceMenu`), invisible à `node --check` (lecture CommonJS), fatale en module ES | **résolu** `e5c4c34` ; test `test_every_web_script_parses_as_an_es_module` |
 | UX-31 | Navigation rapide A → B → A : le second routage (`popstate` après `hashchange`) annulait la lecture du résumé, la vue s'affichait « Pas encore de prévisions » pour un espace entraîné | **résolu** `e5c4c34` (D-M06-25) ; recette « réponse tardive » |
 | UX-32 | Session close par un changement de rôle : des pages lues moins d'une minute avant restent affichées depuis le cache jusqu'à la prochaine lecture non mise en cache (comportement antérieur à L02) | ouvert, P3 : le serveur refuse toute lecture et action (401) ; purge à prévoir avec le lot sécurité de l'interface |
+
+## Résultats L03 (28/12/2026)
+
+Rapport : `RAPPORT_L03.md`. Preuves : `captures/l03/` (avant / après, recette), recettes
+`tests/e2e/recette_m06_l03.mjs` (**45/45**), `recette_m06_l03_session.mjs` (**15/15**), `recette_m06_l03_ux28.mjs`
+(**8/8**), mesures `perf_m06_l03.mjs` (`captures/l03/perf_avant.json`, `perf_apres.json`).
+
+| ID | Statut | Correction | Preuve |
+|---|---|---|---|
+| UX-05 | **résolu** | Synthèse : aucun indicateur vide. Chiffre d'affaires sans prix → motif + « Compléter les prix » (droit d'écriture) ; montants par devise ; comparaison « an dernier » affichée seulement si elle existe ; graphique total jamais vide (une courbe par unité) | recette scénarios 6, 7, 8 ; `22-devises-modele-obsolete-1366.png` |
+| UX-06 | **résolu** | « Écart moyen mesuré » toujours avec sa granularité (« par semaine », « jour par jour ») sur la Synthèse et dans la barre latérale ; un seul indicateur d'écart par écran | recette « écart moyen avec sa granularité » |
+| UX-15 | **résolu** | connexion refaite avec le symbole Horizon ; thème choisi posé avant le premier rendu | recette « aucun flash » ; `apres/connexion-*.png` |
+| UX-18 | **résolu** | âge et fraîcheur calculés par le serveur (`summary.freshness`, D-M06-34) ; « il y a N jours » et « période passée » lus dans la réponse | `test_web_api` (fraîcheur), recette scénario 9 (391 jours) |
+| UX-28 | **résolu, mesuré avec une tâche réelle** | entraînement soumis (202) puis observé « running » avec le worker ; 6 allers-retours : écouteurs `job` Synthèse 0, Fiabilité 1 (celui de la vue affichée), écouteurs du document 6 → 6, tas 14,4 → 12,8 Mio | `captures/l03/ux28.json` |
+| UX-29 | **résolu** | ECharts chargé à la demande (D-M06-32) : connexion 413 → 92 Kio, ECharts absent | `perf_*.json`, recette « ECharts non téléchargé » |
+| UX-32 | **résolu** | cache servi seulement après confirmation de session ; 401 = purge et fermeture dans tous les onglets (D-M06-28) | `recette_m06_l03_session.mjs` 15/15 |
+
+Défauts trouvés et corrigés pendant L03 :
+
+| ID | Description | Statut |
+|---|---|---|
+| UX-33 | Barre des univers sous 400 px : « Données » coupé | **résolu** (D-M06-30), recette « quatre univers visibles à 320 » |
+| UX-34 | Au-delà de 2 000 magasins, un magasin hors des 2 000 premiers était introuvable dans le sélecteur | **résolu** (D-M06-29), `test_web_api` (recherche), `test_api_ui` |
+| UX-35 | Connexion : message serveur anglais (« Invalid email or password ») affiché tel quel | **résolu** côté client (message français), serveur inchangé |
+| UX-36 | « impossible de afficher » (élision) dans les messages d'erreur | **résolu** `errors.js` |
+| UX-37 | Variation nulle affichée « — 0,0 % », lisible comme une baisse | **résolu** : « stable » (`components.test.mjs`) |
+| UX-38 | Thème clair : `--ink-4` à 4,44:1 sur le fond (sous 4,5:1) | **résolu** (#5c6e80, 4,85:1) |
+
+Ouvert : orange de prévision en thème clair à 2,88:1 sur la surface (élément graphique, sous 3:1) — compensé par la
+légende, le trait de séparation et le tableau équivalent ; à requalifier en L04 (accessibilité).

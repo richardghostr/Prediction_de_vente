@@ -2,6 +2,8 @@
 
 **Statut** : trois directions sont proposées. **Aucune n'est choisie** : le choix revient au propriétaire (D-M06-01). Les jetons ci-dessous sont communs aux trois, sauf mention contraire.
 
+> Mise à jour L03 (28/12/2026) : la direction Horizon Pilotage est adoptée (D-M06-01) et le système appliqué est décrit dans `DESIGN_SYSTEM.md`. Ce document reste la trace des propositions L00-L02.
+
 ## 1. Intention
 
 Horizon doit être **premium, sobre et reconnaissable**.

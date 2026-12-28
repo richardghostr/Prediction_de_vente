@@ -1,0 +1,92 @@
+{
+ "name": "ux32-session",
+ "ok": 16,
+ "total": 16,
+ "checks": [
+  {
+   "id": "expiration : aucune donnée affichée à la navigation suivante",
+   "ok": true,
+   "detail": "{\"data\":false,\"auth\":true,\"msg\":\"Votre session a pris fin : elle a expiré, ou vos droits ont été modifiés par un administrateur. Reconnectez-vous pour continuer avec vos droits actuels ; rien n’a été modifié par l’action interrompue.\"}"
+  },
+  {
+   "id": "expiration : message français explicite",
+   "ok": true,
+   "detail": "Votre session a pris fin : elle a expiré, ou vos droits ont été modifiés par un administrateur. Reconnectez-vous pour continuer avec vos droits actuels ; rien n’a été modifié par l’action interrompue."
+  },
+  {
+   "id": "changement de rôle : page en cache non affichée, retour à la connexion",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "retrait d'un espace : plus aucune vue de cet espace, autre espace ouvert",
+   "ok": true,
+   "detail": "200 #/boulangerie-les-delices-de-letang-zoe-sn/dashboard"
+  },
+  {
+   "id": "retrait d'un espace : explication affichée",
+   "ok": true,
+   "detail": "Aller au contenu Horizon PILOTER Synthèse PRÉVOIR Prévisions Événements à venir Fiabilité des modèles APPROVISIONNER Sit"
+  },
+  {
+   "id": "déconnexion dans un autre onglet : données retirées de l'onglet resté ouvert",
+   "ok": true,
+   "detail": "{\"data\":false,\"auth\":true}"
+  },
+  {
+   "id": "précédent après purge : aucune donnée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "suivant après purge : aucune donnée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "retour depuis le cache du navigateur : aucune donnée",
+   "ok": true,
+   "detail": "page rechargée (pas de bfcache)"
+  },
+  {
+   "id": "retour sur l'onglet : session vérifiée, données retirées",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "réponse tardive après la fin de session : jamais affichée",
+   "ok": true,
+   "detail": "réponse retenue puis libérée"
+  },
+  {
+   "id": "changement de personne dans un autre onglet : l'onglet resté ouvert ne garde pas l'ancienne identité",
+   "ok": true,
+   "detail": "SL Synthetic L03 A Administrateur · Synthetic L03 Org A → SL Synthetic L03 Viewer Lecteur · Synthetic L03 Org A"
+  },
+  {
+   "id": "403 (action interdite au lecteur) : session et page conservées",
+   "ok": true,
+   "detail": "HTTP 403"
+  },
+  {
+   "id": "coût mesuré : au plus une vérification par navigation",
+   "ok": true,
+   "detail": "{\"bfcache_restored\":false,\"auth_me_for_10_navigations\":6,\"ms_for_10_navigations\":2796}"
+  },
+  {
+   "id": "création et suppression d'espace chargées à la demande : fenêtres ouvertes, suppression verrouillée sans confirmation",
+   "ok": true,
+   "detail": "{\"nw\":true,\"dl\":true,\"still\":\"{\\\"view\\\":true,\\\"del\\\":false,\\\"hash\\\":\\\"#/recette-l10-supermarche-2/dashboard\\\"}\"}"
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "measures": {
+  "bfcache_restored": false,
+  "auth_me_for_10_navigations": 6,
+  "ms_for_10_navigations": 2796
+ }
+}
