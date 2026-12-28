@@ -1,6 +1,6 @@
 # Protocole L11 — validation finale du module 05
 
-Statut : **candidat au gel**, non exécuté.
+Statut : **gelé** le 28/12/2026, non exécuté.
 
 Révisé en L10-BIS puis au précontrôle du gel (28/12/2026). Le protocole ne devient applicable qu'après : (1) gel,
 matérialisé par la seule ligne de statut ci-dessus portant « Statut : » suivi de « gelé » en gras, dans un commit
