@@ -43,6 +43,7 @@ from src.workspace import plan as plans
 from src.workspace.jobs import latest_job_status
 from src.workspace.store import Workspace, get_workspace, list_workspaces
 from src.data.keys import join_key
+from src.utils.clock import server_today
 from src.utils.logging import get_logger
 
 logger = get_logger("serve.service")
@@ -173,7 +174,7 @@ def _state(ctx: Ctx) -> Tuple:
             d / "run.json", d / "model_production.pkl", d / "tracking.json", d / "quantiles.json",
             d / "demand.json", ctx.cfg.reports_dir / run["run_id"] / "metrics_test.json"))
     meta = (_mt(ctx.ws.meta_path), _mt(ctx.ws.path / "quality.json")) if ctx.ws is not None else 0
-    return (_stamp(ctx), _plan_stamp(ctx), meta, run_part, _job_stamp(ctx), datetime.date.today().isoformat())
+    return (_stamp(ctx), _plan_stamp(ctx), meta, run_part, _job_stamp(ctx), server_today().isoformat())
 
 
 # ---------------------------------------------------------------------------
@@ -538,7 +539,49 @@ def summary(ctx: Ctx) -> Dict[str, Any]:
                 "started_at", "finished_at", "resumed_from", "created_at", "position",
                 "cancelable", "dispatcher_available", "steps", "log_tail")
         out["job"] = clean({k: js.get(k) for k in keys}) if js else None
+    out["freshness"] = freshness(out)
     return out
+
+
+# M06-L03 (UX-18) : fraîcheur calculée par le serveur, à la date de référence du serveur (jamais celle du
+# navigateur). Seuils d'affichage (conventions d'interface, aucun effet sur les calculs) : à jour ≤ 2 jours,
+# à compléter ≤ 7 jours (même seuil que l'alerte « Vos ventes s'arrêtent »), ancienne au-delà.
+FRESH_DAYS, STALE_DAYS = 2, 7
+
+
+def freshness(s: Dict[str, Any]) -> Dict[str, Any]:
+    today = server_today()
+    end = s.get("data_end")
+    run = s.get("run") or {}
+    out: Dict[str, Any] = {"reference_date": today.isoformat(), "reference": "serveur", "data_end": end,
+                           "age_days": None, "status": "sans_donnees", "model_trained_through": run.get("trained_through"),
+                           "model_lag_days": None, "forecast_start": None}
+    if not end:
+        return out
+    last = datetime.date.fromisoformat(str(end)[:10])
+    age = (today - last).days
+    out.update(age_days=age, forecast_start=(last + datetime.timedelta(days=1)).isoformat(),
+               status="a_jour" if age <= FRESH_DAYS else "a_completer" if age <= STALE_DAYS else "ancienne")
+    if run.get("trained_through"):
+        out["model_lag_days"] = (last - datetime.date.fromisoformat(str(run["trained_through"])[:10])).days
+    return out
+
+
+def _store_codes(ctx: Ctx) -> List[str]:
+    cfg = ctx.cfg
+    if cfg is None or len(cfg.data.series_cols) < 2:
+        return []
+    return _cached(("stores", ctx.id, _state(ctx)),
+                   lambda: sorted(history(ctx)[cfg.data.series_cols[0]].astype(str).unique().tolist()))
+
+
+def store_search(ctx: Ctx, q: str = "", limit: int = 50) -> Dict[str, Any]:
+    """M06-L03 : recherche dans TOUS les codes de magasin de l'espace (le résumé n'en publie que 2 000)."""
+    codes = _store_codes(ctx)
+    needle = (q or "").strip().casefold()
+    hits = [c for c in codes if needle in c.casefold()] if needle else codes
+    return {"query": q or "", "n_stores": len(codes), "n_matches": len(hits), "stores": hits[:limit],
+            "partial": len(hits) > limit, "exact": bool(q) and q in set(codes)}
 
 
 def _summary_static(ctx: Ctx) -> Dict[str, Any]:
@@ -647,6 +690,10 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         "band_motif": "plusieurs unités : aucun total commun (voir les totaux par unité)",
         "evaluated_horizon": info.get("evaluated_horizon"),
         "partial": bool((info.get("totals") or {}).get("partial"))}
+    if mixed:
+        # M06-L03 : un total PAR UNITÉ (jamais additionné entre unités), pour un graphique consulté unité par unité ;
+        # même calcul que le total unique, restreint aux séries prévues de l'unité (fourchette étalonnée de l'unité).
+        total["by_unit"] = _total_by_unit(ctx, h, per, info, last)
 
     # Répartition par produit et par magasin. M06-L01 (UX-04) : avec plusieurs unités, une ligne par (élément, unité),
     # classée À L'INTÉRIEUR de chaque unité ; jamais de classement ni d'axe communs à des quantités incompatibles.
@@ -751,6 +798,16 @@ def _total_chart(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, A
             "partial": bool((info.get("totals") or {}).get("partial"))}
 
 
+def _total_by_unit(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, Any], last) -> Dict[str, Any]:
+    cfg = ctx.cfg
+    u_of = per.assign(unit=per["unit"].fillna("inconnue")).drop_duplicates("series_key").set_index("series_key")["unit"]
+    hk = _key(h, cfg).map(u_of)          # NaN pour une série sans prévision (abstention) : jamais rangée dans une unité
+    out: Dict[str, Any] = {}
+    for u, g in per.assign(unit=per["unit"].fillna("inconnue")).groupby("unit", sort=True):
+        out[str(u)] = _total_chart(ctx, h[(hk == u).to_numpy()], g, info, last)
+    return out
+
+
 def _with_partial_alert(out: List[Dict[str, str]], info: Dict[str, Any]) -> List[Dict[str, str]]:
     """M04-L06 : des séries sans prévision (abstention) rendent les totaux partiels ; on le dit."""
     t = info.get("totals") or {}
@@ -817,7 +874,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     out: List[Dict[str, str]] = []
     s = summary(ctx)
     end = pd.Timestamp(s["data_end"])
-    age = (pd.Timestamp(datetime.date.today()) - end).days
+    age = (pd.Timestamp(server_today()) - end).days
     if age > 7:
         out.append({"level": "warning", "title": f"Vos ventes s'arrêtent au {end:%d/%m/%Y}",
                     "detail": f"La dernière vente connue date d'il y a {_int_fr(age)} jours. "

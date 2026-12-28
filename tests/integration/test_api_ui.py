@@ -113,6 +113,7 @@ def test_known_cross_tenant_workspace_ids_are_hidden_on_all_resource_routes(secu
     space = workspace_b.slug
     cases = [
         ("GET", f"/api/spaces/{space}", None),
+        ("GET", f"/api/spaces/{space}/stores?q=a", None),
         ("DELETE", f"/api/spaces/{space}", {"confirm": workspace_b.name}),
         ("POST", f"/api/spaces/{space}/upload", None),
         ("POST", f"/api/spaces/{space}/assemble", {"upload_id": "a" * 32, "overrides": {}}),

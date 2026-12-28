@@ -213,6 +213,15 @@ def space_summary(space: str):
     return svc.summary(ctx_or_404(space, need_data=False))
 
 
+@router.get("/spaces/{space}/stores", dependencies=[Depends(_require_workspace_read)])
+def space_stores(space: str, q: str = Query("", max_length=120), limit: int = Query(50, ge=1, le=200)):
+    """M06-L03 : recherche de magasins au-delà des 2 000 codes du résumé (lecture seule)."""
+    c = ctx_or_404(space, need_data=False)
+    if c.cfg is None:
+        return {"query": q, "n_stores": 0, "n_matches": 0, "stores": [], "partial": False, "exact": False}
+    return svc.store_search(c, q, limit)
+
+
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------

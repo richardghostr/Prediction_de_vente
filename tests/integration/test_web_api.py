@@ -432,3 +432,45 @@ def test_persistent_training_status_cancel_and_mutation_guard(client, company, m
     rejected = client.post(f"/api/spaces/{sid}/job/cancel")
     assert rejected.status_code == 409
     assert queue.latest(workspace.path)["step"] == PUBLICATION_STEP
+
+
+def test_store_search_covers_every_store_beyond_the_summary_cap(client, company, monkeypatch):
+    # M06-L03 : le résumé borne la liste ; la recherche porte sur TOUS les magasins de l'espace, jamais au-delà
+    from src.serve import service
+    sid = company[0]
+    full = client.get(f"/api/spaces/{sid}/stores?limit=200").json()
+    assert full["n_stores"] == full["n_matches"] == len(full["stores"]) > 1 and full["partial"] is False
+    monkeypatch.setattr(service, "STORES_MAX", 1)
+    service.invalidate()
+    s = client.get(f"/api/spaces/{sid}").json()
+    assert len(s["stores"]) == 1 < s["n_stores"]                      # liste tronquée, jamais présentée complète
+    last = full["stores"][-1]
+    hit = client.get(f"/api/spaces/{sid}/stores", params={"q": last}).json()
+    assert last in hit["stores"] and hit["exact"] is True             # retrouvé au-delà de la limite
+    one = client.get(f"/api/spaces/{sid}/stores", params={"limit": 1}).json()
+    assert one["partial"] is True and len(one["stores"]) == 1
+    none = client.get(f"/api/spaces/{sid}/stores", params={"q": "<script>"}).json()
+    assert none["stores"] == [] and none["exact"] is False
+    assert client.get(f"/api/spaces/{sid}/stores", params={"q": "x" * 121}).status_code == 422
+    assert client.get(f"/api/spaces/{sid}/stores", params={"limit": 0}).status_code == 422
+
+
+def test_freshness_is_computed_by_the_server(client, company, monkeypatch):
+    # M06-L03 (UX-18) : âge des données à la date de référence du serveur, jamais celle du navigateur
+    from src.serve import service
+    sid = company[0]
+    end = client.get(f"/api/spaces/{sid}").json()["data_end"]
+    import datetime as dt
+    last = dt.date.fromisoformat(end)
+    monkeypatch.setenv("HORIZON_ENV", "test")
+    for days, status in ((1, "a_jour"), (5, "a_completer"), (40, "ancienne")):
+        monkeypatch.setenv("HORIZON_TODAY", (last + dt.timedelta(days=days)).isoformat())
+        f = client.get(f"/api/spaces/{sid}").json()["freshness"]
+        assert f["reference"] == "serveur" and f["age_days"] == days and f["status"] == status
+        assert f["forecast_start"] == (last + dt.timedelta(days=1)).isoformat()
+        assert f["model_lag_days"] is not None and f["model_lag_days"] >= 0
+    # en production, HORIZON_TODAY est ignoré
+    monkeypatch.setenv("HORIZON_ENV", "production")
+    f = client.get(f"/api/spaces/{sid}").json()["freshness"]
+    assert f["reference_date"] == dt.date.today().isoformat()
+    assert client.get("/api/spaces/demo").json()["freshness"]["status"] in ("sans_donnees", "a_jour", "a_completer", "ancienne")
