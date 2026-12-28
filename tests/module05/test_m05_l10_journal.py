@@ -405,3 +405,22 @@ def test_background_compute_over_http(computed):  # noqa: F811
         time.sleep(0.1)
     assert st["state"] == CJ.DONE and st["progress"] == 1.0 and st["set_id"], st
     assert st["error"] is None
+
+
+def test_same_day_recompute_never_hides_the_user_answer():
+    """Recette L10-F (capture du suivi) : après un recalcul du même jour, la réponse « suivie » et le rapprochement
+    saisis sur la première décision disparaissaient (« Sans réponse »). La décision répondue prime ; sinon la plus
+    récente ; un seul décompte par série et par jour."""
+    from src.inventory import followup as F
+    d1 = {"decision_id": "a" * 20, "series_key": "M1 / 007", "decision_date": "2025-08-23",
+          "computed_at": "2026-12-28T01:00:00+00:00", "store_id": "M1", "product_id": "007"}
+    d2 = dict(d1, decision_id="b" * 20, computed_at="2026-12-28T02:00:00+00:00")
+    ev = [{"type": "retour", "decision_id": "a" * 20}]
+    for order in ([d1, d2], [d2, d1]):
+        pop = F.population(order, None, None, {}, F.answered_ids(ev))
+        assert [d["decision_id"] for d in pop["decisions"]] == ["a" * 20] and pop["recalculs_meme_jour"] == 1
+        assert [d["decision_id"] for d in F.population(order, None, None, {})["decisions"]] == ["b" * 20]
+    link = [{"type": "rapprochement", "decision_id": "a" * 20}]
+    assert F.population([d2, d1], None, None, {}, F.answered_ids(link))["decisions"][0]["decision_id"] == "a" * 20
+    both = ev + [{"type": "retour", "decision_id": "b" * 20}]
+    assert F.population([d1, d2], None, None, {}, F.answered_ids(both))["decisions"][0]["decision_id"] == "b" * 20

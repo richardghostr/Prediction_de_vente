@@ -439,6 +439,9 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     frames_all = {k: ST.read(ws.path, k) for k in C.TABLES}
     frames = {k: _known(v if v is not None and not v.empty else None, k, t) for k, v in frames_all.items()}
     item_settings = _settings_by_item(frames.get("item_setting"))
+    late_promos = _announced_after(frames_all.get("promotion"), t)
+    after_t = {k: int((v["known_at"] > t).sum()) for k, v in frames_all.items()
+               if v is not None and not v.empty and "known_at" in v and bool((v["known_at"] > t).any())}
     lap("lecture_inventaire")
     keyfmt = lambda s, p: f"{s} / {p}"                                       # noqa: E731
     selected = run.get("selected")
@@ -567,7 +570,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
             rec = dec.records.get(key) or {}
             results[key] = _with_promotions(_undetermined_supplier(
                 _entry(key, ids[key], chain[key], rec, dec.contract.get(key), suppliers_info[key], unit, src, t)),
-                frames.get("promotion"), frames.get("calendar"), t, selected)
+                frames.get("promotion"), frames.get("calendar"), t, selected, late=late_promos)
         lap("publication_entrees")
     meta = {
         "schema": SCHEMA, "engine_version": ENGINE_VERSION, "organization_id": organization_id, "workspace": ws.slug,
@@ -593,6 +596,9 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
                          "ne vaut que pour un profil de type supermarché ; pour les autres profils, aucune politique "
                          "n'est "
                          "qualifiée (docs/module_05/MATRICE_PROFILS_L09.md)."}
+    meta["known_after_decision"] = {
+        "rows": after_t, "total": sum(after_t.values()),
+        "note": (KNOWN_AFTER_NOTE if after_t else None)}
     inputs = {k: meta[k] for k in ("organization_id", "workspace", "decision_date", "dataset_version_id", "run_id",
                                    "procedure", "inventory_version", "settings_revision", "engine_version")}
     meta["fingerprint"] = _digest(inputs)
@@ -638,8 +644,27 @@ def _closed_days(cal: Optional[pd.DataFrame], store: str) -> set:
     return {pd.Timestamp(d).normalize() for d in g["effective_date"]}
 
 
+def _announced_after(frame: Optional[pd.DataFrame], t: pd.Timestamp) -> Optional[pd.DataFrame]:
+    """Promotions connues APRÈS le début du jour de décision (L10-F) : jamais lues par le calcul (information non
+    connue à `t`), mais publiées pour qu'une annonce du jour ne disparaisse pas en silence."""
+    if frame is None or frame.empty:
+        return None
+    f = frame[frame["known_at"] > t]
+    if "validation_status" in f.columns:
+        f = f[f["validation_status"] != C.REJECTED]
+    return _promotion_versions(f) if not f.empty else None
+
+
+KNOWN_AFTER_NOTE = ("Des informations importées après le début du jour de décision ne sont pas lues par ce calcul "
+                    "(une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au "
+                    "calcul de la prochaine date de décision.")
+AFTER_DECISION_NOTE = ("Promotion annoncée après le début du jour de décision : ce calcul ne la lit pas (seules les "
+                       "informations connues à la date de décision le sont). Elle sera lue par le calcul de la "
+                       "prochaine date de décision ; d'ici là, jugez vous-même de son effet.")
+
+
 def _with_promotions(entry: Dict[str, Any], promos: Optional[pd.DataFrame], cal: Optional[pd.DataFrame],
-                     t: pd.Timestamp, model: Optional[str]) -> Dict[str, Any]:
+                     t: pd.Timestamp, model: Optional[str], late: Optional[pd.DataFrame] = None) -> Dict[str, Any]:
     """P0-P9 (L10-B) : seules les promotions connues à t (`known_at` ≤ t) et visant ce produit dans ce magasin (ou
     tous les magasins) sont lues ; dernière version connue ; annulée = sans effet ; chevauchement de la période de
     protection [t, t + durée max] ; A touché → B `promotion_non_prise_en_compte` ; B/C : motif ajouté, niveau
@@ -666,12 +691,26 @@ def _with_promotions(entry: Dict[str, Any], promos: Optional[pd.DataFrame], cal:
                 "active": r["status"] == "prevue",
                 "overlaps_closure": bool(days & closed),
                 "stockout_at_decision": bool((entry.get("projection") or {}).get("status") == "stockout")})
+    after = []
+    if late is not None:
+        g = late[(late["product_id"].astype(str) == product) &
+                 ((late["store_id"] == "") | (late["store_id"].astype(str) == store))]
+        for r in g.sort_values(["start_date", "promotion_id"]).to_dict("records"):
+            s, e = pd.Timestamp(r["start_date"]).normalize(), pd.Timestamp(r["end_date"]).normalize()
+            if e < t or s > end:
+                continue
+            after.append({"promotion_id": str(r["promotion_id"]), "start_date": str(s.date()),
+                          "end_date": str(e.date()), "known_at": pd.Timestamp(r["known_at"]).isoformat(),
+                          "status": r["status"], "active": r["status"] == "prevue",
+                          "description": None if C.is_missing(r.get("description")) else str(r["description"])})
     active = [p for p in declared if p["active"]]
     entry = {**entry, "promotions": {
         "declared": declared, "forecast_scenario": FORECAST_SCENARIO, "model": model,
         "model_reads_promotions": READS_PLANNED.get(model or ""), "plan_used": False,
         "taken_into_account": False if active else None,
         "simulated_effect": None,
+        "announced_after_decision": after,
+        "after_decision_note": AFTER_DECISION_NOTE if after else None,
         "effect_note": "Aucun effet de promotion n'est estimé ni ajouté : la prévision suppose des ventes sans "
                        "promotion. Une quantité supplémentaire reste votre décision (simulateur : vos hypothèses).",
         "limit": "Les promotions annoncées sont publiées mais jamais intégrées à la prévision de stock (étalonnage "

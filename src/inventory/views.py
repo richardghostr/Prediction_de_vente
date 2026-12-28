@@ -350,7 +350,7 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
                 "active_model": rec.get("active_model"), "stale": stale, "warning": rec.get("avertissement"),
                 "qualification": rec.get("qualification_scientifique"),
                 "qualification_simple": rec.get("qualification_simple"),
-                "duration_s": rec.get("duration_s")},
+                "duration_s": rec.get("duration_s"), "known_after_decision": rec.get("known_after_decision")},
             "settings": DS.describe(settings),
             "note": "Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…)."}
 
@@ -532,7 +532,8 @@ def readiness(ws, organization_id: str) -> Dict[str, Any]:
     m = ST.manifest(ws.path)
     tables = sorted({b["table"] for b in m.get("batches", [])})
     checks.append({"key": "inventaire", "ok": bool(tables), "tables": tables,
-                   "text": "Données de stock importées : " + (", ".join(tables) if tables else "aucune")})
+                   "text": "Données de stock importées : " + (", ".join(
+                       C.TABLES[t_]["label"] if t_ in C.TABLES else t_ for t_ in tables) if tables else "aucune")})
     counts: Dict[str, int] = {}
     for r in (rec or {}).get("recommendations", []):
         for x in r.get("reasons") or []:
@@ -889,7 +890,7 @@ def journal_list(ws, organization_id: str, *, start=None, end=None, store=None, 
     decs, bad = J.decisions(ws.path, organization_id)
     evs = J.events(ws.path, organization_id)
     filt = _jfilters(store_id=store, product_id=product, supplier_id=supplier, level=level)
-    pop = F.population(decs, start, end, filt)["decisions"]
+    pop = F.population(decs, start, end, filt, F.answered_ids(evs["events"]))["decisions"]
     if profile:
         pop = [d for d in pop if profile in (d.get("profile") or {}).values()]
     fb = J.effective_feedback(evs["events"])
@@ -911,6 +912,7 @@ def journal_list(ws, organization_id: str, *, start=None, end=None, store=None, 
 def journal_item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
     """Chronologie d'un produit : uniquement des événements réels (décisions figées, retours, rapprochements,
     commandes et réceptions déclarées), jamais un historique reconstitué."""
+    from src.inventory import followup as F
     from src.inventory import journal as J
     decs, _ = J.decisions(ws.path, organization_id)
     mine = [d for d in decs if str(d["store_id"]) == store and str(d["product_id"]) == product]
@@ -959,8 +961,11 @@ def journal_item(ws, organization_id: str, store: str, product: str) -> Dict[str
                                f"{qty_text(C.quantity_or_none(r['received_quantity']), r.get('unit'))}"})
     tl.sort(key=lambda x: (x["date"], x["at"] or ""))
     return {"store_id": store, "product_id": product, "timeline": tl,
+            # une décision par jour (celle à laquelle l'utilisateur a répondu, sinon la plus récente) : la fiche
+            # montre la même décision que la liste du suivi ; la chronologie garde tous les calculs réels
             "decisions": [_decision_row(d, fb.get(d["decision_id"]), rec[d["decision_id"]])
-                          for d in sorted(mine, key=lambda d: d["decision_date"], reverse=True)],
+                          for d in sorted(F.population(mine, None, None, {}, F.answered_ids(evs["events"]))[
+                              "decisions"], key=lambda d: d["decision_date"], reverse=True)],
             "note": J.NOTE_SUIVIE}
 
 

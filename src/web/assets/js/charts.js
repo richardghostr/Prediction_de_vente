@@ -166,10 +166,11 @@ export function stockChart(el, { observed = [], projected = [], scenario = null,
         markLine: { silent: true, symbol: "none", lineStyle: { color: t.ink3, type: "solid", width: 1 },
           label: { color: t.ink3, fontSize: 11, formatter: (p) => p.name },
           data: [
-            // L10-C : repères étiquetés à des hauteurs différentes (jamais superposés), libellés en clair
-            ...(decisionDate && dates.includes(decisionDate) ? [{ name: "Décision", xAxis: decisionDate, label: { position: "insideEndTop" } }] : []),
-            ...arrivals.filter((d) => dates.includes(d)).map((d) => ({ name: "Réception", xAxis: d, lineStyle: { type: "dashed", color: t.ink3 }, label: { position: "insideMiddleTop" } })),
-            ...(firstRisk && dates.includes(firstRisk) ? [{ name: "Rupture projetée", xAxis: firstRisk, lineStyle: { type: "dotted", color: t.ink2, width: 2 }, label: { position: "insideStartTop" } }] : []),
+            // L10-C : repères étiquetés à des hauteurs différentes (jamais superposés), libellés en clair ; L10-F : à droite
+            // du trait (« …Bottom »), jamais sur les graduations de l'axe quand le repère est au bord gauche (320 px)
+            ...(decisionDate && dates.includes(decisionDate) ? [{ name: "Décision", xAxis: decisionDate, label: { position: "insideEndBottom" } }] : []),
+            ...arrivals.filter((d) => dates.includes(d)).map((d) => ({ name: "Réception", xAxis: d, lineStyle: { type: "dashed", color: t.ink3 }, label: { position: "insideMiddleBottom" } })),
+            ...(firstRisk && dates.includes(firstRisk) ? [{ name: "Rupture projetée", xAxis: firstRisk, lineStyle: { type: "dotted", color: t.ink2, width: 2 }, label: { position: "insideStartBottom" } }] : []),
             { name: "0", yAxis: 0, lineStyle: { color: t.grid }, label: { show: false } },
             ...(minimum != null ? [{ name: "Stock minimal", yAxis: minimum, lineStyle: { type: "dashed", color: t.ink3 }, label: { position: "insideEndTop" } }] : []),
           ] } },

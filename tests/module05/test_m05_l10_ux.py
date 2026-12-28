@@ -90,6 +90,10 @@ def test_chart_legend_without_color_and_text_alternative():
     assert "Voir les données du graphique" in JS and "jamais 0" in JS
     charts = (ROOT / "src/web/assets/js/charts.js").read_text(encoding="utf-8")
     assert 'label: { show: false }' in charts and '"Rupture projetée"' in charts       # repères non superposés
+    # recette L10-F (320 px) : étiquettes des repères verticaux à droite du trait, jamais sur les graduations
+    for name in ('"Décision"', '"Rupture projetée"', '"Réception"'):
+        seg = charts[charts.index(name):charts.index(name) + 200]
+        assert re.search(r'position: "inside(Start|Middle|End)Bottom"', seg), seg
 
 
 def test_simple_mode_hides_codes_and_expert_mode_keeps_them():
@@ -106,3 +110,35 @@ def test_mobile_secondary_filters_fold_and_limits_stay_visible():
 def test_background_compute_ui_shows_progress_and_cancel():
     assert "computeBackground" in JS and "cancelJob" in JS and "des étapes terminées" in JS
     assert "restent celles du calcul précédent" in JS
+
+
+def test_readiness_names_tables_in_words_not_codes(stocked):  # noqa: F811
+    """Recette L10-F : la préparation listait « purchase_order_line, stock_snapshot… » en mode simple."""
+    r = stocked["client"].get(f"/api/spaces/{stocked['sid']}/inventory/readiness")
+    assert r.status_code == 200, r.text
+    txt = next(x["text"] for x in r.json()["checks"] if x["key"] == "inventaire")
+    assert "stock_snapshot" not in txt and "Relevés de stock" in txt and not INTERNAL.search(txt), txt
+
+
+def test_profile_filter_is_expert_only():
+    """Recette L10-F : les classes de profil (« baisse_de_niveau ») apparaissaient dans le filtre en mode simple."""
+    i = JS.index('name="profile" aria-label="Profil"')
+    assert "c.expert ?" in JS[i - 120:i], JS[i - 120:i]
+
+
+def test_decision_day_notes_are_plain_language():
+    for t in (R.KNOWN_AFTER_NOTE, R.AFTER_DECISION_NOTE):
+        assert not INTERNAL.search(t) and "known_at" not in t, t
+
+
+def test_short_words_are_never_split_in_stock_tables():
+    """Recette L10-F (capture 1 366 px) : « inconnue » coupé en « inconnu / e » par `overflow-wrap: anywhere`."""
+    rule = re.search(r"\.stk-table td, #stk-item dd, #stk-item li \{([^}]*)\}", CSS).group(1)
+    assert "break-word" in rule and "anywhere" not in rule, rule
+
+
+def test_alert_rules_below_minimum_say_not_evaluated_verbatim():
+    """§18 / recette L10-F : la formule exacte « Non évalué — historique insuffisant. » est affichée par règle."""
+    assert F.INSUFFICIENT == "Non évalué — historique insuffisant."
+    i = JS.index("function evalHtml")
+    assert '"Non évalué — historique insuffisant."' in JS[i:i + 700] and "data-evaluations" in JS[i:i + 1200]

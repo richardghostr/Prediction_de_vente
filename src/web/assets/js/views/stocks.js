@@ -70,12 +70,14 @@ const plur = (v, w) => `${num(v, Number.isInteger(v) ? 0 : 1)} ${w}${Math.abs(v)
 // L10-B : promotions annoncées (déclarées, connues à la date de décision) ; jamais déduites, jamais chiffrées
 function promoHtml(r, c) {
   const p = r.promotions;
-  if (!p || !p.declared?.length) return "";
+  const late = p?.announced_after_decision || [];
+  const lateHtml = late.length ? `<details open data-promotions-late><summary>Promotions annoncées après la date de décision (${late.length})</summary><ul class="small">${late.map((x) => `<li><b>${esc(x.description || x.promotion_id)}</b> : du ${date(x.start_date)} au ${date(x.end_date)}${x.active ? "" : " — <i>annulée</i>"}<span class="xs muted"> · connue le ${dateTime(x.known_at)}</span></li>`).join("")}</ul><p class="small">${esc(p.after_decision_note)}</p></details>` : "";
+  if (!p || !p.declared?.length) return lateHtml;
   const rows = p.declared.map((x) => `<li><b>${esc(x.description || x.promotion_id)}</b> : du ${date(x.start_date)} au ${date(x.end_date)} (${esc(x.scope)})${x.active ? "" : " — <i>annulée, sans effet</i>"}${x.overlaps_closure ? " — chevauche une fermeture déclarée" : ""}<span class="xs muted"> · connue le ${dateTime(x.known_at)}</span></li>`).join("");
   const active = p.declared.some((x) => x.active);
   return `<details open data-promotions><summary>Promotions annoncées (${p.declared.length})</summary><ul class="small">${rows}</ul>
     ${active ? `<p class="small"><b>Non prise en compte par la prévision :</b> la quantité suppose des ventes sans promotion. Aucun effet de promotion n'est estimé ; une quantité supplémentaire reste votre décision.</p>` : ""}
-    ${c.expert ? `<p class="xs muted">Scénario de prévision : ${esc(p.forecast_scenario)} · modèle : ${esc(p.model || "inconnu")} (${p.model_reads_promotions === true ? "sait lire un plan, non transmis : étalonnage sans plan" : p.model_reads_promotions === false ? "ne lit pas les promotions" : "selon ses membres"}) · ${esc(p.limit)}</p>` : ""}</details>`;
+    ${c.expert ? `<p class="xs muted">Scénario de prévision : ${esc(p.forecast_scenario)} · modèle : ${esc(p.model || "inconnu")} (${p.model_reads_promotions === true ? "sait lire un plan, non transmis : étalonnage sans plan" : p.model_reads_promotions === false ? "ne lit pas les promotions" : "selon ses membres"}) · ${esc(p.limit)}</p>` : ""}</details>${lateHtml}`;
 }
 const levelBadge = (lv) => lv && LEVEL[lv] ? `<span class="badge ${LEVEL[lv].cls}" title="${esc(LEVEL[lv].text)}">${esc(LEVEL[lv].short)}</span>`
   : '<span class="badge info" title="Recommandation non calculée">—</span>';
@@ -137,6 +139,7 @@ function recBanner(s, c) {
   return `<div class="banner ${kind}" data-freshness="${st}">${icon(kind === "info" ? "info" : "warning", "lg")}<div class="grow">
       <b>${title}</b> <span class="small">${dates}</span>
       <div class="small">${what}</div>
+      ${r.known_after_decision?.total ? `<div class="small" data-known-after><b>${num(r.known_after_decision.total, 0)} ligne${r.known_after_decision.total >= 2 ? "s" : ""} importée${r.known_after_decision.total >= 2 ? "s" : ""} après le début du jour de décision, non lue${r.known_after_decision.total >= 2 ? "s" : ""} par ce calcul.</b> ${esc(r.known_after_decision.note || "")}</div>` : ""}
       <details class="xs muted"><summary>Limites de ces propositions</summary>${esc(r.qualification_simple || "Aide à la décision : aucune commande n'est passée. Une proposition n'est pas une garantie de résultat ; elle n'a pas fait l'objet d'une validation indépendante. Elle n'est qualifiée, à titre expérimental, que pour un commerce de type supermarché.")}
       ${c.expert ? `<div>${esc(r.qualification?.texte || r.qualification || "")}</div><div>${esc(r.warning || "")}</div>` : ""}</details>${job}</div>${btn}</div>`;
 }
@@ -517,6 +520,18 @@ function wireItem(el, c, r, d, chart) {
 }
 
 // ---------------------------------------------------------------- suivi des décisions (L10-E §19)
+// §18 : sous l'effectif minimal, la règle n'est pas évaluée et le dit avec la formule exacte (jamais « aucune alerte »)
+const EVAL_NAME = { refus_frequents: "Refus fréquents", ruptures_frequentes: "Ruptures fréquentes" };
+function evalHtml(evs) {
+  const by = {};
+  for (const e of evs || []) (by[e.rule] ||= []).push(e);
+  const items = Object.entries(by).map(([k, l]) => {
+    const no = l.filter((e) => e.result === "Non évalué — historique insuffisant.");
+    const done = l.length - no.length;
+    return `<li><b>${esc(EVAL_NAME[k] || k)}</b> : ${no.length ? `Non évalué — historique insuffisant. (${num(no.length, 0)} produit${no.length >= 2 ? "s" : ""})` : ""}${no.length && done ? " ; " : ""}${done ? `évalué pour ${num(done, 0)} produit${done >= 2 ? "s" : ""}` : ""}</li>`;
+  });
+  return items.length ? `<ul class="small" data-evaluations>${items.join("")}</ul>` : "";
+}
 const RECON_TEXT = { rapprochee: "Commande rapprochée", rapprochement_propose: "À confirmer (une commande possible)",
   rapprochement_ambigu: "À confirmer (plusieurs commandes)", aucune_commande_rapprochee: "Aucune" };
 const ALERT_KIND = { incident_operationnel: ["serious", "Incident"], qualite_donnees: ["warning", "Qualité des données"],
@@ -547,7 +562,7 @@ async function followup(body, c, alive) {
       <input class="input stk-secondary" name="supplier" placeholder="Fournisseur" value="${esc(st.supplier)}" aria-label="Fournisseur" style="max-width:120px">
       <select class="select" name="status" aria-label="Statut">${opt("", "Tous les statuts", st.status)}${d.statuses.map((x) => opt(x, d.status_text[x], st.status)).join("")}</select>
       <select class="select stk-secondary" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVEL[x].label, st.level)).join("")}</select>
-      <select class="select stk-secondary" name="profile" aria-label="Profil">${opt("", "Tous les profils", st.profile)}${d.profiles.map((x) => opt(x, x, st.profile)).join("")}</select>
+      ${c.expert ? `<select class="select stk-secondary" name="profile" aria-label="Profil">${opt("", "Tous les profils", st.profile)}${d.profiles.map((x) => opt(x, x, st.profile)).join("")}</select>` : ""}
       <button class="btn sm" type="submit">${icon("search")}Filtrer</button>
       <a class="btn ghost sm" href="${c.href("stocks", { tab: "suivi" })}">${icon("x")}Effacer</a></form></div>
     <h2 style="margin:16px 0 8px">Vos décisions</h2>
@@ -562,7 +577,8 @@ async function followup(body, c, alive) {
     <div class="card" style="margin-top:16px"><div class="card-head"><div><h2>Alertes</h2><div class="sub">${esc(a.note)} Règles ${esc(a.rules_version)} ; aucune action automatique.</div></div></div>
       <div class="card-body">${a.alerts.length ? `<ul class="small">${a.alerts.map((x) => `<li><span class="badge ${ALERT_KIND[x.kind]?.[0] || "info"}">${esc(ALERT_KIND[x.kind]?.[1] || x.kind)}</span> <a href="${c.href("stocks", { tab: "suivi", p: `${x.store_id}|${x.product_id}` })}">${esc(x.product_id)}</a> · ${esc(storeName(x.store_id))} — ${esc(x.message)}</li>`).join("")}</ul>` : '<p class="small muted">Aucune alerte selon les règles en vigueur.</p>'}
         <details class="xs muted"><summary>Règles et effectifs</summary><ul>${Object.entries(a.rules).map(([k, r]) => `<li><b>${esc(ALERT_KIND[r.kind]?.[1] || r.kind)}</b> : ${esc(r.rule)}${r.min_n ? ` (effectif minimal ${num(r.min_n, 0)})` : ""} — limite : ${esc(r.limit)}</li>`).join("")}</ul>
-          <p>${num(a.evaluations.filter((e) => e.result === "Non évalué — historique insuffisant.").length, 0)} évaluation(s) non réalisée(s) faute d'historique.</p></details></div></div>
+          </details>
+        ${evalHtml(a.evaluations)}</div></div>
     <div class="card" style="margin-top:16px"><div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)"><span class="small"><b>${num(d.total, 0)}</b> décision(s)</span></div>
       ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table"><thead><tr><th scope="col">Date</th><th scope="col">Produit</th><th scope="col">Magasin</th>
         <th scope="col">Niveau</th><th class="r" scope="col">Proposé</th><th scope="col">Votre décision</th><th class="r stk-opt" scope="col">Retenu</th><th scope="col" class="stk-opt">Commande</th></tr></thead>

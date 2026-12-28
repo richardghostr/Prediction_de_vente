@@ -60,10 +60,17 @@ def _metric(value, unit, population, period, n, denominator, exclusions=None, pr
             "exclusions": exclusions or {}, "provenance": provenance, "note": note}
 
 
+def answered_ids(ev: List[Mapping[str, Any]]) -> set:
+    """Décisions ayant reçu une réponse ou un rapprochement de l'utilisateur (événements réels)."""
+    return {e.get("decision_id") for e in ev if e.get("type") in ("retour", "rapprochement")}
+
+
 def population(decs: List[Mapping[str, Any]], start: Optional[str], end: Optional[str],
-               filters: Mapping[str, Any]) -> Dict[str, Any]:
-    """Une décision par (série, date de décision) : la plus récemment calculée ; les autres sont des recalculs du
-    même jour (exclus, comptés) — jamais de double comptage."""
+               filters: Mapping[str, Any], answered: Optional[set] = None) -> Dict[str, Any]:
+    """Une décision par (série, date de décision) ; les autres sont des recalculs du même jour (exclus, comptés) —
+    jamais de double comptage. Retenue : la décision à laquelle l'utilisateur a répondu (ou qu'il a rapprochée)
+    — un recalcul ultérieur du même jour n'efface jamais sa réponse (recette L10-F) — sinon la plus récente."""
+    answered = answered or set()
     keep: Dict[tuple, Mapping[str, Any]] = {}
     replaced = 0
     for d in decs:
@@ -75,7 +82,10 @@ def population(decs: List[Mapping[str, Any]], start: Optional[str], end: Optiona
         k = (d["series_key"], d["decision_date"])
         if k in keep:
             replaced += 1
-            if (d.get("computed_at") or "") <= (keep[k].get("computed_at") or ""):
+            a_new, a_old = d["decision_id"] in answered, keep[k]["decision_id"] in answered
+            if a_old and not a_new:
+                continue
+            if a_new == a_old and (d.get("computed_at") or "") <= (keep[k].get("computed_at") or ""):
                 continue
         keep[k] = d
     return {"decisions": sorted(keep.values(), key=lambda d: (d["decision_date"], d["series_key"])),
@@ -98,7 +108,7 @@ def _final_snapshots(frames: Mapping[str, Any], org: str) -> Optional[pd.DataFra
 
 def metrics(decs: List[Mapping[str, Any]], ev: List[Mapping[str, Any]], frames: Mapping[str, Any], *, org: str,
             start: Optional[str], end: Optional[str], filters: Mapping[str, Any], today) -> Dict[str, Any]:
-    pop = population(decs, start, end, filters)
+    pop = population(decs, start, end, filters, answered_ids(ev))
     ds = pop["decisions"]
     fb = J.effective_feedback(ev)
     status = filters.get("status")
@@ -226,7 +236,7 @@ def _binom_sf(k: int, n: int, p: float) -> float:
 def alerts(decs: List[Mapping[str, Any]], ev: List[Mapping[str, Any]], frames: Mapping[str, Any], *, org: str,
            today, filters: Mapping[str, Any]) -> Dict[str, Any]:
     t = pd.Timestamp(today).normalize()
-    pop = population(decs, None, None, filters)["decisions"]
+    pop = population(decs, None, None, filters, answered_ids(ev))["decisions"]
     fb = J.effective_feedback(ev)
     by_series: Dict[str, List[Mapping[str, Any]]] = {}
     for d in pop:

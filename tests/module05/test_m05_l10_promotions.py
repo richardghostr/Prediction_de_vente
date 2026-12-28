@@ -68,6 +68,24 @@ def test_p2_promotion_known_after_the_decision_is_invisible():
     assert e["level"] == "A" and e["promotions"]["declared"] == []
 
 
+def test_p2b_promotion_announced_on_the_decision_day_is_published_not_read():
+    """Recette L10-F : une annonce du jour de décision (après t = début du jour) n'est pas lue par le calcul (niveau
+    inchangé, rien d'estimé) mais elle est publiée avec sa date de connaissance : elle ne disparaît pas en silence."""
+    from src.inventory import recommend as R
+    raw = pd.DataFrame([{"promotion_id": "P2B", "store_id": "", "product_id": "LAIT",
+                         "start_date": pd.Timestamp("2025-03-10"), "end_date": pd.Timestamp("2025-03-12"),
+                         "status": "prevue", "description": None, "known_at": pd.Timestamp("2025-03-10T07:00:00"),
+                         "effective_date": pd.Timestamp("2025-03-10"), "organization_id": "o", "_seq": 0}])
+    known, late = R._known(raw, "promotion", T), R._announced_after(raw, T)
+    e = R._with_promotions(_entry(), known, None, T, "weekday_mean", late=late)
+    assert e["level"] == "A" and e["promotions"]["declared"] == []
+    lst = e["promotions"]["announced_after_decision"]
+    assert [x["promotion_id"] for x in lst] == ["P2B"] and lst[0]["known_at"].startswith("2025-03-10T07")
+    assert "ne la lit pas" in e["promotions"]["after_decision_note"]
+    assert _apply(None)["promotions"]["announced_after_decision"] == []
+    assert _apply(None)["promotions"]["after_decision_note"] is None
+
+
 def test_p3_latest_known_version_wins_both_ways():
     moved_in = _promos(("P3", "M1", "LAIT", "2025-05-01", "2025-05-03", "prevue", "2025-02-01T09:00:00"),
                        ("P3", "M1", "LAIT", "2025-03-12", "2025-03-13", "prevue", BEFORE))
