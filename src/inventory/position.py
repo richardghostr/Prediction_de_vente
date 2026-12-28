@@ -137,6 +137,13 @@ def _base(snaps: pd.DataFrame) -> Dict[str, Any]:
     return out
 
 
+def _groups(df: Optional[pd.DataFrame]) -> Dict[Tuple[Any, Any], pd.DataFrame]:
+    """Lignes par (magasin, produit) : clés = valeurs brutes (aucune conversion), ordre des lignes conservé."""
+    if df is None or df.empty or "store_id" not in df.columns:
+        return {}
+    return {k: g for k, g in df.groupby(["store_id", "product_id"], sort=False, dropna=False)}
+
+
 def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: str, *,
             snapshots: Optional[pd.DataFrame] = None, order_lines: Optional[pd.DataFrame] = None,
             receipts: Optional[pd.DataFrame] = None, calendars: Optional[pd.DataFrame] = None,
@@ -191,18 +198,22 @@ def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: st
     keys = sorted({(str(s), str(p)) for s, p in zip(cons["store_id"], cons["product_id"])}
                   | ({(str(s), str(p)) for s, p in zip(snaps_k["store_id"], snaps_k["product_id"])}
                      if not snaps_k.empty else set()))
+    # L10-D : regroupement unique par (magasin, produit) au lieu d'un filtrage de toute la table par série ;
+    # clés = valeurs brutes, consultées avec des textes : même sémantique que l'égalité `== store`.
+    g_snap, g_cons, g_late = _groups(snaps_k), _groups(cons_ok), _groups(cons[late_fc])
+    g_rec = _groups(rec_k)
+    g_lines = _groups(lines_st[~lines_st["status"].isin(["recue", "annulee"])] if not lines_st.empty else lines_st)
     day_rows, series_rows = [], []
     for store, product in keys:
         reasons: List[str] = []
         assumptions: List[str] = []
         unit_ref = (reference_units or {}).get(product)
-        sn = snaps_k[(snaps_k["store_id"] == store) & (snaps_k["product_id"] == product)] \
-            if not snaps_k.empty else snaps_k
+        sn = g_snap.get((store, product), snaps_k.iloc[0:0])
         b = _base(sn) if not sn.empty else {"reasons": ["stock_inconnu"], "assumptions": []}
         reasons += b["reasons"]
         assumptions += b["assumptions"]
         units = set(sn["unit"].dropna()) if not sn.empty else set()
-        cs = cons_ok[(cons_ok["store_id"] == store) & (cons_ok["product_id"] == product)]
+        cs = g_cons.get((store, product), cons_ok.iloc[0:0])
         units |= set(cs["unit"].dropna())
         if unit_ref:
             units |= {unit_ref}
@@ -210,7 +221,7 @@ def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: st
             series_rows.append({"organization_id": organization_id, "store_id": store, "product_id": product,
                                 "status": NOT_NUMERIC, "reasons": ["unite_incompatible"], "assumptions": []})
             continue
-        if late_fc[(cons["store_id"] == store) & (cons["product_id"] == product)].any():
+        if (store, product) in g_late:
             reasons.append("prevision_emise_apres_decision_ecartee")
         status = NUMERIC
         if "stock_inconnu" in reasons or "releves_contradictoires" in reasons:
@@ -237,7 +248,7 @@ def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: st
         span = pd.date_range(min(start_day, t), days[-1], freq="D")
         confirmed = pd.Series(0.0, index=span)
         if not rec_k.empty:
-            rr = rec_k[(rec_k["store_id"] == store) & (rec_k["product_id"] == product)]
+            rr = g_rec.get((store, product), rec_k.iloc[0:0])
             for r in rr.itertuples():
                 d = pd.Timestamp(r.effective_date).normalize()
                 if (d, 1) <= b["point"] or d < start_day:
@@ -252,8 +263,7 @@ def project(t, horizon_days: int, consumption: pd.DataFrame, organization_id: st
         uncertain_max, late_qty, forbidden = 0.0, 0.0, 0.0
         on_order_known = 0.0
         if not lines_st.empty:
-            ll = lines_st[(lines_st["store_id"] == store) & (lines_st["product_id"] == product)
-                          & ~lines_st["status"].isin(["recue", "annulee"])]
+            ll = g_lines.get((store, product), lines_st.iloc[0:0])
             for r in ll.itertuples():
                 if np.isnan(r.remaining):
                     uncertain_max += float(r.remaining_max)

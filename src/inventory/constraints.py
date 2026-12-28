@@ -121,12 +121,40 @@ def _lcm(a: Fraction, b: Fraction) -> Fraction:
 
 
 # ------------------------------------------------------------------------------------------------ lecture à t
+_MEMO: Dict[str, Tuple[Any, Tuple[Any, ...], Any]] = {}
+
+
+def _memo(name: str, frame: pd.DataFrame, args: Tuple[Any, ...], fn):
+    """Lecture à t mémorisée pour LE MÊME tableau (référence faible : jamais confondu avec un autre) et les mêmes
+    arguments : la chaîne relit la même table pour chaque série (L10-D). Même résultat, calculé une fois."""
+    import weakref
+    key = (*args, len(frame))
+    ent = _MEMO.get(name)
+    if ent is not None and ent[0]() is frame and ent[1] == key:
+        return ent[2]
+    val = fn()
+    _MEMO[name] = (weakref.ref(frame), key, val)
+    return val
+
+
+def _by(frame: pd.DataFrame, cols: List[str]) -> Tuple[pd.DataFrame, Dict[Any, pd.DataFrame]]:
+    """(tableau vide de même schéma, {valeur(s) : lignes dans l'ordre d'origine})."""
+    if frame.empty:
+        return frame, {}
+    keys = cols[0] if len(cols) == 1 else cols
+    return frame.iloc[0:0], {k: g for k, g in frame.groupby(keys, sort=False, dropna=False)}
+
+
 def supplier_constraints(frame: Optional[pd.DataFrame], organization_id: str, product_id: str, t,
                          declarations: Declarations = Declarations()) -> Dict[str, Any]:
     """Contraintes du fournisseur retenu, connues à `t`. Statut de chaque champ : connue, aucune_declaree,
     inconnue."""
-    f = EC._current(frame, organization_id, t, C.TABLES["order_constraint"]["key"])
-    f = f[f["product_id"] == product_id] if not f.empty else f
+    if frame is None:
+        f = EC._current(frame, organization_id, t, C.TABLES["order_constraint"]["key"])
+    else:
+        empty, groups = _memo("order_constraint", frame, (organization_id, pd.Timestamp(t)), lambda: _by(
+            EC._current(frame, organization_id, t, C.TABLES["order_constraint"]["key"]), ["product_id"]))
+        f = groups.get(product_id, empty)
     suppliers = sorted({str(v) for v in f["supplier_id"] if EC._text(v) is not None}) if not f.empty else []
     reasons: List[str] = []
     sup = declarations.supplier_id
@@ -361,10 +389,12 @@ def propose(policy_result: Mapping[str, Any], x: BS.Inputs, *, constraints: Opti
     status: Dict[pd.Timestamp, Any] = {}
     if sc["supplier_id"] is not None and calendars is not None and not calendars.empty:
         # un calendrier décrit des jours futurs : seule la date de connaissance est filtrée (pas la date d'effet)
-        k = T.as_known_at(calendars[calendars["organization_id"] == organization_id], t,
-                          C.TABLES["calendar"]["key"])
-        k = k[(k["kind"] == "livraison") & (k["supplier_id"] == sc["supplier_id"]) &
-              (k["store_id"] == x.store_id)] if not k.empty else k
+        def deliveries():
+            k0 = T.as_known_at(calendars[calendars["organization_id"] == organization_id], t,
+                               C.TABLES["calendar"]["key"])
+            return _by(k0[k0["kind"] == "livraison"] if not k0.empty else k0, ["supplier_id", "store_id"])
+        empty, groups = _memo("calendar_delivery", calendars, (organization_id, pd.Timestamp(t)), deliveries)
+        k = groups.get((sc["supplier_id"], x.store_id), empty)
         status = {pd.Timestamp(d).normalize(): s for d, s in zip(k.get("effective_date", []), k.get("day_status", []))}
     for d in dates:
         st = status.get(pd.Timestamp(d))

@@ -378,6 +378,14 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     from src.forecasting import units as U
     from src.workspace import versions as V
     t0 = time.time()
+    steps: Dict[str, float] = {}
+    mark = [time.perf_counter()]
+
+    def lap(name: str) -> None:
+        """Coût mesuré de chaque étape (L10-D), publié dans le jeu (`etapes_s`)."""
+        now = time.perf_counter()
+        steps[name] = round(steps.get(name, 0.0) + now - mark[0], 3)
+        mark[0] = now
     settings = DS.read(ws.path)
     if not settings:
         raise RecommendationError("reglages_absents", "Déclarez d'abord comment vous passez vos commandes "
@@ -393,6 +401,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     run_id, rd, run = _active_run(ws)
     dsv = (V.read_current(ws.path) or {}).get("dataset_version_id")
     panel = load_sales(cfg).df
+    lap("lecture_ventes")
     date_col = cfg.data.date_col
     t = pd.Timestamp(decision_date).normalize() if decision_date else \
         (panel[date_col].max() + pd.Timedelta(days=1)).normalize()
@@ -400,6 +409,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         raise RecommendationError("date_sans_donnees", "La date de décision dépasse le lendemain des dernières ventes "
                                                        "connues : les jours manquants seraient inventés.", 422)
     hist_all = _history(panel[panel[date_col] < t], cfg, ["store_id", "product_id"])
+    lap("historiques")
     series = sorted(hist_all)
     if limit_series:
         series = series[:limit_series]
@@ -410,6 +420,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     frames_all = {k: ST.read(ws.path, k) for k in C.TABLES}
     frames = {k: _known(v if v is not None and not v.empty else None, k, t) for k, v in frames_all.items()}
     item_settings = _settings_by_item(frames.get("item_setting"))
+    lap("lecture_inventaire")
     keyfmt = lambda s, p: f"{s} / {p}"                                       # noqa: E731
     selected = run.get("selected")
     refit = settings.get("refit_every_days")
@@ -421,7 +432,9 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     refusal = None
     try:
         rows, cache, binfo = BC.build(cfg, sub, through=origin, proc=proc, known_through=origin)
+        lap("reconstitution_m04")
         em, sel = BC.emit(cfg, sub, origin, proc=proc, cache=cache, known_through=origin)
+        lap("emission_m04")
     except BC.ModeleAvecEtat as exc:
         refusal = {"code": "etalonnage_historique_indisponible", "detail": str(exc)}
         rows, em, binfo, sel = pd.DataFrame(), pd.DataFrame(), {}, {}
@@ -460,6 +473,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     calib = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(
         columns=["series_key", "origin", "h", "y_true", "y_pred", "censored", "closed"])
     calib = calib[calib["h"] <= D.H_CAL].reset_index(drop=True)
+    lap("donnees_etalonnage")
     # déclarations et sources par série
     src = {"slug": ws.slug, "run_id": run_id, "dataset_version_id": dsv, "bundle": bundle, "calibration": calib,
            "frames": frames, "units": {}, "lead_rows": {}, "lead_unit": {}, "planned_lead": {},
@@ -502,6 +516,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
             cal_rows.append((r["kind"], str(r["store_id"]), None if C.is_missing(r.get("supplier_id")) else
                              str(r["supplier_id"]), int((pd.Timestamp(r["effective_date"]).normalize() - t).days),
                              r["day_status"], int((pd.Timestamp(r["known_at"]).normalize() - t).days)))
+    lap("declarations")
     review = PR.PERIODIC if settings["review"] == DS.PERIODIC else PR.CONTINUOUS
     mode = "commandes_en_attente" if settings["stock_mode"] == DS.BACKORDER else "ventes_perdues"
     policy, params = ((RU.PERIODIC, {"service_level": DS.QUALIFIED_LEVEL, "review_days": 7,
@@ -526,12 +541,15 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         dec = ProductionDecider(policy, params, review=review, src=src)
         dec._static_frames(view)
         dec._calibrate(0, view, [])
+        lap("etalonnage")
         chain = dec._chain(0, view)
+        lap("chaine_decision")
         for key in keys:
             rec = dec.records.get(key) or {}
             results[key] = _with_promotions(_undetermined_supplier(
                 _entry(key, ids[key], chain[key], rec, dec.contract.get(key), suppliers_info[key], unit, src, t)),
                 frames.get("promotion"), frames.get("calendar"), t, selected)
+        lap("publication_entrees")
     meta = {
         "schema": SCHEMA, "engine_version": ENGINE_VERSION, "organization_id": organization_id, "workspace": ws.slug,
         "decision_date": str(t.date()), "computed_at": _now(), "computed_by": actor,
@@ -560,11 +578,14 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
                                    "procedure", "inventory_version", "settings_revision", "engine_version")}
     meta["fingerprint"] = _digest(inputs)
     meta["set_id"] = f"rec-{str(t.date()).replace('-', '')}-{meta['fingerprint'][:12]}"
+    lap("entete")
+    meta["etapes_s"] = steps
     meta["duration_s"] = round(time.time() - t0, 1)
     doc = _clean({**meta, "recommendations": [results[k] for k in sorted(results)]})
     path = Path(ws.path) / DIR / f"{meta['set_id']}.json"
     if not path.exists():                              # immuable : même empreinte = même jeu, jamais réécrit
         _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))
+
     _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": meta["set_id"], "at": _now()}))
     return {k: v for k, v in doc.items() if k != "recommendations"}
 

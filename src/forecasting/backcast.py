@@ -235,16 +235,29 @@ def _weekly_wape(rows: pd.DataFrame) -> Optional[float]:
     return float(v) if math.isfinite(v) else None
 
 
-def select(ct: pd.DataFrame, o: pd.Timestamp, proc: Procedure) -> Dict[str, Any]:
+def _by_origin(ct: pd.DataFrame) -> pd.DataFrame:
+    """`ct` trié (stable) par origine, pour découper une fenêtre d'origines sans refiltrer tout le tableau (L10-D)."""
+    return ct.sort_values("origin", kind="stable").reset_index(drop=True)
+
+
+def select(ct: pd.DataFrame, o: pd.Timestamp, proc: Procedure, *, sorted_by_origin: bool = False) -> Dict[str, Any]:
     """Candidat retenu à l'origine o, avec la seule information connue à o (semaines closes au plus tard à o).
-    `ct` : prévisions des candidats jointes à la vérité (`y_true`)."""
+    `ct` : prévisions des candidats jointes à la vérité (`y_true`) ; `sorted_by_origin` : `ct` vient de
+    `_by_origin` (même résultat, fenêtre découpée par recherche dichotomique)."""
     lo = o - pd.Timedelta(days=proc.selection_days)
-    sub = ct[(ct["origin"] >= lo) & (ct["origin"] + pd.Timedelta(days=7) <= o) & (ct["date"] <= o)]
+    hi = o - pd.Timedelta(days=7)                       # origine + 7 jours ≤ o
+    if sorted_by_origin:
+        org = ct["origin"].to_numpy()
+        i0, i1 = org.searchsorted(lo.to_datetime64(), "left"), org.searchsorted(hi.to_datetime64(), "right")
+        sub = ct.iloc[i0:i1]
+        sub = sub[sub["date"] <= o]
+    else:
+        sub = ct[(ct["origin"] >= lo) & (ct["origin"] <= hi) & (ct["date"] <= o)]
     # population commune : (série, origine) prévues par TOUS les candidats (un refus d'entraînement ne favorise
     # jamais un candidat ; identique à avant pour des candidats sans état)
-    have = sub.groupby(["series_key", "origin"])["model"].nunique()
-    common = have[have == len(proc.candidates)].index
-    sub = sub.set_index(["series_key", "origin"]).loc[lambda f: f.index.isin(common)].reset_index()
+    if len(sub) and len(proc.candidates) > 1:           # un seul candidat : chaque (série, origine) est commune
+        have = sub.groupby(["series_key", "origin"], sort=False)["model"].transform("nunique")
+        sub = sub[have.to_numpy() == len(proc.candidates)]
     n_or = int(sub["origin"].nunique())
     if n_or < proc.min_selection_origins:
         return {"model": proc.candidates[0], "selection": "selection_par_defaut", "origins": n_or, "scores": {}}
@@ -301,11 +314,15 @@ def build(cfg, panel: pd.DataFrame, *, through, proc: Procedure = Procedure(), c
     new_cache = Cache(proc.digest(), data_digest(panel, spec, last), last, cand, models, fits)
     info["reentrainements"] = sum(1 for f in fits if f["status"] == "ok")
     info["refus_entrainement"] = [f for f in fits if f["status"] != "ok"]
-    ct = cand.merge(_truth(panel, spec), on=["series_key", "date"], how="left")
+    # un seul candidat (chemin de production M05) : la population commune est toujours complète et le score ne lit
+    # que h = 1 … 7 ; seules ces lignes sont jointes à la vérité (même résultat, 7/H du volume en mémoire, L10-D)
+    src = cand[(cand["h"] >= 1) & (cand["h"] <= 7)] if len(proc.candidates) == 1 else cand
+    ct = _by_origin(src.merge(_truth(panel, spec), on=["series_key", "date"], how="left"))
     picked = []
-    for o in sorted(cand["origin"].unique()):
-        sel = select(ct, pd.Timestamp(o), proc)
-        rows = cand[(cand["origin"] == o) & (cand["model"] == sel["model"])].copy()
+    by_o = {pd.Timestamp(o): g for o, g in cand.groupby("origin", sort=True)}
+    for o, g in by_o.items():
+        sel = select(ct, o, proc, sorted_by_origin=True)
+        rows = g[g["model"] == sel["model"]].copy()
         rows["selection"] = sel["selection"]
         picked.append(rows)
     out = pd.concat(picked, ignore_index=True) if picked else pd.DataFrame(columns=list(COLUMNS))
