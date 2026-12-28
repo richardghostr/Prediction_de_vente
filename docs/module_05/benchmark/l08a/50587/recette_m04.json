@@ -1,0 +1,728 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_A.md §9",
+ "graine": 50587,
+ "moteur": "M04 réel (pipeline interne)",
+ "separe_du_moteur_simplifie": true,
+ "entreprises": {
+  "supermarche": {
+   "entreprise": "supermarche",
+   "revision": "periodique",
+   "mode": "ventes_perdues",
+   "unite_m05": "u",
+   "contraintes_declarees": {
+    "order_multiple": 6,
+    "min_order_quantity": 6
+   },
+   "m04": {
+    "run_id": "20261227-155641",
+    "modele_retenu": "weekday_mean",
+    "candidats": [
+     "naive",
+     "seasonal_naive",
+     "weekday_mean"
+    ],
+    "decoupage": {
+     "train": [
+      "2024-02-02",
+      "2026-08-02"
+     ],
+     "validation": [
+      "2026-08-03",
+      "2026-11-01"
+     ],
+     "test": [
+      "2026-11-02",
+      "2027-01-31"
+     ]
+    },
+    "profil_decoupage": "long (≥ 2 ans)",
+    "origine_prevision": "2027-01-31",
+    "entraine_jusqu_au": "2027-01-31",
+    "aucun_entrainement_sur_le_futur": true,
+    "horizon_entraine": 42,
+    "horizon_demande": 42,
+    "qualification_horizon": {
+     "horizon": 90,
+     "status": "non évalué",
+     "motif": "1 origine(s) de validation dont la fenêtre de 90 jours est complète (minimum 3) : allongez la validation",
+     "origins": null,
+     "bands": [],
+     "weekly_WAPE": null,
+     "cumulative_WAPE": null,
+     "monthly_WAPE": null
+    },
+    "strategie": "directe depuis l'origine",
+    "horizons_du_run": {
+     "90": "non évalué",
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué"
+    },
+    "qualification_lue_par_m05": false,
+    "unites": {
+     "status": "inconnue",
+     "units": [],
+     "motif": "unités non fournies à l'import (pas de colonne d'unité, ou import antérieur à M04-L09) : les totaux supposent que toutes les quantités sont dans la même unité"
+    },
+    "calendrier": {
+     "sha256": null,
+     "closed_rows": 0,
+     "trained_with": null,
+     "changed_since_training": false
+    },
+    "replis": {
+     "modele": 288,
+     "historique_serie": 48
+    },
+    "series_en_abstention": [],
+    "totaux": {
+     "partial": false,
+     "series_excluded": 0,
+     "detail": null
+    },
+    "quantiles_publies": [],
+    "incertitude_run": true,
+    "version_donnees": null,
+    "empreintes_donnees": {
+     "train.csv": "db357209ee81b0b54816a8dd2651dc9c1dd229f19ac603abc41204bfc46a05ba",
+     "validation.csv": "f40f33b6bdf4e4dbc65a4a565cf09ec8f8ddf3a55e465077008205316917ae5b"
+    },
+    "empreinte_predictions_validation": "9c4e5dbe259fea8a37251e709fdfb1899ccdade6114c990e0a9bbc927c140f2a",
+    "predictions_etalonnage": {
+     "lignes": 2520,
+     "origines": 9,
+     "premiere_origine": "2026-08-02",
+     "derniere_origine": "2026-09-27"
+    },
+    "series_prevues": 8,
+    "series": 8,
+    "duree_m04_s": 4.8,
+    "jours_fermes_mis_a_zero": 48
+   },
+   "niveaux": {
+    "C": 8
+   },
+   "actions": {
+    "repli": 8
+   },
+   "series": [
+    {
+     "serie": "S1|P0",
+     "profil": "regulier",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P1",
+     "profil": "regulier",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P2",
+     "profil": "regulier",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P3",
+     "profil": "saisonnier_hebdo",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P4",
+     "profil": "hausse_durable",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P5",
+     "profil": "baisse_durable",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P6",
+     "profil": "rupture_niveau",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|P7",
+     "profil": "censure_forte",
+     "niveau": "C",
+     "motif": "censure_excessive",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    }
+   ],
+   "duree_s": 5.7
+  },
+  "ecommerce": {
+   "entreprise": "ecommerce",
+   "revision": "continue",
+   "mode": "commandes_en_attente",
+   "unite_m05": "u",
+   "contraintes_declarees": {},
+   "m04": {
+    "run_id": "20261227-155646",
+    "modele_retenu": "weekday_mean",
+    "candidats": [
+     "naive",
+     "seasonal_naive",
+     "weekday_mean"
+    ],
+    "decoupage": {
+     "train": [
+      "2024-02-02",
+      "2026-08-02"
+     ],
+     "validation": [
+      "2026-08-03",
+      "2026-11-01"
+     ],
+     "test": [
+      "2026-11-02",
+      "2027-01-31"
+     ]
+    },
+    "profil_decoupage": "long (≥ 2 ans)",
+    "origine_prevision": "2027-01-31",
+    "entraine_jusqu_au": "2027-01-31",
+    "aucun_entrainement_sur_le_futur": true,
+    "horizon_entraine": 42,
+    "horizon_demande": 42,
+    "qualification_horizon": {
+     "horizon": 90,
+     "status": "non évalué",
+     "motif": "1 origine(s) de validation dont la fenêtre de 90 jours est complète (minimum 3) : allongez la validation",
+     "origins": null,
+     "bands": [],
+     "weekly_WAPE": null,
+     "cumulative_WAPE": null,
+     "monthly_WAPE": null
+    },
+    "strategie": "directe depuis l'origine",
+    "horizons_du_run": {
+     "90": "non évalué",
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué"
+    },
+    "qualification_lue_par_m05": false,
+    "unites": {
+     "status": "inconnue",
+     "units": [],
+     "motif": "unités non fournies à l'import (pas de colonne d'unité, ou import antérieur à M04-L09) : les totaux supposent que toutes les quantités sont dans la même unité"
+    },
+    "calendrier": {
+     "sha256": null,
+     "closed_rows": 0,
+     "trained_with": null,
+     "changed_since_training": false
+    },
+    "replis": {
+     "modele": 336
+    },
+    "series_en_abstention": [],
+    "totaux": {
+     "partial": false,
+     "series_excluded": 0,
+     "detail": null
+    },
+    "quantiles_publies": [],
+    "incertitude_run": true,
+    "version_donnees": null,
+    "empreintes_donnees": {
+     "train.csv": "bceb7da05d1ad1d4e2db20310078539377c541954377dc35ca5f8eb475c9c9d0",
+     "validation.csv": "eb25cc66e7c01793b44341da4694ac739c177bef454a1187084bb416f419ab35"
+    },
+    "empreinte_predictions_validation": "134c2fc4e191222f8171a5c6d6373f6be9871e64371b7e6acefd80fa110347a3",
+    "predictions_etalonnage": {
+     "lignes": 2520,
+     "origines": 9,
+     "premiere_origine": "2026-08-02",
+     "derniere_origine": "2026-09-27"
+    },
+    "series_prevues": 8,
+    "series": 8,
+    "duree_m04_s": 3.5,
+    "jours_fermes_mis_a_zero": 0
+   },
+   "niveaux": {
+    "C": 8
+   },
+   "actions": {
+    "repli": 8
+   },
+   "series": [
+    {
+     "serie": "W1|E0",
+     "profil": "promotions",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E1",
+     "profil": "promotions",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E2",
+     "profil": "promotions",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E3",
+     "profil": "promotions",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E4",
+     "profil": "correle",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E5",
+     "profil": "correle",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E6",
+     "profil": "regulier",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "W1|E7",
+     "profil": "regulier",
+     "niveau": "C",
+     "motif": "quantile_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 2,
+     "z1": false,
+     "inactivite_indeterminee": false
+    }
+   ],
+   "duree_s": 3.9
+  },
+  "historique_court": {
+   "entreprise": "historique_court",
+   "revision": "periodique",
+   "mode": "ventes_perdues",
+   "unite_m05": "u",
+   "contraintes_declarees": {},
+   "m04": {
+    "refus_m04": "Historique de 120 jours : il en faut au moins 140 (20 semaines) pour entraîner, valider et tester honnêtement.",
+    "series_prevues": 0,
+    "series": 6,
+    "duree_m04_s": 0.0
+   },
+   "niveaux": {
+    "C": 6
+   },
+   "actions": {
+    "repli": 6
+   },
+   "series": [
+    {
+     "serie": "S1|N0",
+     "profil": "historique_court",
+     "niveau": "C",
+     "motif": "prevision_indisponible",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|N1",
+     "profil": "historique_court",
+     "niveau": "C",
+     "motif": "prevision_indisponible",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|N2",
+     "profil": "historique_court",
+     "niveau": "C",
+     "motif": "prevision_indisponible",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|N3",
+     "profil": "historique_court",
+     "niveau": "C",
+     "motif": "prevision_indisponible",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|N4",
+     "profil": "historique_court",
+     "niveau": "C",
+     "motif": "prevision_indisponible",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|N5",
+     "profil": "historique_court",
+     "niveau": "C",
+     "motif": "prevision_indisponible",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    }
+   ],
+   "duree_s": 0.2
+  },
+  "pieces": {
+   "entreprise": "pieces",
+   "revision": "continue",
+   "mode": "commandes_en_attente",
+   "unite_m05": "u",
+   "contraintes_declarees": {},
+   "m04": {
+    "run_id": "20261227-155651",
+    "modele_retenu": "weekday_mean",
+    "candidats": [
+     "naive",
+     "seasonal_naive",
+     "weekday_mean"
+    ],
+    "decoupage": {
+     "train": [
+      "2024-02-02",
+      "2026-08-02"
+     ],
+     "validation": [
+      "2026-08-03",
+      "2026-11-01"
+     ],
+     "test": [
+      "2026-11-02",
+      "2027-01-31"
+     ]
+    },
+    "profil_decoupage": "long (≥ 2 ans)",
+    "origine_prevision": "2027-01-31",
+    "entraine_jusqu_au": "2027-01-31",
+    "aucun_entrainement_sur_le_futur": true,
+    "horizon_entraine": 42,
+    "horizon_demande": 42,
+    "qualification_horizon": {
+     "horizon": 90,
+     "status": "non évalué",
+     "motif": "1 origine(s) de validation dont la fenêtre de 90 jours est complète (minimum 3) : allongez la validation",
+     "origins": null,
+     "bands": [],
+     "weekly_WAPE": null,
+     "cumulative_WAPE": null,
+     "monthly_WAPE": null
+    },
+    "strategie": "directe depuis l'origine",
+    "horizons_du_run": {
+     "90": "non évalué",
+     "7": "évalué",
+     "14": "évalué",
+     "28": "évalué"
+    },
+    "qualification_lue_par_m05": false,
+    "unites": {
+     "status": "inconnue",
+     "units": [],
+     "motif": "unités non fournies à l'import (pas de colonne d'unité, ou import antérieur à M04-L09) : les totaux supposent que toutes les quantités sont dans la même unité"
+    },
+    "calendrier": {
+     "sha256": null,
+     "closed_rows": 0,
+     "trained_with": null,
+     "changed_since_training": false
+    },
+    "replis": {
+     "zero_observe": 210,
+     "modele": 126
+    },
+    "series_en_abstention": [],
+    "totaux": {
+     "partial": false,
+     "series_excluded": 0,
+     "detail": null
+    },
+    "quantiles_publies": [],
+    "incertitude_run": true,
+    "version_donnees": null,
+    "empreintes_donnees": {
+     "train.csv": "97614164349684ddbeaae7bb05027f2ade231e6a4e81a66f6e844d18ede8c973",
+     "validation.csv": "53439de8024856a7782549f360d2c8e5d2b28507d1ecf109045b6e42b9ca683e"
+    },
+    "empreinte_predictions_validation": "43e42acc33694056280ec834bbcc9807cd4e4c63fde217cb88a4eb319f1ca43d",
+    "predictions_etalonnage": {
+     "lignes": 2520,
+     "origines": 9,
+     "premiere_origine": "2026-08-02",
+     "derniere_origine": "2026-09-27"
+    },
+    "series_prevues": 8,
+    "series": 8,
+    "duree_m04_s": 3.5,
+    "jours_fermes_mis_a_zero": 0
+   },
+   "niveaux": {
+    "C": 8
+   },
+   "actions": {
+    "repli": 8
+   },
+   "series": [
+    {
+     "serie": "S1|Z0",
+     "profil": "intermittent",
+     "niveau": "C",
+     "motif": "profil_intermittent_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z1",
+     "profil": "intermittent",
+     "niveau": "C",
+     "motif": "profil_intermittent_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z2",
+     "profil": "intermittent",
+     "niveau": "C",
+     "motif": "profil_intermittent_non_qualifie",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": false,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z3",
+     "profil": "z1_inactif",
+     "niveau": "C",
+     "motif": "z1_revue_humaine",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": true,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z4",
+     "profil": "z1_reprise_progressive",
+     "niveau": "C",
+     "motif": "z1_revue_humaine",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": true,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z5",
+     "profil": "z1_reprise_brutale",
+     "niveau": "C",
+     "motif": "z1_revue_humaine",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": true,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z6",
+     "profil": "tres_rare",
+     "niveau": "C",
+     "motif": "z1_revue_humaine",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": true,
+     "inactivite_indeterminee": false
+    },
+    {
+     "serie": "S1|Z7",
+     "profil": "z1_minimum_declare",
+     "niveau": "C",
+     "motif": "z1_revue_humaine",
+     "statut_propose": "indeterminee",
+     "logistique": "non_verifiable",
+     "executable": false,
+     "portee_quantile": null,
+     "durees": 1,
+     "z1": true,
+     "inactivite_indeterminee": false
+    }
+   ],
+   "duree_s": 3.9
+  }
+ }
+}

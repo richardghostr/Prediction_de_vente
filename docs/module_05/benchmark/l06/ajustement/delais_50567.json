@@ -1,0 +1,157 @@
+{
+ "biais_commandes_non_recues": {
+  "constant": {
+   "commandes_ouvertes_exclues_par_decision": 1.0,
+   "moyenne_observee_recues": 5.0,
+   "moyenne_vraie": 5.0,
+   "part_delai_max_observee": 1.0,
+   "part_delai_max_vraie": 1.0
+  },
+  "faible": {
+   "commandes_ouvertes_exclues_par_decision": 1.0,
+   "moyenne_observee_recues": 4.994159090909091,
+   "moyenne_vraie": 4.9941458333333335,
+   "part_delai_max_observee": 0.3287272727272727,
+   "part_delai_max_vraie": 0.3285416666666667
+  },
+  "forte": {
+   "commandes_ouvertes_exclues_par_decision": 1.24575,
+   "moyenne_observee_recues": 6.4524955250249905,
+   "moyenne_vraie": 6.518645833333333,
+   "part_delai_max_observee": 0.11690726921914592,
+   "part_delai_max_vraie": 0.125
+  },
+  "retards_exceptionnels": {
+   "commandes_ouvertes_exclues_par_decision": 1.09925,
+   "moyenne_observee_recues": 5.823773593560076,
+   "moyenne_vraie": 5.897375,
+   "part_delai_max_observee": 0.0915303992844529,
+   "part_delai_max_vraie": 0.09970833333333333
+  }
+ },
+ "duree_s": 11.0,
+ "graine": 50567,
+ "protocole": "docs/module_05/PROTOCOLE_L06.md §5 H5",
+ "scenarios": {
+  "tau=0.90 constant": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.8970588235294118,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": false,
+    "couverture": 0.8441176470588235,
+    "n": 340
+   }
+  },
+  "tau=0.90 dependant_demande": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.8676470588235294,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.8764705882352941,
+    "n": 340
+   }
+  },
+  "tau=0.90 faible": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.9235294117647059,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.8676470588235294,
+    "n": 340
+   }
+  },
+  "tau=0.90 forte": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.9,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.9029411764705882,
+    "n": 340
+   }
+  },
+  "tau=0.90 retards_exceptionnels": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.8911764705882353,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.9294117647058824,
+    "n": 340
+   }
+  },
+  "tau=0.95 constant": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.9411764705882353,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.9147058823529411,
+    "n": 340
+   }
+  },
+  "tau=0.95 dependant_demande": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.9176470588235294,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.9323529411764706,
+    "n": 340
+   }
+  },
+  "tau=0.95 faible": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.9441176470588235,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.9352941176470588,
+    "n": 340
+   }
+  },
+  "tau=0.95 forte": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.9470588235294117,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.95,
+    "n": 340
+   }
+  },
+  "tau=0.95 retards_exceptionnels": {
+   "controle": {
+    "G1_qualifie": true,
+    "couverture": 0.961764705882353,
+    "n": 340
+   },
+   "verification": {
+    "G1_qualifie": true,
+    "couverture": 0.9264705882352942,
+    "n": 340
+   }
+  }
+ }
+}

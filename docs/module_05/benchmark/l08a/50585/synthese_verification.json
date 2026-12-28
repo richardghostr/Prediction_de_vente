@@ -1,0 +1,665 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_A.md",
+ "graine": 50585,
+ "etiquette": "verification",
+ "lignes": [
+  {
+   "entreprise": "ecommerce",
+   "strategie": "repli_F0_pas1",
+   "satisfaction": 0.977025018578152,
+   "service_cycle": 0.9848484848484849,
+   "frequence_rupture": 0.006181318681318681,
+   "duree_rupture": 2.25,
+   "ventes_perdues": 0.0,
+   "attente": 371.0,
+   "stock_moyen": 121.71565934065934,
+   "stock_max": 578.0,
+   "perimes": 0.0,
+   "cout_comparable": 4017.6800000000003,
+   "couverture_besoins": 0.42857142857142855,
+   "jours_de_besoin": 14,
+   "reponses_besoins": {
+    "aucune": 8,
+    "repli": 6
+   },
+   "delai_besoin_intervention": 1.0,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 238
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240
+   }
+  },
+  {
+   "entreprise": "ecommerce",
+   "strategie": "repli_F1_pas1",
+   "satisfaction": 0.9995665097844935,
+   "service_cycle": 0.996,
+   "frequence_rupture": 0.0006868131868131869,
+   "duree_rupture": 1.0,
+   "ventes_perdues": 0.0,
+   "attente": 7.0,
+   "stock_moyen": 126.36744505494505,
+   "stock_max": 464.0,
+   "perimes": 0.0,
+   "cout_comparable": 4473.41,
+   "couverture_besoins": 0.75,
+   "jours_de_besoin": 4,
+   "reponses_besoins": {
+    "repli": 3,
+    "aucune": 1
+   },
+   "delai_besoin_intervention": 0.5,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 303
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240,
+    "quotidien_sous_seuil": 67
+   }
+  },
+  {
+   "entreprise": "ecommerce",
+   "strategie": "H_F0_pas1",
+   "satisfaction": 0.9512633143423335,
+   "service_cycle": 0.844311377245509,
+   "frequence_rupture": 0.025412087912087912,
+   "duree_rupture": 1.48,
+   "ventes_perdues": 0.0,
+   "attente": 787.0,
+   "stock_moyen": 108.44436813186813,
+   "stock_max": 578.0,
+   "perimes": 0.0,
+   "cout_comparable": 3822.45,
+   "couverture_besoins": 0.5131578947368421,
+   "jours_de_besoin": 76,
+   "reponses_besoins": {
+    "aucune": 37,
+    "horizon_A": 34,
+    "repli": 5
+   },
+   "delai_besoin_intervention": 0.8648648648648649,
+   "A_commande_positive": 84,
+   "A_sans_commande": 651,
+   "A_commande_executable": 84,
+   "B": 935,
+   "C": 10,
+   "part_intervention_humaine": 0.5625,
+   "commandes_executees": {
+    "repli": 133,
+    "horizon_A": 84
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 136
+   }
+  },
+  {
+   "entreprise": "ecommerce",
+   "strategie": "H_F1_pas1",
+   "satisfaction": 0.9648253653703245,
+   "service_cycle": 0.8711656441717791,
+   "frequence_rupture": 0.017857142857142856,
+   "duree_rupture": 1.2380952380952381,
+   "ventes_perdues": 0.0,
+   "attente": 568.0,
+   "stock_moyen": 98.06868131868131,
+   "stock_max": 464.0,
+   "perimes": 0.0,
+   "cout_comparable": 3561.88,
+   "couverture_besoins": 0.6621621621621622,
+   "jours_de_besoin": 74,
+   "reponses_besoins": {
+    "horizon_A": 48,
+    "aucune": 25,
+    "repli": 1
+   },
+   "delai_besoin_intervention": 0.5319148936170213,
+   "A_commande_positive": 128,
+   "A_sans_commande": 1027,
+   "A_commande_executable": 128,
+   "B": 525,
+   "C": 0,
+   "part_intervention_humaine": 0.3125,
+   "commandes_executees": {
+    "horizon_A": 128,
+    "repli": 97
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 76,
+    "quotidien_sous_seuil": 23
+   }
+  },
+  {
+   "entreprise": "fournisseur_variable",
+   "strategie": "repli_F0",
+   "satisfaction": 0.9803140898031409,
+   "service_cycle": 0.9696969696969697,
+   "frequence_rupture": 0.02197802197802198,
+   "duree_rupture": 4.0,
+   "ventes_perdues": 445.0,
+   "attente": 0.0,
+   "stock_moyen": 149.23145604395606,
+   "stock_max": 464.0,
+   "perimes": 0.0,
+   "cout_comparable": 8950.619999999999,
+   "couverture_besoins": 0.42105263157894735,
+   "jours_de_besoin": 38,
+   "reponses_besoins": {
+    "aucune": 22,
+    "repli": 16
+   },
+   "delai_besoin_intervention": 0.5,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 240
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240
+   }
+  },
+  {
+   "entreprise": "fournisseur_variable",
+   "strategie": "repli_F1",
+   "satisfaction": 0.9803140898031409,
+   "service_cycle": 0.9717314487632509,
+   "frequence_rupture": 0.02197802197802198,
+   "duree_rupture": 4.0,
+   "ventes_perdues": 445.0,
+   "attente": 0.0,
+   "stock_moyen": 149.98214285714286,
+   "stock_max": 464.0,
+   "perimes": 0.0,
+   "cout_comparable": 9452.48,
+   "couverture_besoins": 0.3888888888888889,
+   "jours_de_besoin": 36,
+   "reponses_besoins": {
+    "aucune": 22,
+    "repli": 14
+   },
+   "delai_besoin_intervention": 0.5714285714285714,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 270
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240,
+    "quotidien_sous_seuil": 32
+   }
+  },
+  {
+   "entreprise": "fournisseur_variable",
+   "strategie": "H_F0",
+   "satisfaction": 0.9803140898031409,
+   "service_cycle": 0.9696969696969697,
+   "frequence_rupture": 0.02197802197802198,
+   "duree_rupture": 4.0,
+   "ventes_perdues": 445.0,
+   "attente": 0.0,
+   "stock_moyen": 149.23145604395606,
+   "stock_max": 464.0,
+   "perimes": 0.0,
+   "cout_comparable": 8950.619999999999,
+   "couverture_besoins": 0.42105263157894735,
+   "jours_de_besoin": 38,
+   "reponses_besoins": {
+    "aucune": 22,
+    "repli": 16
+   },
+   "delai_besoin_intervention": 0.5,
+   "A_commande_positive": 0,
+   "A_sans_commande": 0,
+   "A_commande_executable": 0,
+   "B": 0,
+   "C": 1680,
+   "part_intervention_humaine": 1.0,
+   "commandes_executees": {
+    "repli": 240
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240
+   }
+  },
+  {
+   "entreprise": "fournisseur_variable",
+   "strategie": "H_F1",
+   "satisfaction": 0.9803140898031409,
+   "service_cycle": 0.9717314487632509,
+   "frequence_rupture": 0.02197802197802198,
+   "duree_rupture": 4.0,
+   "ventes_perdues": 445.0,
+   "attente": 0.0,
+   "stock_moyen": 149.98214285714286,
+   "stock_max": 464.0,
+   "perimes": 0.0,
+   "cout_comparable": 9452.48,
+   "couverture_besoins": 0.3888888888888889,
+   "jours_de_besoin": 36,
+   "reponses_besoins": {
+    "aucune": 22,
+    "repli": 14
+   },
+   "delai_besoin_intervention": 0.5714285714285714,
+   "A_commande_positive": 0,
+   "A_sans_commande": 0,
+   "A_commande_executable": 0,
+   "B": 0,
+   "C": 1680,
+   "part_intervention_humaine": 1.0,
+   "commandes_executees": {
+    "repli": 270
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240,
+    "quotidien_sous_seuil": 32
+   }
+  },
+  {
+   "entreprise": "perissables",
+   "strategie": "repli_F0",
+   "satisfaction": 0.8826437292995205,
+   "service_cycle": 0.0,
+   "frequence_rupture": 0.15567765567765568,
+   "duree_rupture": 1.0897435897435896,
+   "ventes_perdues": 2374.0,
+   "attente": 0.0,
+   "stock_moyen": 116.38186813186813,
+   "stock_max": 417.0,
+   "perimes": 13503.0,
+   "cout_comparable": 9508.45,
+   "couverture_besoins": 0.5373134328358209,
+   "jours_de_besoin": 67,
+   "reponses_besoins": {
+    "repli": 36,
+    "aucune": 31
+   },
+   "delai_besoin_intervention": 0.8611111111111112,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 180
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 180
+   }
+  },
+  {
+   "entreprise": "perissables",
+   "strategie": "repli_F1",
+   "satisfaction": 0.9668297988036977,
+   "service_cycle": 0.8237410071942446,
+   "frequence_rupture": 0.056776556776556776,
+   "duree_rupture": 1.24,
+   "ventes_perdues": 671.0,
+   "attente": 0.0,
+   "stock_moyen": 169.42948717948718,
+   "stock_max": 432.0,
+   "perimes": 21090.0,
+   "cout_comparable": 11346.85,
+   "couverture_besoins": 1.0,
+   "jours_de_besoin": 47,
+   "reponses_besoins": {
+    "repli": 47
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 328
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 180,
+    "quotidien_sous_seuil": 150
+   }
+  },
+  {
+   "entreprise": "perissables",
+   "strategie": "H_F0",
+   "satisfaction": 0.8848188244599338,
+   "service_cycle": 0.0,
+   "frequence_rupture": 0.14652014652014653,
+   "duree_rupture": 1.0256410256410255,
+   "ventes_perdues": 2330.0,
+   "attente": 0.0,
+   "stock_moyen": 115.69871794871794,
+   "stock_max": 422.0,
+   "perimes": 13480.0,
+   "cout_comparable": 9427.150000000001,
+   "couverture_besoins": 0.6060606060606061,
+   "jours_de_besoin": 33,
+   "reponses_besoins": {
+    "repli": 20,
+    "aucune": 13
+   },
+   "delai_besoin_intervention": 0.65,
+   "A_commande_positive": 6,
+   "A_sans_commande": 30,
+   "A_commande_executable": 6,
+   "B": 670,
+   "C": 554,
+   "part_intervention_humaine": 0.9714285714285714,
+   "commandes_executees": {
+    "repli": 172,
+    "horizon_A": 6
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 172
+   }
+  },
+  {
+   "entreprise": "perissables",
+   "strategie": "H_F1",
+   "satisfaction": 0.9628256463493005,
+   "service_cycle": 0.8095238095238095,
+   "frequence_rupture": 0.06593406593406594,
+   "duree_rupture": 1.2857142857142858,
+   "ventes_perdues": 752.0,
+   "attente": 0.0,
+   "stock_moyen": 170.96062271062272,
+   "stock_max": 434.0,
+   "perimes": 20552.0,
+   "cout_comparable": 11471.45,
+   "couverture_besoins": 1.0,
+   "jours_de_besoin": 47,
+   "reponses_besoins": {
+    "repli": 47
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": 6,
+   "A_sans_commande": 30,
+   "A_commande_executable": 6,
+   "B": 1198,
+   "C": 26,
+   "part_intervention_humaine": 0.9714285714285714,
+   "commandes_executees": {
+    "repli": 313,
+    "horizon_A": 6
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "quotidien_sous_seuil": 147,
+    "revision_hebdomadaire": 172
+   }
+  },
+  {
+   "entreprise": "perissables",
+   "strategie": "H_F0_R15",
+   "satisfaction": 0.8848188244599338,
+   "service_cycle": 0.0,
+   "frequence_rupture": 0.14652014652014653,
+   "duree_rupture": 1.0256410256410255,
+   "ventes_perdues": 2330.0,
+   "attente": 0.0,
+   "stock_moyen": 115.69871794871794,
+   "stock_max": 422.0,
+   "perimes": 13480.0,
+   "cout_comparable": 9427.150000000001,
+   "couverture_besoins": 0.6060606060606061,
+   "jours_de_besoin": 33,
+   "reponses_besoins": {
+    "repli": 20,
+    "aucune": 13
+   },
+   "delai_besoin_intervention": 0.65,
+   "A_commande_positive": 6,
+   "A_sans_commande": 30,
+   "A_commande_executable": 6,
+   "B": 670,
+   "C": 554,
+   "part_intervention_humaine": 0.9714285714285714,
+   "commandes_executees": {
+    "repli": 172,
+    "horizon_A": 6
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 172
+   }
+  },
+  {
+   "entreprise": "perissables",
+   "strategie": "H_F0_P1",
+   "satisfaction": 0.8456176775915765,
+   "service_cycle": 0.0,
+   "frequence_rupture": 0.24816849816849818,
+   "duree_rupture": 1.69375,
+   "ventes_perdues": 3123.0,
+   "attente": 0.0,
+   "stock_moyen": 41.226190476190474,
+   "stock_max": 185.0,
+   "perimes": 657.0,
+   "cout_comparable": 6153.950000000001,
+   "couverture_besoins": 0.39,
+   "jours_de_besoin": 400,
+   "reponses_besoins": {
+    "aucune": 244,
+    "repli": 156
+   },
+   "delai_besoin_intervention": 1.544871794871795,
+   "A_commande_positive": 8,
+   "A_sans_commande": 27,
+   "A_commande_executable": 8,
+   "B": 491,
+   "C": 734,
+   "part_intervention_humaine": 0.9722222222222222,
+   "commandes_executees": {
+    "repli": 172,
+    "horizon_A": 8
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 172
+   }
+  },
+  {
+   "entreprise": "supermarche",
+   "strategie": "repli_F0",
+   "satisfaction": 1.0,
+   "service_cycle": 1.0,
+   "frequence_rupture": 0.0,
+   "duree_rupture": null,
+   "ventes_perdues": 0.0,
+   "attente": 0.0,
+   "stock_moyen": 314.2245879120879,
+   "stock_max": 633.0,
+   "perimes": 0.0,
+   "cout_comparable": 14300.22,
+   "couverture_besoins": 1.0,
+   "jours_de_besoin": 4,
+   "reponses_besoins": {
+    "repli": 4
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 238
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 240
+   }
+  },
+  {
+   "entreprise": "supermarche",
+   "strategie": "H_F0",
+   "satisfaction": 0.9984076433121019,
+   "service_cycle": 0.9898477157360406,
+   "frequence_rupture": 0.0033112582781456954,
+   "duree_rupture": 1.0,
+   "ventes_perdues": 56.0,
+   "attente": 0.0,
+   "stock_moyen": 256.5137362637363,
+   "stock_max": 614.0,
+   "perimes": 0.0,
+   "cout_comparable": 12678.68,
+   "couverture_besoins": 1.0,
+   "jours_de_besoin": 53,
+   "reponses_besoins": {
+    "horizon_A": 43,
+    "repli": 10
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": 64,
+   "A_sans_commande": 8,
+   "A_commande_executable": 64,
+   "B": 140,
+   "C": 28,
+   "part_intervention_humaine": 0.7,
+   "commandes_executees": {
+    "repli": 166,
+    "horizon_A": 64
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 168
+   }
+  },
+  {
+   "entreprise": "supermarche",
+   "strategie": "H_F0_R15",
+   "satisfaction": 0.9936874431301183,
+   "service_cycle": 0.9516129032258065,
+   "frequence_rupture": 0.011589403973509934,
+   "duree_rupture": 1.2727272727272727,
+   "ventes_perdues": 222.0,
+   "attente": 0.0,
+   "stock_moyen": 195.2342032967033,
+   "stock_max": 632.0,
+   "perimes": 0.0,
+   "cout_comparable": 10868.220000000001,
+   "couverture_besoins": 1.0,
+   "jours_de_besoin": 106,
+   "reponses_besoins": {
+    "horizon_A": 93,
+    "repli": 13
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": 117,
+   "A_sans_commande": 20,
+   "A_commande_executable": 117,
+   "B": 74,
+   "C": 29,
+   "part_intervention_humaine": 0.42916666666666664,
+   "commandes_executees": {
+    "horizon_A": 117,
+    "repli": 102
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 103
+   }
+  },
+  {
+   "entreprise": "reseau",
+   "strategie": "repli_F0",
+   "satisfaction": 1.0,
+   "service_cycle": 1.0,
+   "frequence_rupture": 0.0,
+   "duree_rupture": null,
+   "ventes_perdues": 0.0,
+   "attente": 0.0,
+   "stock_moyen": 167.36691086691087,
+   "stock_max": 494.0,
+   "perimes": 0.0,
+   "cout_comparable": 12472.94,
+   "couverture_besoins": 1.0,
+   "jours_de_besoin": 83,
+   "reponses_besoins": {
+    "repli": 83
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": null,
+   "A_sans_commande": null,
+   "A_commande_executable": null,
+   "B": null,
+   "C": null,
+   "part_intervention_humaine": null,
+   "commandes_executees": {
+    "repli": 269
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 270
+   }
+  },
+  {
+   "entreprise": "reseau",
+   "strategie": "H_F0",
+   "satisfaction": 0.9998834362979369,
+   "service_cycle": 0.9947089947089947,
+   "frequence_rupture": 0.0006218905472636816,
+   "duree_rupture": 1.0,
+   "ventes_perdues": 3.0,
+   "attente": 0.0,
+   "stock_moyen": 155.9126984126984,
+   "stock_max": 458.0,
+   "perimes": 0.0,
+   "cout_comparable": 11047.7,
+   "couverture_besoins": 0.9904761904761905,
+   "jours_de_besoin": 105,
+   "reponses_besoins": {
+    "repli": 104,
+    "aucune": 1
+   },
+   "delai_besoin_intervention": 0.0,
+   "A_commande_positive": 218,
+   "A_sans_commande": 39,
+   "A_commande_executable": 0,
+   "B": 13,
+   "C": 0,
+   "part_intervention_humaine": 0.04814814814814815,
+   "commandes_executees": {
+    "repli": 231
+   },
+   "alertes_revue_humaine": 0,
+   "declenchements_secours": {
+    "revision_hebdomadaire": 231
+   }
+  }
+ ]
+}

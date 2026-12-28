@@ -1,0 +1,346 @@
+{
+ "seed": 50597,
+ "spaces": {
+  "principal": "recette-l09-supermarche-5",
+  "ventes_seules": "recette-l09-ventes-seules-4",
+  "historique_court": "recette-l09-historique-court-4",
+  "org_b": "recette-l09-org-b-3"
+ },
+ "timings": {
+  "entrainement_principal_s": 3.9,
+  "calcul_recommandations_s": 3.2,
+  "simulation_ms": 287
+ },
+ "levels": {
+  "M1/007": [
+   "B",
+   "action_a_examiner",
+   [
+    "commande_en_retard_date_inconnue"
+   ]
+  ],
+  "M1/FROM-KG": [
+   "B",
+   "quantite_conditionnelle",
+   [
+    "reservations_inconnues",
+    "etalonnage_commun_seulement"
+   ]
+  ],
+  "M1/INCOMPAT": [
+   "C",
+   "contrainte_incompatible",
+   [
+    "contraintes_incompatibles"
+   ]
+  ],
+  "M1/LAIT-001": [
+   "C",
+   "action_a_examiner",
+   [
+    "fournisseur_non_determine",
+    "delai_inconnu",
+    "contraintes_fournisseur_inconnues"
+   ]
+  ],
+  "M1/PIECE-RARE": [
+   "C",
+   "calcul_impossible",
+   [
+    "z1_revue_humaine",
+    "prevision_nulle_revue_humaine",
+    "profil_intermittent_non_qualifie"
+   ]
+  ],
+  "M1/PROMO-1": [
+   "A",
+   "proposition_calculee",
+   []
+  ],
+  "M1/YAOURT": [
+   "B",
+   "action_a_examiner",
+   [
+    "commande_en_retard_date_inconnue"
+   ]
+  ],
+  "M2/LAIT-001": [
+   "C",
+   "action_a_examiner",
+   [
+    "fournisseur_non_determine",
+    "delai_inconnu",
+    "contraintes_fournisseur_inconnues"
+   ]
+  ]
+ },
+ "checks": [
+  {
+   "check": "préparation : entraînement M04 de l'espace principal",
+   "ok": true,
+   "detail": "{'etat': 'done', 'erreur': None, 'duree_s': 3.9}"
+  },
+  {
+   "check": "préparation : espace « ventes seules »",
+   "ok": true,
+   "detail": "{'etat': 'done', 'erreur': None, 'duree_s': 1.2}"
+  },
+  {
+   "check": "O : 35 jours de ventes → import refusé par M03 avec un message explicite",
+   "ok": true,
+   "detail": "{'etat': 'refus_m03', 'erreur': 'Historique de 35 jours : il en faut au moins 140 (20 semaines) pour entraîner, valider et tester honnêtement.', 'duree_s': 0.0}"
+  },
+  {
+   "check": "O : sans ventes publiées, aucun calcul (refus explicite)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"aucune_vente\",\"message\":\"Aucune vente publiée dans cet espace : importez d'abord vos ventes, puis entraînez un modèle.\"}}"
+  },
+  {
+   "check": "préparation : espace de l'organisation B",
+   "ok": true,
+   "detail": "{'etat': 'done', 'erreur': None, 'duree_s': 1.4}"
+  },
+  {
+   "check": "B : rupture indisponible sans relevé (jamais 0)",
+   "ok": true,
+   "detail": "{'key': 'rupture', 'label': 'En rupture', 'value': 0, 'perimeter': 0, 'date': '2024-07-29', 'unavailable': 'aucun relevé de stock', 'flag': 'rupture'}"
+  },
+  {
+   "check": "B : retards et péremption indisponibles",
+   "ok": true,
+   "detail": "({'key': 'retard', 'label': 'Réceptions en retard', 'value': None, 'perimeter': 1, 'date': '2024-07-29', 'unavailable': 'commandes fournisseurs non importées', 'flag': 'retard'}, {'key': 'peremption', 'label': 'Lots périmant sous 7 jours', 'value': None, 'perimeter': 1, 'date': '2024-07-29', 'unavailable': 'péremption non renseignée', 'flag': 'peremption'})"
+  },
+  {
+   "check": "B : calcul refusé sans réglages déclarés (409)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"reglages_absents\",\"message\":\"Déclarez d'abord comment vous passez vos commandes (réglages de stock) : aucun réglage n'est supposé.\"}}"
+  },
+  {
+   "check": "B : ventes seules → aucune A (stock inconnu)",
+   "ok": true,
+   "detail": "[{'action': 'Importez un relevé de stock, ou déclarez un stock pour une simulation conditionnelle.', 'code': 'stock_inconnu', 'level': 'C', 'missing': 'relevé de stock daté', 'text': 'Stock actuel inconnu.'}, {'action': 'Déclarez le délai du fournisseur.', 'code': 'delai_inconnu', 'level': 'C', 'missing': 'délai déclaré ou mesuré', 'text': 'Délai de réapprovisionnement inconnu.'}, {'action': \"Impo"
+  },
+  {
+   "check": "O : historique court → aucune A",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory.recommendations/1\",\"engine_version\":1,\"organization_id\":\"422d2b5c-8a14-4cbf-a9fb-4c0257e2fdb3\",\"workspace\":\"recette-l09-historique-court-4\",\"decision_date\":\"2024-05-30\",\"computed_at\":\"2026-12-27T22:48:45+00:00\",\"computed_by\":\"af16ef48-aa85-4b54-9f55-d98647cf8a21\",\"datase"
+  },
+  {
+   "check": "O : inventaire vide → liste sans stock inventé",
+   "ok": true,
+   "detail": "[{'store_id': 'M1', 'product_id': 'NOUVEAU', 'unit': 'piece', 'stock': {}, 'available': None, 'available_measure': None, 'snapshot_date': None, 'snapshot_age_days': None, 'reserved': None, 'in_transit': None, 'open_orders': 0, 'late_orders': 0, 'next_receipt': None, 'on_order': None, 'lots_expiring_soon': None, 'level': 'C', 'level_text': 'Décision humaine nécessaire', 'situation': 'calcul_impossi"
+  },
+  {
+   "check": "A : réglages déclarés",
+   "ok": true,
+   "detail": "{\"settings\":{\"schema\":\"horizon.inventory.settings/1\",\"revision\":1,\"review\":\"periodique\",\"review_weekday\":5,\"review_period_days\":7,\"stock_mode\":\"ventes_perdues\",\"service_level\":0.9,\"refit_every_days\":2"
+  },
+  {
+   "check": "A : relevés publiés (CSV)",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.1\",\"table\":\"stock_snapshot\",\"rows\":14,\"rejected\":0,\"issues\":[],\"accepted\":14,\"status\":\"importe\",\"batch\":\"b0dd4bf4610fe093f3f13aef2e0bd318\"}"
+  },
+  {
+   "check": "A : réimport identique sans doublon",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.1\",\"table\":\"stock_snapshot\",\"rows\":0,\"rejected\":0,\"issues\":[{\"code\":\"deja_importe\",\"level\":\"avertissement\",\"count\":14,\"rows\":[],\"message\":\"Lignes déjà importées à l'identique : ignorées.\"}],\"accepted\":0,\"status\":\"deja_importe\",\"batch\":null}"
+  },
+  {
+   "check": "H : unité différente des ventes refusée (aucune conversion)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"inventaire_invalide\",\"message\":\"Aucune ligne acceptée : rien n'est importé. Unité différente de celle des ventes du produit : refusée, jamais convertie.\"}}"
+  },
+  {
+   "check": "H : relevé en kg (Excel, virgule décimale) accepté",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.1\",\"table\":\"stock_snapshot\",\"rows\":1,\"rejected\":0,\"issues\":[],\"accepted\":1,\"status\":\"importe\",\"batch\":\"144b57fefc6f1efc5d307b0498ea93bc\"}"
+  },
+  {
+   "check": "A/D : délais publiés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "I : contraintes publiées",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "I : minimum supérieur au plafond rejeté à l'import (contrat)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"inventaire_invalide\",\"message\":\"Aucune ligne acceptée : rien n'est importé. Minimum supérieur au plafond.\"}}"
+  },
+  {
+   "check": "§5 : réglages par article publiés (« aucun minimum », convention de délai, nature d'unité)",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.1\",\"table\":\"item_setting\",\"rows\":34,\"rejected\":0,\"issues\":[],\"accepted\":34,\"status\":\"importe\",\"batch\":\"781d808f9a7221256e1a9ca455e1444f\"}"
+  },
+  {
+   "check": "§5 : stock minimal vide refusé (jamais 0)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"inventaire_invalide\",\"message\":\"Aucune ligne acceptée : rien n'est importé. value : valeur obligatoire absente.\"}}"
+  },
+  {
+   "check": "A : calendriers d'ouverture et de livraison déclarés",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.1\",\"table\":\"calendar\",\"rows\":340,\"rejected\":0,\"issues\":[],\"accepted\":340,\"status\":\"importe\",\"batch\":\"21902c1e8c8eb9dda4b180398734ce99\"}"
+  },
+  {
+   "check": "E : commandes publiées",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "E : réception partielle publiée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "G : lots publiés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "H : coût en devise publié",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "M : aperçu sans publication → rien publié",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "M : publications concurrentes du même dépôt → au plus un lot",
+   "ok": true,
+   "detail": "[200, 200]"
+  },
+  {
+   "check": "A : calcul des recommandations",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory.recommendations/1\",\"engine_version\":1,\"organization_id\":\"422d2b5c-8a14-4cbf-a9fb-4c0257e2fdb3\",\"workspace\":\"recette-l09-supermarche-5\",\"decision_date\":\"2025-08-23\",\"computed_at\":\"2026-12-27T22:48:50+00:00\",\"computed_by\":\"af16ef48-aa85-4b54-9f55-d98647cf8a21\",\"dataset_version_id\":\"dsv-00abad9050bdf16e9fdd0d5f\",\"run_id\":\"20261227-234836\",\"run_dataset_version_id\":\"dsv-00a"
+  },
+  {
+   "check": "A : jeu complet (8 séries, en-tête versionné)",
+   "ok": true,
+   "detail": "{'M1/007': ('B', 'action_a_examiner', ['commande_en_retard_date_inconnue']), 'M1/FROM-KG': ('B', 'quantite_conditionnelle', ['reservations_inconnues', 'etalonnage_commun_seulement']), 'M1/INCOMPAT': ('C', 'contrainte_incompatible', ['contraintes_incompatibles']), 'M1/LAIT-001': ('C', 'action_a_examiner', ['fournisseur_non_determine', 'delai_inconnu', 'contraintes_fournisseur_inconnues']), 'M1/PIEC"
+  },
+  {
+   "check": "A : aucun 0 silencieux (quantité absente = null)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "C : promotions et jours manquants → niveau non A ou motif publié",
+   "ok": true,
+   "detail": "('A', 'proposition_calculee', [])"
+  },
+  {
+   "check": "D : deux fournisseurs sans déclaration → fournisseur non déterminé",
+   "ok": true,
+   "detail": "('C', 'action_a_examiner', ['fournisseur_non_determine', 'delai_inconnu', 'contraintes_fournisseur_inconnues'])"
+  },
+  {
+   "check": "E : réception en retard signalée",
+   "ok": true,
+   "detail": "[{'store_id': 'M1', 'product_id': 'YAOURT', 'unit': 'piece', 'stock': {'final': {'quantity': 30.0, 'date': '2025-08-22', 'unit': 'piece'}, 'reserve': {'quantity': 0.0, 'date': '2025-08-22', 'unit': 'piece'}}, 'available': 30.0, 'available_measure': 'final', 'snapshot_date': '2025-08-22', 'snapshot_age_days': 1, 'reserved': 0.0, 'in_transit': None, 'open_orders': 1, 'late_orders': 1, 'next_receipt'"
+  },
+  {
+   "check": "E : réception partielle ne ferme pas la commande",
+   "ok": true,
+   "detail": "[{'order_id': 'CMD-1', 'line_id': '1', 'supplier_id': 'F1', 'ordered_quantity': 24.0, 'unit': 'piece', 'order_date': '2025-08-12', 'expected_receipt_date': '2025-08-18', 'status': 'partiellement_recue', 'remaining': 14.0, 'remaining_max': 14.0}]"
+  },
+  {
+   "check": "F : intermittent → aucune A",
+   "ok": true,
+   "detail": "('C', 'calcul_impossible', ['z1_revue_humaine', 'prevision_nulle_revue_humaine', 'profil_intermittent_non_qualifie'])"
+  },
+  {
+   "check": "G : péremption proche comptée",
+   "ok": true,
+   "detail": "{'key': 'peremption', 'label': 'Lots périmant sous 7 jours', 'value': 1, 'perimeter': 8, 'date': '2025-08-23', 'unavailable': None, 'flag': 'peremption'}"
+  },
+  {
+   "check": "H : unité kg conservée, jamais additionnée",
+   "ok": true,
+   "detail": "kg"
+  },
+  {
+   "check": "I : contraintes incompatibles → aucune quantité proposée",
+   "ok": true,
+   "detail": "('C', 'contrainte_incompatible', ['contraintes_incompatibles'])"
+  },
+  {
+   "check": "A : propositions A multiples du conditionnement",
+   "ok": true,
+   "detail": "[('PROMO-1', {'admissible': {'down': 84.0, 'max': None, 'min': None, 'up': 90.0}, 'deficit': 0.0, 'excess': 4.68372093023257, 'orderable': True, 'proposal': 90.0, 'question': None, 'rule': 'superieur', 'step': {'source': 'declare', 'value': 6.0}, 'theoretical_need': 85.31627906976743})]"
+  },
+  {
+   "check": "N : simulation (ou refus motivé)",
+   "ok": true,
+   "detail": "{\"store_id\":\"M1\",\"product_id\":\"LAIT-001\",\"unit\":\"piece\",\"decision_date\":\"2025-08-23\",\"set_id\":\"rec-20250823-1221a446248c\",\"hypotheses\":[\"conditionnement de 6 : quantité arrondie au-dessus à 42\",\"commande hypothétique de 42 le 2025-08-23 reçue le 2025-08-28 (délai 3 j + retard 2 j)\"],\"base\":{\"min_sto"
+  },
+  {
+   "check": "N : hypothèses visibles, coût connu en devise",
+   "ok": true,
+   "detail": "{'purchase': 27300.0, 'currency': 'XOF', 'status': 'connu'}"
+  },
+  {
+   "check": "N : aucune écriture par la simulation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "export : aucune quantité hors niveau A, mention « pas un bon de commande »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "K : lecteur lit la vue d'ensemble",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "K : lecteur sans calcul, simulation, export ni réglage (403)",
+   "ok": true,
+   "detail": "[403, 403, 403, 403]"
+  },
+  {
+   "check": "J : A ne voit pas l'espace de B (404)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "J : B ne voit pas l'espace de A (404)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "J : mêmes identifiants, données séparées",
+   "ok": true,
+   "detail": "60.0"
+  },
+  {
+   "check": "L : jeu courant vérifié",
+   "ok": true,
+   "detail": "{\"set_id\":\"rec-20250823-1221a446248c\",\"current\":true,\"fingerprint\":\"1221a446248c4f25edff90c628f9cc7af51f10812bff508166d32ce24d98e668\"}"
+  },
+  {
+   "check": "L : nouvelle information → recommandation périmée refusée (409)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"recommandation_perimee\",\"message\":\"Recommandation périmée : nouvelles données de stock. Recalculez avant toute décision.\"}}"
+  },
+  {
+   "check": "L : jeu passé inchangé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "M : calculs concurrents → un 409 « calcul en cours » ou deux calculs successifs",
+   "ok": true,
+   "detail": "[409, 200]"
+  }
+ ],
+ "ok": 53,
+ "total": 53
+}

@@ -370,10 +370,11 @@ table.t .bar-cell { min-width: 120px; }
 .spark { display: block; }
 
 /* ---------- Tiroir (détail d'une série) ---------- */
+/* L10-BIS : largeur en 100 % (viewport SANS barre de défilement), jamais 100vw : sinon le bord gauche est coupé. */
 .overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 60; opacity: 0; transition: opacity .18s; }
 .overlay.open { opacity: 1; }
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(920px, 100vw); background: var(--bg); z-index: 61;
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(920px, 100%); background: var(--bg); z-index: 61;
   box-shadow: var(--shadow-lg); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .22s cubic-bezier(.2, .8, .2, 1);
 }
 .drawer.open { transform: none; }
@@ -548,4 +549,37 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
   .member-role { grid-column: 1; }
   .member-row > button { grid-column: 2; grid-row: 2; }
   .invite-link-row { align-items: stretch; flex-direction: column; }
+}
+
+/* M05-L09-C : stocks */
+.stk-tabs { display: flex; max-width: 100%; overflow-x: auto; }
+.stk-tabs a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; padding: 6px 10px; border-radius: 8px; }
+.stk-tabs a.on { background: var(--surface); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+.stk-tabs a:focus-visible, .stk-kpi:focus-visible, table.t tbody tr.click:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stk-kpi:hover { box-shadow: 0 0 0 1px var(--accent); }
+#stk-item section { margin-bottom: 18px; }
+#stk-item h3 { font-size: 14px; margin: 0 0 8px; }
+#stk-item details { margin: 6px 0; }
+#stk-item .chart { height: 240px; }
+/* L10-F : « break-word » (et non « anywhere ») : un mot court (« inconnue ») n'est jamais coupé. */
+.stk-table td, #stk-item dd, #stk-item li { overflow-wrap: break-word; }
+.stk-more-btn { display: none; }
+/* L10-BIS (L10-10) : un bouton d'une carte, d'un dialogue ou du tiroir de la vue Stocks ne dépasse jamais la
+   largeur utile : texte à la ligne si nécessaire, hauteur libre, jamais tronqué. */
+#stk-body .card .btn:not(.icon), #stk-item .btn:not(.icon) { max-width: 100%; white-space: normal; height: auto;
+  min-height: 28px; padding-top: 6px; padding-bottom: 6px; text-align: left; overflow-wrap: break-word; }
+#stk-body .card .btn svg, #stk-item .btn svg { flex: none; }
+@media (max-width: 600px) {
+  .stk-opt { display: none; }
+  .stk-tabs { overflow-x: auto; flex-wrap: nowrap !important; }
+  .stk-tabs a { white-space: nowrap; }
+  /* L10-F (320 px) : le bandeau des recommandations passe le bouton à la ligne au lieu de comprimer le texte */
+  [data-freshness] { flex-wrap: wrap; }
+  [data-freshness] > .grow { flex-basis: calc(100% - 40px); }
+  /* L10-C §11 : filtres secondaires repliés ; produits visibles sans défilement du bandeau */
+  .stk-more-btn { display: inline-flex; }
+  form.toolbar:not(.show-more) .stk-secondary { display: none; }
+  form.toolbar .stk-secondary, form.toolbar input, form.toolbar select { max-width: 100% !important; }
+  #stk-item .chart { height: 200px; }
+  [data-priorities] ul { margin-left: 12px !important; }
 }

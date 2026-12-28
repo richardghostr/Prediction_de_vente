@@ -1,0 +1,41 @@
+{
+ "seed": 50588,
+ "protocol": "docs/module_05/PROTOCOLE_L08_A_BIS.md §5",
+ "rows": [
+  {
+   "company": "ecommerce",
+   "decider": "H_F0",
+   "days": 56,
+   "identical": true,
+   "differences": [],
+   "seconds_reference": 32.7,
+   "seconds_optimised": 27.9,
+   "decisions": 125,
+   "chain_entries": 448
+  },
+  {
+   "company": "supermarche",
+   "decider": "H_F0",
+   "days": 56,
+   "identical": true,
+   "differences": [],
+   "seconds_reference": 5.1,
+   "seconds_optimised": 5.0,
+   "decisions": 64,
+   "chain_entries": 64
+  },
+  {
+   "company": "perissables",
+   "decider": "H_F0",
+   "days": 56,
+   "identical": true,
+   "differences": [],
+   "seconds_reference": 22.6,
+   "seconds_optimised": 21.9,
+   "decisions": 48,
+   "chain_entries": 336
+  }
+ ],
+ "all_identical": true,
+ "process_peak_mib": null
+}

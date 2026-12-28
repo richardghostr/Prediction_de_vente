@@ -142,7 +142,7 @@ function trackingCard(tr, ex) {
   const verdict = { stable: "Nos prévisions restent aussi fiables que lors de nos vérifications.",
     watch: "Un signal à surveiller : " + (tr.reasons || []).join(" ; ") + ".",
     degraded: "Nos prévisions se trompent nettement plus qu'annoncé : " + (tr.reasons || []).join(" ; ") + ". Mettez-les à jour." }[tr.status];
-  const hasCov = w.some((x) => x.stock_coverage != null);
+  const hasCov = ex && w.some((x) => x.stock_coverage != null);   // M05-L10 : quantile 90 % en mode expert seulement
   // M04-L13 (ML-50, ML-51) : semaine émise (journal, réels initiaux) ou rejouée ; mesures non évaluées motivées
   const src = tr.sources || {};
   const srcNote = (src.journal || src.rejeu)
@@ -165,13 +165,13 @@ function trackingCard(tr, ex) {
       </div>
     </div>
     <div class="card-body flush"><div class="table-wrap"><table class="t">
-      <thead><tr><th>Semaine</th><th>Prévision</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">${ex ? "Couverture q90" : "Stock conseillé suffisant"}</th>` : ""}</tr></thead>
+      <thead><tr><th>Semaine</th><th>Prévision</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">Couverture du quantile 90 % (7 j)</th>` : ""}</tr></thead>
       <tbody>${[...w].reverse().map((x) => `<tr><td class="nowrap">${dateWeek(x.start)} → ${dateWeek(x.end)}</td>
         <td class="small">${x.source === "journal" ? "émise" + (x.corrected_rows ? ` <span class="muted">(${x.corrected_rows} vente(s) corrigée(s) depuis${ex && x.weekly_WAPE_corrected != null ? ` ; ${pct(x.weekly_WAPE_corrected, 0)} sur les ventes corrigées` : ""})</span>` : "") : (x.source === "rejeu" ? "rejouée" : "—")}</td>
         <td class="r num">${num(x.actual)}</td><td class="r num">${num(x.forecast)}</td>
         <td class="r num ${ref.weekly_WAPE_max != null && x.weekly_WAPE > ref.weekly_WAPE_max ? "strong" : ""}">${pct(x.weekly_WAPE, 0)}</td>
         ${ex ? `<td class="r num">${pct(x.WAPE, 0)}</td><td class="r num">${spct(x.bias_pct)}</td>` : ""}
-        ${hasCov ? `<td class="r num">${x.stock_coverage == null ? "—" : `${pct(x.stock_coverage, 0)}${ex ? "" : " des produits"}`}</td>` : ""}</tr>`).join("")}</tbody>
+        ${hasCov ? `<td class="r num">${x.stock_coverage == null ? "—" : `${pct(x.stock_coverage, 0)}`}</td>` : ""}</tr>`).join("")}</tbody>
     </table></div></div>
   </div>`;
 }
@@ -187,6 +187,7 @@ function simpleBody(p, s) {
   const worst = worstSeries(ta, 5);
   const b = t.bias_pct;
   const cov = ta?.quantile_coverage?.week?.["0.9"]?.coverage;
+  const covN = ta?.quantile_coverage?.week?.["0.9"]?.n;
   const wp = ta?.without_plan;
   const noPlan = wp && wp.without_plan.weekly_WAPE > 1.1 * wp.with_plan.weekly_WAPE ? wp.without_plan.weekly_WAPE : null;
   const rel = relOf(t.WAPE);
@@ -211,10 +212,8 @@ function simpleBody(p, s) {
             <div class="d">La méthode de bon sens consiste à reprendre les ventes du même jour de la semaine précédente.</div></div></div>` : ""}
           ${b != null ? `<div class="alert ${Math.abs(b) > 0.05 ? "warning" : "good"}"><span class="ic">${icon(Math.abs(b) > 0.05 ? "warning" : "good")}</span><div>
             <div class="t">${Math.abs(b) <= 0.03 ? "Ni trop hautes, ni trop basses en moyenne" : b < 0 ? `En moyenne ${pct(-b)} en dessous des ventes réelles` : `En moyenne ${pct(b)} au-dessus des ventes réelles`}</div>
-            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Appuyez-vous sur le « stock conseillé » plutôt que sur la prévision moyenne pour éviter les ruptures." : "Commandez un peu moins que la prévision pour limiter le surstock."}</div></div></div>` : ""}
-          ${cov != null ? `<div class="alert ${Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning"}"><span class="ic">${icon(Math.abs(cov - 0.9) <= 0.05 ? "good" : "warning")}</span><div>
-            <div class="t">Le stock conseillé a suffi ${num(cov * 10, 1)} semaines sur 10</div>
-            <div class="d">Il est calculé pour couvrir les ventes d'une semaine 9 fois sur 10 (des ventes enregistrées, pas la demande : un jour de rupture, elles sous-estiment ce que les clients auraient acheté). Vérifié sur les mois de contrôle, jamais utilisés pour le calculer${Math.abs(cov - 0.9) > 0.05 ? (cov < 0.9 ? " : un peu juste, gardez une petite marge." : " : un peu large, vous pouvez commander légèrement moins.") : "."}</div></div></div>` : ""}
+            <div class="d">${Math.abs(b) <= 0.03 ? "Les erreurs se compensent : pas de correction à prévoir." : b < 0 ? "Nos prévisions ont été plutôt basses : tenez-en compte avant de décider de vos commandes." : "Nos prévisions ont été plutôt hautes : tenez-en compte avant de décider de vos commandes."}</div></div></div>` : ""}
+          <!-- M05-L10 : la couverture du quantile 90 % des ventes sur 7 jours n'est affichée qu'en mode expert -->
         </div>
       </div></div>
       <div class="card"><div class="card-head"><div><h2>Selon le jour de la semaine</h2><div class="sub">Écart moyen jour par jour</div></div></div>

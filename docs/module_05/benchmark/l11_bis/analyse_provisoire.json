@@ -1,0 +1,238 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L11_BIS.md",
+ "graines": [
+  96001,
+  96002,
+  96003,
+  96004,
+  96005,
+  96006,
+  96007,
+  96008,
+  96009,
+  96010
+ ],
+ "campagne": {
+  "etat": "interrompu",
+  "unites": {
+   "ok": 60,
+   "partiel": 5,
+   "absent": 5
+  },
+  "restantes": 6,
+  "incidents": [
+   "reel/96001/T0_T1_T2.json",
+   "reel/96002/T0_T1_T2.json",
+   "reel/96003/T0_T1_T2.json",
+   "reel/96004/T0_T1_T2.json"
+  ],
+  "anomalies": {
+   "reel/96001/T0_T1_T2.json": "partiel",
+   "reel/96002/T0_T1_T2.json": "partiel",
+   "reel/96003/T0_T1_T2.json": "partiel",
+   "reel/96004/T0_T1_T2.json": "partiel",
+   "reel/96005/T0_T1_T2.json": "partiel"
+  },
+  "hors_plan": [],
+  "arret_systemique": false
+ },
+ "moteur_simplifie": {
+  "supermarche": {
+   "entreprise": "supermarche",
+   "verdict": "reference_confirmee",
+   "motif": "toutes les règles satisfaites",
+   "revue_humaine_obligatoire": false,
+   "notes": [],
+   "service": {
+    "n": 10,
+    "moyenne": 0.9990155827582239,
+    "mediane": 0.9990043333138555,
+    "min": 0.9985483733242251,
+    "max": 0.9996573190930379,
+    "seuil": 0.95,
+    "graines_au_dessus_seuil_moins_1pt": 10
+   },
+   "cycles": {
+    "n": 10,
+    "moyenne": 0.8978815256561459,
+    "mediane": 0.8918918918918919,
+    "min": 0.8571428571428571,
+    "max": 0.9726027397260274,
+    "graines_evaluables": 10
+   },
+   "face_au_secours": {
+    "n": 10,
+    "moyenne": -0.0009844172417760588,
+    "mediane": -0.0009956666861444807,
+    "min": -0.0014516266757749197,
+    "max": -0.00034268090696210063
+   }
+  },
+  "ecommerce": {
+   "entreprise": "ecommerce",
+   "verdict": "aucune_politique_recommandable",
+   "motif": "part de cycles sans rupture < 0,85",
+   "revue_humaine_obligatoire": false,
+   "notes": [],
+   "service": {
+    "n": 10,
+    "moyenne": 0.9675769697619374,
+    "mediane": 0.9727547398081047,
+    "min": 0.9055543777824888,
+    "max": 0.9865602205502269,
+    "seuil": 0.95,
+    "graines_au_dessus_seuil_moins_1pt": 9
+   },
+   "cycles": {
+    "n": 10,
+    "moyenne": 0.8183842297196859,
+    "mediane": 0.8005340261239806,
+    "min": 0.71875,
+    "max": 0.9583333333333334,
+    "graines_evaluables": 10
+   }
+  },
+  "reseau": {
+   "entreprise": "reseau",
+   "verdict": "aucune_politique_recommandable",
+   "motif": "aucune commande A positive exécutée",
+   "revue_humaine_obligatoire": false,
+   "notes": [],
+   "graines": [
+    96001,
+    96002,
+    96003,
+    96004,
+    96005,
+    96006,
+    96007,
+    96008,
+    96009,
+    96010
+   ]
+  },
+  "fournisseur_variable": {
+   "entreprise": "fournisseur_variable",
+   "verdict": "aucune_politique_recommandable",
+   "motif": "aucune commande A positive exécutée",
+   "revue_humaine_obligatoire": false,
+   "notes": [],
+   "graines": [
+    96001,
+    96002,
+    96003,
+    96004,
+    96005,
+    96006,
+    96007,
+    96009,
+    96010
+   ]
+  },
+  "perissables": {
+   "entreprise": "perissables",
+   "verdict": "aucune_politique_recommandable",
+   "motif": "aucune commande A positive exécutée",
+   "revue_humaine_obligatoire": false,
+   "notes": [],
+   "graines": [
+    96001,
+    96004,
+    96007
+   ]
+  },
+  "pieces": {
+   "entreprise": "pieces",
+   "verdict": "aucune_politique_recommandable",
+   "motif": "aucune commande A positive exécutée",
+   "revue_humaine_obligatoire": true,
+   "notes": [],
+   "graines": [
+    96001,
+    96002,
+    96003,
+    96004,
+    96005,
+    96006,
+    96007,
+    96008,
+    96009,
+    96010
+   ]
+  }
+ },
+ "recommandation": {
+  "globale": "aucune recommandation globale",
+  "qualification_limitee": [
+   "supermarche"
+  ],
+  "no_go": [
+   "ecommerce",
+   "fournisseur_variable",
+   "perissables",
+   "pieces",
+   "reseau"
+  ]
+ },
+ "chaine_reelle_supermarche": {
+  "verdict": "non_concluant",
+  "motif": "résultat absent ou invalide",
+  "graines_absentes": [
+   96001,
+   96002,
+   96003,
+   96004,
+   96005,
+   96006,
+   96007,
+   96008,
+   96009,
+   96010
+  ],
+  "portee": "Le verdict de transfert porte sur les règles 1-5 de L09-A (transfert prédictif et opérationnel). La règle 6 (cycles) y est DESCRIPTIVE, comme en L09-A : elle est publiée à part dans `service_cycles` et une insuffisance de cycles ne valide jamais le service sur les cycles.",
+  "service_cycles": {
+   "statut": "insuffisamment_documente"
+  }
+ },
+ "incidents": [
+  {
+   "t": "2026-12-28T07:56:45",
+   "evenement": "incident",
+   "fichier": "reel/96001/T0_T1_T2.json",
+   "code": -1,
+   "statut": "partiel",
+   "duree_s": 3600.0,
+   "erreur": "délai dépassé (3600 s). ty (laissées vides)\r\n2026-12-28 06:56:55 | WARNING | src.data.load | train.csv : 1048 valeur(s) manquante(s) de quantity (laissées vides)\r\n2026-12-28 06:56:55 | INFO | src.models.train | train 2024-02-02 -> 2026-08-01 | validation 2026-08-02 -> 2026-10-31 | 9 origines (sélection 9, étalonnage 0) | 8 séries\r\n[2026-12-28T06:56:55] validation 1/3 : naive\r\n[2026-12-28T06:56:55] validation 2/3 : seasonal_naive\r\n[2026-12-28T06:56:55] validation 3/3 : weekday_mean\r\n2026-12-28 06:56:56 | INFO | src.models.train | naive           WAPE=0.476359097901489  MAE=13.187625552430696  biais=0.41822192552172527  MASE=2.2338611847330707  abstentions=0  (0.2s)\r\n2026-12-28 06:56:56 | INFO | src.models.train | seasonal_naive  WAPE=0.21226952673521304  MAE=5.876514266459056  biais=0.001387016846269648  MASE=0.9931990641867272  abstentions=0  (0.2s)\r\n2026-12-28 06:56:56 | INFO | src.models.train | weekday_mean    WAPE=0.1672117668884653  MAE=4.629125757017513  biais=0.008958926404218156  MASE=0.7811029424043268  abstentions=0  (0.2s)\r\n2026-12-28 06:56:56 | INFO | src.models.train | sélection : weekly_WAPE de validation la plus faible : weekday_mean (0.0701). Aucun modèle plus simple à moins de 1% du meilleur score : retenu.\r\n[2026-12-28T06:56:56] qualification des horizons\r\n2026-12-28 06:56:56 | INFO | src.models.train | horizons : {'90': 'non évalué', '7': 'évalué', '14': 'évalué', '28': 'évalué'} (0.1s)\r\n[2026-12-28T06:56:56] ré-entraînement des candidats sur train + validation\r\n"
+  },
+  {
+   "t": "2026-12-28T08:56:45",
+   "evenement": "incident",
+   "fichier": "reel/96002/T0_T1_T2.json",
+   "code": -1,
+   "statut": "partiel",
+   "duree_s": 3600.0,
+   "erreur": "délai dépassé (3600 s). (laissées vides)\r\n2026-12-28 07:56:56 | WARNING | src.data.load | train.csv : 1045 valeur(s) manquante(s) de quantity (laissées vides)\r\n2026-12-28 07:56:56 | INFO | src.models.train | train 2024-02-02 -> 2026-08-01 | validation 2026-08-02 -> 2026-10-31 | 9 origines (sélection 9, étalonnage 0) | 8 séries\r\n[2026-12-28T07:56:56] validation 1/3 : naive\r\n[2026-12-28T07:56:56] validation 2/3 : seasonal_naive\r\n[2026-12-28T07:56:56] validation 3/3 : weekday_mean\r\n2026-12-28 07:56:56 | INFO | src.models.train | naive           WAPE=0.47701223995501923  MAE=13.2242206235012  biais=0.42712973775644075  MASE=2.1856151634626775  abstentions=0  (0.1s)\r\n2026-12-28 07:56:56 | INFO | src.models.train | seasonal_naive  WAPE=0.19994809913066044  MAE=5.543165467625899  biais=0.0018309473350345284  MASE=0.9311172746115668  abstentions=0  (0.2s)\r\n2026-12-28 07:56:56 | INFO | src.models.train | weekday_mean    WAPE=0.16723613453858685  MAE=4.636290967226219  biais=0.0027752548188515486  MASE=0.7841425730899432  abstentions=0  (0.2s)\r\n2026-12-28 07:56:56 | INFO | src.models.train | sélection : weekly_WAPE de validation la plus faible : weekday_mean (0.0655). Aucun modèle plus simple à moins de 1% du meilleur score : retenu.\r\n[2026-12-28T07:56:56] qualification des horizons\r\n2026-12-28 07:56:56 | INFO | src.models.train | horizons : {'90': 'non évalué', '7': 'évalué', '14': 'évalué', '28': 'évalué'} (0.1s)\r\n[2026-12-28T07:56:56] ré-entraînement des candidats sur train + validation\r\n"
+  },
+  {
+   "t": "2026-12-28T09:56:45",
+   "evenement": "incident",
+   "fichier": "reel/96003/T0_T1_T2.json",
+   "code": -1,
+   "statut": "partiel",
+   "duree_s": 3600.0,
+   "erreur": "délai dépassé (3600 s).  (laissées vides)\r\n2026-12-28 08:56:56 | WARNING | src.data.load | train.csv : 1047 valeur(s) manquante(s) de quantity (laissées vides)\r\n2026-12-28 08:56:56 | INFO | src.models.train | train 2024-02-02 -> 2026-08-01 | validation 2026-08-02 -> 2026-10-31 | 9 origines (sélection 9, étalonnage 0) | 8 séries\r\n[2026-12-28T08:56:56] validation 1/3 : naive\r\n[2026-12-28T08:56:56] validation 2/3 : seasonal_naive\r\n[2026-12-28T08:56:56] validation 3/3 : weekday_mean\r\n2026-12-28 08:56:56 | INFO | src.models.train | naive           WAPE=0.45231458077561926  MAE=12.658043654001617  biais=0.39742904600274426  MASE=2.1383671797765142  abstentions=0  (0.1s)\r\n2026-12-28 08:56:56 | INFO | src.models.train | seasonal_naive  WAPE=0.21071734907665465  MAE=5.89693438291115  biais=0.004357786025797619  MASE=1.0090559373753807  abstentions=0  (0.2s)\r\n2026-12-28 08:56:56 | INFO | src.models.train | weekday_mean    WAPE=0.17113356438201563  MAE=4.789180408241251  biais=0.002363370869686789  MASE=0.8232645595856024  abstentions=0  (0.2s)\r\n2026-12-28 08:56:56 | INFO | src.models.train | sélection : weekly_WAPE de validation la plus faible : weekday_mean (0.0701). Aucun modèle plus simple à moins de 1% du meilleur score : retenu.\r\n[2026-12-28T08:56:56] qualification des horizons\r\n2026-12-28 08:56:56 | INFO | src.models.train | horizons : {'90': 'non évalué', '7': 'évalué', '14': 'évalué', '28': 'évalué'} (0.1s)\r\n[2026-12-28T08:56:56] ré-entraînement des candidats sur train + validation\r\n"
+  },
+  {
+   "t": "2026-12-28T10:56:45",
+   "evenement": "incident",
+   "fichier": "reel/96004/T0_T1_T2.json",
+   "code": -1,
+   "statut": "partiel",
+   "duree_s": 3600.0,
+   "erreur": "délai dépassé (3600 s). ntity (laissées vides)\r\n2026-12-28 09:56:56 | WARNING | src.data.load | train.csv : 1045 valeur(s) manquante(s) de quantity (laissées vides)\r\n2026-12-28 09:56:56 | INFO | src.models.train | train 2024-02-02 -> 2026-08-01 | validation 2026-08-02 -> 2026-10-31 | 9 origines (sélection 9, étalonnage 0) | 8 séries\r\n[2026-12-28T09:56:56] validation 1/3 : naive\r\n[2026-12-28T09:56:56] validation 2/3 : seasonal_naive\r\n[2026-12-28T09:56:56] validation 3/3 : weekday_mean\r\n2026-12-28 09:56:56 | INFO | src.models.train | naive           WAPE=0.45440911385103466  MAE=12.75748987854251  biais=0.384526642151561  MASE=2.151787204730144  abstentions=0  (0.1s)\r\n2026-12-28 09:56:56 | INFO | src.models.train | seasonal_naive  WAPE=0.211505602958421  MAE=5.937998395607977  biais=0.006909567565769661  MASE=1.0229835423356977  abstentions=0  (0.2s)\r\n2026-12-28 09:56:56 | INFO | src.models.train | weekday_mean    WAPE=0.17102443392436423  MAE=4.801493672261149  biais=0.005825615346191226  MASE=0.8277981427635466  abstentions=0  (0.2s)\r\n2026-12-28 09:56:56 | INFO | src.models.train | sélection : weekly_WAPE de validation la plus faible : weekday_mean (0.0710). Aucun modèle plus simple à moins de 1% du meilleur score : retenu.\r\n[2026-12-28T09:56:56] qualification des horizons\r\n2026-12-28 09:56:56 | INFO | src.models.train | horizons : {'90': 'non évalué', '7': 'évalué', '14': 'évalué', '28': 'évalué'} (0.1s)\r\n[2026-12-28T09:56:56] ré-entraînement des candidats sur train + validation\r\n"
+  }
+ ],
+ "portee": "données synthétiques ; ni validation réelle ni recommandation commerciale",
+ "nature": "finale",
+ "libelle": "ANALYSE PROVISOIRE : campagne interrompu, aucune conclusion"
+}

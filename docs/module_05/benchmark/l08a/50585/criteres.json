@@ -1,0 +1,170 @@
+{
+ "graine": 50585,
+ "secours_choisi": "F1",
+ "secours": {
+  "par_entreprise": {
+   "ecommerce": {
+    "V1": true,
+    "V2": true,
+    "V3": true,
+    "V4": true,
+    "V5": true,
+    "mesures": {
+     "satisfaction": [
+      0.9512633143423335,
+      0.9648253653703245
+     ],
+     "couverture": [
+      0.5131578947368421,
+      0.6621621621621622
+     ],
+     "frequence_rupture": [
+      0.025412087912087912,
+      0.017857142857142856
+     ],
+     "stock_moyen": [
+      108.44436813186813,
+      98.06868131868131
+     ]
+    }
+   },
+   "fournisseur_variable": {
+    "V1": true,
+    "V2": false,
+    "V3": true,
+    "V4": true,
+    "V5": true,
+    "mesures": {
+     "satisfaction": [
+      0.9803140898031409,
+      0.9803140898031409
+     ],
+     "couverture": [
+      0.42105263157894735,
+      0.3888888888888889
+     ],
+     "frequence_rupture": [
+      0.02197802197802198,
+      0.02197802197802198
+     ],
+     "stock_moyen": [
+      149.23145604395606,
+      149.98214285714286
+     ]
+    }
+   },
+   "perissables": {
+    "V1": true,
+    "V2": true,
+    "V3": true,
+    "V4": false,
+    "V5": true,
+    "mesures": {
+     "satisfaction": [
+      0.8848188244599338,
+      0.9628256463493005
+     ],
+     "couverture": [
+      0.6060606060606061,
+      1.0
+     ],
+     "frequence_rupture": [
+      0.14652014652014653,
+      0.06593406593406594
+     ],
+     "stock_moyen": [
+      115.69871794871794,
+      170.96062271062272
+     ]
+    }
+   }
+  },
+  "candidat_L08B": false
+ },
+ "R15": {
+  "par_entreprise": {
+   "supermarche": {
+    "R2": true,
+    "R3": true,
+    "nouvellement_A": {
+     "decisions_nouvellement_A": 65,
+     "commandes_nouvellement_A": 53,
+     "cycles": {
+      "<60": {
+       "valeur": null,
+       "numerateur": 0.0,
+       "denominateur": 0.0,
+       "nature": "synthetique_connue",
+       "unite": "part des cycles après une commande A",
+       "motif": "aucun_cycle"
+      },
+      ">=60": {
+       "valeur": 0.86,
+       "numerateur": 43.0,
+       "denominateur": 50.0,
+       "nature": "synthetique_connue",
+       "unite": "part des cycles après une commande A"
+      },
+      "inconnu": {
+       "valeur": null,
+       "numerateur": 0.0,
+       "denominateur": 0.0,
+       "nature": "synthetique_connue",
+       "unite": "part des cycles après une commande A",
+       "motif": "aucun_cycle"
+      }
+     }
+    },
+    "mesures": {
+     "satisfaction": [
+      0.9984076433121019,
+      0.9936874431301183
+     ],
+     "stock_moyen": [
+      256.5137362637363,
+      195.2342032967033
+     ]
+    }
+   },
+   "perissables": {
+    "R2": true,
+    "R3": true,
+    "nouvellement_A": {
+     "decisions_nouvellement_A": 0,
+     "commandes_nouvellement_A": 0,
+     "cycles": {}
+    },
+    "mesures": {
+     "satisfaction": [
+      0.8848188244599338,
+      0.8848188244599338
+     ],
+     "stock_moyen": [
+      115.69871794871794,
+      115.69871794871794
+     ]
+    }
+   }
+  },
+  "R1": {
+   "cycles": 50,
+   "sans_rupture": 43,
+   "satisfait": true,
+   "motif": null
+  },
+  "candidate_L08B": true
+ },
+ "P1": {
+  "perimes": [
+   13480.0,
+   657.0
+  ],
+  "satisfaction": [
+   0.8848188244599338,
+   0.8456176775915765
+  ],
+  "pertes": true,
+  "service": false,
+  "candidate_L08B": false
+ }
+}

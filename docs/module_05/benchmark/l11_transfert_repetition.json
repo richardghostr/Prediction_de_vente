@@ -1,0 +1,81 @@
+{
+ "objet": "répétition générale L11-TRANSFERT (preuve D)",
+ "date": "2026-12-28",
+ "runner": "tests/validation/runner_m05_l11_transfert.py",
+ "sha": "bfcec85185a318591a910ad86898f9d423caae20",
+ "arbre_propre": true,
+ "executable": "venv (lanceur intermédiaire)",
+ "chaine_reelle_interrompue_reprise": {
+  "unites_prevues": 3,
+  "premiere_unite_terminee_s": 46.5,
+  "coupure": {
+   "unite": "reel/-2/T0_T1_T2.json",
+   "pendant": "worker d'entraînement M04 (`src.workspace.jobs`, sous-processus de l'unité) vivant, état « running », étape « démarrage » ; l'interruption pendant les étapes ultérieures est couverte par test_controller_killed_during_nested_m04_training_leaves_nothing",
+   "etat_job_m04": "running",
+   "etape_job_m04": "démarrage",
+   "vivants_avant": {
+    "unite": true,
+    "worker_m04": true
+   },
+   "unite_et_worker_morts_apres_s": 0.0,
+   "unite_vivante": false,
+   "worker_m04_vivant": false,
+   "resultat_publie_a_la_coupure": false
+  },
+  "etat_apres_coupure": "interrompu",
+  "anomalies_apres_coupure": {
+   "reel/-2/T0_T1_T2.json": "partiel"
+  },
+  "analyse_pendant_interruption": "analyse_provisoire.json",
+  "reprise": {
+   "code": 0,
+   "duree_s": 94.6,
+   "unites_ok_total": 3,
+   "doublons": 0,
+   "unite_terminee_recalculee": false,
+   "verrou_orphelin_ecarte": 1,
+   "calcul_interrompu_conserve": 1
+  },
+  "etat_final": "termine",
+  "deuxieme_ouverture_refusee": true,
+  "deuxieme_ouverture_motif": "verture refusée : campagne déjà ouverte (sceau ou marqueur présent) ; aucun rejeu, même dans un autre dossier.",
+  "exemple_resultat": {
+   "graine": -1,
+   "graine_de_mise_au_point": 50598,
+   "jours": 30,
+   "run_id_m04_present": true,
+   "modele_actif": "weekday_mean",
+   "duree_m03_m04_s": 6.9,
+   "duree_unite_s": 45.3,
+   "pic_memoire_mio": 297.3
+  },
+  "durees_unites_s": [
+   46.0,
+   47.3,
+   47.0
+  ],
+  "duree_totale_s": 146.7
+ },
+ "factice_10_unites_incident": {
+  "code": 1,
+  "duree_s": 3.9,
+  "unites_ok": 9,
+  "incidents": [
+   "reel/-4/T0_T1_T2.json"
+  ],
+  "arret_systemique": 0,
+  "code_reprise": 0,
+  "incidents_apres_reprise": 1,
+  "etat": "non_concluant",
+  "transfert": "non_concluant"
+ },
+ "processus_restants": [],
+ "espaces_qa_chaine_abandonnes": {
+  "nombre": 1,
+  "motif": "espace de l'unité tuée pendant M04 (son nettoyage `finally` ne s'exécute pas) : conservé, possédé, hors dépôt"
+ },
+ "resultats_finals_dans_le_depot": false,
+ "note": "Charge `chaine` : vraie chaîne M03 → M04 → M05 sur la graine de MISE AU POINT 50598 (30 jours) ; aucune valeur scientifique ; aucune graine de mesure ni finale.",
+ "correction_de_la_sonde": "Le script relevait `resultat_publie` APRÈS la reprise (qui a publié l'unité −2) et affichait donc « vrai ». Valeur à la coupure établie par le statut « partiel » relevé avant la reprise (partiel = calcul commencé, aucun fichier publié, `unit_status`) : rien n'a été publié. Aucune autre valeur modifiée.",
+ "unite_et_worker_morts_apres_s_note": "0,0 s : déjà morts au retour de l'attente du contrôleur coupé"
+}

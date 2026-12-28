@@ -1,0 +1,141 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_A_BIS.md §7",
+ "graine": 50591,
+ "jours": 84,
+ "variantes": {
+  "V": {
+   "duree_s": 49.0,
+   "decisions_chaine": 672,
+   "niveaux": {
+    "C": 672
+   },
+   "motifs": {
+    "etalonnage_heterogene": 672
+   },
+   "leads_exclus_total": 584,
+   "g1": 0,
+   "durees_distinctes": {
+    "7": 424,
+    "6": 220,
+    "8": 24,
+    "5": 4
+   },
+   "portee": {
+    "None": 672
+   },
+   "effectif_controle": {
+    "count": 0.0,
+    "mean": null,
+    "std": null,
+    "min": null,
+    "25%": null,
+    "50%": null,
+    "75%": null,
+    "max": null
+   },
+   "erreurs_etalonnage": {
+    "colonnes": [
+     "series_key",
+     "origin",
+     "y_cum",
+     "p_cum",
+     "last_day"
+    ]
+   },
+   "conservation": 0
+  },
+  "V_fixe": {
+   "duree_s": 52.6,
+   "decisions_chaine": 672,
+   "niveaux": {
+    "B": 457,
+    "A": 215
+   },
+   "motifs": {
+    "melange_delais_non_controle": 183,
+    "censure_partielle": 171,
+    "commande_en_retard_date_inconnue": 103
+   },
+   "leads_exclus_total": 533,
+   "g1": 0,
+   "durees_distinctes": {
+    "1": 421,
+    "2": 199,
+    "3": 50,
+    "4": 2
+   },
+   "portee": {
+    "profil": 672
+   },
+   "effectif_controle": {
+    "count": 672.0,
+    "mean": 304.3,
+    "std": 92.9,
+    "min": 184.0,
+    "25%": 184.0,
+    "50%": 376.0,
+    "75%": 376.0,
+    "max": 376.0
+   },
+   "erreurs_etalonnage": {
+    "colonnes": [
+     "series_key",
+     "origin",
+     "y_cum",
+     "p_cum",
+     "last_day"
+    ]
+   },
+   "conservation": 0
+  },
+  "V_hist_fixe": {
+   "duree_s": 51.0,
+   "decisions_chaine": 672,
+   "niveaux": {
+    "C": 304,
+    "B": 210,
+    "A": 158
+   },
+   "motifs": {
+    "etalonnage_heterogene": 304,
+    "melange_delais_non_controle": 150,
+    "commande_en_retard_date_inconnue": 60
+   },
+   "leads_exclus_total": 509,
+   "g1": 0,
+   "durees_distinctes": {
+    "1": 178,
+    "4": 145,
+    "5": 125,
+    "2": 118,
+    "3": 52,
+    "6": 45,
+    "7": 9
+   },
+   "portee": {
+    "profil": 368,
+    "None": 304
+   },
+   "effectif_controle": {
+    "count": 368.0,
+    "mean": 320.2,
+    "std": 87.3,
+    "min": 184.0,
+    "25%": 184.0,
+    "50%": 376.0,
+    "75%": 376.0,
+    "max": 376.0
+   },
+   "erreurs_etalonnage": {
+    "colonnes": [
+     "series_key",
+     "origin",
+     "y_cum",
+     "p_cum",
+     "last_day"
+    ]
+   },
+   "conservation": 0
+  }
+ }
+}

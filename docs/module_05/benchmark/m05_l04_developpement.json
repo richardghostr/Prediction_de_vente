@@ -1,0 +1,326 @@
+{
+ "decision": "2026-12-10",
+ "duree_s": 24.4,
+ "graines": [
+  50510
+ ],
+ "objet": "rejeu des données de développement L03 dans les politiques L04 (aucune nouvelle graine)",
+ "parametres": {
+  "RS": "R = 7, délai 5, ancre = date de décision",
+  "couverture": "12 jours",
+  "sQ_sS": "continue, délai 5 j, Q = écart S − s = ⌈7 × prévision centrale journalière⌉"
+ },
+ "resultats": {
+  "tau=0.90": {
+   "contournements": 0,
+   "issues_par_politique_et_profil": {
+    "couverture_jours": {
+     "_total": {
+      "B / aucune_commande_necessaire": 30,
+      "B / commande_theorique": 8,
+      "C / indeterminee": 232
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "C / indeterminee": 30
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 30
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier_tendance": {
+      "C / indeterminee": 30
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    },
+    "min_max_sS": {
+     "_total": {
+      "A / commande_theorique": 69,
+      "B / aucune_commande_necessaire": 27,
+      "B / commande_theorique": 51,
+      "C / indeterminee": 123
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "A / commande_theorique": 29,
+      "C / indeterminee": 1
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 27,
+      "C / indeterminee": 3
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "A / commande_theorique": 28,
+      "C / indeterminee": 2
+     },
+     "saisonnier": {
+      "A / commande_theorique": 8,
+      "B / commande_theorique": 19,
+      "C / indeterminee": 3
+     },
+     "saisonnier_tendance": {
+      "A / commande_theorique": 4,
+      "B / commande_theorique": 24,
+      "C / indeterminee": 2
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    },
+    "point_de_commande_sQ": {
+     "_total": {
+      "A / commande_theorique": 69,
+      "B / aucune_commande_necessaire": 27,
+      "B / commande_theorique": 51,
+      "C / indeterminee": 123
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "A / commande_theorique": 29,
+      "C / indeterminee": 1
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 27,
+      "C / indeterminee": 3
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "A / commande_theorique": 28,
+      "C / indeterminee": 2
+     },
+     "saisonnier": {
+      "A / commande_theorique": 8,
+      "B / commande_theorique": 19,
+      "C / indeterminee": 3
+     },
+     "saisonnier_tendance": {
+      "A / commande_theorique": 4,
+      "B / commande_theorique": 24,
+      "C / indeterminee": 2
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    },
+    "revision_periodique_RS": {
+     "_total": {
+      "B / aucune_commande_necessaire": 7,
+      "B / commande_theorique": 31,
+      "C / indeterminee": 232
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "C / indeterminee": 30
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 7,
+      "B / commande_theorique": 23
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier_tendance": {
+      "C / indeterminee": 30
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    }
+   }
+  },
+  "tau=0.95": {
+   "contournements": 0,
+   "issues_par_politique_et_profil": {
+    "couverture_jours": {
+     "_total": {
+      "B / aucune_commande_necessaire": 30,
+      "B / commande_theorique": 8,
+      "C / indeterminee": 232
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "C / indeterminee": 30
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 30
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier_tendance": {
+      "C / indeterminee": 30
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    },
+    "min_max_sS": {
+     "_total": {
+      "B / aucune_commande_necessaire": 22,
+      "B / commande_theorique": 16,
+      "C / indeterminee": 232
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "C / indeterminee": 30
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 22,
+      "B / commande_theorique": 8
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier_tendance": {
+      "C / indeterminee": 30
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    },
+    "point_de_commande_sQ": {
+     "_total": {
+      "B / aucune_commande_necessaire": 22,
+      "B / commande_theorique": 16,
+      "C / indeterminee": 232
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "C / indeterminee": 30
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 22,
+      "B / commande_theorique": 8
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier_tendance": {
+      "C / indeterminee": 30
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    },
+    "revision_periodique_RS": {
+     "_total": {
+      "B / aucune_commande_necessaire": 4,
+      "B / commande_theorique": 34,
+      "C / indeterminee": 232
+     },
+     "censure_forte": {
+      "C / indeterminee": 30
+     },
+     "commandes_rares": {
+      "B / commande_theorique": 8,
+      "C / indeterminee": 22
+     },
+     "correle": {
+      "C / indeterminee": 30
+     },
+     "faible_volume": {
+      "B / aucune_commande_necessaire": 4,
+      "B / commande_theorique": 26
+     },
+     "historique_court": {
+      "C / indeterminee": 30
+     },
+     "regulier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier": {
+      "C / indeterminee": 30
+     },
+     "saisonnier_tendance": {
+      "C / indeterminee": 30
+     },
+     "z1_reprise": {
+      "C / indeterminee": 30
+     }
+    }
+   }
+  }
+ },
+ "seuils_empreinte": "636718c50f56b95a"
+}

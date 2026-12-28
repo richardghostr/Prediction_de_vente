@@ -64,9 +64,9 @@ function render(panel, c, d) {
       <div class="card kpi"><div class="label">${icon("target")}Écart habituel</div>
         <div class="value num">${pct(perWeek ? d.test.weekly_wape : d.test.wape)}</div>
         <div class="foot">${perWeek ? `sur le total de la semaine (par jour : ${pct(d.test.wape, 0)})` : "par jour"}, mesuré sur des mois jamais vus${c.expert ? (perWeek ? " (WAPE hebdo test)" : " (WAPE test)") : ""}</div></div>
-      ${wk.q90 != null ? `<div class="card kpi"><div class="label">${icon("box")}Stock conseillé (7 j)</div>
+      ${c.expert && wk.q90 != null ? `<div class="card kpi"><div class="label">${icon("box")}Quantile 90 % des ventes sur 7 jours</div>
         <div class="value num">${num(wk.q90)}<span class="unit">u.</span></div>
-        <div class="foot">${c.expert ? `quantile 90 % des ventes sur 7 jours (médiane ${num(wk.q50)}, distincte de la prévision ponctuelle${wk.q975 != null ? `, 97,5 % : ${num(wk.q975)}` : wk.q95 != null ? `, 95 % : ${num(wk.q95)}` : ""} · couverture empirique)` : "aurait couvert les ventes de la semaine 9 fois sur 10 (mesuré, sans garantie)"}</div></div>` : ""}
+        <div class="foot">ventes enregistrées des 7 prochains jours (médiane ${num(wk.q50)}${wk.q975 != null ? `, 97,5 % : ${num(wk.q975)}` : wk.q95 != null ? `, 95 % : ${num(wk.q95)}` : ""}) · quantile nominal, étalonnage commun à tous vos produits · ni garantie pour ce produit, ni niveau de service, ni quantité à commander (stock, commandes en cours et délais ignorés) · pour une décision de commande : onglet Stocks</div></div>` : ""}
       <div class="card kpi"><div class="label">${icon("shield")}Tendance</div>
         <div class="value num">${spct(d.test.bias)}</div>
         <div class="foot">${d.test.bias == null ? "" : d.test.bias < -0.03 ? "nos prévisions sont plutôt basses" : d.test.bias > 0.03 ? "nos prévisions sont plutôt hautes" : "ni trop hautes, ni trop basses"}${c.expert ? " (biais test)" : ""}</div></div>

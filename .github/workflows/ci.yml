@@ -124,6 +124,10 @@ jobs:
         run: python tests/run_pytest_redacted.py -q -rs tests/integration/test_windows_import_worker.py::test_real_csv_xlsx_and_zip_imports_run_under_windows_job_limits
       - name: Exécuter la suite ciblée depuis l'interpréteur natif
         run: python tests/run_pytest_redacted.py -q -rs tests/unit/test_import_limits.py tests/integration/test_windows_import_worker.py
+      - name: Runner L11-BIS avec de vrais sous-processus (interpréteur natif)
+        run: python tests/run_pytest_redacted.py -q -rs tests/module05/test_m05_l11_bis_runner.py
+      - name: Runner L11-TRANSFERT (STK-26, chaîne M04 imbriquée) avec de vrais sous-processus (interpréteur natif)
+        run: python tests/run_pytest_redacted.py -q -rs tests/module05/test_m05_l11_transfert_runner.py
       - name: Créer un venv qui réutilise les dépendances déjà installées
         run: python -m venv --system-site-packages .venv-windows-import-worker
       - name: Diagnostiquer le worker depuis le venv
@@ -140,4 +144,14 @@ jobs:
         shell: pwsh
         run: |
           & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\unit\test_import_limits.py tests\integration\test_windows_import_worker.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Runner L11-BIS avec de vrais sous-processus (venv, lanceur intermédiaire)
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\module05\test_m05_l11_bis_runner.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Runner L11-TRANSFERT (STK-26, chaîne M04 imbriquée) avec de vrais sous-processus (venv, lanceur intermédiaire)
+        shell: pwsh
+        run: |
+          & .\.venv-windows-import-worker\Scripts\python.exe tests\run_pytest_redacted.py -q -rs tests\module05\test_m05_l11_transfert_runner.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

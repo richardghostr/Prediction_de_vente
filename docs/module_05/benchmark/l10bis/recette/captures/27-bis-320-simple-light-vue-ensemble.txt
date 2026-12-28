@@ -1,0 +1,113 @@
+Horizon
+Prévision des ventes
+RL
+recette-l10-supermarche
+Espace entreprise
+Tableau de bord
+Prévisions
+Données
+Fiabilité
+Stocks
+FIABILITÉ DES PRÉVISIONS
+± 27 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 22 août 2025
+Simple
+Expert
+Thème sombre
+Stocks
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Suivi des décisions
+Fournisseurs
+Préparation des données
+Imports et saisie
+Décision du jour Décision au 23 août 2025 · ventes connues jusqu'au 22 août 2025 · dernier relevé de stock : 22 août 2025 · calculé le 28 déc. 2026, 03:50
+Ces propositions peuvent servir à préparer les commandes d'aujourd'hui, après vérification.
+5 lignes importées après le début du jour de décision, non lues par ce calcul. Ce calcul décide comme au début de la journée : il ne lit que ce qui était connu avant ce moment (même règle que toutes les comparaisons historiques). Une information arrivée depuis, par exemple un relevé de ce matin, n'est pas encore utilisée ; elle le sera au calcul de la prochaine date de décision. Une décision en cours de journée n'est pas encore proposée.
+Promotions annoncées (facultatives) : 1 ligne, la plus récente connue le 23 août 2025, 09:00 — pas encore utilisée
+Commandes fournisseur (lignes) : 1 ligne, la plus récente connue le 23 août 2025, 12:00 — pas encore utilisée
+Réceptions : 1 ligne, la plus récente connue le 23 août 2025, 13:00 — pas encore utilisée
+Relevés de stock : 2 lignes, la plus récente connue le 24 août 2025, 01:00 — pas encore utilisées
+Limites de ces propositions
+Recalculer
+Vos priorités aujourd'hui
+8 produit(s) à regarder, dans cet ordre
+Rupture actuelle · 1
+Voir la liste
+YAOURT · M1 (aussi : Rupture avant livraison, Péremption proche)
+Rupture projetée avant la réception · 5
+Voir la liste
+007 · M1
+FROM-KG · M1 (aussi : À examiner)
+LAIT-001 · M1
+PROMO-1 · M1 (aussi : À examiner)
+LAIT-001 · M2 (aussi : Réception en retard, À examiner)
+Commande à examiner · 1
+Voir la liste
+PIECE-RARE · M1
+Informations bloquantes · 1
+Voir la liste
+BEURRE · M2
+Règles utilisées
+Références suivies
+8
+sur 8 référence(s) · au 23 août 2025
+En rupture
+1
+sur 7 référence(s) · au 23 août 2025
+Rupture projetée avant livraison
+6
+sur 8 référence(s) · au 23 août 2025
+Surstock possible
+0
+sur 8 référence(s) · au 23 août 2025
+Références avec commande en attente
+1
+sur 8 référence(s) · au 23 août 2025
+Réceptions en retard
+1
+sur 8 référence(s) · au 23 août 2025
+Lots périmant sous 7 jours
+1
+sur 8 référence(s) · au 23 août 2025
+Produits à examiner
+4
+sur 8 référence(s) · au 23 août 2025
+Propositions calculées (niveau A)
+3
+sur 8 référence(s) · au 23 août 2025
+Que signifient les niveaux ?
+Aucun score : un niveau dit ce que vous pouvez faire du résultat
+A
+Proposition calculée · 3 produit(s)
+Proposition calculée par le moteur, sous réserve de la qualification applicable. À vérifier avant toute commande.
+Voir ces produits
+B
+Simulation sous hypothèses · 3 produit(s)
+Le calcul repose sur des hypothèses : quantité indicative, à confirmer par une personne.
+Voir ces produits
+C
+Décision humaine · 2 produit(s)
+Le système ne peut pas proposer de quantité : une personne décide, avec les informations disponibles.
+Voir ces produits
+Qualité des données
+Ce qui est connu, sans rien inventer
+Références suivies
+8
+Avec un relevé de stock
+7
+Avec une recommandation
+8
+Sans relevé de stock
+1
+
+Commande chaque semaine, le samedi ; la vente est perdue en rupture ; niveau de service visé 0,90 ; réentraînement des modèles tous les 28 jours.
+
+Ce qu'il manque et comment le compléter

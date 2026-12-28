@@ -28,7 +28,7 @@ export function wireFill(el, c) {
         <div class="strong">${icon("upload")} Déposez votre fichier ici, ou <span style="color:var(--accent)">choisissez-le</span></div>
         <p class="xs muted" style="margin-top:4px">CSV ou Excel, plusieurs fichiers possibles. Une ligne par produit (code ou nom, comme dans vos ventes),
           avec si vous voulez le magasin (vide = tous) et une date ou une période (« du » / « au »). La colonne à remplir est reconnue à son nom
-          (« Quantité prévue », « Prévision », « Qté à commander »…) ; sinon nous en ajoutons une. Vos autres colonnes, votre mise en forme et vos
+          (« Quantité prévue », « Prévision »…) ; sinon nous en ajoutons une. Une colonne de commande (« Qté à commander », « Besoin »…) n'est jamais remplie : une prévision de ventes n'est pas une quantité à commander ; nous ajoutons alors une colonne « Prévision de ventes ». Vos autres colonnes, votre mise en forme et vos
           valeurs déjà saisies ne sont jamais modifiées.</p>
       </label>
       <div id="fill-result" style="margin-top:12px"></div>` : `<p class="small muted">Créez l'espace de votre entreprise pour compléter vos propres fichiers.</p>`}
@@ -76,7 +76,8 @@ function report(r, c) {
     ].filter(Boolean);
     const exp = f.expected ? `<div class="xs muted" style="margin-top:3px">Votre colonne « ${esc(f.expected.column)} » : ${qty(f.expected.theirs)} au total sur ${plural(f.expected.rows, "ligne", "lignes")} ; nos prévisions : ${qty(f.expected.ours)} (${f.expected.theirs ? (f.expected.ours >= f.expected.theirs ? "+" : "−") + num(Math.abs(f.expected.ours / f.expected.theirs - 1) * 100, 0) + " %" : "—"}).</div>` : "";
     const cols = c.expert ? `<div class="xs muted mono" style="margin-top:3px">${Object.entries(f.columns).map(([k, v]) => `${k} = ${esc(v)}`).join(" · ")}</div>` : "";
-    return `<li><span class="ic ${f.filled ? "good" : "warning"}">${icon(f.filled ? "good" : "warning")}</span> <b>${esc(f.name)}</b> : ${bits.join(" ; ")}.${exp}${cols}</li>`;
+    const warn = f.warning ? `<div class="xs" style="margin-top:3px" data-testid="fill-refused"><span class="ic warning">${icon("warning")}</span> ${esc(f.warning)}</div>` : "";
+    return `<li><span class="ic ${f.filled ? "good" : "warning"}">${icon(f.filled ? "good" : "warning")}</span> <b>${esc(f.name)}</b> : ${bits.join(" ; ")}.${warn}${exp}${cols}</li>`;
   }).join("");
   const notes = (r.notes || []).map((n) => `<li><span class="ic info">${icon("info")}</span> ${esc(n)}</li>`).join("");
   return `<div class="alert ${filled ? "good" : "warning"}"><span class="ic">${icon(filled ? "good" : "warning")}</span><div>

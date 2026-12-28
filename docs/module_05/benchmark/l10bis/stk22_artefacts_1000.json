@@ -1,0 +1,122 @@
+{
+ "mode": "artefacts",
+ "groupes": [
+  {
+   "duree": 10,
+   "groupe": "intermittent",
+   "series": 99,
+   "fenetres": 1986,
+   "quantile": 4.0,
+   "couverture": 0.9284994964753273,
+   "verdict": "qualifie",
+   "sous_tau_moins_10": 0,
+   "attendu": 6.78,
+   "limite": 11.78,
+   "heterogene": false,
+   "contrefactuel_attendu_a_la_couverture_observee": {
+    "attendu": 2.17,
+    "limite": 5.08
+   },
+   "par_volume": {
+    "Q1 faible": {
+     "series": 25,
+     "couverture_moyenne": 0.909,
+     "sous_tau_moins_10": 0
+    },
+    "Q2": {
+     "series": 25,
+     "couverture_moyenne": 0.935,
+     "sous_tau_moins_10": 0
+    },
+    "Q3": {
+     "series": 24,
+     "couverture_moyenne": 0.933,
+     "sous_tau_moins_10": 0
+    },
+    "Q4 fort": {
+     "series": 25,
+     "couverture_moyenne": 0.94,
+     "sous_tau_moins_10": 0
+    }
+   }
+  },
+  {
+   "duree": 10,
+   "groupe": "regulier",
+   "series": 900,
+   "fenetres": 23400,
+   "quantile": 1.1956521739130435,
+   "couverture": 0.901025641025641,
+   "verdict": "etalonnage_heterogene",
+   "sous_tau_moins_10": 79,
+   "attendu": 35.87,
+   "limite": 47.61,
+   "heterogene": true,
+   "contrefactuel_attendu_a_la_couverture_observee": {
+    "attendu": 34.35,
+    "limite": 45.84
+   },
+   "par_volume": {
+    "Q1 faible": {
+     "series": 225,
+     "couverture_moyenne": 0.827,
+     "sous_tau_moins_10": 66
+    },
+    "Q2": {
+     "series": 225,
+     "couverture_moyenne": 0.895,
+     "sous_tau_moins_10": 12
+    },
+    "Q3": {
+     "series": 225,
+     "couverture_moyenne": 0.93,
+     "sous_tau_moins_10": 1
+    },
+    "Q4 fort": {
+     "series": 225,
+     "couverture_moyenne": 0.952,
+     "sous_tau_moins_10": 0
+    }
+   }
+  },
+  {
+   "duree": 10,
+   "groupe": "<global>",
+   "series": 1000,
+   "fenetres": 25403,
+   "quantile": 1.210762331838565,
+   "couverture": 0.8979254418769437,
+   "verdict": "etalonnage_heterogene",
+   "sous_tau_moins_10": 137,
+   "attendu": 42.73,
+   "limite": 55.5,
+   "heterogene": true,
+   "contrefactuel_attendu_a_la_couverture_observee": {
+    "attendu": 46.43,
+    "limite": 59.71
+   },
+   "par_volume": {
+    "Q1 faible": {
+     "series": 250,
+     "couverture_moyenne": 0.777,
+     "sous_tau_moins_10": 128
+    },
+    "Q2": {
+     "series": 250,
+     "couverture_moyenne": 0.898,
+     "sous_tau_moins_10": 9
+    },
+    "Q3": {
+     "series": 250,
+     "couverture_moyenne": 0.939,
+     "sous_tau_moins_10": 0
+    },
+    "Q4 fort": {
+     "series": 250,
+     "couverture_moyenne": 0.962,
+     "sous_tau_moins_10": 0
+    }
+   }
+  }
+ ]
+}

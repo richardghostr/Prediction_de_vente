@@ -1,0 +1,15 @@
+{
+ "graine": 50583,
+ "mesures": {
+  "F1": {
+   "satisfaction_moyenne": 0.9689391503129806,
+   "stock_moyen_moyen": 137.40254884004884
+  },
+  "F2": {
+   "satisfaction_moyenne": 0.9480263412762452,
+   "stock_moyen_moyen": 123.86996336996337
+  }
+ },
+ "choix": "F1",
+ "regle": "meilleure satisfaction moyenne"
+}

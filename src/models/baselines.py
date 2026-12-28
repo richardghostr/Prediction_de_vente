@@ -57,10 +57,26 @@ def _weeks_back(model: Forecaster, future: pd.DataFrame, origin: pd.Timestamp) -
 
 
 def _week_values(model: Forecaster, history: pd.DataFrame, future: pd.DataFrame, k: np.ndarray) -> np.ndarray:
+    return _week_lookup(model, history, future, [k])[0]
+
+
+def _week_lookup(model: Forecaster, history: pd.DataFrame, future: pd.DataFrame, ks) -> list:
+    """Valeurs du même jour `k` semaines plus tôt, pour chaque `k` de `ks`, en une seule indexation (M05-L10-BIS,
+    STK-23). Seuls les jours réellement lus (entre le plus ancien et le plus récent jour visé) sont indexés : la
+    recherche `reindex` ne consulte que ces jours, le résultat est donc identique à une indexation de tout
+    l'historique (clé série × jour unique, garantie M03), pour un coût indépendant de la profondeur d'historique."""
+    s = model.spec
+    fdates = future[s.date_col]
+    days = [fdates - pd.to_timedelta(7 * k, unit="D") for k in ks]
+    dc = history[s.date_col]
+    if len(fdates):
+        lo, hi = min(d.min() for d in days), max(d.max() for d in days)
+        history = history[(dc >= lo) & (dc <= hi)]
+    else:
+        history = history.iloc[:0]
     hist = _history_series(model, history)
-    days = future[model.spec.date_col] - pd.to_timedelta(7 * k, unit="D")
-    idx = pd.MultiIndex.from_arrays([model._key(future), days])
-    return hist.reindex(idx).to_numpy(dtype=float)
+    fkey = model._key(future)
+    return [hist.reindex(pd.MultiIndex.from_arrays([fkey, d])).to_numpy(dtype=float) for d in days]
 
 
 def _last_value(model: Forecaster, history: pd.DataFrame, future: pd.DataFrame) -> pd.Series:
@@ -102,8 +118,8 @@ class SeasonalNaiveForecaster(Forecaster):
         past = _past(self, history, o)
         k0 = _weeks_back(self, future, o)
         pred = np.full(len(future), np.nan)
-        for j in range(SEASONAL_LOOKBACK):           # semaine observable la plus récente d'abord
-            vals = _week_values(self, past, future, k0 + j)
+        for vals in _week_lookup(self, past, future, [k0 + j for j in range(SEASONAL_LOOKBACK)]):
+            # semaine observable la plus récente d'abord
             take = np.isnan(pred) & ~np.isnan(vals)
             pred[take] = vals[take]
         return _with_fallback(self, past, future, pd.Series(pred, index=future.index),
@@ -119,7 +135,7 @@ class WeekdayMeanForecaster(Forecaster):
         o = _origin(self, future)
         past = _past(self, history, o)
         k0 = _weeks_back(self, future, o)
-        vals = np.column_stack([_week_values(self, past, future, k0 + j) for j in range(weeks)])
+        vals = np.column_stack(_week_lookup(self, past, future, [k0 + j for j in range(weeks)]))
         n = (~np.isnan(vals)).sum(axis=1)
         with np.errstate(invalid="ignore"):
             pred = np.where(n > 0, np.nansum(vals, axis=1) / np.maximum(n, 1), np.nan)

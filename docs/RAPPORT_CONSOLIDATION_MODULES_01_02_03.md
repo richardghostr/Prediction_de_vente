@@ -308,3 +308,9 @@ Partir de `main` après la fusion de cette PR. Lire `docs/module_03/TRANSMISSION
 6. Décider des P2 acceptés (SEC-10 audit, SEC-11 invitations, SEC-12 MFA et récupération) et de la réinitialisation
    de mot de passe.
 7. Garder `vercel.json` `deploymentEnabled: false` jusqu'à une décision explicite de déploiement.
+
+## Addendum — module 05 (28/12/2026)
+
+Le module 05 est clos sous conditions, en développement local. Ses réserves propres sont décrites dans
+`docs/module_05/RAPPORT_CLOTURE_MODULE_05.md` et `docs/module_05/REGISTRE_RISQUES.md`. Aucune réserve M01 à M03 de
+ce rapport n'est levée ni modifiée par M05. SEC-06 et SEC-07 restent bloquants pour toute exposition publique.

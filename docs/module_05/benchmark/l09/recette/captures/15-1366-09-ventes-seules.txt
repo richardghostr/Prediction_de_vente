@@ -1,0 +1,98 @@
+Horizon
+Prévision des ventes
+RL
+Recette L09 ventes seules
+Espace entreprise
+Tableau de bord
+1
+Prévisions
+2
+Données
+3
+Fiabilité
+4
+Stocks
+5
+FIABILITÉ DES PRÉVISIONS
+± 23 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 28 juil. 2024
+Simple
+Expert
+Thème clair
+Stocks
+Recette L09 ventes seules · données jusqu'au 28 juil. 2024
+Synthetic L03 A
+Déconnexion
+Rechercher
+Ctrl K
+Stocks et réapprovisionnement
+
+Situation au 29 juil. 2024 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Fournisseurs
+Préparation des données
+Imports et saisie
+Recommandations à jour · calculées le 27 déc. 2026, 23:48 pour une décision au 29 juil. 2024
+H_F0 conservée au niveau expérimental pour un profil de type supermarché (L08-B) ; transfert M04 vérifié sur graines de développement seulement (L09-A)
+Aide à la décision : aucune commande n'est passée ni transmise. Une proposition A n'est pas une recommandation commerciale validée (validation scientifique indépendante non réalisée). Le profil de l'espace n'est jamais déduit : la qualification expérimentale ne vaut que pour un profil de type supermarché ; pour les autres profils, aucune politique n'est qualifiée (docs/module_05/MATRICE_PROFILS_L09.md).
+Recalculer
+Références suivies
+1
+sur 1 référence(s) · au 29 juil. 2024
+En rupture
+indisponible
+aucun relevé de stock · au 29 juil. 2024
+Rupture projetée avant livraison
+0
+sur 1 référence(s) · au 29 juil. 2024
+Surstock possible
+0
+sur 1 référence(s) · au 29 juil. 2024
+Références avec commande en attente
+indisponible
+commandes fournisseurs non importées · au 29 juil. 2024
+Réceptions en retard
+indisponible
+commandes fournisseurs non importées · au 29 juil. 2024
+Lots périmant sous 7 jours
+indisponible
+péremption non renseignée · au 29 juil. 2024
+Produits à examiner
+0
+sur 1 référence(s) · au 29 juil. 2024
+Propositions calculées (niveau A)
+0
+sur 1 référence(s) · au 29 juil. 2024
+Que signifient les niveaux ?
+Aucun score : un niveau dit ce que vous pouvez faire du résultat
+A
+Proposition calculée · 0 produit(s)
+Proposition calculée par le moteur, sous réserve de la qualification applicable. À vérifier avant toute commande.
+Voir ces produits
+B
+Simulation sous hypothèses · 0 produit(s)
+Le calcul repose sur des hypothèses : quantité indicative, à confirmer par une personne.
+Voir ces produits
+C
+Décision humaine · 1 produit(s)
+Le système ne peut pas proposer de quantité : une personne décide, avec les informations disponibles.
+Voir ces produits
+Qualité des données
+Ce qui est connu, sans rien inventer
+Références suivies
+1
+Avec un relevé de stock
+0
+Avec une recommandation
+1
+Sans relevé de stock
+1
+
+Commande chaque semaine, le lundi ; la vente est perdue en rupture ; niveau de service visé 0,90 ; réentraînement des modèles tous les 28 jours.
+
+Ce qu'il manque et comment le compléter

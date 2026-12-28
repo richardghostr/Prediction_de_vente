@@ -15,7 +15,9 @@ logger = logging.getLogger("horizon.security")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_PATHS = {"/", "/favicon.svg", "/health/live", "/health/ready"}
 PUBLIC_AUTH_POSTS = {"/api/auth/login", "/api/auth/invitations/accept"}
-UPLOAD_SUFFIXES = ("/upload", "/plan", "/fill")
+UPLOAD_SUFFIXES = ("/upload", "/plan", "/fill", "/inventory/imports/preview")
+# M05-L09-B : le dépôt d'un fichier d'inventaire suit la limite des dépôts ; la route plafonne en plus à 64 Mio
+# (lecture en flux, `inventory_api.MAX_INVENTORY_UPLOAD`). Les autres routes d'inventaire gardent la limite JSON.
 # M03-L09 : dépôt du parcours guidé (`POST /api/spaces/{space}/imports`), même limite que `/upload` ; les étapes
 # JSON (`/imports/{id}/mapping`, `/check`…) gardent la limite JSON.
 _GUIDED_DEPOSIT = re.compile(r"^/api/spaces/[^/]+/imports$")

@@ -12,7 +12,7 @@ Règle (référence = les semaines du test ; erreur = WAPE hebdomadaire) :
                        et 1,25 × la moyenne du test, ou les 3 dernières semaines dépassent toutes la
                        pire semaine du test ;
   - « à surveiller » : les 2 dernières semaines dépassent la pire semaine du test, ou (sur 4 semaines)
-                       le biais s'écarte de plus de 10 points de celui du test, ou le stock conseillé
+                       le biais s'écarte de plus de 10 points de celui du test, ou le quantile 90 % des ventes sur 7 jours
                        (quantile 90 %) a suffi moins de 75 % du temps ;
   - « stable »       : sinon.
 Une première version (« dégradée » dès 2 semaines au-dessus de la pire, ou moyenne > 1,25 × test ;
@@ -165,9 +165,12 @@ def status(weeks: List[Dict[str, Any]], ref: Optional[Dict[str, Any]]) -> Dict[s
             if cov and n_cov >= need:
                 if sum(c * n for c, n in cov) / n_cov < MIN_COVERAGE:
                     level = "watch"
-                    reasons.append("le stock conseillé suffit moins souvent que promis")
+                    # M05-L10-BIS : l'ancien libellé « stock conseillé » n'est plus affiché (conseil trompeur confiné
+                    # en M05-L01) ; contrat textuel migré, voir RAPPORT_L10_BIS.md §7
+                    reasons.append("les ventes dépassent le quantile nominal 90 % des ventes sur 7 jours plus souvent "
+                                   "qu'attendu")
             elif cov:
-                not_eval.append(f"couverture du stock conseillé non évaluée : effectif insuffisant ({n_cov} "
+                not_eval.append(f"couverture du quantile 90 % des ventes sur 7 jours non évaluée : effectif insuffisant ({n_cov} "
                                 f"valeur(s), au moins {need})")
     # `bias_threshold` : écart de biais sur 4 semaines en deçà duquel aucune alerte n'est émise (None avant 4
     # semaines mesurables) ; sert à dire qu'une absence d'alerte ne garantit pas la stabilité sur de faibles volumes

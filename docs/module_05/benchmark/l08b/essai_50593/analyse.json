@@ -1,0 +1,1020 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+ "moteur": "simplifié (sélection) ; transfert M04 réel non démontré",
+ "entreprises": {
+  "supermarche": {
+   "graines": [
+    50593
+   ],
+   "seuil": 0.95,
+   "arret_anticipe_R15": null,
+   "repli_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 1.0,
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 1.0,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": null,
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 1.0,
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 1.0,
+     "iqr": 0.0
+    }
+   },
+   "H_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9989105504587156,
+     "mediane": 0.9989105504587156,
+     "min": 0.9989105504587156,
+     "max": 0.9989105504587156,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 1,
+     "moyenne": 0.9272727272727272,
+     "mediane": 0.9272727272727272,
+     "min": 0.9272727272727272,
+     "max": 0.9272727272727272,
+     "iqr": 0.0,
+     "graines_evaluables": 1,
+     "A_positives_executees": 77,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9989105504587156,
+     "mediane": 0.9989105504587156,
+     "min": 0.9989105504587156,
+     "max": 0.9989105504587156,
+     "iqr": 0.0
+    }
+   },
+   "H_F0_R15": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9955561926605505,
+     "mediane": 0.9955561926605505,
+     "min": 0.9955561926605505,
+     "max": 0.9955561926605505,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 1,
+     "moyenne": 0.8958333333333334,
+     "mediane": 0.8958333333333334,
+     "min": 0.8958333333333334,
+     "max": 0.8958333333333334,
+     "iqr": 0.0,
+     "graines_evaluables": 1,
+     "A_positives_executees": 121,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9955561926605505,
+     "mediane": 0.9955561926605505,
+     "min": 0.9955561926605505,
+     "max": 0.9955561926605505,
+     "iqr": 0.0
+    }
+   },
+   "R15_contre_reference": {
+    "paires": 1,
+    "graines_conformes": 0,
+    "veto": false,
+    "d_sat": {
+     "n": 1,
+     "moyenne": -0.003354357798165064,
+     "mediane": -0.003354357798165064,
+     "min": -0.003354357798165064,
+     "max": -0.003354357798165064,
+     "iqr": 0.0
+    },
+    "d_couverture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.00662251655629139,
+     "mediane": 0.00662251655629139,
+     "min": 0.00662251655629139,
+     "max": 0.00662251655629139,
+     "iqr": 0.0
+    },
+    "d_duree_rupture": {
+     "n": 1,
+     "moyenne": 0.18181818181818188,
+     "mediane": 0.18181818181818188,
+     "min": 0.18181818181818188,
+     "max": 0.18181818181818188,
+     "iqr": 0.0
+    }
+   },
+   "reference_contre_repli_seul": {
+    "d_sat": {
+     "n": 1,
+     "moyenne": -0.0010894495412844263,
+     "mediane": -0.0010894495412844263,
+     "min": -0.0010894495412844263,
+     "max": -0.0010894495412844263,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0041390728476821195,
+     "mediane": 0.0041390728476821195,
+     "min": 0.0041390728476821195,
+     "max": 0.0041390728476821195,
+     "iqr": 0.0
+    },
+    "economie": {
+     "cout_comparable": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "stock_moyen": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "commandes": {
+      "statut": "inconnu",
+      "n": 1
+     }
+    }
+   },
+   "verdict": {
+    "verdict": "donnees_insuffisantes",
+    "motif": "1 graines sur 20"
+   }
+  },
+  "ecommerce": {
+   "graines": [
+    50593
+   ],
+   "seuil": 0.95,
+   "arret_anticipe_R15": null,
+   "repli_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9947422493503354,
+     "mediane": 0.9947422493503354,
+     "min": 0.9947422493503354,
+     "max": 0.9947422493503354,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": null,
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9947422493503354,
+     "mediane": 0.9947422493503354,
+     "min": 0.9947422493503354,
+     "max": 0.9947422493503354,
+     "iqr": 0.0
+    }
+   },
+   "H_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9886988577989968,
+     "mediane": 0.9886988577989968,
+     "min": 0.9886988577989968,
+     "max": 0.9886988577989968,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 1,
+     "moyenne": 0.8,
+     "mediane": 0.8,
+     "min": 0.8,
+     "max": 0.8,
+     "iqr": 0.0,
+     "graines_evaluables": 1,
+     "A_positives_executees": 49,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9886988577989968,
+     "mediane": 0.9886988577989968,
+     "min": 0.9886988577989968,
+     "max": 0.9886988577989968,
+     "iqr": 0.0
+    }
+   },
+   "H_F0_R15": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9886988577989968,
+     "mediane": 0.9886988577989968,
+     "min": 0.9886988577989968,
+     "max": 0.9886988577989968,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 1,
+     "moyenne": 0.8,
+     "mediane": 0.8,
+     "min": 0.8,
+     "max": 0.8,
+     "iqr": 0.0,
+     "graines_evaluables": 1,
+     "A_positives_executees": 49,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9886988577989968,
+     "mediane": 0.9886988577989968,
+     "min": 0.9886988577989968,
+     "max": 0.9886988577989968,
+     "iqr": 0.0
+    }
+   },
+   "R15_contre_reference": {
+    "paires": 1,
+    "graines_conformes": 1,
+    "veto": false,
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_couverture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_duree_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    }
+   },
+   "reference_contre_repli_seul": {
+    "d_sat": {
+     "n": 1,
+     "moyenne": -0.006043391551338595,
+     "mediane": -0.006043391551338595,
+     "min": -0.006043391551338595,
+     "max": -0.006043391551338595,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.008928571428571428,
+     "mediane": 0.008928571428571428,
+     "min": 0.008928571428571428,
+     "max": 0.008928571428571428,
+     "iqr": 0.0
+    },
+    "economie": {
+     "cout_comparable": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "stock_moyen": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "commandes": {
+      "statut": "inconnu",
+      "n": 1
+     }
+    }
+   },
+   "verdict": {
+    "verdict": "donnees_insuffisantes",
+    "motif": "1 graines sur 20"
+   }
+  },
+  "reseau": {
+   "graines": [
+    50593
+   ],
+   "seuil": 0.95,
+   "arret_anticipe_R15": null,
+   "repli_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 1.0,
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 1.0,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": null,
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 1.0,
+     "mediane": 1.0,
+     "min": 1.0,
+     "max": 1.0,
+     "iqr": 0.0
+    }
+   },
+   "H_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9997611940298508,
+     "mediane": 0.9997611940298508,
+     "min": 0.9997611940298508,
+     "max": 0.9997611940298508,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 0,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9997611940298508,
+     "mediane": 0.9997611940298508,
+     "min": 0.9997611940298508,
+     "max": 0.9997611940298508,
+     "iqr": 0.0
+    }
+   },
+   "H_F0_R15": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9997611940298508,
+     "mediane": 0.9997611940298508,
+     "min": 0.9997611940298508,
+     "max": 0.9997611940298508,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 0,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9997611940298508,
+     "mediane": 0.9997611940298508,
+     "min": 0.9997611940298508,
+     "max": 0.9997611940298508,
+     "iqr": 0.0
+    }
+   },
+   "R15_contre_reference": {
+    "paires": 1,
+    "graines_conformes": 1,
+    "veto": false,
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_couverture": {
+     "n": 1,
+     "moyenne": 0.00018853695324283493,
+     "mediane": 0.00018853695324283493,
+     "min": 0.00018853695324283493,
+     "max": 0.00018853695324283493,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_duree_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    }
+   },
+   "reference_contre_repli_seul": {
+    "d_sat": {
+     "n": 1,
+     "moyenne": -0.00023880597014924732,
+     "mediane": -0.00023880597014924732,
+     "min": -0.00023880597014924732,
+     "max": -0.00023880597014924732,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0012437810945273632,
+     "mediane": 0.0012437810945273632,
+     "min": 0.0012437810945273632,
+     "max": 0.0012437810945273632,
+     "iqr": 0.0
+    },
+    "economie": {
+     "cout_comparable": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "stock_moyen": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "commandes": {
+      "statut": "inconnu",
+      "n": 1
+     }
+    }
+   },
+   "verdict": {
+    "verdict": "donnees_insuffisantes",
+    "motif": "1 graines sur 20"
+   }
+  },
+  "fournisseur_variable": {
+   "graines": [
+    50593
+   ],
+   "seuil": 0.95,
+   "arret_anticipe_R15": null,
+   "repli_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9884097035040431,
+     "mediane": 0.9884097035040431,
+     "min": 0.9884097035040431,
+     "max": 0.9884097035040431,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": null,
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9884097035040431,
+     "mediane": 0.9884097035040431,
+     "min": 0.9884097035040431,
+     "max": 0.9884097035040431,
+     "iqr": 0.0
+    }
+   },
+   "H_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9884097035040431,
+     "mediane": 0.9884097035040431,
+     "min": 0.9884097035040431,
+     "max": 0.9884097035040431,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 0,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9884097035040431,
+     "mediane": 0.9884097035040431,
+     "min": 0.9884097035040431,
+     "max": 0.9884097035040431,
+     "iqr": 0.0
+    }
+   },
+   "H_F0_R15": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.9884097035040431,
+     "mediane": 0.9884097035040431,
+     "min": 0.9884097035040431,
+     "max": 0.9884097035040431,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 1,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 0,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.9884097035040431,
+     "mediane": 0.9884097035040431,
+     "min": 0.9884097035040431,
+     "max": 0.9884097035040431,
+     "iqr": 0.0
+    }
+   },
+   "R15_contre_reference": {
+    "paires": 1,
+    "graines_conformes": 1,
+    "veto": false,
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_couverture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_duree_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    }
+   },
+   "reference_contre_repli_seul": {
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "economie": {
+     "cout_comparable": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "stock_moyen": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "commandes": {
+      "statut": "inconnu",
+      "n": 1
+     }
+    }
+   },
+   "verdict": {
+    "verdict": "donnees_insuffisantes",
+    "motif": "1 graines sur 20"
+   }
+  },
+  "perissables": {
+   "graines": [
+    50593
+   ],
+   "seuil": 0.95,
+   "arret_anticipe_R15": null,
+   "repli_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.8777225261064148,
+     "mediane": 0.8777225261064148,
+     "min": 0.8777225261064148,
+     "max": 0.8777225261064148,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 0,
+     "conforme": false
+    },
+    "cycles": null,
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.8777225261064148,
+     "mediane": 0.8777225261064148,
+     "min": 0.8777225261064148,
+     "max": 0.8777225261064148,
+     "iqr": 0.0
+    }
+   },
+   "H_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.877871705619095,
+     "mediane": 0.877871705619095,
+     "min": 0.877871705619095,
+     "max": 0.877871705619095,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 0,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 6,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.877871705619095,
+     "mediane": 0.877871705619095,
+     "min": 0.877871705619095,
+     "max": 0.877871705619095,
+     "iqr": 0.0
+    }
+   },
+   "H_F0_R15": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.877871705619095,
+     "mediane": 0.877871705619095,
+     "min": 0.877871705619095,
+     "max": 0.877871705619095,
+     "iqr": 0.0,
+     "seuil": 0.95,
+     "graines_au_dessus_seuil_moins_1pt": 0,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 6,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.877871705619095,
+     "mediane": 0.877871705619095,
+     "min": 0.877871705619095,
+     "max": 0.877871705619095,
+     "iqr": 0.0
+    }
+   },
+   "R15_contre_reference": {
+    "paires": 1,
+    "graines_conformes": 1,
+    "veto": false,
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_couverture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_duree_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    }
+   },
+   "reference_contre_repli_seul": {
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.00014917951268023089,
+     "mediane": 0.00014917951268023089,
+     "min": 0.00014917951268023089,
+     "max": 0.00014917951268023089,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": -0.0018315018315018528,
+     "mediane": -0.0018315018315018528,
+     "min": -0.0018315018315018528,
+     "max": -0.0018315018315018528,
+     "iqr": 0.0
+    },
+    "economie": {
+     "cout_comparable": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "stock_moyen": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "commandes": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "gaspillage": {
+      "n": 1,
+      "moyenne": -1.0,
+      "mediane": -1.0,
+      "min": -1.0,
+      "max": -1.0,
+      "iqr": 0.0,
+      "hausse": false
+     }
+    }
+   },
+   "verdict": {
+    "verdict": "donnees_insuffisantes",
+    "motif": "1 graines sur 20"
+   }
+  },
+  "pieces": {
+   "graines": [
+    50593
+   ],
+   "seuil": 0.9,
+   "arret_anticipe_R15": null,
+   "repli_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.7546296296296297,
+     "mediane": 0.7546296296296297,
+     "min": 0.7546296296296297,
+     "max": 0.7546296296296297,
+     "iqr": 0.0,
+     "seuil": 0.9,
+     "graines_au_dessus_seuil_moins_1pt": 0,
+     "conforme": false
+    },
+    "cycles": null,
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.7546296296296297,
+     "mediane": 0.7546296296296297,
+     "min": 0.7546296296296297,
+     "max": 0.7546296296296297,
+     "iqr": 0.0
+    }
+   },
+   "H_F0": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.7546296296296297,
+     "mediane": 0.7546296296296297,
+     "min": 0.7546296296296297,
+     "max": 0.7546296296296297,
+     "iqr": 0.0,
+     "seuil": 0.9,
+     "graines_au_dessus_seuil_moins_1pt": 0,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 0,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.7546296296296297,
+     "mediane": 0.7546296296296297,
+     "min": 0.7546296296296297,
+     "max": 0.7546296296296297,
+     "iqr": 0.0
+    }
+   },
+   "H_F0_R15": {
+    "graines": 1,
+    "admissible": true,
+    "service": {
+     "n": 1,
+     "moyenne": 0.7546296296296297,
+     "mediane": 0.7546296296296297,
+     "min": 0.7546296296296297,
+     "max": 0.7546296296296297,
+     "iqr": 0.0,
+     "seuil": 0.9,
+     "graines_au_dessus_seuil_moins_1pt": 0,
+     "conforme": false
+    },
+    "cycles": {
+     "n": 0,
+     "graines_evaluables": 0,
+     "A_positives_executees": 0,
+     "statut": "donnees_insuffisantes",
+     "conforme": false
+    },
+    "satisfaction": {
+     "n": 1,
+     "moyenne": 0.7546296296296297,
+     "mediane": 0.7546296296296297,
+     "min": 0.7546296296296297,
+     "max": 0.7546296296296297,
+     "iqr": 0.0
+    }
+   },
+   "R15_contre_reference": {
+    "paires": 1,
+    "graines_conformes": 1,
+    "veto": false,
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_couverture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_duree_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    }
+   },
+   "reference_contre_repli_seul": {
+    "d_sat": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "d_freq_rupture": {
+     "n": 1,
+     "moyenne": 0.0,
+     "mediane": 0.0,
+     "min": 0.0,
+     "max": 0.0,
+     "iqr": 0.0
+    },
+    "economie": {
+     "cout_comparable": {
+      "statut": "inconnu",
+      "n": 0
+     },
+     "stock_moyen": {
+      "statut": "inconnu",
+      "n": 1
+     },
+     "commandes": {
+      "statut": "inconnu",
+      "n": 1
+     }
+    }
+   },
+   "verdict": {
+    "verdict": "donnees_insuffisantes",
+    "motif": "1 graines sur 20"
+   }
+  }
+ },
+ "recommandation_globale": "aucune recommandation globale : verdicts par entreprise seulement"
+}

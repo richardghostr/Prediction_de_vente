@@ -1,0 +1,133 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L07.md §8 et §12",
+ "volet_fige": {
+  "tau=0.90 P=12": {
+   "concernee": true,
+   "satisfait": true,
+   "C7": true,
+   "criteres_par_graine": {
+    "50580": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true,
+     "C5": true,
+     "C7": true
+    },
+    "50581": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true,
+     "C5": true,
+     "C7": true
+    }
+   }
+  },
+  "tau=0.90 P=5": {
+   "concernee": true,
+   "satisfait": false,
+   "C7": true,
+   "criteres_par_graine": {
+    "50580": {
+     "C1": true,
+     "C2": false,
+     "C3": true,
+     "C4": true,
+     "C5": true,
+     "C7": true
+    },
+    "50581": {
+     "C1": true,
+     "C2": true,
+     "C3": true,
+     "C4": true,
+     "C5": true,
+     "C7": true
+    }
+   }
+  }
+ },
+ "boucle_fermee": {
+  "entreprises": {
+   "supermarche": {
+    "satisfaction_M0": 0.9988955283056271,
+    "satisfaction_M2": 0.9988955283056271,
+    "Q1": true,
+    "nouvellement_A": 0,
+    "ecarts_conservation": [
+     0,
+     0
+    ]
+   },
+   "reseau": {
+    "satisfaction_M0": 0.9990281827016521,
+    "satisfaction_M2": 0.9998056365403304,
+    "Q1": true,
+    "nouvellement_A": 0,
+    "ecarts_conservation": [
+     0,
+     0
+    ]
+   },
+   "saisonnier": {
+    "satisfaction_M0": 0.9996110246721494,
+    "satisfaction_M2": 0.9996110246721494,
+    "Q1": true,
+    "nouvellement_A": 0,
+    "ecarts_conservation": [
+     0,
+     0
+    ]
+   },
+   "historique_court": {
+    "satisfaction_M0": 1.0,
+    "satisfaction_M2": 1.0,
+    "Q1": true,
+    "nouvellement_A": 0,
+    "ecarts_conservation": [
+     0,
+     0
+    ]
+   },
+   "ventes_seules": {
+    "satisfaction_M0": 1.0,
+    "satisfaction_M2": 1.0,
+    "Q1": true,
+    "nouvellement_A": 0,
+    "ecarts_conservation": [
+     0,
+     0
+    ]
+   },
+   "perissables": {
+    "satisfaction_M0": 0.8775775126067202,
+    "satisfaction_M2": 0.8775775126067202,
+    "Q1": true,
+    "nouvellement_A": 0,
+    "ecarts_conservation": [
+     0,
+     0
+    ]
+   }
+  },
+  "satisfaction_ensemble": {
+   "M0": 0.9798095390524968,
+   "M2": 0.9799695902688861
+  },
+  "stock_total_rapport_M2_M0": 0.9973478582047439,
+  "cycles_nouvellement_A": {
+   "n": 0,
+   "sans_rupture": 0,
+   "statut": "non_concluant"
+  }
+ },
+ "criteres": {
+  "C6": false,
+  "C7": true,
+  "Q1": true,
+  "Q2": true,
+  "Q3": false
+ },
+ "decision": "rejetee_reference_M0_conservee"
+}

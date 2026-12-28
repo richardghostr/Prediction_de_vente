@@ -1,0 +1,115 @@
+{
+ "banc": "benchmark_inventory_l10",
+ "graine": 20261229,
+ "jours": 600,
+ "paliers": [
+  {
+   "palier": 100,
+   "references": 100,
+   "entrainement_s": 10.9,
+   "calcul_s": 9.51,
+   "octets_par_decision": 2172.3,
+   "volume_annuel": {
+    "100": {
+     "references": 100,
+     "decisions_par_an": 36400,
+     "octets_decisions": 79070992,
+     "octets_evenements": 32760000,
+     "octets_total": 111830992,
+     "hypotheses": {
+      "decisions_par_semaine": 7.0,
+      "evenements_par_decision": 2.0,
+      "octets_par_evenement": 450.0
+     }
+    },
+    "1000": {
+     "references": 1000,
+     "decisions_par_an": 364000,
+     "octets_decisions": 790709920,
+     "octets_evenements": 327600000,
+     "octets_total": 1118309920,
+     "hypotheses": {
+      "decisions_par_semaine": 7.0,
+      "evenements_par_decision": 2.0,
+      "octets_par_evenement": 450.0
+     }
+    }
+   },
+   "etapes_s": {
+    "lecture_ventes": 0.185,
+    "historiques": 0.115,
+    "lecture_inventaire": 0.068,
+    "reconstitution_m04": 5.25,
+    "emission_m04": 0.198,
+    "donnees_etalonnage": 0.409,
+    "declarations": 0.286,
+    "etalonnage": 0.301,
+    "chaine_decision": 2.428,
+    "publication_entrees": 0.142,
+    "entete": 0.002
+   },
+   "pic_memoire_mib": 283.7,
+   "niveaux": {
+    "A": 65,
+    "B": 33,
+    "C": 2
+   },
+   "a_positives_executables": 64,
+   "empreinte_fonctionnelle": "00b04f6b68025b71298796f4e79264057693c5e5ed98e7727cc55ce1d0f638d5"
+  },
+  {
+   "palier": 1000,
+   "references": 1000,
+   "entrainement_s": 67.5,
+   "calcul_s": 86.77,
+   "octets_par_decision": 2176.7,
+   "volume_annuel": {
+    "100": {
+     "references": 100,
+     "decisions_par_an": 36400,
+     "octets_decisions": 79233263,
+     "octets_evenements": 32760000,
+     "octets_total": 111993263,
+     "hypotheses": {
+      "decisions_par_semaine": 7.0,
+      "evenements_par_decision": 2.0,
+      "octets_par_evenement": 450.0
+     }
+    },
+    "1000": {
+     "references": 1000,
+     "decisions_par_an": 364000,
+     "octets_decisions": 792332631,
+     "octets_evenements": 327600000,
+     "octets_total": 1119932632,
+     "hypotheses": {
+      "decisions_par_semaine": 7.0,
+      "evenements_par_decision": 2.0,
+      "octets_par_evenement": 450.0
+     }
+    }
+   },
+   "etapes_s": {
+    "lecture_ventes": 1.383,
+    "historiques": 1.136,
+    "lecture_inventaire": 0.1,
+    "reconstitution_m04": 43.051,
+    "emission_m04": 1.726,
+    "donnees_etalonnage": 4.091,
+    "declarations": 2.959,
+    "etalonnage": 3.074,
+    "chaine_decision": 24.075,
+    "publication_entrees": 3.968,
+    "entete": 0.008
+   },
+   "pic_memoire_mib": 1874.4,
+   "niveaux": {
+    "A": 0,
+    "B": 69,
+    "C": 931
+   },
+   "a_positives_executables": 0,
+   "empreinte_fonctionnelle": "f685c612b15f396fd8156b45a3b930f9a427533fa3ee57ff4b5cdcd9f4e95e57"
+  }
+ ]
+}

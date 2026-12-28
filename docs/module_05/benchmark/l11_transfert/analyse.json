@@ -1,0 +1,167 @@
+{
+ "protocole": "docs/module_05/PROTOCOLE_L11_TRANSFERT.md",
+ "graines": [
+  97001,
+  97002,
+  97003,
+  97004,
+  97005,
+  97006,
+  97007,
+  97008,
+  97009,
+  97010
+ ],
+ "campagne": {
+  "etat": "termine",
+  "unites": {
+   "ok": 10
+  },
+  "restantes": 0,
+  "incidents": [],
+  "anomalies": {},
+  "hors_plan": [],
+  "arret_systemique": false
+ },
+ "chaine_reelle_supermarche": {
+  "verdict": "transfert_non_demontre",
+  "motif": "règle 4 ou 5 non satisfaite",
+  "graines": [
+   97004
+  ],
+  "par_graine": {
+   "97001": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": -0.00011311257529056373,
+    "d_freq_T2_T1": 0.0016556291390728475,
+    "d_duree_T2_T1": 0.0
+   },
+   "97002": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": -0.00019765077930877784,
+    "d_freq_T2_T1": -0.001655629139072848,
+    "d_duree_T2_T1": 0.0
+   },
+   "97003": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": 0.00025658569962361266,
+    "d_freq_T2_T1": -0.0008278145695364242,
+    "d_duree_T2_T1": 0.0
+   },
+   "97004": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": false,
+    "5_activite": true,
+    "6_cycles": "donnees_insuffisantes",
+    "d_sat_T2_T1": 0.000602202339986313,
+    "d_freq_T2_T1": -0.005794701986754967,
+    "d_duree_T2_T1": 0.7142857142857142
+   },
+   "97005": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": -0.0007990867579907857,
+    "d_freq_T2_T1": 0.0008278145695364229,
+    "d_duree_T2_T1": 0.16666666666666652
+   },
+   "97006": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": 0.000675466494047483,
+    "d_freq_T2_T1": -0.0008278145695364237,
+    "d_duree_T2_T1": 0.0
+   },
+   "97007": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": 0.0033065389658515354,
+    "d_freq_T2_T1": -0.0008278145695364237,
+    "d_duree_T2_T1": -0.5
+   },
+   "97008": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": 0.0,
+    "d_freq_T2_T1": 0.0,
+    "d_duree_T2_T1": 0.0
+   },
+   "97009": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": -0.00033832360652963356,
+    "d_freq_T2_T1": 0.0008278145695364237,
+    "d_duree_T2_T1": 0.19999999999999996
+   },
+   "97010": {
+    "executee": true,
+    "1_admissibilite": true,
+    "2_seuil": true,
+    "3_veto": true,
+    "4_non_regression": true,
+    "5_activite": true,
+    "6_cycles": true,
+    "d_sat_T2_T1": 0.0005955757231991265,
+    "d_freq_T2_T1": -0.0016556291390728475,
+    "d_duree_T2_T1": 0.16666666666666674
+   }
+  },
+  "portee": "Le verdict de transfert porte sur les règles 1-5 de L09-A (transfert prédictif et opérationnel). La règle 6 (cycles) y est DESCRIPTIVE, comme en L09-A : elle est publiée à part dans `service_cycles` et une insuffisance de cycles ne valide jamais le service sur les cycles.",
+  "service_cycles": {
+   "statut": "insuffisamment_documente",
+   "graines_conformes": 9,
+   "graines_sous_085": 0,
+   "graines_insuffisantes_ou_non_mesurables": 1,
+   "regle": "L09-A §5 règle 6, descriptive"
+  }
+ },
+ "incidents": [],
+ "independance": "population indépendante de P-SIMPLIFIÉ L11-BIS (autres graines, autre campagne) : aucun résultat de L11-BIS n'est lu ni combiné",
+ "portee": "données synthétiques ; ni validation réelle ni recommandation commerciale",
+ "nature": "finale"
+}

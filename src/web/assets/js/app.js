@@ -10,6 +10,7 @@ import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
 import * as data from "./views/data.js";
 import * as models from "./views/models.js";
+import * as stocks from "./views/stocks.js";
 import { openSeries } from "./views/series.js";
 import { openMemberManager } from "./security.js";
 
@@ -18,6 +19,7 @@ const VIEWS = {
   forecasts: { mod: forecasts, label: "Prévisions", icon: "forecast", key: "2", horizon: true },
   data: { mod: data, label: "Données", icon: "data", key: "3" },
   models: { mod: models, label: "Modèles", simpleLabel: "Fiabilité", icon: "models", key: "4" },
+  stocks: { mod: stocks, label: "Stocks", icon: "box", key: "5" },
 };
 const viewLabel = (v) => (!isExpert() && v.simpleLabel) || v.label;
 const HORIZONS = [7, 14, 28];
@@ -108,7 +110,7 @@ async function route() {
   if (serie) {
     const [s, p] = serie.split("|");
     openSeries(ctx(), s, p);
-  } else if (layerOpen() && $(".drawer")) closeLayer();
+  } else if (layerOpen() && $(".drawer") && !(r.view === "stocks" && r.params.p)) closeLayer();   // fiche de stock (M05-L09)
 }
 
 async function loadSummary() {

@@ -1,0 +1,12 @@
+{"t": "2026-12-28T14:57:19", "evenement": "ouverture", "sha": "192518cbabb724f927bccc5f08f1e29f1f9f9f61", "campagne": "d7b85501c8a74910aa334933fd6f5372", "nature": "finale"}
+{"t": "2026-12-28T14:59:38", "evenement": "unite", "fichier": "reel/97001/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 138.5, "erreur": null}
+{"t": "2026-12-28T15:01:37", "evenement": "unite", "fichier": "reel/97002/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 119.0, "erreur": null}
+{"t": "2026-12-28T15:03:38", "evenement": "unite", "fichier": "reel/97003/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 121.5, "erreur": null}
+{"t": "2026-12-28T15:05:41", "evenement": "unite", "fichier": "reel/97004/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 122.6, "erreur": null}
+{"t": "2026-12-28T15:07:45", "evenement": "unite", "fichier": "reel/97005/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 123.6, "erreur": null}
+{"t": "2026-12-28T15:09:48", "evenement": "unite", "fichier": "reel/97006/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 123.1, "erreur": null}
+{"t": "2026-12-28T15:11:50", "evenement": "unite", "fichier": "reel/97007/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 122.7, "erreur": null}
+{"t": "2026-12-28T15:13:54", "evenement": "unite", "fichier": "reel/97008/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 123.8, "erreur": null}
+{"t": "2026-12-28T15:15:59", "evenement": "unite", "fichier": "reel/97009/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 124.7, "erreur": null}
+{"t": "2026-12-28T15:18:02", "evenement": "unite", "fichier": "reel/97010/T0_T1_T2.json", "code": 0, "statut": "ok", "duree_s": 123.0, "erreur": null}
+{"t": "2026-12-28T15:18:02", "evenement": "fin_execution", "code": 0}

@@ -145,7 +145,11 @@ def test_ml51_coverage_alert_still_raised_on_a_sufficient_count():
     from src.evaluation import tracking as trk
     weeks = [_week(0.2, cov=0.5, n=20) for _ in range(4)]              # 80 valeurs ≥ 50
     st = trk.status(weeks, REF)
-    assert st["status"] == "watch" and any("stock conseillé" in r for r in st["reasons"])
+    # M05-L10-BIS : contrat textuel migré (ancien libellé « stock conseillé » confiné en M05-L01) : l'alerte de
+    # couverture reste levée, avec son motif métier, et le libellé trompeur n'est jamais affiché
+    assert st["status"] == "watch" and any("quantile nominal 90 %" in r and "plus souvent qu'attendu" in r
+                                           for r in st["reasons"])
+    assert not any("stock conseillé" in r for r in st["reasons"])
 
 
 def test_explain_sheet_reads_monitoring_as_is(tmp_path):

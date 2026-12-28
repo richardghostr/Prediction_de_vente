@@ -1,0 +1,842 @@
+[
+ {
+  "fichier": "simplifie/96001/supermarche.json",
+  "sha256": "eb92987662d5ddf5a8f73c6d6e368e849cd3959ebf894642b500018f632306f7",
+  "octets": 16812,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96001,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96001/ecommerce.json",
+  "sha256": "6ce32b2336afcf8a8aff85d813e6b6a0bc30e0a13e74e997b690f40d0a32b901",
+  "octets": 16974,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96001,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96001/reseau.json",
+  "sha256": "59ff2a0774d9aa9aba4e42a5c2763a9e880895c79fd835ce470a36b724116a40",
+  "octets": 16665,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96001,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96001/fournisseur_variable.json",
+  "sha256": "8f18a76074ae340a698f1a5a0b72a1980c5b830b7fee9c5dd58f40b71dd8b59f",
+  "octets": 16181,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96001,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96001/perissables.json",
+  "sha256": "e9a58f714e28bbf8c431ca4da114901ae209d5f50813b4047e888f80683075fd",
+  "octets": 16409,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96001,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96001/pieces.json",
+  "sha256": "10c5c0354e62bb008baba4af2d46028c4f237ca1f1d3bd602c2888fafccc54cc",
+  "octets": 15161,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96001,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96002/supermarche.json",
+  "sha256": "8147ccd25bbc6036b5e5af6a56724550238e7c57a2eddb992b487ecf98866c0d",
+  "octets": 16697,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96002,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96002/ecommerce.json",
+  "sha256": "e6fbb252767594bb042b4d5ab12447882f4c2d6882fe779c10a1185883bd7c58",
+  "octets": 17173,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96002,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96002/reseau.json",
+  "sha256": "1ff781f1fe786819c667d0dfacae87de2b02129bb0387d75ff86f6e3698bc12c",
+  "octets": 16663,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96002,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96002/fournisseur_variable.json",
+  "sha256": "ecc003e99e51944a94d6da352de28b4cb8b053c278f11077c0cc3fad35c3eb8b",
+  "octets": 16356,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96002,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96002/perissables.json",
+  "sha256": "af447b86caf98a0acf03de50fe5c3640204d72d31c9736d98066809ef4c1e340",
+  "octets": 16739,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96002,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96002/pieces.json",
+  "sha256": "7c4797cfc61c9f83d7e7a5fcbc1d5706be83e723df2b91be04c6296c370a05a7",
+  "octets": 15140,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96002,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96003/supermarche.json",
+  "sha256": "c745cf591ceeef0cf577df95ca6140564000c411b6fd6c0be46e1b0b64817aaf",
+  "octets": 16784,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96003,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96003/ecommerce.json",
+  "sha256": "0ab73d422bae139c9ca84b69d390e6ab59af2e8bdbb461a0903e0b1948c60b9c",
+  "octets": 17007,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96003,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96003/reseau.json",
+  "sha256": "3b1b54dbef2c382728e6af0c1b19716ee44d7b369c9f2ac2df520f03328bd7c8",
+  "octets": 16511,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96003,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96003/fournisseur_variable.json",
+  "sha256": "b730e701deeaa4506e7d8c90fe1f84b217438c2cbc836c1d9b0122909fc50842",
+  "octets": 16275,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96003,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96003/perissables.json",
+  "sha256": "9b5efd73c2273bd295d727099e0f9c9910f3a29537373eb432f92d6709fa4517",
+  "octets": 16636,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96003,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96003/pieces.json",
+  "sha256": "f8a02a8b4b0635ff5b02f6075f4f731f3d3f8ec9aaa366272b3acc92978f3a58",
+  "octets": 15132,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96003,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96004/supermarche.json",
+  "sha256": "80829f3a436dfed628dd4c5bf290bfd8b49f77f4a1e54e0148fdc902421c9aeb",
+  "octets": 16817,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96004,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96004/ecommerce.json",
+  "sha256": "9a73ff7a3d58fb4cd2721e1118c6001d66b5b943ea4206e953e8d4011a1030ed",
+  "octets": 17181,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96004,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96004/reseau.json",
+  "sha256": "15f439256ada55f2a9ce35bab4f2f1ac0323be20eb8ff2919aa88b4259068cff",
+  "octets": 16618,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96004,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96004/fournisseur_variable.json",
+  "sha256": "a061685368142708a656a0dbd391e2fd2daa2d317e0434e6b1448bb1a040466e",
+  "octets": 16257,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96004,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96004/perissables.json",
+  "sha256": "793eb81cf8e95600a52fca17d8ee7531c1a107aa6c4a4321d6c654b0856e6d50",
+  "octets": 16337,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96004,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96004/pieces.json",
+  "sha256": "c8fe796eeb49576e8084cd58098862e8d66472e55613ab20ebe95443e4007cb8",
+  "octets": 15110,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96004,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96005/supermarche.json",
+  "sha256": "2de072585da5176ef01345db036416996d1cacd957ab2f5dd879f23098904c61",
+  "octets": 16902,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96005,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96005/ecommerce.json",
+  "sha256": "db3cdc756de681c324df56b244ee76acbaea20ce5a56fb1ee08353854fed7c4b",
+  "octets": 17180,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96005,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96005/reseau.json",
+  "sha256": "9430cb20e994b295e826b340c9137e9f64b8a7f529ac7e02f4d6ffd056651e7c",
+  "octets": 16661,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96005,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96005/fournisseur_variable.json",
+  "sha256": "67623be616bf25068e66f64bdf9c68e9aa6d069a02045a3de80e425e4915b263",
+  "octets": 16247,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96005,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96005/perissables.json",
+  "sha256": "9a441dfd678919571cd4289c14b8691a81881e1b7fbead0ed401fe6250500e11",
+  "octets": 16726,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96005,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96005/pieces.json",
+  "sha256": "a1fb252ffce069d3e7c9373f47b3f3068c567e4b322f5fd9a3660039713b2410",
+  "octets": 15172,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96005,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96006/supermarche.json",
+  "sha256": "58535a290047ad6ae0e602011b4d1515da49f5ea122c19adf850db6e9316a2a2",
+  "octets": 16788,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96006,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96006/ecommerce.json",
+  "sha256": "8cf5e6784ebfef3db6f4e4d7cd40ee898af9615791826ec3d3bf25ce504b9a5d",
+  "octets": 17161,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96006,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96006/reseau.json",
+  "sha256": "23226c8e50153044deee064948983bf6c1a2f3b974732941afc821b58fa0c454",
+  "octets": 16544,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96006,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96006/fournisseur_variable.json",
+  "sha256": "ebd876f28f419802cab7737c29d8294168c70909a824e106ae4c94c753ced80a",
+  "octets": 16224,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96006,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96006/perissables.json",
+  "sha256": "e53c689a8330ffb9fdd8899e3989c39055f23c1c2dd750b1ca0dfe82f9addd22",
+  "octets": 16612,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96006,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96006/pieces.json",
+  "sha256": "1d3d8f0ffb987dac7f8a57ecba99eacdaa7b47e566121abcf9089c88c1a93c07",
+  "octets": 15176,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96006,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96007/supermarche.json",
+  "sha256": "d21ddb418334a2e33a1164d3f2924bae31de8838d2bdaa7e2e2c22076bda886b",
+  "octets": 16781,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96007,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96007/ecommerce.json",
+  "sha256": "b5b7703a43d7def48e0c2459e14514d8a57e0a153d068f38be42b561917ae666",
+  "octets": 17089,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96007,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96007/reseau.json",
+  "sha256": "6766814bcae02bc8934e2ea947c023c3c7a70227aef27eb0277ea584cfa3017e",
+  "octets": 16598,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96007,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96007/fournisseur_variable.json",
+  "sha256": "eefa358399c425bdc526873b45f027c0494e94421f9c110f8ee0a8427bc93859",
+  "octets": 16143,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96007,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96007/perissables.json",
+  "sha256": "811ec9c051b8bf9f12d4dd90b5f27e1c91c72c9d4485e3c9f79ee0d0e79522a9",
+  "octets": 16361,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96007,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96007/pieces.json",
+  "sha256": "ea4ddd290d41201136467a0ba5f9a7080359f3228c826dc4ae98be400db6a664",
+  "octets": 15233,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96007,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96008/supermarche.json",
+  "sha256": "309ad4a8ee4a702edcbb110c1827041c39c958e3f02eb5eee784e8e532b257e1",
+  "octets": 16831,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96008,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96008/ecommerce.json",
+  "sha256": "55afe8804e23c103d547f3381ec039ddcab93ede63df7e4284ebaa9594950bdb",
+  "octets": 17077,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96008,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96008/reseau.json",
+  "sha256": "41fa95379d769e25193fc5f9438cd5a278a31c7220d028d9900b7f0bbe3ec02f",
+  "octets": 16733,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96008,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96008/fournisseur_variable.json",
+  "sha256": "f6a20dede227c77584b1124c6ad38472d9316e6bab522101b8967dbd19cd96cc",
+  "octets": 16736,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96008,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96008/perissables.json",
+  "sha256": "2a102544f641e6ca0d738b98441ec3c3b6746b780d5b59cf3eefab54edd7d6af",
+  "octets": 16668,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96008,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96008/pieces.json",
+  "sha256": "2350ac2e453498eca89525c0bcfb6981a7f3841b735358a14bba18aabe3911be",
+  "octets": 15221,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96008,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96009/supermarche.json",
+  "sha256": "2b6a820948e07bdcf70f4da5e75e84246ddebe4decb3b9c6b5f9f25f183cad2f",
+  "octets": 16763,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96009,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96009/ecommerce.json",
+  "sha256": "915a8e913574393e5386b3e5e105f4d2407746784ecf8768ea9fbbeda6733d94",
+  "octets": 16932,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96009,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96009/reseau.json",
+  "sha256": "89c71e8c445288cf9b41208709fe5457baa7c21b7bf56640cd79bccf055ef2a3",
+  "octets": 16610,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96009,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96009/fournisseur_variable.json",
+  "sha256": "90ebae4594dcbacb30d5ae3caae43d739cf1df4a458df261d28f4ef8f1d774aa",
+  "octets": 16208,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96009,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96009/perissables.json",
+  "sha256": "5e2eb2a6032f9b6f29a675b3a90e0cefea78bb157c58c805b5fcd1d4ba8995dc",
+  "octets": 16662,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96009,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96009/pieces.json",
+  "sha256": "3d327294296cca109a088d61e246d29532b945102e1576688c4350e233127c74",
+  "octets": 15206,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96009,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96010/supermarche.json",
+  "sha256": "7274b2e6f22bbeb7159c96b70d11a409ff7b0f0b4dc4aca92611d8a8951aca4e",
+  "octets": 16742,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96010,
+  "entreprise": "supermarche",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96010/ecommerce.json",
+  "sha256": "8e227002e5a28cf86c275f50d84712f42977ad1d7922367af0c421c73a124368",
+  "octets": 17041,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96010,
+  "entreprise": "ecommerce",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96010/reseau.json",
+  "sha256": "7933ec3abc84294ce557dd9cf23322e0cde0876dee162094dd6f6f2110b18592",
+  "octets": 16612,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96010,
+  "entreprise": "reseau",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96010/fournisseur_variable.json",
+  "sha256": "afe836479624202d90d8099ae18cd21990a69b5f9d76da281cbd7c5a7bd2a6d3",
+  "octets": 16228,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96010,
+  "entreprise": "fournisseur_variable",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96010/perissables.json",
+  "sha256": "34b9b0b77401023ac2d1ff9f9b6c0dbb4ebf9b2368e9cdcb829f507f25f4a0ab",
+  "octets": 16628,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96010,
+  "entreprise": "perissables",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ },
+ {
+  "fichier": "simplifie/96010/pieces.json",
+  "sha256": "2dc57c9bd39d7787ab9017a56dd4af554f2912d5faa0b1831f00cc363d5b4d29",
+  "octets": 15206,
+  "statut": "ok",
+  "protocole": "docs/module_05/PROTOCOLE_L08_B.md",
+  "graine": 96010,
+  "entreprise": "pieces",
+  "configs": [
+   "H_F0",
+   "repli_F0"
+  ],
+  "exo_identiques": true
+ }
+]

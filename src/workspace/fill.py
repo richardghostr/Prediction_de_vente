@@ -2,11 +2,15 @@
 
 L'entreprise dépose un ou plusieurs fichiers (CSV, Excel, ZIP) : une ligne par produit, parfois
 par magasin, avec une date ou une période (ou rien : les prochains jours), et une colonne de
-quantités vide (« Quantité prévue », « Prévision », « Qté à commander »…). Elle récupère LE MÊME
+quantités vide (« Quantité prévue », « Prévision »…). Elle récupère LE MÊME
 fichier, même format, mêmes colonnes, mêmes lignes, même mise en forme pour Excel, avec cette
 colonne remplie. Rien d'autre n'est modifié ; le fichier déposé est conservé tel quel.
 
 Règles :
+- M05-L01 (confinement STK-09) : une colonne destinée au réapprovisionnement (« Qté à commander »,
+  « Commande », « Besoin », « Réassort », « Order », « Purchase »…) n'est JAMAIS remplie : une prévision
+  moyenne de ventes n'est pas une quantité à commander (stock présent, commandes en cours et délais
+  inconnus). La prévision va alors dans une colonne distincte « Prévision de ventes », avec un avertissement ;
 - quantité d'une ligne = somme des prévisions quotidiennes sur sa période, pour son magasin
   (ou tous les magasins si la ligne n'en indique pas) ;
 - période : la date de la ligne ; sinon du « début » à la « fin » ; sinon les `horizon` jours qui
@@ -42,8 +46,15 @@ from src.workspace.clean import _code_key
 
 MAX_DAYS = 90                               # = src.inference.predict.MAX_HORIZON
 NEW_COL = "Quantité prévue"
+SALES_COL = "Prévision de ventes"           # colonne ajoutée quand une colonne de commande est refusée (STK-09)
 NOTE_COL = "Remarque prévision"
-FORECAST_WORDS = re.compile(r"pr[eé]vi|pr[eé]vu|pr[eé]di|forecast|estim|besoin|[aà] command|objectif|cible")
+FORECAST_WORDS = re.compile(r"pr[eé]vi|pr[eé]vu|pr[eé]di|forecast|estim|objectif|cible")
+# noms normalisés (colmatch.norm : minuscules ASCII sans séparateur) d'une quantité de réapprovisionnement
+REPLENISH_WORDS = re.compile(r"command|cde|cmd|reappro|approvision|reassort|reorder|order|purchase|achat|besoin|"
+                             r"alivrer|alancer|bestell|pedido|encomenda")
+REFUSED_NOTE = ("« {col} » n'a pas été remplie : c'est une colonne de commande, et une prévision de ventes n'est pas "
+                "une quantité à commander (votre stock, vos commandes en cours et vos délais ne sont pas connus "
+                "d'Horizon). La prévision est écrite dans la colonne « {dest} ».")
 EXPECTED_WORDS = re.compile(r"attendu|pr[eé]vu par|votre|budget|plan")
 
 
@@ -175,6 +186,12 @@ class Plan:
     fill: str                       # colonne à remplir
     created: bool                   # colonne ajoutée par nous
     expected: Optional[str]         # quantités indiquées par l'entreprise (comparaison)
+    refused: List[str] = field(default_factory=list)   # colonnes de commande jamais remplies (STK-09)
+
+
+def is_replenishment(col: Any) -> bool:
+    """Nom de colonne destiné à une quantité de réapprovisionnement (commande, besoin, réassort…)."""
+    return bool(REPLENISH_WORDS.search(colmatch.norm(col)))
 
 
 def _fill_score(col: str) -> float:
@@ -199,24 +216,26 @@ def columns(df: pd.DataFrame, memory: Optional[Dict[str, str]] = None) -> Plan:
     g, _ = asm.guess_columns_scored(df[full], memory) if full else ({}, {})
     used = {v for v in g.values() if v}
     # colonne à remplir : vide (ou en partie) et nommée comme une prévision / une quantité
-    cands = [(c, _fill_score(c)) for c in df.columns if c not in used and empty[c].any()]
+    refused = [c for c in df.columns if c not in used and empty[c].any() and is_replenishment(c)]
+    cands = [(c, _fill_score(c)) for c in df.columns if c not in used and empty[c].any() and c not in refused]
     # en partie remplie : seulement si son nom dit « prévision » (sinon ce sont peut-être des
     # quantités de l'entreprise, qu'on ne complète pas) ; vide : un nom de quantité suffit
     cands = [(c, s) for c, s in cands if s >= 2 or (s >= 0.7 and empty[c].all())]
     cands.sort(key=lambda t: (-t[1], -empty[t[0]].mean()))
-    fill, created = (cands[0][0], False) if cands else (_free(NEW_COL, df.columns), True)
+    fill, created = ((cands[0][0], False) if cands
+                     else (_free(SALES_COL if refused else NEW_COL, df.columns), True))
     expected = None
     q = g.get("quantity")
     if q and q != fill:
         expected = q
     else:
         for c in full:
-            if c != fill and c not in used and colmatch.name_scores(c).get("quantity", 0) >= 0.7:
+            if c != fill and c not in used and c not in refused and colmatch.name_scores(c).get("quantity", 0) >= 0.7:
                 expected = c
                 break
     product = g.get("product_id") or g.get("product_label")
     return Plan(product, g.get("store_id") or g.get("store_label"), g.get("date"), g.get("start"),
-                g.get("end"), fill, created, expected)
+                g.get("end"), fill, created, expected, refused)
 
 
 # ---------------------------------------------------------------------------
@@ -498,6 +517,9 @@ def _fill_files(files: Iterable[Tuple[str, Any]], forecast: Callable[[int], pd.D
         keys = ("product", "store", "date", "start", "end", "fill", "expected")
         entry["columns"] = {k: getattr(plan, k) for k in keys if getattr(plan, k)}
         entry["created"] = plan.created
+        if plan.refused:
+            entry["refused_order_columns"] = list(plan.refused)
+            entry["warning"] = " ".join(REFUSED_NOTE.format(col=c, dest=plan.fill) for c in plan.refused)
         if not plan.product:
             entry["problem"] = "Aucune colonne de produits reconnue (code ou nom de produit) : tableau ignoré."
             continue

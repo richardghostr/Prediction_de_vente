@@ -1,0 +1,225 @@
+Horizon
+Prévision des ventes
+RL
+recette-l10-supermarche
+Espace entreprise
+Tableau de bord
+1
+Prévisions
+2
+Données
+3
+Modèles
+4
+Stocks
+5
+MODÈLE EN SERVICE
+weekday_mean
+Moyenne
+Erreur test 26,6 % · données au 22 août 2025
+Simple
+Expert
+Thème sombre
+Stocks
+recette-l10-supermarche · données jusqu'au 22 août 2025
+Synthetic L03 A
+Déconnexion
+Rechercher
+Ctrl K
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Suivi des décisions
+Fournisseurs
+Préparation des données
+Imports et saisie
+Décision du jour Décision au 23 août 2025 · ventes connues jusqu'au 22 août 2025 · dernier relevé de stock : 22 août 2025 · calculé le 28 déc. 2026, 02:05
+Ces propositions peuvent servir à préparer les commandes d'aujourd'hui, après vérification.
+5 lignes importées après le début du jour de décision, non lues par ce calcul. Des informations importées après le début du jour de décision ne sont pas lues par ce calcul (une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au calcul de la prochaine date de décision.
+Limites de ces propositions
+Recalculer
+Tous les magasins
+M1
+M2
+Tous les fournisseurs
+F1
+Tous les niveaux
+A · Proposition calculée
+B · Simulation sous hypothèses
+C · Décision humaine
+Non calculé
+Toutes les situations
+En rupture
+Rupture avant livraison
+Surstock possible
+Réception en retard
+Données manquantes
+Péremption proche
+À examiner
+Proposition A
+Tri : Priorité
+Tri : Produit
+Tri : Magasin
+Tri : Couverture
+Tri : Niveau
+Filtrer
+Effacer
+8 produit(s) · situation au 23 août 2025
+Couverture : jours avant la première rupture projetée (si calculée). Aucune quantité n'est additionnée entre produits.
+Produit	Magasin	Disponible	Réservé	En transit	Prochaine réception	Couverture	Risque	Action
+YAOURT	M1	0 pièce
+relevé il y a 1 j
+	0	inconnue	aucune commande connue	0 j	En rupture Rupture avant livraison Péremption proche	A Proposition calculée (niveau A) · 138
+LAIT-001	M2	25 pièces
+relevé il y a 1 j
+	0	inconnue	attendue, en retard 1 en retard	1 j	Rupture avant livraison Réception en retard À examiner	B Action à examiner
+007	M1	4 pièces
+relevé il y a 1 j
+	0	inconnue	aucune commande connue	0 j	Rupture avant livraison	A Proposition calculée (niveau A) · 132
+LAIT-001	M1	20 pièces
+relevé il y a 1 j
+	0	inconnue	aucune commande connue	1 j	Rupture avant livraison	A Proposition calculée (niveau A) · 108
+FROM-KG	M1	7,5 kg
+relevé il y a 1 j
+	0	inconnue	aucune commande connue	0 j	Rupture avant livraison À examiner	B Quantité conditionnelle (simulation sous hypothèses)
+PROMO-1	M1	15 pièces
+relevé il y a 1 j
+	0	inconnue	aucune commande connue	1 j	Rupture avant livraison À examiner	B Quantité conditionnelle (simulation sous hypothèses)
+BEURRE	M2	inconnue	inconnue	inconnue	aucune commande connue	—	Données manquantes	C Calcul impossible
+PIECE-RARE	M1	2 pièces
+relevé il y a 1 j
+	0	inconnue	aucune commande connue	—	À examiner	C Calcul impossible
+Page 1 sur 1
+PROMO-1
+M1
+Que me reste-t-il ?
+Disponible
+15 pièces (final, relevé du 22 août 2025)
+Réservé
+0 pièce
+En transit
+inconnue
+Commandes ouvertes
+0
+Lots proches de la péremption
+non renseigné
+Quand vais-je risquer une rupture ?
+0
+3
+6
+9
+12
+15
+22 août
+25 août
+28 août
+31 août
+3 sept.
+6 sept.
+9 sept.
+12 sept.
+15 sept.
+18 sept.
+21 sept.
+24 sept.
+27 sept.
+30 sept.
+3 oct.
+Décision
+Rupture projetée
+Relevé réel (points)
+Stock projeté (tirets, prévision)
+Traits verticaux : décision, réception, rupture projetée
+Première rupture projetée :
+24 août 2025
+
+Observations : relevés de stock réels seulement (aucun historique reconstitué). Projection : stock projeté à partir de la prévision, distinct des observations.
+
+Voir les données du graphique
+Quelle action envisager ?
+B
+Quantité conditionnelle (simulation sous hypothèses)
+Le calcul repose sur des hypothèses : quantité indicative, à confirmer par une personne.
+Besoin théorique
+107 pièces
+Quantités commandables
+102 pièces ou 108 pièces (par multiples de 6)
+Quantité indicative
+108 pièces (hypothèse, non qualifiée)
+Excédent dû au conditionnement
+0,7 pièce
+Déficit de l'alternative inférieure
+0 pièce
+Promotions annoncées (1)
+Promotion annoncée : du 23 août 2025 au 29 août 2025 (ce magasin) · connue le 22 août 2025, 22:00
+
+Non prise en compte par la prévision : la quantité suppose des ventes sans promotion. Aucun effet de promotion n'est estimé ; une quantité supplémentaire reste votre décision.
+
+Scénario de prévision : sans_plan · modèle : weekday_mean (ne lit pas les promotions) · Les promotions annoncées sont publiées mais jamais intégrées à la prévision de stock (étalonnage sans plan) ; une promotion non annoncée n'est jamais déduite d'un pic de ventes.
+
+Pourquoi cette quantité ?
+Niveau A (candidat). Quantité théorique de la politique : 107,329.
+Quantités admissibles voisines : 102 et 108.
+Quantité proposée pour ce scénario : 108 (excédent 0,671, déficit 0).
+Commandable : oui (candidat conforme aux contraintes connues, politique non validée).
+Faisabilité logistique démontrée jusqu'au 2025-10-03 (capacité, calendrier).
+Pourquoi cette date ?
+Risque avant la réception
+Ce qui pourrait changer
+Ce que le système ignore
+Une promotion annoncée tombe pendant la période couverte par cette commande, mais la prévision ne la prend pas en compte : la quantité suppose des ventes sans promotion.
+Information manquante : effet de la promotion
+Action suivante : Décidez vous-même de la quantité supplémentaire, ou simulez votre hypothèse. · compléter
+Compléter rend le calcul possible ; cela ne garantit pas une proposition A.
+
+Aide à la décision : rien n'est transmis à un fournisseur.
+
+Vérifier que cette proposition est à jour
+Qu'avez-vous décidé ?
+
+Décision du 23 août 2025 : Sans réponse · rapprochement : aucune commande rapprochée
+
+Votre décision
+Suivie : je retiens la quantité proposée
+Modifiée : je retiens une autre quantité
+Refusée
+Reportée
+Commande passée hors proposition
+Quantité retenue (pièces)
+Motif (facultatif)
+—
+Trésorerie
+Place en réserve
+Fournisseur
+Promotion
+Produit retiré
+Décision commerciale
+Autre
+Commentaire (facultatif)
+Enregistrer
+
+« Suivie » signifie que vous retenez la quantité proposée : ce n'est pas une commande passée. Horizon ne transmet rien au fournisseur ; déclarez la commande réelle pour la rapprocher.
+
+Chronologie (4 événement(s) réel(s))
+23 août 2025 — Proposition B : 108 pièces
+23 août 2025 — Proposition B : 108 pièces
+23 août 2025 — Proposition B : 108 pièces
+23 août 2025 — Proposition A : 108 pièces
+Simulateur « et si… »
+
+Hypothèses seulement : aucune donnée, aucune commande ni décision n'est modifiée. Seule la politique de référence est simulée (aucune politique alternative qualifiée).
+
+Quantité commandée
+Délai (jours)
+Retard de réception (jours)
+Stock de départ (hypothèse)
+Conditionnement
+Stock minimal
+Simuler
+Relevés de stock (2)
+Détails experts

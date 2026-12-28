@@ -125,7 +125,7 @@ function profilesCard(d, c) {
   return `<div class="card" style="margin-bottom:16px">
     <div class="card-head"><div><h2>Comment lire vos prévisions</h2>
       <div class="sub">${regular >= 0.5 ? `${pct(regular, 0)} de vos ventes viennent de produits réguliers : la prévision jour par jour est utilisable pour eux.`
-        : `${regular < 0.01 ? "Moins de 1 %" : `Seulement ${pct(regular, 0)}`} de vos ventes viennent de produits réguliers : raisonnez surtout à la semaine et avec le stock conseillé.`}</div></div></div>
+        : `${regular < 0.01 ? "Moins de 1 %" : `Seulement ${pct(regular, 0)}`} de vos ventes viennent de produits réguliers : raisonnez surtout à la semaine et avec les fourchettes de ventes.`}</div></div></div>
     <div class="card-body flush"><div class="table-wrap"><table class="t">
       <thead><tr><th>Type de ventes</th><th class="r">Part des ventes</th><th class="r">Part des produits</th>
         <th class="r">${c.expert ? "WAPE test jour / semaine" : "Écart habituel par semaine"}</th><th>Conseil</th></tr></thead>

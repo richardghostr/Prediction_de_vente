@@ -74,7 +74,9 @@ def test_status_rule():
     s = trk.status([_w(0.2, 100, 115)] * 4, REF)
     assert s["status"] == "watch" and "trop hautes" in s["reasons"][0]
     s = trk.status([_w(0.2, cov=0.6, n=20)] * 4, REF)                 # 80 valeurs ≥ n_min(0,9) = 50
-    assert s["status"] == "watch" and "stock" in s["reasons"][0]
+    # M05-L10-BIS : motif métier de couverture (contrat textuel migré, jamais « stock conseillé »)
+    assert s["status"] == "watch" and "quantile nominal 90 %" in s["reasons"][0]
+    assert "stock conseillé" not in s["reasons"][0]
     assert trk.status([_w(0.2, cov=0.9, n=20)] * 4, REF)["status"] == "stable"
     # M04-L13 (ML-51) : effectif absent ou insuffisant → aucune alerte, « non évalué » avec motif
     for n in (None, 5):

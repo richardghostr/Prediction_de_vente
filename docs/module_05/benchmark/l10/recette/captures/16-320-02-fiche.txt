@@ -1,0 +1,181 @@
+Horizon
+Prévision des ventes
+RL
+recette-l10-supermarche
+Espace entreprise
+Tableau de bord
+Prévisions
+Données
+Fiabilité
+Stocks
+FIABILITÉ DES PRÉVISIONS
+± 27 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 22 août 2025
+Simple
+Expert
+Thème sombre
+Stocks
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Suivi des décisions
+Fournisseurs
+Préparation des données
+Imports et saisie
+Décision du jour Décision au 23 août 2025 · ventes connues jusqu'au 22 août 2025 · dernier relevé de stock : 22 août 2025 · calculé le 28 déc. 2026, 02:05
+Ces propositions peuvent servir à préparer les commandes d'aujourd'hui, après vérification.
+5 lignes importées après le début du jour de décision, non lues par ce calcul. Des informations importées après le début du jour de décision ne sont pas lues par ce calcul (une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au calcul de la prochaine date de décision.
+Limites de ces propositions
+Recalculer
+Tous les magasins
+M1
+M2
+Plus de filtres
+Tous les niveaux
+A · Proposition calculée
+B · Simulation sous hypothèses
+C · Décision humaine
+Non calculé
+Filtrer
+Effacer
+8 produit(s) · situation au 23 août 2025
+Couverture : jours avant la première rupture projetée (si calculée). Aucune quantité n'est additionnée entre produits.
+Produit	Magasin	Disponible	Couverture	Risque	Action
+YAOURT	M1	0 pièce
+relevé il y a 1 j
+	0 j	En rupture Rupture avant livraison Péremption proche	A Proposition calculée (niveau A) · 138
+LAIT-001	M2	25 pièces
+relevé il y a 1 j
+	1 j	Rupture avant livraison Réception en retard À examiner	B Action à examiner
+007	M1	4 pièces
+relevé il y a 1 j
+	0 j	Rupture avant livraison	A Proposition calculée (niveau A) · 132
+LAIT-001	M1	20 pièces
+relevé il y a 1 j
+	1 j	Rupture avant livraison	A Proposition calculée (niveau A) · 108
+FROM-KG	M1	7,5 kg
+relevé il y a 1 j
+	0 j	Rupture avant livraison À examiner	B Quantité conditionnelle (simulation sous hypothèses)
+PROMO-1	M1	15 pièces
+relevé il y a 1 j
+	1 j	Rupture avant livraison À examiner	B Quantité conditionnelle (simulation sous hypothèses)
+BEURRE	M2	inconnue	—	Données manquantes	C Calcul impossible
+PIECE-RARE	M1	2 pièces
+relevé il y a 1 j
+	—	À examiner	C Calcul impossible
+Page 1 sur 1
+007
+M1
+Que me reste-t-il ?
+Disponible
+4 pièces (final, relevé du 22 août 2025)
+Réservé
+0 pièce
+En transit
+inconnue
+Commandes ouvertes
+0
+Lots proches de la péremption
+non renseigné
+Quand vais-je risquer une rupture ?
+0
+1
+2
+3
+4
+22 août
+1 sept.
+11 sept.
+21 sept.
+1 oct.
+Décision
+Rupture projetée
+Relevé réel (points)
+Stock projeté (tirets, prévision)
+Traits verticaux : décision, réception, rupture projetée
+Première rupture projetée :
+23 août 2025
+
+Observations : relevés de stock réels seulement (aucun historique reconstitué). Projection : stock projeté à partir de la prévision, distinct des observations.
+
+Voir les données du graphique
+Quelle action envisager ?
+A
+Proposition calculée (niveau A)
+Proposition calculée par le moteur, sous réserve de la qualification applicable. À vérifier avant toute commande.
+Besoin théorique
+127 pièces
+Quantités commandables
+126 pièces ou 132 pièces (par multiples de 6)
+Quantité proposée
+132 pièces
+Excédent dû au conditionnement
+4,6 pièces
+Déficit de l'alternative inférieure
+0 pièce
+Pourquoi cette quantité ?
+Niveau A (candidat). Quantité théorique de la politique : 127,379.
+Quantités admissibles voisines : 126 et 132.
+Quantité proposée pour ce scénario : 132 (excédent 4,621, déficit 0).
+Commandable : oui (candidat conforme aux contraintes connues, politique non validée).
+Faisabilité logistique démontrée jusqu'au 2025-10-03 (capacité, calendrier).
+Pourquoi cette date ?
+Risque avant la réception
+Ce qui pourrait changer
+Ce que le système ignore
+
+Aide à la décision : rien n'est transmis à un fournisseur.
+
+Vérifier que cette proposition est à jour
+Qu'avez-vous décidé ?
+
+Décision du 23 août 2025 : Suivie (quantité proposée retenue) · 132 pièces · rapprochement : commande rapprochée
+
+Votre décision
+Suivie : je retiens la quantité proposée
+Modifiée : je retiens une autre quantité
+Refusée
+Reportée
+Commande passée hors proposition
+Quantité retenue (pièces)
+Motif (facultatif)
+—
+Trésorerie
+Place en réserve
+Fournisseur
+Promotion
+Produit retiré
+Décision commerciale
+Autre
+Commentaire (facultatif)
+Corriger ma décision
+
+« Suivie » signifie que vous retenez la quantité proposée : ce n'est pas une commande passée. Horizon ne transmet rien au fournisseur ; déclarez la commande réelle pour la rapprocher.
+
+Chronologie (8 événement(s) réel(s))
+28 déc. 2026 — Rapprochée de la commande CMD-L10-1 (ligne 1)
+28 déc. 2026 — Suivie (quantité proposée retenue) — 132 pièces
+23 août 2025 — Proposition A : 132 pièces
+23 août 2025 — Proposition A : 132 pièces
+23 août 2025 — Proposition A : 132 pièces
+23 août 2025 — Proposition A : 132 pièces
+23 août 2025 — Réception R-L10-1 : 6 pièces
+23 août 2025 — Commande déclarée CMD-L10-1 : 132 pièces
+Simulateur « et si… »
+
+Hypothèses seulement : aucune donnée, aucune commande ni décision n'est modifiée. Seule la politique de référence est simulée (aucune politique alternative qualifiée).
+
+Quantité commandée
+Délai (jours)
+Retard de réception (jours)
+Stock de départ (hypothèse)
+Conditionnement
+Stock minimal
+Simuler
+Relevés de stock (2)
