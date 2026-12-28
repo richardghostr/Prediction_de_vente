@@ -1,71 +1,13 @@
 /* ==========================================================================
    Horizon Pilotage — coque (M06-L02, D-M06-01)
-   Chargée après app.css : jetons de la direction Pilotage, barre latérale,
-   barre de contexte, barre des univers (écran compact), périmètre partagé.
-   Les pages métier gardent leurs composants jusqu'à leurs lots (L03 et suivants).
+   Chargée après app.css. Mise en page de la coque seulement : barre latérale, barre de contexte,
+   barre des univers (écran compact), périmètre partagé. Aucun jeton ici (source unique : app.css).
    ========================================================================== */
-@font-face {
-  font-family: "Inter";
-  src: url("/assets/fonts/inter-latin.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-:root {
-  --bg: #f4f6f8;
-  --border: #dfe5e9;
-  --border-strong: #c9d2da;
-  --surface-2: #f1f4f6;
-  --surface-3: #e6ebef;
-  --ink: #15263a;
-  --ink-2: #3c4f62;
-  --ink-3: #56687a;
-  --ink-4: #6f8090;
-  --accent: #007966;
-  --accent-ink: #ffffff;
-  --accent-soft: #e2f3ef;
-  --accent-hover: #006556;
-  --focus: #0b7fbf;
-  --nav-top: #102c3e;
-  --nav-bottom: #0b2031;
-  --nav-ink: #d9e5ec;
-  --nav-ink-2: #92a9ba;
-  --nav-hover: #163a4d;
-  --nav-active: #1b444f;
-  --nav-active-ink: #f1fffc;
-  --nav-mark: #69dcc2;
-  --nav-line: rgba(146, 169, 186, .22);
-  --sidebar: 236px;
-  --topbar: 56px;
-  --ease: cubic-bezier(.2, .7, .3, 1);
-  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0e1925; --surface: #162638; --surface-2: #1b2d41; --surface-3: #22364b;
-    --border: #33465a; --border-strong: #46596d;
-    --ink: #e8eef3; --ink-2: #c3cfd9; --ink-3: #9fb0bf; --ink-4: #8597a7;
-    --accent: #69dcc2; --accent-ink: #0b2031; --accent-soft: #173a3b; --accent-hover: #8fe7d3; --focus: #69dcc2;
-    --nav-top: #0d2233; --nav-bottom: #081826; --nav-hover: #143246; --nav-active: #18404a;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0e1925; --surface: #162638; --surface-2: #1b2d41; --surface-3: #22364b;
-  --border: #33465a; --border-strong: #46596d;
-  --ink: #e8eef3; --ink-2: #c3cfd9; --ink-3: #9fb0bf; --ink-4: #8597a7;
-  --accent: #69dcc2; --accent-ink: #0b2031; --accent-soft: #173a3b; --accent-hover: #8fe7d3; --focus: #69dcc2;
-  --nav-top: #0d2233; --nav-bottom: #081826; --nav-hover: #143246; --nav-active: #18404a;
-}
-
-body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-feature-settings: "tnum" 1, "cv11" 1; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-
 /* ---------- Lien d'évitement ---------- */
 .skip-link {
   position: absolute; left: 12px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink); border: 2px solid var(--focus); font-weight: 600; text-decoration: none;
-  transition: top .14s var(--ease);
+  transition: top var(--t-fast) var(--ease);
 }
 .skip-link:focus { top: 10px; }
 
@@ -74,8 +16,6 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-featur
 .brand { display: flex; align-items: center; gap: 10px; padding: 16px 18px 12px; color: #ffffff;
   font-weight: 650; font-size: 16px; letter-spacing: -.01em; text-decoration: none; }
 .brand-compact { display: none; }
-.auth-mark { background: none; width: auto; height: auto; }
-.auth-mark .brand-symbol { width: 32px; height: 30px; }
 
 /* ---------- Barre latérale ---------- */
 .sidebar {
@@ -92,7 +32,7 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-featur
 .sidebar .nav-link {
   position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 10px; border: 0;
   border-radius: var(--r-sm); background: none; color: var(--nav-ink); font: inherit; font-size: 13.5px; font-weight: 500;
-  text-align: left; text-decoration: none; cursor: pointer; transition: background-color .14s var(--ease), color .14s var(--ease);
+  text-align: left; text-decoration: none; cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .sidebar .nav-link svg.i { width: 16px; height: 16px; opacity: .78; }
 .sidebar .nav-link span { min-width: 0; }
@@ -113,7 +53,7 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-featur
 .scope-opt {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--r-sm);
   background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
-  transition: background-color .14s var(--ease);
+  transition: background-color var(--t-fast) var(--ease);
 }
 .scope-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scope-opt::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; opacity: .55; }
@@ -154,7 +94,7 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-featur
 .space-btn {
   width: auto; max-width: min(34ch, 100%); min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 8px; height: 30px;
   background: none; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink); font: inherit; font-weight: 600;
-  cursor: pointer; transition: border-color .14s var(--ease), background-color .14s var(--ease);
+  cursor: pointer; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
 }
 .space-btn:hover, .space-btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border); }
 .space-btn .space-name { font-size: 13px; }
@@ -214,9 +154,9 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-featur
   .app { grid-template-columns: minmax(0, 1fr); }
   .sidebar {
     position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); transform: translateX(-100%); visibility: hidden;
-    transition: transform .2s var(--ease), visibility 0s linear .2s; box-shadow: var(--shadow-lg); z-index: 60;
+    transition: transform var(--t-panel) var(--ease), visibility 0s linear var(--t-panel); box-shadow: var(--shadow-lg); z-index: 60;
   }
-  .app.nav-open .sidebar { transform: none; visibility: visible; transition: transform .2s var(--ease); }
+  .app.nav-open .sidebar { transform: none; visibility: visible; transition: transform var(--t-panel) var(--ease); }
   .app.nav-open .scrim { display: block; position: fixed; inset: 0; background: var(--overlay); z-index: 55; }
   .scope-side { display: none; }
   .sidebar .side-theme { display: flex; }
@@ -243,6 +183,14 @@ body { font-family: var(--font); font-size: 14px; line-height: 1.48; font-featur
   .crumb-org, .crumb-org + .crumb-sep { display: none; }
   .session .link-btn, .session-note .long { display: none; }
   .session-note .short { display: inline; }
+}
+/* M06-L03 (point B) : sous 480 px, les quatre univers se partagent la largeur (aucun défilement caché, aucun
+   libellé coupé) ; les destinations de chaque univers restent dans le tiroir « Toutes les rubriques ». */
+@media (max-width: 480px) {
+  .unibar { display: grid; grid-template-columns: auto auto minmax(0, max-content) auto; justify-content: space-between;
+    overflow: visible; padding: 0 6px; gap: 0; }
+  .unibar a { padding: 11px 6px; font-size: 12.5px; text-align: center; }
+  .unibar a.on::after { left: 4px; right: 4px; }
 }
 @media (max-width: 420px) {
   .brand-compact span { display: none; }

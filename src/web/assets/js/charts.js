@@ -21,9 +21,40 @@ const alpha = (hex, a) => {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
-/** Monte un graphique ; `build(tokens)` renvoie l'option ECharts. */
-export function mount(el, build) {
-  if (!el || !window.echarts) return null;
+// M06-L03 (UX-29) : ECharts (≈ 1 Mo) n'est téléchargé qu'au premier graphique, jamais par l'écran de connexion.
+// Même origine : la CSP `script-src 'self'` reste inchangée.
+const ECHARTS_SRC = "/assets/vendor/echarts.min.js";
+let echartsLoad = null;
+export function loadCharts() {
+  if (window.echarts) return Promise.resolve(window.echarts);
+  if (!echartsLoad) {
+    echartsLoad = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = ECHARTS_SRC; s.async = true;
+      s.onload = () => (window.echarts ? resolve(window.echarts) : reject(new Error("echarts")));
+      s.onerror = () => { echartsLoad = null; s.remove(); reject(new Error("echarts")); };
+      document.head.appendChild(s);
+    });
+  }
+  return echartsLoad;
+}
+
+/** Monte un graphique ; `build(tokens)` renvoie l'option ECharts. `after(chart)` reçoit l'instance (immédiate ou
+ *  différée au chargement de la bibliothèque). Sans bibliothèque disponible, l'élément garde son contenu (le
+ *  tableau équivalent reste accessible) et un message sobre le remplace en cas d'échec. */
+export function mount(el, build, after) {
+  if (!el) return null;
+  if (!window.echarts) {
+    el.setAttribute("aria-busy", "true");
+    loadCharts().then(() => {
+      el.removeAttribute("aria-busy");
+      if (document.body.contains(el)) { const c = mount(el, build); if (c && after) after(c); }
+    }, () => {
+      el.removeAttribute("aria-busy");
+      if (document.body.contains(el)) el.innerHTML = '<p class="chart-fail">Graphique indisponible : la bibliothèque de tracé n’a pas pu être chargée. Le tableau reste disponible.</p>';
+    });
+    return null;
+  }
   // Redessin dans le même élément (simulation, changement de période) : ECharts renverrait
   // l'ancienne instance, dont le dessin a pu être retiré du DOM → graphe vide. On la détruit d'abord.
   for (const e of live) {
@@ -33,7 +64,7 @@ export function mount(el, build) {
   el.innerHTML = "";
   const chart = window.echarts.init(el, null, { renderer: "svg" });
   const entry = { el, chart, build };
-  const render = () => chart.setOption(build(tokens()), true);
+  const render = () => chart.setOption({ ...build(tokens()), ...motion() }, true);
   entry.render = render;
   render();
   entry.ro = new ResizeObserver(() => chart.resize());
@@ -51,9 +82,12 @@ export function sweep(all = false) {
 export const rerenderAll = () => { sweep(); live.forEach((e) => e.render()); };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerenderAll);
 
+// Mouvement (L03-E) : 260 ms maximum pour un graphique, aucun en mouvement réduit.
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const motion = () => (reduced.matches ? { animation: false } : { animationDuration: 260, animationDurationUpdate: 200 });
+
 function base(t) {
   return {
-    animationDuration: 350,
     textStyle: { fontFamily: t.font, color: t.ink3, fontSize: 12 },
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     tooltip: {
@@ -81,7 +115,8 @@ const row = (color, label, value, band = false) =>
  * Réel + prévision avec fourchette 80 % (et scénario optionnel).
  * history : [{date, y}] ; forecast : [{date, y, lo, hi}] ; scenario : [{date, y}]
  */
-export function forecastChart(el, { history, forecast, scenario = null, unit = "unités", markToday = true }) {
+export function forecastChart(el, { history, forecast, scenario = null, unit = "", markToday = true, band = true }) {
+  const u = unit ? ` ${unit}` : "";
   const dates = [...history.map((d) => d.date), ...forecast.map((d) => d.date)];
   const nH = history.length;
   // la prévision part du dernier point réel pour une lecture continue ; sans historique (M04-L10, ML-43 : unités
@@ -105,12 +140,12 @@ export function forecastChart(el, { history, forecast, scenario = null, unit = "
         const d = dates[ps[0].dataIndex];
         const i = ps[0].dataIndex;
         let html = `<div style="font-weight:600;margin-bottom:2px">${dateWeek(d)}</div>`;
-        if (i < nH) html += row(t.s1, "Réel", num(hist[i]));
+        if (i < nH) html += row(t.s1, "Observé", num(hist[i]) + esc(u));
         const f = byDate[d];
         if (f) {
-          html += row(t.s2, "Prévision", num(f.y));
-          if (f.lo != null) html += row(t.s2, "Fourchette (80 % nominal)", `${num(f.lo)} – ${num(f.hi)}`, true);
-          if (scBy[d]) html += row(t.s3, "Scénario", num(scBy[d].y));
+          html += row(t.s2, "Prévision", num(f.y) + esc(u));
+          if (band && f.lo != null) html += row(t.s2, "Fourchette (80 % nominal)", `${num(f.lo)} – ${num(f.hi)}${esc(u)}`, true);
+          if (scBy[d]) html += row(t.s3, "Scénario", num(scBy[d].y) + esc(u));
         }
         return html;
       },
@@ -124,10 +159,13 @@ export function forecastChart(el, { history, forecast, scenario = null, unit = "
         emphasis: { disabled: true },
         markArea: markToday && forecast.length ? { silent: true, itemStyle: { color: alpha(t.ink3, 0.06) },
           label: { show: true, position: "insideTopRight", color: t.ink3, fontSize: 11, formatter: "Prévision" },
-          data: [[{ xAxis: dates[nH - 1] }, { xAxis: dates[dates.length - 1] }]] } : undefined },
+          data: [[{ xAxis: dates[nH - 1] }, { xAxis: dates[dates.length - 1] }]] } : undefined,
+        // séparation explicite entre le dernier jour observé et le premier jour prévu
+        markLine: markToday && forecast.length && nH ? { silent: true, symbol: "none", lineStyle: { color: t.ink3, type: "dashed", width: 1 },
+          label: { show: false }, data: [{ xAxis: dates[nH - 1] }] } : undefined },
       { name: "_lo", type: "line", data: lo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 }, silent: true,
         tooltip: { show: false }, emphasis: { disabled: true } },
-      { name: "Fourchette (80 % nominal)", type: "line", data: hiMinusLo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 },
+      { name: "Fourchette (80 % nominal)", type: "line", data: band ? hiMinusLo : [], stack: "band", showSymbol: false, lineStyle: { opacity: 0 },
         areaStyle: { color: alpha(t.s2, 0.18) }, silent: true, emphasis: { disabled: true } },
       { name: "Prévision", type: "line", data: fc, showSymbol: false, symbolSize: 8,
         lineStyle: { width: 2, color: t.s2 }, itemStyle: { color: t.s2 }, emphasis: { disabled: true } },
@@ -185,6 +223,7 @@ export function stockChart(el, { observed = [], projected = [], scenario = null,
 /** Barres horizontales groupées : période précédente (réel) vs prévision. */
 export function compareBars(el, rows, { onClick } = {}) {
   const r = [...rows].reverse();
+  const bind = (c) => { if (onClick) c.on("click", (p) => onClick(r[p.dataIndex])); };
   const chart = mount(el, (t) => ({
     ...base(t),
     grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
@@ -203,8 +242,8 @@ export function compareBars(el, rows, { onClick } = {}) {
       { name: "Prévision", type: "bar", data: r.map((x) => x.forecast),
         itemStyle: { color: t.s2, borderRadius: [0, 4, 4, 0] } },
     ],
-  }));
-  if (chart && onClick) chart.on("click", (p) => onClick(r[p.dataIndex]));
+  }), bind);
+  if (chart) bind(chart);
   return chart;
 }
 

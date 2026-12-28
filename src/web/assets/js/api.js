@@ -1,4 +1,5 @@
 // Client de l'API `/api` : erreurs lisibles, dépôt de fichier avec progression.
+import { confirmed, confirmSession, isLost, onLost, sessionLost } from "./session.js";
 
 /** Erreur du serveur : `status` HTTP (0 = pas de réponse), `detail` brut (texte ou objet
  *  `{code, message, ...}`), `path` de l'appel. `message` est toujours un texte. */
@@ -42,6 +43,8 @@ let viewCtl = new AbortController();
 export const viewSignal = () => viewCtl.signal;
 export function abortView() { viewCtl.abort(); viewCtl = new AbortController(); return viewCtl.signal; }
 export function abortSpace() { spaceCtl.abort(); spaceCtl = new AbortController(); cache.clear(); return abortView(); }
+// M06-L03 (UX-32) : session perdue → toutes les lectures annulées, cache vidé (aucune réponse tardive appliquée)
+onLost(() => { spaceCtl.abort(); viewCtl.abort(); cache.clear(); });
 const anySignal = (a, b) => (typeof AbortSignal.any === "function" ? AbortSignal.any([a, b]) : a);
 
 async function request(method, path, body, { quiet = false, scope = "view" } = {}) {
@@ -53,6 +56,8 @@ async function request(method, path, body, { quiet = false, scope = "view" } = {
   else if (CACHEABLE.test(path)) {
     const hit = cache.get(path);
     if (hit && Date.now() - hit.t < TTL_MS) {
+      // UX-32 : une lecture en cache n'est rendue qu'après confirmation récente de la session (fenêtre de 300 ms, session.js)
+      if (!quiet && !(await confirmSession())) throw aborted(path);
       if (!quiet && hit.pending) {        // préchargement pas encore arrivé : l'attente est visible
         busy(1);
         hit.p.finally(() => busy(-1)).catch(() => {});
@@ -83,8 +88,16 @@ function csrfToken() {
   return item ? decodeURIComponent(item.slice("horizon_csrf=".length)) : "";
 }
 const csrfHeaders = () => csrfToken() ? { "X-CSRF-Token": csrfToken() } : {};
+// 401 = session invalide (fin de session, page purgée) ; 403 = action refusée ponctuellement (page conservée)
 const notifyUnauthorized = (status) => {
-  if (status === 401) window.dispatchEvent(new Event("horizon-auth-expired"));
+  if (status === 401) sessionLost("expired");
+  else if (status === 403) window.dispatchEvent(new Event("horizon-forbidden"));
+};
+// 404 sur un espace : peut-être un accès retiré (espace supprimé ou rattaché ailleurs) ; app.js relit la liste
+const SPACE_PATH = /^\/spaces\/([^/?]+)/;
+const notifyMissing = (status, path) => {
+  const m = status === 404 && SPACE_PATH.exec(path || "");
+  if (m) window.dispatchEvent(new CustomEvent("horizon-space-missing", { detail: { space: decodeURIComponent(m[1]) } }));
 };
 
 async function fetchJson(method, path, body, signal) {
@@ -102,13 +115,15 @@ async function fetchJson(method, path, body, signal) {
   }
   let text;
   try { text = await r.text(); } catch (cause) { if (signal?.aborted) throw aborted(path); throw cause; }
-  if (signal?.aborted) throw aborted(path);         // réponse tardive : jamais appliquée
+  if (signal?.aborted || isLost()) throw aborted(path);   // réponse tardive : jamais appliquée
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!r.ok) {
     notifyUnauthorized(r.status);
+    notifyMissing(r.status, path);
     throw new ApiError(r.status, data?.detail ?? data ?? r.statusText, path);
   }
+  confirmed();
   return data;
 }
 
@@ -153,6 +168,7 @@ const q = (o) => {
   return s ? "?" + s : "";
 };
 const sp = (id) => "/spaces/" + encodeURIComponent(id);
+const q_ = (o) => q(o);
 
 export const api = {
   me: () => request("GET", "/auth/me"),
@@ -170,6 +186,7 @@ export const api = {
   /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */
   deleteSpace: (id, confirm) => request("DELETE", sp(id), { confirm }),
   summary: (id) => request("GET", sp(id), undefined, { scope: "space" }),
+  storeSearch: (id, q, limit = 50) => request("GET", sp(id) + "/stores" + q_({ q, limit }), undefined, { scope: "space" }),
   /** Versions de données (M03-L06) : liste, version active, modèles liés, intégrité. */
   versions: (id) => request("GET", sp(id) + "/versions"),
   /** Retour à une version conservée ; `expected` = version active affichée (refus si elle a changé). */

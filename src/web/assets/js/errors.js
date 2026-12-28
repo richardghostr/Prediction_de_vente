@@ -85,7 +85,7 @@ export function describeError(e, { what = "", expert = false } = {}) {
   const m = { ...MESSAGES[kind] };
   // 400 / 422 : le serveur rédige un message en français destiné à l'utilisateur ; il est repris, nettoyé
   if (kind === "invalid") m.explain = sanitize(message) || "Une valeur envoyée n'est pas acceptée.";
-  if (what && (kind === "invalid" || kind === "unknown" || kind === "server")) m.title = `${m.title} : impossible de ${what}`;
+  if (what && (kind === "invalid" || kind === "unknown" || kind === "server")) m.title = `${m.title} : impossible ${/^[aeiouyàâéèêëîïôöûùh]/i.test(what) ? "d’" : "de "}${what}`;
   const tech = [status >= 0 ? (status === 0 ? "pas de réponse" : `HTTP ${status}`) : (e?.name || "Error"),
     e?.code ? `code « ${sanitize(e.code)} »` : "", sanitize(message)].filter(Boolean).join(" · ");
   return { kind, ...m, expert: expert ? tech : null, detail: tech };

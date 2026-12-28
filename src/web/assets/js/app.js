@@ -1,6 +1,7 @@
 // Coquille : état, routage (#/espace/vue?param), navigation par univers (M06-L02), périmètre partagé,
 // palette de commandes, raccourcis, thème, suivi des entraînements en tâche de fond.
 import { api, abortSpace, abortView, download } from "./api.js";
+import { announce } from "./session.js";
 import { capabilities } from "./capabilities.js";
 import { describeError } from "./errors.js";
 import { rerenderAll, sweep } from "./charts.js";
@@ -9,7 +10,7 @@ import {
   storeChoices, universeOf
 } from "./nav.js";
 import {
-  $, brandMark, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
+  $, brandMark, closeLayer, date, esc, icon, isExpert, layerOpen, num, openModal, openPalette, pct, plainStep,
   reliaBadge, skeleton, store, storeName, toast, toastError, seriesLabel
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
@@ -86,6 +87,7 @@ function resetForSpace() {
   state.seriesIndex = null;
   state.notice = "";
   state.scopeQuery = "";
+  state.remoteStores = null;
   clearTimeout(prefetchT);
   if (state.poll) clearInterval(state.poll);
   state.poll = null;
@@ -124,6 +126,7 @@ async function route() {
       : "Une partie de l'adresse était invalide ; elle a été ignorée.";
     history.replaceState(null, "", href(r.view, r.params, r.space));
   } else if (viewChanged) state.notice = "";
+  if (state.pendingNotice) { state.notice = state.pendingNotice; state.pendingNotice = ""; }
   const { serie: _s, ...rest } = r.params;
   const pkey = JSON.stringify(rest);
   const paramsChanged = pkey !== state.pkey;
@@ -141,6 +144,12 @@ async function route() {
     if (state.space !== r.space) return;          // l'utilisateur est déjà passé ailleurs
     // le magasin demandé doit exister dans CET espace (validation après lecture du résumé)
     const fresh = parseHash();
+    // liste partielle : magasin vérifié par le serveur
+    if (fresh.params.store && scopeState().partial) {
+      const ok = await api.storeSearch(r.space, fresh.params.store, 1).then((x) => x.exact, () => true);
+      if (state.space !== r.space) return;
+      if (!ok) { fresh.dropped.push("store"); delete fresh.params.store; }
+    }
     if (fresh.dropped.includes("store")) {
       state.notice = "Le magasin demandé n'existe pas dans cet espace : le périmètre revient à tout le réseau.";
       state.params = fresh.params;
@@ -159,6 +168,14 @@ async function route() {
   } else if (layerOpen() && $(".drawer") && !(r.view === "stocks" && r.params.p)) closeLayer();   // fiche de stock (M05-L09)
 }
 
+/** UX-32 : un 404 sur l'espace courant peut signifier un accès retiré ; vérification dans `space_admin.js`. */
+let goneCheck = null;
+function spaceGone(space) {
+  goneCheck ||= import("./space_admin.js").then((m) => m.checkSpaceGone(space, { resetForSpace, route }))
+    .catch(() => false).finally(() => { goneCheck = null; });
+  return goneCheck;
+}
+
 let summarySeq = 0;
 async function loadSummary() {
   const seq = ++summarySeq, space = state.space;
@@ -167,6 +184,7 @@ async function loadSummary() {
     s = await api.summary(space);
   } catch (e) {
     if (e?.aborted) return;
+    if (e?.status === 404 && (await spaceGone(space))) return;
     s = { id: space, name: space, error: e.message };
   }
   // réponse tardive (espace quitté, ou rouvert depuis) : ignorée, seule la DERNIÈRE demande s'applique
@@ -278,12 +296,33 @@ function scopeState() {
   const stores = s.stores || [];
   const item = activeItem(state.view, state.params);
   const selected = state.params.store || "";
-  return { s, stores, item, selected, multi: stores.length > 1, applies: !!item?.scoped };
+  // au-delà de 2 000 magasins, liste partielle (D-M06-29)
+  const partial = (s.n_stores || 0) > stores.length;
+  return { s, stores, item, selected, multi: stores.length > 1, applies: !!item?.scoped, partial };
+}
+
+// Recherche serveur si la liste est partielle, 250 ms après la dernière frappe
+let storeSearchT = 0, storeSearchSeq = 0;
+function searchStoresRemote() {
+  clearTimeout(storeSearchT);
+  const space = state.space, query = state.scopeQuery.trim(), seq = ++storeSearchSeq;
+  if (!query) { state.remoteStores = null; refreshScopeItems(); return; }
+  storeSearchT = setTimeout(async () => {
+    try {
+      const r = await api.storeSearch(space, query, SCOPE_SHOWN);
+      if (seq !== storeSearchSeq || space !== state.space) return;
+      state.remoteStores = r;
+      refreshScopeItems();
+    } catch { /* lecture annulée ou refusée : la liste locale reste affichée */ }
+  }, 250);
 }
 
 function scopeItems() {
-  const { stores, selected } = scopeState();
-  const { shown, more, searched } = storeChoices(stores, { recent: recents(), query: state.scopeQuery, max: SCOPE_SHOWN });
+  const { stores, selected, partial } = scopeState();
+  const remote = partial && state.scopeQuery.trim() && state.remoteStores?.query === state.scopeQuery.trim() ? state.remoteStores : null;
+  const local = storeChoices(stores, { recent: recents(), query: state.scopeQuery, max: SCOPE_SHOWN });
+  const { shown, more, searched } = remote
+    ? { shown: remote.stores, more: Math.max(0, remote.n_matches - remote.stores.length), searched: true } : local;
   const list = selected && !shown.includes(selected) && !searched ? [selected, ...shown.slice(0, SCOPE_SHOWN - 1)] : shown;
   const opt = (code, label) => `<button type="button" class="scope-opt ${code === selected ? "on" : ""}" data-store="${esc(code)}"
     aria-pressed="${code === selected}" title="${esc(label)}"><span>${esc(label)}</span></button>`;
@@ -297,8 +336,11 @@ function scopePanel(where) {
   if (s.loading) return `<p class="scope-note">Chargement…</p>`;
   if (!s.has_data) return `<p class="scope-note">Aucune donnée de ventes importée.</p>`;
   if (!multi) return `<p class="scope-note">${stores.length === 1 ? `Un seul magasin : ${esc(storeName(stores[0]))}` : "Pas de magasin distinct dans cet espace."}</p>`;
+  const { partial } = scopeState();
+  const total = partial ? s.n_stores : stores.length;
   return `${stores.length > SCOPE_SHOWN ? `<label class="scope-search"><span class="sr-only">Rechercher un magasin</span>
-      <input type="search" class="input" data-scope-q="${where}" placeholder="Rechercher parmi ${stores.length} magasins" value="${esc(state.scopeQuery)}" autocomplete="off" spellcheck="false"></label>` : ""}
+      <input type="search" class="input" data-scope-q="${where}" placeholder="Rechercher parmi ${num(total, 0)} magasins" value="${esc(state.scopeQuery)}" autocomplete="off" spellcheck="false"></label>` : ""}
+    ${partial ? `<p class="scope-note">Liste partielle : ${num(stores.length, 0)} premiers codes sur ${num(total, 0)} ; la recherche porte sur tous les magasins.</p>` : ""}
     <div class="scope-items" role="group" aria-label="Magasin">${scopeItems()}</div>`;
 }
 
@@ -311,6 +353,7 @@ function selectStore(code) {
   delete p.page; delete p.serie;
   if (code) { p.store = code; rememberStore(code); } else delete p.store;
   state.scopeQuery = "";
+  state.remoteStores = null;
   closeScopePop();
   location.hash = href(state.view, p);
 }
@@ -329,7 +372,12 @@ function scopeStatus() {
     parts.push(`<span class="scope-field"><span class="scope-k" id="hz-k">Horizon</span><span class="seg" role="group" aria-labelledby="hz-k">
       ${HORIZONS.map((h) => `<button class="${h === state.horizon ? "on" : ""}" data-horizon="${h}" aria-pressed="${h === state.horizon}">${h} jours</button>`).join("")}</span></span>`);
   }
-  if (s.data_end) parts.push(`<span class="scope-field scope-fresh">Ventes connues jusqu'au ${date(s.data_end)}</span>`);
+  // fraîcheur détaillée dans l'en-tête de la Synthèse
+  if (s.data_end && state.view !== "dashboard") {
+    const f = s.freshness || {};
+    const age = f.status === "ancienne" || f.status === "a_completer" ? ` (il y a ${num(f.age_days, 0)} jours)` : "";
+    parts.push(`<span class="scope-field scope-fresh">Ventes connues jusqu'au ${date(s.data_end)}${age}</span>`);
+  }
   const warn = selected && multi && !applies
     ? `<p class="scope-warn" role="note">${icon("info")}<span>Le magasin « ${esc(storeName(selected))} » reste sélectionné, mais <b>${esc(item?.label || "cette page")}</b> affiche tout le réseau : ce filtre ne s'applique pas ici.</span></p>` : "";
   const notice = state.notice ? `<p class="scope-warn" role="status">${icon("warning")}<span>${esc(state.notice)}</span></p>` : "";
@@ -359,12 +407,15 @@ function modelChip(s) {
   }
   const run = s?.run;
   if (!run) return "";
-  const w = run.test?.WAPE;
+  // UX-06 : granularité toujours écrite ; le niveau qualitatif porte sur l'écart jour par jour
+  const w = run.test?.WAPE, wk = run.test?.weekly_WAPE;
   const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : w < 1 ? "faible" : "insuffisante";
+  const lag = s.freshness?.model_lag_days;
   return `<a class="model-chip" href="${href("models")}">
-    <div class="t">${isExpert() ? "Modèle en service" : "Fiabilité des prévisions"}</div>
-    <div class="row between" style="margin-top:4px"><span class="strong">${isExpert() ? esc(run.selected) : `± ${pct(w, 0)} par jour`}</span>${reliaBadge(rel, "Mesurée sur des mois que le modèle n'avait jamais vus")}</div>
-    <div class="xs" style="margin-top:4px">${isExpert() ? `Erreur test ${pct(w)} · données au ` : "Ventes prises en compte jusqu'au "}${date(run.trained_through)}</div></a>`;
+    <div class="t">${isExpert() ? `Modèle en service : ${esc(run.selected)}` : "Écart moyen mesuré"}</div>
+    ${wk != null ? `<div class="strong" style="margin-top:4px">${pct(wk, 0)} par semaine</div>` : ""}
+    <div class="row between" style="margin-top:2px"><span class="small">${pct(w, 0)} jour par jour</span>${reliaBadge(rel, "Niveau de l'écart jour par jour, mesuré sur des mois que le modèle n'avait jamais vus")}</div>
+    <div class="xs" style="margin-top:4px">Appris jusqu'au ${date(run.trained_through)}${lag > 0 ? ` (${num(lag, 0)} jours non vus)` : ""}</div></a>`;
 }
 
 function canAdminister() {
@@ -484,83 +535,9 @@ function renderSpaceMenu() {
     ${currentSpace().role === "org_admin" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
 }
 
-function deleteSpaceModal() {
-  const s = state.spaces.find((x) => x.id === state.space);
-  if (!s || s.kind !== "workspace") return;
-  const p = openModal(`
-    <form id="del-space">
-      <div class="modal-head"><h2>Supprimer « ${esc(s.name)} » ?</h2>
-        <p class="muted small" style="margin-top:4px">Cette action est <b>définitive</b> : rien ne pourra être récupéré.</p></div>
-      <div class="modal-body">
-        <div class="alert critical"><span class="ic">${icon("warning")}</span><div><div class="t">Tout ce qui concerne cette entreprise sera effacé</div>
-          <div class="d">Fichiers de ventes déposés et importés, réglages, modèles entraînés, prévisions et rapports, plans de promotions,
-          fichiers complétés. Les autres entreprises ne sont pas touchées.</div></div></div>
-        <p class="small" style="margin-top:12px">Pensez à exporter ce que vous voulez garder (prévisions en CSV) avant de continuer.</p>
-        <label class="field" style="margin-top:12px">Pour confirmer, tapez le nom de l'entreprise : <b>${esc(s.name)}</b>
-          <input class="input" name="confirm" required maxlength="200" autocomplete="off" spellcheck="false"></label></div>
-      <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
-        <button class="btn danger" type="submit" disabled style="background:var(--critical);color:#fff;border-color:var(--critical)">${icon("x")}Supprimer définitivement</button></div>
-    </form>`);
-  const f = $("#del-space", p), btn = $("button[type=submit]", f);
-  setTimeout(() => f.confirm.focus(), 50);
-  f.confirm.addEventListener("input", () => { btn.disabled = f.confirm.value.trim() !== s.name.trim(); });
-  f.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (btn.disabled) return;
-    btn.disabled = true;
-    try {
-      const r = await api.deleteSpace(s.id, f.confirm.value.trim());
-      state.spaces = await api.spaces();
-      closeLayer();
-      if (r.left?.length) toast("Espace supprimé, avec une réserve", `${r.left.length} fichier(s) ouvert(s) dans un autre programme n'ont pas pu être effacés ; ils le seront au prochain démarrage de l'application.`, 9000, "warning");
-      else toast("Espace supprimé", `« ${r.name} » et toutes ses données ont été effacés.`, 5000, "good");
-      const next = state.spaces.find((x) => x.kind === "workspace") || state.spaces[0];
-      if (next) go("dashboard", {}, next.id);
-      else await route();
-    } catch (err) {
-      btn.disabled = false;
-      toastError(err, "supprimer cet espace");
-    }
-  });
-}
-
-function newSpaceModal() {
-  const organizations = (state.session?.organizations || []).filter((org) => org.role === "org_admin");
-  if (!organizations.length) return;
-  const organizationField = organizations.length === 1
-    ? `<input type="hidden" name="organization_id" value="${esc(organizations[0].organization_id)}">`
-    : `<label class="field">Organisation
-        <select class="input" name="organization_id" required>${organizations.map((org) =>
-          `<option value="${esc(org.organization_id)}">${esc(org.organization_name)}</option>`
-        ).join("")}</select></label>`;
-  const p = openModal(`
-    <form id="new-space">
-      <div class="modal-head"><h2>Nouvel espace entreprise</h2>
-        <p class="muted small" style="margin-top:4px">L’espace sera rattaché à une seule organisation. Ses données resteront privées pour ses membres.</p></div>
-      <div class="modal-body"><label class="field">Nom de l'entreprise
-        <input class="input" name="name" required maxlength="80" placeholder="ex. Supermarché du Centre" autocomplete="off"></label>
-        ${organizationField}</div>
-      <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
-        <button class="btn primary" type="submit">${icon("plus")}Créer l'espace</button></div>
-    </form>`);
-  const f = $("#new-space", p);
-  setTimeout(() => f.name.focus(), 50);
-  f.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = $("button[type=submit]", f);
-    btn.disabled = true;
-    try {
-      const r = await api.createSpace(f.name.value.trim(), f.elements.organization_id.value);
-      state.spaces = await api.spaces();
-      closeLayer();
-      toast("Espace créé", "Importez maintenant l'historique des ventes.");
-      go("data", {}, r.id);
-    } catch (err) {
-      btn.disabled = false;
-      toastError(err, "créer cet espace");
-    }
-  });
-}
+// Création, suppression d'espace : chargées à la demande (M06-L03)
+const spaceAdmin = (name) => import("./space_admin.js").then((m) => m[name]({ route }))
+  .catch((e) => toastError(e, "ouvrir cette fenêtre"));
 
 function toggleSpaceMenu(open) {
   const m = $("#space-menu"), b = $("#space-btn");
@@ -584,7 +561,7 @@ async function palette() {
     ...ITEMS.map((it) => ({ kind: "Rubrique", label: it.label, sub: universeOf(it)?.label, ic: it.icon, run: () => go(it.view, destinationParams(it, state.params)) })),
     ...state.spaces.filter((s) => s.id !== state.space).slice(0, 30).map((s) => ({ kind: "Espace", label: s.name, sub: s.organization_name, ic: "store", run: () => go("dashboard", {}, s.id) })),
     ...(cap.export && state.summary?.run ? [{ kind: "Action", label: "Exporter les prévisions (CSV)", ic: "download", run: () => download(api.csvUrl(state.space, state.horizon), `previsions-${state.space}.csv`).catch((e) => toastError(e, "exporter ces données")) }] : []),
-    ...((state.session?.organizations || []).some((o) => o.role === "org_admin") ? [{ kind: "Action", label: "Nouvel espace entreprise", ic: "plus", run: () => setTimeout(newSpaceModal, 50) }] : []),
+    ...((state.session?.organizations || []).some((o) => o.role === "org_admin") ? [{ kind: "Action", label: "Nouvel espace entreprise", ic: "plus", run: () => setTimeout(() => spaceAdmin("newSpaceModal"), 50) }] : []),
     { kind: "Action", label: isDark() ? "Passer en mode clair" : "Passer en mode sombre", ic: "moon", run: toggleTheme },
   ];
   let series = [];
@@ -739,7 +716,7 @@ document.addEventListener("click", async (e) => {
   if (act === "theme") toggleTheme();
   else if (act === "palette") palette();
   else if (act === "shortcuts") shortcuts();
-  else if (act === "new-space") { toggleSpaceMenu(false); newSpaceModal(); }
+  else if (act === "new-space") { toggleSpaceMenu(false); spaceAdmin("newSpaceModal"); }
   else if (act === "manage-members") {
     toggleSpaceMenu(false);
     if (compact()) $("#app")?.classList.remove("nav-open");
@@ -747,10 +724,16 @@ document.addEventListener("click", async (e) => {
   }
   else if (act === "logout") {
     a.disabled = true;
-    try { purgeRecents(); await api.logout(); location.reload(); }
+    try {
+      purgeRecents();
+      await api.logout();
+      announce("logout");                     // UX-32 : les autres onglets retirent aussitôt leurs données
+      $("#app")?.replaceChildren();
+      location.reload();
+    }
     catch (error) { a.disabled = false; toastError(error, "se déconnecter"); }
   }
-  else if (act === "delete-space") { toggleSpaceMenu(false); deleteSpaceModal(); }
+  else if (act === "delete-space") { toggleSpaceMenu(false); spaceAdmin("deleteSpaceModal"); }
   else if (act === "nav") setNav(!$("#app").classList.contains("nav-open"));
   else if (act === "nav-close") setNav(false);
   else if (act === "scope") {
@@ -774,7 +757,7 @@ document.addEventListener("click", async (e) => {
 
 document.addEventListener("input", (e) => {
   const q = e.target.closest?.("[data-scope-q]");
-  if (q) { state.scopeQuery = q.value; refreshScopeItems(); return; }
+  if (q) { state.scopeQuery = q.value; refreshScopeItems(); if (scopeState().partial) searchStoresRemote(); return; }
   if (e.target.id === "space-q") {
     spaceQuery = e.target.value;
     renderSpaceMenu();
@@ -824,14 +807,18 @@ function onNavigate() {
   routeQueued = true;
   setTimeout(() => { routeQueued = false; route(); }, 0);
 }
+// 403 ponctuel : la page reste ; les rôles sont relus (un rôle a pu changer sans fermer cette session)
+window.addEventListener("horizon-forbidden", async () => {
+  try { state.spaces = await api.spaces(); renderShell(); } catch { /* le message d'erreur de l'action suffit */ }
+});
+window.addEventListener("horizon-space-missing", (e) => { if (e.detail?.space === state.space) spaceGone(state.space); });
 window.addEventListener("hashchange", onNavigate);
 window.addEventListener("popstate", onNavigate);
 
 // ---------------------------------------------------------------- Démarrage
 (async function boot() {
-  const wait = () => new Promise((r) => (window.echarts ? r() : window.addEventListener("load", r, { once: true })));
   try {
-    [state.spaces] = await Promise.all([api.spaces(), wait()]);
+    state.spaces = await api.spaces();
   } catch (e) {
     $("#app").innerHTML = `<div class="content"><div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
       <h1 class="empty-title">Serveur injoignable</h1><p>${esc(e.message)}</p><button class="btn" data-action="reload">Réessayer</button></div></div></div>`;
