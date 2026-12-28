@@ -1,5 +1,7 @@
 // Utilitaires d'interface : échappement, icônes, formats français, toasts,
 // tiroir, fenêtre modale, mini-courbes, badges d'état.
+import { describeError, sanitize } from "./errors.js";
+import { unavailableText } from "./capabilities.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -158,8 +160,9 @@ export const alertItem = (a) => `
     <div class="d">${esc(a.detail)}</div>${a.expert && isExpert() ? `<div class="mono xs muted" style="margin-top:2px">${esc(a.expert)}</div>` : ""}</div>
   </div>`;
 
-export const empty = ({ ic = "info", title, text = "", action = "" }) => `
-  <div class="empty"><div class="ill">${icon(ic, "xl")}</div><h2>${esc(title)}</h2>
+// `level` : 1 quand l'état vide est le contenu principal de la vue (erreur, échec) — M06-L01, UX-07
+export const empty = ({ ic = "info", title, text = "", action = "", level = 2 }) => `
+  <div class="empty"><div class="ill">${icon(ic, "xl")}</div><h${level}>${esc(title)}</h${level}>
   ${text ? `<p>${text}</p>` : ""}${action}</div>`;
 
 export const skeleton = (rows = 3) => `
@@ -205,39 +208,34 @@ export function toast(title, detail = "", ms = 4200, kind = "info") {
 }
 
 // ---------------------------------------------------------------- Erreurs
-const HTTP = { 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 413: "Content Too Large",
-  422: "Unprocessable Content", 500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable" };
 
 /** Une erreur expliquée selon le mode : `{title, text, todo, tech}`.
  *  Simple : ce qui s'est passé et quoi faire, sans jargon. Expert : statut HTTP, code, message brut du serveur.
  *  `what` : l'action en cours, à l'infinitif (« déposer vos fichiers »). */
 export function explainError(e, what = "faire cette opération", expert = isExpert()) {
-  const st = e?.status ?? -1, code = e?.code, msg = e?.message || String(e ?? "");
-  const tech = st >= 0
-    ? `${e.path ? `/api…${e.path} → ` : ""}${st === 0 ? "pas de réponse du serveur" : `HTTP ${st}${HTTP[st] ? " " + HTTP[st] : ""}`}${code ? ` · code « ${code} »` : ""}`
-    : `${e?.name || "Error"} (navigateur)`;
-  if (expert) return { title: `Échec : ${what}`, text: msg, todo: "", tech };
-  let r;
-  if (st === 0) {
-    r = { title: "Le serveur ne répond pas", text: "La connexion a été coupée avant la fin.",
-      todo: "Vérifiez que l'application est toujours lancée et votre connexion active, puis réessayez." };
-  } else if (code === "no_sales") {
-    r = { title: "Nous n'avons pas trouvé vos ventes dans ces fichiers",
+  // M06-L01 (UX-07) : présentation centralisée (errors.js) ; seuls les cas propres à l'import restent ici
+  const st = e?.status ?? -1, code = e?.code;
+  const x = describeError(e, { what, expert });
+  if (expert) return { title: `Échec : ${what}`, text: sanitize(e?.message ?? e), todo: "", tech: x.detail };
+  if (code === "no_sales") {
+    return { title: "Nous n'avons pas trouvé vos ventes dans ces fichiers",
       text: "Pour prévoir, il faut au moins un fichier où chaque ligne donne une date, un produit et une quantité vendue. Aucun de ceux-ci ne ressemble à cela.",
-      todo: "Si l'un d'eux contient bien vos ventes, indiquez-le ci-dessous (« Ce que c'est » → « Ventes »). Sinon, déposez les exports de ventes de votre caisse." };
-  } else if (st === 413) {
-    r = { title: "Vos fichiers sont trop volumineux", text: msg, todo: "Rassemblez-les dans une archive ZIP, ou déposez-les en plusieurs fois." };
-  } else if (st === 404) {
-    r = { title: "Ce dépôt a expiré", text: "Les fichiers déposés ne sont gardés que 24 heures tant qu'ils ne sont pas importés.", todo: "Déposez vos fichiers à nouveau." };
-  } else if (st === 422 || st === 400) {
-    r = { title: `Impossible de ${what}`, text: msg, todo: "Corrigez le point indiqué, puis réessayez." };
-  } else if (st >= 500) {
-    r = { title: "Un problème est survenu de notre côté", text: "Vos fichiers et vos données n'ont pas été modifiés.",
-      todo: "Réessayez dans un instant. Si cela recommence, passez en mode Expert pour voir le détail technique à transmettre." };
-  } else {
-    r = { title: `Impossible de ${what}`, text: msg, todo: "Réessayez ; si cela recommence, passez en mode Expert pour voir le détail." };
+      todo: "Si l'un d'eux contient bien vos ventes, indiquez-le ci-dessous (« Ce que c'est » → « Ventes »). Sinon, déposez les exports de ventes de votre caisse.", tech: "" };
   }
-  return { ...r, tech: "" };
+  if (st === 404 && /\/(uploads?|imports?)(\/|\?|$)/.test(e?.path || "")) {
+    return { title: "Ce dépôt a expiré", text: "Les fichiers déposés ne sont gardés que 24 heures tant qu'ils ne sont pas importés.",
+      todo: "Déposez vos fichiers à nouveau.", tech: "" };
+  }
+  return { title: x.title, text: [x.explain, x.consequence].filter(Boolean).join(" "), todo: x.action, tech: "" };
+}
+
+/** Bouton d'export proposé seulement si le rôle le permet (`c.can`, capabilities.js) ; sinon, l'explication.
+ *  Le serveur reste seul juge (403) : masquer un bouton n'est pas une protection (M06-L01, UX-02). */
+export function exportButton(c, url, name, label = "Exporter CSV") {
+  if (c.can?.export) {
+    return `<button type="button" class="btn" data-action="export" data-url="${esc(url)}" data-name="${esc(name)}">${icon("download")}${esc(label)}</button>`;
+  }
+  return `<span class="small muted export-off" style="max-width:300px">${icon("shield")} ${esc(unavailableText("export", c.can))}</span>`;
 }
 
 /** Carte d'erreur persistante (reste affichée jusqu'à la prochaine action), rédigée selon le mode. */

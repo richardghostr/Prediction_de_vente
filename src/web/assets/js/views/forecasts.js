@@ -2,8 +2,14 @@
 import { api } from "../api.js";
 import { fillSlot, wireFill } from "./fillfile.js";
 import {
-  $, $$, dateWeek, delta, esc, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline, storeName
+  $, $$, dateWeek, delta, esc, exportButton, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline, storeName
 } from "../ui.js";
+import { formatQty, unitKey, unitLabel } from "../format.js";
+
+// Colonnes de quantité : jamais classées globalement entre unités différentes (UX-04)
+const QTY_COLS = new Set(["forecast", "previous", "stock_90", "delta"]);
+// Unités au féminin pour l'accord de « prévu » (pièce, unité) ; les autres restent au masculin
+const fem = (u) => ["pièce", "unité"].includes(unitLabel(u, 1));
 
 const PAGE = 50;
 const COLS = [
@@ -58,7 +64,7 @@ export async function render(el, c, alive) {
     <div class="page-head">
       <div><h1>Prévisions par série</h1>
         <p>Du ${dateWeek(d.start)} au ${dateWeek(end)} · ${d.horizon} jours · ${num(d.rows.length, 0)} séries · cliquez une ligne pour le détail et la simulation</p></div>
-      <div class="row wrap"><a class="btn" href="${api.csvUrl(c.space, c.horizon)}" download>${icon("download")}Exporter CSV</a></div>
+      <div class="row wrap">${exportButton(c, api.csvUrl(c.space, c.horizon), `previsions-${c.space}.csv`)}</div>
     </div>
     ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Non évalué au-delà de ${d.evaluated_horizon} jours.</b> <span class="small">Les prévisions des jours suivants sont conservées à titre indicatif : leur erreur n'a pas été mesurée.</span></div></div>` : ""}
     ${fillSlot()}
@@ -104,7 +110,13 @@ export async function render(el, c, alive) {
     filtered = base.filter((r) => !st.rel || r.rel_shown === st.rel);
     const dir = st.dir === "asc" ? 1 : -1;
     const RO = { insuffisante: 0, faible: 1, moyenne: 2, bonne: 3, inconnue: 4 };
+    // M06-L01 (UX-04) : avec plusieurs unités, un tri sur une quantité regroupe d'abord par unité (jamais de
+    // classement global de quantités de nature différente) ; le regroupement est signalé sous le tableau
+    // (de même, un tri sur le CA regroupe d'abord par devise)
+    const gk = QTY_COLS.has(st.sort) ? "unit" : st.sort === "revenue" ? "currency" : null;
+    const grouped = gk && new Set(filtered.map((r) => r[gk] ?? "")).size > 1;
     filtered.sort((a, b) => {
+      if (grouped && (a[gk] ?? "") !== (b[gk] ?? "")) return cmp(a[gk] ?? "", b[gk] ?? "");
       let x = a[st.sort], y = b[st.sort];
       if (st.sort === "rel_shown") { x = RO[x]; y = RO[y]; }
       if (x == null && y == null) return 0;
@@ -117,7 +129,7 @@ export async function render(el, c, alive) {
     const byUnit = Object.entries(group(filtered, "unit"));
     const qtyTxt = byUnit.map(([u, rs]) => {
       const tot = rs.reduce((a, r) => a + (r.forecast || 0), 0), prev = rs.reduce((a, r) => a + (r.previous || 0), 0);
-      return `<b class="num">${num(tot)}</b> ${u ? esc(u) : "unités"} prévu(e)s ${byUnit.length === 1 ? delta(prev ? (tot - prev) / prev : null) : ""}`;
+      return `<b class="num">${num(tot)}</b> ${esc(unitKey(u) ? unitLabel(u, tot) : "(unité non précisée)")} ${fem(u) ? "prévue" : "prévu"}${Math.abs(tot) >= 2 ? "s" : ""} ${byUnit.length === 1 ? delta(prev ? (tot - prev) / prev : null) : ""}`;
     }).join(" · ") + (byUnit.length > 1 ? ` <span class="muted">(plusieurs unités : jamais additionnées)</span>` : "");
     // M04-L08 (ML-30) : une série sans prix ne compte pas pour 0 : le total est déclaré partiel
     const byCur = Object.entries(group(filtered.filter((r) => r.revenue != null), "currency"));
@@ -126,7 +138,8 @@ export async function render(el, c, alive) {
       + (byCur.length > 1 ? ` <span class="muted">(plusieurs devises : jamais additionnées)</span>` : "");
     const revTxt = !byCur.length ? (noPrice ? ` · CA prévu inconnu : ${num(noPrice, 0)} série(s) sans prix` : "")
       : noPrice ? ` · CA prévu <b>partiel</b> : ${revAmt} connu, ${num(noPrice, 0)} série(s) sans prix` : ` · ${revAmt} de CA prévu`;
-    $("#f-sum", el).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s) · ${qtyTxt}${hasRev ? revTxt : ""}`;
+    $("#f-sum", el).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s) · ${qtyTxt}${hasRev ? revTxt : ""}${grouped
+      ? ` <span class="muted" data-sort-grouped="${gk}">· tri par ${gk === "unit" ? "unité" : "devise"} puis par valeur : les ${gk === "unit" ? "quantités d'unités" : "montants de devises"} différentes ne sont pas classées ensemble</span>` : ""}`;
     $$("#f-table th", el).forEach((th) => {
       const on = th.dataset.k === st.sort;
       th.classList.toggle("sorted", on);
@@ -191,7 +204,7 @@ function cell(k, r) {
     case "store": return `<td class="nowrap">${esc(storeName(r.store))}</td>`;
     case "product": return `<td class="strong">${esc(r.product)}${r.plan_promo_days ? ` <span class="badge info" title="Promotion prévue dans votre plan : ${r.plan_promo_days} jour(s) sur la période, prise en compte">Promo</span>` : ""}${r.plan_price_days ? ` <span class="badge" title="Prix fixé dans votre plan : ${r.plan_price_days} jour(s), pris en compte">Prix</span>` : ""}</td>`;
     case "spark": return `<td>${sparkline(r.spark, r.spark_fc, 132, 28)}</td>`;
-    case "forecast": return `<td class="r strong">${num(r.forecast)}</td>`;
+    case "forecast": return `<td class="r strong">${esc(formatQty(r.forecast, r.unit))}</td>`;
     case "previous": return `<td class="r muted">${num(r.previous)}</td>`;
     case "delta_pct": return `<td class="r">${delta(r.delta_pct)}</td>`;
     case "revenue": return `<td class="r">${money(r.revenue, false, r.currency)}</td>`;

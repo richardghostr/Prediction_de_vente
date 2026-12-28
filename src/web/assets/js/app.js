@@ -1,6 +1,8 @@
 // Coquille : état, routage (#/espace/vue?param), barre latérale, palette de
 // commandes, raccourcis, thème, suivi des entraînements en tâche de fond.
-import { api, clearCache } from "./api.js";
+import { api, clearCache, download } from "./api.js";
+import { capabilities } from "./capabilities.js";
+import { describeError } from "./errors.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
   $, $$, clock, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
@@ -130,8 +132,10 @@ export const ctx = () => ({
   // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
   space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
   readOnly: state.summary?.kind === "demo", expert: isExpert(),
-  // rôle « lecteur » : consultation seule (le serveur refuse de toute façon l'écriture, 403)
-  canWrite: state.summary?.kind !== "demo" && state.spaces.find((s) => s.id === state.space)?.role !== "viewer", go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
+  // M06-L01 (UX-02) : capacités dérivées du rôle d'espace renvoyé par le serveur (miroir de ACTION_ROLES) ;
+  // elles évitent de proposer une action refusée, le serveur reste la seule autorité (403)
+  can: capabilities(state.spaces.find((s) => s.id === state.space)?.role, { demo: state.summary?.kind === "demo" }),
+  canWrite: capabilities(state.spaces.find((s) => s.id === state.space)?.role, { demo: state.summary?.kind === "demo" }).write, go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
   seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
 });
 
@@ -171,9 +175,12 @@ async function renderView() {
   } catch (e) {
     if (id !== state.renderId) return;
     console.error(e);
-    el.innerHTML = `<div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
-      <h2>Impossible d'afficher cette vue</h2><p>${esc(e.message)}</p>
-      <button class="btn" data-action="reload">${icon("refresh")}Réessayer</button></div></div>`;
+    // M06-L01 (UX-07) : erreur présentée (titre, explication, conséquence, action), détail nettoyé en expert
+    const x = describeError(e, { what: "afficher cette vue", expert: isExpert() });
+    el.innerHTML = `<div class="card"><div class="empty" role="alert"><div class="ill">${icon("critical", "xl")}</div>
+      <h1 class="empty-title">${esc(x.title)}</h1><p>${esc(x.explain)} ${esc(x.consequence)}</p><p>${esc(x.action)}</p>
+      ${x.expert ? `<p class="xs muted">${esc(x.expert)}</p>` : ""}
+      ${x.retry ? `<button class="btn" data-action="reload">${icon("refresh")}Réessayer</button>` : ""}</div></div>`;
   }
 }
 
@@ -542,6 +549,16 @@ document.addEventListener("click", async (e) => {
   else if (act === "delete-space") { toggleSpaceMenu(false); deleteSpaceModal(); }
   else if (act === "nav") $("#app").classList.toggle("nav-open");
   else if (act === "reload") renderView();
+  else if (act === "export") {
+    // M06-L01 (UX-02) : export par requête ; un refus (droit retiré, session expirée…) est expliqué, puis les
+    // droits sont relus et la vue redessinée sans le bouton
+    a.disabled = true;
+    try { await download(a.dataset.url, a.dataset.name); }
+    catch (error) {
+      toastError(error, "exporter ces données");
+      if (error?.status === 403) { await reloadSummary(); await renderView(); }
+    } finally { a.disabled = false; }
+  }
 });
 
 function setHorizon(h) {

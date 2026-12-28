@@ -37,6 +37,7 @@ from src.evaluation import tracking as trk
 from src.features.build import FeatureSpec
 from src.forecasting.availability import carried_columns, planned_columns
 from src.models import uncertainty
+from src.serve import bands as band_state
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
 from src.workspace.jobs import latest_job_status
@@ -639,35 +640,58 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         "evaluated_horizon": info.get("evaluated_horizon"),
         "partial": bool((info.get("totals") or {}).get("partial"))}
 
-    # Répartition par produit et par magasin (par magasin ET unité si plusieurs unités : ML-32)
+    # Répartition par produit et par magasin. M06-L01 (UX-04) : avec plusieurs unités, une ligne par (élément, unité),
+    # classée À L'INTÉRIEUR de chaque unité ; jamais de classement ni d'axe communs à des quantités incompatibles.
+    single_unit = (str(per["unit"].dropna().iloc[0]) if "unit" in per and per["unit"].notna().any()
+                   and per["unit"].dropna().nunique() == 1 else None)
+    hwin = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
+
     def breakdown(col: str, n: int = 12):
-        if mixed and col == D.series_cols[0]:
-            hw = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
+        if mixed:
             umap = per.drop_duplicates("series_key").set_index("series_key")["unit"]
-            hw = hw.assign(unit=_key(hw, cfg).map(umap).fillna("inconnue"))
-            f = per.groupby([col, "unit"])["pred"].sum()
+            hw = hwin.assign(unit=_key(hwin, cfg).map(umap).fillna("inconnue"))
+            f = per.assign(unit=per["unit"].fillna("inconnue")).groupby([col, "unit"])["pred"].sum()
             p = hw.groupby([col, "unit"])[D.target].sum()
-            f.index = [f"{a} ({u})" for a, u in f.index]
-            p.index = [f"{a} ({u})" for a, u in p.index]
-        else:
-            f = per.groupby(col)["pred"].sum()
-            p = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)].groupby(col)[D.target].sum()
+            df = pd.DataFrame({"forecast": f, "previous": p}).fillna(0)
+            rows, others = [], {}
+            for u, g in df.groupby(level=1, sort=True):
+                g = g.sort_values("forecast", ascending=False)
+                rows += [{"name": str(k[0]), "unit": str(u), "forecast": _f(r.forecast), "previous": _f(r.previous),
+                          "delta_pct": _f((r.forecast - r.previous) / r.previous) if r.previous > 0 else None}
+                         for k, r in g.head(n).iterrows()]
+                if len(g) > n:
+                    others[str(u)] = _f(g["forecast"].iloc[n:].sum())
+            return {"rows": rows, "others": None, "others_by_unit": others or None, "n": int(len(df)), "by_unit": True}
+        f = per.groupby(col)["pred"].sum()
+        p = hwin.groupby(col)[D.target].sum()
         df = pd.DataFrame({"forecast": f, "previous": p}).fillna(0).sort_values("forecast", ascending=False)
-        rows = [{"name": str(k), "forecast": _f(r.forecast), "previous": _f(r.previous),
+        rows = [{"name": str(k), "unit": single_unit, "forecast": _f(r.forecast), "previous": _f(r.previous),
                  "delta_pct": _f((r.forecast - r.previous) / r.previous) if r.previous > 0 else None}
                 for k, r in df.head(n).iterrows()]
-        return {"rows": rows, "others": _f(df["forecast"].iloc[n:].sum()), "n": int(len(df))}
+        return {"rows": rows, "others": _f(df["forecast"].iloc[n:].sum()), "n": int(len(df)), "by_unit": False}
 
-    # Plus fortes variations attendues (séries d'un volume significatif)
+    # Plus fortes variations attendues (séries d'un volume significatif). M06-L01 (UX-04) : avec plusieurs unités,
+    # le seuil de volume est calculé par unité et le classement se fait sur la variation RELATIVE (sans dimension),
+    # jamais sur un écart en quantités d'unités différentes ; l'unité de chaque ligne est publiée.
     f7 = per.groupby("series_key")["pred"].sum()
     mv = pd.DataFrame({"forecast": f7, "previous": prev}).dropna()
-    mv = mv[mv["previous"] >= mv["previous"].quantile(0.25)]
+    if "unit" in per:
+        mv["unit"] = per.drop_duplicates("series_key").set_index("series_key")["unit"].reindex(mv.index)
+    else:
+        mv["unit"] = None
+    if mixed:
+        q25 = mv.groupby(mv["unit"].fillna("inconnue"))["previous"].transform(lambda x: x.quantile(0.25))
+        mv = mv[mv["previous"] >= q25]
+    else:
+        mv = mv[mv["previous"] >= mv["previous"].quantile(0.25)]
     mv["delta"] = mv["forecast"] - mv["previous"]
     mv["delta_pct"] = mv["delta"] / mv["previous"].replace(0, np.nan)
+    rank = "delta_pct" if mixed else "delta"
 
     def movers(df):
-        return [{"series": k, "forecast": _f(r.forecast), "previous": _f(r.previous), "delta": _f(r.delta),
-                 "delta_pct": _f(r.delta_pct)} for k, r in df.iterrows()]
+        return [{"series": k, "unit": (None if pd.isna(r.unit) else str(r.unit)), "forecast": _f(r.forecast),
+                 "previous": _f(r.previous), "delta": _f(r.delta), "delta_pct": _f(r.delta_pct)}
+                for k, r in df.iterrows()]
 
     prof = extras(ctx)["profiles"]
     test = test_report(ctx, run_dir_id(ctx))
@@ -676,8 +700,8 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "profiles": prof["summary"] if prof else None,
             "store_total": clean(an.get("store_total")), "by_profile": clean(an.get("by_profile")),
             "by_product": breakdown(D.series_cols[-1]), "by_store": breakdown(D.series_cols[0]),
-            "movers_up": movers(mv.sort_values("delta", ascending=False).head(6)),
-            "movers_down": movers(mv.sort_values("delta").head(6)),
+            "movers_up": movers(mv.sort_values(rank, ascending=False).head(6)),
+            "movers_down": movers(mv.sort_values(rank).head(6)), "movers_rank": rank,
             "alerts": _with_partial_alert(alerts(ctx, warns), info), "data_end": str(last.date())}
 
 
@@ -1117,11 +1141,19 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     per = per.sort_values(D.date_col)
     lo, hi = day_band(ctx, key, per["pred"], per["h"], closed_of(per))
     w7 = per.loc[per["h"] <= 7, "pred"]
+    # M06-L01 (UX-01) : état réel de la fourchette (niveau nominal, étalonnage, couverture observée, motif)
+    qt = extras(ctx)["quantiles"]
+    qday = (qt or {}).get("day") or {}
+    test = test_report(ctx, run["run_id"])
+    band = band_state.summarize(lo, hi, per["h"].to_numpy(float), tables=qt,
+                           calibrated=bool(qt) and qt.get("method") in uncertainty.CALIBRATED,
+                           horizon=_calibrated_horizon(ctx, qday) if qday else None,
+                           test_qc=((test or {}).get("analysis") or {}).get("quantile_coverage"),
+                           run_id=run["run_id"])
     wq = week_quantiles(ctx, float(w7.sum()) if len(w7) == 7 and w7.notna().all() else None)
     prof = profile_of(ctx, key)
     last = s[D.date_col].max()
     past = s[s[D.date_col] > last - pd.Timedelta(days=120)]
-    test = test_report(ctx, run["run_id"])
     t = next((r for r in (test["analysis"]["by_series"] if test else []) if r["series_key"] == key), {})
     promo_pos = s.loc[s["on_promo"] > 0, "on_promo"] if "on_promo" in s else pd.Series(dtype=float)
     return {
@@ -1132,6 +1164,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
         # simulateur : seulement les variables planifiables ; le prix est toujours reporté (M04-L02, D-M04-21)
         "known_future": planned_columns(D), "carried_forward": carried_columns(D),
         "evaluated_horizon": run["spec"]["horizon"],
+        # M06-L01 (UX-03) : unité de la série (None = non déclarée, jamais devinée)
+        "unit": (str(per["unit"].dropna().iloc[0]) if "unit" in per and per["unit"].notna().any() else None),
+        "band": band,
         "promo_level": 1.0 if promo_pos.empty or promo_pos.max() <= 1 else _f(promo_pos.median()),
         "history": [{"date": str(r[D.date_col].date()), "y": _f(r[D.target]),
                      "price": _f(r.get("price")), "promo": _f(r.get("on_promo"))} for _, r in past.iterrows()],

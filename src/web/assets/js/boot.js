@@ -7,7 +7,7 @@ function inviteToken() {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-function renderForm(mode, error = "", hasSession = false) {
+function renderForm(mode, error = "", hasSession = false, notice = "") {
   const invitation = mode === "invite";
   root.innerHTML = `
     <main class="auth-screen">
@@ -18,6 +18,7 @@ function renderForm(mode, error = "", hasSession = false) {
           ? hasSession ? "Confirmez votre nom affiché pour rejoindre l’organisation."
             : "Créez votre compte avec l’invitation sécurisée reçue de l’administrateur."
           : "Connectez-vous pour accéder aux organisations et espaces qui vous sont autorisés."}</p>
+        ${notice ? `<p class="auth-notice" id="auth-notice" role="status"></p>` : ""}
         <p class="auth-error" id="auth-error" role="alert">${error ? "Une erreur est survenue." : ""}</p>
         <form id="auth-form" novalidate>
           ${invitation ? `
@@ -42,6 +43,7 @@ function renderForm(mode, error = "", hasSession = false) {
     </main>`;
   const errorNode = root.querySelector("#auth-error");
   if (error) errorNode.textContent = error;
+  if (notice) root.querySelector("#auth-notice").textContent = notice;
 
   root.querySelector("#auth-switch")?.addEventListener("click", () => {
     renderForm("login");
@@ -108,11 +110,24 @@ async function start() {
       return;
     }
     if (response.status !== 401) throw new Error("Le service d’identité est temporairement indisponible.");
-    renderForm(inviteToken() ? "invite" : "login");
+    renderForm(inviteToken() ? "invite" : "login", "", false, sessionEndedNotice());
   } catch (cause) {
     renderForm("login", cause instanceof Error ? cause.message : "Le serveur est inaccessible.");
   }
 }
 
-window.addEventListener("horizon-auth-expired", () => location.reload());
+// M06-L01 (UX-02, UX-07) : une session close pendant la consultation (expiration, déconnexion ailleurs, ou droits
+// modifiés par un administrateur — le serveur ferme alors toutes les sessions de la personne) est expliquée sur
+// l'écran de connexion au lieu d'un retour muet. Le drapeau ne contient aucune donnée.
+const ENDED = "horizon-session-ended";
+function sessionEndedNotice() {
+  let ended = false;
+  try { ended = sessionStorage.getItem(ENDED) === "1"; sessionStorage.removeItem(ENDED); } catch { /* stockage indisponible */ }
+  return ended ? "Votre session a pris fin : elle a expiré, ou vos droits ont été modifiés par un administrateur. "
+    + "Reconnectez-vous pour continuer avec vos droits actuels ; rien n’a été modifié par l’action interrompue." : "";
+}
+window.addEventListener("horizon-auth-expired", () => {
+  try { sessionStorage.setItem(ENDED, "1"); } catch { /* stockage indisponible */ }
+  location.reload();
+});
 start();

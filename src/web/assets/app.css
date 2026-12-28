@@ -412,6 +412,8 @@ table.t .bar-cell { min-width: 120px; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 56px 24px; }
 .empty .ill { width: 56px; height: 56px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
 .empty p { color: var(--ink-3); max-width: 460px; }
+.empty h1, .empty .empty-title { font-size: 17px; margin: 0; } /* M06-L01 : titre principal des vues d'erreur (h1), taille d'un titre de carte */
+.empty .err-next { color: var(--ink-2); max-width: 460px; }
 .skel { background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%;
   animation: shimmer 1.2s infinite linear; border-radius: var(--r-sm); }
 @keyframes shimmer { to { background-position: -200% 0; } }
@@ -528,6 +530,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 .auth-hint, .auth-note { color: var(--ink-3); font-size: 12.5px; line-height: 1.5; font-weight: 400; }
 .auth-submit { width: 100%; min-height: 44px; margin-top: 24px; justify-content: center; }
 .auth-error { min-height: 20px; margin-top: 12px; color: var(--critical-ink); font-size: 13px; }
+.auth-notice { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); font-size: 13px; line-height: 1.45; }
 .auth-note { margin-top: 20px; text-align: center; }
 .auth-switch { width: 100%; margin-top: 14px; padding: 8px; border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 @media (max-width: 520px) {

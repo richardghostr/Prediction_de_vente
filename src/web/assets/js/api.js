@@ -93,6 +93,35 @@ async function fetchJson(method, path, body) {
   return data;
 }
 
+/** Téléchargement d'un export (M06-L01, UX-02) : un refus du serveur (401, 403, 409…) devient une ApiError
+ *  présentée par l'interface, jamais une page JSON brute ouverte dans le navigateur. */
+export async function download(url, filename = "export.csv") {
+  let r;
+  busy(1);
+  try {
+    try { r = await fetch(url, { credentials: "same-origin", cache: "no-store" }); }
+    catch { throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", url); }
+    if (!r.ok) {
+      const text = await r.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+      notifyUnauthorized(r.status);
+      throw new ApiError(r.status, data?.detail ?? data ?? r.statusText, url.replace(/^\/api/, ""));
+    }
+    const cd = r.headers.get("Content-Disposition") || "";
+    const name = (/filename="([^"]+)"/.exec(cd) || [])[1] || filename;
+    const href = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement("a"), { href, download: name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 2000);
+    return name;
+  } finally {
+    busy(-1);
+  }
+}
+
 const q = (o) => {
   const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== "")).toString();
   return s ? "?" + s : "";

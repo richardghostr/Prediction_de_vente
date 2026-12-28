@@ -86,7 +86,8 @@ def _run_charts(tmp_path, script):
     if not node:
         pytest.skip("Node.js absent : vérifié par la recette navigateur")
     js = Path(__file__).resolve().parents[2] / "src" / "web" / "assets" / "js"
-    for name in ("charts.js", "ui.js"):
+    # M06-L01 : ui.js importe les modules purs errors.js et capabilities.js
+    for name in ("charts.js", "ui.js", "errors.js", "capabilities.js"):
         shutil.copy(js / name, tmp_path / name)
     (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
     # bouchon minimal : ui.js s'abonne à des événements de document au chargement ; aucun graphique n'est monté

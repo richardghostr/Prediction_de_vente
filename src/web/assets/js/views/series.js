@@ -1,6 +1,8 @@
-// Tiroir « détail d'une série » : historique, prévision + fourchette 80 %,
+// Tiroir « détail d'une série » : historique, prévision + fourchette (si elle existe : M06-L01, UX-01),
 // fiabilité mesurée au test, et simulation d'un plan prix / promotion.
 import { api } from "../api.js";
+import { bandInfo, bandTexts } from "../bands.js";
+import { unitLabel } from "../format.js";
 import { forecastChart, sweep } from "../charts.js";
 import {
   $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
@@ -50,13 +52,18 @@ function render(panel, c, d) {
   // produits aux ventes irrégulières : on lit la semaine (erreur et fiabilité hebdomadaires)
   const perWeek = d.read_weekly && d.test.weekly_wape != null;
   const wk = d.week || {};
+  // M06-L01 : fourchette affichée seulement si elle existe ; niveau nominal ≠ couverture observée (UX-01)
+  const bi = bandInfo(d), bt = bandTexts(bi, { expert: c.expert });
+  // M06-L01 (UX-03) : unité de la série, accordée ; jamais « u. » ni unité devinée
+  const U = (v) => { const l = unitLabel(d.unit, v); return l ? `<span class="unit">${esc(l)}</span>` : ""; };
+  const uTxt = (v) => unitLabel(d.unit, v) || "";
 
   $("#sd-badge", panel).innerHTML = reliaBadge(perWeek ? d.test.reliability_week : d.test.reliability,
     perWeek ? "Mesurée sur le total de la semaine, sur des mois jamais vus" : "Mesurée sur des mois que le modèle n'avait jamais vus");
   $("#sd-body", panel).innerHTML = `
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("forecast")}Prévu sur ${H} jours</div>
-        <div class="value num">${num(total)}<span class="unit">u.</span></div>
+        <div class="value num">${num(total)}${U(total)}</div>
         <div class="foot">${delta(prevH > 0 ? (total - prevH) / prevH : null)} vs ${H} derniers jours (${num(prevH)})</div></div>
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
         <div class="value num">${rev == null ? "—" : money(rev, false, d.currency)}</div>
@@ -65,7 +72,7 @@ function render(panel, c, d) {
         <div class="value num">${pct(perWeek ? d.test.weekly_wape : d.test.wape)}</div>
         <div class="foot">${perWeek ? `sur le total de la semaine (par jour : ${pct(d.test.wape, 0)})` : "par jour"}, mesuré sur des mois jamais vus${c.expert ? (perWeek ? " (WAPE hebdo test)" : " (WAPE test)") : ""}</div></div>
       ${c.expert && wk.q90 != null ? `<div class="card kpi"><div class="label">${icon("box")}Quantile 90 % des ventes sur 7 jours</div>
-        <div class="value num">${num(wk.q90)}<span class="unit">u.</span></div>
+        <div class="value num">${num(wk.q90)}${U(wk.q90)}</div>
         <div class="foot">ventes enregistrées des 7 prochains jours (médiane ${num(wk.q50)}${wk.q975 != null ? `, 97,5 % : ${num(wk.q975)}` : wk.q95 != null ? `, 95 % : ${num(wk.q95)}` : ""}) · quantile nominal, étalonnage commun à tous vos produits · ni garantie pour ce produit, ni niveau de service, ni quantité à commander (stock, commandes en cours et délais ignorés) · pour une décision de commande : onglet Stocks</div></div>` : ""}
       <div class="card kpi"><div class="label">${icon("shield")}Tendance</div>
         <div class="value num">${spct(d.test.bias)}</div>
@@ -78,7 +85,7 @@ function render(panel, c, d) {
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head">
-        <div><h2>Ventes et prévision</h2><div class="sub">Ventes par jour · la zone orange claire indique où les ventes réelles sont tombées 8 fois sur 10 lors de nos vérifications</div></div>
+        <div><h2>Ventes et prévision</h2><div class="sub">${esc(bt.sub)}</div></div>
         <div class="seg" role="group" aria-label="Période affichée">
           <button data-span="28">4 sem.</button><button data-span="56" class="on">8 sem.</button><button data-span="120">4 mois</button></div>
       </div>
@@ -87,9 +94,10 @@ function render(panel, c, d) {
         <div class="legend" style="margin-top:10px">
           <span><i class="swatch" style="background:var(--series-1)"></i>Réel</span>
           <span><i class="swatch" style="background:var(--series-2)"></i>Prévision</span>
-          <span><i class="swatch band" style="background:var(--series-2)"></i>Fourchette 80 %</span>
+          ${bt.legend ? `<span><i class="swatch band" style="background:var(--series-2)"></i>${esc(bt.legend)}</span>` : ""}
           <span id="sd-leg-sc" class="hidden"><i class="swatch" style="background:var(--series-3)"></i>Scénario</span>
         </div>
+        ${bt.note ? `<p class="small muted" id="sd-band-note" style="margin:8px 0 0">${esc(bt.note)}</p>` : ""}
         ${beyond ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Non évalué au-delà de ${d.evaluated_horizon} jours</div>
           <div class="d">Le modèle a été évalué jusqu'à ${d.evaluated_horizon} jours ; au-delà, la prévision est conservée à titre indicatif et son erreur n'a pas été mesurée.</div></div></div>` : ""}
       </div>
@@ -109,7 +117,7 @@ function render(panel, c, d) {
       <div class="card-body flush">
         <div class="table-wrap"><table class="t" id="sd-plan">
           <thead><tr><th>Jour</th>${hasPrice ? '<th class="r">Prix</th>' : ""}${hasPromo ? `<th>${binaryPromo ? "Promotion" : "Articles en promo"}</th>` : ""}
-            <th class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th><th class="r" title="Quantiles 10 % et 90 % étalonnés ; « non étalonnée » si l'historique ne suffit pas">Fourchette 80 %</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
+            <th class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th><th class="r" title="Quantiles 10 % et 90 % étalonnés sur la validation : niveau nominal, pas une garantie">${bi.status === "indisponible" ? "Fourchette" : "Fourchette (80 % nominal)"}</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
           <tbody>${d.forecast.map((r, i) => `<tr data-i="${i}">
             <td class="nowrap">${dateWeek(r.date)}${r.closed ? ` <span class="badge" title="Magasin fermé ce jour-là selon vos jours de fermeture : prévision nulle">fermé</span>` : ""}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué : erreur non mesurée">non évalué</span>` : ""}</td>
             ${hasPrice ? `<td class="r"><input class="input" type="number" step="0.01" min="0.01" name="price" value="${r.price ?? ""}" aria-label="Prix du ${dateWeek(r.date)}"></td>` : ""}
@@ -117,7 +125,7 @@ function render(panel, c, d) {
               ? `<label class="check"><input type="checkbox" name="promo" ${r.promo > 0 ? "checked" : ""}><span class="small">${r.promo > 0 ? "Oui" : "Non"}</span></label>`
               : `<input class="input" type="number" step="1" min="0" name="promo" value="${r.promo ?? 0}" aria-label="Articles en promotion le ${dateWeek(r.date)}">`}</td>` : ""}
             <td class="r strong">${num(r.y)}</td>
-            <td class="r muted">${r.lo == null || r.hi == null ? "non étalonnée" : `${num(r.lo)} – ${num(r.hi)}`}</td>
+            <td class="r muted">${r.lo == null || r.hi == null ? bt.cellEmpty : `${num(r.lo)} – ${num(r.hi)}`}</td>
             <td class="r sc hidden" data-sc></td><td class="r sc hidden" data-gap></td></tr>`).join("")}
           </tbody>
           <tfoot><tr><td class="strong">Total</td>${hasPrice ? "<td></td>" : ""}${hasPromo ? "<td></td>" : ""}
@@ -189,7 +197,7 @@ function render(panel, c, d) {
       $("[data-sc-total]", panel).textContent = num(st);
       $("[data-gap-total]", panel).innerHTML = total > 0 ? delta((st - total) / total) : "—";
       const sRev = scenario.some((x) => x.revenue == null) ? null : scenario.reduce((a, x) => a + x.revenue, 0);
-      $("#sd-note", panel).innerHTML = `Scénario : <b class="num">${num(st)}</b> u. (${spct(total > 0 ? (st - total) / total : null)})` +
+      $("#sd-note", panel).innerHTML = `Scénario : <b class="num">${num(st)}</b> ${esc(uTxt(st))} (${spct(total > 0 ? (st - total) / total : null)})` +
         (sRev != null && rev != null ? ` · CA <b class="num">${money(sRev, false, d.currency)}</b> (${spct(rev > 0 ? (sRev - rev) / rev : null)})` : "") +
         // M04-L07 : modèle retenu sans variables planifiées → le scénario est sans effet, et on le dit
         (r.plan_used === false ? `<br><span class="muted">Le modèle retenu n'utilise pas les promotions : ce scénario ne change pas la prévision (ce n'est pas une mesure de l'effet de la promotion).</span>` : "");

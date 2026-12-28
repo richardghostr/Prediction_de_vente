@@ -7,7 +7,7 @@
 import { api } from "../api.js";
 import { stockChart } from "../charts.js";
 import {
-  $, $$, date, dateTime, empty, esc, icon, num, openDrawer, skeleton, storeName, toast, toastError,
+  $, $$, date, dateTime, empty, esc, exportButton, icon, num, openDrawer, skeleton, storeName, toast, toastError,
 } from "../ui.js";
 
 const TABS = [
@@ -102,8 +102,8 @@ export async function render(el, c, alive) {
       <div><h1>Stocks et réapprovisionnement</h1>
         <p>${s.reference_date ? `Situation au ${date(s.reference_date)}` : "Aucune donnée datée"} · ${esc(s.note)}</p></div>
       <div class="row wrap">
-        <a class="btn" href="${api.inv.exportUrl(c.space, "inventaire")}" download>${icon("download")}Exporter l'inventaire</a>
-        ${s.recommendations ? `<a class="btn" href="${api.inv.exportUrl(c.space, "recommandations")}" download>${icon("download")}Exporter les recommandations</a>` : ""}
+        ${exportButton(c, api.inv.exportUrl(c.space, "inventaire"), `inventaire-${c.space}.csv`, "Exporter l'inventaire")}
+        ${s.recommendations && c.can?.export ? exportButton(c, api.inv.exportUrl(c.space, "recommandations"), `recommandations-${c.space}.csv`, "Exporter les recommandations") : ""}
       </div>
     </div>
     <div class="seg stk-tabs" role="tablist" aria-label="Rubriques des stocks" style="margin-bottom:16px;flex-wrap:wrap">

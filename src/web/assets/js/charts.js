@@ -109,7 +109,7 @@ export function forecastChart(el, { history, forecast, scenario = null, unit = "
         const f = byDate[d];
         if (f) {
           html += row(t.s2, "Prévision", num(f.y));
-          if (f.lo != null) html += row(t.s2, "Fourchette 80 %", `${num(f.lo)} – ${num(f.hi)}`, true);
+          if (f.lo != null) html += row(t.s2, "Fourchette (80 % nominal)", `${num(f.lo)} – ${num(f.hi)}`, true);
           if (scBy[d]) html += row(t.s3, "Scénario", num(scBy[d].y));
         }
         return html;
@@ -127,7 +127,7 @@ export function forecastChart(el, { history, forecast, scenario = null, unit = "
           data: [[{ xAxis: dates[nH - 1] }, { xAxis: dates[dates.length - 1] }]] } : undefined },
       { name: "_lo", type: "line", data: lo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 }, silent: true,
         tooltip: { show: false }, emphasis: { disabled: true } },
-      { name: "Fourchette 80 %", type: "line", data: hiMinusLo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 },
+      { name: "Fourchette (80 % nominal)", type: "line", data: hiMinusLo, stack: "band", showSymbol: false, lineStyle: { opacity: 0 },
         areaStyle: { color: alpha(t.s2, 0.18) }, silent: true, emphasis: { disabled: true } },
       { name: "Prévision", type: "line", data: fc, showSymbol: false, symbolSize: 8,
         lineStyle: { width: 2, color: t.s2 }, itemStyle: { color: t.s2 }, emphasis: { disabled: true } },
