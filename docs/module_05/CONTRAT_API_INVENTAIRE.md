@@ -59,3 +59,27 @@ Voir `CONTRAT_RECOMMANDATIONS.md` (champs, empreintes, péremption, immutabilit�
 Index des pages par (organisation, espace, version des ventes, empreinte d'inventaire, jeu de recommandations),
 16 entrées au plus, invalidé à chaque écriture ; jamais partagé entre organisations. La permission est vérifiée
 avant toute lecture du cache. Aucun réentraînement ni calcul de recommandation à l'ouverture d'une page.
+
+## 7. Ajouts L10 (28/12/2026)
+
+| Méthode et chemin | Droit | Rôle | Réponse |
+|---|---|---|---|
+| `POST inventory/recommendations/compute` `{"background": true}` | write | calcul en tâche de fond ; un double clic renvoie la tâche en cours (`created: false`) | 202 ; 409 ; 422 |
+| `GET inventory/recommendations/job` | read | état : `en_cours`, `termine`, `echec`, `annule`, `interrompu` ; étape, progression, `set_id` | 200 |
+| `POST inventory/recommendations/job/cancel` | write | annulation entre deux étapes, avant toute écriture ; le jeu précédent reste courant | 200 |
+| `GET inventory/journal?start&end&store&product&supplier&status&level&profile&page&size` | read | décisions (une par série et par jour), réponse, rapprochement | 200 |
+| `GET inventory/journal/items/{store}/{product}` | read | chronologie des événements réels ; trace aucune consultation | 200 |
+| `GET inventory/journal/metrics` | read | mesures avec population, effectif, dénominateur, exclusions, provenance | 200 |
+| `GET inventory/journal/alerts` | read | alertes `alertes-1`, évaluations, « aucune action automatique » | 200 |
+| `POST inventory/journal/feedback` | write | réponse ou correction (`corrects`), idempotente (`request_id`) | 201 ; 200 ; 404 ; 409 ; 422 |
+| `POST inventory/journal/links` | write | rapprochement explicite décision ↔ ligne de commande | 201 ; 200 ; 404 ; 409 |
+| `POST inventory/journal/links/cancel` | write | annulation d'un rapprochement (tracée) | 201 ; 404 ; 409 |
+
+`GET inventory/items/{store}/{product}` trace une `consultation` (une par utilisateur, décision et jour ; un échec du
+journal est signalé par `journal_warning`, jamais masqué). `GET inventory/summary` publie `priorities` (six règles
+fixes, aucun score, un produit dans une seule catégorie, `actionable`) et `recommendations.known_after_decision`.
+Contrat détaillé du suivi : `CONTRAT_SUIVI_DECISIONS.md`.
+
+**Compatibilité `stock_90`** (D-M05-91) : le champ reste dans les réponses des prévisions pour les clients existants ;
+`stock_90_meaning` précise `label` = « quantile 90 % des ventes sur 7 jours », `display` = `expert_seulement`,
+`order_quantity` = `false`, `replaced_by` = `/api/spaces/{space}/inventory/recommendations`. Aucune interface ne l'affiche en mode simple.

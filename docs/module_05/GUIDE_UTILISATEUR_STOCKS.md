@@ -20,6 +20,27 @@ relevé tant que vous ne l'avez pas importée comme tel.
 
 ## 2. Vue d'ensemble
 
+**Le bandeau du haut dit si les propositions servent aujourd'hui** :
+
+| Bandeau | Sens |
+|---|---|
+| « Décision du jour » | calcul cohérent avec vos données, date de décision d'aujourd'hui (ou d'hier) |
+| « Consultation historique » | calcul cohérent mais ancien : à consulter, pas à utiliser pour commander |
+| « Recommandations périmées » | une donnée a changé depuis le calcul (ventes, modèle, stock, promotions, réglages) : recalculez |
+
+Il affiche séparément la date de décision, la date des dernières ventes, celle du dernier relevé de stock et l'heure
+du calcul. **Une décision du jour est prise au début de la journée** : ce que vous importez pendant la journée est lu
+par le calcul du lendemain. Le bandeau indique combien de lignes ont été importées après ce moment et ne sont pas
+lues par le calcul affiché.
+
+Le bouton **Recalculer** lance le calcul en arrière-plan : la progression s'affiche par étape, vous pouvez
+l'annuler ; tant qu'il n'est pas terminé, le calcul précédent reste affiché. Un double clic ne lance pas deux calculs.
+
+**Vos priorités aujourd'hui** : six règles fixes, dans cet ordre — rupture actuelle, rupture projetée avant la
+réception, commande en retard, péremption proche, commande à examiner, informations bloquantes. Chaque produit
+n'apparaît qu'une fois (dans la première catégorie qui le concerne ; les autres sont rappelées entre parenthèses).
+Aucun score n'est calculé.
+
 Chaque indicateur indique **combien de références** il couvre et **à quelle date**. Une donnée absente s'affiche
 « indisponible », jamais 0. Cliquez un indicateur pour voir les produits concernés. Les quantités de produits
 différents ne sont jamais additionnées (pièces, kilogrammes, litres…), ni les montants de devises différentes.
@@ -44,6 +65,12 @@ limites tiennent au moteur ou à l'historique (voir `MATRICE_PROFILS_L09.md`).
 - **Quelle action** : besoin théorique, quantités commandables (conditionnement), quantité proposée, excédent ou
   déficit, et les rubriques « pourquoi cette quantité », « pourquoi cette date », « risque avant la réception »,
   « ce qui pourrait changer », « ce que le système ignore ».
+- **Promotions annoncées** : si vous avez importé une promotion qui tombe pendant la période couverte par la
+  commande, la fiche l'affiche (période, date à laquelle elle était connue). **La prévision ne la prend pas en
+  compte** : elle suppose des ventes sans promotion, et aucun effet n'est estimé. Une proposition A touchée par une
+  promotion devient B : la quantité supplémentaire reste votre décision (le simulateur aide à la chiffrer sous vos
+  hypothèses). Une promotion n'est jamais devinée à partir d'un pic de ventes.
+- **Qu'avez-vous décidé ?** : voir §9.
 - **Vérifier que cette proposition est à jour** : le serveur refuse une recommandation périmée (nouvelles ventes,
   nouveau modèle, nouveau stock, réglages modifiés). Recalculez alors.
 
@@ -65,7 +92,33 @@ Une saisie est une information nouvelle : elle est datée, attribuée à son aut
 Une correction d'un relevé passé ne réécrit pas les décisions déjà prises : elle produit un nouveau calcul.
 Une case vide reste inconnue (jamais 0).
 
-## 8. Exports
+## 8. Mode simple et mode expert
+
+Le mode simple n'affiche ni code interne, ni nom de méthode, ni référence de document. Le mode expert ajoute les
+détails techniques (codes des motifs, modèle, scénario de prévision, profil, quantile des ventes sur 7 jours de
+l'ancien affichage des prévisions). Les limites restent visibles dans les deux modes.
+
+## 9. Suivi des décisions
+
+Sur la fiche, **Qu'avez-vous décidé ?** : suivie (vous retenez la quantité proposée), modifiée (indiquez la
+quantité retenue), refusée, reportée, ou commande passée hors proposition ; motif et commentaire facultatifs.
+« Suivie » **n'est pas une commande** : Horizon ne transmet rien. Pour relier une décision à votre commande réelle,
+importez la commande (Imports et saisie) puis confirmez le rapprochement ; Horizon ne rapproche jamais d'office et
+signale « à confirmer » quand une ou plusieurs commandes pourraient correspondre. Une réponse se corrige par une
+nouvelle réponse : l'ancienne reste visible. Recalculer dans la journée ne crée pas de seconde décision et n'efface
+pas votre réponse.
+
+La **chronologie** montre seulement ce qui s'est réellement passé : propositions, réponses, rapprochements,
+commandes et réceptions déclarées.
+
+L'onglet **Suivi des décisions** filtre par période, magasin, produit, fournisseur, statut et niveau. Chaque mesure
+indique son effectif (« n = 3 sur 8 ») et d'où elle vient ; sans données suffisantes elle est « non évaluée », avec
+la raison, jamais 0. Ces mesures décrivent vos décisions et vos données déclarées : elles ne mesurent pas la qualité
+du moteur, et une vente n'est pas une demande. **Alertes** : rupture constatée, commande en retard, relevé ancien,
+refus fréquents, ruptures fréquentes ; sous l'effectif minimal : « Non évalué — historique insuffisant. ».
+**Aucune alerte ne signifie pas une bonne performance**, et aucune alerte ne déclenche d'action automatique.
+
+## 10. Exports
 
 - **Inventaire** : stock par produit, mesure, date du relevé, commandes ouvertes.
 - **Recommandations** : niveau, situation, besoin théorique ; la quantité n'est remplie que pour une A. Le fichier

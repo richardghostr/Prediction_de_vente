@@ -58,3 +58,29 @@ recommandation différente de celle publiée répond 409 `empreinte_differente`.
   (`avertissement`).
 - Aucune commande n'est transmise ; l'export porte « pas un bon de commande » et ne remplit la quantité que pour
   une A « proposition calculée » (confinement STK-09).
+
+## 6. Révision L10 (28/12/2026) — schéma `horizon.inventory.recommendations/2`
+
+- **Quantités et délai à plat** (D-M05-89) : chaque champ de `quantities` est un nombre fini ou `null` ; le motif
+  d'un `null` est dans `quantities.unknown.<champ>` (texte lisible). Plus aucun objet formaté comme un nombre (cause
+  du « NaN » observé). Les jeux `/1` restent lisibles et sont signalés « format de recommandation antérieur ».
+- **Fraîcheur** (`staleness(...).freshness`, D-M05-89) : `status` = `actuelle` (cohérent et date de décision
+  d'aujourd'hui ou d'hier), `historique` (cohérent mais ancien : consultation, jamais décision actuelle) ou
+  `perimee` ; dates publiées séparément : dernières ventes, dernier relevé, décision, calcul, aujourd'hui.
+  `verify` : 409 `recommandation_perimee` ou `consultation_historique`.
+- **Information connue après le début du jour de décision** (D-M05-97) : une décision au jour `t` ne lit que
+  `known_at ≤ t` (inchangé). L'en-tête publie `known_after_decision` (`rows` par table, `total`, `note`) : lignes
+  importées après le début de `t`, non lues par ce calcul ; affiché dans le bandeau.
+- **Promotions** (D-M05-90, contrat d'inventaire 1.2) : bloc `promotions` par recommandation : `declared`
+  (période, portée, date de connaissance, statut, chevauchement d'une fermeture), `forecast_scenario` = `sans_plan`,
+  `model`, `model_reads_promotions`, `plan_used` = `false`, `taken_into_account` (`false` si une promotion active
+  touche la protection, sinon `null`), `simulated_effect` = `null`, `effect_note`, `limit`,
+  `announced_after_decision` et `after_decision_note` (promotion connue après le début du jour : publiée, non lue).
+  Une A touchée par une promotion active devient B `promotion_non_prise_en_compte` (`downgraded_from` = A). Plan
+  modifié = jeu périmé (« plan promotionnel modifié »).
+- **Profil** : `chain.profile_classes` (classes du profil M04 à l'origine), recopié dans les décisions du journal.
+- **Étapes et durées** : `etapes_s` (lecture des ventes, historiques, lecture de l'inventaire, reconstitution M04,
+  émission M04, données d'étalonnage, déclarations, étalonnage, chaîne de décision, publication, en-tête),
+  `duration_s` ; tâche de fond : `compute_job.py` (progression = étapes terminées, annulation avant toute écriture,
+  code `calcul_annule`).
+- `stock_90` n'est plus jamais présenté comme stock conseillé (D-M05-91) ; voir `CONTRAT_API_INVENTAIRE.md` §7.

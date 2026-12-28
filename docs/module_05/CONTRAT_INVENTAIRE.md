@@ -78,3 +78,17 @@ inexistante** :
 
 Rejets : `valeur_reglage_invalide`, `valeur_reglage_illisible` (nombre négatif ou illisible), `unite_absente`.
 Contrats v1.0 relus sans changement (table absente = tout inconnu).
+
+## Addendum v1.2 (M05-L10-B, 28/12/2026) — promotions annoncées
+
+Table facultative `promotion` (« Promotions annoncées »), clé (`organization_id`, `promotion_id`, `store_id`,
+`product_id`) : `promotion_id`, `store_id` (vide = tous les magasins), `product_id`, `start_date`, `end_date` (inclus),
+`status` (`prevue` / `annulee`), `description` facultative, plus la provenance commune (`effective_date`, `known_at`,
+`source`). Une modification ou une annulation est une **nouvelle ligne**, connue à sa propre date : le passé n'est
+jamais réécrit ; une décision au jour `t` lit la dernière version connue à `t`. Une promotion n'est jamais déduite
+d'un pic de ventes ; aucun coefficient d'effet n'est saisi ni estimé. Usage par les recommandations :
+`CONTRAT_RECOMMANDATIONS.md` §6.
+
+**Temporalité rappelée (règle 6, D-M05-18/20)** : une décision au jour `t` est prise au début de `t` et ne lit que
+`known_at ≤ t`. Ce qui est importé pendant la journée `t` est lu par le calcul de la date de décision suivante ;
+depuis L10, ces lignes sont comptées et signalées dans le jeu (`known_after_decision`, D-M05-97).

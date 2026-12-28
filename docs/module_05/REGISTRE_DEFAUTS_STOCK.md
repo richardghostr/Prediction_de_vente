@@ -68,3 +68,32 @@ Défauts trouvés et corrigés pendant L09 (avant publication) :
 | L09-4 | La fiche de stock se refermait au routage (paramètre `p`) | exception de route pour `stocks` |
 | L09-5 | Débordement horizontal des onglets à 375 px | `.stk-tabs` défilant |
 
+
+## Intégration L10 (28/12/2026)
+
+| ID | État après L10 | Preuve |
+|---|---|---|
+| STK-01 | **en partie traité** : promotions annoncées (contrat 1.2), information du jour comptée ; reste la validation finale (L11) | `test_m05_l10_promotions.py`, recette HTTP 46/46 |
+| STK-02, STK-03, STK-08 | **résolus dans les parcours** : `stock_90` n'est plus affiché en mode simple (prévisions, fiche série, fiabilité, suivi) ; en mode expert seulement, sous « quantile 90 % des ventes sur 7 jours » avec périmètre et limites. **Confiné dans l'API** (champ conservé pour la compatibilité, `display` = `expert_seulement`) | `test_m05_l10_stock90.py` |
+| STK-05, STK-06, STK-10 | **résolus** : aucune promesse par produit, aucun « commandez », aucun conseil global ; quantité seulement pour une A, B conditionnelle, C sans quantité | `test_m05_l10_stock90.py`, `test_m05_l10_ux.py`, recette navigateur 52/52 |
+| STK-09 | **confiné** (inchangé) : export des recommandations marqué « pas un bon de commande » et selon la fraîcheur (« Décision du jour », « CONSULTATION HISTORIQUE », « JEU PÉRIMÉ ») | recette HTTP (export) |
+| STK-11 | **traité (L10-E)** : journal des décisions, réponses, rapprochement, métriques avec effectif, alertes par produit à règles versionnées (`alertes-1`), filtre par profil (mode expert), « aucune alerte ne signifie pas une bonne performance ». **Reste** : la dérive d'un profil minoritaire n'est détectable qu'une fois l'effectif atteint (20 cycles suivis par produit) ; aucune alerte de dérive par profil agrégé | `test_m05_l10_journal.py` (19), `CONTRAT_SUIVI_DECISIONS.md` |
+| STK-12 | limite assumée (inchangée) | — |
+| STK-14, STK-15, STK-18, STK-21 | **ouverts** (décision du propriétaire, L08-B) ; non traités en L10 | `RAPPORT_L08_B.md` |
+| STK-22 | **nouveau, ouvert (P2)** : à 1 000 références sur le banc L10, 900 séries sont C `etalonnage_heterogene` (volumes λ = 2 à 12 dans un même profil ; le test d'homogénéité gagne en puissance avec l'effectif). Aucun seuil abaissé | `benchmark/l10/performance.json` (A 0, B 69, C 931) ; `RAPPORT_L10.md` §5 |
+| STK-23 | **nouveau, ouvert (P2)** : objectifs de performance non atteints à 1 000 références (86,8 s et 1 874 Mio contre < 20 s et < 500 Mio) ; point chaud principal : reconstitution M04 (43 s) | `benchmark/l10/performance.json` |
+
+Défauts trouvés et corrigés pendant L10 :
+
+| ID | Défaut | Correction |
+|---|---|---|
+| L10-1 | « NaN » et valeurs d'objet affichées (YAOURT) : `step` et `admissible` publiés comme objets, formatés comme nombres | schéma `/2` à plat, `num()` refuse objets et non-finis (`d76c6c5`) |
+| L10-2 | Un jeu ancien mais cohérent présenté comme décision actuelle | fraîcheur à trois états, `verify` 409 `consultation_historique` (`d76c6c5`) |
+| L10-3 | Après un recalcul le même jour, la réponse et le rapprochement saisis disparaissaient du suivi (« Sans réponse ») | la décision répondue prime (D-M05-99, `df27545`) |
+| L10-4 | Une information importée le jour de la décision (promotion, commande, relevé) n'était pas lue et rien ne le disait | comptée et signalée ; promotion du jour publiée (D-M05-97, `df27545`) |
+| L10-5 | Mode simple : noms de tables (`purchase_order_line`…) en Préparation, classes de profil (`baisse_de_niveau`) dans le filtre du suivi | libellés ; filtre de profil en mode expert (`df27545`) |
+| L10-6 | Mots courts coupés (« inconnu / e ») dans les tableaux (`overflow-wrap: anywhere`) | `break-word` (`df27545`) |
+| L10-7 | À 320 px, étiquettes « Décision » / « Rupture projetée » superposées aux graduations | étiquettes à droite du trait (`df27545`) |
+| L10-8 | La formule « Non évalué — historique insuffisant. » n'était pas affichée dans l'interface (seulement un décompte) | affichée par règle (`df27545`) |
+| L10-9 | À 320 px, bandeau des recommandations comprimé par le bouton | bouton à la ligne (`df27545`) |
+| L10-10 | **ouvert (mineur)** : à 320 px, le bouton « Ce qu'il manque et comment le compléter » dépasse légèrement de sa carte (aucun débordement de page) | capture `15-320-01-vue-ensemble.png` |

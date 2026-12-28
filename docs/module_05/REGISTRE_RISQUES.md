@@ -1,0 +1,17 @@
+# M05 — Registre des risques (ouvert en L10, 28/12/2026)
+
+Risques **ouverts** du module 05 après L10. Les défauts techniques sont dans `REGISTRE_DEFAUTS_STOCK.md` ; ce registre
+dit ce qui peut tromper un utilisateur ou un décideur, et ce qui le contient.
+
+| ID | Risque | Gravité | Contenu par | Suite proposée |
+|---|---|---|---|---|
+| R-L10-1 | **Aucune validation indépendante** : les A du supermarché reposent sur un transfert observé sur 3 graines de développement (L09-A) ; graines finales 95001-95010 fermées | élevée | qualification « expérimentale » affichée, avertissement dans chaque jeu, aucune adoption commerciale | L11 (`PROTOCOLE_L11.md`, proposé) |
+| R-L10-2 | **Information du jour non lue** : une décision au jour `t` ne lit que ce qui était connu au début de `t` ; un relevé ou une promotion importés le matin ne sont lus que le lendemain | moyenne | lignes comptées et signalées dans le bandeau (`known_after_decision`), promotion du jour publiée (D-M05-97) | décision du propriétaire : garder la convention (cohérente avec la simulation) ou admettre une heure de décision déclarée par l'espace ; à pré-enregistrer avant toute mesure |
+| R-L10-3 | **Promotions non intégrées à la prévision** : une A touchée devient B ; l'effet d'une promotion n'est jamais chiffré | moyenne | déclassement A → B, texte « non prise en compte », simulateur sous hypothèses | une comparaison avec plan M04 exigerait un protocole pré-enregistré et un étalonnage avec plan (hors L11) |
+| R-L10-4 | **Hétérogénéité d'étalonnage à grande échelle** (STK-22) : 900 C sur 1 000 au banc L10 quand les volumes d'un même profil varient fortement | moyenne | C publié avec motif ; aucun seuil abaissé | profils de volume plus fins, à pré-enregistrer ; le banc L10 n'est pas représentatif d'un vrai magasin à 1 000 références |
+| R-L10-5 | **Performance** (STK-23) : 86,8 s et 1 874 Mio à 1 000 références (objectif < 20 s, < 500 Mio) ; 10 000 non mesuré (RAM) | moyenne | calcul en tâche de fond, annulable, jeu précédent consultable ; garde-fou mémoire ; plafond `MAX_SERIES` | reconstitution M04 (43 s, code M04) et chaîne de décision (24 s) à optimiser ; mesure à 10 000 sur machine adaptée |
+| R-L10-6 | **Mesures du suivi lues comme performance du moteur** | moyenne | texte « ces mesures décrivent vos décisions… elles ne mesurent pas la qualité du moteur » ; effectifs publiés ; « non évalué » avec motif | aucune |
+| R-L10-7 | **Absence d'alerte lue comme bonne santé** ; dérive d'un profil minoritaire invisible tant que l'effectif est faible (STK-11) | faible à moyenne | « Aucune alerte ne signifie pas une bonne performance » ; règles et effectifs minimaux publiés | alerte par profil agrégé, à pré-enregistrer |
+| R-L10-8 | **Volume du journal** : ≈ 112 Mo par an pour 100 références, ≈ 1,12 Go pour 1 000 (non compressé, 7 décisions par semaine) | faible | archivage mensuel vérifié (simulation par défaut) | confirmer la cadence réelle ; compression mesurée à l'usage |
+| R-L10-9 | **Onglet Prévisions (M04)** : la règle Z1 reste visible dans l'onglet Prévisions, hors du périmètre M05 | faible | mode simple de Stocks sans code interne | revue de l'onglet Prévisions (M04) |
+| R-L10-10 | STK-14, STK-15, STK-18, STK-21 (L08-B) : réseau, fournisseur variable, pièces sans A positive ; auto-dégradation par la censure ; péremption ; délais variables | élevée pour ces profils | « aucune politique recommandable » ; profil jamais déduit ; qualification limitée au supermarché | hors L10 ; décision du propriétaire |

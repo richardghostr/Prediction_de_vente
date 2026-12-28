@@ -167,3 +167,10 @@ globale. Les graines finales 95001-95010 restent fermées. Conditions pour L09 :
 - L09-B/C : import, réglages, API, interface et exports livrés ; critères du plan L09 vérifiés par tests
   (`test_m05_l09_api.py`), recette HTTP (53/53) et navigateur Edge (43/43, 375 / 768 / 1 366 px), graine 50597.
 - Restent fermés : 95001-95010, 91001-91005, 33201. Réserve : 50586, 50599. L10 non commencé.
+
+## 13. Consolidation L10 (28/12/2026)
+
+- Aucune nouvelle comparaison scientifique : promotions traitées par déclassement prudent (D-M05-90), sans mesure
+  d'effet ; optimisations vérifiées par empreinte fonctionnelle (aucune décision changée).
+- Recette L10 : graine 50599 **consommée** (HTTP 46/46, navigateur 52/52). Libre : 50586.
+- L11 : `PROTOCOLE_L11.md` **proposé, non gelé, non exécuté** ; 95001-95010, 91001-91005 et 33201 restent fermées.
