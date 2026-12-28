@@ -518,7 +518,7 @@ def readiness(ws, organization_id: str) -> Dict[str, Any]:
 def schema() -> Dict[str, Any]:
     out = C.schema()
     out["manual_tables"] = ["stock_snapshot", "lead_time", "purchase_order_line", "receipt", "order_constraint",
-                            "item_setting"]
+                            "item_setting", "promotion"]
     return out
 
 

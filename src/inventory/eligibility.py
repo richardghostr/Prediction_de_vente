@@ -131,6 +131,11 @@ CATALOG: Dict[str, tuple] = {
                                            "Importez vos commandes ouvertes ou déclarez qu'il n'y en a aucune."),
     "reste_a_recevoir_inconnu": (B, "Reste à recevoir inconnu (annulation inconnue).", "reste à recevoir",
                                  "Indiquez la quantité annulée ou reçue."),
+    # M05-L10-B : promotion annoncée sur la période de protection, que la prévision utilisée ne prend pas en compte
+    "promotion_non_prise_en_compte": (B, "Une promotion annoncée tombe pendant la période couverte par cette commande, "
+                                         "mais la prévision ne la prend pas en compte : la quantité suppose des ventes "
+                                         "sans promotion.", "effet de la promotion",
+                                      "Décidez vous-même de la quantité supplémentaire, ou simulez votre hypothèse."),
     "commande_en_retard_date_inconnue": (B, "Commande en retard sans nouvelle date.", "date de réception",
                                          "Indiquez la nouvelle date prévue."),
     "date_reception_inconnue": (B, "Date de réception prévue inconnue.", "date de réception",

@@ -128,10 +128,13 @@ def _clean(v: Any) -> Any:
 
 
 # ------------------------------------------------------------------------------------------------ entrées
-def inventory_digest(workspace: Path) -> str:
-    """Version de l'inventaire : empreinte de la liste des lots publiés (ordre compris)."""
+def inventory_digest(workspace: Path, table: Optional[str] = None, exclude: Optional[str] = None) -> str:
+    """Version de l'inventaire : empreinte de la liste des lots publiés (ordre compris) ; `table` : une seule table ;
+    `exclude` : toutes sauf une."""
     m = ST.manifest(workspace)
-    return _digest([(b.get("id"), b.get("table")) for b in m.get("batches", [])])[:16]
+    return _digest([(b.get("id"), b.get("table")) for b in m.get("batches", [])
+                    if (table is None or b.get("table") == table) and (exclude is None or b.get("table") != exclude)
+                    ])[:16]
 
 
 def _active_run(ws) -> Tuple[str, Path, Dict[str, Any]]:
@@ -526,8 +529,9 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         chain = dec._chain(0, view)
         for key in keys:
             rec = dec.records.get(key) or {}
-            results[key] = _undetermined_supplier(
-                _entry(key, ids[key], chain[key], rec, dec.contract.get(key), suppliers_info[key], unit, src, t))
+            results[key] = _with_promotions(_undetermined_supplier(
+                _entry(key, ids[key], chain[key], rec, dec.contract.get(key), suppliers_info[key], unit, src, t)),
+                frames.get("promotion"), frames.get("calendar"), t, selected)
     meta = {
         "schema": SCHEMA, "engine_version": ENGINE_VERSION, "organization_id": organization_id, "workspace": ws.slug,
         "decision_date": str(t.date()), "computed_at": _now(), "computed_by": actor,
@@ -536,6 +540,9 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         "dataset_version_id": dsv, "run_id": run_id, "run_dataset_version_id": run.get("dataset_version_id"),
         "active_model": selected, "procedure": proc.as_dict(), "procedure_refusal": refusal,
         "inventory_version": inventory_digest(ws.path), "settings_revision": settings["revision"],
+        "promotion_version": inventory_digest(ws.path, "promotion"),
+        "inventory_version_excluding_promotions": inventory_digest(ws.path, exclude="promotion"),
+        "forecast_scenario": FORECAST_SCENARIO,
         "settings": DS.describe(settings), "policy": policy, "service_level": DS.QUALIFIED_LEVEL,
         "series": len(results), "reconstitution": {k: v for k, v in (binfo or {}).items()
                                                    if k in ("cache", "origines_calculees", "reentrainements",
@@ -560,6 +567,86 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))
     _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": meta["set_id"], "at": _now()}))
     return {k: v for k, v in doc.items() if k != "recommendations"}
+
+
+# M05-L10-B : la prévision M05 est émise SANS plan promotionnel (scénario M04 `sans_plan`), le même que celui de
+# l'étalonnage : transmettre un plan au seul modèle de production rendrait la prévision incompatible avec son
+# étalonnage. Une promotion annoncée n'est donc jamais « prise en compte » ; elle est publiée, et une décision A
+# touchée par elle est déclassée en B. Aucun coefficient promotionnel ; aucune promotion déduite d'un pic.
+FORECAST_SCENARIO = "sans_plan"
+READS_PLANNED = {"naive": False, "seasonal_naive": False, "weekday_mean": False, "ets": False,
+                 "lightgbm": True, "xgboost": True, "global_gbm": True}      # ensemble : selon ses membres (None)
+PROMO_REASON = "promotion_non_prise_en_compte"
+
+
+def _promotion_versions(frame: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+    """Dernière version CONNUE de chaque promotion (modification et annulation = nouvelles lignes)."""
+    if frame is None or frame.empty:
+        return None
+    key = [c for c in C.TABLES["promotion"]["key"] if c in frame.columns]
+    f = frame.copy()
+    for c in key:
+        f[c] = f[c].astype(object).where(f[c].notna(), "")
+    order = ["known_at", "effective_date"] + (["_seq"] if "_seq" in f.columns else [])
+    return f.sort_values(order, kind="stable").drop_duplicates(subset=key, keep="last")
+
+
+def _closed_days(cal: Optional[pd.DataFrame], store: str) -> set:
+    if cal is None or cal.empty:
+        return set()
+    g = cal[(cal["kind"] == "ouverture") & (cal["store_id"].astype(str) == store) & (cal["day_status"] == "ferme")]
+    return {pd.Timestamp(d).normalize() for d in g["effective_date"]}
+
+
+def _with_promotions(entry: Dict[str, Any], promos: Optional[pd.DataFrame], cal: Optional[pd.DataFrame],
+                     t: pd.Timestamp, model: Optional[str]) -> Dict[str, Any]:
+    """P0-P9 (L10-B) : seules les promotions connues à t (`known_at` ≤ t) et visant ce produit dans ce magasin (ou
+    tous les magasins) sont lues ; dernière version connue ; annulée = sans effet ; chevauchement de la période de
+    protection [t, t + durée max] ; A touché → B `promotion_non_prise_en_compte` ; B/C : motif ajouté, niveau
+    inchangé."""
+    store, product = entry["store_id"], entry["product_id"]
+    durations = (entry.get("protection") or {}).get("durations") or []
+    end = t + pd.Timedelta(days=int(max(durations)) if durations else H)
+    versions = _promotion_versions(promos)
+    declared = []
+    if versions is not None:
+        v = versions[(versions["product_id"].astype(str) == product) &
+                     ((versions["store_id"] == "") | (versions["store_id"].astype(str) == store))]
+        closed = _closed_days(cal, store)
+        for r in v.sort_values(["start_date", "promotion_id"]).to_dict("records"):
+            s, e = pd.Timestamp(r["start_date"]).normalize(), pd.Timestamp(r["end_date"]).normalize()
+            if e < t or s > end:
+                continue                                                   # hors de la période de protection
+            days = set(pd.date_range(max(s, t), min(e, end)))
+            declared.append({
+                "promotion_id": str(r["promotion_id"]), "start_date": str(s.date()), "end_date": str(e.date()),
+                "known_at": pd.Timestamp(r["known_at"]).isoformat(), "status": r["status"],
+                "scope": "tous les magasins" if r["store_id"] == "" else "ce magasin",
+                "description": None if C.is_missing(r.get("description")) else str(r["description"]),
+                "active": r["status"] == "prevue",
+                "overlaps_closure": bool(days & closed),
+                "stockout_at_decision": bool((entry.get("projection") or {}).get("status") == "stockout")})
+    active = [p for p in declared if p["active"]]
+    entry = {**entry, "promotions": {
+        "declared": declared, "forecast_scenario": FORECAST_SCENARIO, "model": model,
+        "model_reads_promotions": READS_PLANNED.get(model or ""), "plan_used": False,
+        "taken_into_account": False if active else None,
+        "simulated_effect": None,
+        "effect_note": "Aucun effet de promotion n'est estimé ni ajouté : la prévision suppose des ventes sans "
+                       "promotion. Une quantité supplémentaire reste votre décision (simulateur : vos hypothèses).",
+        "limit": "Les promotions annoncées sont publiées mais jamais intégrées à la prévision de stock (étalonnage "
+                 "sans plan) ; une promotion non annoncée n'est jamais déduite d'un pic de ventes."}}
+    if not active:
+        return entry
+    r = _reason(PROMO_REASON)
+    reasons = [x for x in entry.get("reasons") or [] if x["code"] != PROMO_REASON]
+    if entry["level"] == E.A:
+        q = entry.get("quantities") or {}
+        sit = "quantite_conditionnelle" if q.get("proposal") is not None else "action_a_examiner"
+        return {**entry, "level": E.B, "level_text": LEVEL_TEXT[E.B], "situation": sit,
+                "situation_text": SITUATIONS[sit], "executable": False, "executable_quantity": None,
+                "reasons": [r] + reasons, "primary_reason": r, "downgraded_from": E.A}
+    return {**entry, "reasons": reasons + [r]}
 
 
 def _undetermined_supplier(entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -783,7 +870,10 @@ def staleness(ws, doc: Mapping[str, Any]) -> Dict[str, Any]:
         rid = None
     if rid != doc.get("run_id"):
         changes.append("nouveau modèle de prévision")
-    if inventory_digest(ws.path) != doc.get("inventory_version"):
+    if inventory_digest(ws.path, "promotion") != doc.get("promotion_version"):
+        changes.append("plan promotionnel modifié")
+    previous = doc.get("inventory_version_excluding_promotions", doc.get("inventory_version"))
+    if inventory_digest(ws.path, exclude="promotion") != previous:
         changes.append("nouvelles données de stock")
     try:
         s = DS.read(ws.path)

@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 SCHEMA = "horizon.inventory"
-VERSION = "1.1"           # 1.1 (M05-L09-B) : table additive `item_setting` ; lots 1.0 relus tels quels
+VERSION = "1.2"           # 1.1 (L09-B) : `item_setting` ; 1.2 (L10-B) : `promotion` ; lots antérieurs relus tels quels
 
 KNOWN, DECLARED, ESTIMATED, UNKNOWN = "connue", "déclarée", "estimée", "inconnue"
 VALUE_STATUSES = (KNOWN, DECLARED, ESTIMATED, UNKNOWN)
@@ -42,6 +42,7 @@ STOCK_MEASURES = ("physique", "disponible", "reserve", "initial", "final", "en_t
 NEGATIVE_ALLOWED = {"disponible"}                          # avertissement seulement
 ORDER_STATUSES = ("ouverte", "partiellement_recue", "recue", "annulee")
 CALENDAR_KINDS = ("ouverture", "livraison")
+PROMOTION_STATUSES = ("prevue", "annulee")              # M05-L10-B : une annulation est une nouvelle version
 CALENDAR_STATUSES = ("ouvert", "ferme")
 COST_KINDS = ("achat_unitaire", "possession_taux_annuel", "commande_fixe", "rupture_unitaire")
 # M05-L09-B : réglages déclarés par article. Valeur connue / inconnue / contrainte explicitement inexistante
@@ -200,6 +201,22 @@ TABLES: Dict[str, Dict[str, Any]] = {
             FieldDef("setting", "enum", True, "Réglage déclaré.", tuple(ITEM_SETTINGS)),
             FieldDef("value", "text", True, "Valeur déclarée (vide refusé : une absence n'est jamais 0)."),
             FieldDef("unit", "text", False, "Unité d'une capacité ou d'un stock minimal."),
+        ),
+        "quantities": (),
+    },
+    "promotion": {
+        "label": "Promotions annoncées (facultatives)",
+        "key": ("organization_id", "promotion_id", "store_id", "product_id"),
+        "fields": (
+            FieldDef("promotion_id", "id", True, "Identifiant de l'opération promotionnelle."),
+            FieldDef("store_id", "id", False, "Magasin ; vide = tous les magasins."),
+            FieldDef("product_id", "id", True, "Produit concerné."),
+            FieldDef("start_date", "date", True, "Premier jour de la promotion."),
+            FieldDef("end_date", "date", True, "Dernier jour de la promotion (inclus)."),
+            FieldDef("status", "enum", True, "prevue ou annulee (une modification ou une annulation est une nouvelle "
+                                             "ligne, connue à sa propre date ; le passé n'est jamais réécrit).",
+                     PROMOTION_STATUSES),
+            FieldDef("description", "text", False, "Libellé de l'opération (facultatif)."),
         ),
         "quantities": (),
     },
@@ -375,6 +392,9 @@ def _semantic_checks(kind: str, out: pd.DataFrame, flag) -> None:
              "Montant sans devise : refusé (aucune devise supposée).")
     elif kind == "perishability":
         flag(out["lot_quantity"].notna() & out["unit"].isna(), "unite_absente", "Quantité de lot sans unité.")
+    elif kind == "promotion":
+        flag(out["start_date"].notna() & out["end_date"].notna() & (out["end_date"] < out["start_date"]),
+             "dates_promotion_incoherentes", "Fin de promotion antérieure à son début.")
     elif kind == "item_setting":
         s, v = out["setting"], out["value"].astype("string").str.strip().str.lower()
         bad = pd.Series(False, index=out.index)

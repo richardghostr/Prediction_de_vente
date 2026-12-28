@@ -34,7 +34,7 @@ const SORT_LABEL = { attention: "Priorité", produit: "Produit", magasin: "Magas
 const TABLE_LABEL = {
   stock_snapshot: "Relevé de stock", lead_time: "Délai fournisseur", purchase_order_line: "Commande fournisseur",
   receipt: "Réception", order_constraint: "Contrainte de commande", item_setting: "Réglage d'article",
-  calendar: "Calendrier", cost: "Coût", perishability: "Péremption (lots)",
+  calendar: "Calendrier", cost: "Coût", perishability: "Péremption (lots)", promotion: "Promotion annoncée",
 };
 
 const qty = (v, unit) => v == null ? '<span class="muted">inconnue</span>' : `<span class="num">${num(v)}</span>${unit ? ` <span class="muted">${esc(unit)}</span>` : ""}`;
@@ -58,6 +58,16 @@ function leadText(p) {
 }
 const LEAD_SOURCE = { declare: "déclaré", mesure: "mesuré sur vos commandes", hypothese: "hypothèse", scenarios_declares: "scénarios déclarés" };
 const plur = (v, w) => `${num(v, Number.isInteger(v) ? 0 : 1)} ${w}${Math.abs(v) >= 2 ? "s" : ""}`;
+// L10-B : promotions annoncées (déclarées, connues à la date de décision) ; jamais déduites, jamais chiffrées
+function promoHtml(r, c) {
+  const p = r.promotions;
+  if (!p || !p.declared?.length) return "";
+  const rows = p.declared.map((x) => `<li><b>${esc(x.description || x.promotion_id)}</b> : du ${date(x.start_date)} au ${date(x.end_date)} (${esc(x.scope)})${x.active ? "" : " — <i>annulée, sans effet</i>"}${x.overlaps_closure ? " — chevauche une fermeture déclarée" : ""}<span class="xs muted"> · connue le ${dateTime(x.known_at)}</span></li>`).join("");
+  const active = p.declared.some((x) => x.active);
+  return `<details open data-promotions><summary>Promotions annoncées (${p.declared.length})</summary><ul class="small">${rows}</ul>
+    ${active ? `<p class="small"><b>Non prise en compte par la prévision :</b> la quantité suppose des ventes sans promotion. Aucun effet de promotion n'est estimé ; une quantité supplémentaire reste votre décision.</p>` : ""}
+    ${c.expert ? `<p class="xs muted">Scénario de prévision : ${esc(p.forecast_scenario)} · modèle : ${esc(p.model || "inconnu")} (${p.model_reads_promotions === true ? "sait lire un plan, non transmis : étalonnage sans plan" : p.model_reads_promotions === false ? "ne lit pas les promotions" : "selon ses membres"}) · ${esc(p.limit)}</p>` : ""}</details>`;
+}
 const levelBadge = (lv) => lv && LEVEL[lv] ? `<span class="badge ${LEVEL[lv].cls}" title="${esc(LEVEL[lv].text)}">${esc(LEVEL[lv].short)}</span>`
   : '<span class="badge info" title="Recommandation non calculée">—</span>';
 const indisponible = (motif) => `<span class="muted" title="${esc(motif || "")}">indisponible</span>`;
@@ -298,7 +308,7 @@ function action(r, unit, c, d) {
       ${qn.excess != null ? `<dt>Excédent dû au conditionnement</dt><dd>${qty(qn.excess, unit)}</dd>` : ""}
       ${qn.deficit != null ? `<dt>Déficit de l'alternative inférieure</dt><dd>${qty(qn.deficit, unit)}</dd>` : ""}
     </dl>${typeof qn.question === "string" ? `<p class="small"><b>Question :</b> ${esc(qn.question)}</p>` : ""}` : "";
-  const why = `
+  const why = `${promoHtml(r, c)}
     <details open><summary>Pourquoi cette quantité ?</summary><ul class="small">${(r.explanation || []).map((x) => `<li>${esc(typeof x === "string" ? x : x.text || JSON.stringify(x))}</li>`).join("") || "<li>Aucune quantité calculée.</li>"}</ul></details>
     <details><summary>Pourquoi cette date ?</summary><p class="small">Décision au ${date(d.reference_date)}${leadText(r.protection)}${r.expected_arrival?.length ? ` ; arrivée attendue : ${r.expected_arrival.map(date).join(", ")}` : ""}.</p></details>
     <details><summary>Risque avant la réception</summary><p class="small">${risk && risk.measured ? (risk.projected_shortfall ? `Manque projeté de ${qty(risk.projected_shortfall, unit)} avant le ${date(risk.until)}${risk.first_date ? `, dès le ${date(risk.first_date)}` : ""} : une commande passée aujourd'hui n'arrive pas à temps.` : `Aucun manque projeté avant le ${date(risk.until)}.`) : "Non mesuré (projection indisponible)."}</p></details>
