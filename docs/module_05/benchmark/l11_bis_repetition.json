@@ -1,0 +1,53 @@
+{
+ "objet": "Répétition générale L11-BIS (charge factice, étiquettes négatives, hors dépôt) ; aucune graine scientifique",
+ "date": "2026-12-28",
+ "runner": "tests/validation/runner_m05_l11_bis.py",
+ "sha": "667c42797823836c940bdde59f02d0b2f6df90aa",
+ "arbre_propre": true,
+ "executable": "…\\Horizon\\venv\\Scripts\\python.exe",
+ "interpreteur_reel": "…\\Python314\\python.exe",
+ "nominale": {
+  "code": 0,
+  "duree_s": 24.8,
+  "unites_ok": 70,
+  "incidents": 0,
+  "etat": "termine",
+  "deuxieme_ouverture": 1,
+  "deuxieme_ouverture_motif": "ouverture refusée : campagne déjà ouverte (sceau ou marqueur présent) ; aucun rejeu, même dans un autre dossier.",
+  "reprise_apres_cloture": 1,
+  "reprise_motif": "reprise refusée : campagne close (analyse définitive ou arrêt systémique)."
+ },
+ "interrompue_reprise": {
+  "unites_avant_coupure": 25,
+  "unite_en_cours_coupee": "simplifie/-5/ecommerce.json.encours",
+  "unite_orpheline_vivante": false,
+  "etat_apres_coupure": "interrompu",
+  "anomalies": {
+   "simplifie/-5/ecommerce.json": "partiel"
+  },
+  "analyse_pendant_interruption": "analyse_provisoire.json",
+  "code_reprise": 0,
+  "duree_reprise_s": 29.7,
+  "unites_ok_total": 70,
+  "doublons": 0,
+  "terminees_recalculees": 0,
+  "verrou_orphelin_ecarte": 1,
+  "calcul_interrompu_conserve": 1,
+  "etat_final": "termine"
+ },
+ "incident": {
+  "code": 1,
+  "unites_ok": 69,
+  "incidents": [
+   "simplifie/-4/pieces.json"
+  ],
+  "arret_systemique": 0,
+  "code_reprise": 0,
+  "unites_ok_apres_reprise": 69,
+  "incidents_apres_reprise": 1,
+  "etat": "non_concluant"
+ },
+ "processus_restants": [],
+ "resultats_finals_dans_le_depot": false,
+ "note": "exécutée au SHA du runner corrigé ; le gel ne modifie ensuite que la ligne de statut du protocole"
+}
