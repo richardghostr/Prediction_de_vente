@@ -1,0 +1,121 @@
+Horizon
+Prévision des ventes
+RL
+recette-l10-supermarche
+Espace entreprise
+Tableau de bord
+1
+Prévisions
+2
+Données
+3
+Fiabilité
+4
+Stocks
+5
+FIABILITÉ DES PRÉVISIONS
+± 27 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 22 août 2025
+Simple
+Expert
+Thème sombre
+Stocks
+recette-l10-supermarche · données jusqu'au 22 août 2025
+Synthetic L03 A
+Déconnexion
+Rechercher
+Ctrl K
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Suivi des décisions
+Fournisseurs
+Préparation des données
+Imports et saisie
+Recommandations périmées Décision au 23 août 2025 · ventes connues jusqu'au 22 août 2025 · dernier relevé de stock : 22 août 2025 · calculé le 28 déc. 2026, 02:05
+Changements depuis le calcul : nouvelles données de stock. Le jeu reste consultable mais ne peut plus servir de décision actuelle.
+3 lignes importées après le début du jour de décision, non lues par ce calcul. Des informations importées après le début du jour de décision ne sont pas lues par ce calcul (une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au calcul de la prochaine date de décision.
+Limites de ces propositions
+Calcul annulé : le jeu précédent reste en vigueur Calcul annulé : aucun jeu n'a été publié ; le jeu précédent reste consultable.
+Recalculer
+Vos priorités aujourd'hui
+8 produit(s) à regarder, dans cet ordre
+Consultation historique ces priorités décrivent la date de décision du jeu, pas aujourd'hui.
+Rupture actuelle · 1
+Voir la liste
+YAOURT · M1 (aussi : Rupture avant livraison, Péremption proche)
+Rupture projetée avant la réception · 5
+Voir la liste
+007 · M1
+FROM-KG · M1 (aussi : À examiner)
+LAIT-001 · M1
+PROMO-1 · M1 (aussi : À examiner)
+LAIT-001 · M2 (aussi : Réception en retard, À examiner)
+Commande à examiner · 1
+Voir la liste
+PIECE-RARE · M1
+Informations bloquantes · 1
+Voir la liste
+BEURRE · M2
+Règles utilisées
+Références suivies
+8
+sur 8 référence(s) · au 23 août 2025
+En rupture
+1
+sur 7 référence(s) · au 23 août 2025
+Rupture projetée avant livraison
+6
+sur 8 référence(s) · au 23 août 2025
+Surstock possible
+0
+sur 8 référence(s) · au 23 août 2025
+Références avec commande en attente
+1
+sur 8 référence(s) · au 23 août 2025
+Réceptions en retard
+1
+sur 8 référence(s) · au 23 août 2025
+Lots périmant sous 7 jours
+1
+sur 8 référence(s) · au 23 août 2025
+Produits à examiner
+4
+sur 8 référence(s) · au 23 août 2025
+Propositions calculées (niveau A)
+3
+sur 8 référence(s) · au 23 août 2025
+Que signifient les niveaux ?
+Aucun score : un niveau dit ce que vous pouvez faire du résultat
+A
+Proposition calculée · 3 produit(s)
+Proposition calculée par le moteur, sous réserve de la qualification applicable. À vérifier avant toute commande.
+Voir ces produits
+B
+Simulation sous hypothèses · 3 produit(s)
+Le calcul repose sur des hypothèses : quantité indicative, à confirmer par une personne.
+Voir ces produits
+C
+Décision humaine · 2 produit(s)
+Le système ne peut pas proposer de quantité : une personne décide, avec les informations disponibles.
+Voir ces produits
+Qualité des données
+Ce qui est connu, sans rien inventer
+Références suivies
+8
+Avec un relevé de stock
+7
+Avec une recommandation
+8
+Sans relevé de stock
+1
+
+Commande chaque semaine, le samedi ; la vente est perdue en rupture ; niveau de service visé 0,90 ; réentraînement des modèles tous les 28 jours.
+
+Ce qu'il manque et comment le compléter

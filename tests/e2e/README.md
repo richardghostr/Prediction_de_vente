@@ -33,3 +33,20 @@ node tests/e2e/browser_recette_m05_l09.mjs 8031 <creds.json> <qa>/preuves <qa>/r
 ```
 
 Preuves archivées : `docs/module_05/benchmark/l09/recette/` (sans identifiants).
+
+## Recette M05-L10 (suivi des décisions, promotions, fraîcheur, tâche de fond)
+
+Graine 50599 (réservée à cette recette, **consommée** le 28/12/2026). Serveur isolé lancé avec
+`HORIZON_ENV=development`, `HORIZON_COOKIE_SECURE=0`, `HORIZON_WARMUP=0` et `HORIZON_TODAY=2025-08-23` (lendemain du
+dernier jour de ventes synthétiques : décision du jour). La préparation en processus utilise
+`HORIZON_ENFORCE_TRAINING_CONTEXT=0` pour elle seule (comme L09).
+
+```
+python -X utf8 tests/e2e/http_recette.py prepare                          # comptes neufs, WORKSPACES_DIR vide
+python -X utf8 tests/e2e/recette_m05_l10.py 8041 <qa>/recette_http.json   # 46 contrôles (§21)
+node tests/e2e/browser_recette_m05_l10.mjs 8041 <creds.json> <qa>/preuves <qa>/recette_http.json   # 52 contrôles, Edge
+```
+
+Le scénario navigateur dépend de l'état laissé par la recette HTTP (jeu périmé après une correction antidatée) :
+rejouer les deux sur un dossier neuf. Preuves archivées : `docs/module_05/benchmark/l10/recette/` (identifiants
+masqués ; captures 320, 390 et 1 366 px, clair, sombre, simple et expert ; textes des pages 768 et 1 920 px).

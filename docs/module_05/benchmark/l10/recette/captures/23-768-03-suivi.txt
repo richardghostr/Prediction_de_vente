@@ -1,0 +1,106 @@
+Horizon
+Prévision des ventes
+RL
+recette-l10-supermarche
+Espace entreprise
+Tableau de bord
+Prévisions
+Données
+Fiabilité
+Stocks
+FIABILITÉ DES PRÉVISIONS
+± 27 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 22 août 2025
+Simple
+Expert
+Thème sombre
+Stocks
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Suivi des décisions
+Fournisseurs
+Préparation des données
+Imports et saisie
+Décision du jour Décision au 23 août 2025 · ventes connues jusqu'au 22 août 2025 · dernier relevé de stock : 22 août 2025 · calculé le 28 déc. 2026, 02:05
+Ces propositions peuvent servir à préparer les commandes d'aujourd'hui, après vérification.
+5 lignes importées après le début du jour de décision, non lues par ce calcul. Des informations importées après le début du jour de décision ne sont pas lues par ce calcul (une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au calcul de la prochaine date de décision.
+Limites de ces propositions
+Recalculer
+« Suivie » signifie que vous retenez la quantité proposée : ce n'est pas une commande passée. Horizon ne transmet rien au fournisseur ; déclarez la commande réelle pour la rapprocher. Ces mesures décrivent vos décisions et vos données déclarées ; elles ne mesurent pas la qualité du moteur.
+Du 
+au 
+Tous les statuts
+Suivie (quantité proposée retenue)
+Modifiée
+Refusée
+Reportée
+Commande passée hors proposition
+Sans réponse
+Tous les niveaux
+A · Proposition calculée
+B · Simulation sous hypothèses
+C · Décision humaine
+Filtrer
+Effacer
+Vos décisions
+Suivies
+13 %
+n = 1 sur 8 · retours déclarés par les utilisateurs
+Modifiées
+13 %
+n = 1 sur 8 · retours déclarés par les utilisateurs
+Refusées
+25 %
+n = 2 sur 8 · retours déclarés par les utilisateurs
+Sans réponse
+38 %
+n = 3 sur 8 · retours déclarés par les utilisateurs
+Commandes rapprochées
+13 %
+n = 1 sur 8 · rapprochements explicites commande ↔ décision
+Ce qui s'est passé ensuite
+Relevés à zéro
+25 %
+n = 2 sur 8 · relevés de stock déclarés
+Durée des ruptures relevées
+1 j
+n = 2 sur 2 · relevés de stock déclarés
+Délai réalisé
+0 j
+n = 1 sur 1 · réceptions déclarées
+Délai prévu
+3 j
+n = 1 sur 1 · décisions figées
+Surstock
+non évalué
+Non évalué : aucune référence de surstock observée n'est définie (la référence du moteur est simulée, jamais observée).
+Gaspillage
+non évalué
+Non évalué : aucune perte ni démarque n'est déclarée dans l'inventaire.
+Comment ces mesures sont calculées
+Alertes
+Aucune alerte ne signifie pas une bonne performance : seules les règles ci-dessous sont vérifiées. Règles alertes-1 ; aucune action automatique.
+Incident PROMO-1 · M1 — Dernier relevé de stock à 0.
+Incident YAOURT · M1 — Dernier relevé de stock à 0.
+Qualité des données BEURRE · M2 — Aucun relevé de stock connu.
+Règles et effectifs
+Refus fréquents : Non évalué — historique insuffisant. (8 produits)
+Ruptures fréquentes : Non évalué — historique insuffisant. (8 produits)
+8 décision(s)
+Date	Produit	Magasin	Niveau	Proposé	Votre décision	Retenu	Commande
+23 août 2025	LAIT-001	M2	B	inconnue	Sans réponse	—	Aucune
+23 août 2025	BEURRE	M2	C	inconnue	Sans réponse	—	Aucune
+23 août 2025	YAOURT	M1	A	138 pièces	Refusée (Place en réserve)	—	Aucune
+23 août 2025	PROMO-1	M1	B	108 pièces	Sans réponse	—	Aucune
+23 août 2025	PIECE-RARE	M1	C	inconnue	Reportée (Fournisseur)	—	Aucune
+23 août 2025	LAIT-001	M1	A	108 pièces	Refusée (Trésorerie)	—	Aucune
+23 août 2025	FROM-KG	M1	B	144 kg	Modifiée (Place en réserve)	18 kg	Aucune
+23 août 2025	007	M1	A	132 pièces	Suivie (quantité proposée retenue)	132 pièces	Commande rapprochée
+Page 1 sur 1

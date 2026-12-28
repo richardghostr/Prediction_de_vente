@@ -1,0 +1,49 @@
+Horizon
+Prévision des ventes
+RL
+recette-l10-supermarche
+Espace entreprise
+Tableau de bord
+1
+Prévisions
+2
+Données
+3
+Fiabilité
+4
+Stocks
+5
+FIABILITÉ DES PRÉVISIONS
+± 27 % par jour
+Moyenne
+Ventes prises en compte jusqu'au 22 août 2025
+Simple
+Expert
+Thème sombre
+Stocks
+recette-l10-supermarche · données jusqu'au 22 août 2025
+Synthetic L03 A
+Déconnexion
+Rechercher
+Ctrl K
+Stocks et réapprovisionnement
+
+Situation au 23 août 2025 · Aucune somme de quantités entre produits : les unités diffèrent (pièces, kilogrammes, litres…).
+
+Exporter l'inventaire
+Exporter les recommandations
+Vue d'ensemble
+Produits
+Suivi des décisions
+Fournisseurs
+Préparation des données
+Imports et saisie
+Décision du jour Décision au 23 août 2025 · ventes connues jusqu'au 22 août 2025 · dernier relevé de stock : 22 août 2025 · calculé le 28 déc. 2026, 02:05
+Ces propositions peuvent servir à préparer les commandes d'aujourd'hui, après vérification.
+5 lignes importées après le début du jour de décision, non lues par ce calcul. Des informations importées après le début du jour de décision ne sont pas lues par ce calcul (une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au calcul de la prochaine date de décision.
+Limites de ces propositions
+Recalculer
+Fournisseurs
+Aucune note de fournisseur : seulement des faits datés et leurs effectifs.
+Fournisseur	Lignes en attente	Partielles	En retard	Délai déclaré	Délai observé
+F1	1	0	1	3 j	aucun délai observé (aucune commande entièrement reçue)
