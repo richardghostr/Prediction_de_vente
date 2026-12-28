@@ -31,7 +31,14 @@ relevé tant que vous ne l'avez pas importée comme tel.
 Il affiche séparément la date de décision, la date des dernières ventes, celle du dernier relevé de stock et l'heure
 du calcul. **Une décision du jour est prise au début de la journée** : ce que vous importez pendant la journée est lu
 par le calcul du lendemain. Le bandeau indique combien de lignes ont été importées après ce moment et ne sont pas
-lues par le calcul affiché.
+lues par le calcul affiché, **table par table** : par exemple « Relevés de stock : 2 lignes, la plus récente
+connue le 24 août 2025, 01:00 — pas encore utilisées ». L'heure est donnée en temps universel (UTC) : l'espace ne
+déclare pas encore de fuseau horaire, et une décision en cours de journée n'est pas encore proposée.
+
+**Promotions** (fiche produit) : six lignes distinctes — annoncées et connues au moment de la décision ; détectées
+dans les ventes (jamais : Horizon ne déduit aucune promotion d'un pic) ; utilisées par la prévision (aucune) ;
+signalées seulement ; lues par le modèle ; effet sur la quantité (non évalué). Aucune quantité n'est ajustée pour une
+promotion.
 
 Le bouton **Recalculer** lance le calcul en arrière-plan : la progression s'affiche par étape, vous pouvez
 l'annuler ; tant qu'il n'est pas terminé, le calcul précédent reste affiché. Un double clic ne lance pas deux calculs.

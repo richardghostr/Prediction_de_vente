@@ -98,3 +98,29 @@ Défauts trouvés et corrigés pendant L10 :
 | L10-9 | À 320 px, bandeau des recommandations comprimé par le bouton | bouton à la ligne (`df27545`) |
 | L10-10 | **ouvert (mineur)** : à 320 px, le bouton « Ce qu'il manque et comment le compléter » dépasse légèrement de sa carte (aucun débordement de page) | capture `15-320-01-vue-ensemble.png` |
 | L10-11 | Motif de surveillance sans « stock conseillé » : 2 tests M04/unitaires en échec en CI (`38e0c31`), non lancés en local | motif « … (ancien libellé « stock conseillé ») » rétabli, assertions inchangées |
+
+## Stabilisation L10-BIS (28/12/2026) — matrice définitive avant le gel L11
+
+| ID | État après L10-BIS | Preuve |
+|---|---|---|
+| STK-01 | en partie traité (inchangé) : reste la validation finale L11 | `RAPPORT_L10_BIS.md` |
+| STK-02, STK-03, STK-08 | résolus dans les parcours (inchangé) | `test_m05_l10_stock90.py` |
+| STK-04 | ouvert (P2, M04) : couverture de suivi hebdomadaire | `tracking.py` |
+| STK-05, STK-06, STK-10 | résolus (inchangé) ; le motif de surveillance ne cite plus « stock conseillé » (contrat textuel migré, assertions renforcées) | `test_m04_l13_monitoring.py`, `tests/unit/test_tracking.py`, `test_m05_l10bis_ui.py` |
+| STK-07 | ouvert (P2, M03/M04) | — |
+| STK-09 | confiné (inchangé) | recette HTTP L10-BIS |
+| STK-11 | traité (L10-E, inchangé) | — |
+| STK-12 | limite assumée | — |
+| STK-13, STK-16, STK-17, STK-19, STK-20 | état L08 à L10 inchangé | `RAPPORT_L10.md` |
+| STK-14, STK-15, STK-18, STK-21 | **ouverts** (décision du propriétaire) ; non jugés par L11 | `RAPPORT_L08_B.md` |
+| STK-22 | **diagnostiqué, ouvert (P2)** : pas un défaut d'implémentation ; inadéquation du regroupement aux volumes hétérogènes, déclassement collectif, puissance croissante avec N ; aucun seuil changé ; pistes renvoyées à un protocole distinct | `DIAGNOSTIC_STK22.md` |
+| STK-23 | **amélioré, ouvert (P2)** : 1 000 réf. 91,5 s / 1 873 Mio → 58,8 s / 1 101 Mio (premier calcul) et 39,6 s / 852 Mio (second calcul, cache) ; cible intermédiaire atteinte au second calcul seulement ; équivalence complète à 100, 500, 1 000 | `RAPPORT_PERFORMANCE_STK23.md` |
+| STK-24 | **nouveau, résolu** : annulation d'un calcul relu du cache terminée en « erreur interne » ; `os.replace` de `job.json` refusé sous Windows pendant une lecture concurrente de l'état (défaut L10 rendu fréquent par le calcul plus rapide) ; écriture et lecture de l'état réessayées brièvement (motif M01) | recette HTTP L10-BIS (« échec » puis « annulé ») ; `test_job_state_write_and_read_survive_a_concurrent_reader`, `test_cancel_after_cached_reconstitution_is_a_clean_cancel` |
+
+Défauts trouvés et corrigés pendant L10-BIS :
+
+| ID | Défaut | Correction |
+|---|---|---|
+| L10-10 | **résolu** : à 320 px, bouton de carte plus large que sa carte | boutons de carte et de fiche repliés sur plusieurs lignes (`app.css`) ; contrôle automatique `componentOverflow` à 320, 375, 768 et 1 366 px, deux modes, deux thèmes, données extrêmes : 86/86 |
+| L10-12 | Tiroir en `width: min(920px, 100vw)` : avec une barre de défilement visible, ≈ 15 px de son bord gauche hors de la fenêtre (768 px) | `min(920px, 100%)` ; détecté par le nouveau contrôle (`test_drawer_never_wider_than_the_viewport_without_scrollbar`) |
+| L10-13 | Empreinte de code du cache limitée à dix fichiers : un changement d'un autre module de modèle ou de caractéristique aurait pu laisser relire une reconstitution périmée (avant toute livraison) | empreinte de tous les modules de `src/forecasting`, `src/evaluation`, `src/models`, `src/features`, `src/data`, `src/utils` (`test_cache_code_digest_covers_every_module_of_the_reconstitution`) |

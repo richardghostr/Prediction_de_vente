@@ -104,3 +104,28 @@ Onglet « Suivi des décisions » : filtres période / magasin / produit / fourn
 expert), mesures avec effectif, alertes et règles, tableau des décisions. Fiche produit : « Qu'avez-vous décidé ? »
 (réponse, correction) et chronologie des **seuls événements réels** (décisions, réponses, rapprochements, commandes et
 réceptions déclarées), jamais un historique reconstitué.
+
+## 9. Moment de décision et information du jour (M05-L10-BIS)
+
+Mode actuel, **référence pour L11** : `debut_de_journee`. Une décision au jour `t` lit seulement ce qui était connu
+avant 00:00 UTC du jour `t` (`known_at` horodaté par le serveur, en UTC). Le jeu publie
+`known_after_decision` = `{rows, total, tables: [{table, label, rows, latest_known_at (UTC explicite)}],
+decision_moment: {mode, fuseau, texte}, note}` : l'interface dit **quoi**, **combien** et **connu quand**, et que
+cette information sera lue par le calcul de la prochaine date de décision. Aucune heure n'est fabriquée : une
+heure absente reste absente ; l'espace ne déclare aucun fuseau (limite : « début de journée » = 00:00 UTC).
+
+## 10. Contrat intrajournalier futur (spécification, NON implémenté)
+
+Évolution jugée disproportionnée pour L10-BIS (elle change l'information disponible, donc l'équivalence avec le
+protocole de simulation) ; spécifiée pour un lot ultérieur :
+
+1. **Fuseau déclaré** par espace (réglage versionné) ; sans déclaration, le mode intrajournalier est refusé.
+2. **Heure de décision explicite** `decided_at` (horodatage complet), distincte de la date de décision ; elle entre
+   dans l'empreinte et le cache.
+3. **Heure d'effet des constats** : un relevé de stock porte l'heure à laquelle il décrit le stock (`measured_at`),
+   distincte de `known_at` ; un relevé sans heure de mesure n'est jamais placé dans la journée (il reste « fin de
+   journée précédente » ou inconnu).
+4. Ventes du jour partielles : jamais lues comme une journée complète ; aucune extrapolation.
+5. Niveau A **interdit** en intrajournalier tant que la méthode n'a pas été qualifiée par une simulation dédiée
+   (protocole distinct) ; au mieux B.
+6. L'interface affiche le mode et l'heure de décision en clair ; le mode « début de journée » reste le défaut.

@@ -50,3 +50,12 @@ node tests/e2e/browser_recette_m05_l10.mjs 8041 <creds.json> <qa>/preuves <qa>/r
 Le scénario navigateur dépend de l'état laissé par la recette HTTP (jeu périmé après une correction antidatée) :
 rejouer les deux sur un dossier neuf. Preuves archivées : `docs/module_05/benchmark/l10/recette/` (identifiants
 masqués ; captures 320, 390 et 1 366 px, clair, sombre, simple et expert ; textes des pages 768 et 1 920 px).
+
+## Recette M05-L10-BIS (stabilisation : mobile, débordements, annulation)
+
+Mêmes commandes que la recette L10, sur un dossier neuf et le même serveur isolé (port 8041) : rejeu **technique**
+des données de la graine 50599 déjà consommée, sans aucune mesure scientifique. Le scénario navigateur ajoute
+`componentOverflow()` (aucun bouton, lien, tableau, graphique, paragraphe ou badge hors de sa carte, du tiroir ou de
+la fenêtre, sauf zone à défilement horizontal) à 320, 375, 768 et 1 366 px, modes simple / expert, thèmes clair /
+sombre, et des données extrêmes injectées côté navigateur (identifiants très longs, nombres × 1 234 567). Résultat
+du 28/12/2026 : HTTP 46/46, navigateur 86/86. Preuves : `docs/module_05/benchmark/l10bis/recette/`.

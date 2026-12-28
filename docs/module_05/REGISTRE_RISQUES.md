@@ -15,3 +15,15 @@ dit ce qui peut tromper un utilisateur ou un décideur, et ce qui le contient.
 | R-L10-8 | **Volume du journal** : ≈ 112 Mo par an pour 100 références, ≈ 1,12 Go pour 1 000 (non compressé, 7 décisions par semaine) | faible | archivage mensuel vérifié (simulation par défaut) | confirmer la cadence réelle ; compression mesurée à l'usage |
 | R-L10-9 | **Onglet Prévisions (M04)** : la règle Z1 reste visible dans l'onglet Prévisions, hors du périmètre M05 | faible | mode simple de Stocks sans code interne | revue de l'onglet Prévisions (M04) |
 | R-L10-10 | STK-14, STK-15, STK-18, STK-21 (L08-B) : réseau, fournisseur variable, pièces sans A positive ; auto-dégradation par la censure ; péremption ; délais variables | élevée pour ces profils | « aucune politique recommandable » ; profil jamais déduit ; qualification limitée au supermarché | hors L10 ; décision du propriétaire |
+
+## Actualisation L10-BIS (28/12/2026)
+
+| ID | Risque | Gravité | Contenu par | Suite proposée |
+|---|---|---|---|---|
+| R-L10-2 | (actualisé) information du jour non lue | moyenne | bandeau par table : quoi, combien, connu quand (UTC) ; « une décision en cours de journée n'est pas encore proposée » | contrat intrajournalier spécifié (`CONTRAT_SUIVI_DECISIONS.md` §10), non implémenté |
+| R-L10-4 | (actualisé) STK-22 : un espace de centaines de références de volumes variés n'a presque que des C | moyenne | diagnostic publié ; aucune A trompeuse | protocole distinct (classes de volume, variance ajustée, exclusion par série) |
+| R-L10-5 | (actualisé) STK-23 : premier calcul 58,8 s / 1 101 Mio à 1 000 réf. ; 2 500 et 10 000 non mesurés | moyenne | tâche de fond, annulation, cache de reconstitution | optimiser la chaîne de décision avec preuve d'équivalence au dernier bit |
+| R-L10-11 | **Début de journée = 00:00 UTC** : aucun fuseau déclaré par espace ; pour un magasin en UTC+1 ou UTC+2, une ligne connue entre minuit local et minuit UTC peut être lue la veille de ce que l'utilisateur pense | faible à moyenne | heure affichée explicitement « UTC » ; aucune heure fabriquée | fuseau déclaré par espace (contrat §10) |
+| R-L10-12 | **Ajouter des références peut déclasser des références stables** (STK-22, scénarios E et F) | moyenne | motif `etalonnage_heterogene` par série, explication | idem R-L10-4 |
+| R-L10-13 | **Cache de reconstitution relu à tort** si une dépendance échappait à la clé | faible | clé : organisation, espace, version des données, run, modèle, configuration, réglages, procédure, origine, code de tous les paquets de prévision, panneau lu ; contrôle SHA-256 ; tests par dépendance | toute nouvelle dépendance doit entrer dans `recon_cache.key` |
+| R-L10-14 | **Verdicts L11 sur moteur simplifié lus comme validation du produit** | moyenne | protocole : P-SIMPLIFIÉ et P-RÉEL séparés, aucune recommandation globale si une entreprise échoue | rapport L11 explicite sur la portée |

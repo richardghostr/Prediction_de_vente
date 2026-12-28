@@ -174,3 +174,13 @@ globale. Les graines finales 95001-95010 restent fermées. Conditions pour L09 :
   d'effet ; optimisations vérifiées par empreinte fonctionnelle (aucune décision changée).
 - Recette L10 : graine 50599 **consommée** (HTTP 46/46, navigateur 52/52). Libre : 50586.
 - L11 : `PROTOCOLE_L11.md` **proposé, non gelé, non exécuté** ; 95001-95010, 91001-91005 et 33201 restent fermées.
+
+## 14. Stabilisation L10-BIS (28/12/2026)
+
+- STK-23 amélioré (équivalence complète à 100, 500 et 1 000 ; 1 000 : 91,5 s / 1 873 Mio → 58,8 s / 1 101 Mio au
+  premier calcul, 39,6 s / 852 Mio au second) : `RAPPORT_PERFORMANCE_STK23.md`.
+- STK-22 diagnostiqué, aucun seuil changé : `DIAGNOSTIC_STK22.md`.
+- `PROTOCOLE_L11.md` révisé (candidat au gel) ; runner `tests/validation/runner_m05_l11.py` et tests sur résultats
+  fictifs ; essai technique sur 50586 (**consommée** pour l'essai). Restent fermées : 95001-95010, 91001-91005,
+  33201. Recette L10-BIS : rejeu technique des données de la graine 50599 déjà consommée (aucune mesure
+  scientifique).
