@@ -128,3 +128,7 @@ Défauts trouvés et corrigés pendant L10-BIS :
 | L10-10 | **résolu** : à 320 px, bouton de carte plus large que sa carte | boutons de carte et de fiche repliés sur plusieurs lignes (`app.css`) ; contrôle automatique `componentOverflow` à 320, 375, 768 et 1 366 px, deux modes, deux thèmes, données extrêmes : 86/86 |
 | L10-12 | Tiroir en `width: min(920px, 100vw)` : avec une barre de défilement visible, ≈ 15 px de son bord gauche hors de la fenêtre (768 px) | `min(920px, 100%)` ; détecté par le nouveau contrôle (`test_drawer_never_wider_than_the_viewport_without_scrollbar`) |
 | L10-13 | Empreinte de code du cache limitée à dix fichiers : un changement d'un autre module de modèle ou de caractéristique aurait pu laisser relire une reconstitution périmée (avant toute livraison) | empreinte de tous les modules de `src/forecasting`, `src/evaluation`, `src/models`, `src/features`, `src/data`, `src/utils` (`test_cache_code_digest_covers_every_module_of_the_reconstitution`) |
+
+## Clôture (28/12/2026)
+
+État final de STK-01 à STK-26 : `MATRICE_CLOTURE_STK.md` (fait foi). Ce registre reste l'historique.

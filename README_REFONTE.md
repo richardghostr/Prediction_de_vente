@@ -96,3 +96,13 @@ La restauration complète sur copie synthétique rapportée par le test automati
 ### 16. Correctif de recette — 16 décembre 2026
 
 La recette PowerShell traite le label OCI ponctué en JSON, le stockage vide/inaccessible et les erreurs de finalisation sans masquer l'échec primaire. Son mode `-SelfTest` est conçu pour tourner sous Windows PowerShell 5.1 et PowerShell 7 sans daemon Docker. Le worker Windows conserve le Job Object et les plafonds inchangés; son `stderr` est lu avec un plafond de 16 Kio puis résumé sans texte brut. La raison du code 101 reste ouverte jusqu'aux nouvelles exécutions natives CI. La suite Linux/Python 3.13 a passé 334 tests, ignoré 5 tests Windows, et émis 18 avertissements; cette preuve ne clôt pas la validation Windows/Docker. Le rapport technique détaillé et les commandes propriétaire sont dans `docs/RAPPORT_VALIDATION_MODULE_02.md`. SEC-06/SEC-07 restent ouverts; GitGuardian n'a pas été désactivé.
+
+### Addendum — clôture du module 05 (28/12/2026)
+
+Module 05 (Inventory Intelligence) **clos sous conditions, en développement local** : fonctions livrées et testées
+(contrat d'inventaire, projection, éligibilité A/B/C, politiques, contraintes, simulateur, recommandations, rubrique
+Stocks, journal des décisions). Validation scientifique : L11 non concluante, L11-BIS close à titre exceptionnel,
+L11-TRANSFERT « transfert non démontré » ; aucune validation commerciale ni réelle, aucune recommandation globale.
+Références : `docs/module_05/RAPPORT_CLOTURE_MODULE_05.md`, `SYNTHESE_VALIDATION.md`, `MATRICE_CLOTURE_STK.md`,
+`REGISTRE_RISQUES.md`, `PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`, `TRANSMISSION_MODULE_06.md`. Le module 06
+(UX/UI, §8 et §10 F) n'est pas commencé.

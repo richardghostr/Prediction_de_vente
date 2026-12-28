@@ -63,15 +63,17 @@ SITUATIONS = {
 LEVEL_TEXT = {E.A: "Proposition calculée, sous réserve de la qualification applicable",
               E.B: "Simulation sous hypothèses", E.C: "Décision humaine nécessaire"}
 QUALIFICATION = {
-    "supermarche_experimental": "H_F0 conservée au niveau expérimental pour un profil de type supermarché (L08-B) ; "
-                                "transfert M04 vérifié sur graines de développement seulement (L09-A)",
+    "supermarche_experimental": "H_F0 conservée au niveau expérimental pour un profil de type supermarché (L08-B, "
+                                "confirmée en population simplifiée L11-BIS) ; transfert M04 observé sur graines de "
+                                "développement (L09-A), non démontré sur graines finales (L11-TRANSFERT)",
     "aucune": "Aucune politique qualifiée pour ce profil : simulation et décision humaine",
 }
 
 
 QUALIFICATION_SIMPLE = ("Aide à la décision : Horizon ne passe aucune commande. Les propositions sont expérimentales : "
-                        "elles n'ont été vérifiées que sur des données d'essai de type supermarché, sans validation "
-                        "indépendante. Pour un autre type de commerce, aucune méthode n'est validée : Horizon propose "
+                        "elles n'ont été vérifiées que sur des données d'essai de type supermarché, et la validation "
+                        "indépendante n'a pas démontré qu'elles font toujours au moins aussi bien que la méthode de "
+                        "référence. Pour un autre type de commerce, aucune méthode n'est validée : Horizon propose "
                         "au mieux une simulation, et la décision vous revient.")
 
 
@@ -637,7 +639,8 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         "qualification_simple": QUALIFICATION_SIMPLE,
         "avertissement": "Aide à la décision : aucune commande n'est passée ni transmise. Une proposition A n'est "
                          "pas une recommandation commerciale validée (validation scientifique indépendante non "
-                         "réalisée). Le profil de l'espace n'est jamais déduit : la qualification expérimentale "
+                         "concluante : transfert non démontré, docs/module_05/RAPPORT_CLOTURE_MODULE_05.md). "
+                         "Le profil de l'espace n'est jamais déduit : la qualification expérimentale "
                          "ne vaut que pour un profil de type supermarché ; pour les autres profils, aucune politique "
                          "n'est "
                          "qualifiée (docs/module_05/MATRICE_PROFILS_L09.md)."}

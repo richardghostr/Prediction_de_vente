@@ -64,6 +64,21 @@ Aucun score n'est affiché. Pour un B ou un C, la fiche dit pourquoi, ce qui man
 suivante. **Compléter une information rend un calcul possible ; cela ne garantit jamais une A** : certaines
 limites tiennent au moteur ou à l'historique (voir `MATRICE_PROFILS_L09.md`).
 
+**Ce que veut dire un A, et ce qu'il ne veut pas dire.** Un A veut dire que les données, l'étalonnage et les
+contraintes permettent un calcul. C'est une condition technique, pas une validation commerciale. Les essais
+d'Horizon portent seulement sur des données d'essai. Pour les commerces de type supermarché, la vérification
+indépendante n'a pas démontré que ces propositions font toujours au moins aussi bien que la méthode de référence.
+Pour les autres types de commerce, aucune méthode n'est validée. Il faut distinguer :
+
+- la **quantité calculée** ;
+- la **proposition**, qui vaut seulement sous les hypothèses affichées ;
+- **votre décision** ;
+- la **commande** que vous déclarez avoir passée ;
+- les **résultats observés** ensuite ;
+- les **gains simulés**, qui ne sont jamais des gains réels.
+
+Détails : `SYNTHESE_VALIDATION.md`.
+
 ## 4. Fiche produit
 
 - **Que me reste-t-il** : stock disponible (avec la date du relevé), réservé, en transit, commandes ouvertes.

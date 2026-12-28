@@ -54,8 +54,8 @@ recommandation différente de celle publiée répond 409 `empreinte_differente`.
 
 - L'interface n'envoie jamais un niveau, une qualification, un quantile ni une quantité : tout est recalculé.
 - Le niveau de service est fixé à 0,90 (seul niveau qualifié) ; aucun réglage ne le modifie.
-- Une A n'est pas une recommandation commerciale validée : validation scientifique indépendante non réalisée
-  (`avertissement`).
+- Une A n'est pas une recommandation commerciale validée : validation scientifique indépendante non
+  concluante (L11 non concluante, L11-TRANSFERT : transfert non démontré ; `avertissement`, D-M05-116).
 - Aucune commande n'est transmise ; l'export porte « pas un bon de commande » et ne remplit la quantité que pour
   une A « proposition calculée » (confinement STK-09).
 
