@@ -342,14 +342,19 @@ def test_chain_rehearsal_with_real_nested_m04_training(tmp_path):
 
 
 def _m04_worker_pid(new_dirs):
-    for name in new_dirs:
-        for f in (qa_owned.qa_base() / name).rglob("*.json"):
-            try:
-                st = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if isinstance(st, dict) and st.get("pid") and st.get("state") not in ("done", "failed"):
-                return int(st["pid"])
+    # Sondage répété par wait_for : un dossier transitoire (ex. `.import-backup/…`) peut disparaître pendant le
+    # parcours ; ce passage rend alors None et le sondage suivant reprend (course observée en CI Windows 3.11).
+    try:
+        for name in new_dirs:
+            for f in (qa_owned.qa_base() / name).rglob("*.json"):
+                try:
+                    st = json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(st, dict) and st.get("pid") and st.get("state") not in ("done", "failed"):
+                    return int(st["pid"])
+    except FileNotFoundError:
+        return None
     return None
 
 
