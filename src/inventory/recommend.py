@@ -475,6 +475,14 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     late_promos = _announced_after(frames_all.get("promotion"), t)
     after_t = {k: int((v["known_at"] > t).sum()) for k, v in frames_all.items()
                if v is not None and not v.empty and "known_at" in v and bool((v["known_at"] > t).any())}
+
+    # L10-BIS (§6) : quoi, combien, connu quand — pour dire en clair pourquoi une donnée du jour n'est pas utilisée
+    def _utc(x) -> str:                          # `known_at` est enregistré en UTC (horodatage du serveur)
+        x = pd.Timestamp(x)
+        return (x.tz_localize("UTC") if x.tzinfo is None else x.tz_convert("UTC")).isoformat()
+    after_detail = [{"table": k, "label": C.TABLES[k]["label"], "rows": n,
+                     "latest_known_at": _utc(frames_all[k].loc[frames_all[k]["known_at"] > t, "known_at"].max())}
+                    for k, n in sorted(after_t.items())]
     lap("lecture_inventaire")
     keyfmt = lambda s, p: f"{s} / {p}"                                       # noqa: E731
     selected = run.get("selected")
@@ -634,8 +642,8 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
                          "n'est "
                          "qualifiée (docs/module_05/MATRICE_PROFILS_L09.md)."}
     meta["known_after_decision"] = {
-        "rows": after_t, "total": sum(after_t.values()),
-        "note": (KNOWN_AFTER_NOTE if after_t else None)}
+        "rows": after_t, "total": sum(after_t.values()), "tables": after_detail,
+        "decision_moment": DECISION_MOMENT, "note": (KNOWN_AFTER_NOTE if after_t else None)}
     inputs = {k: meta[k] for k in ("organization_id", "workspace", "decision_date", "dataset_version_id", "run_id",
                                    "procedure", "inventory_version", "settings_revision", "engine_version")}
     meta["fingerprint"] = _digest(inputs)
@@ -692,9 +700,14 @@ def _announced_after(frame: Optional[pd.DataFrame], t: pd.Timestamp) -> Optional
     return _promotion_versions(f) if not f.empty else None
 
 
-KNOWN_AFTER_NOTE = ("Des informations importées après le début du jour de décision ne sont pas lues par ce calcul "
-                    "(une décision au jour t ne lit que ce qui était connu au début de t). Elles le seront au "
-                    "calcul de la prochaine date de décision.")
+KNOWN_AFTER_NOTE = ("Ce calcul décide comme au début de la journée : il ne lit que ce qui était connu avant ce moment "
+                    "(même règle que toutes les comparaisons historiques). Une information arrivée depuis, par exemple "
+                    "un relevé de ce matin, n'est pas encore utilisée ; elle le sera au calcul de la prochaine date "
+                    "de décision. Une décision en cours de journée n'est pas encore proposée.")
+# L10-BIS (§6) : moment de décision de référence, publié ; le début de journée est évalué en UTC (aucun fuseau
+# horaire n'est déclaré par l'espace) — limite publiée, contrat intrajournalier spécifié (CONTRAT_SUIVI_DECISIONS §11)
+DECISION_MOMENT = {"mode": "debut_de_journee", "fuseau": "UTC",
+                   "texte": "début de la journée de décision (00:00 UTC ; aucun fuseau horaire déclaré pour l'espace)"}
 AFTER_DECISION_NOTE = ("Promotion annoncée après le début du jour de décision : ce calcul ne la lit pas (seules les "
                        "informations connues à la date de décision le sont). Elle sera lue par le calcul de la "
                        "prochaine date de décision ; d'ici là, jugez vous-même de son effet.")

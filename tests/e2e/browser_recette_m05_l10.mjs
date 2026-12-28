@@ -106,6 +106,53 @@ async function a11y(label) {
     r.noAlt === 0 && r.unnamed === 0 && r.inputs === 0 && r.h > 0 && r.lang === "fr", JSON.stringify(r));
 }
 const overflowX = () => evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth");
+// L10-BIS (L10-10) : débordement PAR COMPOSANT (et pas seulement de la page) : un bouton, un lien, un tableau ou un
+// texte d'une carte, du tiroir ou d'un dialogue de la vue Stocks ne dépasse ni son conteneur ni la largeur utile ;
+// un élément placé dans une zone à défilement horizontal déclarée (tableau large) est admis.
+const componentOverflow = () => evaluate(`(() => {
+  const vw = document.documentElement.clientWidth, bad = [];
+  for (const c of document.querySelectorAll('#stk-body .card, #stk-item, [role=dialog]')) {
+    const cr = c.getBoundingClientRect();
+    if (!cr.width) continue;
+    if (cr.right > vw + 1 || cr.left < -1) bad.push('conteneur ' + (c.id || c.className).slice(0, 40));
+    for (const e of c.querySelectorAll('.btn, a, button, table, .chart, dd, li, h2, h3, p, .badge, summary')) {
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      let a = e.parentElement, scroll = false;
+      while (a && a !== c.parentElement) { const o = getComputedStyle(a).overflowX; if (o === 'auto' || o === 'scroll') { scroll = true; break; } a = a.parentElement; }
+      if (scroll) continue;
+      if (r.right > cr.right + 1 || r.right > vw + 1) bad.push(e.tagName + ' « ' + (e.innerText || '').trim().slice(0, 40) + ' »');
+    }
+  }
+  return bad.slice(0, 10);
+})()`);
+// Données extrêmes simulées CÔTÉ NAVIGATEUR (réponses JSON de l'inventaire réécrites, serveur intact) : identifiants
+// très longs sans espace, très grands nombres ; les valeurs absentes du jeu réel restent absentes.
+const EXTREME = `(() => {
+  const LONG = 'REFERENCE-TRES-LONGUE-SANS-ESPACE-0123456789-ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const of = window.fetch;
+  window.fetch = async (...a) => {
+    const r = await of(...a);
+    const u = String((a[0] && a[0].url) || a[0]);
+    if (!/\\/inventory\\//.test(u) || !(r.headers.get('content-type') || '').includes('json')) return r;
+    const j = await r.clone().json().catch(() => null);
+    if (j === null) return r;
+    const walk = (o) => {
+      if (Array.isArray(o)) return o.map(walk);
+      if (o && typeof o === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(o)) {
+          if ((k === 'product_id' || k === 'store_id' || k === 'supplier_id') && typeof v === 'string') out[k] = v + '-' + LONG;
+          else if (typeof v === 'number' && /quantit|stock|proposal|sellable|need|consumption|shortfall/i.test(k)) out[k] = v * 1234567;
+          else out[k] = walk(v);
+        }
+        return out;
+      }
+      return o;
+    };
+    return new Response(JSON.stringify(walk(j)), { status: r.status, statusText: r.statusText, headers: r.headers });
+  };
+})();`;
 
 // Vocabulaire interne interdit en mode simple (L10-C §7)
 const INTERNAL = /\bH_F0\b|\bL0\d-[A-Z]\b|\bL1\d\b|\bSTK-\d|\bML-\d|\bZ1\b|\.md\b|REEL-|_[a-z]+_[a-z]+/;
@@ -265,6 +312,48 @@ async function main() {
     await shot(`${w}-03-suivi`);
     check(`${w} px : suivi sans débordement horizontal`, (await overflowX()) <= 0, await overflowX());
   }
+  await size(1366, 900);
+
+  // ------------------------------------------------ L10-BIS : composants, modes, thèmes, données extrêmes
+  for (const [w, h, mob] of [[320, 640, true], [375, 812, true], [768, 1024, false], [1366, 900, false]]) {
+    await size(w, h, mob);
+    for (const [mode, theme] of [["simple", "light"], ["expert", "dark"]]) {
+      await evaluate(`localStorage.setItem('horizon.mode', JSON.stringify('${mode}')), localStorage.setItem('horizon.theme', '${theme}'), true`);
+      await view(S, "stocks", "!!document.querySelector('[data-priorities]')");
+      const o1 = await componentOverflow();
+      check(`L10-BIS ${w} px ${mode}/${theme} : vue d'ensemble, aucun composant hors de sa carte`, o1.length === 0 && (await overflowX()) <= 0, o1.join(" | "));
+      if (w <= 375) await shot(`bis-${w}-${mode}-${theme}-vue-ensemble`);
+      await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
+      await sleep(500);
+      const o2 = await componentOverflow();
+      check(`L10-BIS ${w} px ${mode}/${theme} : fiche, aucun composant hors du tiroir`, o2.length === 0 && (await overflowX()) <= 0, o2.join(" | "));
+      if (w <= 375) await shot(`bis-${w}-${mode}-${theme}-fiche`);
+      await view(S, "stocks", "/Vos décisions/.test(document.body.innerText)", "?tab=suivi");
+      const o3 = await componentOverflow();
+      check(`L10-BIS ${w} px ${mode}/${theme} : suivi, aucun composant hors de sa carte`, o3.length === 0 && (await overflowX()) <= 0, o3.join(" | "));
+    }
+  }
+  await evaluate("localStorage.setItem('horizon.mode', JSON.stringify('simple')), localStorage.setItem('horizon.theme', 'light'), true");
+  const inj = await send("Page.addScriptToEvaluateOnNewDocument", { source: EXTREME });
+  for (const [w, h] of [[320, 640], [375, 812]]) {
+    await size(w, h, true);
+    await view(S, "stocks", "!!document.querySelector('[data-priorities]')");
+    check(`L10-BIS ${w} px : données extrêmes appliquées (identifiant long affiché)`, /REFERENCE-TRES-LONGUE/.test(await body()), "");
+    const e1 = await componentOverflow();
+    check(`L10-BIS ${w} px : identifiants longs et grands nombres, vue d'ensemble sans débordement`, e1.length === 0 && (await overflowX()) <= 0, e1.join(" | "));
+    check(`L10-BIS ${w} px : aucune valeur technique (NaN, Infinity…) avec de grands nombres`, !JARGON.test(await body()), "");
+    await shot(`bis-${w}-extreme-vue-ensemble`);
+    await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
+    await sleep(500);
+    const e2 = await componentOverflow();
+    check(`L10-BIS ${w} px : identifiants longs et grands nombres, fiche sans débordement`, e2.length === 0 && (await overflowX()) <= 0, e2.join(" | "));
+    await shot(`bis-${w}-extreme-fiche`);
+    await view(S, "stocks", "!!document.querySelector('table')", "?tab=produits");
+    const e3 = await componentOverflow();
+    check(`L10-BIS ${w} px : identifiants longs, liste des produits sans débordement`, e3.length === 0 && (await overflowX()) <= 0, e3.join(" | "));
+    await shot(`bis-${w}-extreme-produits`);
+  }
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: inj.identifier });
   await size(1366, 900);
 
   // ------------------------------------------------ autre organisation, lecteur

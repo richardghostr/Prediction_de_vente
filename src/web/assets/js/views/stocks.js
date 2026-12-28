@@ -75,7 +75,16 @@ function promoHtml(r, c) {
   if (!p || !p.declared?.length) return lateHtml;
   const rows = p.declared.map((x) => `<li><b>${esc(x.description || x.promotion_id)}</b> : du ${date(x.start_date)} au ${date(x.end_date)} (${esc(x.scope)})${x.active ? "" : " — <i>annulée, sans effet</i>"}${x.overlaps_closure ? " — chevauche une fermeture déclarée" : ""}<span class="xs muted"> · connue le ${dateTime(x.known_at)}</span></li>`).join("");
   const active = p.declared.some((x) => x.active);
-  return `<details open data-promotions><summary>Promotions annoncées (${p.declared.length})</summary><ul class="small">${rows}</ul>
+  const nActive = p.declared.filter((x) => x.active).length;
+  // L10-BIS §7 : six situations distinctes, jamais une optimisation de l'effet des promotions
+  const status = `<dl class="dl small" data-promo-status>
+      <dt>Annoncées et connues au moment de la décision</dt><dd>${num(nActive, 0)}${p.declared.length > nActive ? ` (et ${num(p.declared.length - nActive, 0)} annulée(s))` : ""}</dd>
+      <dt>Détectées dans les ventes</dt><dd>jamais : aucune promotion n'est déduite d'un pic de ventes</dd>
+      <dt>Utilisées par la prévision</dt><dd>aucune : la prévision suppose des ventes sans promotion</dd>
+      <dt>Signalées seulement</dt><dd>${active ? "oui : affichées ici et dans les priorités" : "aucune promotion active"}</dd>
+      <dt>Lues par le modèle</dt><dd>${p.model_reads_promotions === true ? "le modèle sait lire un plan, mais aucun ne lui est transmis" : p.model_reads_promotions === false ? "non : le modèle ignore les promotions" : "selon les modèles combinés ; aucun plan ne leur est transmis"}</dd>
+      <dt>Effet sur la quantité</dt><dd>non évalué : aucune quantité n'est ajustée pour une promotion</dd></dl>`;
+  return `<details open data-promotions><summary>Promotions annoncées (${p.declared.length})</summary><ul class="small">${rows}</ul>${status}
     ${active ? `<p class="small"><b>Non prise en compte par la prévision :</b> la quantité suppose des ventes sans promotion. Aucun effet de promotion n'est estimé ; une quantité supplémentaire reste votre décision.</p>` : ""}
     ${c.expert ? `<p class="xs muted">Scénario de prévision : ${esc(p.forecast_scenario)} · modèle : ${esc(p.model || "inconnu")} (${p.model_reads_promotions === true ? "sait lire un plan, non transmis : étalonnage sans plan" : p.model_reads_promotions === false ? "ne lit pas les promotions" : "selon ses membres"}) · ${esc(p.limit)}</p>` : ""}</details>${lateHtml}`;
 }
@@ -139,7 +148,7 @@ function recBanner(s, c) {
   return `<div class="banner ${kind}" data-freshness="${st}">${icon(kind === "info" ? "info" : "warning", "lg")}<div class="grow">
       <b>${title}</b> <span class="small">${dates}</span>
       <div class="small">${what}</div>
-      ${r.known_after_decision?.total ? `<div class="small" data-known-after><b>${num(r.known_after_decision.total, 0)} ligne${r.known_after_decision.total >= 2 ? "s" : ""} importée${r.known_after_decision.total >= 2 ? "s" : ""} après le début du jour de décision, non lue${r.known_after_decision.total >= 2 ? "s" : ""} par ce calcul.</b> ${esc(r.known_after_decision.note || "")}</div>` : ""}
+      ${r.known_after_decision?.total ? `<div class="small" data-known-after><b>${num(r.known_after_decision.total, 0)} ligne${r.known_after_decision.total >= 2 ? "s" : ""} importée${r.known_after_decision.total >= 2 ? "s" : ""} après le début du jour de décision, non lue${r.known_after_decision.total >= 2 ? "s" : ""} par ce calcul.</b> ${esc(r.known_after_decision.note || "")}${(r.known_after_decision.tables || []).length ? `<ul class="xs" data-known-after-tables>${r.known_after_decision.tables.map((x) => `<li>${esc(x.label)} : ${num(x.rows, 0)} ligne${x.rows >= 2 ? "s" : ""}, la plus récente connue le ${dateTime(x.latest_known_at)} — pas encore utilisée${x.rows >= 2 ? "s" : ""}</li>`).join("")}</ul>` : ""}</div>` : ""}
       <details class="xs muted"><summary>Limites de ces propositions</summary>${esc(r.qualification_simple || "Aide à la décision : aucune commande n'est passée. Une proposition n'est pas une garantie de résultat ; elle n'a pas fait l'objet d'une validation indépendante. Elle n'est qualifiée, à titre expérimental, que pour un commerce de type supermarché.")}
       ${c.expert ? `<div>${esc(r.qualification?.texte || r.qualification || "")}</div><div>${esc(r.warning || "")}</div>` : ""}</details>${job}</div>${btn}</div>`;
 }

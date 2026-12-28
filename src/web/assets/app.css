@@ -370,10 +370,11 @@ table.t .bar-cell { min-width: 120px; }
 .spark { display: block; }
 
 /* ---------- Tiroir (détail d'une série) ---------- */
+/* L10-BIS : largeur en 100 % (viewport SANS barre de défilement), jamais 100vw : sinon le bord gauche est coupé. */
 .overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 60; opacity: 0; transition: opacity .18s; }
 .overlay.open { opacity: 1; }
 .drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(920px, 100vw); background: var(--bg); z-index: 61;
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(920px, 100%); background: var(--bg); z-index: 61;
   box-shadow: var(--shadow-lg); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .22s cubic-bezier(.2, .8, .2, 1);
 }
 .drawer.open { transform: none; }
@@ -563,6 +564,11 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 /* L10-F : « break-word » (et non « anywhere ») : un mot court (« inconnue ») n'est jamais coupé. */
 .stk-table td, #stk-item dd, #stk-item li { overflow-wrap: break-word; }
 .stk-more-btn { display: none; }
+/* L10-BIS (L10-10) : un bouton d'une carte, d'un dialogue ou du tiroir de la vue Stocks ne dépasse jamais la
+   largeur utile : texte à la ligne si nécessaire, hauteur libre, jamais tronqué. */
+#stk-body .card .btn:not(.icon), #stk-item .btn:not(.icon) { max-width: 100%; white-space: normal; height: auto;
+  min-height: 28px; padding-top: 6px; padding-bottom: 6px; text-align: left; overflow-wrap: break-word; }
+#stk-body .card .btn svg, #stk-item .btn svg { flex: none; }
 @media (max-width: 600px) {
   .stk-opt { display: none; }
   .stk-tabs { overflow-x: auto; flex-wrap: nowrap !important; }
