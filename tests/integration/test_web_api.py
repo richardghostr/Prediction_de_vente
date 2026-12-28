@@ -112,9 +112,19 @@ def company(client, panel_factory, security_account):
 def test_index_and_assets_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "/assets/js/boot.js" in r.text
-    for path in ("/assets/app.css", "/assets/js/boot.js", "/assets/js/app.js", "/assets/js/views/dashboard.js",
-                 "/assets/vendor/echarts.min.js", "/favicon.svg"):
+    for path in ("/assets/app.css", "/assets/shell.css", "/assets/js/boot.js", "/assets/js/app.js",
+                 "/assets/js/nav.js", "/assets/js/views/dashboard.js", "/assets/js/views/events.js",
+                 "/assets/js/views/fill.js", "/assets/fonts/inter-latin.woff2", "/assets/vendor/echarts.min.js",
+                 "/favicon.svg"):
         assert client.get(path).status_code == 200, path
+
+
+def test_summary_lists_stores_of_this_space_only(client, company):
+    # M06-L02 (UX-20, V-ISO-02) : le périmètre magasin est tiré du résumé de l'espace, jamais d'une liste globale.
+    s = client.get(f"/api/spaces/{company[0]}").json()
+    assert s["n_stores"] == len(s["stores"]) > 1
+    assert s["stores"] == sorted(s["stores"]) and len(set(s["stores"])) == len(s["stores"])
+    assert len(s["stores"]) <= 2000
 
 
 def test_spaces_and_errors(client):

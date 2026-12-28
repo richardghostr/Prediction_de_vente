@@ -24,7 +24,7 @@ WEB_TESTS = sorted((ROOT / "tests" / "web").glob("*.test.mjs"))
 
 def test_web_tests_present():
     names = {p.name for p in WEB_TESTS}
-    assert {"format.test.mjs", "capabilities.test.mjs", "errors.test.mjs", "bands.test.mjs"} <= names
+    assert {"format.test.mjs", "capabilities.test.mjs", "errors.test.mjs", "bands.test.mjs", "nav.test.mjs"} <= names
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js absent : tests de l'interface non exécutables")
@@ -56,7 +56,7 @@ def test_client_role_labels_cover_server_roles():
 
 
 def test_pure_modules_have_no_dom_access():
-    for name in ("format.js", "capabilities.js", "errors.js", "bands.js"):
+    for name in ("format.js", "capabilities.js", "errors.js", "bands.js", "nav.js"):
         src = (JS / name).read_text(encoding="utf-8")
         assert not re.search(r"\b(document|window|localStorage|innerHTML)\b", src), name
 
@@ -70,3 +70,34 @@ def test_empty_state_never_receives_raw_error_message():
             if "empty(" in line and re.search(r"text:\s*(?!esc\()[\w.]*\.(message|detail)\b", line):
                 offenders.append(f"{path.name}:{n}")
     assert not offenders, offenders
+
+
+def test_router_views_match_navigation_keys():
+    # M06-L02 : une vue routée = une destination du menu, et réciproquement (aucun écran orphelin ni lien mort).
+    app = (JS / "app.js").read_text(encoding="utf-8")
+    block = re.search(r"const VIEWS = \{(.*?)\n\};", app, re.S).group(1)
+    routed = re.findall(r"^\s*(\w+): \{ mod:", block, re.M)
+    nav = (JS / "nav.js").read_text(encoding="utf-8")
+    keys = json.loads(re.search(r"export const VIEW_KEYS = (\[.*?\]);", nav).group(1))
+    assert sorted(routed) == sorted(keys)
+    for k in keys:
+        assert (JS / "views" / f"{k}.js").is_file(), k
+
+
+def test_shell_has_skip_link_and_no_inline_script():
+    # UX-14 : lien d'évitement ; CSP script-src 'self' : aucun gestionnaire en ligne dans la coque.
+    app = (JS / "app.js").read_text(encoding="utf-8")
+    assert 'class="skip-link"' in app and 'href="#view"' in app
+    assert not re.search(r"\son[a-z]+=", app)
+    index = (ROOT / "src" / "web" / "index.html").read_text(encoding="utf-8")
+    assert "/assets/shell.css" in index and "<script>" not in index
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js absent : contrôle syntaxique non exécutable")
+def test_every_web_script_parses_as_an_es_module():
+    # Les scripts sont chargés en modules ES (mode strict) : une déclaration en double y est une erreur de
+    # syntaxe que `node --check` sur un fichier .js (lu en CommonJS) ne voit pas (défaut trouvé en recette L02).
+    for path in sorted(JS.glob("*.js")) + sorted((JS / "views").glob("*.js")):
+        r = subprocess.run(["node", "--input-type=module", "--check"], input=path.read_text(encoding="utf-8"),
+                           capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert r.returncode == 0, f"{path.name}: {r.stderr[-600:]}"
