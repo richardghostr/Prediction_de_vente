@@ -21,6 +21,8 @@ git status --porcelain --untracked-files=no          # doit être vide
 (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB                # ≥ 2 Gio libres
 ```
 
+Le runner revérifie lui-même RAM (mesure impossible = refus) et disque (≥ 2 Gio, dépôt et dossiers QA).
+
 Aucun autre calcul lourd en parallèle ; l'instance du propriétaire (port 8000) n'est pas touchée.
 
 ## C. Ouverture (décision 2 du propriétaire, autorisation datée)
@@ -29,16 +31,20 @@ Aucun autre calcul lourd en parallèle ; l'instance du propriétaire (port 8000)
 $env:HORIZON_M05_L11_AUTORISE = "1"
 & $PY -X utf8 tests/validation/runner_m05_l11.py ouverture `
     --autorisation "AAAA-MM-JJ <nom> : ouverture unique L11 M05 au SHA <sha complet>" `
-    --sha-gel <sha complet> --ci-evidence "<sha complet>:<run-id>:success"
+    --sha-gel <sha complet> --ci-run <identifiant du run CI>
 & $PY -X utf8 tests/validation/runner_m05_l11.py analyse
 Remove-Item Env:HORIZON_M05_L11_AUTORISE
 ```
 
-- Durée attendue ≈ 1 h 15 à 2 h, séquentielle. Le sceau `benchmark/l11/ouverture.json` est écrit avant la première
-  unité : à partir de là, les graines 95001-95010 sont **consommées**.
-- Interruption (coupure, RAM) : relancer la même commande avec `--reprise` (même SHA, même configuration) ; seules
-  les unités sans résultat ni incident sont exécutées.
-- Incident sur une unité : jamais relancé ; l'entreprise concernée devient « non concluant ».
+- La CI est lue par l'API GitHub (dépôt, workflow « CI », SHA exact, jobs requis et GitGuardian) : `gh` doit être
+  authentifié. Emplacement imposé : `docs/module_05/benchmark/l11/` (aucune option `--out`).
+- Durée attendue ≈ 1 h 15 à 2 h, séquentielle. Le sceau `benchmark/l11/ouverture.json` et le marqueur
+  `%LOCALAPPDATA%\Horizon-QA\m05_l11_campagne.json` sont créés avant la première unité : à partir de là, les
+  graines 95001-95010 sont **consommées**. Ne jamais effacer sceau, marqueur ni verrou.
+- Interruption (coupure, RAM, disque) : relancer la même commande avec `--reprise` (même SHA, même configuration) ;
+  seules les unités sans résultat ni incident sont exécutées. `analyse` pendant une interruption n'écrit que
+  `analyse_provisoire.json` ; `analyse.json` n'est écrit qu'une fois, campagne `termine` ou `non_concluant`.
+- Incident, résultat illisible ou incohérent : jamais relancé ; l'entreprise concernée devient « non concluant ».
 
 ## D. Publication
 

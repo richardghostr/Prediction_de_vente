@@ -1,11 +1,13 @@
 # Protocole L11 — validation finale du module 05
 
-Statut : **candidat au gel (révisé en L10-BIS, 28/12/2026), non gelé, non exécuté.** Il ne devient applicable
-qu'après : (1) relecture et gel par le propriétaire, matérialisé par la mention exacte « Statut : » suivie de
-« gelé » en gras dans un commit dédié ; (2) CI verte sur le SHA de ce commit ; (3) autorisation **datée** du
+Statut : **candidat au gel**, non exécuté.
+
+Révisé en L10-BIS puis au précontrôle du gel (28/12/2026). Le protocole ne devient applicable qu'après : (1) gel,
+matérialisé par la seule ligne de statut ci-dessus portant « Statut : » suivi de « gelé » en gras, dans un commit
+dédié qui ne modifie que cette ligne ; (2) CI verte sur le SHA de ce commit ; (3) autorisation **datée** du
 propriétaire nommant ce SHA pour l'ouverture unique des graines finales. Le gel et l'ouverture sont deux décisions
-distinctes. Aucune graine finale n'a été lue ; le runner refuse aujourd'hui toute ouverture (protocole non marqué
-« gelé », test `test_tree_sha_and_frozen_protocol`).
+distinctes. Aucune graine finale n'a été lue ; tant que la ligne de statut ne porte pas la mention de gel, le
+runner refuse toute ouverture (test `test_tree_sha_and_frozen_protocol`).
 
 Runner : `tests/validation/runner_m05_l11.py` (règles mécaniques en fonctions pures, testées sur des résultats
 fictifs : `tests/module05/test_m05_l11_runner.py`). Procédure pas à pas : `PROCEDURE_VALIDATION_FINALE.md`.
@@ -104,12 +106,19 @@ Règles L09-A §5 par graine : 1 admissibilité (T0, T1, T2) ; 2 satisfaction T2
 4 non-régression conjointe (Δsat ≥ −0,5 pt, Δfréquence de rupture ≤ +0,5 pt, Δdurée ≤ +0,5 j) ; 5 au moins une A
 positive en T2 ; 6 cycles (≥ 20 cycles : part ≥ 0,85 ; sinon « données insuffisantes », noté, jamais un succès).
 
+Comme en L09-A §5, la règle 6 est **descriptive** : le verdict de transfert porte sur les règles 1-5 (transfert
+prédictif et opérationnel observé). La règle 6 est publiée à part (`service_cycles`, aucun nouveau seuil) :
+**qualifié** (les 10 graines évaluables et ≥ 0,85), **non qualifié** (une graine évaluable sous 0,85) ou
+**insuffisamment documenté** (sinon). Une insuffisance de cycles ne vaut jamais validation du service sur les cycles ;
+le rapport L11 distingue donc transfert observé, qualification du service sur les cycles et résultat insuffisamment
+documenté.
+
 | Ordre | Condition | Verdict |
 |---|---|---|
 | 1 | une unité absente | **non concluant** |
 | 2 | sur une graine : T2 refusé par la chaîne (M03 / M04), règle 1, 2 ou 3 non satisfaite, ou satisfaction non mesurable | **transfert rejeté** |
 | 3 | sur une graine : règle 4 ou 5 non satisfaite | **transfert non démontré** |
-| 4 | règles 1-5 sur les 10 graines | **transfert confirmé** (règle 6 publiée) |
+| 4 | règles 1-5 sur les 10 graines | **transfert confirmé** (règle 6 publiée à part, `service_cycles`) |
 
 ### 4.4 Agrégation
 
@@ -123,20 +132,42 @@ positive en T2 ; 6 cycles (≥ 20 cycles : part ≥ 0,85 ; sinon « données ins
 Refus d'ouvrir (avant toute unité, message explicite) : variable `HORIZON_M05_L11_AUTORISE=1` absente ;
 autorisation absente, non datée (AAAA-MM-JJ), datée dans le futur ou ne nommant pas le SHA exécuté ; SHA exécuté
 différent du SHA de gel ; arbre de travail modifié (fichiers suivis) ; protocole non marqué « gelé » ; preuve de CI
-absente, d'un autre SHA, non « success » ou non confirmée par `gh run view` ; sceau d'ouverture déjà présent ;
-RAM libre < 2 Gio ; graine hors liste.
+absente ou non vérifiée ; sceau ou marqueur déjà présent, ou sceau présent dans l'historique Git ; campagne en cours
+(verrou) ; RAM non mesurable ou < 2 Gio ; espace disque non mesurable ou < 2 Gio ; graine hors liste.
 
-- **Sceau** `docs/module_05/benchmark/l11/ouverture.json` écrit atomiquement **avant** la première unité (date,
-  autorisation, SHA, CI, empreinte SHA-256 de la configuration : protocoles, runner, scripts d'unité, générateur).
-- **Deuxième ouverture** : refusée. **Reprise** (`--reprise`) : seulement au même SHA et à la même empreinte de
-  configuration ; ne lance que les unités sans résultat et sans incident ; une unité terminée n'est jamais recalculée
-  ni écrasée.
-- **Incident** (code de sortie non nul, délai de 3 600 s dépassé) : journalisé avec l'erreur, jamais relancé ;
-  l'unité reste absente → R0 « non concluant » pour l'entreprise concernée (les autres continuent).
-- **Ressources** : RAM libre vérifiée avant chaque unité ; sous 2 Gio, arrêt propre journalisé (reprise possible).
-- **Erreur du runner** : aucune reprise avec un code modifié (l'empreinte l'interdit) ; verdict « non concluant »
-  publié tel quel.
-- Journal horodaté `journal.jsonl` ; résultats immuables par unité ; analyse recalculable à partir des unités.
+- **CI** (`--ci-run <identifiant>`) : lue par l'API GitHub, jamais déclarée. Exigés : dépôt
+  `richardghostr/Prediction_de_vente`, workflow « CI », SHA exact (40 caractères) du gel, run terminé en
+  « success », jobs `test`, `windows-import-worker-versions (3.11)`, `(3.14)`, `windows-qa-script`,
+  `windows-training` et contrôle `GitGuardian Security Checks` réussis dans leur dernière exécution.
+- **Emplacement canonique unique** `docs/module_05/benchmark/l11/` (aucune option `--out` pour l'ouverture).
+  **Sceau** `ouverture.json` créé de façon exclusive **avant** la première unité (identifiant de campagne, date,
+  autorisation, SHA, CI, ressources, empreinte SHA-256 de la configuration, **plan exhaustif des 70 unités** :
+  population, graine, entreprise, durée, fichier), doublé d'un **marqueur hors dépôt**
+  `%LOCALAPPDATA%\Horizon-QA\m05_l11_campagne.json`. **Verrou** `campagne.lock` exclusif : deux ouvertures ou
+  reprises simultanées impossibles ; un verrou orphelin (processus mort) est écarté par renommage atomique.
+- **Autorisation par unité**, dans le sous-processus, avant toute génération : variable présente, identité de
+  campagne du sceau et du marqueur, SHA scellé, arbre propre, même empreinte, unité prévue au plan, emplacement
+  canonique, résultat absent, aucun incident, verrou détenu par le processus parent. Une unité finale lancée hors
+  campagne est refusée ; l'essai (50586) reste indépendant, hors dépôt et hors campagne.
+- **Deuxième ouverture** : refusée, y compris dans un autre dossier (marqueur) ou après effacement du sceau
+  (marqueur, historique Git). **Reprise** (`--reprise`) : seulement avec sceau et marqueur concordants, au même
+  SHA et à la même empreinte ; ne lance que les unités sans fichier et sans incident ; une unité terminée n'est
+  jamais recalculée ni écrasée ; aucun doublon après interruption.
+- **Incident** (code non nul, délai de 3 600 s dépassé, résultat absent ou incohérent) : journalisé, jamais
+  relancé ; l'unité vaut absente → R0 « non concluant » pour l'entreprise concernée (les autres continuent).
+- **Résultats** : `ok`, `absent`, `partiel` (temporaire sans résultat), `illisible`, `incoherent` (graine,
+  entreprise ou configurations différentes du plan) ; seul `ok` est lu par les règles.
+- **États de campagne** : `en_cours` (verrou détenu), `interrompu` (unités restantes), `termine` (70 unités
+  valides), `non_concluant` (close avec incident ou anomalie). L'analyse définitive `analyse.json` n'est écrite
+  qu'une fois, pour une campagne `termine` ou `non_concluant` ; sinon `analyse_provisoire.json`, libellée
+  PROVISOIRE et remplaçable.
+- **Ressources** : RAM et disque vérifiés avant l'ouverture et avant chaque unité ; mesure impossible = refus ;
+  sous 2 Gio, arrêt propre journalisé (reprise possible).
+- **Erreur du runner** : aucune reprise avec un code modifié (SHA et empreinte l'interdisent) ; verdict
+  « non concluant » publié tel quel.
+- Journal horodaté `journal.jsonl` (ligne tronquée signalée) ; résultats immuables par unité.
+- **Limites** : ces garanties empêchent les erreurs et les doubles exécutions ; elles ne protègent pas contre un
+  propriétaire qui modifierait volontairement son propre code ou effacerait sciemment sceau, marqueur et historique.
 
 ## 6. Coût estimé
 
@@ -149,7 +180,8 @@ chaîne réelle ; essai du runner sur 50586 (30 jours) : `RAPPORT_L10_BIS.md` §
 | P-RÉEL | 10 (T0, T1, T2) | ≈ 25 à 35 min | ≈ 300 Mio |
 | Total | 70 processus séquentiels | **≈ 1 h 15 à 2 h** | < 0,5 Gio ; 2 Gio libres exigés |
 
-Disque : résultats < 15 Mo ; espaces temporaires P-RÉEL supprimés à la fin de chaque unité.
+Disque : résultats < 15 Mo ; espaces temporaires P-RÉEL supprimés à la fin de chaque unité ; 2 Gio libres exigés
+(dépôt et dossiers QA).
 
 ## 7. Vérifications préalables (toutes requises)
 
@@ -157,7 +189,8 @@ Disque : résultats < 15 Mo ; espaces temporaires P-RÉEL supprimés à la fin d
 2. Test de scellement `test_m05_l11_seeds_sealed` vert (aucune occurrence de 95001-95010 dans le code suivi hors du
    runner ; aucune graine interdite dans le runner ; pas de sceau existant).
 3. Essai technique du runner sur 50586 réussi (30 jours), sortie hors dépôt, jamais comparée.
-4. RAM libre ≥ 2 Gio ; aucun autre processus lourd ; instance du propriétaire non touchée.
+4. RAM libre mesurable et ≥ 2 Gio, disque ≥ 2 Gio ; aucun autre processus lourd ; instance du propriétaire non
+   touchée.
 5. Empreinte de configuration publiée dans le sceau.
 
 ## 8. Ouverture unique
