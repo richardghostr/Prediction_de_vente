@@ -1,6 +1,6 @@
 # Protocole M05-L11-TRANSFERT — validation du transfert sur la chaîne réelle du supermarché
 
-Statut : **préparé**, non gelé, non exécuté (28/12/2026). Ni ouverture, ni génération de données, ni variable
+Statut : **gelé** le 28/12/2026 (décision du propriétaire), non exécuté. Ni ouverture, ni génération de données, ni variable
 d'autorisation positionnée. Le gel et l'ouverture exigent chacun une décision datée du propriétaire.
 
 Successeur de la population P-RÉEL de L11-BIS, close « non concluant — incident technique STK-26 » (D-M05-112,
