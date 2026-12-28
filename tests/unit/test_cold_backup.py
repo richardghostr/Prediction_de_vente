@@ -80,3 +80,18 @@ def test_compare_reports_changes_by_path_only(tmp_path):
     (src / "models" / "nouveau.bin").write_bytes(b"n")
     c = CB.compare(tmp_path / "bk", src)
     assert c["differents"] == ["models/m.bin"] and c["ajoutes"] == ["models/nouveau.bin"] and not c["identique"]
+
+
+def test_wal_database_check_creates_no_sidecar_file(tmp_path):
+    src = _install(tmp_path / "src")
+    con = sqlite3.connect(src / "workspaces" / ".training-queue.sqlite")
+    con.execute("pragma journal_mode=wal")
+    con.execute("create table q(x)")
+    con.commit()
+    con.close()                                   # fermeture propre : plus de -wal ni de -shm côté source
+    assert not CB.live_files(src)
+    m = CB.backup(src, tmp_path / "bk")
+    assert m["sqlite_integrity"]["workspaces/.training-queue.sqlite"] == "ok"
+    v = CB.verify(tmp_path / "bk")
+    assert v["verification"] == "ok" and v["en_trop"] == []
+    assert not list((tmp_path / "bk" / "files").rglob("*-wal")) and not list((tmp_path / "bk").rglob("*-shm"))

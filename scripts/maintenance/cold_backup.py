@@ -5,7 +5,7 @@ Procédure : `docs/module_03/PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md` §2 et
 (identique aux sauvegardes `avant-m03-…` et `avant-m04-…`).
 
 Garanties :
-- la source n'est **jamais modifiée** (lecture seule ; bases SQLite ouvertes en `mode=ro` sur la COPIE) ;
+- la source n'est **jamais modifiée** (lecture seule ; bases SQLite ouvertes en `mode=ro&immutable=1` sur la COPIE) ;
 - la destination doit être un dossier neuf : jamais d'écrasement d'une sauvegarde existante ;
 - chaque fichier est haché avant la copie, après la copie (source) et dans la copie : un fichier modifié pendant la
   copie arrête tout (verdict `echec`) ;
@@ -69,7 +69,9 @@ def live_files(source: Path, roots=ROOTS):
 
 
 def sqlite_check(path: Path) -> str:
-    uri = "file:" + path.resolve().as_posix() + "?mode=ro"
+    # `immutable=1` : la copie est un instantané à froid ; aucune écriture, aucun verrou, et surtout aucun fichier
+    # annexe -wal/-shm créé à côté d'une base en mode WAL (`mode=ro` seul en crée).
+    uri = "file:" + path.resolve().as_posix() + "?mode=ro&immutable=1"
     con = sqlite3.connect(uri, uri=True)
     try:
         return con.execute("PRAGMA integrity_check").fetchone()[0]

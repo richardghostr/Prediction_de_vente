@@ -106,3 +106,24 @@ Aucune restauration n'est jouée sur l'installation réelle pendant ces tests.
 M05 ajoute la rubrique Stocks et ses tables `horizon.inventory`. Un espace existant sans données de stock reste
 lisible : la rubrique demande les réglages et les imports, et ne suppose rien. L'intégration ne lance aucune
 migration de données. `settings.yaml` n'est réécrit que lorsque l'utilisateur enregistre ses réglages.
+
+## 6. Sauvegarde réalisée avant l'intégration de M05 (28/12/2026)
+
+- **Dossier** : `%USERPROFILE%\HorizonBackups\avant-m05-20261228-161331`, sauvegarde du code au SHA `64ca303` de `main`.
+- **État avant la copie** : Horizon arrêté par `horizon-stop.bat`, worker arrêté proprement, file d'attente
+  `cancelled=2, done=15, failed=8`. Aucun fichier `-wal`, `-shm` ni `-journal`, et dossier d'import temporaire vide.
+- **Contenu** : 1 306 fichiers, 3 083 172 018 octets ; empreinte du manifeste
+  `d138b5903f8f14891b99a27b3f07679893d2e433f78924d59ece5080df04c4cb`.
+- **Vérification** :
+  - `PRAGMA integrity_check` : `ok` sur les 4 bases ;
+  - `verify` : `ok` ;
+  - `compare` à la source : identique, avec 1 306 fichiers comparés.
+- **Sauvegardes antérieures** : `avant-m03-…` et `avant-m04-…` sont intactes. `avant-m04` est toujours vérifiée
+  `ok` (1 272 fichiers).
+- **Incident de l'outil, corrigé** :
+  - Lors de la première vérification, le contrôle d'intégrité ouvrait les bases WAL **copiées** en `mode=ro`.
+    SQLite créait alors à côté de la copie 6 fichiers annexes (`-wal` vides et `-shm` de 32 Ko), d'où le verdict
+    `echec` (« en trop »).
+  - La source n'a pas été touchée : `compare` la trouve identique.
+  - Correctif : ouverture en `immutable=1`, avec le test `test_wal_database_check_creates_no_sidecar_file`.
+  - Les 6 fichiers créés par l'outil ont été retirés de la copie, puis `verify` a été relancé : `ok`.
