@@ -50,3 +50,29 @@ Ouvert en L00 sur `main` `e77fe93`. Instance QA isolée, données synthétiques 
 | UX-26 | Compte | Pas de profil ni de changement de mot de passe (PASSWORD-RESET, M02) | code | tous | autonomie | P2 | page Paramètres > Profil. Le flux mot de passe dépend de M02 et n'est pas inventé côté interface | e2e + sécurité | L09 |
 
 Défaut documentaire associé (L00) : `docs/module_05/TRANSMISSION_MODULE_06.md` §3 cite **L10-10** comme ouvert alors que `RAPPORT_L10_BIS.md` (§1, §6, §8) le déclare **résolu**. Selon ce rapport, la correction a été vérifiée par la recette navigateur 86/86 (L00 ne l'a pas rejouée). Le débordement de page de 22 px à 320 px mesuré en L00 (UX-11) touche Stocks et Modèles, mais l'élément en cause n'a pas été identifié. Il est suivi sous UX-11, sans rouvrir L10-10 (voir `AUDIT_UX_UI.md` §7).
+
+## Statut après L01 (28/12/2026)
+
+Corrections : commits `160de68` (P1) et `ae33200` (modules et tests), `a57609c` (échappement). Preuves
+avant / après : `captures/l01/avant-*` et `apres-*` ; recette navigateur `tests/e2e/recette_m06_l01.mjs`
+(4/19 avant, **19/19 après**) ; tests Node `tests/web/*.test.mjs` (42 cas) lancés par
+`tests/unit/test_m06_web_modules.py` ; `tests/unit/test_m06_bands.py` (12).
+
+| ID | Statut | Correction | Preuve |
+|---|---|---|---|
+| UX-01 | **résolu** | `src/serve/bands.py` publie l'état de la fourchette (disponible / partielle / indisponible, niveau nominal, couverture observée, effectif, horizon, étalonnage) ; `bands.js` n'affiche une bande que si elle existe, sinon un motif métier. Aucune borne fabriquée | `apres-ux01-fiche-serie.png`, `test_m06_bands.py`, `bands.test.mjs` |
+| UX-02 | **résolu** (interface) | `capabilities.js` miroir de `ACTION_ROLES` (parité testée) ; export masqué avec motif pour le lecteur, téléchargement par `api.download` (plus de JSON brut) ; retrait de rôle = session close puis message à la reconnexion. Aucune politique serveur modifiée : le serveur reste l'autorité | `apres-ux02-*.png`, `test_client_capabilities_mirror_server_roles` |
+| UX-03 | **résolu** | `format.js` : unités au singulier / pluriel, zéro ≠ absence, devise jamais supposée, quantité commandable jamais arrondie | `format.test.mjs` |
+| UX-04 | **résolu** | un graphique par unité ; `breakdown` regroupé par unité (`by_unit`) ; classement des variations par unité, jamais global entre unités incompatibles | `apres-ux04-tableau-de-bord.png` |
+| UX-07 | **résolu** | `errors.js` : titre, explication, conséquence, action, réessai, détail expert nettoyé ; vue d'erreur avec h1 | `apres-ux07-espace-en-echec.png`, `errors.test.mjs` |
+
+Défauts trouvés en L01 :
+
+| ID | Écran | Description | Preuve | Prio. | Statut |
+|---|---|---|---|---|---|
+| UX-27 | Stocks, fiche | `empty({ text: e.message })` insérait un message d'erreur brut comme HTML (CSP : aucune exécution possible) | `stocks.js:324` (code) | P2 | **résolu** `a57609c`, test de garde |
+| UX-28 | Tableau de bord, Modèles | écouteur `job` sur `document` retiré seulement au prochain évènement : élément détaché retenu entre deux tâches | `dashboard.js:263-264`, `models.js:73-76` (code) | P3 | ouvert, démontage déterministe proposé (`ARCHITECTURE_FRONTEND_CIBLE.md` §3-4) |
+| UX-29 | Toutes | ECharts (1 008 Kio) chargé même sans graphique (connexion) | `index.html:11` (mesuré) | P3 | ouvert, chargement différé préparé (§5) |
+
+Le défaut documentaire L10-10 de `TRANSMISSION_MODULE_06.md` est rectifié (mention « résolu en L10-BIS »,
+rectification documentaire du 28/12/2026, aucun résultat modifié).

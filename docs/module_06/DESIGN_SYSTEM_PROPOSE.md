@@ -120,3 +120,45 @@ Polices **système** uniquement : aucune police téléchargée, aucune dépendan
 | Formulaires | `map-grid` | champs étiquetés, erreurs sous le champ |
 | Messages d'erreur | textes serveur bruts | table de messages (code → phrase + action) |
 | Export | liens CSV | affiché selon le rôle ; CSV protégé contre les formules |
+
+## 5. Pistes L01 (28/12/2026), pour examen visuel
+
+Aucune n'est adoptée : la direction définitive sera choisie par le propriétaire (D-M06-01).
+
+### 5.1 D « Signature Pro »
+
+Synthèse demandée au début de L01 : navigation latérale rétractable, quatre univers, bande d'indicateurs,
+historique bleu `#2563EB` / prévision orange `#EA580C`, bandes seulement si publiées, neuf états de
+démonstration. Prototype `prototypes/d-signature-pro/`, captures `captures/prototypes/d-signature-pro/`
+(recette 76/76).
+
+### 5.2 S « scène de décision » (brief du 28/12)
+
+Une seule scène avant toute déclinaison : le commerçant trouve le produit qui réclame son attention, comprend
+pourquoi, teste une autre date de réception, retrouve sa liste et ses filtres.
+
+- **Signature sans logo : la ligne d'horizon est le zéro du stock.** Au-dessus, ce qui reste ; en dessous, sur
+  une bande teintée, les ventes potentielles perdues. Le zéro (trait épais), l'inconnu (contour pointillé
+  « ? »), le jour fermé (hachures verticales) et la perte (hachures obliques sous la ligne) ne se confondent
+  jamais.
+- **Deux voix** : la recommandation du serveur (bloc plein, vert d'eau, horodaté, immobile) et la simulation
+  (contour pointillé violet, « ne modifie ni la commande ni la recommandation »).
+- **Palette** (validée par un script de contrôle de palette : luminance, saturation, séparation pour les daltonismes, contraste ≥ 3:1 ; tous les contrôles réussis en clair et en sombre ; le gris du relevé est un contexte, hors palette catégorielle) :
+
+| Rôle | Clair | Sombre |
+|---|---|---|
+| Fond / surface | `#EEF0F4` / `#FFFFFF` | `#0E1017` / `#14161F` |
+| Encre / encre secondaire | `#161827` / `#4E536A` | `#E8EAF2` / `#A3A8BC` |
+| Relevé (contexte, gris) | `#8A90A8` | `#5D6380` |
+| Projection prévue | `#008A78` | `#1FA596` |
+| Projection simulée | `#7B4FC9` | `#9A7BE6` |
+| Ventes perdues | `#C2412D` | `#E5694F` |
+
+- **Typographie** : Segoe UI Variable (Display pour titres et verdict, Text pour le corps), repli système ;
+  chiffres tabulaires ; hiérarchie produit 34 px → verdict 24 px → corps 15 px.
+- **Mouvement** : D-M06-19. Axes immobiles ; seule la partie projetée bouge.
+- **Mobile** : liste, puis produit, puis feuille de détail ; la commande de date est l'unique action fixée en
+  bas d'écran.
+
+Prototype `prototypes/s-scene-decision/` ; captures et séquence animée
+`captures/prototypes/s-scene-decision/` (recette 32/32).
