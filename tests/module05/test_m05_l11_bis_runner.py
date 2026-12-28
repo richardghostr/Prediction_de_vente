@@ -371,9 +371,11 @@ def test_real_predecessor_is_the_closed_l11():
 
 
 def test_final_opening_without_authorization_creates_nothing():
+    before = {p.name: p.read_bytes() for p in RB.OUT.glob("*") if p.is_file()} if RB.OUT.exists() else {}
     r = cli("ouverture", "--autorisation", f"{TODAY} L11-BIS {HEAD}", "--sha-gel", HEAD, "--ci-run", "1")
     assert r.returncode != 0 and "refusée" in r.stdout + r.stderr
-    assert not (RB.OUT / RB.SEAL_NAME).exists() and not (RB.OUT / RB.LOCK_NAME).exists()
+    after = {p.name: p.read_bytes() for p in RB.OUT.glob("*") if p.is_file()} if RB.OUT.exists() else {}
+    assert after == before                                           # rien créé ni modifié
 
 
 def test_final_and_rehearsal_cannot_be_mixed(tmp_path):
@@ -425,7 +427,16 @@ def test_m05_l11_bis_seeds_sealed():
     assert not re.search(forbidden, src)
     assert all(s < 0 for s in RB.REHEARSAL_SEEDS) and len(set(RB.FINAL_SEEDS)) == 10
     assert RB.OUT == ROOT / "docs" / "module_05" / "benchmark" / "l11_bis"
-    assert not (RB.OUT / RB.LOCK_NAME).exists()
+    if (RB.OUT / RB.SEAL_NAME).exists():        # L11-BIS ouverte une fois, interrompue (STK-26), close (D-M05-112)
+        seal = json.loads((RB.OUT / RB.SEAL_NAME).read_text(encoding="utf-8"))
+        assert seal["sha"] == "049cec58ce054438d9333e2fbf3be87b437dda7d" and len(seal["plan"]) == 70
+        prov = json.loads((RB.OUT / "analyse_provisoire.json").read_text(encoding="utf-8"))
+        assert prov["campagne"]["etat"] == "interrompu" and prov["campagne"]["unites"]["ok"] == 60
+        assert not (RB.OUT / "analyse.json").exists()
+        lk = json.loads((RB.OUT / RB.LOCK_NAME).read_text(encoding="utf-8"))
+        assert not RB.pid_alive(lk["pid"])                         # contrôleur arrêté, verrou orphelin conservé
+    else:
+        assert not (RB.OUT / RB.LOCK_NAME).exists()
     status = [ln for ln in (ROOT / RB.PROTOCOL).read_text(encoding="utf-8").splitlines()
               if ln.startswith("Statut :")]
     assert len(status) == 1

@@ -1,0 +1,544 @@
+{
+ "campagne": "05562a4e74ad4bbe9d8d13650dd57cc9",
+ "nature": "finale",
+ "ouvert_le": "2026-12-28T06:19:00",
+ "sha": "049cec58ce054438d9333e2fbf3be87b437dda7d",
+ "configuration": {
+  "docs/module_05/PROTOCOLE_L11_BIS.md": "4896072bac4d396490b59926ae32fbb5f2f0c56163fe80a23180ce8f7e598f3b",
+  "tests/validation/runner_m05_l11_bis.py": "8ce3c7d3078dafcd7bc78fcd265d3dffecf34a5d3d763b4153e74283bf1a1dfb",
+  "docs/module_05/PROTOCOLE_L08_B.md": "fb740124b842783305500c461b7b1beb933340395947617ed9a72b9bddde4794",
+  "docs/module_05/PROTOCOLE_TRANSFERT_L09.md": "22d6edc9b9b1c3c4bc38ac16ef08524be5223991bb1ff4e6f4f61f276d45829f",
+  "tests/performance/experiment_m05_l08b.py": "f47d1019283252e613f8bb01b6bf487b4131b1a2a3f3d01dd9b8d37b6c6f95b6",
+  "tests/performance/experiment_m05_l08a.py": "c3edc16c3ed1ad99dfe32294d0cf9d3db6ebc1ecd7fe8f7ed018582d7f413cf6",
+  "tests/performance/experiment_m05_l07.py": "5185b74877ef45a6f9fd77d289c63d94315dad1db4cb8c2cb2df2d74f2ee4ff6",
+  "tests/performance/transfer_m05_l09.py": "4c2e941d326760d48d4365fff60a9c9d5e457281aa77afed7e18d3e16d876973",
+  "tests/performance/m05_sim_companies.py": "4919a7377939065f4e3dee6479ba68f4cf710f552565ce7816d9bb3ab4652bb1",
+  "tests/e2e/recette_m05_l08a_bis.py": "c5aadeabb31f861ca9bfe7ce43dc15d8c5afd222f57f1cb6cc25969a741df552",
+  "_ensemble": "aff80944d29ee8ace434a5df8115b14d1fad44b45f6c6aa2d0bb2a5ee94527f5"
+ },
+ "plan": [
+  {
+   "population": "simplifie",
+   "graine": 96001,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96001/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96001,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96001/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96001,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96001/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96001,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96001/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96001,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96001/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96001,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96001/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96002,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96002/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96002,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96002/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96002,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96002/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96002,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96002/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96002,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96002/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96002,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96002/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96003,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96003/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96003,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96003/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96003,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96003/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96003,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96003/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96003,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96003/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96003,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96003/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96004,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96004/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96004,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96004/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96004,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96004/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96004,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96004/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96004,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96004/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96004,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96004/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96005,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96005/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96005,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96005/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96005,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96005/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96005,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96005/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96005,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96005/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96005,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96005/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96006,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96006/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96006,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96006/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96006,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96006/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96006,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96006/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96006,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96006/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96006,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96006/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96007,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96007/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96007,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96007/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96007,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96007/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96007,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96007/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96007,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96007/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96007,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96007/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96008,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96008/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96008,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96008/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96008,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96008/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96008,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96008/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96008,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96008/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96008,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96008/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96009,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96009/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96009,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96009/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96009,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96009/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96009,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96009/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96009,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96009/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96009,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96009/pieces.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96010,
+   "entreprise": "supermarche",
+   "jours": null,
+   "fichier": "simplifie/96010/supermarche.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96010,
+   "entreprise": "ecommerce",
+   "jours": null,
+   "fichier": "simplifie/96010/ecommerce.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96010,
+   "entreprise": "reseau",
+   "jours": null,
+   "fichier": "simplifie/96010/reseau.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96010,
+   "entreprise": "fournisseur_variable",
+   "jours": null,
+   "fichier": "simplifie/96010/fournisseur_variable.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96010,
+   "entreprise": "perissables",
+   "jours": null,
+   "fichier": "simplifie/96010/perissables.json"
+  },
+  {
+   "population": "simplifie",
+   "graine": 96010,
+   "entreprise": "pieces",
+   "jours": null,
+   "fichier": "simplifie/96010/pieces.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96001,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96001/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96002,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96002/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96003,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96003/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96004,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96004/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96005,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96005/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96006,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96006/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96007,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96007/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96008,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96008/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96009,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96009/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 96010,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/96010/T0_T1_T2.json"
+  }
+ ],
+ "python": "3.14.1",
+ "politique": "ouverture unique ; aucun rejeu ; publié tel quel",
+ "autorisation": "2026-12-28 Richard Kuete Tiomela : ouverture unique L11-BIS M05 au SHA 049cec58ce054438d9333e2fbf3be87b437dda7d",
+ "date_autorisation": "2026-12-28",
+ "ci": {
+  "depot": "richardghostr/Prediction_de_vente",
+  "workflow": "CI",
+  "run_id": "52227530878",
+  "sha": "049cec58ce054438d9333e2fbf3be87b437dda7d",
+  "conclusion": "success",
+  "controles": [
+   "test",
+   "windows-import-worker-versions (3.11)",
+   "windows-import-worker-versions (3.14)",
+   "windows-qa-script",
+   "windows-training",
+   "GitGuardian Security Checks"
+  ]
+ },
+ "ressources": {
+  "ram_libre_gio": 2.9,
+  "disque_libre_gio": {
+   "dépôt": 93.79,
+   "dossiers QA": 93.79
+  }
+ },
+ "predecesseur": {
+  "campagne": "eb0f5e8394b44bc8acbce15cc3c1e375",
+  "sha": "8c7c6f25e812297d542062d12dc7d0a9cf94a73a",
+  "etat": "non_concluant",
+  "decision": "D-M05-108",
+  "graines_consommees": "L11 (jamais réutilisées)"
+ }
+}
