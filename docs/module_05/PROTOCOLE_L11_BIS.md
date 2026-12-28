@@ -1,6 +1,6 @@
 # Protocole L11-BIS — validation finale du module 05 (successeur de L11)
 
-Statut : **candidat au gel**, non exécuté.
+Statut : **gelé** le 28/12/2026, non exécuté.
 
 Rédigé le 28/12/2026 après la clôture de L11 « non concluante — incident technique du runner, aucune observation
 scientifique » (`RAPPORT_L11.md`, STK-25, D-M05-108). L11-BIS est une campagne **indépendante** : nouvelles graines,
