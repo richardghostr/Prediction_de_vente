@@ -321,7 +321,7 @@ async function openItem(c, store, product) {
     <button class="btn ghost icon" data-close aria-label="Fermer">${icon("x")}</button></div><div class="drawer-body" id="stk-item">${skeleton(3)}</div>`);
   let d;
   try { d = await api.inv.item(c.space, store, product); } catch (e) {
-    $("#stk-item").innerHTML = empty({ ic: "critical", title: "Fiche indisponible", text: e.message });
+    $("#stk-item").innerHTML = empty({ ic: "critical", title: "Fiche indisponible", text: esc(e.message) });
     return;
   }
   const el = $("#stk-item");

@@ -59,3 +59,14 @@ def test_pure_modules_have_no_dom_access():
     for name in ("format.js", "capabilities.js", "errors.js", "bands.js"):
         src = (JS / name).read_text(encoding="utf-8")
         assert not re.search(r"\b(document|window|localStorage|innerHTML)\b", src), name
+
+
+def test_empty_state_never_receives_raw_error_message():
+    # ui.empty() insère `text` comme HTML : un message d'erreur (qui peut reprendre une saisie ou un
+    # identifiant d'URL) doit toujours y passer échappé (M06-L01, analyse des innerHTML).
+    offenders = []
+    for path in sorted((JS / "views").glob("*.js")) + [JS / "app.js"]:
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "empty(" in line and re.search(r"text:\s*(?!esc\()[\w.]*\.(message|detail)\b", line):
+                offenders.append(f"{path.name}:{n}")
+    assert not offenders, offenders
