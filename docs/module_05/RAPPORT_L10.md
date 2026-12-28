@@ -26,6 +26,11 @@ L11 **non lancé** ; aucune graine finale ouverte ; aucune fusion, aucun déploi
 - **`stock_90`** : plus affiché en mode simple (fiche série, prévisions, fiabilité, suivi) ; en mode expert,
   « quantile 90 % des ventes sur 7 jours » avec périmètre et limites ; champ d'API conservé et documenté
   (`CONTRAT_API_INVENTAIRE.md` §7, D-M05-91). Tests anti-retour `test_m05_l10_stock90.py`.
+- **Régression trouvée par la CI et corrigée (L10-11)** : le nouveau motif de surveillance avait retiré les mots
+  « stock conseillé » dont dépendent deux tests M04/unitaires (`test_ml51_coverage_alert_still_raised_on_a_sufficient_count`,
+  `test_status_rule`) ; CI rouge sur `38e0c31` (run 52196705061). Motif rétabli sous la forme « quantile nominal 90 %
+  des ventes sur 7 jours (ancien libellé « stock conseillé ») », aucune assertion modifiée ; 520 tests liés au suivi
+  et au module 05 réussis en local.
 
 ## 3. L10-B — promotions (P0-P9)
 
@@ -154,6 +159,7 @@ autorisation datée.
 ```
 PY=%LOCALAPPDATA%\Horizon\venv\Scripts\python.exe
 $PY -X utf8 -m pytest -o addopts="" -q tests/module05                  # 426 réussis (df27545)
+$PY -X utf8 -m pytest -o addopts="" -q <tests citant tracking> tests/module05   # 520 réussis (correctif L10-11)
 $PY -m flake8 src tests --select=E9,F63,F7,F82                         # 0
 $PY -X utf8 tests/performance/benchmark_inventory_l10.py --paliers 100,1000 --save docs/module_05/benchmark/l10/performance.json
 $PY -X utf8 tests/e2e/recette_m05_l10.py 8041 <qa>/recette_http.json   # 46/46

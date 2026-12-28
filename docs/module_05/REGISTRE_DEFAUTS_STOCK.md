@@ -97,3 +97,4 @@ Défauts trouvés et corrigés pendant L10 :
 | L10-8 | La formule « Non évalué — historique insuffisant. » n'était pas affichée dans l'interface (seulement un décompte) | affichée par règle (`df27545`) |
 | L10-9 | À 320 px, bandeau des recommandations comprimé par le bouton | bouton à la ligne (`df27545`) |
 | L10-10 | **ouvert (mineur)** : à 320 px, le bouton « Ce qu'il manque et comment le compléter » dépasse légèrement de sa carte (aucun débordement de page) | capture `15-320-01-vue-ensemble.png` |
+| L10-11 | Motif de surveillance sans « stock conseillé » : 2 tests M04/unitaires en échec en CI (`38e0c31`), non lancés en local | motif « … (ancien libellé « stock conseillé ») » rétabli, assertions inchangées |
