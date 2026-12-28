@@ -5,7 +5,7 @@ Toutes les prévisions passent par `src.inference.predict.forecast` (chemin
 unique). Rien n'est réentraîné ici ; aucune métrique n'est recalculée : elles
 sont lues dans les runs et rapports produits par le pipeline.
 
-Fourchette de prévision (80 %) et stock conseillé : quantiles étalonnés sur le bloc d'étalonnage de la
+Fourchette de prévision (80 %) et quantile 90 % des ventes sur 7 jours (`stock_90`, nom conservé pour la compatibilité) : quantiles étalonnés sur le bloc d'étalonnage de la
 VALIDATION (src/models/uncertainty.py, au jour et à la semaine) et vérifiés sur le test (couverture affichée
 dans Fiabilité). Run sans table étalonnée, ou horizon au-delà de la fenêtre d'étalonnage : aucune fourchette
 (« non étalonnée »), jamais de bande tirée des erreurs du test (M04-L09, ML-37). Total de l'entreprise :
@@ -281,11 +281,15 @@ STOCK_90_MEANING = {
     "calibration": "commune à toutes les séries de l'espace (bloc d'étalonnage de la validation)",
     "per_product_service_level": False, "order_quantity": False,
     "not_considered": ["stock présent", "commandes en cours", "délai de livraison", "contraintes de commande"],
+    # M05-L10 : champ conservé pour la compatibilité de l'API ; affiché seulement en mode expert, sous ce libellé ;
+    # les décisions de réapprovisionnement passent par /api/spaces/{space}/inventory (module Stocks)
+    "label": "quantile 90 % des ventes sur 7 jours", "display": "expert_seulement",
+    "replaced_by": "/api/spaces/{space}/inventory/recommendations",
 }
 
 
 def week_quantiles(ctx: Ctx, total) -> Optional[Dict[str, float]]:
-    """Demande des 7 prochains jours d'une série : médiane et quantile 90 % (« stock qui suffit 9 fois sur
+    """Demande des 7 prochains jours d'une série : médiane et quantile 90 % des ventes (jamais une quantité à commander ; ancien libellé « 9 fois sur
     10 »), et le plus haut quantile étalonné (97,5 % depuis L09, 95 % avant) ; None si non étalonnée."""
     q = extras(ctx)["quantiles"]
     if not q or not q.get("week") or total is None or not np.isfinite(total):
@@ -966,14 +970,14 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     first = per.drop_duplicates("series_key").set_index("series_key")
 
     first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()
-    # profils et stock conseillé calculés une fois pour toutes les séries (et non ligne par ligne)
+    # profils et quantile 90 % des ventes sur 7 jours calculés une fois pour toutes les séries (et non ligne par ligne)
     ex = extras(ctx)
     prof_map = ex["profiles"]["series"] if ex["profiles"] else None
     qw = (ex["quantiles"] or {}).get("week")
     stock90 = {}
     if qw:
         keys = list(fsum.index)
-        # M04-L09 (ML-33) : une série sans prévision sur les 7 premiers jours n'a pas de stock conseillé
+        # M04-L09 (ML-33) : une série sans prévision sur les 7 premiers jours n'a pas de quantile 90 %
         w7 = first7.reindex(keys).to_numpy(float)
         try:
             stock90 = dict(zip(keys, uncertainty.quantile(qw, w7, 0.9)))
