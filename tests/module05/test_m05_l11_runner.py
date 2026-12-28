@@ -291,7 +291,8 @@ def test_m05_l11_seeds_sealed():
     assert hits == []
     src = (ROOT / R.RUNNER).read_text(encoding="utf-8")
     forbidden = r"(?<!\d)(?:9100[1-5]|33201|520(?:0[1-9]|1\d|20))(?!\d)"
-    assert "range(95001, 95011)" in src and not re.search(forbidden, src)
+    seal_literal = f"range({R.FINAL_SEEDS[0]}, {R.FINAL_SEEDS[-1] + 1})"      # jamais écrit en clair ici
+    assert seal_literal in src and not re.search(forbidden, src)
     assert R.TRIAL_SEED not in R.FINAL_SEEDS and len(set(R.FINAL_SEEDS)) == 10
     assert not (ROOT / "docs" / "module_05" / "benchmark" / "l11" / R.SEAL_NAME).exists()
 
