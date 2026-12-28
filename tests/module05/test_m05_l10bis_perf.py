@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -314,3 +315,69 @@ def test_compute_reuses_reconstitution_only_when_identical(stocked):  # noqa: F8
     assert h4["cache_reconstitution"]["statut"] == "calcule"
     assert "settings_sha256" in h4["cache_reconstitution"]["composantes_modifiees"]
     assert c.put(f"/api/spaces/{sid}/calendar", json={"calendar": None}).status_code == 200
+
+
+@pytest.mark.parametrize("after", ["reconstitution_m04", "emission_m04"])
+def test_cancel_after_cached_reconstitution_is_a_clean_cancel(stocked, after):  # noqa: F811
+    """Recette L10-BIS : une annulation demandée alors que la reconstitution est relue du cache doit lever
+    `calcul_annule` (jamais une erreur interne) et ne rien publier."""
+    from src.inventory import recommend as R
+    from src.workspace.store import get_workspace
+    ws = get_workspace(stocked["sid"])
+    first = R.compute(ws, organization_id=stocked["org"], actor="test")
+    assert first["cache_reconstitution"]["statut"] in ("calcule", "reutilise")     # fixture partagée
+    flag = {"on": False}
+
+    def progress(step, part):
+        flag["on"] = flag["on"] or step == after
+
+    with pytest.raises(R.RecommendationError) as exc:
+        R.compute(ws, organization_id=stocked["org"], actor="test", progress=progress, cancel=lambda: flag["on"])
+    assert exc.value.code == R.CANCELLED
+    assert R.current_id(Path(ws.path)) == first["set_id"]
+
+
+def test_job_state_write_and_read_survive_a_concurrent_reader(tmp_path, monkeypatch):
+    """STK-24 : sous Windows, `os.replace` et la lecture sont refusés pendant une lecture/un remplacement concurrents ;
+    l'état du calcul est réécrit ou relu après une courte attente, jamais transformé en échec ni en « interrompu »."""
+    import types
+
+    from src.inventory import compute_job as J
+    ws = types.SimpleNamespace(path=str(tmp_path), slug="s")
+    real_replace, real_read = os.replace, Path.read_text
+    fails = {"replace": 3, "read": 3}
+
+    def flaky_replace(a, b):
+        if str(b).endswith("job.json") and fails["replace"]:
+            fails["replace"] -= 1
+            raise PermissionError(13, "Accès refusé")
+        return real_replace(a, b)
+
+    def flaky_read(self, *a, **k):
+        if self.name == "job.json" and fails["read"]:
+            fails["read"] -= 1
+            raise PermissionError(13, "Accès refusé")
+        return real_read(self, *a, **k)
+    monkeypatch.setattr(J, "PAUSE_S", 0.0)
+    monkeypatch.setattr(os, "replace", flaky_replace)
+    J._write(ws, {"state": J.DONE, "job_id": "x"})
+    monkeypatch.setattr(Path, "read_text", flaky_read)
+    st = J.status(ws)
+    assert st["state"] == J.DONE and fails == {"replace": 0, "read": 0}
+    assert [p.name for p in (tmp_path / J.R.DIR).iterdir()] == ["job.json"]       # aucun temporaire laissé
+    fails["replace"] = J.RETRIES
+    with pytest.raises(PermissionError):                                              # obstacle durable : signalé
+        J._write(ws, {"state": J.DONE})
+    assert [p.name for p in (tmp_path / J.R.DIR).iterdir()] == ["job.json"]
+
+
+def test_cache_code_digest_covers_every_module_of_the_reconstitution():
+    """Un changement de n'importe quel module de prévision, de modèle, de caractéristique ou de données invalide
+    le cache (aucune reconstitution périmée relue après une mise à jour du code)."""
+    src = set(RC._SOURCES)
+    for rel in ("src/forecasting/backcast.py", "src/evaluation/backtest.py", "src/models/baselines.py",
+                "src/models/global_gbm.py", "src/models/ensemble.py", "src/features/contract.py",
+                "src/data/load.py", "src/forecasting/target.py", "src/inventory/recommend.py"):
+        assert rel in src, rel
+    assert all(not s.startswith(("src/serve", "src/security", "src/web")) for s in src)
+    assert len(src) == len(RC._SOURCES)

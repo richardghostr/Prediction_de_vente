@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
@@ -46,9 +48,42 @@ def _cancel_path(ws) -> Path:
     return _dir(ws) / "job.cancel"
 
 
+RETRIES, PAUSE_S = 50, 0.05
+
+
 def _write(ws, st: Dict[str, Any]) -> None:
-    _dir(ws).mkdir(parents=True, exist_ok=True)
-    R._atomic_write(_state_path(ws), json.dumps(st, ensure_ascii=False, allow_nan=False))
+    """Écriture atomique. Sous Windows, `os.replace` est refusé (accès refusé) si une requête d'état lit `job.json` à
+    cet instant : on réessaie brièvement (même motif que `src/workspace/jobs.py`, M01), jamais un échec du calcul
+    (STK-24, recette L10-BIS : l'annulation d'un calcul relu du cache finissait en « erreur interne »)."""
+    path = _state_path(ws)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=path.suffix)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(st, ensure_ascii=False, allow_nan=False))
+        for attempt in range(RETRIES):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if attempt == RETRIES - 1:
+                    raise
+                time.sleep(PAUSE_S)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def _read(p: Path) -> Dict[str, Any]:
+    """Lecture tolérante au remplacement concurrent (Windows) ; un contenu réellement illisible reste signalé."""
+    for attempt in range(RETRIES):
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except PermissionError:
+            if attempt == RETRIES - 1:
+                raise
+            time.sleep(PAUSE_S)
+    raise OSError("job.json illisible")
 
 
 def status(ws) -> Optional[Dict[str, Any]]:
@@ -56,7 +91,7 @@ def status(ws) -> Optional[Dict[str, Any]]:
     if not p.exists():
         return None
     try:
-        st = json.loads(p.read_text(encoding="utf-8"))
+        st = _read(p)
     except (OSError, ValueError):
         return {"state": INTERRUPTED, "state_text": "État du calcul illisible : relancez-le.", "job_id": None}
     if st.get("state") == RUNNING:

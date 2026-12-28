@@ -36,10 +36,13 @@ DIR = "inventory/cache"
 DATA = f"{DIR}/reconstitution.npz"
 INDEX = f"{DIR}/reconstitution.json"
 FORMAT = 1
-_SOURCES = ("src/forecasting/backcast.py", "src/evaluation/backtest.py", "src/models/baselines.py",
-            "src/models/base.py", "src/forecasting/zero_rule.py", "src/forecasting/fallback.py",
-            "src/forecasting/calendar.py", "src/forecasting/availability.py", "src/inventory/recommend.py",
-            "src/inventory/recon_cache.py")
+# L10-BIS : paquets ENTIERS dont dépend la reconstitution (modèles, caractéristiques, données, évaluation,
+# prévision, utilitaires) + les deux modules M05 qui la pilotent ; tout changement de code invalide le cache.
+_PACKAGES = ("src/forecasting", "src/evaluation", "src/models", "src/features", "src/data", "src/utils")
+_EXTRA = ("src/inventory/recommend.py", "src/inventory/recon_cache.py")
+_ROOT_ = Path(__file__).resolve().parents[2]
+_SOURCES = tuple(sorted(str(f.relative_to(_ROOT_)).replace("\\", "/") for d in _PACKAGES
+                        for f in (_ROOT_ / d).rglob("*.py") if "__pycache__" not in f.parts)) + _EXTRA
 _ROOT = Path(__file__).resolve().parents[2]
 _CODE: Optional[str] = None
 
