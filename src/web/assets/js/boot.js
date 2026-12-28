@@ -1,3 +1,5 @@
+import { brandMark } from "./ui.js";
+
 const root = document.querySelector("#app");
 const csrfCookie = () => document.cookie.split(";").map((part) => part.trim())
   .find((part) => part.startsWith("horizon_csrf="))?.slice("horizon_csrf=".length) || "";
@@ -12,7 +14,7 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
   root.innerHTML = `
     <main class="auth-screen">
       <section class="auth-panel" aria-labelledby="auth-title">
-        <div class="auth-brand"><span class="auth-mark" aria-hidden="true">H</span><span>Horizon</span></div>
+        <div class="auth-brand"><span class="auth-mark" aria-hidden="true">${brandMark()}</span><span>Horizon</span></div>
         <h1 id="auth-title">${invitation ? "Rejoindre une organisation" : "Connexion"}</h1>
         <p class="auth-description">${invitation
           ? hasSession ? "Confirmez votre nom affiché pour rejoindre l’organisation."

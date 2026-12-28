@@ -1,6 +1,5 @@
 // Prévisions par série : recherche, filtres, tri, pagination, export.
 import { api } from "../api.js";
-import { fillSlot, wireFill } from "./fillfile.js";
 import {
   $, $$, dateWeek, delta, esc, exportButton, icon, money, num, pct, PROFILE, profileBadge, reliaBadge, RELIA, sparkline, storeName
 } from "../ui.js";
@@ -43,7 +42,6 @@ export async function render(el, c, alive) {
   const p = c.params;
   const st = { q: p.q || "", store: p.store || "", product: p.product || "", rel: p.rel || "", prof: p.prof || "",
     sort: p.sort || "forecast", dir: p.dir || "desc", page: 0 };
-  const stores = [...new Set(d.rows.map((r) => r.store))].sort(cmp);
   const products = [...new Set(d.rows.map((r) => r.product))].sort(cmp);
   const hasRev = d.rows.some((r) => r.revenue != null);
   const hasStock = d.rows.some((r) => r.stock_90 != null);
@@ -67,11 +65,10 @@ export async function render(el, c, alive) {
       <div class="row wrap">${exportButton(c, api.csvUrl(c.space, c.horizon), `previsions-${c.space}.csv`)}</div>
     </div>
     ${d.horizon > d.evaluated_horizon ? `<div class="banner warning">${icon("warning", "lg")}<div><b>Non évalué au-delà de ${d.evaluated_horizon} jours.</b> <span class="small">Les prévisions des jours suivants sont conservées à titre indicatif : leur erreur n'a pas été mesurée.</span></div></div>` : ""}
-    ${fillSlot()}
+    <p class="small muted" style="margin:0 0 12px">Remplir votre propre liste de produits avec ces prévisions : <a href="${c.href("fill", c.params.store ? { store: c.params.store } : {})}">Données et modèles › Compléter un fichier</a>.</p>
     <div class="card">
       <div class="toolbar">
         <div class="search grow" style="max-width:320px">${icon("search")}<input class="input" id="f-q" placeholder="Rechercher magasin ou produit…" value="${esc(st.q)}" aria-label="Rechercher"></div>
-        <select class="select" id="f-store" aria-label="Magasin"><option value="">Tous les magasins</option>${stores.map((x) => `<option value="${esc(x)}" ${x === st.store ? "selected" : ""}>${esc(storeName(x))}</option>`).join("")}</select>
         <select class="select" id="f-product" aria-label="Produit"><option value="">Tous les produits</option>${products.map((x) => `<option ${x === st.product ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
         ${profiles.length > 1 ? `<select class="select" id="f-prof" aria-label="Type de ventes"><option value="">Tous les types de ventes</option>${profiles.map((x) => `<option value="${x}" ${x === st.prof ? "selected" : ""}>${PROFILE[x].label}</option>`).join("")}</select>` : ""}
         <div class="chips" id="f-rel" role="group" aria-label="Fiabilité"></div>
@@ -88,7 +85,6 @@ export async function render(el, c, alive) {
         <button class="btn sm icon" id="f-next" aria-label="Page suivante">${icon("right")}</button></div></div>
     </div>`;
 
-  wireFill(el, c);
   const tbody = $("#f-table tbody", el);
   let filtered = [];
 
@@ -165,13 +161,12 @@ export async function render(el, c, alive) {
 
   let tq;
   $("#f-q", el).addEventListener("input", (e) => { clearTimeout(tq); tq = setTimeout(() => { st.q = e.target.value.trim(); st.page = 0; apply(); }, 120); });
-  $("#f-store", el).addEventListener("change", (e) => { st.store = e.target.value; st.page = 0; apply(); });
   $("#f-prof", el)?.addEventListener("change", (e) => { st.prof = e.target.value; st.page = 0; apply(); });
   $("#f-product", el).addEventListener("change", (e) => { st.product = e.target.value; st.page = 0; apply(); });
   $("#f-rel", el).addEventListener("click", (e) => { const b = e.target.closest("[data-rel]"); if (b) { st.rel = b.dataset.rel; st.page = 0; apply(); } });
   $("#f-clear", el).addEventListener("click", () => {
-    Object.assign(st, { q: "", store: "", product: "", rel: "", prof: "", page: 0 });
-    $("#f-q", el).value = ""; $("#f-store", el).value = ""; $("#f-product", el).value = "";
+    Object.assign(st, { q: "", product: "", rel: "", prof: "", page: 0 });   // le magasin appartient au périmètre (coque)
+    $("#f-q", el).value = ""; $("#f-product", el).value = "";
     if ($("#f-prof", el)) $("#f-prof", el).value = "";
     apply();
   });

@@ -59,6 +59,11 @@ const P = {
   logout: '<path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
   logo: '<path d="M4 17l5-5 4 3 7-7"/><path d="M15 8h5v5"/>',
 };
+/** Symbole Horizon (M06-L02, direction « Pilotage ») : décoratif, le nom est toujours écrit à côté. */
+export const brandMark = (cls = "") => `<svg class="brand-symbol ${cls}" viewBox="0 0 52 48" aria-hidden="true" focusable="false">
+  <path fill="#18aa97" d="M2 32V13L14 6V25Z"/><path fill="#70ddc9" d="M2 36L25 22L37 29L14 43Z"/>
+  <path fill="#117e77" d="M14 43V29L25 22L37 29Z"/><path fill="#18aa97" d="M38 43V24L50 17V36Z"/>
+  <path fill="#70ddc9" d="M15 19L38 5L50 12L27 26Z"/><path fill="#31bbab" d="M15 19L38 5V19L27 26Z"/></svg>`;
 export const icon = (name, cls = "") =>
   `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ""}</svg>`;
 
@@ -254,6 +259,7 @@ export function errorCard(e, what, { extra = "", expert = isExpert() } = {}) {
 
 /** Toast d'erreur rédigé selon le mode. */
 export function toastError(e, what) {
+  if (e?.aborted) return;          // M06-L02 : lecture annulée par un changement de page, jamais une panne
   const x = explainError(e, what);
   toast(x.title, [x.text, x.todo, x.tech].filter(Boolean).join(" "), 10000, "critical");
 }

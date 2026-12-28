@@ -263,14 +263,14 @@ async function products(body, c, alive) {
     <div class="card">
       <form class="toolbar" id="stk-filters" role="search">
         <div class="search grow" style="max-width:300px">${icon("search")}<input class="input" name="q" placeholder="Rechercher un produit ou un magasin…" value="${esc(st.q)}" aria-label="Rechercher"></div>
-        <select class="select" name="store" aria-label="Magasin">${opt("", "Tous les magasins", st.store)}${d.facets.stores.map((x) => opt(x, storeName(x), st.store)).join("")}</select>
+        <input type="hidden" name="store" value="${esc(st.store)}">
         <button class="btn ghost sm stk-more-btn" type="button" data-more aria-expanded="false">${icon("plus")}Plus de filtres</button>
         <select class="select stk-secondary" name="supplier" aria-label="Fournisseur">${opt("", "Tous les fournisseurs", st.supplier)}${d.facets.suppliers.map((x) => opt(x, x, st.supplier)).join("")}</select>
         <select class="select" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVEL[x].label, st.level)).join("")}${opt("aucun", "Non calculé", st.level)}</select>
         <select class="select stk-secondary" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${d.flags.map((x) => opt(x, FLAG_LABEL[x] || x, st.flag)).join("")}</select>
         <select class="select stk-secondary" name="sort" aria-label="Trier par">${d.sorts.map((x) => opt(x, "Tri : " + (SORT_LABEL[x] || x), st.sort)).join("")}</select>
         <button class="btn sm" type="submit">${icon("search")}Filtrer</button>
-        <a class="btn ghost sm" href="${c.href("stocks", { tab: "produits" })}">${icon("x")}Effacer</a>
+        <a class="btn ghost sm" href="${c.href("stocks", st.store ? { tab: "produits", store: st.store } : { tab: "produits" })}">${icon("x")}Effacer</a>
       </form>
       <div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)">
         <span class="small"><b>${num(d.total, 0)}</b> produit(s)${d.reference_date ? ` · situation au ${date(d.reference_date)}` : ""}</span>

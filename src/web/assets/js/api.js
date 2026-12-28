@@ -32,7 +32,23 @@ const CACHEABLE = /^\/spaces\/[^/?]+(\/(dashboard|forecasts|performance|plan|qua
 const cache = new Map();
 export function clearCache() { cache.clear(); }
 
-async function request(method, path, body, { quiet = false } = {}) {
+// ---------------------------------------------------------------- Annulation (M06-L02)
+// Deux portées : la vue affichée (annulée à chaque nouveau rendu) et l'espace (annulée au changement d'espace,
+// d'organisation ou de session, avec purge du cache). Seules les LECTURES sont annulées : un import, une
+// décision ou un entraînement en cours ne le sont jamais. Une réponse arrivée après l'annulation est ignorée.
+let spaceCtl = new AbortController();
+let viewCtl = new AbortController();
+/** Signal de la vue affichée : les écouteurs posés hors de la vue l'utilisent pour être retirés au démontage. */
+export const viewSignal = () => viewCtl.signal;
+export function abortView() { viewCtl.abort(); viewCtl = new AbortController(); return viewCtl.signal; }
+export function abortSpace() { spaceCtl.abort(); spaceCtl = new AbortController(); cache.clear(); return abortView(); }
+const anySignal = (a, b) => (typeof AbortSignal.any === "function" ? AbortSignal.any([a, b]) : a);
+
+async function request(method, path, body, { quiet = false, scope = "view" } = {}) {
+  // préchargement discret et résumé de l'espace : liés à l'espace seulement (ils survivent à un nouveau rendu de
+  // vue) ; lecture d'une vue : aux deux
+  const spaceOnly = quiet || scope === "space";
+  const signal = method === "GET" ? (spaceOnly ? spaceCtl.signal : anySignal(spaceCtl.signal, viewCtl.signal)) : undefined;
   if (method !== "GET" && !path.endsWith("/simulate")) cache.clear();   // une simulation ne modifie rien
   else if (CACHEABLE.test(path)) {
     const hit = cache.get(path);
@@ -44,18 +60,18 @@ async function request(method, path, body, { quiet = false } = {}) {
       return hit.p.then((d) => structuredClone(d));
     }
     const entry = { t: Date.now(), pending: true };
-    entry.p = send(method, path, body, quiet);
+    entry.p = send(method, path, body, quiet, signal);
     entry.p.then(() => { entry.pending = false; }, () => cache.delete(path));
     cache.set(path, entry);
     return entry.p.then((d) => structuredClone(d));
   }
-  return send(method, path, body, quiet);
+  return send(method, path, body, quiet, signal);
 }
 
-async function send(method, path, body, quiet) {
+async function send(method, path, body, quiet, signal) {
   if (!quiet) busy(1);
   try {
-    return await fetchJson(method, path, body);
+    return await fetchJson(method, path, body, signal);
   } finally {
     if (!quiet) busy(-1);
   }
@@ -71,8 +87,8 @@ const notifyUnauthorized = (status) => {
   if (status === 401) window.dispatchEvent(new Event("horizon-auth-expired"));
 };
 
-async function fetchJson(method, path, body) {
-  const opt = { method, headers: { ...(method === "GET" ? {} : csrfHeaders()) } };
+async function fetchJson(method, path, body, signal) {
+  const opt = { method, headers: { ...(method === "GET" ? {} : csrfHeaders()) }, signal };
   if (body !== undefined) {
     opt.headers["Content-Type"] = "application/json";
     opt.body = JSON.stringify(body);
@@ -81,9 +97,12 @@ async function fetchJson(method, path, body) {
   try {
     r = await fetch("/api" + path, opt);
   } catch {
+    if (signal?.aborted) throw aborted(path);
     throw new ApiError(0, "Serveur injoignable : vérifiez que l'application est lancée.", path);
   }
-  const text = await r.text();
+  let text;
+  try { text = await r.text(); } catch (cause) { if (signal?.aborted) throw aborted(path); throw cause; }
+  if (signal?.aborted) throw aborted(path);         // réponse tardive : jamais appliquée
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!r.ok) {
@@ -91,6 +110,13 @@ async function fetchJson(method, path, body) {
     throw new ApiError(r.status, data?.detail ?? data ?? r.statusText, path);
   }
   return data;
+}
+
+/** Lecture annulée parce que la vue, l'espace ou la session a changé : jamais présentée comme une panne. */
+function aborted(path) {
+  const e = new ApiError(0, "Lecture annulée : la page a changé.", path);
+  e.aborted = true;
+  return e;
 }
 
 /** Téléchargement d'un export (M06-L01, UX-02) : un refus du serveur (401, 403, 409…) devient une ApiError
@@ -143,7 +169,7 @@ export const api = {
   createSpace: (name, organizationId) => request("POST", "/spaces", { name, organization_id: organizationId }),
   /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */
   deleteSpace: (id, confirm) => request("DELETE", sp(id), { confirm }),
-  summary: (id) => request("GET", sp(id)),
+  summary: (id) => request("GET", sp(id), undefined, { scope: "space" }),
   /** Versions de données (M03-L06) : liste, version active, modèles liés, intégrité. */
   versions: (id) => request("GET", sp(id) + "/versions"),
   /** Retour à une version conservée ; `expected` = version active affichée (refus si elle a changé). */

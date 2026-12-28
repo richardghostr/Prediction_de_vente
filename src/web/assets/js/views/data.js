@@ -7,7 +7,6 @@
 import { api, ApiError } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
 import { trainWithConsent } from "./consent.js";
-import { planSlot, wirePlan } from "./plan.js";
 
 // M03-L09 : un import guidé est une session serveur ; chaque écran fait avancer son état (le serveur refuse
 // toute étape sautée). Le récapitulatif précède toute publication ; l'autorisation d'entraîner vient après.
@@ -259,7 +258,7 @@ function health(el, c, q) {
         </div>
         ${summaryCard(s, st)}
       </div>
-      ${c.readOnly || viewer ? "" : planSlot()}
+      ${c.readOnly || viewer ? "" : `<p class="small muted" style="margin:0 0 16px">Promotions et prix annoncés : <a href="${c.href("events")}">Prévoir › Événements à venir</a>.</p>`}
       ${c.readOnly ? "" : `<div id="calendar" style="margin-bottom:16px"></div>`}
       ${c.readOnly ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
@@ -267,7 +266,6 @@ function health(el, c, q) {
           <div style="margin-top:16px">${tech}</div></details>`}`;
     wireDecisions(el, c, q);
     wireQuality(el, c, q);
-    wirePlan(el, c);
     if (!c.readOnly) calendarCard($("#calendar", el), c, viewer, running);
     if (!c.readOnly) versionsCard($("#versions", el), c, viewer, running);
   }

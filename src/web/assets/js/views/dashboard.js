@@ -260,6 +260,8 @@ function waiting(el, c, job0) {
   el.innerHTML = draw(job0);
   let job = job0;
   const tick = setInterval(() => { if (!document.body.contains(el) || !el.querySelector("#job-elapsed")) return clearInterval(tick); el.innerHTML = draw(job); }, 30000);
+  // M06-L02 (UX-28) : écouteur retiré au démontage de la vue (signal), plus au prochain évènement seulement
+  c.signal?.addEventListener("abort", () => clearInterval(tick), { once: true });
   const onJob = (e) => { if (!document.body.contains(el)) return document.removeEventListener("job", onJob); job = e.detail; el.innerHTML = draw(job); };
-  document.addEventListener("job", onJob);
+  document.addEventListener("job", onJob, c.signal ? { signal: c.signal } : undefined);
 }

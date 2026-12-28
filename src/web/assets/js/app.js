@@ -1,35 +1,45 @@
-// Coquille : état, routage (#/espace/vue?param), barre latérale, palette de
-// commandes, raccourcis, thème, suivi des entraînements en tâche de fond.
-import { api, clearCache, download } from "./api.js";
+// Coquille : état, routage (#/espace/vue?param), navigation par univers (M06-L02), périmètre partagé,
+// palette de commandes, raccourcis, thème, suivi des entraînements en tâche de fond.
+import { api, abortSpace, abortView, download } from "./api.js";
 import { capabilities } from "./capabilities.js";
 import { describeError } from "./errors.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
-  $, $$, clock, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
-  reliaBadge, skeleton, store, toast, toastError, seriesLabel
+  ITEMS, SHORTCUTS, UNIVERSES, activeItem, destinationParams, legacyRedirect, pushRecent, sanitizeParams,
+  storeChoices, universeOf
+} from "./nav.js";
+import {
+  $, brandMark, closeLayer, date, esc, icon, isExpert, layerOpen, openModal, openPalette, pct, plainStep,
+  reliaBadge, skeleton, store, storeName, toast, toastError, seriesLabel
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
+import * as events from "./views/events.js";
 import * as data from "./views/data.js";
+import * as fill from "./views/fill.js";
 import * as models from "./views/models.js";
 import * as stocks from "./views/stocks.js";
 import { openSeries } from "./views/series.js";
 import { openMemberManager } from "./security.js";
 
+// Vues de M01-M05 (inchangées) + deux pages d'accueil de cartes déplacées (L02). Libellés : `nav.js`.
 const VIEWS = {
-  dashboard: { mod: dashboard, label: "Tableau de bord", icon: "dashboard", key: "1", horizon: true },
-  forecasts: { mod: forecasts, label: "Prévisions", icon: "forecast", key: "2", horizon: true },
-  data: { mod: data, label: "Données", icon: "data", key: "3" },
-  models: { mod: models, label: "Modèles", simpleLabel: "Fiabilité", icon: "models", key: "4" },
-  stocks: { mod: stocks, label: "Stocks", icon: "box", key: "5" },
+  dashboard: { mod: dashboard, horizon: true },
+  forecasts: { mod: forecasts, horizon: true },
+  events: { mod: events },
+  models: { mod: models },
+  stocks: { mod: stocks },
+  data: { mod: data },
+  fill: { mod: fill },
 };
-const viewLabel = (v) => (!isExpert() && v.simpleLabel) || v.label;
 const HORIZONS = [7, 14, 28];
+const SCOPE_SHOWN = 6;          // magasins listés sans recherche (jamais de liste illimitée)
 
 export const state = {
   session: window.horizonSession || null,
   spaces: [], space: null, summary: null, view: "dashboard", params: {},
   horizon: store.get("horizon", 7), seriesIndex: null, poll: null, renderId: 0,
+  notice: "", scopeQuery: "", viewSignal: null,
 };
 
 // ---------------------------------------------------------------- Routage
@@ -47,7 +57,7 @@ function renderNoSpaces() {
   $("#app").innerHTML = `
     <main class="auth-screen">
       <section class="auth-panel" aria-labelledby="no-spaces-title">
-        <div class="auth-brand"><span class="auth-mark" aria-hidden="true">H</span><span>Horizon</span></div>
+        <div class="auth-brand"><span class="auth-mark" aria-hidden="true">${brandMark()}</span><span>Horizon</span></div>
         <h1 id="no-spaces-title">Aucun espace disponible</h1>
         <p class="auth-description">Votre compte est actif, mais aucun espace de travail ne vous est accessible pour le moment.</p>
         <p class="auth-note">${canCreateSpace ? "Créez un espace pour commencer." : "Demandez à un administrateur de vous attribuer un espace."}</p>
@@ -60,22 +70,38 @@ function renderNoSpaces() {
 
 function parseHash() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
-  const [space, view] = path.split("/").map(decodeURIComponent);
-  return { space: space || null, view: VIEWS[view] ? view : "dashboard", params: Object.fromEntries(new URLSearchParams(qs || "")) };
+  const [space, view] = path.split("/").map((x) => { try { return decodeURIComponent(x); } catch { return ""; } });
+  const raw = Object.fromEntries(new URLSearchParams(qs || ""));
+  const sm = state.summary;
+  // liste complète seulement (le serveur la borne à 2 000) : sinon le magasin est laissé au serveur, jamais écarté
+  const stores = sm && !sm.loading && space === state.space && sm.stores?.length && sm.n_stores === sm.stores.length ? sm.stores : null;
+  const { params, dropped } = sanitizeParams(raw, { stores });
+  return { space: space || null, view: VIEWS[view] ? view : "dashboard", params, dropped, unknownView: !!view && !VIEWS[view] };
+}
+
+/** Changement d'espace, d'organisation ou de session : lectures annulées, cache, tiroirs et sélections purgés. */
+function resetForSpace() {
+  state.viewSignal = abortSpace();
+  closeLayer();
+  state.seriesIndex = null;
+  state.notice = "";
+  state.scopeQuery = "";
+  clearTimeout(prefetchT);
+  if (state.poll) clearInterval(state.poll);
+  state.poll = null;
+  document.getElementById("app")?.classList.remove("nav-open");
 }
 
 async function route() {
   const r = parseHash();
   const known = state.spaces.find((s) => s.id === r.space);
   if (!known && !state.spaces.length) {
+    resetForSpace();
     state.space = null;
     state.summary = null;
-    state.seriesIndex = null;
     state.view = "dashboard";
     state.params = {};
     state.pkey = "";
-    if (state.poll) clearInterval(state.poll);
-    state.poll = null;
     store.set("space", null);
     history.replaceState(null, "", `${location.pathname}${location.search}`);
     renderNoSpaces();
@@ -87,8 +113,17 @@ async function route() {
     location.replace(href(r.space ? "dashboard" : r.view, {}, id));
     return;
   }
+  // anciennes ancres : la destination a déménagé en L02, l'ancre reste valide
+  const moved = legacyRedirect(r.view, r.params);
+  if (moved) { location.replace(href(moved.view, moved.params, r.space)); return; }
   const spaceChanged = r.space !== state.space;
+  if (spaceChanged) resetForSpace();
   const viewChanged = r.view !== state.view;
+  if (r.dropped.length || r.unknownView) {
+    state.notice = r.unknownView ? "Adresse inconnue : la synthèse est affichée à la place."
+      : "Une partie de l'adresse était invalide ; elle a été ignorée.";
+    history.replaceState(null, "", href(r.view, r.params, r.space));
+  } else if (viewChanged) state.notice = "";
   const { serie: _s, ...rest } = r.params;
   const pkey = JSON.stringify(rest);
   const paramsChanged = pkey !== state.pkey;
@@ -96,7 +131,6 @@ async function route() {
   state.space = r.space; state.view = r.view; state.params = r.params;
   store.set("space", r.space);
   if (spaceChanged || !state.summary) {
-    state.seriesIndex = null;
     // la coquille s'affiche tout de suite (nom de l'espace connu) : jamais d'écran vide
     state.summary = { ...known, loading: true };
     renderShell();
@@ -105,9 +139,19 @@ async function route() {
     el.innerHTML = skeleton(2);
     await loadSummary();
     if (state.space !== r.space) return;          // l'utilisateur est déjà passé ailleurs
+    // le magasin demandé doit exister dans CET espace (validation après lecture du résumé)
+    const fresh = parseHash();
+    if (fresh.dropped.includes("store")) {
+      state.notice = "Le magasin demandé n'existe pas dans cet espace : le périmètre revient à tout le réseau.";
+      state.params = fresh.params;
+      state.pkey = JSON.stringify((({ serie: _x, ...o }) => o)(fresh.params));
+      history.replaceState(null, "", href(fresh.view, fresh.params, fresh.space));
+    }
   }
+  // résumé encore en lecture (routage précédent en cours) : c'est lui qui affichera la vue demandée
+  if (state.summary?.loading) { renderShell(); return; }
   renderShell();
-  const serie = r.params.serie;
+  const serie = state.params.serie;
   if (spaceChanged || viewChanged || paramsChanged || !$("#view").dataset.ready) await renderView();
   if (serie) {
     const [s, p] = serie.split("|");
@@ -115,29 +159,38 @@ async function route() {
   } else if (layerOpen() && $(".drawer") && !(r.view === "stocks" && r.params.p)) closeLayer();   // fiche de stock (M05-L09)
 }
 
+let summarySeq = 0;
 async function loadSummary() {
-  const space = state.space;
+  const seq = ++summarySeq, space = state.space;
   let s;
   try {
     s = await api.summary(space);
   } catch (e) {
+    if (e?.aborted) return;
     s = { id: space, name: space, error: e.message };
   }
-  if (space !== state.space) return;      // réponse d'un espace quitté entre-temps : ignorée
+  // réponse tardive (espace quitté, ou rouvert depuis) : ignorée, seule la DERNIÈRE demande s'applique
+  if (seq !== summarySeq || space !== state.space) return;
   state.summary = s;
   watchJob();
 }
 
-export const ctx = () => ({
-  // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
-  space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
-  readOnly: state.summary?.kind === "demo", expert: isExpert(),
-  // M06-L01 (UX-02) : capacités dérivées du rôle d'espace renvoyé par le serveur (miroir de ACTION_ROLES) ;
-  // elles évitent de proposer une action refusée, le serveur reste la seule autorité (403)
-  can: capabilities(state.spaces.find((s) => s.id === state.space)?.role, { demo: state.summary?.kind === "demo" }),
-  canWrite: capabilities(state.spaces.find((s) => s.id === state.space)?.role, { demo: state.summary?.kind === "demo" }).write, go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
-  seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
-});
+const currentSpace = () => state.spaces.find((s) => s.id === state.space) || {};
+
+export const ctx = () => {
+  const cur = currentSpace();
+  const cap = capabilities(cur.role, { demo: state.summary?.kind === "demo" });
+  return {
+    // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
+    space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
+    readOnly: state.summary?.kind === "demo", expert: isExpert(),
+    // M06-L01 (UX-02) : capacités dérivées du rôle d'espace (miroir de ACTION_ROLES) ; le serveur reste l'autorité
+    can: cap, canWrite: cap.write, go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
+    seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
+    // M06-L02 (UX-28) : signal de la vue affichée ; un écouteur posé hors de la vue s'y abonne pour être retiré
+    signal: state.viewSignal,
+  };
+};
 
 export function setSerie(storeId, product) {
   // part des paramètres réellement dans l'URL (les filtres peuvent avoir changé)
@@ -151,7 +204,6 @@ export function setSerie(storeId, product) {
 
 export async function refresh() { await renderView(); }
 export async function reloadSummary() {
-  clearCache();
   try { state.spaces = await api.spaces(); } catch { /* garde la liste actuelle */ }
   if (!state.spaces.some((item) => item.id === state.space)) {
     await route();
@@ -165,15 +217,17 @@ async function renderView() {
   const id = ++state.renderId;
   const v = VIEWS[state.view];
   const el = $("#view");
+  state.viewSignal = abortView();        // lectures et écouteurs de la vue précédente : annulés / retirés
   sweep(true);
   el.dataset.ready = "1";
   el.scrollTop = 0;
-  document.title = `${viewLabel(v)} · ${state.summary?.name || ""} · Horizon`;
+  const item = activeItem(state.view, state.params);
+  document.title = `${item?.label || "Horizon"} · ${state.summary?.name || ""} · Horizon`;
   try {
     await v.mod.render(el, ctx(), () => id === state.renderId);
     if (id === state.renderId) prefetch();
   } catch (e) {
-    if (id !== state.renderId) return;
+    if (id !== state.renderId || e?.aborted) return;
     console.error(e);
     // M06-L01 (UX-07) : erreur présentée (titre, explication, conséquence, action), détail nettoyé en expert
     const x = describeError(e, { what: "afficher cette vue", expert: isExpert() });
@@ -185,7 +239,7 @@ async function renderView() {
 }
 
 // Préchargement discret des autres vues de l'espace (après l'affichage de la vue courante) :
-// passer d'une rubrique à l'autre est alors immédiat.
+// passer d'une rubrique à l'autre est alors immédiat. Annulé au changement d'espace.
 let prefetchT = 0;
 function prefetch() {
   clearTimeout(prefetchT);
@@ -205,103 +259,229 @@ function prefetch() {
   }, 400);
 }
 
+// ---------------------------------------------------------------- Périmètre (magasins)
+// Récents par personne et par espace, dans la session de l'onglet seulement ; purgés à la déconnexion.
+const RECENT = "horizon.recent.";
+const recentKey = () => `${RECENT}${state.session?.id ?? "u"}.${state.space}`;
+function recents() {
+  try { return JSON.parse(sessionStorage.getItem(recentKey()) || "[]").filter((x) => typeof x === "string"); } catch { return []; }
+}
+function rememberStore(code) {
+  try { sessionStorage.setItem(recentKey(), JSON.stringify(pushRecent(recents(), code))); } catch { /* stockage indisponible */ }
+}
+export function purgeRecents() {
+  try { Object.keys(sessionStorage).filter((k) => k.startsWith(RECENT)).forEach((k) => sessionStorage.removeItem(k)); } catch { /* */ }
+}
+
+function scopeState() {
+  const s = state.summary || {};
+  const stores = s.stores || [];
+  const item = activeItem(state.view, state.params);
+  const selected = state.params.store || "";
+  return { s, stores, item, selected, multi: stores.length > 1, applies: !!item?.scoped };
+}
+
+function scopeItems() {
+  const { stores, selected } = scopeState();
+  const { shown, more, searched } = storeChoices(stores, { recent: recents(), query: state.scopeQuery, max: SCOPE_SHOWN });
+  const list = selected && !shown.includes(selected) && !searched ? [selected, ...shown.slice(0, SCOPE_SHOWN - 1)] : shown;
+  const opt = (code, label) => `<button type="button" class="scope-opt ${code === selected ? "on" : ""}" data-store="${esc(code)}"
+    aria-pressed="${code === selected}" title="${esc(label)}"><span>${esc(label)}</span></button>`;
+  return `${searched ? "" : opt("", "Tout le réseau")}${list.map((x) => opt(x, storeName(x))).join("")}
+    ${searched && !list.length ? '<p class="scope-note">Aucun magasin ne correspond.</p>' : ""}
+    ${more ? `<p class="scope-note">${more} autre${more > 1 ? "s" : ""} : précisez la recherche.</p>` : ""}`;
+}
+
+function scopePanel(where) {
+  const { s, stores, multi } = scopeState();
+  if (s.loading) return `<p class="scope-note">Chargement…</p>`;
+  if (!s.has_data) return `<p class="scope-note">Aucune donnée de ventes importée.</p>`;
+  if (!multi) return `<p class="scope-note">${stores.length === 1 ? `Un seul magasin : ${esc(storeName(stores[0]))}` : "Pas de magasin distinct dans cet espace."}</p>`;
+  return `${stores.length > SCOPE_SHOWN ? `<label class="scope-search"><span class="sr-only">Rechercher un magasin</span>
+      <input type="search" class="input" data-scope-q="${where}" placeholder="Rechercher parmi ${stores.length} magasins" value="${esc(state.scopeQuery)}" autocomplete="off" spellcheck="false"></label>` : ""}
+    <div class="scope-items" role="group" aria-label="Magasin">${scopeItems()}</div>`;
+}
+
+function refreshScopeItems() {
+  document.querySelectorAll(".scope-items").forEach((n) => { n.innerHTML = scopeItems(); });
+}
+
+function selectStore(code) {
+  const p = { ...parseHash().params };
+  delete p.page; delete p.serie;
+  if (code) { p.store = code; rememberStore(code); } else delete p.store;
+  state.scopeQuery = "";
+  closeScopePop();
+  location.hash = href(state.view, p);
+}
+
+function scopeStatus() {
+  const { s, item, selected, multi, applies } = scopeState();
+  const v = VIEWS[state.view];
+  const label = selected ? storeName(selected) : "Tout le réseau";
+  const parts = [];
+  if (s.has_data && multi) {
+    parts.push(`<span class="scope-field"><span class="scope-k">Magasin</span>
+      <button type="button" class="scope-btn" data-action="scope" aria-expanded="false" aria-controls="scope-pop">${esc(label)}${icon("chevron")}</button>
+      <span class="scope-val">${esc(label)}</span></span>`);
+  }
+  if (v.horizon && s.run) {
+    parts.push(`<span class="scope-field"><span class="scope-k" id="hz-k">Horizon</span><span class="seg" role="group" aria-labelledby="hz-k">
+      ${HORIZONS.map((h) => `<button class="${h === state.horizon ? "on" : ""}" data-horizon="${h}" aria-pressed="${h === state.horizon}">${h} jours</button>`).join("")}</span></span>`);
+  }
+  if (s.data_end) parts.push(`<span class="scope-field scope-fresh">Ventes connues jusqu'au ${date(s.data_end)}</span>`);
+  const warn = selected && multi && !applies
+    ? `<p class="scope-warn" role="note">${icon("info")}<span>Le magasin « ${esc(storeName(selected))} » reste sélectionné, mais <b>${esc(item?.label || "cette page")}</b> affiche tout le réseau : ce filtre ne s'applique pas ici.</span></p>` : "";
+  const notice = state.notice ? `<p class="scope-warn" role="status">${icon("warning")}<span>${esc(state.notice)}</span></p>` : "";
+  return `<div class="scope-row">${parts.join("")}</div>${warn}${notice}
+    <div class="scope-pop" id="scope-pop" hidden>${scopePanel("pop")}</div>`;
+}
+
+function closeScopePop() {
+  const p = $("#scope-pop"), b = $(".scope-btn");
+  if (p && !p.hidden) { p.hidden = true; b?.setAttribute("aria-expanded", "false"); }
+}
+
 // ---------------------------------------------------------------- Coquille
 function initials(name) {
-  return name.split(/[\s\-—()]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  return String(name || "?").split(/[\s\-—()@.]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 }
 
 function modelChip(s) {
   const job = s?.job;
   if (job && ["running", "queued", "claimed", "cancelling"].includes(job.state)) {
     const queued = job.state === "queued" || job.state === "claimed";
-    return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
+    return `<a class="model-chip" href="${href("models")}">
       <div class="t">${queued ? "Demande en attente" : "Préparation des prévisions"}</div>
-      <div class="row" style="margin-top:6px"><span class="spinner" style="color:var(--accent)"></span>
+      <div class="row" style="margin-top:6px"><span class="spinner"></span>
       <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(plainStep(job.step))}">${esc(plainStep(job.step))}</span></div>
-      <div class="xs muted" style="margin-top:6px">${job.state === "queued" ? "Dans la file d'attente" : job.state === "claimed" ? "Worker réservé" : "Tâche de fond en cours"}</div></a>`;
+      <div class="xs" style="margin-top:6px">${job.state === "queued" ? "Dans la file d'attente" : job.state === "claimed" ? "Worker réservé" : "Tâche de fond en cours"}</div></a>`;
   }
   const run = s?.run;
   if (!run) return "";
   const w = run.test?.WAPE;
   const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : w < 1 ? "faible" : "insuffisante";
-  return `<a class="model-chip" href="${href("models")}" style="text-decoration:none;color:inherit">
+  return `<a class="model-chip" href="${href("models")}">
     <div class="t">${isExpert() ? "Modèle en service" : "Fiabilité des prévisions"}</div>
     <div class="row between" style="margin-top:4px"><span class="strong">${isExpert() ? esc(run.selected) : `± ${pct(w, 0)} par jour`}</span>${reliaBadge(rel, "Mesurée sur des mois que le modèle n'avait jamais vus")}</div>
-    <div class="xs muted" style="margin-top:4px">${isExpert() ? `Erreur test ${pct(w)} · ` : "Ventes prises en compte jusqu'au "}${isExpert() ? "données au " : ""}${date(run.trained_through)}</div></a>`;
+    <div class="xs" style="margin-top:4px">${isExpert() ? `Erreur test ${pct(w)} · données au ` : "Ventes prises en compte jusqu'au "}${date(run.trained_through)}</div></a>`;
+}
+
+function canAdminister() {
+  return (state.session?.organizations || []).some((org) => org.role === "org_admin") || !!state.session?.is_platform_admin;
+}
+
+function navHtml(active) {
+  const keep = state.params;
+  const link = (it) => `<a href="${href(it.view, destinationParams(it, keep))}" class="nav-link ${active?.id === it.id ? "active" : ""}"
+      ${active?.id === it.id ? 'aria-current="page"' : ""} data-nav="${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`;
+  return `${UNIVERSES.map((u) => `<div class="nav-group" role="group" aria-labelledby="nav-u-${u.id}">
+      <div class="nav-label" id="nav-u-${u.id}">${esc(u.label)}</div>${u.items.map(link).join("")}</div>`).join("")}
+    ${canAdminister() ? `<div class="nav-group" role="group" aria-labelledby="nav-u-admin"><div class="nav-label" id="nav-u-admin">Administration</div>
+      <button type="button" class="nav-link" data-action="manage-members">${icon("shield")}<span>${state.session?.is_platform_admin ? "Organisations et membres" : "Membres de l'organisation"}</span></button></div>` : ""}`;
 }
 
 function renderShell() {
   const s = state.summary || {};
-  const v = VIEWS[state.view];
   const app = $("#app");
   if (!$("#view")) {
     app.innerHTML = `
+      <a class="skip-link" href="#view" data-action="skip">Aller au contenu</a>
       <aside class="sidebar" id="sidebar" aria-label="Navigation principale"></aside>
+      <div class="scrim" data-action="nav-close" aria-hidden="true"></div>
       <div class="main">
         <header class="topbar" id="topbar"></header>
+        <nav class="unibar" id="unibar" aria-label="Univers"></nav>
+        <div class="scopebar" id="scopebar" aria-label="Périmètre et période" role="region"></div>
         <main class="content" id="view" tabindex="-1"></main>
       </div>`;
   }
-  const cur = state.spaces.find((x) => x.id === state.space) || {};
+  const cur = currentSpace();
+  const active = activeItem(state.view, state.params);
+  const uni = universeOf(active);
+  const cap = capabilities(cur.role, { demo: cur.kind === "demo" });
+  const org = cur.kind === "demo" ? "Référence plateforme" : cur.organization_name || "Organisation";
+  const who = state.session?.display_name || "";
+  const searching = document.activeElement?.matches?.("[data-scope-q]") ? document.activeElement.dataset.scopeQ : null;
+
   $("#sidebar").innerHTML = `
-    <div class="brand"><div class="brand-mark">${icon("logo")}</div>
-      <div><div class="brand-name">Horizon</div><div class="brand-sub">Prévision des ventes</div></div></div>
-    <div class="space-switch">
-      <button class="space-btn" id="space-btn" aria-haspopup="menu" aria-expanded="false">
-        <span class="space-avatar ${cur.kind === "demo" ? "demo" : ""}">${esc(initials(cur.name || "?"))}</span>
-        <span class="space-meta"><span class="space-name" style="display:block">${esc(cur.name || "")}</span>
-        <span class="space-kind">${cur.kind === "demo" ? "Démonstration · lecture seule" : "Espace entreprise"}</span></span>
-        ${icon("chevron")}
-      </button>
-      <div class="menu hidden" id="space-menu" role="menu"></div>
+    <a class="brand" href="${href("dashboard", destinationParams(ITEMS[0], state.params))}" aria-label="Horizon, synthèse">${brandMark()}<span>Horizon</span></a>
+    <div class="side-scroll">
+      <nav class="nav" aria-label="Rubriques">${navHtml(active)}</nav>
+      <section class="scope-side" aria-labelledby="scope-t"><div class="nav-label" id="scope-t">Périmètre</div>${scopePanel("side")}</section>
     </div>
-    <nav class="nav">
-      ${Object.entries(VIEWS).map(([k, x]) => `<a href="${href(k)}" class="${k === state.view ? "active" : ""}" ${k === state.view ? 'aria-current="page"' : ""}>
-        ${icon(x.icon)}<span>${viewLabel(x)}</span><span class="kbd hide-sm">${x.key}</span></a>`).join("")}
-    </nav>
     <div class="sidebar-foot">
       ${modelChip(s)}
-      <div class="seg" role="group" aria-label="Niveau de détail" title="Simple : sans jargon. Expert : détails techniques (méthodes, métriques)." style="width:100%">
-        <button style="flex:1" class="${isExpert() ? "" : "on"}" data-mode="simple" aria-pressed="${!isExpert()}">Simple</button>
-        <button style="flex:1" class="${isExpert() ? "on" : ""}" data-mode="expert" aria-pressed="${isExpert()}">Expert</button></div>
-      <div class="row" style="padding:0 4px">
-        <button class="btn ghost sm" data-action="theme" title="Changer de thème">${icon(isDark() ? "sun" : "moon")}<span>${isDark() ? "Thème clair" : "Thème sombre"}</span></button>
-        <button class="btn ghost sm icon" data-action="shortcuts" title="Raccourcis clavier" style="margin-left:auto">${icon("keyboard")}</button>
+      <button type="button" class="nav-link side-mode" data-mode="${isExpert() ? "simple" : "expert"}">${icon("layers")}<span>${isExpert() ? "Passer en mode simple" : "Passer en mode expert"}</span></button>
+      <button type="button" class="nav-link side-theme" data-action="theme">${icon(isDark() ? "sun" : "moon")}<span>${isDark() ? "Mode clair" : "Mode sombre"}</span></button>
+      <div class="ident">
+        <span class="monogram" aria-hidden="true">${esc(initials(who))}</span>
+        <div class="ident-meta"><div class="ident-name" title="${esc(who)}">${esc(who)}</div>
+          <small>${esc(cap.role ? cap.roleLabel.charAt(0).toUpperCase() + cap.roleLabel.slice(1) : "Rôle inconnu")} · ${esc(org)}</small></div>
+        <button class="ident-out" data-action="logout" title="Se déconnecter" aria-label="Se déconnecter">${icon("logout")}</button>
       </div>
     </div>`;
 
-  const hs = v.horizon && s.run ? `<div class="seg" role="group" aria-label="Horizon de prévision">
-      ${HORIZONS.map((h) => `<button class="${h === state.horizon ? "on" : ""}" data-horizon="${h}" aria-pressed="${h === state.horizon}">${h} j</button>`).join("")}</div>` : "";
   $("#topbar").innerHTML = `
-    <button class="btn ghost icon menu-toggle" data-action="nav" aria-label="Menu">${icon("menu")}</button>
-    <div class="grow" style="min-width:0">
-      <div class="title">${viewLabel(v)}</div>
-      <div class="crumb hide-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.name || "")}${s.data_end ? ` · données jusqu'au ${date(s.data_end)}` : ""}</div>
-    </div>
-    ${hs}
-    <span class="account-name hide-sm" title="${esc(state.session?.email || "")}">${esc(state.session?.display_name || "")}</span>
-    <button class="btn ghost sm" data-action="logout" aria-label="Déconnexion">${icon("logout")}<span class="hide-sm">Déconnexion</span></button>
-    <button class="btn" data-action="palette" title="Rechercher (Ctrl + K)">${icon("search")}<span class="hide-sm">Rechercher</span><span class="kbd hide-sm">Ctrl K</span></button>`;
+    <button class="menu-toggle" data-action="nav" aria-label="Toutes les rubriques" aria-expanded="${app.classList.contains("nav-open")}" aria-controls="sidebar">${icon("menu")}</button>
+    <a class="brand brand-compact" href="${href("dashboard", destinationParams(ITEMS[0], state.params))}" aria-label="Horizon, synthèse">${brandMark()}<span>Horizon</span></a>
+    <nav class="crumb" aria-label="Fil d'Ariane">
+      <span class="crumb-org" title="Organisation : ${esc(org)}">${esc(org)}</span><span class="crumb-sep" aria-hidden="true">/</span>
+      <div class="space-switch">
+        <button class="space-btn" id="space-btn" aria-haspopup="true" aria-expanded="false" aria-controls="space-menu"
+          title="Espace : ${esc(cur.name || "")} — ${esc(org)}"><span class="space-name">${esc(cur.name || "")}</span>${icon("chevron")}</button>
+        <div class="menu hidden" id="space-menu" aria-label="Changer d'espace"></div>
+      </div>
+      ${active ? `<span class="crumb-sep crumb-here-sep" aria-hidden="true">/</span><span class="crumb-here">${esc(uni?.label || "")}</span>` : ""}
+    </nav>
+    <div class="session">
+      ${cur.kind === "demo" ? '<span class="session-note"><span class="long">Données de démonstration</span><span class="short" aria-hidden="true">Démo</span></span>' : ""}
+      <div class="seg mode-seg" role="group" aria-label="Niveau de détail" title="Mêmes pages et mêmes noms ; l'expert ajoute colonnes, codes et métriques.">
+        <button class="${isExpert() ? "" : "on"}" data-mode="simple" aria-pressed="${!isExpert()}">Simple</button>
+        <button class="${isExpert() ? "on" : ""}" data-mode="expert" aria-pressed="${isExpert()}">Expert</button></div>
+      <button class="link-btn" data-action="theme">${isDark() ? "Mode clair" : "Mode sombre"}</button>
+      <button class="btn ghost sm icon" data-action="palette" title="Rechercher (Ctrl + K ou /)" aria-label="Rechercher">${icon("search")}</button>
+      <button class="btn ghost sm icon hide-sm" data-action="shortcuts" title="Raccourcis clavier" aria-label="Raccourcis clavier">${icon("keyboard")}</button>
+    </div>`;
+
+  $("#unibar").innerHTML = UNIVERSES.map((u) => {
+    const first = u.items[0];
+    const on = uni?.id === u.id;
+    return `<a href="${href(first.view, destinationParams(first, state.params))}" class="${on ? "on" : ""}" ${on ? 'aria-current="true"' : ""}>${esc(u.short || u.label)}</a>`;
+  }).join("");
+
+  $("#scopebar").innerHTML = scopeStatus();
+  if (searching) {
+    const inp = document.querySelector(`[data-scope-q="${searching}"]`);
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
 }
 
+// Menu des espaces : nom complet et organisation ; jamais de liste illimitée (recherche au-delà de 8)
+const SPACES_SHOWN = 8;
+let spaceQuery = "";
 function renderSpaceMenu() {
   const m = $("#space-menu");
-  const demo = state.spaces.filter((s) => s.kind === "demo");
-  const ws = state.spaces.filter((s) => s.kind !== "demo");
+  const q = spaceQuery.trim().toLowerCase();
+  const all = state.spaces;
+  const match = (s) => !q || `${s.name} ${s.organization_name || ""}`.toLowerCase().includes(q);
+  const ws = all.filter((s) => s.kind !== "demo" && match(s));
+  const demo = all.filter((s) => s.kind === "demo" && match(s));
+  const shownWs = ws.slice(0, SPACES_SHOWN), more = ws.length - shownWs.length;
   const organizations = state.session?.organizations || [];
   const canCreate = organizations.some((org) => org.role === "org_admin");
-  const canManage = organizations.some((org) => org.role === "org_admin") || state.session?.is_platform_admin;
-  const item = (s) => `<button class="menu-item ${s.id === state.space ? "active" : ""}" role="menuitem" data-space="${esc(s.id)}">
-      <span class="space-avatar ${s.kind === "demo" ? "demo" : ""}">${esc(initials(s.name))}</span>
+  const item = (s) => `<button class="menu-item ${s.id === state.space ? "active" : ""}" data-space="${esc(s.id)}" ${s.id === state.space ? 'aria-current="true"' : ""}>
       <span class="space-meta"><span class="space-name" style="display:block">${esc(s.name)}</span>
-      <span class="space-kind">${s.kind === "demo" ? "Données de référence · admin plateforme" : `${esc(s.organization_name || "Organisation")} · ${s.has_data ? "Données importées" : "À configurer"}`}</span></span>
+      <span class="space-kind">${s.kind === "demo" ? "Données de référence · lecture seule" : `${esc(s.organization_name || "Organisation")} · ${s.has_data ? "Données importées" : "À configurer"}`}</span></span>
       ${s.id === state.space ? icon("check") : ""}</button>`;
-  m.innerHTML = `<div class="menu-label">Espaces autorisés</div>${ws.map(item).join("") || '<div class="small muted" style="padding:4px 8px 8px">Aucun espace attribué.</div>'}
-    ${demo.length ? `<div class="menu-sep"></div><div class="menu-label">Référence plateforme</div>${demo.map(item).join("")}` : ""}
-    ${canCreate || canManage ? '<div class="menu-sep"></div>' : ""}
-    ${canCreate ? `<button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>` : ""}
-    ${canManage ? `<button class="menu-item" data-action="manage-members"><span>${state.session?.is_platform_admin ? "Organisations et membres" : "Gérer les membres"}</span></button>` : ""}
-    ${state.spaces.find((item) => item.id === state.space)?.role === "org_admin" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
+  const searchBox = all.length > SPACES_SHOWN ? `<label class="menu-search"><span class="sr-only">Rechercher un espace</span>
+      <input type="search" class="input" id="space-q" placeholder="Rechercher parmi ${all.length} espaces" value="${esc(spaceQuery)}" autocomplete="off"></label>` : "";
+  m.innerHTML = `${searchBox}<div class="menu-label">Espaces autorisés</div>
+    <div id="space-items">${shownWs.map(item).join("") || `<div class="small muted" style="padding:4px 8px 8px">${q ? "Aucun espace ne correspond." : "Aucun espace attribué."}</div>`}
+    ${more > 0 ? `<div class="small muted" style="padding:4px 8px">${more} autre${more > 1 ? "s" : ""} : précisez la recherche.</div>` : ""}
+    ${demo.length ? `<div class="menu-sep"></div><div class="menu-label">Référence plateforme</div>${demo.slice(0, 3).map(item).join("")}` : ""}</div>
+    ${canCreate ? `<div class="menu-sep"></div><button class="menu-item" data-action="new-space">${icon("plus")}<span>Nouvel espace entreprise</span></button>` : ""}
+    ${currentSpace().role === "org_admin" ? `<button class="menu-item danger" data-action="delete-space" style="color:var(--critical-ink)">${icon("x")}<span>Supprimer cet espace…</span></button>` : ""}`;
 }
 
 function deleteSpaceModal() {
@@ -344,15 +524,6 @@ function deleteSpaceModal() {
   });
 }
 
-function toggleSpaceMenu(open) {
-  const m = $("#space-menu"), b = $("#space-btn");
-  if (!m) return;
-  const on = open ?? m.classList.contains("hidden");
-  if (on) renderSpaceMenu();
-  m.classList.toggle("hidden", !on);
-  b.setAttribute("aria-expanded", String(on));
-}
-
 function newSpaceModal() {
   const organizations = (state.session?.organizations || []).filter((org) => org.role === "org_admin");
   if (!organizations.length) return;
@@ -391,19 +562,30 @@ function newSpaceModal() {
   });
 }
 
+function toggleSpaceMenu(open) {
+  const m = $("#space-menu"), b = $("#space-btn");
+  if (!m) return;
+  const on = open ?? m.classList.contains("hidden");
+  if (on) { spaceQuery = ""; renderSpaceMenu(); }
+  m.classList.toggle("hidden", !on);
+  b.setAttribute("aria-expanded", String(on));
+  if (on) ($("#space-q", m) || $(".menu-item.active", m) || $(".menu-item", m))?.focus();
+}
+
 // ---------------------------------------------------------------- Palette de commandes
 async function palette() {
   const p = openPalette(`
-    <div class="search">${icon("search", "lg")}<input class="input" id="pal-q" placeholder="Rechercher une série, une vue, un espace…" autocomplete="off" aria-label="Rechercher"></div>
+    <div class="search">${icon("search", "lg")}<input class="input" id="pal-q" placeholder="Rechercher une série, une rubrique, un espace…" autocomplete="off" aria-label="Rechercher"></div>
     <div class="palette-list" id="pal-list" role="listbox"></div>
     <div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> naviguer</span><span><span class="kbd">Entrée</span> ouvrir</span><span><span class="kbd">Échap</span> fermer</span></div>`);
   const inp = $("#pal-q", p), list = $("#pal-list", p);
+  const cap = ctx().can;
   const base = [
-    ...Object.entries(VIEWS).map(([k, v]) => ({ kind: "Vue", label: v.label, ic: v.icon, run: () => go(k) })),
-    ...state.spaces.filter((s) => s.id !== state.space).map((s) => ({ kind: "Espace", label: s.name, ic: "store", run: () => go("dashboard", {}, s.id) })),
-    { kind: "Action", label: "Exporter les prévisions (CSV)", ic: "download", run: () => { location.href = api.csvUrl(state.space, state.horizon); } },
-    { kind: "Action", label: "Nouvel espace entreprise", ic: "plus", run: () => setTimeout(newSpaceModal, 50) },
-    { kind: "Action", label: isDark() ? "Passer en thème clair" : "Passer en thème sombre", ic: "moon", run: toggleTheme },
+    ...ITEMS.map((it) => ({ kind: "Rubrique", label: it.label, sub: universeOf(it)?.label, ic: it.icon, run: () => go(it.view, destinationParams(it, state.params)) })),
+    ...state.spaces.filter((s) => s.id !== state.space).slice(0, 30).map((s) => ({ kind: "Espace", label: s.name, sub: s.organization_name, ic: "store", run: () => go("dashboard", {}, s.id) })),
+    ...(cap.export && state.summary?.run ? [{ kind: "Action", label: "Exporter les prévisions (CSV)", ic: "download", run: () => download(api.csvUrl(state.space, state.horizon), `previsions-${state.space}.csv`).catch((e) => toastError(e, "exporter ces données")) }] : []),
+    ...((state.session?.organizations || []).some((o) => o.role === "org_admin") ? [{ kind: "Action", label: "Nouvel espace entreprise", ic: "plus", run: () => setTimeout(newSpaceModal, 50) }] : []),
+    { kind: "Action", label: isDark() ? "Passer en mode clair" : "Passer en mode sombre", ic: "moon", run: toggleTheme },
   ];
   let series = [];
   let sel = 0, items = [];
@@ -413,10 +595,10 @@ async function palette() {
     const match = (s) => words.every((w) => s.toLowerCase().includes(w));
     const ser = series.filter((r) => !q || match(r.key)).slice(0, q ? 30 : 6)
       .map((r) => ({ kind: "Série", label: seriesLabel(r.key), ic: "box", sub: `${Math.round(r.forecast).toLocaleString("fr-FR")} u. prévues`, run: () => setSerie(r.store, r.product) }));
-    items = [...base.filter((b) => !q || match(b.label)), ...ser];
+    items = [...base.filter((b) => !q || match(`${b.label} ${b.sub || ""}`)), ...ser];
     sel = Math.min(sel, Math.max(0, items.length - 1));
     list.innerHTML = items.length ? items.map((it, i) => `<div class="palette-item ${i === sel ? "on" : ""}" role="option" data-i="${i}" aria-selected="${i === sel}">
-        ${icon(it.ic)}<span>${esc(it.label)}</span>${it.sub ? `<span class="muted small">${esc(it.sub)}</span>` : ""}<span class="k">${it.kind}</span></div>`).join("")
+        ${icon(it.ic)}<span>${esc(it.label)}</span>${it.sub ? `<span class="muted small">${esc(it.sub)}</span>` : ""}<span class="k">${esc(it.kind)}</span></div>`).join("")
       : `<div class="small muted" style="padding:16px">Aucun résultat.</div>`;
     list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   };
@@ -431,19 +613,24 @@ async function palette() {
   draw();
   inp.focus();
   if (state.summary?.run) {
+    const space = state.space;
     try {
-      series = state.seriesIndex || (await api.forecasts(state.space, state.horizon)).rows;
+      series = state.seriesIndex || (await api.forecasts(space, state.horizon)).rows;
+      if (space !== state.space) return;          // espace changé pendant la lecture : rien n'est gardé
       state.seriesIndex = series;
       draw();
     } catch { /* la palette reste utilisable sans les séries */ }
   }
 }
 
+// UX-19 : liste générée depuis l'arborescence (aucune touche oubliée)
 function shortcuts() {
-  const rows = [["Ctrl K  ou  /", "Rechercher une série, une vue, un espace"], ["1 · 2 · 3 · 4", "Tableau de bord · Prévisions · Données · Modèles"],
-    ["H", "Changer d'horizon (7 → 14 → 28 jours)"], ["T", "Basculer le thème clair / sombre"], ["Échap", "Fermer le panneau ouvert"]];
+  const rows = [["Ctrl K  ou  /", "Rechercher une série, une rubrique, un espace"],
+    ...SHORTCUTS.map((s) => [s.key, `${s.label} (${ITEMS.find((it) => it.id === s.item).label})`]),
+    ["H", "Changer d'horizon (7 → 14 → 28 jours) quand la page en propose un"], ["T", "Basculer entre mode clair et mode sombre"],
+    ["?", "Afficher cette aide"], ["Échap", "Fermer le panneau ou le menu ouvert"]];
   openModal(`<div class="modal-head"><h2>Raccourcis clavier</h2></div>
-    <div class="modal-body"><table class="t">${rows.map(([k, d]) => `<tr><td class="nowrap"><span class="kbd">${esc(k)}</span></td><td>${esc(d)}</td></tr>`).join("")}</table></div>
+    <div class="modal-body"><table class="t">${rows.map(([k, d]) => `<tr><td class="nowrap"><kbd class="kbd">${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join("")}</table></div>
     <div class="modal-foot"><button class="btn" data-close>Fermer</button></div>`);
 }
 
@@ -460,6 +647,17 @@ function toggleTheme() {
   renderShell();
   rerenderAll();
 }
+
+// ---------------------------------------------------------------- Menu compact (tiroir)
+function setNav(open) {
+  const app = $("#app");
+  if (!app) return;
+  app.classList.toggle("nav-open", open);
+  $(".menu-toggle")?.setAttribute("aria-expanded", String(open));
+  if (open) $("#sidebar .nav-link.active, #sidebar .nav-link")?.focus();
+  else $(".menu-toggle")?.focus();
+}
+const compact = () => matchMedia("(max-width: 1080px)").matches;
 
 // ---------------------------------------------------------------- Suivi des entraînements
 function watchJob() {
@@ -509,45 +707,58 @@ document.addEventListener("click", async (event) => {
   }
 });
 
-// ---------------------------------------------------------------- Événements globaux
+// ---------------------------------------------------------------- Événements globaux (posés une seule fois)
 document.addEventListener("click", async (e) => {
   const a = e.target.closest("[data-action]");
   const sp = e.target.closest("[data-space]");
   const hz = e.target.closest("[data-horizon]");
-  const md = e.target.closest(".sidebar [data-mode]");
+  const st = e.target.closest("[data-store]");
+  const md = e.target.closest(".topbar [data-mode], .sidebar [data-mode]");
   if (md) {
     if ((md.dataset.mode === "expert") !== isExpert()) {
       store.set("mode", md.dataset.mode);
+      // UX-25 : ce qui change, dit explicitement ; pages et noms identiques dans les deux modes
       toast(md.dataset.mode === "expert" ? "Mode expert" : "Mode simple",
-        md.dataset.mode === "expert" ? "Détails techniques affichés : méthodes, métriques, tableaux complets." : "Vocabulaire courant, détails techniques repliés.");
+        md.dataset.mode === "expert" ? "Mêmes pages et mêmes noms : colonnes, codes et métriques techniques ajoutés."
+          : "Mêmes pages et mêmes noms : vocabulaire courant, détails techniques repliés.");
       renderShell();
       renderView();
     }
     return;
   }
   if (!e.target.closest(".space-switch")) toggleSpaceMenu(false);
+  if (!e.target.closest(".scope-field, .scope-pop")) closeScopePop();
+  if (st) { selectStore(st.dataset.store); return; }
   if (sp) { toggleSpaceMenu(false); go("dashboard", {}, sp.dataset.space); return; }
   if (hz) { setHorizon(+hz.dataset.horizon); return; }
   if (e.target.closest("#space-btn")) { toggleSpaceMenu(); return; }
-  if (e.target.closest(".nav a")) $("#app").classList.remove("nav-open");
+  if (e.target.closest("#sidebar .nav-link") && compact()) $("#app").classList.remove("nav-open");
   if (!a) return;
   const act = a.dataset.action;
+  if (act === "skip") { e.preventDefault(); $("#view")?.focus(); return; }
   if (act === "theme") toggleTheme();
   else if (act === "palette") palette();
   else if (act === "shortcuts") shortcuts();
   else if (act === "new-space") { toggleSpaceMenu(false); newSpaceModal(); }
   else if (act === "manage-members") {
     toggleSpaceMenu(false);
-    const currentSpace = state.spaces.find((item) => item.id === state.space);
-    openMemberManager(state.session?.organizations, currentSpace?.organization_id);
+    if (compact()) $("#app")?.classList.remove("nav-open");
+    openMemberManager(state.session?.organizations, currentSpace()?.organization_id);
   }
   else if (act === "logout") {
     a.disabled = true;
-    try { await api.logout(); location.reload(); }
+    try { purgeRecents(); await api.logout(); location.reload(); }
     catch (error) { a.disabled = false; toastError(error, "se déconnecter"); }
   }
   else if (act === "delete-space") { toggleSpaceMenu(false); deleteSpaceModal(); }
-  else if (act === "nav") $("#app").classList.toggle("nav-open");
+  else if (act === "nav") setNav(!$("#app").classList.contains("nav-open"));
+  else if (act === "nav-close") setNav(false);
+  else if (act === "scope") {
+    const p = $("#scope-pop"), open = p.hidden;
+    p.hidden = !open;
+    a.setAttribute("aria-expanded", String(open));
+    if (open) ($("[data-scope-q]", p) || $(".scope-opt.on", p) || $(".scope-opt", p))?.focus();
+  }
   else if (act === "reload") renderView();
   else if (act === "export") {
     // M06-L01 (UX-02) : export par requête ; un refus (droit retiré, session expirée…) est expliqué, puis les
@@ -558,6 +769,17 @@ document.addEventListener("click", async (e) => {
       toastError(error, "exporter ces données");
       if (error?.status === 403) { await reloadSummary(); await renderView(); }
     } finally { a.disabled = false; }
+  }
+});
+
+document.addEventListener("input", (e) => {
+  const q = e.target.closest?.("[data-scope-q]");
+  if (q) { state.scopeQuery = q.value; refreshScopeItems(); return; }
+  if (e.target.id === "space-q") {
+    spaceQuery = e.target.value;
+    renderSpaceMenu();
+    const inp = $("#space-q");
+    inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
   }
 });
 
@@ -578,21 +800,32 @@ document.addEventListener("keydown", (e) => {
       const wasDrawer = !!$(".drawer");
       closeLayer();
       if (wasDrawer && state.params.serie) setSerie(null);
-    } else toggleSpaceMenu(false);
+    } else if ($("#scope-pop") && !$("#scope-pop").hidden) { closeScopePop(); $(".scope-btn")?.focus(); }
+    else if ($("#space-menu") && !$("#space-menu").classList.contains("hidden")) { toggleSpaceMenu(false); $("#space-btn")?.focus(); }
+    else if ($("#app")?.classList.contains("nav-open")) setNav(false);
     return;
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey || layerOpen()) return;
-  const v = Object.entries(VIEWS).find(([, x]) => x.key === e.key);
-  if (v) { go(v[0]); return; }
+  const sc = SHORTCUTS.find((x) => x.key === e.key);
+  if (sc) { const it = ITEMS.find((x) => x.id === sc.item); go(it.view, destinationParams(it, state.params)); return; }
   if (e.key === "/") { e.preventDefault(); palette(); }
+  else if (e.key === "?") shortcuts();
   else if (e.key.toLowerCase() === "t") toggleTheme();
   else if (e.key.toLowerCase() === "h" && VIEWS[state.view].horizon && state.summary?.run) {
     setHorizon(HORIZONS[(HORIZONS.indexOf(state.horizon) + 1) % HORIZONS.length]);
   }
 });
 
-window.addEventListener("hashchange", route);
-window.addEventListener("popstate", route);
+// `hashchange` et `popstate` arrivent ensemble pour une même navigation : un seul routage (M06-L02, la recette a
+// montré qu'un second routage concurrent pouvait afficher la vue avec le résumé provisoire).
+let routeQueued = false;
+function onNavigate() {
+  if (routeQueued) return;
+  routeQueued = true;
+  setTimeout(() => { routeQueued = false; route(); }, 0);
+}
+window.addEventListener("hashchange", onNavigate);
+window.addEventListener("popstate", onNavigate);
 
 // ---------------------------------------------------------------- Démarrage
 (async function boot() {
@@ -601,9 +834,8 @@ window.addEventListener("popstate", route);
     [state.spaces] = await Promise.all([api.spaces(), wait()]);
   } catch (e) {
     $("#app").innerHTML = `<div class="content"><div class="card"><div class="empty"><div class="ill">${icon("critical", "xl")}</div>
-      <h2>Serveur injoignable</h2><p>${esc(e.message)}</p><button class="btn" data-action="reload">Réessayer</button></div></div></div>`;
+      <h1 class="empty-title">Serveur injoignable</h1><p>${esc(e.message)}</p><button class="btn" data-action="reload">Réessayer</button></div></div></div>`;
     return;
   }
   await route();
 })();
-

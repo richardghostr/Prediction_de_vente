@@ -73,7 +73,9 @@ export async function render(el, c, alive) {
       if (!document.body.contains(el)) return document.removeEventListener("job", onJob);
       try { const st = await api.job(c.space); $("#job-card", el).innerHTML = jobCard(st, ex, c.space); upd(); } catch { /* */ }
     };
-    document.addEventListener("job", onJob);
+    // M06-L02 (UX-28) : écouteur et minuterie retirés au démontage de la vue (signal)
+    document.addEventListener("job", onJob, c.signal ? { signal: c.signal } : undefined);
+    c.signal?.addEventListener("abort", () => clearInterval(tick), { once: true });
   }
   if (s.run) loadTracking(el, c, ex);
   if (perf && ex) wirePerf(el, c, perf);

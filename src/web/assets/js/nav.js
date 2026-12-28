@@ -1,0 +1,116 @@
+// M06-L02 : architecture de navigation (module pur, sans DOM, testé par node:test).
+// Quatre univers métier + administration selon les droits. Chaque destination a UN nom, identique en mode
+// simple et expert (UX-08, UX-25). Les vues restent celles de M01-M05 : aucune route serveur ne change, les
+// anciennes ancres restent valides (redirigées quand la destination a déménagé).
+
+/** Vues de l'interface (clé d'ancre `#/<espace>/<vue>`). `scoped` : la vue applique le magasin du périmètre. */
+export const VIEW_KEYS = ["dashboard", "forecasts", "events", "models", "stocks", "data", "fill"];
+
+/** Arborescence : univers → destinations. `params` distingue les rubriques d'une même vue (onglets Stocks). */
+export const UNIVERSES = [
+  { id: "piloter", label: "Piloter", items: [
+    { id: "synthese", label: "Synthèse", view: "dashboard", icon: "dashboard" },
+  ] },
+  { id: "prevoir", label: "Prévoir", items: [
+    { id: "previsions", label: "Prévisions", view: "forecasts", icon: "forecast", scoped: true },
+    { id: "evenements", label: "Événements à venir", view: "events", icon: "calendar" },
+    { id: "fiabilite", label: "Fiabilité des modèles", view: "models", icon: "models" },
+  ] },
+  { id: "approvisionner", label: "Approvisionner", items: [
+    { id: "stocks", label: "Situation des stocks", view: "stocks", params: { tab: "apercu" }, icon: "box" },
+    { id: "produits", label: "Produits à suivre", view: "stocks", params: { tab: "produits" }, icon: "table", scoped: true },
+    { id: "suivi", label: "Suivi des décisions", view: "stocks", params: { tab: "suivi" }, icon: "clock" },
+    { id: "fournisseurs", label: "Fournisseurs", view: "stocks", params: { tab: "fournisseurs" }, icon: "store" },
+  ] },
+  { id: "donnees", label: "Données et modèles", short: "Données", items: [
+    { id: "ventes", label: "Ventes : import et qualité", view: "data", icon: "data" },
+    { id: "completer", label: "Compléter un fichier", view: "fill", icon: "upload" },
+    { id: "preparation", label: "Stocks : préparation", view: "stocks", params: { tab: "preparation" }, icon: "check" },
+    { id: "imports-stock", label: "Stocks : imports et saisie", view: "stocks", params: { tab: "imports" }, icon: "upload" },
+  ] },
+];
+
+export const ITEMS = UNIVERSES.flatMap((u) => u.items.map((it) => ({ ...it, universe: u.id })));
+
+/** Raccourcis clavier : générés depuis l'arborescence (UX-19), un par univers. */
+export const SHORTCUTS = UNIVERSES.map((u, i) => ({ key: String(i + 1), item: u.items[0].id, label: u.label }));
+
+/** Destination active pour une vue et ses paramètres (onglet Stocks inclus). */
+export function activeItem(view, params = {}) {
+  const same = ITEMS.filter((it) => it.view === view);
+  if (!same.length) return null;
+  const tab = params.tab || "apercu";
+  return same.find((it) => !it.params || it.params.tab === tab) || same[0];
+}
+
+export const universeOf = (item) => UNIVERSES.find((u) => u.id === item?.universe) || null;
+
+/** Paramètres partagés entre destinations (le périmètre). Le reste appartient à la vue. */
+export const SHARED = ["store"];
+
+// ---------------------------------------------------------------- Validation des paramètres d'URL
+// Un paramètre inconnu, trop long ou mal formé est retiré, sans jamais être réaffiché ni journalisé.
+const KEY_RE = /^[a-z][a-z_]{0,23}$/;
+const MAX_VALUE = 200;
+// Caractères de contrôle exclus des valeurs (aucune valeur d'URL ne doit pouvoir injecter de mise en forme)
+const CTRL_RE = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Nettoie les paramètres d'une ancre. `stores` : codes de magasin connus de l'espace (null = inconnus, la
+ * valeur est conservée et vérifiée par la vue). Retourne `{ params, dropped }` (noms retirés, jamais leur valeur).
+ */
+export function sanitizeParams(raw, { stores = null } = {}) {
+  const params = {}, dropped = [];
+  for (const [k, v] of Object.entries(raw || {})) {
+    const s = String(v ?? "");
+    if (!KEY_RE.test(k) || s.length > MAX_VALUE || CTRL_RE.test(s)) { dropped.push(KEY_RE.test(k) ? k : "?"); continue; }
+    if (k === "store" && s && stores && !stores.includes(s)) { dropped.push(k); continue; }
+    if (s !== "") params[k] = s;
+  }
+  return { params, dropped };
+}
+
+/**
+ * Anciennes ancres : la destination a déménagé (L02) ; l'ancre reste valide et renvoie vers la nouvelle place.
+ * Retourne `{ view, params }` à substituer, ou `null`.
+ */
+export function legacyRedirect(view, params = {}) {
+  if (view === "forecasts" && params.fill) {
+    const { fill: _f, ...rest } = params;
+    return { view: "fill", params: rest };
+  }
+  if (view === "data" && params.plan) {
+    const { plan: _p, ...rest } = params;
+    return { view: "events", params: rest };
+  }
+  return null;
+}
+
+/** Paramètres à porter vers une destination : son onglet + le périmètre partagé encore valide. */
+export function destinationParams(item, current = {}) {
+  const out = { ...(item.params || {}) };
+  for (const k of SHARED) if (current[k]) out[k] = current[k];
+  return out;
+}
+
+/** Récents (magasins) : nouvel ordre, sans doublon, borné. */
+export function pushRecent(list, code, max = 5) {
+  return [code, ...(list || []).filter((x) => x !== code)].slice(0, max);
+}
+
+/**
+ * Liste des magasins à montrer dans le menu de périmètre : jamais illimitée. Avec une recherche, les
+ * correspondances (bornées) ; sans recherche, les récents puis les premiers codes, dans la limite `max`.
+ */
+export function storeChoices(stores, { recent = [], query = "", max = 8 } = {}) {
+  const all = stores || [];
+  const q = query.trim().toLowerCase();
+  if (q) {
+    const hits = all.filter((s) => s.toLowerCase().includes(q));
+    return { shown: hits.slice(0, max), more: Math.max(0, hits.length - max), searched: true };
+  }
+  const rec = recent.filter((s) => all.includes(s));
+  const rest = all.filter((s) => !rec.includes(s));
+  const shown = [...rec, ...rest].slice(0, max);
+  return { shown, recent: rec.length, more: Math.max(0, all.length - shown.length), searched: false };
+}
