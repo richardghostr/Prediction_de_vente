@@ -24,7 +24,7 @@ WEB_TESTS = sorted((ROOT / "tests" / "web").glob("*.test.mjs"))
 
 def test_web_tests_present():
     names = {p.name for p in WEB_TESTS}
-    assert {"format.test.mjs", "capabilities.test.mjs", "errors.test.mjs", "bands.test.mjs", "nav.test.mjs"} <= names
+    assert {"format.test.mjs", "capabilities.test.mjs", "errors.test.mjs", "bands.test.mjs", "nav.test.mjs", "components.test.mjs"} <= names
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js absent : tests de l'interface non exécutables")
