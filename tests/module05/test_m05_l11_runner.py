@@ -524,7 +524,14 @@ def test_m05_l11_seeds_sealed():
     seal_literal = f"range({R.FINAL_SEEDS[0]}, {R.FINAL_SEEDS[-1] + 1})"      # jamais écrit en clair ici
     assert seal_literal in src and not re.search(forbidden, src)
     assert R.TRIAL_SEED not in R.FINAL_SEEDS and len(set(R.FINAL_SEEDS)) == 10
-    assert not (R.OUT / R.SEAL_NAME).exists() and not (R.OUT / R.LOCK_NAME).exists()
+    assert not (R.OUT / R.LOCK_NAME).exists()
+    if (R.OUT / R.SEAL_NAME).exists():          # L11 ouverte une fois (28/12/2026), close non concluante (D-M05-108)
+        seal = json.loads((R.OUT / R.SEAL_NAME).read_text(encoding="utf-8"))
+        rep = json.loads((R.OUT / "analyse.json").read_text(encoding="utf-8"))
+        assert seal["sha"] == "8c7c6f25e812297d542062d12dc7d0a9cf94a73a" and len(seal["plan"]) == 70
+        assert rep["campagne"]["etat"] == "non_concluant" and rep["campagne"]["unites"] == {"absent": 70}
+        assert {v["verdict"] for v in rep["moteur_simplifie"].values()} == {"non_concluant"}
+        assert rep["chaine_reelle_supermarche"]["verdict"] == "non_concluant"
     assert R.OUT == ROOT / "docs" / "module_05" / "benchmark" / "l11"
 
 
