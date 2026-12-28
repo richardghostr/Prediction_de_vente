@@ -1,0 +1,532 @@
+{
+ "checks": [
+  {
+   "id": "4 univers + administration + périmètre",
+   "ok": true,
+   "detail": "Piloter, Prévoir, Approvisionner, Données et modèles, Administration, Périmètre"
+  },
+  {
+   "id": "UX-08 un seul nom « Fiabilité des modèles », noms uniques",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "rubrique active signalée (aria-current)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UX-17 nom complet de l'espace et organisation",
+   "ok": true,
+   "detail": "Espace : recette-l10-supermarche — Synthetic L03 Org A"
+  },
+  {
+   "id": "symbole SVG dans la marque",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "police Inter locale chargée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UX-14 premier arrêt clavier = « Aller au contenu »",
+   "ok": true,
+   "detail": "skip-link"
+  },
+  {
+   "id": "UX-14 lien d'évitement visible au focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UX-14 le focus passe au contenu",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "focus visible dans la barre latérale",
+   "ok": true,
+   "detail": "solid 2px"
+  },
+  {
+   "id": "UX-19 touche 2 → Prévisions",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/forecasts"
+  },
+  {
+   "id": "UX-19 touche 3 → Approvisionner",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/stocks?tab=apercu"
+  },
+  {
+   "id": "retour navigateur → Prévisions",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "retour navigateur → Synthèse",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "UX-19 aide des raccourcis générée (kbd 1 à 4)",
+   "ok": true,
+   "detail": "Raccourcis clavier Ctrl K ou / Rechercher une série, une rubrique, un espace 1 Piloter (Synthèse) 2 Prévoir (Prévisions)"
+  },
+  {
+   "id": "UX-25 message à la bascule et mêmes rubriques",
+   "ok": true,
+   "detail": "Mode expert\nMêmes pages et mêmes noms : colonnes, codes et métriques techniques ajoutés."
+  },
+  {
+   "id": "UX-09 ancien lien forecasts?fill → Compléter un fichier",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/fill"
+  },
+  {
+   "id": "UX-09 ancien lien data?plan → Événements à venir",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/events"
+  },
+  {
+   "id": "UX-09 Événements à venir rangé sous Prévoir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "ancien lien d'onglet Stocks conservé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "magasin inconnu : retiré de l'URL et signalé sans recopie",
+   "ok": true,
+   "detail": "Magasin Tout le réseau Horizon 7 jours 14 jours 28 jours Ventes connues jusqu'au 22 août 2025 Le magasin demandé n'existe pas dans cet espa"
+  },
+  {
+   "id": "paramètres invalides écartés, aucun HTML injecté",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/forecasts"
+  },
+  {
+   "id": "vue inconnue → Synthèse avec avis",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/dashboard"
+  },
+  {
+   "id": "URL mal encodée : aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "sélection du magasin → URL partagée",
+   "ok": true,
+   "detail": "#/recette-l10-supermarche-2/forecasts?store=M2"
+  },
+  {
+   "id": "Prévisions : filtre appliqué, aucun avertissement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "Prévisions : aucune ligne d'un autre magasin",
+   "ok": true,
+   "detail": "8 lignes"
+  },
+  {
+   "id": "magasin conservé en changeant de rubrique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "Synthèse globale : avertissement explicite (filtre non appliqué)",
+   "ok": true,
+   "detail": "Magasin M2 Horizon 7 jours 14 jours 28 jours Ventes connues jusqu'au 22 août 2025 Le magasin « M2 » reste sélectionné, mais Synthèse affiche tout le réseau : c"
+  },
+  {
+   "id": "rechargement : magasin conservé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "« Tout le réseau » retire le filtre",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "liste bornée (aucune liste illimitée)",
+   "ok": true,
+   "detail": "7 options pour 40 magasins"
+  },
+  {
+   "id": "recherche proposée au-delà de 6 magasins",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "recherche : résultats filtrés, focus conservé",
+   "ok": true,
+   "detail": "R30,R31,R32,R33,R34,R35"
+  },
+  {
+   "id": "magasin récent proposé en tête",
+   "ok": true,
+   "detail": ",R34"
+  },
+  {
+   "id": "menu des espaces : recherche au-delà de 8",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "menu des espaces borné",
+   "ok": true,
+   "detail": "9 entrées"
+  },
+  {
+   "id": "réponse tardive ignorée après réouverture rapide",
+   "ok": true,
+   "detail": "pause1 true, pause2 true, attente true"
+  },
+  {
+   "id": "vue finale cohérente avec la dernière demande",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "menu des espaces : recherche par organisation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "V-ISO-02 contexte remis à zéro (aucun magasin hérité)",
+   "ok": true,
+   "detail": "#/recette-l10-org-b/dashboard"
+  },
+  {
+   "id": "V-ISO-02 organisation B affichée",
+   "ok": true,
+   "detail": "Synthetic L03 Org B / recette-l10-org-b / Piloter"
+  },
+  {
+   "id": "V-ISO-02 aucune donnée résiduelle de l'espace A",
+   "ok": true,
+   "detail": "Horizon\n7 jours\n14 jours\n28 jours\nVentes connues jusqu'au 28 juil. 2024"
+  },
+  {
+   "id": "V-ISO-02 rôle de l'organisation B (lecteur) appliqué",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "serveur souverain : droits vérifiés par espace",
+   "ok": true,
+   "detail": "lecture A : HTTP 200"
+  },
+  {
+   "id": "serveur souverain : export refusé au lecteur de B",
+   "ok": true,
+   "detail": "HTTP 403"
+  },
+  {
+   "id": "UX-28 écouteurs `job` stables après 15 allers-retours",
+   "ok": true,
+   "detail": "{\"avant\":{\"job\":0,\"all\":5},\"apres\":{\"job\":0,\"all\":5},\"allers_retours\":15}"
+  },
+  {
+   "id": "UX-28 tas stable (< +15 Mo après GC)",
+   "ok": true,
+   "detail": "{\"avant\":15.6,\"apres\":16.3}"
+  },
+  {
+   "id": "320px light : disposition compacte, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "320px light : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "15.33 / 5.74"
+  },
+  {
+   "id": "320px light : tiroir avec toutes les rubriques, focus dedans",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "320px light : périmètre non dupliqué dans le tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "320px light : Échap ferme le tiroir et rend le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "320px light : sélecteur de magasin compact (une seule sélection)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "320px dark : disposition compacte, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "320px dark : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "13.12 / 6.9"
+  },
+  {
+   "id": "320px dark : tiroir avec toutes les rubriques, focus dedans",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "320px dark : périmètre non dupliqué dans le tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "320px dark : Échap ferme le tiroir et rend le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "320px dark : sélecteur de magasin compact (une seule sélection)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "390px light : disposition compacte, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "390px light : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "15.33 / 5.74"
+  },
+  {
+   "id": "390px light : tiroir avec toutes les rubriques, focus dedans",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "390px light : périmètre non dupliqué dans le tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "390px light : Échap ferme le tiroir et rend le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "390px light : sélecteur de magasin compact (une seule sélection)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "390px dark : disposition compacte, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "390px dark : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "13.12 / 6.9"
+  },
+  {
+   "id": "390px dark : tiroir avec toutes les rubriques, focus dedans",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "390px dark : périmètre non dupliqué dans le tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "390px dark : Échap ferme le tiroir et rend le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "390px dark : sélecteur de magasin compact (une seule sélection)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "768px light : disposition compacte, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "768px light : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "15.33 / 5.74"
+  },
+  {
+   "id": "768px light : tiroir avec toutes les rubriques, focus dedans",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "768px light : périmètre non dupliqué dans le tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "768px light : Échap ferme le tiroir et rend le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "768px light : sélecteur de magasin compact (une seule sélection)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "768px dark : disposition compacte, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "768px dark : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "13.12 / 6.9"
+  },
+  {
+   "id": "768px dark : tiroir avec toutes les rubriques, focus dedans",
+   "ok": true,
+   "detail": "12 rubriques"
+  },
+  {
+   "id": "768px dark : périmètre non dupliqué dans le tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "768px dark : Échap ferme le tiroir et rend le focus",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "768px dark : sélecteur de magasin compact (une seule sélection)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1366px light : disposition barre latérale, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "1366px light : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "10.3 / 5.93"
+  },
+  {
+   "id": "1366px dark : disposition barre latérale, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "1366px dark : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "10.93 / 6.65"
+  },
+  {
+   "id": "1920px light : disposition barre latérale, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "1920px light : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "10.3 / 5.93"
+  },
+  {
+   "id": "1920px dark : disposition barre latérale, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "1920px dark : contraste navigation ≥ 4,5",
+   "ok": true,
+   "detail": "10.93 / 6.65"
+  },
+  {
+   "id": "zoom 200 % : navigation compacte utilisable, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "zoom 400 % : navigation compacte utilisable, aucun débordement",
+   "ok": true,
+   "detail": "débordement 0px"
+  },
+  {
+   "id": "analyste : édition des événements proposée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "changement de rôle : session close, retour à la connexion expliqué",
+   "ok": true,
+   "detail": "Horizon Connexion Connectez-vous pour accéder aux organisations et espaces qui vous sont autorisés. Votre session a pris fin : elle a expiré, ou vos droits on"
+  },
+  {
+   "id": "après reconnexion en lecteur : événements en consultation seulement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "après reconnexion en lecteur : aucun lien de modification des données",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "récents en session avant déconnexion",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "déconnexion : récents purgés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "déconnexion : le retour arrière n'affiche aucune donnée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "measures": {
+  "listeners": {
+   "avant": {
+    "job": 0,
+    "all": 5
+   },
+   "apres": {
+    "job": 0,
+    "all": 5
+   },
+   "allers_retours": 15
+  },
+  "heap_mo": {
+   "avant": 15.6,
+   "apres": 16.3
+  }
+ },
+ "jsErrors": []
+}

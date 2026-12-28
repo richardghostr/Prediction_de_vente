@@ -162,3 +162,26 @@ pourquoi, teste une autre date de réception, retrouve sa liste et ses filtres.
 
 Prototype `prototypes/s-scene-decision/` ; captures et séquence animée
 `captures/prototypes/s-scene-decision/` (recette 32/32).
+
+## 6. Fondations Pilotage (L02, D-M06-01 et D-M06-21)
+
+Appliquées à la coque seulement (`shell.css`) ; les composants des pages suivent en L03.
+
+| Jeton | Clair | Sombre |
+|---|---|---|
+| Fond `--bg` | `#f4f6f8` | `#0e1925` |
+| Surface `--surface` | `#ffffff` | `#162638` |
+| Séparateur `--border` | `#dfe5e9` | `#33465a` |
+| Encre `--ink` / `--ink-3` | `#15263a` / `#56687a` | `#e8eef3` / `#9fb0bf` |
+| Accent `--accent` | `#007966` | `#69dcc2` |
+| Navigation | dégradé `#102c3e` → `#0b2031` ; actif `#1b444f`, repère `#69dcc2`, étiquettes `#92a9ba` | `#0d2233` → `#081826` |
+
+Typographie : Inter (fichier local `inter-latin.woff2`, licence OFL `Inter-LICENSE.txt`), 14 px / 1,48, chiffres
+tabulaires par défaut ; repli `system-ui`. Le §3 « polices système uniquement » est remplacé par cette décision
+(fichier servi par l'application, CSP `font-src 'self'` inchangée).
+
+Contrastes mesurés en recette (navigation) : 10,3 à 15,3 pour la rubrique active, 5,7 à 6,9 pour les étiquettes
+d'univers, clair et sombre. Mouvement : 140-200 ms, supprimé sous `prefers-reduced-motion`.
+
+Préparé pour L03, non appliqué : séries observée `#105c9b` (trait plein), prévision `#078373` (tirets),
+comparaison grise, toujours avec libellé ; une seule rangée d'indicateurs sur grand écran.

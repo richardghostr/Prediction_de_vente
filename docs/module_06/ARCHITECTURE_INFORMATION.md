@@ -77,3 +77,21 @@ Correspondance avec l'existant (aucune route serveur ne change ; seules les ancr
 | C, Signature | barre latérale groupée par univers + contexte en phrase (« Je regarde … ») | tiroir |
 
 Le choix de direction fixe la navigation. L'arborescence (§2) est commune aux trois.
+
+## 5. Implémentation L02 (28/12/2026)
+
+Arborescence servie (`src/web/assets/js/nav.js`, source unique du menu, de la palette, des raccourcis et du titre
+d'onglet) :
+
+| Univers | Rubrique | Ancre |
+|---|---|---|
+| Piloter | Synthèse | `dashboard` |
+| Prévoir | Prévisions · Événements à venir · Fiabilité des modèles | `forecasts` · `events` · `models` |
+| Approvisionner | Situation des stocks · Produits à suivre · Suivi des décisions · Fournisseurs | `stocks?tab=apercu` · `produits` · `suivi` · `fournisseurs` |
+| Données et modèles | Ventes : import et qualité · Compléter un fichier · Stocks : préparation · Stocks : imports et saisie | `data` · `fill` · `stocks?tab=preparation` · `stocks?tab=imports` |
+| Administration | Membres (administrateurs) | fenêtre existante |
+
+Écarts assumés avec §2 et §3 : « Accueil » reste la Synthèse existante (refonte au lot du tableau de bord) ;
+« Ventes » et « Analyses » (Piloter), « Priorités » et « Fiche produit » (Approvisionner), la réunion des imports
+et la fusion préparation / entraînement relèvent des lots métier ; le contexte partagé est `?store=` seul (D-M06-23),
+pas `?m=&r=&p=`. Paramètres : thème et niveau de détail dans la barre du haut (ou le tiroir sous 420 px).

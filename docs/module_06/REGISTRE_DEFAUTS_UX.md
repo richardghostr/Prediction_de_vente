@@ -76,3 +76,28 @@ Défauts trouvés en L01 :
 
 Le défaut documentaire L10-10 de `TRANSMISSION_MODULE_06.md` est rectifié (mention « résolu en L10-BIS »,
 rectification documentaire du 28/12/2026, aucun résultat modifié).
+
+## Résultats L02 (28/12/2026)
+
+Commits `e5c4c34` (coque, navigation, vues), `e015041` (résumé), `04d2c2e` (tests). Preuves : `captures/l02/`,
+`captures/l02/recette_m06_l02.json` (recette `tests/e2e/recette_m06_l02.mjs`, **102/102**), `tests/web/nav.test.mjs`.
+
+| ID | Statut | Correction | Preuve |
+|---|---|---|---|
+| UX-08 | **résolu** | un seul nom, « Fiabilité des modèles », dans la navigation, la palette, le titre d'onglet et les deux modes | `nav.test.mjs`, recette (noms uniques, mêmes rubriques après bascule) |
+| UX-09 | **résolu** | promotions et prix annoncés : Prévoir › Événements à venir (`events`) ; compléter un fichier : Données et modèles › Compléter un fichier (`fill`) ; anciennes ancres redirigées ; renvois depuis les anciennes pages | recette (anciens liens), `03`, `14b` |
+| UX-14 | **résolu** | lien « Aller au contenu » (premier arrêt clavier), focus visible, aide des raccourcis en `kbd` (touche `?`) ; plus de badges numérotés dans la navigation | `02-lien-evitement.png`, `03-raccourcis.png` |
+| UX-17 | **résolu** | fil d'Ariane organisation / espace / univers ; nom complet et organisation en info-bulle et dans le menu des espaces (recherche par nom ou organisation au-delà de 8) | `08-menu-espaces.png`, `09-organisation-b.png` |
+| UX-19 | **résolu** | raccourcis 1 à 4 et aide générés depuis l'arborescence (`SHORTCUTS`) | `nav.test.mjs`, recette |
+| UX-20 | **résolu** (dimension magasin) | contexte `store` dans l'URL, conservé en navigation, rechargement et retour ; remis à zéro au changement d'espace ou d'organisation ; avertissement sur les pages globales. Rayon et période : non pris en charge par le serveur, non proposés (D-M06-23) | `05`, `06`, `09`, recette V-ISO-02 |
+| UX-25 | **résolu** | message à la bascule (« Mêmes pages et mêmes noms… ») ; mêmes rubriques dans les deux modes | recette |
+| UX-28 | **résolu** (code), mesure partielle | écouteurs `job` et minuteries liés au signal de la vue, retirés au démontage. Mesure sur 15 allers-retours sans tâche en cours : écouteurs du document 5 → 5, tas 15,6 → 16,3 Mo après ramasse-miettes. L'état « tâche en cours » n'a pas été observé (aucun entraînement lancé en recette) | `recette_m06_l02.json` |
+| UX-29 | ouvert | chargement différé d'ECharts laissé à son lot | — |
+
+Défauts trouvés et corrigés pendant L02 :
+
+| ID | Description | Statut |
+|---|---|---|
+| UX-30 | `app.js` : déclaration en double (`toggleSpaceMenu`), invisible à `node --check` (lecture CommonJS), fatale en module ES | **résolu** `e5c4c34` ; test `test_every_web_script_parses_as_an_es_module` |
+| UX-31 | Navigation rapide A → B → A : le second routage (`popstate` après `hashchange`) annulait la lecture du résumé, la vue s'affichait « Pas encore de prévisions » pour un espace entraîné | **résolu** `e5c4c34` (D-M06-25) ; recette « réponse tardive » |
+| UX-32 | Session close par un changement de rôle : des pages lues moins d'une minute avant restent affichées depuis le cache jusqu'à la prochaine lecture non mise en cache (comportement antérieur à L02) | ouvert, P3 : le serveur refuse toute lecture et action (401) ; purge à prévoir avec le lot sécurité de l'interface |
