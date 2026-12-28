@@ -731,7 +731,9 @@ def _days(pr, store: str, product: str) -> Optional[List[Dict[str, Any]]]:
 def _reason(code: str) -> Dict[str, Any]:
     cat = E.CATALOG.get(code)
     if not cat:
-        return {"code": code, "level": None, "text": code, "missing": None, "action": None}
+        # L10-C : jamais un code interne comme texte (le code reste publié pour le mode expert)
+        return {"code": code, "level": None, "text": "Point d'attention sans description détaillée : consultez le "
+                "mode expert ou votre référent.", "missing": None, "action": None}
     return {"code": code, "level": cat[0], "text": cat[1], "missing": cat[2] if len(cat) > 2 else None,
             "action": cat[3] if len(cat) > 3 else None}
 

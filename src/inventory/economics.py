@@ -43,9 +43,9 @@ REFUSALS = {
     "devises_differentes": "Coût de commande et coût d'achat dans des devises différentes (aucune conversion).",
     "devise_absente": "Montant sans devise.",
     "demande_intermittente": "Demande intermittente ou sporadique : hypothèse de demande régulière non satisfaite.",
-    "demande_instable": "Demande instable (tendance ou saisonnalité avec tendance, ML-46).",
-    "z1_ou_reprise": "Absence de vente prolongée ou reprise : demande inconnue (Z1).",
-    "historique_court": "Historique trop court pour une demande annuelle (ML-45).",
+    "demande_instable": "Demande instable (tendance ou saisonnalité avec tendance).",
+    "z1_ou_reprise": "Absence de vente prolongée ou reprise : demande inconnue.",
+    "historique_court": "Historique trop court pour estimer une demande annuelle.",
     "perissable_sans_cout_peremption": "Produit périssable sans coût de péremption : EOQ non applicable.",
 }
 

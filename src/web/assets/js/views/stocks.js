@@ -13,6 +13,7 @@ import {
 const TABS = [
   ["apercu", "Vue d'ensemble", "dashboard"],
   ["produits", "Produits", "table"],
+  ["suivi", "Suivi des décisions", "clock"],
   ["fournisseurs", "Fournisseurs", "box"],
   ["preparation", "Préparation des données", "check"],
   ["imports", "Imports et saisie", "upload"],
@@ -37,7 +38,15 @@ const TABLE_LABEL = {
   calendar: "Calendrier", cost: "Coût", perishability: "Péremption (lots)", promotion: "Promotion annoncée",
 };
 
-const qty = (v, unit) => v == null ? '<span class="muted">inconnue</span>' : `<span class="num">${num(v)}</span>${unit ? ` <span class="muted">${esc(unit)}</span>` : ""}`;
+// L10-C §9 : unités en clair et accordées (1 pièce, 12 pièces, 2,5 kg) ; une unité inconnue est reprise telle quelle,
+// jamais convertie ; un identifiant n'est jamais lu comme un nombre.
+const UNIT_WORDS = { piece: ["pièce", "pièces"], "pièce": ["pièce", "pièces"], pieces: ["pièce", "pièces"],
+  unite: ["unité", "unités"], "unité": ["unité", "unités"], carton: ["carton", "cartons"], colis: ["colis", "colis"],
+  lot: ["lot", "lots"], sachet: ["sachet", "sachets"], bouteille: ["bouteille", "bouteilles"], kg: ["kg", "kg"],
+  g: ["g", "g"], l: ["L", "L"], litre: ["litre", "litres"], ml: ["mL", "mL"] };
+const unitWord = (v, unit) => { const w = UNIT_WORDS[String(unit).trim().toLowerCase()]; return w ? (Math.abs(v) >= 2 ? w[1] : w[0]) : String(unit); };
+const qty = (v, unit) => !(typeof v === "number" && Number.isFinite(v)) ? '<span class="muted">inconnue</span>'
+  : `<span class="num">${num(v)}</span>${unit ? ` <span class="muted">${esc(unitWord(v, unit))}</span>` : ""}`;
 // L10-A : une valeur inconnue s'affiche avec son motif, jamais « NaN », un objet ou 0
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const qtyWhy = (qn, f, unit) => isNum(qn?.[f]) ? qty(qn[f], unit)
@@ -91,10 +100,11 @@ export async function render(el, c, alive) {
     </div>
     ${recBanner(s, c)}
     <div id="stk-body"></div>`;
-  wireCompute(el, c);
+  wireCompute(el, c, alive);
   const body = $("#stk-body", el);
   if (tab === "apercu") overview(body, c, s);
   else if (tab === "produits") await products(body, c, alive);
+  else if (tab === "suivi") await followup(body, c, alive);
   else if (tab === "fournisseurs") await suppliers(body, c, alive);
   else if (tab === "preparation") await preparation(body, c, alive, s);
   else await imports(body, c, alive);
@@ -108,13 +118,14 @@ export async function render(el, c, alive) {
 function recBanner(s, c) {
   const r = s.recommendations;
   const btn = c.canWrite ? `<button class="btn primary sm" data-act="compute">${icon("refresh")}${r ? "Recalculer" : "Calculer les recommandations"}</button>` : "";
+  const job = `<div id="stk-job" role="status" aria-live="polite"></div>`;
   if (!s.settings?.declared) {
     return `<div class="banner warning">${icon("warning", "lg")}<div><b>Réglages de commande non déclarés.</b>
       <div class="small">${esc(s.settings?.text || "")} <a href="${c.href("stocks", { tab: "preparation" })}">Déclarer les réglages</a></div></div></div>`;
   }
   if (!r) {
     return `<div class="banner info">${icon("info", "lg")}<div class="grow"><b>Recommandations non calculées.</b>
-      <div class="small">Le calcul part du modèle de prévision actif et des données de stock importées. Il ne se lance jamais seul.</div></div>${btn}</div>`;
+      <div class="small">Le calcul part du modèle de prévision actif et des données de stock importées. Il ne se lance jamais seul.</div>${job}</div>${btn}</div>`;
   }
   const f = r.stale?.freshness || {};
   const st = f.status || (r.stale?.stale ? "perimee" : "historique");
@@ -127,19 +138,46 @@ function recBanner(s, c) {
       <b>${title}</b> <span class="small">${dates}</span>
       <div class="small">${what}</div>
       <details class="xs muted"><summary>Limites de ces propositions</summary>${esc(r.qualification_simple || "Aide à la décision : aucune commande n'est passée. Une proposition n'est pas une garantie de résultat ; elle n'a pas fait l'objet d'une validation indépendante. Elle n'est qualifiée, à titre expérimental, que pour un commerce de type supermarché.")}
-      ${c.expert ? `<div>${esc(r.qualification?.texte || r.qualification || "")}</div><div>${esc(r.warning || "")}</div>` : ""}</details></div>${btn}</div>`;
+      ${c.expert ? `<div>${esc(r.qualification?.texte || r.qualification || "")}</div><div>${esc(r.warning || "")}</div>` : ""}</details>${job}</div>${btn}</div>`;
 }
 
-function wireCompute(el, c) {
+// L10-D : calcul en tâche de fond ; progression = étapes TERMINÉES (jamais une estimation du temps restant) ;
+// annulation entre deux étapes ; le jeu précédent reste affiché et consultable pendant le calcul.
+function wireCompute(el, c, alive) {
   const b = $('[data-act="compute"]', el);
+  const box = $("#stk-job", el);
+  const show = (j) => {
+    if (!box) return;
+    if (!j || j.state !== "en_cours") { box.innerHTML = j && ["echec", "annule", "interrompu"].includes(j.state) ? `<div class="small" style="margin-top:6px"><span class="badge warning">${esc(j.state_text)}</span> ${esc(j.error?.message || "")}</div>` : ""; return; }
+    const pct = Math.round((j.progress || 0) * 100);
+    box.innerHTML = `<div class="small" style="margin-top:6px"><b>Calcul en cours</b> · étape : ${esc(j.step_text || "démarrage")} · ${num(pct, 0)} % des étapes terminées
+      <progress max="100" value="${pct}" aria-label="Avancement du calcul" style="width:160px;vertical-align:middle"></progress>
+      ${c.canWrite ? `<button class="btn ghost sm" data-act="cancel-job" ${j.cancel_requested ? "disabled" : ""}>${icon("x")}${j.cancel_requested ? "Annulation demandée…" : "Annuler"}</button>` : ""}
+      <div class="xs muted">Les recommandations affichées restent celles du calcul précédent jusqu'à la fin.</div></div>`;
+    const cb = $('[data-act="cancel-job"]', box);
+    if (cb) cb.addEventListener("click", async () => { cb.disabled = true; try { await api.inv.cancelJob(c.space); } catch (e) { toastError(e, "annuler le calcul"); } });
+  };
+  const poll = async () => {
+    let j = null;
+    try { j = (await api.inv.job(c.space)).job; } catch { return; }
+    if (!alive()) return;
+    show(j);
+    if (j && j.state === "en_cours") { if (b) b.disabled = true; setTimeout(poll, 1500); return; }
+    if (j && j.state === "termine" && b && b.dataset.started) {
+      toast("Recommandations calculées", `jeu ${j.set_id || ""}`, 4200, "good");
+      c.refresh ? c.refresh() : location.reload();
+    }
+    if (b) { b.disabled = false; }
+  };
+  poll();
   if (!b) return;
   b.addEventListener("click", async () => {
-    b.disabled = true;
-    b.innerHTML = `<span class="spinner"></span>Calcul en cours…`;
+    b.disabled = true;                                     // double clic : le serveur renvoie la même tâche
+    b.dataset.started = "1";
     try {
-      const r = await api.inv.compute(c.space);
-      toast("Recommandations calculées", `${num(r.count ?? r.recommendations?.length ?? 0, 0)} produit(s) · jeu ${r.set_id || ""}`, 4200, "good");
-      c.refresh ? c.refresh() : location.reload();
+      const j = await api.inv.computeBackground(c.space);
+      show(j);
+      setTimeout(poll, 800);
     } catch (e) {
       toastError(e, "calculer les recommandations");
       b.disabled = false;
@@ -160,6 +198,7 @@ function overview(body, c, s) {
   const lv = s.levels || {};
   const q = s.quality || {};
   body.innerHTML = `
+    ${prioritiesHtml(s, c)}
     <div class="kpis">${s.indicators.map(card).join("")}</div>
     <div class="grid g-2">
       <div class="card"><div class="card-head"><div><h2>Que signifient les niveaux ?</h2><div class="sub">Aucun score : un niveau dit ce que vous pouvez faire du résultat</div></div></div>
@@ -181,6 +220,24 @@ function overview(body, c, s) {
     </div>`;
 }
 
+// L10-C §8 : « Vos priorités aujourd'hui » — règles fixes publiées par le serveur, aucun score ; un produit n'apparaît
+// qu'une fois ; chaque ligne mène à la fiche ou à la liste filtrée.
+function prioritiesHtml(s, c) {
+  const p = s.priorities;
+  if (!p) return "";
+  const cats = p.categories.filter((x) => x.count > 0);
+  const hist = p.actionable === false ? `<div class="small"><span class="badge warning">Consultation historique</span> ces priorités décrivent la date de décision du jeu, pas aujourd'hui.</div>` : "";
+  return `<div class="card" style="margin-bottom:16px" data-priorities><div class="card-head"><div><h2>Vos priorités aujourd'hui</h2>
+      <div class="sub">${cats.length ? `${num(p.total, 0)} produit(s) à regarder, dans cet ordre` : "Aucune situation prioritaire selon les règles ci-dessous"}</div></div></div>
+    <div class="card-body stack">${hist}
+      ${cats.map((x) => `<div><div class="row between wrap"><b>${esc(x.title)} · <span class="num">${num(x.count, 0)}</span></b>
+          <a class="small" href="${c.href("stocks", { tab: "produits", flag: x.key })}">Voir la liste</a></div>
+        <ul class="small" style="margin:4px 0 0 18px">${x.items.map((it) => `<li><a href="${c.href("stocks", { tab: "produits", flag: x.key, p: `${it.store_id}|${it.product_id}` })}">${esc(it.product_id)}</a> · ${esc(storeName(it.store_id))}${it.also.length ? ` <span class="xs muted">(aussi : ${it.also.map((f) => esc(FLAG_LABEL[f] || f)).join(", ")})</span>` : ""}</li>`).join("")}
+          ${x.count > x.items.length ? `<li class="muted">et ${num(x.count - x.items.length, 0)} autre(s)</li>` : ""}</ul></div>`).join("")}
+      <details class="xs muted"><summary>Règles utilisées</summary><ol>${p.categories.map((x) => `<li><b>${esc(x.title)}</b> : ${esc(x.rule)}</li>`).join("")}</ol><p>${esc(p.note)}</p></details>
+    </div></div>`;
+}
+
 // ---------------------------------------------------------------- produits
 async function products(body, c, alive) {
   const p = c.params;
@@ -195,10 +252,11 @@ async function products(body, c, alive) {
       <form class="toolbar" id="stk-filters" role="search">
         <div class="search grow" style="max-width:300px">${icon("search")}<input class="input" name="q" placeholder="Rechercher un produit ou un magasin…" value="${esc(st.q)}" aria-label="Rechercher"></div>
         <select class="select" name="store" aria-label="Magasin">${opt("", "Tous les magasins", st.store)}${d.facets.stores.map((x) => opt(x, storeName(x), st.store)).join("")}</select>
-        <select class="select" name="supplier" aria-label="Fournisseur">${opt("", "Tous les fournisseurs", st.supplier)}${d.facets.suppliers.map((x) => opt(x, x, st.supplier)).join("")}</select>
+        <button class="btn ghost sm stk-more-btn" type="button" data-more aria-expanded="false">${icon("plus")}Plus de filtres</button>
+        <select class="select stk-secondary" name="supplier" aria-label="Fournisseur">${opt("", "Tous les fournisseurs", st.supplier)}${d.facets.suppliers.map((x) => opt(x, x, st.supplier)).join("")}</select>
         <select class="select" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVEL[x].label, st.level)).join("")}${opt("aucun", "Non calculé", st.level)}</select>
-        <select class="select" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${d.flags.map((x) => opt(x, FLAG_LABEL[x] || x, st.flag)).join("")}</select>
-        <select class="select" name="sort" aria-label="Trier par">${d.sorts.map((x) => opt(x, "Tri : " + (SORT_LABEL[x] || x), st.sort)).join("")}</select>
+        <select class="select stk-secondary" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${d.flags.map((x) => opt(x, FLAG_LABEL[x] || x, st.flag)).join("")}</select>
+        <select class="select stk-secondary" name="sort" aria-label="Trier par">${d.sorts.map((x) => opt(x, "Tri : " + (SORT_LABEL[x] || x), st.sort)).join("")}</select>
         <button class="btn sm" type="submit">${icon("search")}Filtrer</button>
         <a class="btn ghost sm" href="${c.href("stocks", { tab: "produits" })}">${icon("x")}Effacer</a>
       </form>
@@ -224,6 +282,7 @@ async function products(body, c, alive) {
         ${d.page < d.pages ? `<a class="btn sm icon" aria-label="Page suivante" href="${c.href("stocks", { ...clean(st), tab: "produits", page: d.page + 1 })}">${icon("right")}</a>` : ""}</div></div>`
     : empty({ ic: "search", title: "Aucun produit", text: "Aucun produit ne correspond à ces filtres, ou aucune donnée de stock n'est importée." })}
     </div>`;
+  wireMore(body);
   $("#stk-filters", body).addEventListener("submit", (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target).entries());
@@ -234,6 +293,13 @@ async function products(body, c, alive) {
     tr.addEventListener("click", open);
     tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
   });
+}
+function wireMore(root) {
+  $$("[data-more]", root).forEach((b) => b.addEventListener("click", () => {
+    const f = b.closest("form");
+    const on = f.classList.toggle("show-more");
+    b.setAttribute("aria-expanded", String(on));
+  }));
 }
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== "" && v != null && !(k === "page" && v === 1) && !(k === "sort" && v === "attention")));
 
@@ -266,12 +332,19 @@ async function openItem(c, store, product) {
       </dl></section>
     <section aria-labelledby="stk-h-chart"><h3 id="stk-h-chart">Quand vais-je risquer une rupture ?</h3>
       ${obs.length || proj.length ? `<div id="stk-chart" class="chart" role="img" aria-label="Relevés de stock réels et stock projeté"></div>
-        <div class="legend"><span><i class="swatch" style="background:var(--series-1)"></i>Relevé réel</span>
-          <span><i class="swatch" style="background:var(--series-2)"></i>Stock projeté (prévision)</span>
+        <div class="legend"><span><i class="swatch" style="background:var(--series-1)"></i>Relevé réel (points)</span>
+          <span><i class="swatch" style="background:var(--series-2)"></i>Stock projeté (tirets, prévision)</span>
+          <span>Traits verticaux : décision, réception, rupture projetée</span>
           ${d.item.first_risk_date ? `<span>Première rupture projetée : <b>${date(d.item.first_risk_date)}</b></span>` : ""}</div>
-        <p class="xs muted">${esc(d.chart_note)}</p>` : `<p class="small muted">Ni relevé ni projection : rien à tracer (aucun historique n'est reconstitué).</p>`}
+        <p class="xs muted">${esc(d.chart_note)}</p>
+        <details><summary>Voir les données du graphique</summary><div class="table-wrap"><table class="t">
+          <caption class="xs muted" style="text-align:left">Relevés réels et stock projeté ; une case vide = aucune valeur (jamais 0)</caption>
+          <thead><tr><th scope="col">Date</th><th class="r" scope="col">Relevé réel</th><th class="r" scope="col">Stock projeté</th><th scope="col">Repère</th></tr></thead>
+          <tbody>${chartRows(obs, proj, arrivals, d).map((x) => `<tr><td>${date(x.date)}</td><td class="r">${x.obs == null ? "" : qty(x.obs, unit)}</td><td class="r">${x.proj == null ? "" : qty(x.proj, unit)}</td><td class="small">${esc(x.marks.join(", "))}</td></tr>`).join("")}</tbody></table></div></details>`
+      : `<p class="small muted">Ni relevé ni projection : rien à tracer (aucun historique n'est reconstitué).</p>`}
     </section>
     <section aria-labelledby="stk-h-act"><h3 id="stk-h-act">Quelle action envisager ?</h3>${action(r, unit, c, d)}</section>
+    ${r ? `<section aria-labelledby="stk-h-dec"><h3 id="stk-h-dec">Qu'avez-vous décidé ?</h3><div id="stk-decision">${skeleton(1)}</div></section>` : ""}
     ${r && r.projection_days ? simulatorHtml(r, c) : ""}
     ${d.orders.length ? `<details><summary>Commandes fournisseurs (${num(d.orders.length, 0)})</summary><div class="table-wrap"><table class="t">
       <thead><tr><th>Commande</th><th>Fournisseur</th><th class="r">Commandé</th><th class="r">Reçu</th><th class="r">Reste</th><th>Prévue le</th><th>Statut</th></tr></thead>
@@ -288,6 +361,68 @@ async function openItem(c, store, product) {
       firstRisk: d.item.first_risk_date, unit });
   }
   wireItem(el, c, r, d, { obs, proj, arrivals });
+  if (r) decisionSection($("#stk-decision", el), c, d, r);
+}
+
+function chartRows(obs, proj, arrivals, d) {
+  const m = new Map();
+  const at = (dt) => { if (!m.has(dt)) m.set(dt, { date: dt, obs: null, proj: null, marks: [] }); return m.get(dt); };
+  obs.forEach((x) => { at(x.date).obs = x.y; });
+  proj.forEach((x) => { at(x.date).proj = x.y; });
+  if (d.reference_date) at(d.reference_date).marks.push("décision");
+  arrivals.forEach((x) => at(x).marks.push("réception attendue"));
+  if (d.item.first_risk_date) at(d.item.first_risk_date).marks.push("rupture projetée");
+  return [...m.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+// L10-E §15/19 : retour de l'utilisateur et chronologie réelle du produit. « Suivie » n'est pas une commande ;
+// une correction est un nouveau retour (l'ancien reste visible) ; rien n'est transmis à un fournisseur.
+const STATUS_OPTS = [["suivie", "Suivie : je retiens la quantité proposée"], ["modifiee", "Modifiée : je retiens une autre quantité"],
+  ["refusee", "Refusée"], ["reportee", "Reportée"], ["commande_externe", "Commande passée hors proposition"]];
+async function decisionSection(box, c, d, r) {
+  if (!box) return;
+  let j;
+  try { j = await api.inv.journalItem(c.space, d.item.store_id, d.item.product_id); } catch (e) {
+    box.innerHTML = `<p class="small muted">Suivi indisponible : ${esc(e.message)}</p>`;
+    return;
+  }
+  const cur = j.decisions.find((x) => x.series_key === r.series_key && x.decision_date === d.reference_date) || j.decisions[0];
+  const motifs = (await api.inv.journal(c.space, { size: 1 }).catch(() => ({ motifs: {} }))).motifs || {};
+  const tl = j.timeline.slice().reverse();
+  const form = cur && c.canWrite ? `<form id="stk-fb" class="map-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+      <label class="small">Votre décision<select class="select" name="status" required>${STATUS_OPTS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
+      <label class="small">Quantité retenue${cur.unit ? ` (${esc(unitWord(2, cur.unit))})` : ""}<input class="input" name="quantity" type="number" min="0" step="any" placeholder="${cur.proposal != null ? esc(num(cur.proposal)) : "à saisir"}"></label>
+      <label class="small">Motif (facultatif)<select class="select" name="motif"><option value="">—</option>${Object.entries(motifs).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</select></label>
+      <label class="small">Commentaire (facultatif)<input class="input" name="comment" maxlength="300"></label>
+      <div style="align-self:end"><button class="btn primary sm" type="submit">${icon("check")}${cur.feedback_id ? "Corriger ma décision" : "Enregistrer"}</button></div>
+    </form><p class="xs muted">${esc(j.note)}</p><div id="stk-fb-out" role="status" aria-live="polite"></div>` : "";
+  box.innerHTML = `${cur ? `<p class="small">Décision du ${date(cur.decision_date)} : <b>${esc(cur.status_text)}</b>${cur.retained_quantity != null ? ` · ${qty(cur.retained_quantity, cur.unit)}` : ""}${cur.feedback_corrections ? ` <span class="xs muted">(${num(cur.feedback_corrections, 0)} correction(s), historique conservé)</span>` : ""}
+      · rapprochement : ${esc({ rapprochee: "commande rapprochée", rapprochement_propose: "une commande pourrait correspondre (à confirmer)", rapprochement_ambigu: "plusieurs commandes possibles (à confirmer)", aucune_commande_rapprochee: "aucune commande rapprochée" }[cur.reconciliation] || cur.reconciliation)}</p>` : '<p class="small muted">Aucune décision journalisée pour ce produit (recalculez les recommandations).</p>'}
+    ${form}
+    <details ${tl.length ? "open" : ""}><summary>Chronologie (${num(tl.length, 0)} événement(s) réel(s))</summary>
+      ${tl.length ? `<ol class="small" style="margin-left:18px">${tl.map((x) => `<li>${date(x.date)} — ${esc(x.text)}${x.by && c.expert ? ` <span class="xs muted">(${esc(x.by)})</span>` : ""}</li>`).join("")}</ol>` : '<p class="small muted">Aucun événement.</p>'}
+    </details>`;
+  const f = $("#stk-fb", box);
+  if (!f) return;
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(f).entries());
+    const body = { decision_id: cur.decision_id, status: fd.status, request_id: crypto.randomUUID().replace(/-/g, "") };
+    if (fd.quantity !== "") body.quantity = Number(fd.quantity);
+    if (fd.motif) body.motif = fd.motif;
+    if (fd.comment) body.comment = fd.comment;
+    if (cur.feedback_id) body.corrects = cur.feedback_id;
+    const btn = $("button[type=submit]", f);
+    btn.disabled = true;
+    try {
+      await api.inv.feedback(c.space, body);
+      toast("Décision enregistrée", "Aucune commande n'a été passée ni transmise.", 3600, "good");
+      decisionSection(box, c, d, r);
+    } catch (err) {
+      $("#stk-fb-out", box).innerHTML = `<div class="banner warning" style="margin-top:8px">${icon("warning")}<div>${esc(err.message)}</div></div>`;
+      btn.disabled = false;
+    }
+  });
 }
 
 function action(r, unit, c, d) {
@@ -312,7 +447,7 @@ function action(r, unit, c, d) {
     <details open><summary>Pourquoi cette quantité ?</summary><ul class="small">${(r.explanation || []).map((x) => `<li>${esc(typeof x === "string" ? x : x.text || JSON.stringify(x))}</li>`).join("") || "<li>Aucune quantité calculée.</li>"}</ul></details>
     <details><summary>Pourquoi cette date ?</summary><p class="small">Décision au ${date(d.reference_date)}${leadText(r.protection)}${r.expected_arrival?.length ? ` ; arrivée attendue : ${r.expected_arrival.map(date).join(", ")}` : ""}.</p></details>
     <details><summary>Risque avant la réception</summary><p class="small">${risk && risk.measured ? (risk.projected_shortfall ? `Manque projeté de ${qty(risk.projected_shortfall, unit)} avant le ${date(risk.until)}${risk.first_date ? `, dès le ${date(risk.first_date)}` : ""} : une commande passée aujourd'hui n'arrive pas à temps.` : `Aucun manque projeté avant le ${date(risk.until)}.`) : "Non mesuré (projection indisponible)."}</p></details>
-    <details><summary>Ce qui pourrait changer</summary><ul class="small">${(r.warnings || []).map((w) => `<li>${esc(w.text || w.message || w.code)}</li>`).join("") || "<li>Une nouvelle prévision, un nouveau relevé ou une réception modifient le calcul : il est alors signalé périmé.</li>"}</ul></details>
+    <details><summary>Ce qui pourrait changer</summary><ul class="small">${(r.warnings || []).map((w) => `<li>${esc(w.text || w.message || "Point d'attention technique")}${c.expert && w.code ? ` <span class="xs muted mono">${esc(w.code)}</span>` : ""}</li>`).join("") || "<li>Une nouvelle prévision, un nouveau relevé ou une réception modifient le calcul : il est alors signalé périmé.</li>"}</ul></details>
     <details ${missing.length ? "open" : ""}><summary>Ce que le système ignore</summary>${missing.length ? missing.map(reasonHtml(c)).join("") : '<p class="small">Aucune information manquante signalée pour ce produit.</p>'}</details>`;
   const verify = c.canWrite && r.digest ? `<button class="btn sm" data-act="verify">${icon("check")}Vérifier que cette proposition est à jour</button> <span class="small" id="stk-verify" role="status" aria-live="polite"></span>` : "";
   return head + quantities + why + `<p class="xs muted">Aide à la décision : rien n'est transmis à un fournisseur.</p>` + verify;
@@ -378,6 +513,77 @@ function wireItem(el, c, r, d, chart) {
     } catch (err) {
       out.innerHTML = `<div class="banner warning" style="margin-top:8px">${icon("warning")}<div>${esc(err.message)}</div></div>`;
     }
+  });
+}
+
+// ---------------------------------------------------------------- suivi des décisions (L10-E §19)
+const RECON_TEXT = { rapprochee: "Commande rapprochée", rapprochement_propose: "À confirmer (une commande possible)",
+  rapprochement_ambigu: "À confirmer (plusieurs commandes)", aucune_commande_rapprochee: "Aucune" };
+const ALERT_KIND = { incident_operationnel: ["serious", "Incident"], qualite_donnees: ["warning", "Qualité des données"],
+  information_preventive: ["info", "Information"], alerte_statistique: ["critical", "Alerte statistique"] };
+async function followup(body, c, alive) {
+  const p = c.params;
+  const st = { start: p.start || "", end: p.end || "", store: p.store || "", product: p.product || "", supplier: p.supplier || "",
+    status: p.status || "", level: p.level || "", profile: p.profile || "", page: Number(p.page) || 1 };
+  body.innerHTML = skeleton(3);
+  const flt = Object.fromEntries(Object.entries(st).filter(([k, v]) => v !== "" && k !== "page" && k !== "profile"));
+  const [d, m, a] = await Promise.all([api.inv.journal(c.space, { ...clean(st), size: 50 }),
+    api.inv.metrics(c.space, flt), api.inv.alerts(c.space, { store: st.store || undefined, product: st.product || undefined, supplier: st.supplier || undefined })]);
+  if (!alive()) return;
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
+  const met = (label, x, fmt = (v) => num(v * 100, 0) + " %") => `<div class="card kpi"><div class="label">${esc(label)}</div>
+    <div class="value">${x.evaluated ? `<span class="num">${fmt(x.value)}</span>` : '<span class="muted small">non évalué</span>'}</div>
+    <div class="foot"><span>${x.evaluated ? `n = ${num(x.n, 0)} sur ${num(x.denominator, 0)} · ${esc(x.provenance)}` : esc(x.text)}</span></div></div>`;
+  const resp = m.reponses || {};
+  body.innerHTML = `
+    <div class="banner info">${icon("info")}<div class="small">${esc(d.note)} Ces mesures décrivent vos décisions et vos données déclarées ; elles ne mesurent pas la qualité du moteur.</div></div>
+    ${d.illisibles || d.chaine_rompue ? `<div class="banner warning">${icon("warning")}<div class="small">${num(d.illisibles, 0)} enregistrement(s) illisible(s) et ${num(d.chaine_rompue, 0)} rupture(s) d'intégrité détectés dans le journal : ils ne sont jamais interprétés.</div></div>` : ""}
+    <div class="card"><form class="toolbar" id="stk-jf" role="search">
+      <label class="small">Du <input class="input" type="date" name="start" value="${esc(st.start)}"></label>
+      <label class="small">au <input class="input" type="date" name="end" value="${esc(st.end)}"></label>
+      <input class="input" name="store" placeholder="Magasin" value="${esc(st.store)}" aria-label="Magasin" style="max-width:120px">
+      <input class="input" name="product" placeholder="Produit" value="${esc(st.product)}" aria-label="Produit" style="max-width:140px">
+      <button class="btn ghost sm stk-more-btn" type="button" data-more aria-expanded="false">${icon("plus")}Plus de filtres</button>
+      <input class="input stk-secondary" name="supplier" placeholder="Fournisseur" value="${esc(st.supplier)}" aria-label="Fournisseur" style="max-width:120px">
+      <select class="select" name="status" aria-label="Statut">${opt("", "Tous les statuts", st.status)}${d.statuses.map((x) => opt(x, d.status_text[x], st.status)).join("")}</select>
+      <select class="select stk-secondary" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVEL[x].label, st.level)).join("")}</select>
+      <select class="select stk-secondary" name="profile" aria-label="Profil">${opt("", "Tous les profils", st.profile)}${d.profiles.map((x) => opt(x, x, st.profile)).join("")}</select>
+      <button class="btn sm" type="submit">${icon("search")}Filtrer</button>
+      <a class="btn ghost sm" href="${c.href("stocks", { tab: "suivi" })}">${icon("x")}Effacer</a></form></div>
+    <h2 style="margin:16px 0 8px">Vos décisions</h2>
+    <div class="kpis">${met("Suivies", resp.suivie || {})}${met("Modifiées", resp.modifiee || {})}${met("Refusées", resp.refusee || {})}${met("Sans réponse", resp.sans_reponse || {})}${met("Commandes rapprochées", m.commandes_constatees || {})}</div>
+    <h2 style="margin:16px 0 8px">Ce qui s'est passé ensuite</h2>
+    <div class="kpis">${met("Relevés à zéro", m.frequence_rupture || {})}${met("Durée des ruptures relevées", m.duree_rupture_jours || {}, (v) => num(v, 1) + " j")}
+      ${met("Délai réalisé", m.delai_realise_jours || {}, (v) => num(v, 1) + " j")}${met("Délai prévu", m.delai_prevu_jours || {}, (v) => num(v, 1) + " j")}
+      ${met("Surstock", m.surstock || {})}${met("Gaspillage", m.gaspillage || {})}</div>
+    <details class="small"><summary>Comment ces mesures sont calculées</summary><ul>${(m.avertissements || []).map((x) => `<li>${esc(x)}</li>`).join("")}
+      <li>Une décision par produit, magasin et jour (les recalculs du même jour ne sont pas recomptés : ${num(m.reponses?.suivie?.exclusions?.recalculs_meme_jour || 0, 0)}).</li>
+      <li>Relevés à zéro : part des relevés de stock finaux nuls ; une rupture entre deux relevés n'est pas vue ; une vente n'est pas une demande.</li></ul></details>
+    <div class="card" style="margin-top:16px"><div class="card-head"><div><h2>Alertes</h2><div class="sub">${esc(a.note)} Règles ${esc(a.rules_version)} ; aucune action automatique.</div></div></div>
+      <div class="card-body">${a.alerts.length ? `<ul class="small">${a.alerts.map((x) => `<li><span class="badge ${ALERT_KIND[x.kind]?.[0] || "info"}">${esc(ALERT_KIND[x.kind]?.[1] || x.kind)}</span> <a href="${c.href("stocks", { tab: "suivi", p: `${x.store_id}|${x.product_id}` })}">${esc(x.product_id)}</a> · ${esc(storeName(x.store_id))} — ${esc(x.message)}</li>`).join("")}</ul>` : '<p class="small muted">Aucune alerte selon les règles en vigueur.</p>'}
+        <details class="xs muted"><summary>Règles et effectifs</summary><ul>${Object.entries(a.rules).map(([k, r]) => `<li><b>${esc(ALERT_KIND[r.kind]?.[1] || r.kind)}</b> : ${esc(r.rule)}${r.min_n ? ` (effectif minimal ${num(r.min_n, 0)})` : ""} — limite : ${esc(r.limit)}</li>`).join("")}</ul>
+          <p>${num(a.evaluations.filter((e) => e.result === "Non évalué — historique insuffisant.").length, 0)} évaluation(s) non réalisée(s) faute d'historique.</p></details></div></div>
+    <div class="card" style="margin-top:16px"><div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)"><span class="small"><b>${num(d.total, 0)}</b> décision(s)</span></div>
+      ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table"><thead><tr><th scope="col">Date</th><th scope="col">Produit</th><th scope="col">Magasin</th>
+        <th scope="col">Niveau</th><th class="r" scope="col">Proposé</th><th scope="col">Votre décision</th><th class="r stk-opt" scope="col">Retenu</th><th scope="col" class="stk-opt">Commande</th></tr></thead>
+        <tbody>${d.rows.map((r) => `<tr class="click" tabindex="0" data-s="${esc(r.store_id)}" data-p="${esc(r.product_id)}"><td>${date(r.decision_date)}</td>
+          <td class="strong">${esc(r.product_id)}</td><td>${esc(storeName(r.store_id))}</td><td>${levelBadge(r.level)}</td>
+          <td class="r">${qty(r.proposal, r.unit)}</td><td>${esc(r.status_text)}${r.motif ? ` <span class="xs muted">(${esc(d.motifs[r.motif] || r.motif)})</span>` : ""}</td>
+          <td class="r stk-opt">${r.retained_quantity != null ? qty(r.retained_quantity, r.unit) : '<span class="muted">—</span>'}</td>
+          <td class="stk-opt small">${esc(RECON_TEXT[r.reconciliation] || r.reconciliation)}</td></tr>`).join("")}</tbody></table></div>
+        <div class="pager"><span class="small muted">Page ${num(d.page, 0)} sur ${num(d.pages, 0)}</span>
+          <div class="row">${d.page > 1 ? `<a class="btn sm icon" aria-label="Page précédente" href="${c.href("stocks", { ...clean(st), tab: "suivi", page: d.page - 1 })}">${icon("left")}</a>` : ""}
+          ${d.page < d.pages ? `<a class="btn sm icon" aria-label="Page suivante" href="${c.href("stocks", { ...clean(st), tab: "suivi", page: d.page + 1 })}">${icon("right")}</a>` : ""}</div></div>`
+      : empty({ ic: "clock", title: "Aucune décision journalisée", text: "Les décisions sont figées à chaque calcul de recommandations ; seules des décisions réelles apparaissent ici." })}</div>`;
+  wireMore(body);
+  $("#stk-jf", body).addEventListener("submit", (e) => {
+    e.preventDefault();
+    c.go("stocks", { ...clean(Object.fromEntries(new FormData(e.target).entries())), tab: "suivi" });
+  });
+  $$("tr.click", body).forEach((tr) => {
+    const open = () => openItem(c, tr.dataset.s, tr.dataset.p);
+    tr.addEventListener("click", open);
+    tr.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
   });
 }
 

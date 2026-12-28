@@ -25,7 +25,8 @@ A, B, C = "A", "B", "C"
 # principal publié (aucun effet sur le niveau : tout C donne C).
 CATALOG: Dict[str, tuple] = {
     # --- C : revue humaine prioritaire (contrat M04 → M05 C3)
-    "z1_revue_humaine": (C, "Aucune vente sur les 56 derniers jours observés (règle Z1). Une longue absence de vente "
+    "z1_revue_humaine": (C, "Aucune vente sur les 56 derniers jours observés (règle des longues absences de vente). "
+                            "Une longue absence de vente "
                             "ne prouve pas l'arrêt du produit.", "décision sur la continuité du produit",
                          "Confirmez si le produit est toujours vendu ; déclarez un stock minimal si oui."),
     "inactivite_indeterminee": (C, "Aucune vente sur la période récente, mais des jours de rupture ou inconnus : "
@@ -50,10 +51,11 @@ CATALOG: Dict[str, tuple] = {
                               "prévision ou scénario de consommation", "Fournissez une prévision ou un scénario."),
     "censure_excessive": (C, "Trop de jours en rupture : les ventes observées sous-estiment la demande.",
                           "demande non censurée", "Vérifiez les ruptures passées ; décidez du stock à la main."),
-    "historique_insuffisant": (C, "Historique trop court pour un quantile (ML-45).", "historique plus long",
+    "historique_insuffisant": (C, "Historique trop court pour estimer une marge de sécurité fiable.",
+                               "historique plus long",
                                "Décidez du stock à la main ou déclarez un scénario."),
     "profil_intermittent_non_qualifie": (C, "Ventes rares ou par grosses commandes : la protection n'est pas "
-                                            "étalonnée pour ce profil (REEL-BIAIS).", "étalonnage propre au profil",
+                                            "étalonnée pour ce profil.", "étalonnage propre au profil",
                                          "Décidez du stock à la main."),
     "etalonnage_heterogene": (C, "Le quantile commun au profil est juste en moyenne, mais trop de produits du profil "
                                  "sont sous-couverts : il ne vaut pas pour ce produit.", "étalonnage propre",
@@ -73,7 +75,7 @@ CATALOG: Dict[str, tuple] = {
                                   "Déclarez la cadence des commandes."),
     # --- C : admissibilité d'une qualification pour une politique (L04) ; jamais produits par `qualify`
     "qualification_absente": (C, "Aucune qualification A/B/C, projection ou protection pour ce calcul.",
-                              "qualification L03", "Qualifiez la série avant tout calcul de commande."),
+                              "qualification de la décision", "Qualifiez la série avant tout calcul de commande."),
     "qualification_alteree": (C, "La qualification ne correspond plus à son empreinte (niveau ou motifs modifiés).",
                               "qualification intègre", "Recalculez la qualification."),
     "qualification_autre_serie": (C, "La qualification, la projection ou la protection porte sur une autre série.",
@@ -162,12 +164,12 @@ CATALOG: Dict[str, tuple] = {
                                     "étalonnage par profil", "Résultat conditionnel."),
     "couverture_excessive": (B, "Le quantile a été dépassé moins souvent que prévu : protection probablement "
                                 "excessive.", "quantile ajusté", "Résultat conditionnel."),
-    "historique_court_ML45": (B, "Historique de moins de 6 mois (ML-45).", "historique plus long",
+    "historique_court_ML45": (B, "Historique de moins de 6 mois : prévision peu fiable.", "historique plus long",
                               "Résultat conditionnel."),
-    "saisonnier_tendance_ML46": (B, "Profil saisonnier avec tendance : prévision non validée (ML-46).",
+    "saisonnier_tendance_ML46": (B, "Profil saisonnier avec tendance : prévision non validée.",
                                  "validation du profil", "Résultat conditionnel."),
-    "profil_intermittent_REEL_BIAIS": (B, "Profil intermittent : sous-prévision possible (REEL-BIAIS).",
-                                       "validation du profil (L06)", "Résultat conditionnel."),
+    "profil_intermittent_REEL_BIAIS": (B, "Profil intermittent : sous-prévision possible.",
+                                       "validation propre à ce profil", "Résultat conditionnel."),
     "nature_prevision_centrale_inconnue": (B, "Nature de la prévision centrale (moyenne ou médiane) inconnue : "
                                               "stock de sécurité non défini.", "nature de la prévision",
                                            "Résultat conditionnel."),

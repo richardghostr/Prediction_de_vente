@@ -560,8 +560,16 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 #stk-item h3 { font-size: 14px; margin: 0 0 8px; }
 #stk-item details { margin: 6px 0; }
 #stk-item .chart { height: 240px; }
+.stk-table td, #stk-item dd, #stk-item li { overflow-wrap: anywhere; }
+.stk-more-btn { display: none; }
 @media (max-width: 600px) {
   .stk-opt { display: none; }
   .stk-tabs { overflow-x: auto; flex-wrap: nowrap !important; }
   .stk-tabs a { white-space: nowrap; }
+  /* L10-C §11 : filtres secondaires repliés ; produits visibles sans défilement du bandeau */
+  .stk-more-btn { display: inline-flex; }
+  form.toolbar:not(.show-more) .stk-secondary { display: none; }
+  form.toolbar .stk-secondary, form.toolbar input, form.toolbar select { max-width: 100% !important; }
+  #stk-item .chart { height: 200px; }
+  [data-priorities] ul { margin-left: 12px !important; }
 }

@@ -267,6 +267,38 @@ def _build_index(ws, organization_id: str, rec) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------ résumé
+# « Vos priorités aujourd'hui » (L10-C §8) : règles explicites, ordre fixe, AUCUN score. Un produit est rangé dans la
+# première catégorie qui le concerne (aucun double comptage) ; ses autres situations restent listées avec lui.
+PRIORITY_RULES = (
+    ("rupture", "Rupture actuelle", "le dernier relevé de stock disponible est nul ou négatif"),
+    ("rupture_avant_livraison", "Rupture projetée avant la réception",
+     "la projection manque de stock avant qu'une commande passée aujourd'hui puisse arriver"),
+    ("retard", "Commande en retard", "une commande déclarée devait être reçue et ne l'est pas entièrement"),
+    ("peremption", "Péremption proche", f"un lot déclaré périme dans les {PERISHABLE_SOON_DAYS} jours"),
+    ("a_examiner", "Commande à examiner", "le calcul demande une décision humaine (niveau B ou C à examiner)"),
+    ("donnees_manquantes", "Informations bloquantes", "aucun relevé de stock ou une information indispensable manque"),
+)
+PRIORITY_MAX_ITEMS = 5
+
+
+def priorities(rows: List[Mapping[str, Any]]) -> Dict[str, Any]:
+    cats = {k: [] for k, _, _ in PRIORITY_RULES}
+    for r in rows:
+        hit = next((k for k, _, _ in PRIORITY_RULES if k in (r.get("flags") or [])), None)
+        if hit is not None:
+            cats[hit].append(r)
+    out = []
+    for k, title, rule in PRIORITY_RULES:
+        lst = sorted(cats[k], key=lambda r: (str(r["store_id"]), str(r["product_id"])))
+        out.append({"key": k, "title": title, "rule": rule, "count": len(lst),
+                    "items": [{"store_id": r["store_id"], "product_id": r["product_id"], "level": r.get("level"),
+                               "also": [f for f, _, _ in PRIORITY_RULES if f != k and f in (r.get("flags") or [])]}
+                              for r in lst[:PRIORITY_MAX_ITEMS]]})
+    return {"categories": out, "total": sum(c["count"] for c in out),
+            "note": "Chaque produit apparaît une seule fois, dans la première catégorie qui le concerne (ordre "
+                    "fixe ci-dessus) ; aucun score n'est calculé."}
+
+
 def summary(ws, organization_id: str) -> Dict[str, Any]:
     ix = _index(ws, organization_id)
     rows, rec = ix["rows"], ix["rec"]
@@ -311,6 +343,8 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
     except DS.SettingsError:
         settings = None
     return {"reference_date": date, "indicators": out, "quality": quality, "levels": levels,
+            "priorities": {**priorities(rows),
+                           "actionable": bool(stale and stale["freshness"]["actionable"]) if rec else None},
             "recommendations": None if not rec else {
                 "set_id": rec["set_id"], "decision_date": rec["decision_date"], "computed_at": rec["computed_at"],
                 "active_model": rec.get("active_model"), "stale": stale, "warning": rec.get("avertissement"),

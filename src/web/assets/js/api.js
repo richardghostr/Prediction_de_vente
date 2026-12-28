@@ -214,6 +214,16 @@ export const api = {
     verify: (id, body) => request("POST", sp(id) + "/inventory/recommendations/verify", body),
     simulate: (id, body) => request("POST", sp(id) + "/inventory/simulate", body),
     exportUrl: (id, kind) => "/api" + sp(id) + "/inventory/export.csv" + q({ kind }),
+    computeBackground: (id) => request("POST", sp(id) + "/inventory/recommendations/compute", { background: true }),
+    job: (id) => request("GET", sp(id) + "/inventory/recommendations/job", undefined, { quiet: true }),
+    cancelJob: (id) => request("POST", sp(id) + "/inventory/recommendations/job/cancel", {}),
+    journal: (id, params) => request("GET", sp(id) + "/inventory/journal" + q(params || {})),
+    journalItem: (id, store, product) => request("GET", sp(id) + "/inventory/journal/items/" + encodeURIComponent(store) + "/" + encodeURIComponent(product)),
+    metrics: (id, params) => request("GET", sp(id) + "/inventory/journal/metrics" + q(params || {})),
+    alerts: (id, params) => request("GET", sp(id) + "/inventory/journal/alerts" + q(params || {})),
+    feedback: (id, body) => request("POST", sp(id) + "/inventory/journal/feedback", body),
+    link: (id, body) => request("POST", sp(id) + "/inventory/journal/links", body),
+    unlink: (id, body) => request("POST", sp(id) + "/inventory/journal/links/cancel", body),
   },
 };
 
