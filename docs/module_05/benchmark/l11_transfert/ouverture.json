@@ -1,0 +1,125 @@
+{
+ "campagne": "d7b85501c8a74910aa334933fd6f5372",
+ "nature": "finale",
+ "ouvert_le": "2026-12-28T14:57:19",
+ "sha": "192518cbabb724f927bccc5f08f1e29f1f9f9f61",
+ "configuration": {
+  "docs/module_05/PROTOCOLE_L11_TRANSFERT.md": "d037d3cc56290cc2913dca5e6a3951ab12721218df14cf026f66fe03dc100e52",
+  "tests/validation/runner_m05_l11_transfert.py": "7094bc812aad0494dd4141e57823fde0bdb36676102b3d5fec108bd36a49f2dd",
+  "docs/module_05/PROTOCOLE_L08_B.md": "fb740124b842783305500c461b7b1beb933340395947617ed9a72b9bddde4794",
+  "docs/module_05/PROTOCOLE_TRANSFERT_L09.md": "22d6edc9b9b1c3c4bc38ac16ef08524be5223991bb1ff4e6f4f61f276d45829f",
+  "tests/performance/experiment_m05_l08b.py": "f47d1019283252e613f8bb01b6bf487b4131b1a2a3f3d01dd9b8d37b6c6f95b6",
+  "tests/performance/experiment_m05_l08a.py": "c3edc16c3ed1ad99dfe32294d0cf9d3db6ebc1ecd7fe8f7ed018582d7f413cf6",
+  "tests/performance/qa_owned.py": "c1f56c19943eb06f2895eb1dd4129ef50c11b76fae3d7b08298b4de8c56ccce7",
+  "tests/performance/experiment_m05_l07.py": "5185b74877ef45a6f9fd77d289c63d94315dad1db4cb8c2cb2df2d74f2ee4ff6",
+  "tests/performance/transfer_m05_l09.py": "4c2e941d326760d48d4365fff60a9c9d5e457281aa77afed7e18d3e16d876973",
+  "tests/performance/m05_sim_companies.py": "4919a7377939065f4e3dee6479ba68f4cf710f552565ce7816d9bb3ab4652bb1",
+  "tests/e2e/recette_m05_l08a_bis.py": "c5aadeabb31f861ca9bfe7ce43dc15d8c5afd222f57f1cb6cc25969a741df552",
+  "_ensemble": "1c256703bcbd39fa3d144db979b5f964eff164a1812f9e9fbb59d5c6de81bcba"
+ },
+ "plan": [
+  {
+   "population": "reel",
+   "graine": 97001,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97001/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97002,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97002/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97003,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97003/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97004,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97004/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97005,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97005/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97006,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97006/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97007,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97007/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97008,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97008/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97009,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97009/T0_T1_T2.json"
+  },
+  {
+   "population": "reel",
+   "graine": 97010,
+   "entreprise": "supermarche",
+   "jours": 210,
+   "fichier": "reel/97010/T0_T1_T2.json"
+  }
+ ],
+ "python": "3.14.1",
+ "politique": "ouverture unique ; aucun rejeu ; publié tel quel",
+ "autorisation": "2026-12-28 Richard Kuete Tiomela : ouverture unique L11-TRANSFERT M05 au SHA 192518cbabb724f927bccc5f08f1e29f1f9f9f61",
+ "date_autorisation": "2026-12-28",
+ "ci": {
+  "depot": "richardghostr/Prediction_de_vente",
+  "workflow": "CI",
+  "run_id": "52285763920",
+  "sha": "192518cbabb724f927bccc5f08f1e29f1f9f9f61",
+  "conclusion": "success",
+  "controles": [
+   "test",
+   "windows-import-worker-versions (3.11)",
+   "windows-import-worker-versions (3.14)",
+   "windows-qa-script",
+   "windows-training",
+   "GitGuardian Security Checks"
+  ]
+ },
+ "ressources": {
+  "ram_libre_gio": 4.25,
+  "disque_libre_gio": {
+   "dépôt": 89.12,
+   "dossiers QA": 89.12
+  }
+ },
+ "predecesseur": {
+  "campagne": "05562a4e74ad4bbe9d8d13650dd57cc9",
+  "sha": "049cec58ce054438d9333e2fbf3be87b437dda7d",
+  "etat": "interrompu (clôture exceptionnelle)",
+  "decision": "D-M05-112",
+  "graines_consommees": "L11-BIS (jamais réutilisées)"
+ }
+}

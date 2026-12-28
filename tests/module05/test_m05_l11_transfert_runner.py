@@ -442,4 +442,12 @@ def test_m05_l11_transfert_seeds_sealed():
     assert not re.search(forbidden, src)
     assert all(s < 0 for s in RT.REHEARSAL_SEEDS)
     assert RT.OUT == ROOT / "docs" / "module_05" / "benchmark" / "l11_transfert"
-    assert not (RT.OUT / RT.SEAL_NAME).exists() and not RT.MARKER.exists()          # jamais ouverte
+    if (RT.OUT / RT.SEAL_NAME).exists():        # ouverte une seule fois au SHA gelé, close « termine »
+        seal = json.loads((RT.OUT / RT.SEAL_NAME).read_text(encoding="utf-8"))
+        assert seal["sha"] == "192518cbabb724f927bccc5f08f1e29f1f9f9f61" and seal["nature"] == "finale"
+        assert [u["graine"] for u in seal["plan"]] == list(seeds) and "jeton" not in json.dumps(seal)
+        a = json.loads((RT.OUT / "analyse.json").read_text(encoding="utf-8"))
+        assert a["campagne"]["etat"] == "termine" and a["campagne"]["unites"] == {"ok": 10}
+        assert not (RT.OUT / RT.LOCK_NAME).exists()
+    else:
+        assert not RT.MARKER.exists()
