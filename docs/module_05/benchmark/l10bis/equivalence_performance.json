@@ -1,0 +1,253 @@
+{
+ "banc": "equivalence_m05_l10bis",
+ "graine": 20261229,
+ "reference_sha": "b783bb3",
+ "date": "2026-12-28",
+ "protocole": "tests/performance/equivalence_m05_l10bis.py (3 processus par palier, même espace, jeux supprimés avant chaque calcul)",
+ "machine": "Windows 11, Python 3.14, ~16 Gio (3,1 Gio libres au départ), un calcul à la fois",
+ "paliers": [
+  {
+   "palier": 100,
+   "references": 100,
+   "niveaux": {
+    "A": 65,
+    "B": 33,
+    "C": 2
+   },
+   "reference": {
+    "calcul_s": 10.35,
+    "pic_memoire_mib": 277.8,
+    "pic_prive_mib": 611.1,
+    "etapes_s": {
+     "chaine_decision": 2.648,
+     "declarations": 0.297,
+     "donnees_etalonnage": 0.428,
+     "emission_m04": 0.207,
+     "entete": 0.003,
+     "etalonnage": 0.317,
+     "historiques": 0.125,
+     "lecture_inventaire": 0.088,
+     "lecture_ventes": 0.211,
+     "publication_entrees": 0.155,
+     "reconstitution_m04": 5.71
+    },
+    "cache": null
+   },
+   "optimise_sans_cache": {
+    "calcul_s": 7.59,
+    "pic_memoire_mib": 200.7,
+    "pic_prive_mib": 534.9,
+    "etapes_s": {
+     "chaine_decision": 2.635,
+     "declarations": 0.297,
+     "donnees_etalonnage": 0.387,
+     "emission_m04": 0.184,
+     "entete": 0.003,
+     "etalonnage": 0.316,
+     "historiques": 0.131,
+     "lecture_inventaire": 0.078,
+     "lecture_ventes": 0.197,
+     "publication_entrees": 0.073,
+     "reconstitution_m04": 3.152
+    },
+    "cache": {
+     "composantes_modifiees": [],
+     "enregistre": true,
+     "motif": "absent",
+     "statut": "calcule"
+    },
+    "differences": 0,
+    "exemples": [],
+    "identique": true
+   },
+   "optimise_cache": {
+    "calcul_s": 4.24,
+    "pic_memoire_mib": 154.4,
+    "pic_prive_mib": 488.2,
+    "etapes_s": {
+     "chaine_decision": 2.733,
+     "declarations": 0.295,
+     "donnees_etalonnage": 0.207,
+     "emission_m04": 0.0,
+     "entete": 0.003,
+     "etalonnage": 0.333,
+     "historiques": 0.123,
+     "lecture_inventaire": 0.071,
+     "lecture_ventes": 0.207,
+     "publication_entrees": 0.075,
+     "reconstitution_m04": 0.048
+    },
+    "cache": {
+     "composantes_modifiees": [],
+     "motif": null,
+     "statut": "reutilise"
+    },
+    "differences": 0,
+    "exemples": [],
+    "identique": true
+   }
+  },
+  {
+   "palier": 500,
+   "references": 500,
+   "niveaux": {
+    "A": 0,
+    "B": 35,
+    "C": 465
+   },
+   "reference": {
+    "calcul_s": 42.58,
+    "pic_memoire_mib": 1077.8,
+    "pic_prive_mib": 1416.1,
+    "etapes_s": {
+     "chaine_decision": 11.958,
+     "declarations": 1.46,
+     "donnees_etalonnage": 1.985,
+     "emission_m04": 0.879,
+     "entete": 0.005,
+     "etalonnage": 1.545,
+     "historiques": 0.67,
+     "lecture_inventaire": 0.089,
+     "lecture_ventes": 0.711,
+     "publication_entrees": 1.366,
+     "reconstitution_m04": 21.186
+    },
+    "cache": null
+   },
+   "optimise_sans_cache": {
+    "calcul_s": 29.69,
+    "pic_memoire_mib": 683.8,
+    "pic_prive_mib": 1017.8,
+    "etapes_s": {
+     "chaine_decision": 12.446,
+     "declarations": 1.475,
+     "donnees_etalonnage": 1.8,
+     "emission_m04": 0.574,
+     "entete": 0.006,
+     "etalonnage": 1.506,
+     "historiques": 0.61,
+     "lecture_inventaire": 0.087,
+     "lecture_ventes": 0.824,
+     "publication_entrees": 0.411,
+     "reconstitution_m04": 9.186
+    },
+    "cache": {
+     "composantes_modifiees": [],
+     "enregistre": true,
+     "motif": "absent",
+     "statut": "calcule"
+    },
+    "differences": 0,
+    "exemples": [],
+    "identique": true
+   },
+   "optimise_cache": {
+    "calcul_s": 18.43,
+    "pic_memoire_mib": 468.6,
+    "pic_prive_mib": 803.0,
+    "etapes_s": {
+     "chaine_decision": 11.65,
+     "declarations": 1.522,
+     "donnees_etalonnage": 0.992,
+     "emission_m04": 0.0,
+     "entete": 0.005,
+     "etalonnage": 1.507,
+     "historiques": 0.602,
+     "lecture_inventaire": 0.082,
+     "lecture_ventes": 0.918,
+     "publication_entrees": 0.377,
+     "reconstitution_m04": 0.201
+    },
+    "cache": {
+     "composantes_modifiees": [],
+     "motif": null,
+     "statut": "reutilise"
+    },
+    "differences": 0,
+    "exemples": [],
+    "identique": true
+   }
+  },
+  {
+   "palier": 1000,
+   "references": 1000,
+   "niveaux": {
+    "A": 0,
+    "B": 69,
+    "C": 931
+   },
+   "reference": {
+    "calcul_s": 91.51,
+    "pic_memoire_mib": 1873.3,
+    "pic_prive_mib": 2212.1,
+    "etapes_s": {
+     "chaine_decision": 25.864,
+     "declarations": 3.002,
+     "donnees_etalonnage": 4.399,
+     "emission_m04": 1.969,
+     "entete": 0.009,
+     "etalonnage": 3.229,
+     "historiques": 1.152,
+     "lecture_inventaire": 0.093,
+     "lecture_ventes": 1.512,
+     "publication_entrees": 4.178,
+     "reconstitution_m04": 44.845
+    },
+    "cache": null
+   },
+   "optimise_sans_cache": {
+    "calcul_s": 58.82,
+    "pic_memoire_mib": 1100.9,
+    "pic_prive_mib": 1456.4,
+    "etapes_s": {
+     "chaine_decision": 25.882,
+     "declarations": 3.047,
+     "donnees_etalonnage": 3.891,
+     "emission_m04": 1.169,
+     "entete": 0.01,
+     "etalonnage": 3.237,
+     "historiques": 1.21,
+     "lecture_inventaire": 0.1,
+     "lecture_ventes": 1.594,
+     "publication_entrees": 0.81,
+     "reconstitution_m04": 16.72
+    },
+    "cache": {
+     "composantes_modifiees": [],
+     "enregistre": true,
+     "motif": "absent",
+     "statut": "calcule"
+    },
+    "differences": 0,
+    "exemples": [],
+    "identique": true
+   },
+   "optimise_cache": {
+    "calcul_s": 39.56,
+    "pic_memoire_mib": 851.6,
+    "pic_prive_mib": 1186.8,
+    "etapes_s": {
+     "chaine_decision": 26.093,
+     "declarations": 3.001,
+     "donnees_etalonnage": 2.008,
+     "emission_m04": 0.0,
+     "entete": 0.009,
+     "etalonnage": 3.169,
+     "historiques": 1.364,
+     "lecture_inventaire": 0.112,
+     "lecture_ventes": 1.474,
+     "publication_entrees": 0.703,
+     "reconstitution_m04": 0.391
+    },
+    "cache": {
+     "composantes_modifiees": [],
+     "motif": null,
+     "statut": "reutilise"
+    },
+    "differences": 0,
+    "exemples": [],
+    "identique": true
+   }
+  }
+ ]
+}

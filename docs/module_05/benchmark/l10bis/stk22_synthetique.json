@@ -1,0 +1,167 @@
+{
+ "mode": "synthetique",
+ "fenetres_par_serie": {
+  "etalonnage": 20,
+  "controle": 36
+ },
+ "duree": 10,
+ "niveau": 0.9,
+ "verdicts_qualifies": [
+  "qualifie",
+  "qualifie_discret"
+ ],
+ "A_homogene_lambda6": {
+  "100": {
+   "repliques": 20,
+   "taux_heterogene": 0.0,
+   "taux_qualifie": 1.0,
+   "couverture_moyen": 0.9,
+   "sous_moyen": 2.8,
+   "attendu_moyen": 2.351,
+   "limite_moyen": 5.381
+  },
+  "1000": {
+   "repliques": 20,
+   "taux_heterogene": 0.0,
+   "taux_qualifie": 1.0,
+   "couverture_moyen": 0.9,
+   "sous_moyen": 23.75,
+   "attendu_moyen": 23.509,
+   "limite_moyen": 33.092
+  }
+ },
+ "B_D_volumes_2_a_12": {
+  "50": {
+   "repliques": 20,
+   "taux_heterogene": 0.5,
+   "taux_qualifie": 0.5,
+   "couverture_moyen": 0.903,
+   "sous_moyen": 3.85,
+   "attendu_moyen": 1.175,
+   "limite_moyen": 3.318
+  },
+  "100": {
+   "repliques": 20,
+   "taux_heterogene": 0.85,
+   "taux_qualifie": 0.15,
+   "couverture_moyen": 0.901,
+   "sous_moyen": 8.65,
+   "attendu_moyen": 2.351,
+   "limite_moyen": 5.381
+  },
+  "200": {
+   "repliques": 20,
+   "taux_heterogene": 1.0,
+   "taux_qualifie": 0.0,
+   "couverture_moyen": 0.901,
+   "sous_moyen": 15.95,
+   "attendu_moyen": 4.702,
+   "limite_moyen": 8.987
+  },
+  "500": {
+   "repliques": 20,
+   "taux_heterogene": 1.0,
+   "taux_qualifie": 0.0,
+   "couverture_moyen": 0.899,
+   "sous_moyen": 46.25,
+   "attendu_moyen": 11.755,
+   "limite_moyen": 18.531
+  },
+  "1000": {
+   "repliques": 20,
+   "taux_heterogene": 1.0,
+   "taux_qualifie": 0.0,
+   "couverture_moyen": 0.9,
+   "sous_moyen": 85.85,
+   "attendu_moyen": 23.509,
+   "limite_moyen": 33.092
+  },
+  "2000": {
+   "repliques": 20,
+   "taux_heterogene": 1.0,
+   "taux_qualifie": 0.0,
+   "couverture_moyen": 0.9,
+   "sous_moyen": 174.5,
+   "attendu_moyen": 47.019,
+   "limite_moyen": 60.571
+  }
+ },
+ "A2_homogene_fort_volume_lambda12": {
+  "100": {
+   "repliques": 20,
+   "taux_heterogene": 0.05,
+   "taux_qualifie": 0.95,
+   "couverture_moyen": 0.901,
+   "sous_moyen": 2.05,
+   "attendu_moyen": 2.351,
+   "limite_moyen": 5.381
+  },
+  "1000": {
+   "repliques": 20,
+   "taux_heterogene": 0.05,
+   "taux_qualifie": 0.95,
+   "couverture_moyen": 0.9,
+   "sous_moyen": 23.35,
+   "attendu_moyen": 23.509,
+   "limite_moyen": 33.092
+  }
+ },
+ "C_meme_taille_200": {
+  "poisson_lambda6": {
+   "repliques": 20,
+   "taux_heterogene": 0.15,
+   "taux_qualifie": 0.85,
+   "couverture_moyen": 0.899,
+   "sous_moyen": 5.25,
+   "attendu_moyen": 4.702,
+   "limite_moyen": 8.987
+  },
+  "binomiale_negative_k3_lambda6": {
+   "repliques": 20,
+   "taux_heterogene": 0.1,
+   "taux_qualifie": 0.9,
+   "couverture_moyen": 0.9,
+   "sous_moyen": 4.6,
+   "attendu_moyen": 4.702,
+   "limite_moyen": 8.987
+  },
+  "poisson_lambda_2_a_12": {
+   "repliques": 20,
+   "taux_heterogene": 1.0,
+   "taux_qualifie": 0.0,
+   "couverture_moyen": 0.901,
+   "sous_moyen": 17.8,
+   "attendu_moyen": 4.702,
+   "limite_moyen": 8.987
+  }
+ },
+ "E_minorite_atypique_5pct": {
+  "repliques": 20,
+  "taux_heterogene": 1.0,
+  "taux_qualifie": 0.0,
+  "couverture_moyen": 0.9,
+  "sous_moyen": 59.35,
+  "attendu_moyen": 23.509,
+  "limite_moyen": 33.092,
+  "series_stables_declassees_moyenne": 950.0
+ },
+ "F_meme_serie_avant_apres_ajout": {
+  "repliques": 20,
+  "groupe_qualifie_a_100": 0.15,
+  "groupe_qualifie_a_1000": 0.0,
+  "repliques_ou_les_100_series_existantes_perdent_la_qualification": 3
+ },
+ "G_dix_espaces_de_100_contre_un_de_1000": {
+  "repliques": 20,
+  "un_espace_de_1000_qualifie": 0.0,
+  "espaces_de_100_qualifies_en_moyenne_sur_10": 1.2
+ },
+ "H_independance_lambda6_1000": {
+  "ecart_type_observe_entre_repliques": 6.87,
+  "ecart_type_binomial_suppose": 4.79,
+  "couverture_min_max": [
+   0.896,
+   0.905
+  ]
+ }
+}
