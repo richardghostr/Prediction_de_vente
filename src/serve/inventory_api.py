@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import threading
 import time
 import uuid
 from pathlib import Path
@@ -22,8 +21,10 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from src.inventory import compute_job as CJ
 from src.inventory import contract as C
 from src.inventory import decision_settings as DS
+from src.inventory import journal as J
 from src.inventory import recommend as R
 from src.inventory import views as V
 from src.serve import web as W
@@ -31,8 +32,7 @@ from src.serve import web as W
 router = APIRouter(prefix="/api")
 MAX_INVENTORY_UPLOAD = 64 * 1024 ** 2          # 64 Mio par fichier d'inventaire (lecture en mémoire bornée)
 PENDING_TTL_S = 24 * 3600
-_compute_locks: Dict[str, threading.Lock] = {}
-_compute_guard = threading.Lock()
+_compute_locks = CJ._locks          # un verrou par espace, partagé entre calcul synchrone et tâche de fond
 
 READ = [Depends(W._require_workspace_read)]
 WRITE = [Depends(W._require_workspace_write)]
@@ -45,6 +45,12 @@ def _ws(space: str):
     return W.workspace_or_403(c)
 
 
+def _json(obj, status: int = 200) -> Response:
+    r = W._json_response(obj)
+    r.status_code = status
+    return r
+
+
 def _err(exc: Exception) -> HTTPException:
     if isinstance(exc, R.RecommendationError):
         return HTTPException(exc.status, {"code": exc.code, "message": str(exc)})
@@ -52,7 +58,7 @@ def _err(exc: Exception) -> HTTPException:
         return HTTPException(422, {"code": "reglages_invalides", "message": str(exc)})
     if isinstance(exc, C.ContractError):
         return HTTPException(422, {"code": "inventaire_invalide", "message": str(exc)})
-    if isinstance(exc, V.ViewError):
+    if isinstance(exc, (V.ViewError, J.JournalError)):
         return HTTPException(exc.status, {"code": exc.code, "message": str(exc)})
     raise exc
 
@@ -86,10 +92,19 @@ def inventory_items(space: str, request: Request,
 @router.get("/spaces/{space}/inventory/items/{store}/{product}", dependencies=READ)
 def inventory_item(space: str, store: str, product: str, request: Request):
     ws = _ws(space)
+    org = W._organization(request)
     try:
-        return W._json_response(V.item(ws, W._organization(request), store, product))
+        out = V.item(ws, org, store, product)
     except (V.ViewError, R.RecommendationError) as exc:
         raise _err(exc)
+    sid = R.current_id(Path(ws.path))
+    if sid and out.get("recommendation"):          # trace de consultation (une par utilisateur, décision et jour)
+        try:
+            J.consulted(ws.path, organization_id=org, actor=W._actor(request), set_id=sid,
+                        series_key=out["recommendation"]["series_key"])
+        except (OSError, J.JournalError):
+            out["journal_warning"] = "Consultation non journalisée (journal indisponible)."
+    return W._json_response(out)
 
 
 @router.get("/spaces/{space}/inventory/suppliers", dependencies=READ)
@@ -256,26 +271,69 @@ def inventory_entry(space: str, body: EntryBody, request: Request):
 # ------------------------------------------------------------------------------------------------ recommandations
 class ComputeBody(BaseModel):
     decision_date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    background: bool = False
+
+
+def _journal_after_compute(ws, head, actor: str, previous: Optional[str]) -> Optional[str]:
+    """Instantané des décisions et événements de calcul / publication (L10-E). Le jeu est déjà publié : un échec
+    du journal est signalé, jamais masqué."""
+    try:
+        doc = R.load(Path(ws.path), head["set_id"])
+        J.on_compute(ws.path, doc, actor=actor, previous_set=previous)
+    except (OSError, ValueError) as exc:
+        return f"Décisions non journalisées : {type(exc).__name__}"
+    return None
 
 
 @router.post("/spaces/{space}/inventory/recommendations/compute", dependencies=WRITE)
 async def compute_recommendations(space: str, body: ComputeBody, request: Request):
+    """Calcul d'un jeu de recommandations. `background` : tâche de fond (202, progression, annulation) ; sinon
+    synchrone. Un seul calcul par espace : un double clic renvoie la tâche en cours."""
     ws = _ws(space)
-    with _compute_guard:
-        lock = _compute_locks.setdefault(ws.slug, threading.Lock())
+    org, actor = W._organization(request), W._actor(request)
+    previous = R.current_id(Path(ws.path))
+    if body.background:
+        def done(head):
+            warn = _journal_after_compute(ws, head, actor, previous)
+            V.invalidate(ws.slug)
+            if warn:
+                raise RuntimeError(warn)
+        try:
+            job = CJ.start(ws, organization_id=org, actor=actor, decision_date=body.decision_date, on_done=done)
+        except R.RecommendationError as exc:
+            raise _err(exc)
+        return _json(job, 202)
+    lock = CJ.lock_for(ws.slug)
     if not lock.acquire(blocking=False):
         raise HTTPException(409, {"code": "calcul_en_cours", "message": "Un calcul est déjà en cours pour cet "
                                                                         "espace."})
     try:
-        org, actor = W._organization(request), W._actor(request)
         out = await run_in_threadpool(R.compute, ws, organization_id=org, actor=actor,
                                       decision_date=body.decision_date)
+        warn = await run_in_threadpool(_journal_after_compute, ws, out, actor, previous)
     except R.RecommendationError as exc:
         raise _err(exc)
     finally:
         lock.release()
     V.invalidate(ws.slug)
+    if warn:
+        out = {**out, "journal_warning": warn}
     return W._json_response(out)
+
+
+@router.get("/spaces/{space}/inventory/recommendations/job", dependencies=READ)
+def compute_job_status(space: str):
+    ws = _ws(space)
+    return W._json_response({"job": CJ.status(ws)})
+
+
+@router.post("/spaces/{space}/inventory/recommendations/job/cancel", dependencies=WRITE)
+def compute_job_cancel(space: str):
+    ws = _ws(space)
+    try:
+        return W._json_response({"job": CJ.cancel(ws)})
+    except R.RecommendationError as exc:
+        raise _err(exc)
 
 
 @router.get("/spaces/{space}/inventory/recommendations", dependencies=READ)
@@ -335,6 +393,117 @@ def export_csv(space: str, request: Request, kind: str = Query("recommandations"
     return Response("\ufeff" + data, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"',
                              "Cache-Control": "no-store"})
+
+
+# ------------------------------------------------------------------------------------------------ suivi (L10-E)
+_ISO = r"^\d{4}-\d{2}-\d{2}$"
+
+
+@router.get("/spaces/{space}/inventory/journal", dependencies=READ)
+def journal_list(space: str, request: Request, start: Optional[str] = Query(None, pattern=_ISO),
+                 end: Optional[str] = Query(None, pattern=_ISO), store: Optional[str] = Query(None, max_length=120),
+                 product: Optional[str] = Query(None, max_length=120),
+                 supplier: Optional[str] = Query(None, max_length=120),
+                 status: Optional[str] = Query(None, max_length=30),
+                 level: Optional[str] = Query(None, pattern="^(A|B|C)$"),
+                 profile: Optional[str] = Query(None, max_length=60),
+                 page: int = Query(1, ge=1, le=100000), size: int = Query(50, ge=1, le=200)):
+    ws = _ws(space)
+    return W._json_response(V.journal_list(ws, W._organization(request), start=start, end=end, store=store,
+                                           product=product, supplier=supplier, status=status, level=level,
+                                           profile=profile, page=page, size=size))
+
+
+@router.get("/spaces/{space}/inventory/journal/items/{store}/{product}", dependencies=READ)
+def journal_item(space: str, store: str, product: str, request: Request):
+    ws = _ws(space)
+    return W._json_response(V.journal_item(ws, W._organization(request), store, product))
+
+
+@router.get("/spaces/{space}/inventory/journal/metrics", dependencies=READ)
+def journal_metrics(space: str, request: Request, start: Optional[str] = Query(None, pattern=_ISO),
+                    end: Optional[str] = Query(None, pattern=_ISO), store: Optional[str] = Query(None, max_length=120),
+                    product: Optional[str] = Query(None, max_length=120),
+                    supplier: Optional[str] = Query(None, max_length=120),
+                    status: Optional[str] = Query(None, max_length=30),
+                    level: Optional[str] = Query(None, pattern="^(A|B|C)$")):
+    ws = _ws(space)
+    return W._json_response(V.journal_metrics(ws, W._organization(request), start=start, end=end, store=store,
+                                              product=product, supplier=supplier, status=status, level=level))
+
+
+@router.get("/spaces/{space}/inventory/journal/alerts", dependencies=READ)
+def journal_alerts(space: str, request: Request, store: Optional[str] = Query(None, max_length=120),
+                   product: Optional[str] = Query(None, max_length=120),
+                   supplier: Optional[str] = Query(None, max_length=120)):
+    ws = _ws(space)
+    return W._json_response(V.journal_alerts(ws, W._organization(request), store=store, product=product,
+                                             supplier=supplier))
+
+
+class FeedbackBody(BaseModel):
+    decision_id: str = Field(..., pattern=r"^[0-9a-f]{20}$")
+    status: str = Field(..., max_length=30)
+    quantity: Optional[float] = Field(None, ge=0, le=1e9)
+    motif: Optional[str] = Field(None, max_length=40)
+    comment: Optional[str] = Field(None, max_length=300)
+    corrects: Optional[str] = Field(None, pattern=r"^[0-9a-f]{20}$")
+    request_id: Optional[str] = Field(None, pattern=r"^[0-9a-f]{16,32}$")
+
+
+@router.post("/spaces/{space}/inventory/journal/feedback", dependencies=WRITE)
+def journal_feedback(space: str, body: FeedbackBody, request: Request):
+    """Retour sur une décision : aucune commande n'est passée ni transmise ; une correction ne remplace rien."""
+    ws = _ws(space)
+    org = W._organization(request)
+    fresh = None
+    try:
+        doc = R.load(Path(ws.path))
+        if doc is not None and doc.get("organization_id") == org:
+            fresh = R.staleness(ws, doc)["freshness"]
+    except R.RecommendationError:
+        fresh = None
+    try:
+        out = J.feedback(ws.path, organization_id=org, actor=W._actor(request), decision=body.decision_id,
+                         status=body.status, quantity=body.quantity, motif=body.motif, comment=body.comment,
+                         corrects=body.corrects, request_id=body.request_id, freshness=fresh)
+    except J.JournalError as exc:
+        raise _err(exc)
+    return _json(out, 201 if out.get("written") else 200)
+
+
+class LinkBody(BaseModel):
+    decision_id: str = Field(..., pattern=r"^[0-9a-f]{20}$")
+    order_id: str = Field(..., min_length=1, max_length=120)
+    line_id: str = Field(..., min_length=1, max_length=120)
+
+
+class UnlinkBody(BaseModel):
+    event_id: str = Field(..., pattern=r"^[0-9a-f]{20}$")
+
+
+@router.post("/spaces/{space}/inventory/journal/links", dependencies=WRITE)
+def journal_link(space: str, body: LinkBody, request: Request):
+    """Rapprochement EXPLICITE décision ↔ ligne de commande déclarée (identifiants exacts, jamais deviné)."""
+    ws = _ws(space)
+    org = W._organization(request)
+    try:
+        out = J.link(ws.path, V._org_frames(ws, org), organization_id=org, actor=W._actor(request),
+                     decision=body.decision_id, order_id=body.order_id, line_id=body.line_id, now=R._today())
+    except J.JournalError as exc:
+        raise _err(exc)
+    return _json(out, 201 if out.get("written") else 200)
+
+
+@router.post("/spaces/{space}/inventory/journal/links/cancel", dependencies=WRITE)
+def journal_unlink(space: str, body: UnlinkBody, request: Request):
+    ws = _ws(space)
+    try:
+        out = J.unlink(ws.path, organization_id=W._organization(request), actor=W._actor(request),
+                       event_id=body.event_id)
+    except J.JournalError as exc:
+        raise _err(exc)
+    return _json(out, 201)
 
 
 def include(app) -> None:

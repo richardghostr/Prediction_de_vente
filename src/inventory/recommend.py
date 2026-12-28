@@ -368,11 +368,24 @@ def _lead_rows(store: str, product: str, sup: Optional[str], frames, t) -> List[
 
 
 # ------------------------------------------------------------------------------------------------ calcul
+# Étapes du calcul et part mesurée de chacune (banc L10-D, 1 000 références) : la progression publiée ne compte que
+# les étapes TERMINÉES (jamais une estimation du temps restant).
+STEPS = (("lecture_ventes", "Lecture des ventes", 1), ("historiques", "Historiques par produit", 1),
+         ("lecture_inventaire", "Lecture de l'inventaire", 1), ("reconstitution_m04", "Prévisions passées", 40),
+         ("emission_m04", "Prévision du jour", 1), ("donnees_etalonnage", "Données d'étalonnage", 5),
+         ("declarations", "Déclarations", 4), ("etalonnage", "Étalonnage", 3),
+         ("chaine_decision", "Chaîne de décision", 38), ("publication_entrees", "Mise en forme", 4),
+         ("entete", "Publication", 2))
+CANCELLED = "calcul_annule"
+
+
 def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str] = None,
-            limit_series: Optional[int] = None) -> Dict[str, Any]:
+            limit_series: Optional[int] = None, progress=None, cancel=None) -> Dict[str, Any]:
     """Calcule un jeu de recommandations immuable pour l'espace, le publie et renvoie son résumé.
 
-    Lourd (reconstitution M04) : jamais appelé à l'affichage d'une page ; route POST dédiée, verrou par espace."""
+    Lourd (reconstitution M04) : jamais appelé à l'affichage d'une page ; route POST dédiée, verrou par espace.
+    `progress(étape, part terminée)` est appelé à la fin de chaque étape ; `cancel()` est consulté entre deux étapes :
+    une annulation lève `calcul_annule` AVANT toute écriture (aucune publication partielle, le jeu courant reste)."""
     from src.data.load import load_sales
     from src.forecasting import backcast as BC
     from src.forecasting import units as U
@@ -386,6 +399,12 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         now = time.perf_counter()
         steps[name] = round(steps.get(name, 0.0) + now - mark[0], 3)
         mark[0] = now
+        if progress is not None:
+            total = sum(w for _, _, w in STEPS)
+            progress(name, round(sum(w for k, _, w in STEPS if k in steps) / total, 3))
+        if cancel is not None and cancel():
+            raise RecommendationError(CANCELLED, "Calcul annulé : aucun jeu n'a été publié ; le jeu précédent reste "
+                                                 "consultable.", 409)
     settings = DS.read(ws.path)
     if not settings:
         raise RecommendationError("reglages_absents", "Déclarez d'abord comment vous passez vos commandes "
@@ -828,7 +847,7 @@ def _entry(key, ids, ch, rec, contract, supplier_cands, unit, src, t) -> Dict[st
         "warnings": prop.get("warnings") or [], "explanation": prop.get("explanation") or [],
         "contract_m04": contract, "chain": {k: ch["detail"].get(k) for k in (
             "qualification", "z1", "reprise", "regime", "scope", "durations", "duration_days", "target",
-            "control_n", "control_coverage", "censure_ref_B", "inactivite_indeterminee")},
+            "control_n", "control_coverage", "censure_ref_B", "inactivite_indeterminee", "profile_classes")},
         "digest": (prop.get("digests") or {}).get("proposal"),
     }
 

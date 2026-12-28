@@ -223,7 +223,13 @@ def compute(work: Path, slug: str, org: str) -> dict:
         prof.dump_stats(prof_out)
     doc = R.load(ws.path, head["set_id"])
     fp = fingerprint(doc)
-    return {"calcul_s": dur, "etapes_s": head.get("etapes_s"), "pic_memoire_mib": peak_mib(),
+    from src.inventory import journal as J                     # taille MESURÉE d'une décision journalisée
+    J.snapshot(ws.path, doc)
+    snap = Path(ws.path) / J.DIR / "decisions" / f"{doc['set_id']}.json"
+    per = snap.stat().st_size / max(1, len(doc["recommendations"]))
+    return {"calcul_s": dur, "octets_par_decision": round(per, 1),
+            "volume_annuel": {n: J.volume_estimate(per, n) for n in (100, 1000)},
+            "etapes_s": head.get("etapes_s"), "pic_memoire_mib": peak_mib(),
             "niveaux": fp["levels"], "a_positives_executables": fp["executable_positive"],
             "empreinte_fonctionnelle": fp["sha256"], "_fp": fp}
 

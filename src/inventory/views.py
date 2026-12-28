@@ -17,7 +17,7 @@ import json
 import threading
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -796,3 +796,158 @@ def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
                  "" if r["in_transit"] is None else r["in_transit"], r["open_orders"], r.get("next_receipt") or ""]
         buf.write(";".join(safe_cell(c).replace(";", ",") for c in cells) + "\n")
     return buf.getvalue(), f"inventaire_{ws.slug}.csv"
+
+
+# ------------------------------------------------------------------------------------------------ suivi (L10-E)
+UNIT_WORDS = {"piece": ("pièce", "pièces"), "pièce": ("pièce", "pièces"), "pieces": ("pièce", "pièces"),
+              "unite": ("unité", "unités"), "unité": ("unité", "unités"), "carton": ("carton", "cartons"),
+              "colis": ("colis", "colis"), "lot": ("lot", "lots"), "sachet": ("sachet", "sachets"),
+              "bouteille": ("bouteille", "bouteilles"), "kg": ("kg", "kg"), "g": ("g", "g"), "l": ("L", "L"),
+              "litre": ("litre", "litres"), "ml": ("mL", "mL")}
+
+
+def qty_text(v: Any, unit: Optional[str]) -> str:
+    """Quantité en français : « 1 pièce », « 12 pièces », « 2,5 kg » ; unité inconnue reprise telle quelle, jamais
+    convertie ; valeur absente = « inconnue » (jamais 0)."""
+    x = _num(v)
+    if x is None:
+        return "inconnue"
+    txt = (f"{int(x)}" if float(x).is_integer() else f"{x:.3f}".rstrip("0").rstrip(".")).replace(".", ",")
+    if float(x).is_integer() and abs(x) >= 1000:
+        txt = f"{int(x):,}".replace(",", " ")
+    u = (unit or "").strip()
+    if not u:
+        return txt
+    one, many = UNIT_WORDS.get(u.lower(), (u, u))
+    return f"{txt} {many if abs(x) >= 2 else one}"
+
+
+def _org_frames(ws, organization_id: str) -> Dict[str, Optional[pd.DataFrame]]:
+    """Tables d'inventaire de l'organisation seulement (isolation, même si l'espace n'en contient qu'une)."""
+    out = {}
+    for k, f in _frames(ws).items():
+        out[k] = f[f["organization_id"] == organization_id] if f is not None and "organization_id" in f else f
+    return out
+
+
+def _jfilters(**kw) -> Dict[str, Any]:
+    return {k: v for k, v in kw.items() if v not in (None, "")}
+
+
+def _decision_row(d: Mapping[str, Any], fb: Optional[Mapping[str, Any]], rec: Mapping[str, Any]) -> Dict[str, Any]:
+    from src.inventory import journal as J
+    st = (fb or {}).get("status", "sans_reponse")
+    return {"decision_id": d["decision_id"], "set_id": d["set_id"], "decision_date": d["decision_date"],
+            "series_key": d["series_key"], "store_id": d["store_id"], "product_id": d["product_id"],
+            "supplier_id": d.get("supplier_id"), "unit": d.get("unit"), "level": d.get("level"),
+            "situation": d.get("situation"), "proposal": (d.get("quantities") or {}).get("proposal"),
+            "profile": d.get("profile") or {}, "status": st, "status_text": J.STATUS_TEXT[st],
+            "retained_quantity": (fb or {}).get("quantity"), "motif": (fb or {}).get("motif"),
+            "feedback_id": (fb or {}).get("event_id"), "feedback_corrections": max(0, (fb or {}).get("history", 1) - 1),
+            "reconciliation": rec.get("status"), "lines": rec.get("lines") or [],
+            "candidates": rec.get("candidates") or []}
+
+
+def journal_list(ws, organization_id: str, *, start=None, end=None, store=None, product=None, supplier=None,
+                 status=None, level=None, profile=None, page: int = 1, size: int = 50) -> Dict[str, Any]:
+    from src.inventory import followup as F
+    from src.inventory import journal as J
+    decs, bad = J.decisions(ws.path, organization_id)
+    evs = J.events(ws.path, organization_id)
+    filt = _jfilters(store_id=store, product_id=product, supplier_id=supplier, level=level)
+    pop = F.population(decs, start, end, filt)["decisions"]
+    if profile:
+        pop = [d for d in pop if profile in (d.get("profile") or {}).values()]
+    fb = J.effective_feedback(evs["events"])
+    frames = _org_frames(ws, organization_id)
+    rec = J.reconcile(pop, evs["events"], frames, R._today())
+    rows = [_decision_row(d, fb.get(d["decision_id"]), rec[d["decision_id"]]) for d in pop]
+    if status:
+        rows = [r for r in rows if r["status"] == status]
+    rows.sort(key=lambda r: (r["decision_date"], r["series_key"]), reverse=True)
+    total = len(rows)
+    s0 = (page - 1) * size
+    profiles = sorted({v for d in decs for v in (d.get("profile") or {}).values() if isinstance(v, str)})
+    return {"total": total, "page": page, "size": size, "pages": max(1, -(-total // size)),
+            "rows": rows[s0:s0 + size], "statuses": list(J.STATUSES) + ["sans_reponse"],
+            "status_text": J.STATUS_TEXT, "motifs": J.MOTIF_TEXT, "profiles": profiles,
+            "illisibles": bad + evs["illisibles"], "chaine_rompue": evs["chaine_rompue"], "note": J.NOTE_SUIVIE}
+
+
+def journal_item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
+    """Chronologie d'un produit : uniquement des événements réels (décisions figées, retours, rapprochements,
+    commandes et réceptions déclarées), jamais un historique reconstitué."""
+    from src.inventory import journal as J
+    decs, _ = J.decisions(ws.path, organization_id)
+    mine = [d for d in decs if str(d["store_id"]) == store and str(d["product_id"]) == product]
+    evs = J.events(ws.path, organization_id)
+    ids = {d["decision_id"] for d in mine}
+    frames = _org_frames(ws, organization_id)
+    rec = J.reconcile(mine, evs["events"], frames, R._today())
+    fb = J.effective_feedback(evs["events"])
+    tl: List[Dict[str, Any]] = []
+    for d in mine:
+        q = (d.get("quantities") or {}).get("proposal")
+        what = qty_text(q, d.get("unit")) if q is not None else "aucune quantité proposée"
+        tl.append({"at": d.get("computed_at"), "date": d["decision_date"], "kind": "decision",
+                   "text": f"Proposition {d.get('level')} : {what}", "decision_id": d["decision_id"]})
+    for e in evs["events"]:
+        if e.get("decision_id") not in ids or e["type"] not in ("retour", "rapprochement", "rapprochement_annule"):
+            continue
+        if e["type"] == "retour":
+            txt = J.STATUS_TEXT[e["status"]] + (f" — {qty_text(e['quantity'], e.get('unit'))}"
+                                                if e.get("quantity") is not None else "")
+            if e.get("motif"):
+                txt += f" (motif : {J.MOTIF_TEXT.get(e['motif'], e['motif'])})"
+            if e.get("corrects"):
+                txt = "Correction : " + txt
+        elif e["type"] == "rapprochement":
+            txt = f"Rapprochée de la commande {e['order_id']} (ligne {e['line_id']})"
+        else:
+            txt = f"Rapprochement annulé : commande {e['order_id']} (ligne {e['line_id']})"
+        tl.append({"at": e["at"], "date": e["at"][:10], "kind": e["type"], "text": txt, "by": e.get("actor"),
+                   "decision_id": e.get("decision_id"), "event_id": e["event_id"]})
+    lines = frames.get("purchase_order_line")
+    if lines is not None:
+        g = lines[(lines["store_id"].astype(str) == store) & (lines["product_id"].astype(str) == product)]
+        for r in g.sort_values("known_at").drop_duplicates(["order_id", "line_id"], keep="last").to_dict("records"):
+            tl.append({"at": str(r["known_at"]), "date": str(pd.Timestamp(r["order_date"]).date()),
+                       "kind": "commande_declaree",
+                       "text": f"Commande déclarée {r['order_id']} : "
+                               f"{qty_text(C.quantity_or_none(r['ordered_quantity']), r.get('unit'))}"})
+    rc = frames.get("receipt")
+    if rc is not None:
+        g = rc[(rc["store_id"].astype(str) == store) & (rc["product_id"].astype(str) == product)]
+        for r in g.sort_values("known_at").drop_duplicates(["receipt_id"], keep="last").to_dict("records"):
+            tl.append({"at": str(r["known_at"]), "date": str(pd.Timestamp(r["effective_date"]).date()),
+                       "kind": "reception",
+                       "text": f"Réception {r['receipt_id']} : "
+                               f"{qty_text(C.quantity_or_none(r['received_quantity']), r.get('unit'))}"})
+    tl.sort(key=lambda x: (x["date"], x["at"] or ""))
+    return {"store_id": store, "product_id": product, "timeline": tl,
+            "decisions": [_decision_row(d, fb.get(d["decision_id"]), rec[d["decision_id"]])
+                          for d in sorted(mine, key=lambda d: d["decision_date"], reverse=True)],
+            "note": J.NOTE_SUIVIE}
+
+
+def journal_metrics(ws, organization_id: str, *, start=None, end=None, store=None, product=None, supplier=None,
+                    status=None, level=None) -> Dict[str, Any]:
+    from src.inventory import followup as F
+    from src.inventory import journal as J
+    decs, bad = J.decisions(ws.path, organization_id)
+    evs = J.events(ws.path, organization_id)
+    out = F.metrics(decs, evs["events"], _org_frames(ws, organization_id), org=organization_id, start=start,
+                    end=end, filters=_jfilters(store_id=store, product_id=product, supplier_id=supplier,
+                                               level=level, status=status), today=R._today())
+    out["illisibles"] = bad + evs["illisibles"]
+    out["chaine_rompue"] = evs["chaine_rompue"]
+    return out
+
+
+def journal_alerts(ws, organization_id: str, *, store=None, product=None, supplier=None) -> Dict[str, Any]:
+    from src.inventory import followup as F
+    from src.inventory import journal as J
+    decs, _ = J.decisions(ws.path, organization_id)
+    evs = J.events(ws.path, organization_id)
+    return F.alerts(decs, evs["events"], _org_frames(ws, organization_id), org=organization_id, today=R._today(),
+                    filters=_jfilters(store_id=store, product_id=product, supplier_id=supplier))

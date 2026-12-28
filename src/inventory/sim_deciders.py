@@ -668,7 +668,8 @@ class HorizonDecider:
                   "g1": "mixture_control" in prot, "durations": len(durs), "duration_days": sorted(durs),
                   "target": prot.get("target_stock"),
                   "control_n": _control_n(prot), "control_coverage": _control_coverage(prot),
-                  "policy": self.policy,
+                  "policy": self.policy, "profile_classes": {str(k): v for k, v in cls.items()
+                                                             if isinstance(v, (str, int, float, bool)) or v is None},
                   "censure_ref_B": bool(h.get("censored_share") and h["censored_share"] <= th.censored_share_max),
                   "inactivite_indeterminee": bool(h.get("inactivity_undetermined")),
                   "leads_exclus": sum(ul["excluded"].values()),
