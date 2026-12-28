@@ -385,6 +385,7 @@ def cached_page(name: str, ctx: Ctx, fn):
     return _cached((name, ctx.id, _state(ctx)), fn)
 
 
+STORES_MAX = 2000        # M06-L02 : codes de magasin publiés dans le résumé (périmètre de l’interface)
 LONGEST = 28            # plus long horizon proposé par l'interface
 
 
@@ -566,6 +567,13 @@ def _summary_compute(ctx: Ctx) -> Dict[str, Any]:
     out["data_end"] = str(h[cfg.data.date_col].max().date())
     out["data_start"] = str(h[cfg.data.date_col].min().date())
     out["n_series"] = int(h.groupby(cfg.data.series_cols).ngroups)
+    # M06-L02 : codes des magasins de l'historique, pour le périmètre partagé de l'interface (lecture seule,
+    # bornée ; aucun calcul). Un espace sans colonne magasin n'a pas cette dimension.
+    if len(cfg.data.series_cols) > 1:
+        codes = sorted(h[cfg.data.series_cols[0]].astype(str).unique().tolist())
+        out["n_stores"], out["stores"] = len(codes), codes[:STORES_MAX]
+    else:
+        out["n_stores"], out["stores"] = 0, []
     r = get_run(ctx)
     if r:
         run_dir, run = r
