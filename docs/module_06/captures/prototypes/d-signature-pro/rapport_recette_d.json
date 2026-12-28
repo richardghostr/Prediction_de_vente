@@ -1,0 +1,415 @@
+{
+ "checks": [
+  {
+   "name": "contrastes du texte, accueil clair",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "contrastes du texte, accueil sombre",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "contrastes du texte, analyse",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "contrastes du texte, previsions",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "contrastes du texte, stocks",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "contrastes du texte, stocks sombre",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "contrastes du texte, fiche produit",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "simulation : la quantité modifie la projection",
+   "ok": true,
+   "detail": "Sans commande : rupture le mardi 7 avril. Avec 330 pièces : rupture le mardi 7 avril. Projection illustrative fondée sur"
+  },
+  {
+   "name": "filtre magasin : indicateurs recalculés et contexte affiché",
+   "ok": true,
+   "detail": "12 894pièces4 662,1kg → 4 190pièces1 582,2kg"
+  },
+  {
+   "name": "filtre magasin conservé d'un écran à l'autre",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "prévisions : produits limités au magasin filtré",
+   "ok": true,
+   "detail": "10"
+  },
+  {
+   "name": "graphique : infobulle au clavier (flèche droite)",
+   "ok": true,
+   "detail": "lundi 6 avril (prévision)aucune valeur ce jour"
+  },
+  {
+   "name": "légende : masquer une série",
+   "ok": true,
+   "detail": "3 → 2"
+  },
+  {
+   "name": "vue tableau du graphique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "prévisions : une seule unité par graphique",
+   "ok": true,
+   "detail": "Tous les produits en pièces"
+  },
+  {
+   "name": "recherche : résultat puis ouverture de la fiche au clavier",
+   "ok": true,
+   "detail": "3 résultat(s)"
+  },
+  {
+   "name": "raccourci Ctrl K : focus sur la recherche",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "bascule de thème",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mode expert : méthode affichée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "navigation latérale rétractable",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "indicateur « À traiter » → priorités",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "file de travail → fiche produit",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "écrans non prototypés non cliquables",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "aucun lien vide ou factice",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "titre principal h1 unique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "état premiere (accueil) : titre h1",
+   "ok": true,
+   "detail": "Bienvenue dans Horizon"
+  },
+  {
+   "name": "état premiere (previsions) : titre h1",
+   "ok": true,
+   "detail": "Bienvenue dans Horizon"
+  },
+  {
+   "name": "état vide (accueil) : titre h1",
+   "ok": true,
+   "detail": "Aucun jeu de données dans cet espace"
+  },
+  {
+   "name": "état vide (previsions) : titre h1",
+   "ok": true,
+   "detail": "Aucun jeu de données dans cet espace"
+  },
+  {
+   "name": "état traitement (accueil) : titre h1",
+   "ok": true,
+   "detail": "Préparation de vos prévisions"
+  },
+  {
+   "name": "état traitement (previsions) : titre h1",
+   "ok": true,
+   "detail": "Préparation de vos prévisions"
+  },
+  {
+   "name": "état insuffisant (accueil) : aucune fourchette dessinée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "état insuffisant (previsions) : aucune fourchette dessinée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "état erreur (accueil) : titre h1",
+   "ok": true,
+   "detail": "Le serveur ne répond pas"
+  },
+  {
+   "name": "état erreur (previsions) : titre h1",
+   "ok": true,
+   "detail": "Le serveur ne répond pas"
+  },
+  {
+   "name": "état sans-fourchette (accueil) : aucune fourchette dessinée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "état sans-fourchette (previsions) : aucune fourchette dessinée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "état rupture (accueil) : titre h1",
+   "ok": true,
+   "detail": "Vue d'ensemble"
+  },
+  {
+   "name": "état rupture (previsions) : titre h1",
+   "ok": true,
+   "detail": "Prévisions et incertitude"
+  },
+  {
+   "name": "état conditionnelle (accueil) : titre h1",
+   "ok": true,
+   "detail": "Vue d'ensemble"
+  },
+  {
+   "name": "état conditionnelle (previsions) : titre h1",
+   "ok": true,
+   "detail": "Prévisions et incertitude"
+  },
+  {
+   "name": "prévisions agrégées sans fourchette commune quand un produit n'en a pas : motif affiché",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "320 px, accueil : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "320 px, analyse : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "320 px, previsions : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "320 px, stocks : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "320 px, produit : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "375 px, accueil : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "375 px, analyse : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "375 px, previsions : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "375 px, stocks : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "375 px, produit : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "390 px, accueil : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "390 px, analyse : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "390 px, previsions : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "390 px, stocks : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "390 px, produit : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "768 px, accueil : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "768 px, analyse : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "768 px, previsions : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "768 px, stocks : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "768 px, produit : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1366 px, accueil : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1366 px, analyse : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1366 px, previsions : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1366 px, stocks : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1366 px, produit : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1920 px, accueil : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1920 px, analyse : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1920 px, previsions : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1920 px, stocks : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "1920 px, produit : aucun débordement",
+   "ok": true,
+   "detail": "0 "
+  },
+  {
+   "name": "mobile : panneau de filtres",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile : menu « Plus » (navigation complète)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile : cibles tactiles de la navigation ≥ 44 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "errors": [],
+ "shots": [
+  "accueil-1366-clair",
+  "accueil-1366-sombre",
+  "analyse-1366-clair",
+  "previsions-1366-clair",
+  "stocks-1366-clair",
+  "stocks-1366-sombre",
+  "produit-1366-clair",
+  "simulation-1366-clair",
+  "accueil-1920-clair",
+  "previsions-infobulle-1366",
+  "navigation-reduite-1366",
+  "etat-premiere-accueil-1366",
+  "etat-vide-accueil-1366",
+  "etat-traitement-accueil-1366",
+  "etat-insuffisant-accueil-1366",
+  "etat-erreur-accueil-1366",
+  "etat-sans-fourchette-accueil-1366",
+  "etat-sans-fourchette-previsions-1366",
+  "etat-rupture-accueil-1366",
+  "etat-conditionnelle-accueil-1366",
+  "accueil-390-clair",
+  "accueil-390-sombre",
+  "produit-390-clair",
+  "stocks-390-clair",
+  "filtres-390-clair",
+  "menu-390-clair",
+  "accueil-320-clair",
+  "accueil-768-clair"
+ ]
+}

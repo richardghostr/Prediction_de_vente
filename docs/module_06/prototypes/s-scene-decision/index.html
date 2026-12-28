@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon · scène de décision (prototype, données fictives)</title>
+<link rel="stylesheet" href="scene.css">
+</head>
+<body>
+<a class="skip" href="#scene">Aller à la scène</a>
+<header class="bar">
+  <span class="word">Horizon</span>
+  <span class="ctx"><span>Boutique République</span><span class="ctx-date">samedi 13 juin 2026</span></span>
+  <span class="proto">Prototype isolé · données fictives · hors moteur Horizon</span>
+  <button type="button" id="theme" class="ghost" aria-pressed="false">Thème sombre</button>
+</header>
+
+<div class="work" id="work" data-screen="list">
+  <section class="list" id="list" aria-labelledby="list-title">
+    <h2 id="list-title">À regarder aujourd’hui</h2>
+    <p class="list-sub">Triés par première date à risque. Les quantités n’ont pas la même unité : aucun total.</p>
+    <div class="filters" role="group" aria-label="Filtres de la liste">
+      <label>Rayon
+        <select id="f-rayon">
+          <option value="">Tous</option><option>Épicerie</option><option>Frais</option>
+          <option>Boissons</option><option>Fruits et légumes</option>
+        </select>
+      </label>
+      <label>Motif
+        <select id="f-motif">
+          <option value="">Tous</option><option value="reception">Réception incertaine</option>
+          <option value="rupture">Rupture prévue</option><option value="donnees">Données à vérifier</option>
+          <option value="surstock">Stock élevé</option>
+        </select>
+      </label>
+    </div>
+    <p class="count" id="count" aria-live="polite"></p>
+    <ol class="rows" id="rows"></ol>
+  </section>
+
+  <main class="scene" id="scene" tabindex="-1" aria-labelledby="p-title">
+    <div class="empty-scene" id="empty-scene">
+      <h1>Choisissez un produit dans la liste</h1>
+      <p>La scène détaillée n’existe que pour le café en grains dans ce prototype.</p>
+    </div>
+
+    <article class="product" id="product" hidden>
+      <div class="p-head">
+        <button type="button" class="back" id="close"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>Liste</button>
+        <div>
+          <p class="p-where">Épicerie · Boutique République · unité : paquet de 250 g</p>
+          <h1 id="p-title">Café en grains · 250 g</h1>
+        </div>
+      </div>
+
+      <p class="why"><strong>Pourquoi maintenant :</strong> la réception de 36 paquets prévue le 15 juin n’est pas confirmée par le fournisseur. Au rythme prévu, le stock tombe à 0 le 16 au soir si elle a du retard.</p>
+
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+
+      <div class="control" id="control">
+        <span class="ctl-label" id="ctl-label">Date de réception des 36 paquets</span>
+        <div class="seg" role="radiogroup" aria-labelledby="ctl-label" id="seg"></div>
+        <button type="button" class="reset" id="reset" hidden>Revenir au 15 juin (prévu)</button>
+      </div>
+
+      <figure class="chart" aria-labelledby="ch-cap">
+        <figcaption id="ch-cap">
+          <span class="cap-title">Stock du soir, en paquets</span>
+          <span class="cap-span">6–12 juin relevés · 13–22 juin projetés</span>
+        </figcaption>
+        <div class="plot-wrap">
+          <div class="y" aria-hidden="true"><span>48</span><span>24</span><span>0</span><span class="y-loss">perdues</span></div>
+          <div class="plot" id="plot" role="group" aria-label="Jours du 6 au 22 juin. Flèches pour parcourir, Entrée pour le détail."></div>
+          <div class="note" id="note" aria-hidden="true"><span class="note-line"></span><span class="note-text" id="note-text"></span></div>
+        </div>
+        <ul class="legend">
+          <li><i class="k k-obs"></i>Relevé</li>
+          <li><i class="k k-plan"></i>Projection prévue (contour pointillé pendant une simulation)</li>
+          <li><i class="k k-sim"></i>Projection simulée</li>
+          <li><i class="k k-loss"></i>Ventes potentielles perdues, sous la ligne d’horizon</li>
+          <li><i class="k k-rec">▲</i>Réception</li>
+          <li><i class="k k-zero"></i>Zéro</li>
+          <li><i class="k k-unk"></i>Inconnu</li>
+          <li><i class="k k-closed"></i>Fermé</li>
+          <li><i class="k k-chg"></i>Jour modifié par la simulation</li>
+        </ul>
+        <p class="band-off">Demande prévue : 6 paquets par jour. <strong>Fourchette indisponible</strong> : moins de 8 semaines d’historique pour l’étalonner, aucune borne n’est affichée.</p>
+      </figure>
+
+      <section class="detail" id="detail" hidden aria-labelledby="dt-title" tabindex="-1">
+        <div class="dt-head">
+          <h2 id="dt-title"></h2>
+          <button type="button" class="ghost" id="dt-close">Fermer le détail</button>
+        </div>
+        <dl class="ledger" id="ledger"></dl>
+        <p class="dt-note" id="dt-note"></p>
+      </section>
+
+      <div class="decide">
+        <section class="reco" aria-labelledby="reco-t">
+          <h2 id="reco-t">Recommandation du serveur</h2>
+          <p class="meta">Calculée le 13 juin à 6 h 00 · ne change pas pendant la simulation</p>
+          <p>Ne rien commander de plus. La commande de 36 paquets attendue le 15 couvre la demande prévue jusqu’au 22 juin.</p>
+          <p class="meta">À confirmer avec le fournisseur. Horizon ne passe aucune commande.</p>
+        </section>
+        <section class="simbox" aria-labelledby="sim-t">
+          <h2 id="sim-t">Simulation</h2>
+          <p class="meta">Ne modifie ni la commande ni la recommandation</p>
+          <p id="sim-text"></p>
+        </section>
+      </div>
+    </article>
+  </main>
+</div>
+
+<script src="scene-data.js"></script>
+<script src="scene.js"></script>
+</body>
+</html>
