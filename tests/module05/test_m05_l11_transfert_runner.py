@@ -4,8 +4,8 @@ lanceur, interpréteur direct, Linux) :
 * reproduction de STK-26 avec la surveillance GELÉE de L11-BIS (Windows), puis sa disparition avec le canal dédié ;
 * arrêt de l'unité ET de toute sa descendance (fin du canal, lanceur tué, délai) ;
 * orchestration complète (répétition factice, perte du contrôleur, reprise, verrou) ;
-* chaîne RÉELLE M03 → M04 (entraînement en sous-processus) → M05 sur la graine de MISE AU POINT de L09 (50598,
-  30 jours, hors dépôt), puis interruption pendant l'entraînement M04 imbriqué.
+* chaîne RÉELLE M03 → M04 (entraînement en sous-processus) → M05 sur la graine de MISE AU POINT de L09 (30 jours,
+  hors dépôt), puis interruption pendant l'entraînement M04 imbriqué.
 
 Aucune graine de mesure, réservée ou finale n'est utilisée ; les dossiers QA sont possédés et retirés."""
 from __future__ import annotations
@@ -14,6 +14,7 @@ import datetime
 import inspect
 import json
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -319,7 +320,7 @@ def _chain_dirs():
 
 def test_chain_rehearsal_with_real_nested_m04_training(tmp_path):
     """Contrôleur → lanceur → unité → M03 → M04 (`run_job`, entraînement en sous-processus) → M05 → publication,
-    sur la graine de mise au point (50598, 30 jours) : STK-26 bloquait exactement ce chemin."""
+    sur la graine de mise au point de L09 (30 jours) : STK-26 bloquait exactement ce chemin."""
     before = _chain_dirs()
     out = tmp_path / "chaine"
     t0 = time.time()
@@ -329,7 +330,7 @@ def test_chain_rehearsal_with_real_nested_m04_training(tmp_path):
     ev = events(out, "unite")
     assert [e["fichier"] for e in ev] == [F1] and not events(out, "incident")
     d = json.loads((out / F1).read_text(encoding="utf-8"))
-    assert d["graine"] == -1 and d["graine_de_mise_au_point"] == RT.CHAIN_REHEARSAL_SEED == 50598
+    assert d["graine"] == -1 and d["graine_de_mise_au_point"] == RT.CHAIN_REHEARSAL_SEED
     assert d["jours"] == RT.CHAIN_REHEARSAL_DAYS and set(d["configurations"]) == set(RT.REAL_CONFIGS)
     ch = d["configurations"]["T2"]["chaine_reelle"]
     assert ch["run_id"] and ch["version_rattachee"] is True and ch["modele_actif_du_run"]
@@ -420,15 +421,25 @@ def test_final_opening_without_authorization_creates_nothing():
 
 
 def test_m05_l11_transfert_seeds_sealed():
-    """Graines finales 97001-97010 : vierges (jamais citées ailleurs, disjointes de toutes les graines connues)."""
-    seeds = set(RT.FINAL_SEEDS)
-    assert seeds == set(range(97001, 97011))
-    consumed = set(range(91001, 91006)) | {33201} | set(range(95001, 95011)) | set(range(96001, 96011)) | \
-        set(range(52001, 52021)) | {50599, 50586, 50594, 50595, 50596, 50598}
-    assert not seeds & consumed and RT.CHAIN_REHEARSAL_SEED not in seeds
-    hits = subprocess.run(["git", "grep", "--untracked", "-l", "-E", r"\b970(0[1-9]|10)\b", "--", "*.py"], cwd=ROOT,
-                          capture_output=True, text=True).stdout.split()
-    assert sorted(hits) == ["tests/module05/test_m05_l11_transfert_runner.py",
-                            "tests/validation/runner_m05_l11_transfert.py"], hits
-    assert not RT.OUT.exists() or not (RT.OUT / RT.SEAL_NAME).exists()          # jamais ouverte
-    assert not RT.MARKER.exists()
+    """Graines finales L11-TRANSFERT citées dans le SEUL runner L11-TRANSFERT (aucun littéral ici ni ailleurs) ;
+    dix graines consécutives, disjointes des graines de L11, de L11-BIS et de mesure / mise au point de L09 ;
+    aucune graine consommée ou interdite dans le runner ; campagne jamais ouverte."""
+    import runner_m05_l11 as R
+    import transfer_m05_l09 as L9
+    seeds = RT.FINAL_SEEDS
+    assert len(set(seeds)) == 10 and list(seeds) == list(range(seeds[0], seeds[0] + 10))
+    consumed = set(R.FINAL_SEEDS) | set(RB.FINAL_SEEDS) | set(L9.MEASURE_SEEDS) | {L9.TUNING_SEED, L9.MODEL_SEED}
+    assert not set(seeds) & consumed and RT.CHAIN_REHEARSAL_SEED == L9.TUNING_SEED
+    lo = str(seeds[0])
+    pat = re.compile(r"(?<!\d)" + lo[:3] + r"(?:0[1-9]|10)(?!\d)")
+    files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "src", "tests",
+                            "configs", "scripts"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    hits = [f for f in files if f.endswith((".py", ".yaml", ".yml", ".json", ".mjs", ".js", ".ps1"))
+            and f != RT.RUNNER and pat.search((ROOT / f).read_text(encoding="utf-8", errors="replace"))]
+    assert hits == []
+    src = (ROOT / RT.RUNNER).read_text(encoding="utf-8")
+    forbidden = r"(?<!\d)(?:9100[1-5]|33201|520(?:0[1-9]|1\d|20)|950(?:0[1-9]|10)|960(?:0[1-9]|10)|50599|50586)(?!\d)"
+    assert not re.search(forbidden, src)
+    assert all(s < 0 for s in RT.REHEARSAL_SEEDS)
+    assert RT.OUT == ROOT / "docs" / "module_05" / "benchmark" / "l11_transfert"
+    assert not (RT.OUT / RT.SEAL_NAME).exists() and not RT.MARKER.exists()          # jamais ouverte
