@@ -1,0 +1,221 @@
+"""Audit automatique d'interface M06-L04 (accessibilité et responsive), autonome, pour la CI et le poste local.
+
+  python tests/e2e/run_ui_audit.py [--rapide] [--out rapport.json] [--keep]
+
+1. Dossier temporaire marqué `.horizon-owner.json` (kind « qa-run ») : espaces, base de sécurité, configuration.
+   Rien n'est lu ni écrit dans `workspaces/`, `models/` ou `reports/`.
+2. Comptes synthétiques (administrateur et lecteur) aux mots de passe aléatoires, écrits seulement dans ce dossier.
+3. uvicorn et le worker de file, isolés, sur un port libre ; un jeu de ventes synthétique léger (graine d'interface
+   6401, aucune graine scientifique) importé par le parcours guidé, puis entraîné par la vraie file.
+4. Contrôles négatifs (page de défauts volontaires : chaque règle doit sonner), puis audit de l'application
+   (`a11y_m06_l04.mjs`) sur l'espace entraîné et sur un espace vide.
+5. Arrêt des processus lancés (et d'eux seuls), suppression du dossier sauf `--keep`. Code de sortie non nul si
+   un contrôle échoue.
+Navigateur : Edge (Windows) ou Chrome/Chromium (Linux), choisi par `tests/e2e/cdp.mjs` (`HORIZON_BROWSER`).
+"""
+import io
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+LAST_DAY = "2025-08-22"          # dernier jour de ventes ; « aujourd'hui » du serveur = lendemain (données à jour)
+TODAY = "2025-08-23"
+
+
+def _user(auth, email, name, password):
+    user = str(uuid.uuid4())
+    now = time.time()
+    with auth.connection(write=True) as db:
+        db.execute("INSERT INTO users(id,email,display_name,password_hash,status,created_at,updated_at) "
+                   "VALUES(?,?,?,?,?,?,?)", (user, auth.normalize_email(email), name, auth.hash_password(password),
+                                             "active", now, now))
+    return user
+
+
+def prepare(creds_path: Path) -> None:
+    """Exécuté dans un sous-processus qui porte l'environnement isolé (la base de sécurité est lue à l'import)."""
+    sys.path.insert(0, str(ROOT))
+    from src.security import auth
+    auth.initialize_database()
+    pw = {k: secrets.token_urlsafe(24) for k in ("a", "v")}
+    ua = auth.create_initial_platform_admin("audit-a@example.invalid", "Synthetic Audit A", pw["a"])
+    org = auth.create_organization("Synthetic Audit Org")
+    auth.add_membership(ua, org, "org_admin")
+    uv = _user(auth, "audit-v@example.invalid", "Synthetic Audit Viewer", pw["v"])
+    auth.add_membership(uv, org, "viewer")
+    creds_path.write_text(json.dumps({t: {"email": f"audit-{t}@example.invalid", "password": pw[t], "org": org}
+                                      for t in ("a", "v")}), encoding="utf-8")
+
+
+def frame(seed: int = 6401):
+    """Deux magasins, quatre produits (dont un au kilo), prix connus, 150 jours ; aucune donnée personnelle."""
+    import numpy as np
+    import pandas as pd
+    rng = np.random.default_rng(seed)
+    rows = []
+    for d in pd.date_range("2025-03-26", LAST_DAY):
+        for s in ("M1", "M2"):
+            for p, unit, base in (("LAIT-001", "pièce", 9), ("YAOURT", "pièce", 6), ("PAIN", "pièce", 12), ("FROM-KG", "kg", 4)):
+                lam = base * (1.35 if d.dayofweek >= 5 else 1.0) * (1.15 if s == "M2" else 1.0)
+                q = float(rng.poisson(lam)) if unit == "pièce" else round(float(rng.gamma(4, lam / 4)), 2)
+                rows.append({"Date": d.strftime("%Y-%m-%d"), "Magasin": s, "Article": p, "Quantité": q, "Unité": unit,
+                             "Prix": {"LAIT-001": 1.2, "YAOURT": 0.8, "PAIN": 1.1, "FROM-KG": 14.5}[p]})
+    return pd.DataFrame(rows)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def wait_http(base: str, timeout: float = 90) -> None:
+    import httpx
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        try:
+            httpx.get(f"{base}/health/live", timeout=3)
+            return
+        except httpx.HTTPError:
+            time.sleep(0.5)
+    raise RuntimeError("le serveur isolé ne répond pas")
+
+
+def client(base: str, cred: dict):
+    import httpx
+    c = httpx.Client(base_url=base, timeout=300)
+    r = c.post("/api/auth/login", json={"email": cred["email"], "password": cred["password"]})
+    r.raise_for_status()
+    c.headers["X-CSRF-Token"] = c.cookies.get("horizon_csrf")
+    return c
+
+
+def guided_import(a, sid: str, df) -> None:
+    buf = io.BytesIO(df.to_csv(index=False).encode("utf-8"))
+    d = a.post(f"/api/spaces/{sid}/imports", files={"file": ("ventes.csv", buf, "text/csv")})
+    assert d.status_code == 201, d.text[:400]
+    imp, up = d.json()["import"], d.json()["upload"]
+    m = a.post(f"/api/spaces/{sid}/imports/{imp['id']}/mapping", json={"mapping": up["mapping"], "revision": imp["revision"]})
+    assert m.status_code == 200, m.text[:400]
+    c = a.post(f"/api/spaces/{sid}/imports/{imp['id']}/check",
+               json={"missing_days": "zero", "holidays": "none", "revision": m.json()["import"]["revision"]})
+    assert c.status_code == 200, c.text[:400]
+    imp, chk = c.json()["import"], c.json()["check"]
+    p = a.post(f"/api/spaces/{sid}/imports/{imp['id']}/publish", json={"plan": chk["plan"], "confirm": True, "revision": imp["revision"]})
+    assert p.status_code == 200, p.text[:400]
+
+
+def train(a, sid: str, timeout: float = 1200) -> str:
+    vid = a.get(f"/api/spaces/{sid}/versions").json().get("current")
+    a.post(f"/api/spaces/{sid}/training-consent", json={"dataset_version_id": vid, "confirm": True}).raise_for_status()
+    r = a.post(f"/api/spaces/{sid}/train")
+    assert r.status_code == 202, r.text[:300]
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        st = a.get(f"/api/spaces/{sid}/job").json()
+        if st.get("state") in ("done", "failed", "cancelled", "interrupted"):
+            return st["state"] + (f" : {st.get('error')}" if st.get("error") else "")
+        time.sleep(3)
+    return "délai dépassé"
+
+
+def stop(proc) -> None:
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(10)
+
+
+def main() -> int:
+    quick = "--rapide" in sys.argv
+    keep = "--keep" in sys.argv
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else None
+    tmp = Path(tempfile.mkdtemp(prefix="horizon-qa-ui-audit-"))
+    (tmp / ".horizon-owner.json").write_text(
+        '{"owner": "horizon", "project": "prediction-de-vente", "kind": "qa-run"}', encoding="utf-8")
+    ws = tmp / "ws"
+    port = free_port()
+    base = f"http://127.0.0.1:{port}"
+    env = {**os.environ, "WORKSPACES_DIR": str(ws), "HORIZON_SECURITY_DB": str(ws / ".horizon-security.sqlite"),
+           "PIPELINE_CONFIG": str(tmp / "pipeline.yaml"), "HORIZON_TODAY": TODAY, "HORIZON_ENV": "development",
+           "HORIZON_COOKIE_SECURE": "0", "HORIZON_WARMUP": "0", "HORIZON_ALLOWED_HOSTS": "127.0.0.1,localhost",
+           "HORIZON_MAX_WORKERS": "1", "HORIZON_NUMERIC_THREADS": "1", "HORIZON_PERSISTENT_QUEUE": "1",
+           "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    creds = tmp / "creds.json"
+    timings = {}
+    server = worker = None
+    code = 1
+    t0 = time.time()
+    try:
+        ws.mkdir()
+        shutil.copyfile(ROOT / "configs" / "pipeline.yaml", tmp / "pipeline.yaml")
+        subprocess.run([sys.executable, __file__, "--prepare", str(creds)], env=env, cwd=ROOT, check=True)
+        log = open(tmp / "server.log", "wb")
+        server = subprocess.Popen([sys.executable, "-m", "uvicorn", "src.serve.api:app", "--host", "127.0.0.1",
+                                   "--port", str(port)], env=env, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
+        worker = subprocess.Popen([sys.executable, "-m", "src.workspace.queue_worker"], env=env, cwd=ROOT,
+                                  stdout=log, stderr=subprocess.STDOUT)
+        wait_http(base)
+        cred = json.loads(creds.read_text(encoding="utf-8"))
+        a = client(base, cred["a"])
+        sid = a.post("/api/spaces", json={"name": "Audit L04 supermarché", "organization_id": cred["a"]["org"]}).json()["id"]
+        empty = a.post("/api/spaces", json={"name": "Audit L04 vide", "organization_id": cred["a"]["org"]}).json()["id"]
+        guided_import(a, sid, frame())
+        timings["préparation"] = round(time.time() - t0, 1)
+        t1 = time.time()
+        state = train(a, sid)
+        timings["entraînement"] = round(time.time() - t1, 1)
+        print(f"entraînement : {state} ({timings['entraînement']} s)", flush=True)
+        if not state.startswith("done"):
+            raise RuntimeError(f"entraînement synthétique : {state}")
+        node = shutil.which("node") or "node"
+        t2 = time.time()
+        neg = subprocess.run([node, str(HERE / "a11y_m06_l04.mjs"), "--negatif", str(tmp / "negatif.json")], cwd=ROOT)
+        args = [node, str(HERE / "a11y_m06_l04.mjs"), str(port), str(creds), sid, str(tmp / "audit.json"), "--vide", empty]
+        app = subprocess.run(args + (["--rapide"] if quick else []), cwd=ROOT)
+        timings["audit"] = round(time.time() - t2, 1)
+        code = 0 if neg.returncode == 0 and app.returncode == 0 else 1
+        report = {"negatif": json.loads((tmp / "negatif.json").read_text(encoding="utf-8")),
+                  "application": json.loads((tmp / "audit.json").read_text(encoding="utf-8")),
+                  "durees_s": timings, "total_s": round(time.time() - t0, 1)}
+        if out:
+            out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(json.dumps({"code": code, "durees_s": timings, "total_s": report["total_s"],
+                          "negatif": f"{report['negatif']['ok']}/{report['negatif']['total']}",
+                          "application": f"{report['application']['ok']}/{report['application']['total']}",
+                          "constats": report["application"]["findings_by_rule"]}, ensure_ascii=False), flush=True)
+    finally:
+        stop(worker)
+        stop(server)
+        if server is not None:
+            log.close()
+        if code and not keep:
+            print(f"échec : dossier conservé pour diagnostic : {tmp}")
+            keep = True
+        if code and (tmp / "server.log").exists():
+            sys.stdout.write((tmp / "server.log").read_text(encoding="utf-8", errors="backslashreplace")[-4000:])
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+        else:
+            print(f"dossier conservé : {tmp}")
+    return code
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 2 and sys.argv[1] == "--prepare":
+        prepare(Path(sys.argv[2]))
+        raise SystemExit(0)
+    raise SystemExit(main())

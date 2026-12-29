@@ -1,0 +1,313 @@
+// Audit automatique M06-L04 (V-A11Y-01, V-RESP-01) sur l'application RÉELLE servie par un serveur isolé (données
+// synthétiques). Edge ou Chrome sans interface, par CDP, sans dépendance npm.
+//   node tests/e2e/a11y_m06_l04.mjs <port> <creds.json> <espace> <rapport.json> [--rapide]
+//   node tests/e2e/a11y_m06_l04.mjs --negatif <rapport.json>      (page de défauts volontaires : chaque règle doit sonner)
+// Noms et rôles : arbre d'accessibilité calculé par le navigateur (CDP Accessibility), jamais une inspection de cet
+// arbre présentée comme un essai avec un lecteur d'écran. Aucune écriture de données : lecture et navigation seules.
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { launch, sleep } from "./cdp.mjs";
+import { pageAuditSource } from "./a11y_rules.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const NEG = argv[0] === "--negatif";
+const QUICK = argv.includes("--rapide");
+const WARN_RULES = new Set(["tronque"]);                   // signalés, non bloquants
+const INTERACTIVE = new Set(["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
+  "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "spinbutton", "slider", "listbox", "option", "treeitem"]);
+const WIDTHS = QUICK ? [320, 390, 768, 1366, 1920] : [320, 360, 375, 390, 412, 768, 1024, 1280, 1366, 1440, 1920];
+
+const findings = [];
+const seen = new Set();
+const record = (ctx, f) => {
+  const key = `${f.rule}|${ctx.page}|${f.where}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  findings.push({ ...f, page: ctx.page, config: ctx.config, level: WARN_RULES.has(f.rule) ? "avertissement" : "erreur" });
+};
+const checks = [];
+const check = (id, ok, detail = "") => { checks.push({ id, ok: !!ok, detail: String(detail).slice(0, 300) }); console.log(`${ok ? "OK " : "KO "} ${id}${detail ? " — " + String(detail).slice(0, 160) : ""}`); };
+
+// ------------------------------------------------------------------ primitives
+async function audit(t, ctx, opts = {}) {
+  const r = await t.eval(`(${pageAuditSource})(${JSON.stringify(opts)})`);
+  for (const f of r.findings) record(ctx, f);
+  for (const f of await axAudit(t)) record(ctx, f);
+  return r;
+}
+
+/** Noms accessibles calculés par le navigateur : élément interactif ou tableau sans nom. */
+async function axAudit(t) {
+  const out = [];
+  await t.send("Accessibility.enable");
+  const { nodes } = await t.send("Accessibility.getFullAXTree");
+  for (const n of nodes) {
+    if (n.ignored) continue;
+    const role = n.role?.value, name = (n.name?.value || "").trim();
+    const isTable = role === "table" || role === "grid";
+    if ((!INTERACTIVE.has(role) && !isTable) || name) continue;
+    if (role === "option" || role === "listbox") continue;            // options natives : nom = valeur affichée
+    let html = "";
+    try {
+      const { object } = await t.send("DOM.resolveNode", { backendNodeId: n.backendDOMNodeId });
+      const res = await t.send("Runtime.callFunctionOn", { objectId: object.objectId, returnByValue: true,
+        functionDeclaration: "function () { const r = this.getBoundingClientRect(); return (r.width > 0 && r.height > 0 ? '' : 'HIDDEN ') + this.outerHTML.slice(0, 110); }" });
+      html = res.result.value || "";
+    } catch { /* nœud détaché */ }
+    if (html.startsWith("HIDDEN ")) continue;
+    out.push({ rule: isTable ? "tableau-nom" : "nom-accessible", detail: `rôle ${role} sans nom`, where: html.replace(/\s+/g, " ") });
+  }
+  return out;
+}
+
+/** Parcours au clavier : focus visible, jamais perdu, jamais entièrement masqué par un élément fixe. */
+async function focusWalk(t, ctx, steps = 40) {
+  await t.eval("(document.activeElement && document.activeElement.blur(), window.scrollTo(0, 0), true)");
+  let reached = 0;
+  const visitedSet = new Set();
+  for (let i = 0; i < steps; i++) {
+    await tab(t);
+    const s = await t.eval(`(() => {
+      const ae = document.activeElement;
+      if (!ae || ae === document.body || ae === document.documentElement) return { lost: true };
+      const cs = getComputedStyle(ae);
+      const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 1) || (cs.boxShadow && cs.boxShadow !== "none");
+      const r = ae.getBoundingClientRect();
+      const cx = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), cy = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
+      const hit = document.elementFromPoint(cx, cy);
+      const covered = hit && !(ae === hit || ae.contains(hit) || hit.contains(ae) || hit.closest("label")?.contains(ae));
+      const tag = ae.tagName.toLowerCase() + (ae.id ? "#" + ae.id : "") + " « " + (ae.getAttribute("aria-label") || ae.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 30) + " »";
+      return { ring, covered: !!covered, tag, by: covered ? hit.tagName.toLowerCase() + "." + String(hit.className).split(" ")[0] : "" };
+    })()`);
+    if (s.lost) { if (i > 0) break; continue; }
+    if (visitedSet.has(s.tag)) break;                                        // tour complet
+    visitedSet.add(s.tag); reached++;
+    if (!s.ring) record(ctx, { rule: "focus-invisible", detail: "aucun contour ni ombre au focus clavier", where: s.tag });
+    if (s.covered) record(ctx, { rule: "focus-masque", detail: `centre couvert par ${s.by}`, where: s.tag });
+  }
+  return reached;
+}
+const tab = (t, shift = false) => t.key("Tab", "Tab", { vk: 9, modifiers: shift ? 8 : 0 });
+const esc = (t) => t.key("Escape", "Escape", { vk: 27 });
+
+// ------------------------------------------------------------------ contrôles négatifs
+async function negative(reportPath) {
+  const br = await launch(9411);
+  const t = await br.open();
+  try {
+    await t.size(1366, 768);
+    await t.send("Page.navigate", { url: pathToFileURL(join(HERE, "fixtures", "a11y_defauts.html")).href });
+    await sleep(800);
+    const ctx = { page: "defauts", config: "1366" };
+    await audit(t, ctx, { fixture: true });
+    await focusWalk(t, ctx, 12);
+    const got = (rule, id) => findings.some((f) => f.rule === rule && (!id || f.where.includes(id)));
+    const expect = [["nom-accessible", "d-nom"], ["nom-accessible", "d-champ"], ["contraste", "d-contraste"], ["cible", "d-cible"],
+      ["tableau-nom", "d-tableau"], ["tableau-entetes", "d-tableau"], ["graphique-nom", "d-graphique"], ["graphique-alternative", "d-graphique"],
+      ["focus-invisible", "d-focus"], ["tronque", "d-coupe"], ["debordement", ""], ["titres", "d-titre"]];
+    for (const [rule, id] of expect) check(`négatif : « ${rule} » détecte ${id || "la page"}`, got(rule, id));
+  } finally { await t.close(); await br.close(); }
+  save(reportPath, { negatif: true });
+}
+
+// ------------------------------------------------------------------ audit de l'application
+async function app(port, credsPath, space, reportPath) {
+  const base = `http://127.0.0.1:${port}`;
+  const creds = JSON.parse(readFileSync(credsPath, "utf8"));
+  const br = await launch(9412);
+  const t = await br.open();
+  const t0 = Date.now();
+  let configs = 0;
+  const route = async (v, q = "") => {
+    await t.eval(`(location.hash = ${JSON.stringify(`#/${encodeURIComponent(space)}/${v}${q}`)}, true)`);
+    await sleep(150);
+    await t.settled(20000);
+    await t.waitFor("!document.querySelector('#view [aria-busy=true], #view .skel')", 8000);
+    await sleep(350);
+  };
+  try {
+    // 1. Connexion (déconnecté) : clair et sombre, trois largeurs
+    for (const theme of ["light", "dark"]) {
+      for (const w of [320, 390, 1366]) {
+        await t.size(w, w < 800 ? 844 : 768);
+        await t.goto(`${base}/`);
+        await t.eval(`(localStorage.setItem("horizon.theme", "${theme}"), true)`);
+        await t.goto(`${base}/`);
+        await t.waitFor("!!document.querySelector('#auth-form')");
+        await sleep(300);
+        await audit(t, { page: "connexion", config: `${w} ${theme}` }, { mobile: w < 600 }); configs++;
+      }
+    }
+    await focusWalk(t, { page: "connexion", config: "1366 clavier" }, 10);
+
+    // 2. Pages de l'application
+    const PAGES = [["dashboard", ""], ["forecasts", ""], ["events", ""], ["models", ""], ["data", ""], ["fill", ""],
+      ["stocks", "?tab=apercu"], ["stocks", "?tab=produits"], ["stocks", "?tab=suivi"], ["stocks", "?tab=fournisseurs"],
+      ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"]];
+    const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
+    for (const [theme, mode, w] of MODES) {
+      await t.size(w, 768);
+      await t.login(base, creds.a, { theme, mode });
+      await t.view(base, space, "dashboard");
+      for (const [v, q] of PAGES) {
+        await route(v, q);
+        await audit(t, { page: `${v}${q}`, config: `${w} ${theme} ${mode}` }); configs++;
+        if (theme === "light") await focusWalk(t, { page: `${v}${q}`, config: `${w} clavier` }, QUICK ? 25 : 45);
+      }
+    }
+    // largeurs (mode simple, clair) : débordement, cibles, troncatures, contraste à chaque largeur
+    await t.login(base, creds.a, { theme: "light", mode: "simple" });
+    await t.view(base, space, "dashboard");
+    for (const w of WIDTHS) {
+      await t.size(w, w < 800 ? 844 : 900);
+      for (const [v, q] of PAGES) {
+        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits") continue;
+        await route(v, q);
+        await audit(t, { page: `${v}${q}`, config: `${w}` }, { mobile: w < 600 }); configs++;
+      }
+    }
+    // zoom 200 % et 400 % d'un écran de 1 280 px (largeur CSS 640 et 320, facteur 2 et 4)
+    for (const [w, h, f] of [[640, 400, 2], [320, 200, 4]]) {
+      await t.size(w, h, f);
+      for (const [v, q] of [["dashboard", ""], ["forecasts", ""], ["stocks", "?tab=produits"], ["data", ""]]) {
+        await route(v, q);
+        await audit(t, { page: `${v}${q}`, config: `zoom ${f * 100} %` }, { mobile: w < 600 }); configs++;
+      }
+    }
+
+    // 2 bis. Espace sans données (--vide <espace>) : états vides lisibles, aucun graphique sans alternative
+    const vide = argv.includes("--vide") ? argv[argv.indexOf("--vide") + 1] : null;
+    if (vide) {
+      for (const w of [1366, 390]) {
+        await t.size(w, w < 800 ? 844 : 768);
+        for (const v of ["dashboard", "forecasts", "models", "data", "stocks"]) {
+          await t.goto(`${base}/#/${encodeURIComponent(vide)}/${v}`); await t.settled(20000); await sleep(400);
+          await audit(t, { page: `vide:${v}`, config: `${w}` }, { mobile: w < 600 }); configs++;
+        }
+      }
+    }
+
+    // 3. Dialogues, menus, tiroirs : nom, focus initial, Échap et restauration du focus
+    await t.size(1366, 768);
+    await route("dashboard");
+    const dialog = async (id, open, inside, opener) => {
+      await t.eval(`(document.querySelector(${JSON.stringify(opener)})?.focus(), true)`);
+      await open();
+      await sleep(500);
+      const st = await t.eval(`(() => { const p = document.querySelector(${JSON.stringify(inside)}); const ae = document.activeElement;
+        return { open: !!p, focusIn: !!(p && ae && p.contains(ae)) }; })()`);
+      if (st.open) await audit(t, { page: id, config: "1366 ouvert" });
+      await esc(t); await sleep(500);
+      const back = await t.eval(`(() => { const o = document.querySelector(${JSON.stringify(opener)}); return { closed: !document.querySelector(${JSON.stringify(inside)}) || !!document.querySelector(${JSON.stringify(inside)})?.closest("[hidden], .hidden"), restored: document.activeElement === o }; })()`);
+      check(`${id} : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton`, st.open && st.focusIn && back.closed && back.restored, JSON.stringify({ ...st, ...back }));
+    };
+    await dialog("palette", () => t.key("k", "KeyK", { vk: 75, modifiers: 2 }), ".palette, [role=dialog]", "[data-action=palette]");
+    await dialog("menu des espaces", () => t.click("#space-btn"), "#space-menu:not(.hidden)", "#space-btn");
+    await dialog("membres", () => t.click("[data-action=manage-members]"), "[role=dialog], .modal", "[data-action=manage-members]");
+    await dialog("raccourcis", () => t.click("[data-action=shortcuts]"), "[role=dialog], .modal", "[data-action=shortcuts]");
+    // fiche d'une série (tiroir) depuis les priorités
+    if (await t.eval("!!document.querySelector('#view [data-series]')")) {
+      await dialog("fiche série", () => t.click("#view [data-series]"), ".drawer", "#view [data-series]");
+    }
+    // tiroir de navigation (écran compact)
+    await t.size(390, 844); await route("dashboard");
+    await dialog("tiroir de navigation", () => t.click("[data-action=nav-open], .menu-btn, [aria-controls=sidebar]"), "#app.nav-open #sidebar", "[data-action=nav-open], .menu-btn, [aria-controls=sidebar]");
+    await t.size(1366, 768); await route("dashboard");
+
+    // 4. Raccourcis : sans effet pendant une saisie
+    await route("forecasts");
+    const typed = await t.eval(`(() => { const i = document.querySelector('#view input[type=search], #view input[type=text], #view input:not([type])'); if (!i) return null; i.focus(); return true; })()`);
+    if (typed) {
+      const rubrique = async () => (await t.hash()).split("?")[0];
+      const before = await rubrique();
+      await t.key("2", "Digit2", { vk: 50, text: "2" }); await sleep(400);
+      const st = await t.eval("({ v: document.activeElement?.value || '', inField: !!document.activeElement?.matches('input') })");
+      check("raccourci « 2 » ignoré pendant une saisie (rubrique inchangée, caractère saisi)", (await rubrique()) === before && st.inField && st.v.includes("2"), JSON.stringify(st));
+    }
+    // bascule graphique / tableau : contexte conservé
+    await route("dashboard");
+    const ctxBefore = await t.hash();
+    await t.click("[data-tot=table]"); await sleep(300);
+    const tb = await t.eval("(() => { const tb = document.querySelector('#tot-table table'); return tb ? { caption: tb.querySelector('caption')?.textContent || '', rows: tb.querySelectorAll('tbody tr').length } : null; })()");
+    check("Synthèse : tableau équivalent nommé, mêmes valeurs, contexte conservé", tb && tb.caption && tb.rows > 0 && (await t.hash()) === ctxBefore, JSON.stringify(tb));
+    await t.click("[data-tot=chart]"); await sleep(300);
+
+    // 5. Mouvement réduit (préférence du système) : aucune transition, graphiques sans animation
+    await t.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await route("dashboard");
+    const rm = await t.eval(`(() => { const els = [...document.querySelectorAll('.btn, .nav-link, .sidebar, .seg button, .sy-det > summary')];
+      const moving = els.filter((e) => { const cs = getComputedStyle(e); return parseFloat(cs.transitionDuration) > 0.01 || parseFloat(cs.animationDuration) > 0.01; });
+      return { matches: matchMedia('(prefers-reduced-motion: reduce)').matches, n: els.length, moving: moving.length }; })()`);
+    check("mouvement réduit : préférence lue, aucune transition ni animation", rm.matches && rm.moving === 0, JSON.stringify(rm));
+    await t.send("Emulation.setEmulatedMedia", { features: [] });
+
+    // 6. Plus de 2 000 magasins : réponses du serveur simulées (résumé partiel, recherche) ; le dernier reste accessible
+    await storesBeyondCap(t, base, space);
+
+    const live = await t.eval("[...document.querySelectorAll('[aria-live], [role=status], [role=alert]')].length");
+    check("régions d'annonce présentes (toasts, états)", live > 0, `${live}`);
+    check("aucune erreur JavaScript", !t.errors.length, t.errors.join(" | "));
+  } finally { await t.close(); await br.close(); }
+  const errors = findings.filter((f) => f.level === "erreur");
+  check("audit : aucun écart bloquant", errors.length === 0, `${errors.length} erreur(s), ${findings.length - errors.length} avertissement(s)`);
+  save(reportPath, { configs, seconds: Math.round((Date.now() - t0) / 1000) });
+}
+
+async function storesBeyondCap(t, base, space) {
+  const N = 2500, CAP = 2000;
+  const codes = Array.from({ length: N }, (_, i) => `S${String(i + 1).padStart(4, "0")}`);
+  const last = codes[N - 1];
+  await t.send("Fetch.enable", { patterns: [{ urlPattern: `*/api/spaces/${encodeURIComponent(space)}`, requestStage: "Response" },
+    { urlPattern: `*/api/spaces/${encodeURIComponent(space)}/stores*`, requestStage: "Request" }] });
+  const handler = async () => {
+    while (t.paused.length) {
+      const p = t.paused.shift();
+      const url = new URL(p.request.url);
+      try {
+        if (url.pathname.endsWith("/stores")) {
+          const query = url.searchParams.get("q") || "", q = query.toLowerCase(), lim = Number(url.searchParams.get("limit") || 50);
+          const hits = codes.filter((c) => c.toLowerCase().includes(q));
+          const body = { query, n_stores: N, n_matches: hits.length, stores: hits.slice(0, lim), partial: hits.length > lim, exact: codes.includes(url.searchParams.get("q") || "") };
+          await t.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+        } else {
+          const raw = await t.send("Fetch.getResponseBody", { requestId: p.requestId });
+          const s = JSON.parse(raw.base64Encoded ? Buffer.from(raw.body, "base64").toString("utf8") : raw.body);
+          Object.assign(s, { stores: codes.slice(0, CAP), n_stores: N });
+          await t.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(s)).toString("base64") });
+        }
+      } catch { await t.send("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}); }
+    }
+  };
+  const pump = setInterval(handler, 20);
+  try {
+    await t.size(1366, 768);
+    await t.goto(`${base}/#/${encodeURIComponent(space)}/forecasts`); await t.settled();
+    await sleep(500);
+    const note = await t.eval("document.querySelector('.scope-note')?.textContent || ''");
+    await t.eval(`(() => { const i = document.querySelector('[data-scope-q=side]'); i.focus(); i.value = ${JSON.stringify(last)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    const found = await t.waitFor(`[...document.querySelectorAll('.scope-side .scope-opt')].some((b) => b.textContent.includes(${JSON.stringify(last)}))`, 5000);
+    await t.eval(`[...document.querySelectorAll('.scope-side .scope-opt')].find((b) => b.textContent.includes(${JSON.stringify(last)}))?.click()`);
+    await sleep(800);
+    const h = await t.hash();
+    // lien direct vers ce magasin (hors des 2 000 premiers) : conservé après vérification par le serveur
+    await t.goto(`${base}/#/${encodeURIComponent(space)}/forecasts?store=${last}`); await t.settled(); await sleep(1200);
+    const kept = (await t.hash()).includes(`store=${last}`);
+    check(`plus de 2 000 magasins (simulé, ${N}) : liste dite partielle, dernier magasin trouvé, choisi et conservé par lien`,
+      /partielle/i.test(note) && found && h.includes(`store=${last}`) && kept, JSON.stringify({ note: note.slice(0, 60), found, h, kept }));
+  } finally { clearInterval(pump); await t.send("Fetch.disable").catch(() => {}); }
+}
+
+function save(path, extra) {
+  const by = {};
+  for (const f of findings) by[f.rule] = (by[f.rule] || 0) + 1;
+  const ko = checks.filter((c) => !c.ok).length;
+  writeFileSync(path, JSON.stringify({ name: "a11y_m06_l04", ok: checks.length - ko, total: checks.length, ...extra,
+    findings_by_rule: by, checks, findings }, null, 1));
+  console.log(`\n${checks.length - ko}/${checks.length} contrôles ; constats : ${JSON.stringify(by)}`);
+  process.exitCode = ko ? 1 : 0;
+}
+
+if (NEG) await negative(argv[1]);
+else await app(argv[0], argv[1], argv[2], argv[3]);

@@ -5,7 +5,13 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+// Navigateur : Edge sous Windows (poste de développement), Chrome ou Chromium ailleurs (CI Linux) ;
+// HORIZON_BROWSER force un chemin. HORIZON_BROWSER_NO_SANDBOX=1 seulement pour un exécuteur de CI jetable.
+import { existsSync } from "node:fs";
+const EDGE = process.env.HORIZON_BROWSER || [
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+].find((x) => existsSync(x));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function report(name) {
@@ -21,7 +27,7 @@ export async function launch(port = 9390) {
   const profile = join(tmpdir(), `horizon-cdp-${process.pid}-${Date.now()}`);
   const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--window-size=1366,768",
-    "about:blank"], { stdio: "ignore" });
+    ...(process.env.HORIZON_BROWSER_NO_SANDBOX === "1" ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
   const open = async () => {
     for (let i = 0; i < 80; i++) {
       try {
