@@ -19,6 +19,7 @@ import os
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -139,6 +140,18 @@ def stop(proc) -> None:
             proc.wait(10)
 
 
+def remove_tree(path: Path) -> None:
+    """Supprime le dossier temporaire de l'audit, y compris les blobs bruts en lecture seule (L06) ; le marqueur
+    `.horizon-owner.json` est retiré en dernier, pour qu'un échec laisse un dossier encore identifiable."""
+    for p in sorted(path.rglob("*"), key=lambda x: len(x.parts), reverse=True):
+        if p.name == ".horizon-owner.json" and p.parent == path:
+            continue
+        os.chmod(p, stat.S_IWRITE | stat.S_IREAD | (stat.S_IEXEC if p.is_dir() else 0))
+        p.rmdir() if p.is_dir() else p.unlink()
+    (path / ".horizon-owner.json").unlink()
+    path.rmdir()
+
+
 def main() -> int:
     quick = "--rapide" in sys.argv
     keep = "--keep" in sys.argv
@@ -208,7 +221,7 @@ def main() -> int:
         if code and (tmp / "server.log").exists():
             sys.stdout.write((tmp / "server.log").read_text(encoding="utf-8", errors="backslashreplace")[-4000:])
         if not keep:
-            shutil.rmtree(tmp, ignore_errors=True)
+            remove_tree(tmp)
         else:
             print(f"dossier conservé : {tmp}")
     return code
