@@ -198,7 +198,7 @@ export function select(c) {
   const nav = { rank: rank(page.st, nb.index, page.d.size || PAGE_SIZE), total: page.d.total,
     onPrev: nb.prev || (nb.atStart && page.d.page > 1) ? () => go(-1) : null,
     onNext: nb.next || (nb.atEnd && page.d.page < page.d.pages) ? () => go(1) : null,
-    onBack: split ? null : () => back(), backLabel: "Retour à la file" };
+    onBack: split ? null : () => back(), backLabel: "Retour à la file", level: split ? 2 : 1 };
   if (nb.index < 0) { nav.rank = null; nav.onPrev = null; nav.onNext = null; }
   if (!split) window.scrollTo(0, 0);
   renderItem(det, c, ref, { nav, follow: row?.follow || null, setId: page.d.set_id,

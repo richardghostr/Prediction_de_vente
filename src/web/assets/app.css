@@ -307,7 +307,7 @@ label.field .hint { font-weight: 400; color: var(--ink-3); font-size: 12px; }
 .banner.accent { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 
 /* ---------- Tableaux ---------- */
-.table-wrap { overflow: auto; }
+.table-wrap { overflow: auto; position: relative; }   /* M06-L05 : contient les textes .sr-only (absolus) des cellules ; sans lui ils élargissent la page mobile */
 table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
 table.t th { position: sticky; top: 0; background: var(--surface); text-align: left; font-weight: 600; font-size: 12px;
   color: var(--ink-3); padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; z-index: 1; }
@@ -837,16 +837,16 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 /* Fiche */
 .fi-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .fi-step { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-.fi-head h2 { margin: 0; font-size: 20px; }
-.fi-head h2:focus { outline: none; }
-.fi-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#fi-title { margin: 0; font-size: 20px; }
+#fi-title:focus { outline: none; }
+#fi-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fi-sub { margin: 2px 0 8px; color: var(--ink-2); }
 .fi-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 16px; margin: 0 0 12px; }
 .fi-facts dt { font-size: 12px; color: var(--ink-3); }
 .fi-facts dd { margin: 1px 0 0; font-size: 13px; font-weight: 550; }
 .fi-facts .tag { margin-left: 0; }
 .fi-sec { padding: 12px 0; border-top: 1px solid var(--border); }
-.fi-sec h3 { font-size: 14.5px; margin: 0 0 8px; }
+.fi-sec > :is(h2, h3) { font-size: 14.5px; margin: 0 0 8px; }
 .fi-flags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; }
 .fi-flags .tag { margin-left: 0; }
 .fi-stock { margin-bottom: 8px; }

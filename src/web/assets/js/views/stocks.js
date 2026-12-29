@@ -71,6 +71,6 @@ export function select(c) {
   if (det.hidden) det.dataset.y = String(window.scrollY);
   main.hidden = true; det.hidden = false;
   window.scrollTo(0, 0);
-  renderItem(det, c, ref, { nav: { onBack: () => c.setParams({ p: null }), backLabel: BACK[cur.tab] || "Retour" } })
+  renderItem(det, c, ref, { nav: { onBack: () => c.setParams({ p: null }), backLabel: BACK[cur.tab] || "Retour", level: 1 } })
     .then(() => $("#fi-title", det)?.focus({ preventScroll: true }));
 }

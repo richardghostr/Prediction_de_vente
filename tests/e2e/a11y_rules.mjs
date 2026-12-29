@@ -184,8 +184,27 @@ export function pageAudit(opts = {}) {
     if (!el.title && !el.closest("[title]") && !el.getAttribute("aria-label")) add("tronque", "texte coupé sans infobulle ni nom complet", el);
   }
 
+  // ---------- 8. espacement du texte (WCAG 1.4.12) : avec `opts.spacing`, la page porte déjà les espacements augmentés
+  // (interligne 1,5, paragraphes 2 em, lettres 0,12 em, mots 0,16 em) ; aucun texte ne doit alors être rogné par une boîte
+  // à hauteur ou largeur fixe (overflow hidden / clip). Un cadre défilant (auto, scroll) reste lisible : non signalé.
+  if (opts.spacing) {
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el instanceof SVGElement || el.closest("svg, .chart, canvas") || !visible(el)) continue;
+      const cs = getComputedStyle(el);
+      const clipY = cs.overflowY === "hidden" || cs.overflowY === "clip", clipX = cs.overflowX === "hidden" || cs.overflowX === "clip";
+      if (!clipY && !clipX) continue;
+      if (!(el.textContent || "").trim()) continue;
+      if (cs.textOverflow === "ellipsis" && (el.title || el.closest("[title]") || el.getAttribute("aria-label"))) continue;   // règle « tronque »
+      const cutY = clipY && el.scrollHeight > el.clientHeight + 2, cutX = clipX && cs.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 2;
+      if (cutY || cutX) add("espacement-texte", `texte rogné avec l'espacement augmenté (${cutY ? `hauteur ${el.scrollHeight} > ${el.clientHeight}` : `largeur ${el.scrollWidth} > ${el.clientWidth}`})`, el);
+    }
+  }
+
   return { findings: out, checked: { text: checked, interactive: interactive.length } };
 }
+
+/** Feuille de style de l'essai 1.4.12 (valeurs du critère), injectée avant `pageAudit({ spacing: true })`. */
+export const SPACING_CSS = "* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; } p { margin-bottom: 2em !important; }";
 
 /** Sérialisation pour CDP : `(${pageAuditSource})(opts)`. */
 export const pageAuditSource = pageAudit.toString();

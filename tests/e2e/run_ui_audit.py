@@ -7,6 +7,8 @@
 2. Comptes synthétiques (administrateur et lecteur) aux mots de passe aléatoires, écrits seulement dans ce dossier.
 3. uvicorn et le worker de file, isolés, sur un port libre ; un jeu de ventes synthétique léger (graine d'interface
    6401, aucune graine scientifique) importé par le parcours guidé, puis entraîné par la vraie file.
+   M06-L05 : inventaire synthétique déclaré puis calcul des recommandations (vraie chaîne M05), pour auditer
+   l'espace Approvisionner (file, fiche, projection, simulateur, formulaire de décision).
 4. Contrôles négatifs (page de défauts volontaires : chaque règle doit sonner), puis audit de l'application
    (`a11y_m06_l04.mjs`) sur l'espace entraîné et sur un espace vide.
 5. Arrêt des processus lancés (et d'eux seuls), suppression du dossier sauf `--keep`. Code de sortie non nul si
@@ -130,6 +132,66 @@ def train(a, sid: str, timeout: float = 1200) -> str:
     return "délai dépassé"
 
 
+def _publish_inv(a, sid: str, kind: str, rows: list, known_at: str) -> dict:
+    import pandas as pd
+    data = pd.DataFrame(rows).to_csv(index=False, sep=";").encode("utf-8")
+    r = a.post(f"/api/spaces/{sid}/inventory/imports/preview", params={"kind": kind},
+               files={"file": (f"{kind}.csv", data, "text/csv")})
+    assert r.status_code == 200, f"{kind} (aperçu) : {r.status_code} {r.text[:300]}"
+    p = r.json()
+    r = a.post(f"/api/spaces/{sid}/inventory/imports/publish",
+               json={"upload_id": p["upload_id"], "mapping": {c: c for c in p["columns"]}, "constants": {}, "known_at": known_at})
+    assert r.status_code == 200, f"{kind} (publication) : {r.status_code} {r.text[:300]}"
+    return r.json()
+
+
+def stock_setup(a, sid: str) -> dict:
+    """M06-L05 : inventaire synthétique déclaré (relevés, délais, réglages, calendrier, une commande en retard, un lot),
+    puis calcul des recommandations par la vraie chaîne M05. Unités identiques à celles des ventes ; M2 / FROM-KG reste
+    volontairement sans relevé (« information manquante »). Tout refus fait échouer l'audit (jamais silencieux)."""
+    import pandas as pd
+    end = pd.Timestamp(LAST_DAY)
+    eff, known = LAST_DAY, f"{LAST_DAY}T21:00:00"
+    settings = {"review": "periodique", "review_weekday": int(pd.Timestamp(TODAY).dayofweek), "review_period_days": 7,
+                "stock_mode": "ventes_perdues", "refit_every_days": 28}
+    r = a.put(f"/api/spaces/{sid}/inventory/settings", json=settings)
+    assert r.status_code == 200, r.text[:300]
+    prods = {"LAIT-001": "pièce", "YAOURT": "pièce", "PAIN": "pièce", "FROM-KG": "kg"}
+    qty = {"LAIT-001": "40", "YAOURT": "0", "PAIN": "25", "FROM-KG": "6,5"}
+    snaps = [{"effective_date": eff, "store_id": st, "product_id": p, "measure": "final", "quantity": qty[p], "unit": u,
+              "source": "inventaire"} for st in ("M1", "M2") for p, u in prods.items() if not (st == "M2" and p == "FROM-KG")]
+    snaps += [dict(x, measure="reserve", quantity="0") for x in snaps]
+    _publish_inv(a, sid, "stock_snapshot", snaps, known)
+    _publish_inv(a, sid, "lead_time", [{"effective_date": "2024-01-01", "supplier_id": "F1", "product_id": p,
+                                         "nominal_days": "3"} for p in prods], known)
+    sets = []
+    for p in prods:
+        sets += [{"effective_date": "2024-01-01", "product_id": p, "setting": k, "value": v}
+                 for k, v in (("aucun_minimum", "oui"), ("aucun_multiple", "oui"), ("aucun_plafond", "oui"),
+                              ("convention_delai", "jours_calendaires"),
+                              ("nature_unite", "divisible" if p == "FROM-KG" else "denombrable"))]
+    _publish_inv(a, sid, "item_setting", sets, "2024-01-01T08:00:00")
+    cal = []
+    for d in pd.date_range(end - pd.Timedelta(days=14), end + pd.Timedelta(days=70)):
+        for st in ("M1", "M2"):
+            cal.append({"effective_date": str(d.date()), "kind": "ouverture", "store_id": st, "supplier_id": "", "day_status": "ouvert"})
+            cal.append({"effective_date": str(d.date()), "kind": "livraison", "store_id": st, "supplier_id": "F1",
+                        "day_status": "ouvert" if d.dayofweek < 6 else "ferme"})
+    _publish_inv(a, sid, "calendar", cal, "2024-01-01T08:00:00")
+    od = str((end - pd.Timedelta(days=8)).date())
+    _publish_inv(a, sid, "purchase_order_line", [{"order_id": "CMD-A1", "line_id": "1", "supplier_id": "F1", "store_id": "M1",
+                                                  "product_id": "YAOURT", "ordered_quantity": "24", "cancelled_quantity": "0",
+                                                  "unit": "pièce", "order_date": od, "status": "ouverte", "source": "erp",
+                                                  "expected_receipt_date": str((end - pd.Timedelta(days=2)).date()),
+                                                  "effective_date": od}], known)
+    _publish_inv(a, sid, "perishability", [{"effective_date": eff, "store_id": "M1", "product_id": "PAIN", "lot_id": "L1",
+                                            "expiry_date": str((end + pd.Timedelta(days=2)).date()), "lot_quantity": "10",
+                                            "unit": "pièce", "shelf_life_days": "3"}], known)
+    r = a.post(f"/api/spaces/{sid}/inventory/recommendations/compute", json={})
+    assert r.status_code == 200, r.text[:400]
+    return {"set_id": r.json().get("set_id"), "references": len(snaps) // 2}
+
+
 def stop(proc) -> None:
     if proc and proc.poll() is None:
         proc.terminate()
@@ -194,6 +256,10 @@ def main() -> int:
         print(f"entraînement : {state} ({timings['entraînement']} s)", flush=True)
         if not state.startswith("done"):
             raise RuntimeError(f"entraînement synthétique : {state}")
+        t3 = time.time()
+        inv = stock_setup(a, sid)
+        timings["inventaire"] = round(time.time() - t3, 1)
+        print(f"inventaire synthétique : {inv} ({timings['inventaire']} s)", flush=True)
         node = shutil.which("node") or "node"
         t2 = time.time()
         neg = subprocess.run([node, str(HERE / "a11y_m06_l04.mjs"), "--negatif", str(tmp / "negatif.json")], cwd=ROOT)

@@ -45,14 +45,17 @@ export function wireSimulator(box, c, d, r, onScenario) {
   const seq = latest();
   const reset = $("[data-sim-reset]", f);
   const setState = (st, html) => { out.dataset.simState = st; out.innerHTML = html; };
-  const clearErrs = () => f.querySelectorAll(".field-err").forEach((x) => { x.textContent = ""; });
+  const clearErrs = () => {
+    f.querySelectorAll(".field-err").forEach((x) => { x.textContent = ""; });
+    f.querySelectorAll("[aria-invalid]").forEach((x) => x.removeAttribute("aria-invalid"));
+  };
   f.addEventListener("input", () => { if (out.dataset.simState === "disponible" && out.innerHTML) out.dataset.simState = "modifie"; });
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearErrs();
     const { errs, body } = validate(Object.fromEntries(new FormData(f).entries()));
     if (Object.keys(errs).length) {
-      for (const [k, m] of Object.entries(errs)) { const n = $(`#sim-e-${k}`, f); if (n) n.textContent = m; }
+      for (const [k, m] of Object.entries(errs)) { const n = $(`#sim-e-${k}`, f); if (n) n.textContent = m; $(`#sim-${k}`, f)?.setAttribute("aria-invalid", "true"); }
       $(`#sim-${Object.keys(errs)[0]}`, f)?.focus();
       setState("invalide", `<p class="small"><span class="badge warning">${STATE_TEXT.invalide}</span> corrigez les champs signalés.</p>`);
       return;

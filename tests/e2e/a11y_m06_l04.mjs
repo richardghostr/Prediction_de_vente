@@ -1,4 +1,4 @@
-// Audit automatique M06-L04 (V-A11Y-01, V-RESP-01) sur l'application RÉELLE servie par un serveur isolé (données
+// Audit automatique M06-L04 (V-A11Y-01, V-RESP-01), étendu en M06-L05 (Approvisionner, 1.4.12, 1.4.13) sur l'application RÉELLE servie par un serveur isolé (données
 // synthétiques). Edge ou Chrome sans interface, par CDP, sans dépendance npm.
 //   node tests/e2e/a11y_m06_l04.mjs <port> <creds.json> <espace> <rapport.json> [--rapide]
 //   node tests/e2e/a11y_m06_l04.mjs --negatif <rapport.json>      (page de défauts volontaires : chaque règle doit sonner)
@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch, sleep } from "./cdp.mjs";
-import { pageAuditSource } from "./a11y_rules.mjs";
+import { pageAuditSource, SPACING_CSS } from "./a11y_rules.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -107,6 +107,10 @@ async function negative(reportPath) {
     const expect = [["nom-accessible", "d-nom"], ["nom-accessible", "d-champ"], ["contraste", "d-contraste"], ["cible", "d-cible"],
       ["tableau-nom", "d-tableau"], ["tableau-entetes", "d-tableau"], ["graphique-nom", "d-graphique"], ["graphique-alternative", "d-graphique"],
       ["focus-invisible", "d-focus"], ["tronque", "d-coupe"], ["debordement", ""], ["titres", "d-titre"]];
+    // 1.4.12 : même page avec l'espacement augmenté
+    await t.eval(`(() => { const s = document.createElement("style"); s.textContent = ${JSON.stringify(SPACING_CSS)}; document.head.appendChild(s); return true; })()`);
+    await audit(t, { page: "defauts", config: "1366 espacement" }, { fixture: true, spacing: true });
+    expect.push(["espacement-texte", "d-espacement"]);
     for (const [rule, id] of expect) check(`négatif : « ${rule} » détecte ${id || "la page"}`, got(rule, id));
   } finally { await t.close(); await br.close(); }
   save(reportPath, { negatif: true });
@@ -145,7 +149,7 @@ async function app(port, credsPath, space, reportPath) {
     // 2. Pages de l'application
     const PAGES = [["dashboard", ""], ["forecasts", ""], ["events", ""], ["models", ""], ["data", ""], ["fill", ""],
       ["stocks", "?tab=apercu"], ["stocks", "?tab=produits"], ["stocks", "?tab=suivi"], ["stocks", "?tab=fournisseurs"],
-      ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"]];
+      ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"], ["stocks", FICHE]];
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);
@@ -163,7 +167,7 @@ async function app(port, credsPath, space, reportPath) {
     for (const w of WIDTHS) {
       await t.size(w, w < 800 ? 844 : 900);
       for (const [v, q] of PAGES) {
-        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits") continue;
+        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits" && q !== FICHE) continue;
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `${w}` }, { mobile: w < 600 }); configs++;
       }
@@ -188,6 +192,9 @@ async function app(port, credsPath, space, reportPath) {
         }
       }
     }
+
+    // 2 ter. Approvisionner (M06-L05)
+    configs += await stockAudit(t, base, space, route);
 
     // 3. Dialogues, menus, tiroirs : nom, focus initial, Échap et restauration du focus
     await t.size(1366, 768);
@@ -297,6 +304,133 @@ async function storesBeyondCap(t, base, space) {
     check(`plus de 2 000 magasins (simulé, ${N}) : liste dite partielle, dernier magasin trouvé, choisi et conservé par lien`,
       /partielle/i.test(note) && found && h.includes(`store=${last}`) && kept, JSON.stringify({ note: note.slice(0, 60), found, h, kept }));
   } finally { clearInterval(pump); await t.send("Fetch.disable").catch(() => {}); }
+}
+
+// ------------------------------------------------------------------ M06-L05 : Approvisionner
+// File, fiche, projection, simulateur, formulaire de décision, retour mobile, espacement du texte (1.4.12), info-bulles
+// au clavier (1.4.13), graphiques entièrement nuls ou négatifs (réponses du serveur réécrites DANS le navigateur,
+// serveur et données intacts), raccourcis à une touche désactivables (UX-45). Écriture : aucune (la simulation ne
+// modifie aucune donnée ; le formulaire de décision n'est jamais soumis).
+const FICHE = "?tab=produits&p=M1|LAIT-001";
+async function stockAudit(t, base, space, route) {
+  let n = 0;
+  await t.size(1366, 768);
+  await route("stocks", FICHE);
+  const ready = await t.waitFor("!!document.querySelector('#stk-detail .fi-sec')", 15000);
+  check("Approvisionner : fiche ouverte depuis la file (inventaire synthétique)", ready, "");
+  if (!ready) return n;
+
+  // 1.4.12 : espacement augmenté, aucun texte rogné
+  for (const w of [1366, 390]) {
+    await t.size(w, w < 800 ? 844 : 768);
+    for (const q of ["?tab=apercu", "?tab=produits", FICHE, "?tab=suivi", "?tab=fournisseurs"]) {
+      await route("stocks", q);
+      await t.eval(`(() => { const s = document.createElement('style'); s.id = 'a11y-spacing'; s.textContent = ${JSON.stringify(SPACING_CSS)}; document.head.appendChild(s); return true; })()`);
+      await sleep(250);
+      await audit(t, { page: `stocks${q}`, config: `${w} espacement 1.4.12` }, { mobile: w < 600, spacing: true }); n++;
+      await t.eval("(document.getElementById('a11y-spacing')?.remove(), true)");
+    }
+  }
+
+  // 1.4.13 : info-bulle de la projection au clavier, annoncée, masquable par Échap sans déplacer le focus
+  await t.size(1366, 768);
+  await route("stocks", FICHE);
+  const tipState = `(() => { const el = document.querySelector('#stk-proj'); if (!el) return null;
+    const tip = [...el.querySelectorAll('div')].find((d) => d.style.zIndex === '9999999');
+    const cs = tip && getComputedStyle(tip);
+    return { vis: !!tip && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05,
+      live: document.querySelector('#stk-proj-live')?.textContent || '', focus: document.activeElement === el }; })()`;
+  if (await t.eval("(() => { const el = document.querySelector('#stk-proj'); if (!el) return false; el.focus(); return document.activeElement === el; })()")) {
+    await t.key("ArrowRight", "ArrowRight", { vk: 39 }); await sleep(400);
+    const shown = await t.eval(tipState);
+    await esc(t); await sleep(600);
+    const hidden = await t.eval(tipState);
+    check("1.4.13 : info-bulle de la projection au clavier (flèche), annoncée, masquée par Échap, focus conservé",
+      shown?.vis && shown.live && hidden && !hidden.vis && hidden.focus && !hidden.live && (await t.hash()).includes("p="), JSON.stringify({ shown, hidden }));
+  } else check("1.4.13 : graphique de projection focalisable", false, "absent");
+
+  // Formulaire de décision : choix groupés (fieldset + légende), jamais soumis par l'audit
+  const fb = await t.eval(`(() => { const f = document.querySelector('#stk-fb'); if (!f) return null;
+    const radios = [...f.querySelectorAll('input[type=radio]')];
+    return { radios: radios.length, grouped: radios.every((r) => r.closest('fieldset')?.querySelector('legend')?.textContent.trim()) }; })()`);
+  check("décision : choix groupés et nommés (fieldset + légende)", fb && fb.radios >= 4 && fb.grouped, JSON.stringify(fb));
+
+  // Simulateur : saisie invalide (état, message relié, aria-invalid, focus), puis résultat
+  if (await t.eval("!!document.querySelector('#stk-sim')")) {
+    await t.eval("(() => { const f = document.querySelector('#stk-sim'); f.reset(); f.quantity.value = '-5'; f.requestSubmit(); return true; })()");
+    await sleep(300);
+    const inv = await t.eval(`(() => { const i = document.querySelector('#sim-quantity'), e = document.querySelector('#sim-e-quantity');
+      return { state: document.querySelector('#stk-sim-out').dataset.simState, invalid: i.getAttribute('aria-invalid'), msg: e.textContent.trim(),
+        desc: i.getAttribute('aria-describedby'), focus: document.activeElement === i }; })()`);
+    check("simulateur : saisie invalide signalée (état, message relié au champ, aria-invalid, focus)",
+      inv.state === "invalide" && inv.invalid === "true" && inv.msg && inv.desc === "sim-e-quantity" && inv.focus, JSON.stringify(inv));
+    await audit(t, { page: "stocks:simulateur-invalide", config: "1366" }); n++;
+    await t.eval("(() => { const f = document.querySelector('#stk-sim'); f.quantity.value = '40'; f.receipt_delay_days.value = '2'; f.requestSubmit(); return true; })()");
+    const done = await t.waitFor("['disponible', 'ancien', 'incompatible', 'erreur'].includes(document.querySelector('#stk-sim-out')?.dataset.simState) && !!document.querySelector('#stk-sim-out').textContent.trim()", 20000);
+    const st = await t.eval("document.querySelector('#stk-sim-out')?.dataset.simState || ''");
+    check("simulateur : résultat affiché avec un état explicite", done && ["disponible", "ancien"].includes(st), st);
+    await audit(t, { page: "stocks:simulateur-resultat", config: "1366" }); n++;
+  } else check("simulateur : présent pour l'administrateur", false, "absent");
+
+  // UX-45 : j / k actifs par défaut, sans effet une fois désactivés
+  await t.eval("(localStorage.removeItem('horizon.single_keys'), true)");
+  await route("stocks", FICHE);
+  await t.eval("(document.activeElement?.blur(), true)");
+  const h0 = await t.hash();
+  await t.key("j", "KeyJ", { vk: 74, text: "j" }); await sleep(900);
+  const h1 = await t.hash();
+  await t.eval("(localStorage.setItem('horizon.single_keys', 'false'), true)");
+  await route("stocks", FICHE);
+  await t.eval("(document.activeElement?.blur(), true)");
+  const h2 = await t.hash();
+  await t.key("j", "KeyJ", { vk: 74, text: "j" }); await sleep(900);
+  const h3 = await t.hash();
+  await t.eval("(localStorage.removeItem('horizon.single_keys'), true)");
+  check("UX-45 : « j » passe à la référence suivante, puis reste sans effet une fois les raccourcis à une touche désactivés",
+    h1 !== h0 && h3 === h2, JSON.stringify({ h0, h1, h2, h3 }));
+
+  // Retour mobile : filtres, défilement et focus conservés
+  await t.size(390, 844);
+  await route("stocks", "?tab=produits&store=M1");
+  const key = await t.eval("document.querySelector('#wq-table tbody tr[data-ref]')?.dataset.ref || ''");
+  await t.eval("(document.querySelector('#wq-table tbody tr[data-ref] a')?.click(), true)");
+  const opened = await t.waitFor("!!document.querySelector('#stk-detail .fi-sec') && document.activeElement?.id === 'fi-title'", 15000);
+  await audit(t, { page: "stocks:fiche-mobile", config: "390" }, { mobile: true }); n++;
+  await t.eval("(document.querySelector('[data-fi-back]')?.click(), true)");
+  await sleep(900);
+  const back = await t.eval(`(() => ({ h: decodeURIComponent(location.hash), row: document.activeElement?.closest('tr')?.dataset.ref || '' }))()`);
+  check("mobile : fiche plein écran (focus sur son titre), retour à la file avec filtre conservé et focus sur la ligne",
+    !!key && opened && back.h.includes("store=M1") && !/[?&]p=/.test(back.h) && back.row === key, JSON.stringify({ key, opened, ...back }));
+  await t.size(1366, 768);
+
+  // Graphiques entièrement nuls, puis relevé négatif (réponse réécrite dans le navigateur)
+  for (const [label, kind] of [["entièrement nul", "zero"], ["relevé négatif", "neg"]]) {
+    await t.send("Fetch.enable", { patterns: [{ urlPattern: "*/inventory/items/M1/LAIT-001*", requestStage: "Response" }] });
+    const pump = setInterval(async () => {
+      while (t.paused.length) {
+        const p = t.paused.shift();
+        try {
+          const raw = await t.send("Fetch.getResponseBody", { requestId: p.requestId });
+          const d = JSON.parse(raw.base64Encoded ? Buffer.from(raw.body, "base64").toString("utf8") : raw.body);
+          for (const x of d.snapshots || []) if (typeof x.quantity === "number") x.quantity = kind === "zero" ? 0 : -3;
+          if (kind === "zero" && d.recommendation) for (const x of d.recommendation.projection_days || []) { x.sellable_end = 0; x.shortfall = 0; }
+          await t.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(d)).toString("base64") });
+        } catch { await t.send("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}); }
+      }
+    }, 20);
+    try {
+      await t.goto(`${base}/#/${encodeURIComponent(space)}/stocks${FICHE}`); await t.settled(20000);
+      await t.waitFor("!!document.querySelector('#stk-detail .fi-sec')", 15000); await sleep(800);
+      const g = await t.eval(`(() => { const box = document.querySelector('[aria-labelledby=fi-risk]'); const txt = box?.innerText || '';
+        const ch = box?.querySelector('.chart'); const tb = box?.querySelector('table');
+        return { chart: !!ch && (ch.getAttribute('aria-label') || '').length > 12, drawn: !!ch?.querySelector('canvas, svg'), rows: tb ? tb.querySelectorAll('tbody tr').length : 0,
+          bad: /NaN|Infinity|undefined/.test(txt), neg: /n[ée]gatif/i.test(txt) && /[-−]\\s?3\\b/.test(tb?.textContent || '') }; })()`);
+      const ok = g.chart && g.drawn && g.rows > 0 && !g.bad && (kind === "zero" || g.neg);
+      check(`projection ${label} : graphique nommé et tracé, tableau complet, aucune valeur technique${kind === "neg" ? ", valeur négative affichée telle quelle et signalée" : ""}`, ok, JSON.stringify(g));
+      await audit(t, { page: `stocks:projection-${kind}`, config: "1366" }); n++;
+    } finally { clearInterval(pump); await t.send("Fetch.disable").catch(() => {}); }
+  }
+  return n;
 }
 
 function save(path, extra) {

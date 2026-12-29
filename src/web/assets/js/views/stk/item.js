@@ -52,14 +52,15 @@ export async function renderItem(box, c, ref, { nav = null, follow = null, setId
   const r = d.recommendation;
   const dec = j && !j.error ? decisionHtml(c, d, r, j, motifs) : { html: `<p class="small muted">Suivi indisponible : ${esc(j?.error?.message || "journal illisible")}</p>`, cur: null };
   box.removeAttribute("aria-busy");
+  const H = `h${(nav?.level === 1 ? 1 : 2) + 1}`;          // titres des sections : un niveau sous celui de la fiche
   box.innerHTML = `${headHtml(c, ref, d, nav)}
     ${freshBanner(d)}
-    <section class="fi-sec" aria-labelledby="fi-why"><h3 id="fi-why">Pourquoi cette référence</h3>${whyHtml(c, d, follow)}</section>
-    <section class="fi-sec" aria-labelledby="fi-risk"><h3 id="fi-risk">Quel risque</h3>${riskHtml(d)}${projectionHtml(d)}</section>
-    <section class="fi-sec" aria-labelledby="fi-info"><h3 id="fi-info">Ce qui est connu</h3>${infoHtml(c, d)}</section>
-    <section class="fi-sec" aria-labelledby="fi-prop"><h3 id="fi-prop">Ce que propose Horizon</h3>${proposalHtml(c, d)}</section>
-    <section class="fi-sec" aria-labelledby="fi-sim"><h3 id="fi-sim">Simuler une hypothèse</h3>${simulatorHtml(c, r)}</section>
-    <section class="fi-sec" aria-labelledby="fi-dec"><h3 id="fi-dec">Votre décision et son suivi</h3>${dec.html}
+    <section class="fi-sec" aria-labelledby="fi-why"><${H} id="fi-why">Pourquoi cette référence</${H}>${whyHtml(c, d, follow)}</section>
+    <section class="fi-sec" aria-labelledby="fi-risk"><${H} id="fi-risk">Quel risque</${H}>${riskHtml(d)}${projectionHtml(d)}</section>
+    <section class="fi-sec" aria-labelledby="fi-info"><${H} id="fi-info">Ce qui est connu</${H}>${infoHtml(c, d)}</section>
+    <section class="fi-sec" aria-labelledby="fi-prop"><${H} id="fi-prop">Ce que propose Horizon</${H}>${proposalHtml(c, d)}</section>
+    <section class="fi-sec" aria-labelledby="fi-sim"><${H} id="fi-sim">Simuler une hypothèse</${H}>${simulatorHtml(c, r)}</section>
+    <section class="fi-sec" aria-labelledby="fi-dec"><${H} id="fi-dec">Votre décision et son suivi</${H}>${dec.html}
       <p class="xs muted">Suivi attendu : votre déclaration est rapprochée des commandes et réceptions importées ensuite ; les relevés de stock montrent ce qui s'est réellement passé. Une déclaration n'est pas une preuve de commande.</p></section>
     ${c.expert ? expertHtml(d) : ""}`;
   wireNav(box, nav);
@@ -99,7 +100,7 @@ function headHtml(c, ref, d, nav) {
         <button class="btn ghost sm icon" type="button" data-fi-next ${nav.onNext ? "" : "disabled"} aria-label="Référence suivante" title="Référence suivante (J)">${icon("right")}</button></span>` : ""}
     </nav>` : "";
   return `${navHtml}<header class="fi-head">
-    <h2 id="fi-title" tabindex="-1">${esc(ref.product)}</h2>
+    <h${nav?.level === 1 ? 1 : 2} id="fi-title" tabindex="-1">${esc(ref.product)}</h${nav?.level === 1 ? 1 : 2}>
     <p class="fi-sub">${esc(storeName(ref.store))}${it.unit ? ` · unité : ${esc(it.unit)}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
     ${d ? `<dl class="fi-facts">
       <div><dt>Décision au</dt><dd>${d.reference_date ? date(d.reference_date) : "—"}</dd></div>
