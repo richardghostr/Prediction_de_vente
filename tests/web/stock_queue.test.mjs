@@ -65,3 +65,42 @@ test("hypothèses du simulateur : mêmes bornes que le serveur, champ vide = val
   // seuls les paramètres réels du moteur sont proposés
   assert.deepEqual(Q.SCENARIO_FIELDS.map((f) => f[0]), ["quantity", "lead_days", "receipt_delay_days", "stock", "pack_size", "minimum_stock"]);
 });
+
+// M06-L06-A
+const day = (date, o = {}) => ({ date, obs: null, proj: null, scen: null, short: null, rc: 0, rp: 0, open: null, inProj: false, ...o });
+
+test("forme de projection : nulle, constante, sinon courbe (réception, négatif, inconnu, variation)", () => {
+  const z = [day("2025-08-22", { obs: 0 }), day("2025-08-23", { inProj: true, proj: 0, short: 4 }), day("2025-08-24", { inProj: true, proj: 0, short: 5 })];
+  const s = Q.projectionShape(z);
+  assert.equal(s.kind, "nulle"); assert.equal(s.short, 9); assert.equal(s.shortDays, 2);
+  assert.equal(s.from, "2025-08-23"); assert.equal(s.to, "2025-08-24");
+  const c = [day("a", { inProj: true, proj: 7, short: 0 }), day("b", { inProj: true, proj: 7, short: 0 })];
+  assert.equal(Q.projectionShape(c).kind, "constante");
+  assert.equal(Q.projectionShape([...z, day("2025-08-25", { inProj: true, proj: 0, short: 5, rp: 10 })]).kind, "courbe");
+  assert.equal(Q.projectionShape([day("x", { obs: -3 }), ...z.slice(1)]).kind, "courbe");
+  assert.equal(Q.projectionShape([...z, day("2025-08-25", { inProj: true, proj: null })]).kind, "courbe");
+  assert.equal(Q.projectionShape([day("a", { inProj: true, proj: 3 }), day("b", { inProj: true, proj: 2 })]).kind, "courbe");
+  assert.equal(Q.projectionShape([]).kind, "courbe");
+});
+
+test("synthèse de simulation : écarts tirés des indicateurs serveur, résolution partielle dite", () => {
+  const q = (v) => `${v} pièces`, d = (x) => x;
+  const base = { shortfall: 430, stockout_days: 41, first_stockout: "2025-08-24", end_stock: 0, unknown_days: 0 };
+  const scen = { shortfall: 370, stockout_days: 36, first_stockout: "2025-08-24", end_stock: 0, unknown_days: 0 };
+  assert.deepEqual(Q.simulationSummary(base, scen, { q, d }), [
+    "Le scénario réduit le manque projeté de 60 pièces et réduit la durée de rupture de 5 jours.",
+    "La première rupture reste prévue le 2025-08-24.",
+    "Un manque de 370 pièces reste projeté : la situation n'est pas entièrement résolue."]);
+  const fixed = Q.simulationSummary(base, { shortfall: 0, stockout_days: 0, first_stockout: null, end_stock: 12, unknown_days: 2 }, { q, d });
+  assert.equal(fixed[0], "Le scénario supprime le manque projeté (430 pièces sans nouvelle commande) et réduit la durée de rupture de 41 jours.");
+  assert.ok(fixed.includes("Plus aucune rupture projetée sur la période (elle l'était le 2025-08-24)."));
+  assert.ok(fixed.includes("Stock en fin de période : 12 pièces (0 pièces sans nouvelle commande)."));
+  assert.ok(fixed.includes("2 jours sans prévision : le manque n'y est pas évalué."));
+  const none = { shortfall: 0, stockout_days: 0, first_stockout: null, end_stock: 5, unknown_days: 0 };
+  assert.deepEqual(Q.simulationSummary(none, none, { q, d }), ["Aucun manque n'est projeté, avec ou sans cette hypothèse."]);
+  const worse = Q.simulationSummary(base, { ...base, shortfall: 450, stockout_days: 43, first_stockout: "2025-08-23" }, { q, d });
+  assert.equal(worse[0], "Le scénario augmente le manque projeté de 20 pièces et allonge la durée de rupture de 2 jours.");
+  assert.equal(worse[1], "La première rupture est avancée du 2025-08-24 au 2025-08-23.");
+  assert.deepEqual(Q.simulationSummary(null, scen), []);
+  assert.deepEqual(Q.simulationSummary({ shortfall: null }, { shortfall: null }), []);
+});

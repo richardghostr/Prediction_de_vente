@@ -53,6 +53,7 @@
   --obs: #257de0;
   --fc: #e0621f; /* M06-L04 (D-M06-47) : 3,54:1 sur la surface, 3,32:1 sur le fond (était #f47230, 2,88:1) */
   --cmp: #7d8b99;
+  --div-up: var(--obs); --div-down: #a3449a; /* M06-L06 : contributions (validées, deux teintes + étiquettes) */
   --sim: #00a383;
   --rupture: var(--critical);
   --na: #c3ccd5;
@@ -108,7 +109,7 @@
     --warning: #f2b632; --warning-ink: #f7cd6b; --warning-soft: #2e2510;
     --serious: #f0915e; --serious-ink: #f5ae86; --serious-soft: #321d12;
     --critical: #ef6b6c; --critical-ink: #f59293; --critical-soft: #341819;
-    --obs: #338ced; --fc: #e76624; --cmp: #8899a9; --sim: #00a888; --na: #42566b;
+    --obs: #338ced; --fc: #e76624; --cmp: #8899a9; --sim: #00a888; --na: #42566b; --div-down: #cf6ec4;
     --nav-top: #0d2233; --nav-bottom: #081826; --nav-hover: #143246; --nav-active: #18404a;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4); --shadow: 0 1px 2px rgba(0, 0, 0, .45);
     --shadow-lg: 0 16px 36px -8px rgba(0, 0, 0, .6); --overlay: rgba(0, 0, 0, .55);
@@ -126,7 +127,7 @@
   --warning: #f2b632; --warning-ink: #f7cd6b; --warning-soft: #2e2510;
   --serious: #f0915e; --serious-ink: #f5ae86; --serious-soft: #321d12;
   --critical: #ef6b6c; --critical-ink: #f59293; --critical-soft: #341819;
-  --obs: #338ced; --fc: #e76624; --cmp: #8899a9; --sim: #00a888; --na: #42566b;
+  --obs: #338ced; --fc: #e76624; --cmp: #8899a9; --sim: #00a888; --na: #42566b; --div-down: #cf6ec4;
   --nav-top: #0d2233; --nav-bottom: #081826; --nav-hover: #143246; --nav-active: #18404a;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4); --shadow: 0 1px 2px rgba(0, 0, 0, .45);
   --shadow-lg: 0 16px 36px -8px rgba(0, 0, 0, .6); --overlay: rgba(0, 0, 0, .55);
@@ -833,6 +834,19 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .wq.is-detail .wq-list { display: none; }
 .wq-empty { padding: 20px 0; }
 @media (max-width: 860px) { .wq-opt { display: none; } }
+.wq-m { display: none; }
+/* M06-L06-A (D) : file compacte sur téléphone. Produit + magasin dans la même cellule, une situation, le disponible et
+   une flèche vers la fiche ; magasin, proposition et suivi restent dans la fiche (aucune information supprimée). */
+@media (max-width: 600px) {
+  .wq-m-opt { display: none; }
+  .wq-table .wq-m { display: block; }
+  .wq-table .wq-open { display: flex; justify-content: space-between; gap: 6px; min-height: 32px; }
+  .wq-table .wq-open .wq-m { display: inline-flex; color: var(--ink-3); }
+  .wq-table .wq-open .wq-m svg { width: 14px; height: 14px; }
+  .wq-table .tag { white-space: normal; }
+}
+/* aide des raccourcis clavier inutile sur un appareil tactile sans clavier */
+@media (hover: none) and (pointer: coarse) { .kbd-hint { display: none; } }
 
 /* Fiche */
 .fi-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -876,3 +890,52 @@ ol.tl { margin: 6px 0 0 18px; padding: 0; }
 .sit-decide .card-head .btn { white-space: nowrap; flex: none; }
 .stk-banner details summary { cursor: pointer; }
 .stk-banner .xs { margin: 2px 0; }
+
+/* M06-L06-A (B) : projection compacte (stock nul ou constant) : résumé + chronologie, courbe sur demande */
+.proj-compact { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--border-strong); background: var(--surface-2); border-radius: 0 6px 6px 0; }
+.proj-compact p { margin: 0 0 6px; }
+.proj-wrap [hidden] { display: none !important; }
+.proj-timeline { margin: 6px 0 8px; padding-left: 1.2em; }
+.proj-timeline li { margin: 2px 0; }
+.proj-compact [data-proj-curve] { margin-left: 6px; vertical-align: middle; }
+/* M06-L06-A (C) : synthèse déterministe d'une simulation */
+.sim-summary { margin: 4px 0 8px; padding: 8px 12px; border-left: 3px solid var(--sim); background: var(--surface-2); border-radius: 0 6px 6px 0; font-size: 14px; }
+
+/* M06-L06 : Analyses des ventes */
+.sa-head h1 { margin: 0; }
+.sa-head p { margin: 4px 0 12px; max-width: 72ch; }
+.sa-tabs { margin-bottom: 12px; flex-wrap: wrap; }
+.sa-tabs a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--r-sm); color: var(--ink-3);
+  font-weight: 550; font-size: var(--fs-sm); text-decoration: none; }
+.sa-tabs a:hover { color: var(--ink); }
+.sa-tabs a.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--border-strong); }
+.sa-filters { padding: 12px 14px; margin-bottom: 12px; display: grid; gap: 8px; }
+.sa-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.sa-row label { display: grid; gap: 2px; }
+.sa [hidden] { display: none !important; }
+.sa-custom, .sa-ccustom { display: inline-flex; gap: 8px; }
+.sa-q { flex: 1 1 220px; max-width: 340px; }
+.sa-context { margin: 4px 0 10px; }
+.sa-periods { margin: 0 0 4px; }
+.sa-notes { margin: 2px 0; color: var(--ink-2); display: flex; gap: 6px; align-items: flex-start; }
+.sa-notes svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.sa-summary { padding: 12px 16px; margin-bottom: 16px; border-left: 3px solid var(--obs); max-width: 100%; }
+.sa-summary p { margin: 0; max-width: 90ch; line-height: 1.55; }
+.sa-kpi .foot { display: grid; gap: 2px; }
+.sa-kpi .value { letter-spacing: 0; }
+.sa-chart, .sa-contrib, .sa-pv, .sa-perim, .sa-table, .sa-method { margin-bottom: 16px; }
+.sa-chart .card-head, .sa-table .card-head { flex-wrap: wrap; gap: 8px; }
+.sa-ts { height: 300px; }
+.sa-recon { margin-top: 10px; max-width: 520px; }
+.sa-recon caption { text-align: left; font-size: 12.5px; color: var(--ink-3); padding-bottom: 4px; }
+.sa-top { margin: 10px 0 0; columns: 2 320px; }
+.sa-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; margin: 0 0 8px; }
+.sa-dl dt { color: var(--ink-3); font-size: 12.5px; }
+.sa-dl dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sa-tools { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: center; }
+.sa-defs dt { font-weight: 650; margin-top: 8px; }
+.sa-defs dd { margin: 2px 0 0; max-width: 80ch; }
+.sa-method summary { padding: 12px 16px; cursor: pointer; }
+.sv-list { margin: 0; padding: 0; }
+.sv-item { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+@media (max-width: 600px) { .sa-ts { height: 240px; } .sa-row > * { flex: 1 1 100%; } .sa-custom, .sa-ccustom { flex-wrap: wrap; } }

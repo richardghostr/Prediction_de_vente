@@ -5,6 +5,7 @@
 import { api } from "../../api.js";
 import { $, date, dateTime, esc, exportButton, icon, num, storeName, toast, toastError } from "../../ui.js";
 import { LEVELS } from "../../motifs.js";
+import { plur } from "./common.js";
 
 // ---------------------------------------------------------------- bandeau des recommandations
 export function recBanner(s, c) {
@@ -126,7 +127,7 @@ export function situation(body, c, s) {
       <div class="sub">Ce que vous pouvez faire du résultat ; un niveau n'est pas une garantie de réussite</div></div></div>
       <ul class="sit-list">${["A", "B", "C"].map((k) => `<li><a href="${toQueue({ level: k })}"><span class="sit-il"><span class="badge ${LEVELS[k].cls}">${k}</span> ${esc(LEVELS[k].name)}</span><span class="sit-iv"><b class="num">${num(lv[k] || 0, 0)}</b> <span class="muted">référence${(lv[k] || 0) === 1 ? "" : "s"}</span></span></a>
         <span class="xs muted">${esc(LEVELS[k].text)}</span></li>`).join("")}</ul>
-      <p class="small sit-data">${num(q.recommandation_calculee || 0, 0)} référence(s) avec une recommandation · ${num(q.donnees_manquantes || 0, 0)} sans relevé de stock.
+      <p class="small sit-data">${plur(q.recommandation_calculee || 0, "référence")} avec une recommandation · ${num(q.donnees_manquantes || 0, 0)} sans relevé de stock.
         ${c.canWrite ? `<a href="${c.href("stocks", { tab: "preparation" })}">Ce qu'il manque et comment le compléter</a>` : ""}</p></section>`;
   body.innerHTML = `${facts}<div class="sit-grid">${decide}<div class="sit-side">${inds}${levels}</div></div>
     <p class="xs muted">${esc(s.note || "")} Horizon ne passe aucune commande.</p>`;

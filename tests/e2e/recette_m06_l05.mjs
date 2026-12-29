@@ -162,6 +162,12 @@ try {
   const simTxt = await ev("document.querySelector('#stk-sim-out')?.innerText || ''");
   clean("Résultat de simulation", simTxt);
   check("P-12 : comparaison Référence / Scénario / Différence et « aucune donnée modifiée »", /Référence/.test(simTxt) && /Scénario/.test(simTxt) && /Différence/.test(simTxt) && /aucune donnée/i.test(simTxt), simTxt.slice(0, 200));
+  // M06-L06-A (C, D) : référence nommée, synthèse déterministe tirée des indicateurs du serveur, aucune date ISO
+  const simSum = await ev("document.querySelector('[data-sim-summary]')?.innerText || ''");
+  check("L06-A : référence de simulation nommée (« sans nouvelle commande ») et synthèse des écarts affichée",
+    /Sans nouvelle commande/.test(simTxt) && /sans nouvelle commande/.test(simTxt.split("\n").find((l) => /Stock minimal projeté|Référence :/.test(l)) || simTxt) && simSum.length > 20 && /manque|rupture|stock/i.test(simSum),
+    simSum.slice(0, 200));
+  check("L06-A : aucune date ISO dans le résultat de simulation (mode simple)", !/\b\d{4}-\d{2}-\d{2}\b/.test(simTxt), (simTxt.match(/.{0,40}\d{4}-\d{2}-\d{2}.{0,20}/) || [""])[0]);
   // réponse ancienne : deux envois immédiats, seule la plus récente s'affiche
   await ev(`(() => { const f = document.querySelector('#stk-sim'); f.receipt_delay_days.value = '1'; f.requestSubmit(); f.receipt_delay_days.value = '4'; f.requestSubmit(); return true; })()`);
   await t.waitFor("document.querySelector('#stk-sim-out')?.dataset.simState === 'disponible'", 20000); await sleep(1200);
@@ -303,17 +309,44 @@ try {
       clean(label, txt, "fixture");
     });
   }
-  // S-04 réception partielle (aucune commande partiellement reçue ouverte dans le jeu M05 réutilisé)
-  await withFixture("/inventory/items/M1/LAIT-001", (d) => {
-    d.orders = [{ order_id: "CMD-FIX", line_id: "1", supplier_id: "F1", ordered_quantity: 24, received: 10, remaining: 14, status: "partiellement_recue", expected_receipt_date: d.reference_date }];
-    d.item.open_orders = 1; d.item.on_order = 14;
-  }, async () => {
-    await fiche("M1|LAIT-001");
+  // S-04 réception partielle — M06-L06-A (F) : cas RÉEL. Une ligne de commande (24) et une réception partielle (10)
+  // sont publiées par l'API d'import (identifiants uniques à chaque passe, connues la veille de la décision), puis la
+  // fiche est lue sur le vrai service ; un recalcul synchrone rétablit ensuite des recommandations du jour.
+  const s04 = await ev(`(async () => {
+    const H = { "X-CSRF-Token": decodeURIComponent((document.cookie.match(/horizon_csrf=([^;]+)/) || [])[1] || "") };
+    const base = "/api/spaces/" + encodeURIComponent(${JSON.stringify(S)}) + "/inventory";
+    const used = new Set(["LAIT-001", "YAOURT", "BEURRE", "FROM-KG", "PIECE-RARE", "PROMO-1"]);
+    const items = await (await fetch(base + "/items?size=200&sort=produit", { credentials: "same-origin" })).json();
+    const row = (items.rows || []).find((x) => !used.has(x.product_id) && x.unit) || (items.rows || [])[0];
+    if (!row) return { error: "aucune référence" };
+    const od = items.reference_date, prev = new Date(Date.parse(od + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+    const known = prev + "T" + new Date().toISOString().slice(11, 19);
+    const id = "S04-" + Date.now();
+    const pub = async (kind, header, cells) => {
+      const fd = new FormData(); fd.append("file", new Blob([header + "\n" + cells.join(",") + "\n"], { type: "text/csv" }), kind + ".csv");
+      const pv = await fetch(base + "/imports/preview?kind=" + kind, { method: "POST", body: fd, headers: H, credentials: "same-origin" });
+      if (!pv.ok) return "preview " + pv.status;
+      const p = await pv.json();
+      const pb = await fetch(base + "/imports/publish", { method: "POST", credentials: "same-origin", headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ upload_id: p.upload_id, mapping: Object.fromEntries(p.columns.map((c) => [c, c])), constants: {}, known_at: known }) });
+      return pb.status;
+    };
+    const a = await pub("purchase_order_line", "order_id,line_id,supplier_id,store_id,product_id,ordered_quantity,cancelled_quantity,unit,order_date,expected_receipt_date,status",
+      [id, "1", "F1", row.store_id, row.product_id, "24", "0", row.unit, prev, od, "partiellement_recue"]);
+    const b = await pub("receipt", "receipt_id,order_id,line_id,store_id,product_id,received_quantity,unit", ["R-" + id, id, "1", row.store_id, row.product_id, "10", row.unit]);
+    return { id, ref: row.store_id + "|" + row.product_id, a, b };
+  })()`);
+  console.log("S-04 réel :", JSON.stringify(s04));
+  if (s04.a === 200 && s04.b === 200) {
+    await fiche(s04.ref);
     await ev("document.querySelectorAll('#stk-detail details').forEach((x) => { x.open = true; }), true");
     const txt = await ficheText();
-    check("S-04 réception partielle : « partiellement reçue », commandé, reçu et reste distincts, reste à recevoir chiffré",
-      /partiellement reçue/.test(txt) && /Reste/.test(txt) && /reste à recevoir 14/.test(txt) && !/partiellement_recue/.test(txt), "", "fixture");
-  });
+    check("S-04 réception partielle (réel) : « partiellement reçue », commandé, reçu et reste distincts, reste à recevoir chiffré",
+      txt.includes(s04.id) && /partiellement reçue/.test(txt) && /Reste/.test(txt) && /reste à recevoir 14/.test(txt) && !/partiellement_recue/.test(txt),
+      (txt.match(new RegExp(".{0,120}" + s04.id + ".{0,160}")) || [txt.slice(0, 200)])[0], "réel");
+    const rc = await api("POST", `/api/spaces/${encodeURIComponent(S)}/inventory/recommendations/compute`, { decision_date: null });
+    console.log("S-04 réel : recalcul", rc.status);
+  } else check("S-04 réception partielle (réel) : publication de la commande et de la réception", false, JSON.stringify(s04), "réel");
   // S-21 recommandation devenue obsolète
   await withFixture("/inventory/items/M1/LAIT-001", (d) => { d.stale.stale = true; Object.assign(d.stale.freshness, { status: "perimee", status_text: "Recommandation périmée", actionable: false, message: "Les données ont changé depuis ce calcul : recalculez avant de décider." }); }, async () => {
     await fiche("M1|LAIT-001");

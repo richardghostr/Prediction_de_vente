@@ -6,7 +6,7 @@
 // remplace jamais une plus récente (séquenceur) ; « Rétablir l'initial » efface le scénario et redessine la référence.
 import { api } from "../../api.js";
 import { $, date, esc, icon, num } from "../../ui.js";
-import { SCENARIO_FIELDS as FIELDS, latest, validateScenario as validate } from "../../stock_queue.js";
+import { SCENARIO_FIELDS as FIELDS, latest, simulationSummary, validateScenario as validate } from "../../stock_queue.js";
 import { isNum, qty } from "./common.js";
 
 export function simulatorHtml(c, r) {
@@ -100,15 +100,20 @@ function resultHtml(s, d, stale, expert = false) {
   };
   const row = (label, k, unit = true) => `<tr><th scope="row">${label}</th><td class="r">${m(s.base, k, unit)}</td><td class="r">${m(s.scenario, k, unit)}</td><td class="r">${diff(k, unit)}</td></tr>`;
   const sc = s.scenario || {};
+  const jours = (n) => `${num(n, 0)}\u00a0jour${n >= 2 ? "s" : ""}`;
   const risks = [];
-  if (sc.shortfall > 0) risks.push(`manque projeté restant de ${qty(sc.shortfall, u)} sur ${num(sc.stockout_days, 0)} jour(s)${sc.first_stockout ? `, dès le ${date(sc.first_stockout)}` : ""}`);
-  if (sc.unknown_days) risks.push(`${num(sc.unknown_days, 0)} jour(s) où le stock projeté est inconnu (prévision indisponible) : aucun manque n'y est évalué`);
-  if (sc.days_below_minimum) risks.push(`${num(sc.days_below_minimum, 0)} jour(s) sous le stock minimal saisi`);
+  if (sc.shortfall > 0) risks.push(`manque projeté restant de ${qty(sc.shortfall, u)} sur ${jours(sc.stockout_days)}${sc.first_stockout ? `, dès le ${date(sc.first_stockout)}` : ""}`);
+  if (sc.unknown_days) risks.push(`${jours(sc.unknown_days)} où le stock projeté est inconnu (prévision indisponible) : aucun manque n'y est évalué`);
+  if (sc.days_below_minimum) risks.push(`${jours(sc.days_below_minimum)} sous le stock minimal saisi`);
+  const ref = s.reference || { label: "Référence (calcul)", text: "" };
+  const summary = simulationSummary(s.base, s.scenario, { q: (v) => qty(v, u), d: date });
   return `<div class="sim-result" data-sim-result>
     ${stale ? `<div class="banner warning">${icon("warning")}<div><b>Résultat ancien</b> : calculé sur un autre jeu de recommandations que celui affiché. Rechargez la fiche avant de vous en servir.</div></div>` : ""}
-    <p class="small"><b>Hypothèses :</b> ${s.hypotheses.length ? s.hypotheses.map(esc).join(" ; ") : "aucune (référence seule)"}.</p>
+    ${summary.length ? `<p class="sim-summary" data-sim-summary><b>En bref :</b> ${summary.map(esc).join(" ")}</p>` : ""}
+    <p class="small"><b>Hypothèses :</b> ${s.hypotheses.length ? s.hypotheses.map((h) => esc(expert ? h : String(h).replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_, iso) => date(iso)))).join(" ; ") : "aucune (référence seule)"}.</p>
+    <p class="xs muted" data-sim-reference><b>Référence comparée : ${esc(ref.label)}</b>${ref.text ? ` (${esc(ref.text)})` : ""}.</p>
     <div class="table-wrap"><table class="t sim-table"><caption class="sr-only">Référence, scénario simulé et différences</caption>
-      <thead><tr><th scope="col"></th><th scope="col" class="r">Référence (calcul)</th><th scope="col" class="r">Scénario</th><th scope="col" class="r">Différence</th></tr></thead><tbody>
+      <thead><tr><th scope="col"></th><th scope="col" class="r">Référence : ${esc(ref.label.toLowerCase())}</th><th scope="col" class="r">Scénario</th><th scope="col" class="r">Différence</th></tr></thead><tbody>
       ${row("Stock minimal projeté", "min_stock")}${row("Stock en fin de période", "end_stock")}${row("Manque projeté", "shortfall")}
       ${row("Jours de rupture", "stockout_days", false)}${sc.days_below_minimum != null ? row("Jours sous le stock minimal", "days_below_minimum", false) : ""}
       <tr><th scope="row">Première rupture</th><td class="r">${s.base?.first_stockout ? date(s.base.first_stockout) : "aucune"}</td><td class="r">${sc.first_stockout ? date(sc.first_stockout) : "aucune"}</td><td></td></tr>

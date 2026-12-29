@@ -109,3 +109,60 @@ export function validateScenario(values) {
   return { errs, body };
 }
 
+
+// M06-L06-A (B) : forme d'une projection. « nulle » / « constante » : la courbe n'apporte rien de plus qu'une phrase ;
+// la fiche montre alors une chronologie compacte (événements et quantités publiés), la courbe reste disponible.
+// Toute réception, valeur négative, jour inconnu ou variation garde la courbe. Rien n'est extrapolé.
+export function projectionShape(days) {
+  const proj = days.filter((x) => x.inProj);
+  const known = proj.filter((x) => typeof x.proj === "number");
+  const out = { kind: "courbe", from: proj[0]?.date || null, to: proj[proj.length - 1]?.date || null,
+    days: proj.length, short: 0, shortDays: 0, value: null };
+  for (const x of proj) if (x.short > 0) { out.short += x.short; out.shortDays += 1; }
+  if (!proj.length || known.length !== proj.length) return out;
+  if (days.some((x) => x.rc > 0 || x.rp > 0 || (x.obs != null && x.obs < 0) || x.scen != null)) return out;
+  const v = known[0].proj;
+  if (!known.every((x) => x.proj === v)) return out;
+  out.value = v;
+  out.kind = v === 0 ? "nulle" : out.short > 0 ? "courbe" : "constante";
+  return out;
+}
+
+// M06-L06-A (C) : synthèse déterministe d'une simulation, tirée des SEULS indicateurs publiés par le serveur
+// (`base` = projection sans nouvelle commande, `scenario` = avec l'hypothèse). Aucune cause, aucune extrapolation :
+// un manque réduit mais non nul est dit « non entièrement résolu ». `q(v)` met en forme une quantité, `d(s)` une date.
+export function simulationSummary(base, scen, { q = String, d = String } = {}) {
+  if (!base || !scen) return [];
+  const out = [];
+  const num = (v) => typeof v === "number" && Number.isFinite(v);
+  const bs = base.shortfall, ss = scen.shortfall;
+  const parts = [];
+  if (num(bs) && num(ss)) {
+    const dv = ss - bs;
+    if (bs === 0 && ss === 0) parts.push("aucun manque n'est projeté, avec ou sans cette hypothèse");
+    else if (ss === 0) parts.push(`le scénario supprime le manque projeté (${q(bs)} sans nouvelle commande)`);
+    else if (dv < 0) parts.push(`le scénario réduit le manque projeté de ${q(-dv)}`);
+    else if (dv > 0) parts.push(`le scénario augmente le manque projeté de ${q(dv)}`);
+    else parts.push(`le manque projeté ne change pas (${q(ss)})`);
+  }
+  const bd = base.stockout_days, sd = scen.stockout_days;
+  if (num(bd) && num(sd) && bd !== sd && !(bs === 0 && ss === 0)) {
+    const n = Math.abs(sd - bd);
+    parts.push(`${sd < bd ? "réduit" : "allonge"} la durée de rupture de ${n} jour${n >= 2 ? "s" : ""}`);
+  }
+  if (parts.length) {
+    const s = parts.join(" et ");
+    out.push(s.charAt(0).toUpperCase() + s.slice(1) + ".");
+  }
+  const bf = base.first_stockout, sf = scen.first_stockout;
+  if (bf && sf && bf === sf) out.push(`La première rupture reste prévue le ${d(sf)}.`);
+  else if (bf && sf) out.push(`La première rupture est ${sf > bf ? "repoussée" : "avancée"} du ${d(bf)} au ${d(sf)}.`);
+  else if (bf && !sf) out.push(`Plus aucune rupture projetée sur la période (elle l'était le ${d(bf)}).`);
+  else if (!bf && sf) out.push(`Une rupture apparaît le ${d(sf)}.`);
+  if (num(ss) && ss > 0 && num(bs) && ss < bs) out.push(`Un manque de ${q(ss)} reste projeté : la situation n'est pas entièrement résolue.`);
+  if (num(scen.end_stock) && num(base.end_stock) && scen.end_stock !== base.end_stock) {
+    out.push(`Stock en fin de période : ${q(scen.end_stock)} (${q(base.end_stock)} sans nouvelle commande).`);
+  }
+  if (scen.unknown_days > 0) out.push(`${scen.unknown_days} jour${scen.unknown_days >= 2 ? "s" : ""} sans prévision : le manque n'y est pas évalué.`);
+  return out;
+}

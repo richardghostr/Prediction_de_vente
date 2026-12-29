@@ -6,7 +6,7 @@
 import { api } from "../../api.js";
 import { $, date, esc, icon, num, toast } from "../../ui.js";
 import { RECON } from "../../motifs.js";
-import { qty, unitWord } from "./common.js";
+import { plur, qty, unitWord } from "./common.js";
 
 export const STATUS_OPTS = [["suivie", "Suivie : je retiens la quantité proposée"], ["modifiee", "Modifiée : je retiens une autre quantité"],
   ["refusee", "Refusée : je ne commande pas"], ["reportee", "Reportée : je décide plus tard"], ["commande_externe", "Commande passée hors proposition"]];
@@ -24,7 +24,7 @@ export function decisionHtml(c, d, r, j, motifs) {
   const notToday = fresh && fresh.status !== "actuelle";
   const state = cur ? `<dl class="dl small dec-state" data-dec-status="${esc(cur.status || "")}">
       <dt>Proposé (calcul du ${date(cur.decision_date)})</dt><dd>${cur.proposal != null ? qty(cur.proposal, cur.unit) : '<span class="muted">aucune quantité proposée</span>'}</dd>
-      <dt>Déclaré (votre retour)</dt><dd><b>${esc(cur.status_text)}</b>${cur.retained_quantity != null ? ` · ${qty(cur.retained_quantity, cur.unit)}` : ""}${cur.feedback_corrections ? ` <span class="xs muted">(${num(cur.feedback_corrections, 0)} correction(s), historique conservé)</span>` : ""}</dd>
+      <dt>Déclaré (votre retour)</dt><dd><b>${esc(cur.status_text)}</b>${cur.retained_quantity != null ? ` · ${qty(cur.retained_quantity, cur.unit)}` : ""}${cur.feedback_corrections ? ` <span class="xs muted">(${plur(cur.feedback_corrections, "correction")}, historique conservé)</span>` : ""}</dd>
       <dt>Commandé (commandes importées)</dt><dd>${esc(RECON[cur.reconciliation] || cur.reconciliation || "inconnu")}</dd>
     </dl>` : `<p class="small muted">Aucune décision figée pour cette référence dans le jeu affiché${r ? "" : " (recommandations non calculées)"} : rien à déclarer.</p>`;
   let form = "";

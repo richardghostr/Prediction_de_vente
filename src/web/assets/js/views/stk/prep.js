@@ -2,7 +2,7 @@
 // M05-L09/L10 sans changement de règle ; ajout : retour à la référence d'origine après une saisie (P-14).
 import { api } from "../../api.js";
 import { $, $$, empty, esc, icon, num, skeleton, storeName, toast, toastError } from "../../ui.js";
-import { TABLE_LABEL } from "./common.js";
+import { plur, TABLE_LABEL } from "./common.js";
 import { parseRef } from "../../stock_queue.js";
 
 // ---------------------------------------------------------------- préparation des données
@@ -17,7 +17,7 @@ export async function preparation(body, c, alive, s) {
       <div class="card"><div class="card-head"><div><h2>Ce qui permet le calcul</h2><div class="sub">${esc(d.note)}</div></div></div>
         <div class="card-body"><ul class="list">${d.checks.map((k) => `<li class="list-item">${icon(k.ok ? "good" : "warning")} <span>${esc(k.text)}</span></li>`).join("")}</ul>
         ${d.reasons.length ? `<h3>Pourquoi certains calculs sont indisponibles</h3>${d.reasons.map((x) => `<div class="alert ${x.level === "C" ? "serious" : "warning"}"><div>
-          <div class="t">${esc(x.text)} · <span class="num">${num(x.count, 0)}</span> produit(s)</div>
+          <div class="t">${esc(x.text)} · <span class="num">${num(x.count, 0)}</span> produit${x.count >= 2 ? "s" : ""}</div>
           ${x.missing ? `<div class="small">Information manquante : ${esc(x.missing)}</div>` : ""}
           <div class="small">${x.user_fixable ? `Action : ${esc(x.next_action)}${x.form ? ` · <button class="btn ghost sm" data-form="${esc(x.form)}">Formulaire</button>` : ""}` : `Limite du moteur ou de l'historique : ${esc(x.next_action || "aucune action de votre part ne la lève")}`}</div></div></div>`).join("")}`
           : d.computed ? '<p class="small">Aucun motif d\'indisponibilité dans le dernier calcul.</p>' : '<p class="small muted">Les motifs apparaissent après un premier calcul.</p>'}</div></div>
@@ -140,7 +140,7 @@ export async function imports(body, c, alive) {
 
 function previewHtml(p) {
   const prop = Object.fromEntries((p.proposal || []).map((x) => [x.field, x]));
-  return `<div style="margin-top:12px"><p class="small"><b>${esc(p.label)}</b> · ${num(p.rows, 0)} ligne(s) lue(s) · ${p.notes.map(esc).join(" ")}</p>
+  return `<div style="margin-top:12px"><p class="small"><b>${esc(p.label)}</b> · ${plur(p.rows, "ligne")} lue${p.rows >= 2 ? "s" : ""} · ${p.notes.map(esc).join(" ")}</p>
     <form id="stk-pub" class="stack">
     <div class="table-wrap"><table class="t"><caption class="sr-only">Correspondance des champs du fichier</caption><thead><tr><th>Champ</th><th>Colonne du fichier</th><th>Ou valeur pour toutes les lignes</th><th>Proposition</th></tr></thead>
     <tbody>${p.fields.filter((f) => f.name !== "known_at").map((f) => `<tr><td>${esc(f.name)}${f.required ? ' <span class="req">*</span>' : ""}<div class="xs muted">${esc(f.description || "")}</div></td>
@@ -170,7 +170,7 @@ function wirePublish(out, c, p) {
     try {
       const r = await api.inv.publish(c.space, { upload_id: p.upload_id, mapping, constants, known_at: knownAt });
       res.innerHTML = `<div class="banner ${r.status === "importe" ? "info" : "warning"}">${icon(r.status === "importe" ? "good" : "info")}<div>
-        <b>${r.status === "importe" ? `${num(r.accepted, 0)} ligne(s) publiée(s)` : "Déjà importé à l'identique : rien n'a changé"}</b>${r.rejected ? ` · ${num(r.rejected, 0)} ligne(s) rejetée(s)` : ""}${issues(r)}</div></div>`;
+        <b>${r.status === "importe" ? `${plur(r.accepted, "ligne")} publiée${r.accepted >= 2 ? "s" : ""}` : "Déjà importé à l'identique : rien n'a changé"}</b>${r.rejected ? ` · ${plur(r.rejected, "ligne")} rejetée${r.rejected >= 2 ? "s" : ""}` : ""}${issues(r)}</div></div>`;
       f.querySelector("button[type=submit]").disabled = true;
     } catch (err) {
       res.innerHTML = `<div class="banner warning">${icon("warning")}<div><b>Rien n'a été publié.</b> ${esc(err.message)}</div></div>`;

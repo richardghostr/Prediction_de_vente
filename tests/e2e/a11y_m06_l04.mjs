@@ -413,7 +413,7 @@ async function stockAudit(t, base, space, route) {
           const raw = await t.send("Fetch.getResponseBody", { requestId: p.requestId });
           const d = JSON.parse(raw.base64Encoded ? Buffer.from(raw.body, "base64").toString("utf8") : raw.body);
           for (const x of d.snapshots || []) if (typeof x.quantity === "number") x.quantity = kind === "zero" ? 0 : -3;
-          if (kind === "zero" && d.recommendation) for (const x of d.recommendation.projection_days || []) { x.sellable_end = 0; x.shortfall = 0; }
+          if (kind === "zero" && d.recommendation) for (const x of d.recommendation.projection_days || []) { x.sellable_end = 0; x.shortfall = 0; x.receipts_confirmed = 0; x.receipts_planned = 0; }
           await t.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }], body: Buffer.from(JSON.stringify(d)).toString("base64") });
         } catch { await t.send("Fetch.continueRequest", { requestId: p.requestId }).catch(() => {}); }
       }
@@ -421,6 +421,16 @@ async function stockAudit(t, base, space, route) {
     try {
       await t.goto(`${base}/#/${encodeURIComponent(space)}/stocks${FICHE}`); await t.settled(20000);
       await t.waitFor("!!document.querySelector('#stk-detail .fi-sec')", 15000); await sleep(800);
+      // M06-L06-A (B) : projection entièrement nulle = résumé compact + chronologie + tableau ; la courbe reste
+      // accessible par « Afficher la courbe » et doit alors être nommée et tracée (aucune exigence retirée).
+      const cp = await t.eval(`(() => { const c = document.querySelector('[data-proj-compact]'); const tb = document.querySelector('[aria-labelledby=fi-risk] details.chart-alt table');
+        return { shown: !!c && !c.hidden, txt: c?.innerText || '', items: c ? c.querySelectorAll('.proj-timeline li').length : 0, rows: tb ? tb.querySelectorAll('tbody tr').length : 0,
+          btn: !!c?.querySelector('button[data-proj-curve][aria-controls=stk-proj]') }; })()`);
+      if (kind === "zero") {
+        check("projection entièrement nulle : résumé compact (« nul »), chronologie, tableau complet et bouton « Afficher la courbe »",
+          cp.shown && /nul/.test(cp.txt) && cp.items >= 2 && cp.rows > 0 && cp.btn, JSON.stringify(cp));
+        await t.eval("(document.querySelector('[data-proj-curve]')?.click(), true)"); await sleep(600);
+      } else check("projection avec relevé négatif : jamais en forme compacte (la courbe est gardée)", !cp.shown, JSON.stringify(cp));
       const g = await t.eval(`(() => { const box = document.querySelector('[aria-labelledby=fi-risk]'); const txt = box?.innerText || '';
         const ch = box?.querySelector('.chart'); const tb = box?.querySelector('table');
         return { chart: !!ch && (ch.getAttribute('aria-label') || '').length > 12, drawn: !!ch?.querySelector('canvas, svg'), rows: tb ? tb.querySelectorAll('tbody tr').length : 0,

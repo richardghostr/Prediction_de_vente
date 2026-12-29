@@ -51,7 +51,7 @@ export function promoHtml(r, c) {
   const nActive = p.declared.filter((x) => x.active).length;
   // L10-BIS §7 : six situations distinctes, jamais une optimisation de l'effet des promotions
   const status = `<dl class="dl small" data-promo-status>
-      <dt>Annoncées et connues au moment de la décision</dt><dd>${num(nActive, 0)}${p.declared.length > nActive ? ` (et ${num(p.declared.length - nActive, 0)} annulée(s))` : ""}</dd>
+      <dt>Annoncées et connues au moment de la décision</dt><dd>${num(nActive, 0)}${p.declared.length > nActive ? ` (et ${plur(p.declared.length - nActive, "annulée")})` : ""}</dd>
       <dt>Détectées dans les ventes</dt><dd>jamais : aucune promotion n'est déduite d'un pic de ventes</dd>
       <dt>Utilisées par la prévision</dt><dd>aucune : la prévision suppose des ventes sans promotion</dd>
       <dt>Signalées seulement</dt><dd>${active ? "oui : affichées ici et dans les priorités" : "aucune promotion active"}</dd>

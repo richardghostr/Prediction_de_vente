@@ -1,6 +1,7 @@
 """M06-L05 : extensions de PRÉSENTATION de l'inventaire (non scientifiques) — état du suivi, consultation, fraîcheur
 du relevé, jours d'ouverture déclarés, décomptes par fournisseur. Aucune règle de décision, aucun seuil, aucune
 écriture : seulement lire le journal M05 et l'index existant, filtrer et paginer."""
+import pandas as pd
 import pytest
 
 from tests.module05.test_m05_l09_api import computed, env, stocked  # noqa: F401  (fixtures partagées)
@@ -151,3 +152,67 @@ def test_list_prefetches_recent_sales_in_background_only_when_enabled(computed, 
     for th in [x for x in threading.enumerate() if x.name == "horizon-inv-sales"]:
         th.join(60)
     assert [k for k in V._sales_cache if k[0] == ws.slug]
+
+
+def test_simulation_names_its_reference_and_a_null_scenario_equals_it(computed):  # noqa: F811
+    """M06-L06-A (C) : la base comparée est nommée (« sans nouvelle commande ») ; un scénario sans commande ni stock
+    déclaré reproduit exactement cette base (la référence n'est ni la proposition ni une autre politique)."""
+    c, sid = computed["client"], computed["sid"]
+    done = 0
+    for r in _items(c, sid)["rows"]:
+        body = {"store": r["store_id"], "product": r["product_id"]}
+        a = c.post(f"/api/spaces/{sid}/inventory/simulate", json={**body, "quantity": 0})
+        if a.status_code != 200:
+            continue
+        d = a.json()
+        assert d["reference"]["kind"] == "sans_nouvelle_commande"
+        assert d["reference"]["label"] == "Sans nouvelle commande"
+        assert "sans la commande simulée ni la proposition" in d["reference"]["text"]
+        assert d["scenario"] == d["base"]
+        assert not any("commande hypothétique" in h for h in d["hypotheses"])
+        assert all(x["scenario"] == x["base"] for x in d["days"])
+        b = c.post(f"/api/spaces/{sid}/inventory/simulate", json={**body, "quantity": 50, "lead_days": 1}).json()
+        assert b["base"] == d["base"]                       # même référence, quelle que soit l'hypothèse
+        done += 1
+    assert done > 0, "au moins une référence simulable"
+
+
+def test_inventory_tables_cache_is_exact_isolated_and_follows_each_publication(computed):  # noqa: F811
+    """M06-L06-A (UX-52) : tables lues une fois par état du manifeste ; résultat identique à une lecture directe ;
+    copies rendues (le cache ne peut pas être altéré) ; toute publication change la clé. Dernier test du module :
+    il publie un lot (délai) dans l'espace partagé par les tests précédents."""
+    from src.inventory import contract as C
+    from src.inventory import store as ST
+    from src.inventory import views as V
+    from src.workspace.store import get_workspace
+    from tests.module05.test_m05_l09_api import _import
+    c, sid = computed["client"], computed["sid"]
+    ws = get_workspace(sid)
+    V._frames_cache.clear()
+    a = V._frames(ws)
+    assert len(V._frames_cache) == 1
+    for k in C.TABLES:
+        direct = ST.read(ws.path, k)
+        if direct is None or direct.empty:
+            assert a[k] is None
+        else:
+            pd.testing.assert_frame_equal(a[k], direct)
+    # un appelant qui modifie sa copie n'altère ni le cache ni l'appel suivant
+    k0 = next(k for k, f in a.items() if f is not None)
+    n0 = len(a[k0])
+    a[k0].drop(a[k0].index, inplace=True)
+    a[k0]["intrus"] = 1
+    b = V._frames(ws)
+    assert len(b[k0]) == n0 and "intrus" not in b[k0].columns
+    # publication d'un lot : nouvelle clé, la nouvelle ligne est vue immédiatement
+    before = len(b["lead_time"])
+    k_before = next(iter(V._frames_cache))
+    r = _import(c, sid, "lead_time", [{"effective_date": "2024-02-01", "supplier_id": "F1", "product_id": "007",
+                                       "nominal_days": "4"}], known_at="2024-07-14T22:00:00")
+    assert r.status_code == 200, r.text
+    after = V._frames(ws)
+    assert len(after["lead_time"]) == before + 1
+    assert list(V._frames_cache) != [k_before] and k_before[1] != V._manifest_digest(ws)
+    # invalidation explicite : le cache est vidé
+    V.invalidate(ws.slug if hasattr(ws, "slug") else sid)
+    assert len(V._frames_cache) == 0

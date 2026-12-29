@@ -62,7 +62,7 @@ function listHtml(c, st, d) {
   const shown = d.rows.length;
   const from = (d.page - 1) * d.size + (shown ? 1 : 0), to = (d.page - 1) * d.size + shown;
   return `<div class="wq-head"><h1 id="wq-t">Produits à suivre</h1>
-      <p class="small muted">${d.reference_date ? `Situation au ${date(d.reference_date)}` : "Aucune donnée datée"} · ordre : ${esc(SORT_LABEL[st.sort] || st.sort)}${c.singleKeys ? ' · <kbd class="kbd">J</kbd> / <kbd class="kbd">K</kbd> : suivante / précédente' : ""}</p></div>
+      <p class="small muted">${d.reference_date ? `Situation au ${date(d.reference_date)}` : "Aucune donnée datée"} · ordre : ${esc(SORT_LABEL[st.sort] || st.sort)}${c.singleKeys ? '<span class="kbd-hint"> · <kbd class="kbd">J</kbd> / <kbd class="kbd">K</kbd> : suivante / précédente</span>' : ""}</p></div>
     <form class="wq-filters" id="wq-f" role="search" aria-label="Filtrer la file">
       <div class="search wq-q">${icon("search")}<input class="input" name="q" value="${esc(st.q)}" placeholder="Produit ou magasin…" aria-label="Rechercher un produit ou un magasin"></div>
       <select class="select" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${FLAG_ORDER.map((x) => opt(x, FLAGS[x], st.flag)).join("")}</select>
@@ -103,23 +103,23 @@ function situationCell(r) {
 function tableHtml(c, st, d) {
   const ex = c.expert;
   return `<div class="table-wrap wq-wrap"><table class="t wq-table" id="wq-table"><caption class="sr-only">File de travail : une ligne par référence magasin × produit, ordre ${esc(SORT_LABEL[st.sort] || st.sort)}</caption>
-    <thead><tr><th scope="col">Produit</th><th scope="col">Magasin</th><th scope="col">Situation</th><th scope="col" class="r">Disponible</th>
-      <th scope="col" class="wq-opt">Prochain risque</th><th scope="col" class="wq-opt">Réception</th><th scope="col" class="r">Proposé</th>
-      <th scope="col" class="wq-opt">Décision humaine</th><th scope="col">Suivi</th>
+    <thead><tr><th scope="col">Produit</th><th scope="col" class="wq-m-opt">Magasin</th><th scope="col">Situation</th><th scope="col" class="r">Disponible</th>
+      <th scope="col" class="wq-opt">Prochain risque</th><th scope="col" class="wq-opt">Réception</th><th scope="col" class="r wq-m-opt">Proposé</th>
+      <th scope="col" class="wq-opt">Décision humaine</th><th scope="col" class="wq-m-opt">Suivi</th>
       ${ex ? '<th scope="col">Niveau</th><th scope="col" class="r">Couverture</th><th scope="col" class="r">Réservé</th><th scope="col">Relevé</th>' : ""}</tr></thead>
     <tbody>${d.rows.map((r) => {
       const key = refKey(r.store_id, r.product_id);
-      const human = r.level === "B" || r.level === "C" ? `oui (${r.level})` : r.level === "A" ? "vérifier" : "oui";
+      const human = r.level === "B" ? "oui : quantité à confirmer" : r.level === "C" ? "oui : quantité à décider" : r.level === "A" ? "vérifier" : "oui";
       return `<tr data-ref="${esc(key)}" class="${r.seen ? "is-seen" : ""}">
-        <th scope="row" class="strong"><a class="wq-open" href="${c.href("stocks", { tab: "produits", ...queueParams(st), p: key })}">${esc(r.product_id)}</a>${r.seen ? '<span class="sr-only"> (déjà consultée)</span>' : ""}</th>
-        <td>${esc(storeName(r.store_id))}</td>
+        <th scope="row" class="strong"><a class="wq-open" href="${c.href("stocks", { tab: "produits", ...queueParams(st), p: key })}">${esc(r.product_id)}<span class="wq-m">${icon("right")}</span></a><span class="wq-m xs muted">${esc(storeName(r.store_id))}</span>${r.seen ? '<span class="sr-only"> (déjà consultée)</span>' : ""}</th>
+        <td class="wq-m-opt">${esc(storeName(r.store_id))}</td>
         <td>${situationCell(r)}</td>
         <td class="r">${qty(r.available, r.unit)}${r.stock_freshness === "ancien" ? '<div class="xs muted">relevé ancien</div>' : ""}</td>
         <td class="wq-opt">${r.first_risk_date ? date(r.first_risk_date) : '<span class="muted">—</span>'}</td>
         <td class="wq-opt">${r.next_receipt ? date(r.next_receipt) : r.late_orders ? '<span class="tag serious">en retard</span>' : r.open_orders ? '<span class="muted">date inconnue</span>' : '<span class="muted">aucune</span>'}</td>
-        <td class="r">${isNum(r.proposal) ? qty(r.proposal, r.unit) : '<span class="muted">—</span>'}</td>
+        <td class="r wq-m-opt">${isNum(r.proposal) ? qty(r.proposal, r.unit) : '<span class="muted">—</span>'}</td>
         <td class="wq-opt small">${esc(human)}</td>
-        <td class="small" data-follow="${esc(r.follow)}">${esc(FOLLOW_SHORT[r.follow] || r.follow)}</td>
+        <td class="small wq-m-opt" data-follow="${esc(r.follow)}">${esc(FOLLOW_SHORT[r.follow] || r.follow)}</td>
         ${ex ? `<td>${r.level ? `<span class="badge ${LEVELS[r.level].cls}">${r.level}</span>` : "—"}</td><td class="r">${r.coverage_days == null ? "—" : `${num(r.coverage_days, 0)}\u00a0j`}</td><td class="r">${qty(r.reserved, r.unit)}</td><td class="small">${esc(STOCK_FRESH[r.stock_freshness] || "")}</td>` : ""}
       </tr>`;
     }).join("")}</tbody></table></div>`;
@@ -179,7 +179,7 @@ export function select(c) {
   if (!ref) {
     const last = det.dataset.ref;
     wq.classList.remove("is-detail");
-    det.innerHTML = split ? `<div class="wq-empty">${empty({ ic: "table", title: "Choisissez une référence", text: "La fiche s'affiche ici, à côté de la file. Flèches J / K pour passer d'une référence à l'autre." })}</div>` : "";
+    det.innerHTML = split ? `<div class="wq-empty">${empty({ ic: "table", title: "Choisissez une référence", text: "La fiche s'affiche ici, à côté de la file. Touches J / K pour passer d'une référence à l'autre." })}</div>` : "";
     delete det.dataset.ref;
     if (!split && last) {
       // retour depuis une fiche plein écran : défilement et focus restaurés sur la ligne d'origine

@@ -3,7 +3,7 @@
 import { api } from "../../api.js";
 import { $, $$, date, empty, esc, icon, num, skeleton, storeName } from "../../ui.js";
 import { LEVELS, RECON } from "../../motifs.js";
-import { clean, levelBadge, qty } from "./common.js";
+import { clean, levelBadge, plur, qty } from "./common.js";
 import { refKey } from "../../stock_queue.js";
 
 const LEVEL = LEVELS;
@@ -46,7 +46,7 @@ export async function followup(body, c, alive) {
   const resp = m.reponses || {};
   body.innerHTML = `
     <div class="banner info">${icon("info")}<div class="small">${esc(d.note)} Ces mesures décrivent vos décisions et vos données déclarées ; elles ne mesurent pas la qualité du moteur.</div></div>
-    ${d.illisibles || d.chaine_rompue ? `<div class="banner warning">${icon("warning")}<div class="small">${num(d.illisibles, 0)} enregistrement(s) illisible(s) et ${num(d.chaine_rompue, 0)} rupture(s) d'intégrité détectés dans le journal : ils ne sont jamais interprétés.</div></div>` : ""}
+    ${d.illisibles || d.chaine_rompue ? `<div class="banner warning">${icon("warning")}<div class="small">${plur(d.illisibles, "enregistrement")} illisible${d.illisibles >= 2 ? "s" : ""} et ${plur(d.chaine_rompue, "rupture")} d'intégrité détecté${d.illisibles + d.chaine_rompue >= 2 ? "s" : ""} dans le journal : ils ne sont jamais interprétés.</div></div>` : ""}
     <div class="card"><form class="toolbar" id="stk-jf" role="search">
       <label class="small">Du <input class="input" type="date" name="start" value="${esc(st.start)}"></label>
       <label class="small">au <input class="input" type="date" name="end" value="${esc(st.end)}"></label>
@@ -73,7 +73,7 @@ export async function followup(body, c, alive) {
         <details class="xs muted"><summary>Règles et effectifs</summary><ul>${Object.entries(a.rules).map(([k, r]) => `<li><b>${esc(ALERT_KIND[r.kind]?.[1] || r.kind)}</b> : ${esc(r.rule)}${r.min_n ? ` (effectif minimal ${num(r.min_n, 0)})` : ""} — limite : ${esc(r.limit)}</li>`).join("")}</ul>
           </details>
         ${evalHtml(a.evaluations)}</div></div>
-    <div class="card" style="margin-top:16px"><div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)"><span class="small"><b>${num(d.total, 0)}</b> décision(s)</span></div>
+    <div class="card" style="margin-top:16px"><div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)"><span class="small"><b>${num(d.total, 0)}</b> décision${d.total >= 2 ? "s" : ""}</span></div>
       ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table"><caption class="sr-only">Journal des décisions</caption><thead><tr><th scope="col">Date</th><th scope="col">Produit</th><th scope="col">Magasin</th>
         <th scope="col">Niveau</th><th class="r" scope="col">Proposé</th><th scope="col">Votre décision</th><th class="r stk-opt" scope="col">Retenu</th><th scope="col" class="stk-opt">Commande</th></tr></thead>
         <tbody>${d.rows.map((r) => `<tr class="click" tabindex="0" data-s="${esc(r.store_id)}" data-p="${esc(r.product_id)}"><td>${date(r.decision_date)}</td>
@@ -125,5 +125,5 @@ export async function suppliers(body, c, alive) {
       <td class="small">${lead(s.observed_lead)}</td>
       <td class="r stk-opt">${num(s.constraints_declared || 0, 0)}</td>
       <td class="r">${s.references_missing_info ? link(s, { flag: "a_examiner" }, num(s.references_missing_info, 0)) : "0"}</td></tr>`).join("")}</tbody></table></div>
-    ${d.unassigned_references ? `<p class="small" style="padding:10px 14px">${num(d.unassigned_references, 0)} référence(s) sans fournisseur déterminé : <a href="${c.href("stocks", { tab: "preparation", form: "item_setting" })}">déclarer le fournisseur</a>.</p>` : ""}</div>`;
+    ${d.unassigned_references ? `<p class="small" style="padding:10px 14px">${plur(d.unassigned_references, "référence")} sans fournisseur déterminé : <a href="${c.href("stocks", { tab: "preparation", form: "item_setting" })}">déclarer le fournisseur</a>.</p>` : ""}</div>`;
 }

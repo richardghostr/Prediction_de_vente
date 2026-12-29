@@ -45,6 +45,11 @@ _lock = threading.Lock()
 _sales_cache: "OrderedDict[Tuple, Dict[Tuple[str, str], List[Dict[str, Any]]]]" = OrderedDict()
 SALES_WINDOW_DAYS = 56
 _sales_load = threading.Lock()                          # une seule lecture des ventes à la fois (jamais deux en double)
+# M06-L06-A (UX-52) : tables d'inventaire lues une fois par état du manifeste. Les lots publiés sont immuables
+# (`store.import_table` n'écrit jamais dans un lot existant) : l'empreinte du manifeste (liste et empreintes des lots)
+# identifie exactement le contenu. Chaque appel reçoit des COPIES : un appelant ne peut pas altérer le cache.
+_frames_cache: "OrderedDict[Tuple[str, str], Dict[str, Optional[pd.DataFrame]]]" = OrderedDict()
+FRAMES_CACHE_MAX = 4
 
 
 class ViewError(ValueError):
@@ -59,6 +64,7 @@ def invalidate(slug: str) -> None:
             _cache.pop(k, None)
         for k in [k for k in _sales_cache if k[0] == slug]:
             _sales_cache.pop(k, None)
+        _frames_cache.clear()                           # clé = chemin + manifeste : vider tout reste exact et simple
 
 
 def _config_digest(ws) -> str:
@@ -138,12 +144,30 @@ def _dsv(ws) -> Optional[str]:
     return (V.read_current(ws.path) or {}).get("dataset_version_id")
 
 
+def _manifest_digest(ws) -> str:
+    import hashlib
+    f = Path(ws.path) / ST.MANIFEST
+    return hashlib.sha256(f.read_bytes() if f.exists() else b"-").hexdigest()
+
+
 def _frames(ws) -> Dict[str, Optional[pd.DataFrame]]:
-    out = {}
-    for k in C.TABLES:
-        f = ST.read(ws.path, k)
-        out[k] = f if f is not None and not f.empty else None
-    return out
+    key = (str(Path(ws.path).resolve()), _manifest_digest(ws))
+    with _lock:
+        hit = _frames_cache.get(key)
+        if hit is not None:
+            _frames_cache.move_to_end(key)
+    if hit is None:
+        hit = {}
+        for k in C.TABLES:
+            f = ST.read(ws.path, k)
+            hit[k] = f if f is not None and not f.empty else None
+        # le manifeste a-t-il changé pendant la lecture ? alors ne rien garder (lecture rejouée au prochain appel)
+        if _manifest_digest(ws) == key[1]:
+            with _lock:
+                _frames_cache[key] = hit
+                while len(_frames_cache) > FRAMES_CACHE_MAX:
+                    _frames_cache.popitem(last=False)
+    return {k: (None if f is None else f.copy()) for k, f in hit.items()}
 
 
 def _series_units(ws) -> Dict[Tuple[str, str], str]:
@@ -920,6 +944,10 @@ def simulate(ws, organization_id: str, body: Mapping[str, Any]) -> Dict[str, Any
                                         scen_days["sellable_end"])] if scen_days is not None else [],
             "cost": cost or {"status": "inconnu", "purchase": None, "currency": None},
             "waste": {"status": "non_calculable", "reason": "durées de vie et lots non simulés dans ce scénario"},
+            # M06-L06-A : la base comparée est nommée (jamais « le calcul » sans précision)
+            "reference": {"kind": "sans_nouvelle_commande", "label": "Sans nouvelle commande",
+                          "text": "projection à partir du dernier relevé et des commandes déjà connues, sans la "
+                                  "commande simulée ni la proposition (ventes perdues, réceptions avant ventes)"},
             "policy_alternatives": [],
             "policy_note": "Aucune politique alternative n'est qualifiée (L08-B) : seule la politique de référence "
                            "est simulée.",

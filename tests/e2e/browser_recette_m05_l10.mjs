@@ -188,6 +188,31 @@ async function main() {
   };
 
   // ------------------------------------------------ vue d'ensemble : jeu périmé puis recalcul en tâche de fond
+  // M06-L06-A : précondition rétablie à chaque passe (la recette ne dépend plus de l'ordre d'exécution). Si le jeu
+  // courant n'est plus périmé (passe précédente déjà recalculée), la même correction antidatée que la recette HTTP
+  // (relevé final de M1 / LAIT-001 au dernier jour de ventes, connu le jour de décision à une heure distincte de toute
+  // correction antérieure : sinon le service refuse le conflit) est publiée par l'API ;
+  // l'assertion ci-dessous reste celle d'origine : l'interface doit signaler le jeu périmé.
+  const pre = await evaluate(`(async () => {
+    const H = { "X-CSRF-Token": decodeURIComponent((document.cookie.match(/horizon_csrf=([^;]+)/) || [])[1] || "") };
+    const base = "/api/spaces/" + encodeURIComponent(${JSON.stringify(S)}) + "/inventory";
+    const s = await (await fetch(base + "/summary", { credentials: "same-origin" })).json();
+    const r = s.recommendations || {};
+    const st = (r.stale && r.stale.freshness && r.stale.freshness.status) || (r.stale && r.stale.stale ? "perimee" : "historique");
+    if (st === "perimee") return "deja_perimee";
+    const od = r.decision_date, eff = new Date(Date.parse(od + "T00:00:00Z") - 864e5).toISOString().slice(0, 10);
+    const q = String(20 + (Math.floor(Date.now() / 60000) % 40));
+    const csv = "effective_date,store_id,product_id,measure,quantity,unit,source\\n" + [eff, "M1", "LAIT-001", "final", q, "piece", "inventaire"].join(",") + "\\n";
+    const fd = new FormData(); fd.append("file", new Blob([csv], { type: "text/csv" }), "stock_snapshot.csv");
+    const pv = await fetch(base + "/imports/preview?kind=stock_snapshot", { method: "POST", body: fd, headers: H, credentials: "same-origin" });
+    if (!pv.ok) return "preview " + pv.status;
+    const p = await pv.json();
+    const mapping = Object.fromEntries(p.columns.map((c) => [c, c]));
+    const pb = await fetch(base + "/imports/publish", { method: "POST", credentials: "same-origin", headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ upload_id: p.upload_id, mapping, constants: {}, known_at: od + "T" + new Date().toISOString().slice(11, 19) }) });
+    return "correction_publiee " + pb.status;
+  })()`);
+  console.log("précondition « jeu périmé » :", pre);
   await view(S, "stocks", "!!document.querySelector('[data-freshness]')");
   await shot("1366-01-avant-recalcul");
   const before = await evaluate("document.querySelector('[data-freshness]').dataset.freshness");

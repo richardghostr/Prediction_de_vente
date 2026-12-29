@@ -3,8 +3,9 @@
 // Sources : relevés réels (`snapshots`), projection publiée par le calcul (`recommendation.projection_days`), jours
 // d'ouverture déclarés (`opening`), scénario simulé (`simulate.days`). Rien n'est reconstitué ni extrapolé.
 import { chartAlt, projectionChart } from "../../charts.js";
-import { $, date, dateWeek, esc } from "../../ui.js";
-import { qtyText } from "./common.js";
+import { $, date, dateWeek, esc, icon } from "../../ui.js";
+import { projectionShape } from "../../stock_queue.js";
+import { plur, qtyText } from "./common.js";
 
 /** Lignes par date. `scenario` : [{date, scenario}] ou null. */
 export function mergeDays(d, scenario = null) {
@@ -43,6 +44,7 @@ export function projectionHtml(d) {
   const anyNeg = days.some((x) => x.obs != null && x.obs < 0);
   const unknownProj = days.some((x) => x.inProj && x.proj == null);
   return `<div class="proj-wrap">
+    <div class="proj-compact" data-proj-compact hidden></div>
     <div id="stk-proj" class="chart proj-chart" tabindex="0"></div>
     <p class="sr-only" id="stk-proj-live" aria-live="polite"></p>
     <ul class="legend proj-legend">
@@ -55,7 +57,7 @@ export function projectionHtml(d) {
       ${unknownProj ? '<li><i class="swatch zone" style="background:var(--surface-2)"></i>Projection inconnue (prévision indisponible)</li>' : ""}
       ${Object.values(d.opening || {}).includes("ferme") ? '<li><i class="swatch zone" style="background:var(--surface-2)"></i>Jour fermé (déclaré)</li>' : ""}
     </ul>
-    <p class="xs muted">${esc(d.chart_note || "")} Repères : décision, réceptions confirmées (trait plein) ou prévues (tirets), rupture projetée.
+    <p class="xs muted proj-note">${esc(d.chart_note || "")} Repères : décision, réceptions confirmées (trait plein) ou prévues (tirets), rupture projetée.
       ${anyNeg ? " Un relevé réel est négatif : il est affiché tel quel (incohérence à corriger dans vos données), jamais remplacé par 0." : ""}
       ${r ? "" : " Aucune projection : recommandations non calculées pour cette référence."}</p>
   </div>`;
@@ -70,6 +72,32 @@ function tableRows(days, unit) {
     x.short > 0 ? q(x.short) : x.inProj && x.short == null ? "inconnu" : "",
     [x.rc > 0 ? `confirmée ${q(x.rc)}` : "", x.rp > 0 ? `prévue ${q(x.rp)}` : ""].filter(Boolean).join(" ; "),
     x.open === "ferme" ? "fermé" : x.open === "ouvert" ? "ouvert" : x.inProj ? "non déclaré" : ""]);
+}
+
+/**
+ * M06-L06-A (B) : résumé et chronologie compacts quand la courbe n'apporte rien (projection entièrement nulle ou
+ * constante, sans réception ni scénario). Texte tiré des seules données publiées ; jamais d'extrapolation.
+ */
+export function compactHtml(d, days, shape) {
+  const unit = d.item?.unit || "";
+  const q = (v) => esc(qtyText(v, unit));
+  const sname = shortName(d.stock_mode);
+  const obs = days.filter((x) => x.obs != null);
+  const last = obs[obs.length - 1];
+  const head = shape.kind === "nulle"
+    ? `Stock projeté <b>nul</b> pendant toute la période calculée, du ${date(shape.from)} au ${date(shape.to)} (${plur(shape.days, "jour")}) : aucune réception connue ne le reconstitue.`
+    : `Stock projeté <b>stable à ${q(shape.value)}</b> du ${date(shape.from)} au ${date(shape.to)} (${plur(shape.days, "jour")}) : il ne varie pas sur la période calculée et aucune réception n'est connue.`;
+  const events = [];
+  if (last) events.push([last.date, `Dernier relevé réel : ${q(last.obs)}${obs.length > 1 ? ` (${plur(obs.length, "relevé")} affiché${obs.length >= 2 ? "s" : ""})` : ""}`]);
+  else events.push([null, "Aucun relevé réel sur la période affichée (aucun historique n'est reconstitué)"]);
+  if (d.reference_date) events.push([d.reference_date, "Décision (début de la projection publiée)"]);
+  if (d.item?.first_risk_date) events.push([d.item.first_risk_date, "Rupture projetée"]);
+  if (shape.short > 0) events.push([null, `${sname} (selon le calcul) : ${q(shape.short)} sur ${plur(shape.shortDays, "jour")}`]);
+  events.push([shape.to, "Fin de la période calculée"]);
+  return `<p class="small" data-proj-shape="${shape.kind}">${head}</p>
+    <ol class="proj-timeline small">${events.map(([dt, t]) => `<li>${dt ? `<b>${date(dt)}</b> · ` : ""}${t}</li>`).join("")}</ol>
+    <p class="xs muted">La courbe n'apporte ici aucune information de plus que ce résumé ; le détail jour par jour reste dans le tableau.
+      <button class="btn ghost sm" type="button" data-proj-curve aria-controls="stk-proj" aria-expanded="false">${icon("chart")}Afficher la courbe</button></p>`;
 }
 
 /**
@@ -90,6 +118,23 @@ export function drawProjection(box, d, { scenario = null, minimum = null } = {})
     rows: tableRows(days, unit).map((r) => r.map((c, i) => (i && c === "" ? "—" : c))) });
   const leg = $(".proj-sim-leg", box);
   if (leg) leg.hidden = !scenario;
+  // forme compacte : la courbe est cachée (le tableau reste) ; un scénario simulé ou « Afficher la courbe » la rétablit
+  const shape = projectionShape(days);
+  const cbox = $("[data-proj-compact]", box);
+  const compact = shape.kind !== "courbe" && box.dataset.projCurve !== "1";
+  el.hidden = compact;
+  $(".proj-legend", box)?.toggleAttribute("hidden", compact);
+  $(".proj-note", box)?.toggleAttribute("hidden", compact);
+  if (cbox) {
+    cbox.hidden = !compact;
+    cbox.innerHTML = compact ? compactHtml(d, days, shape) : "";
+    $("[data-proj-curve]", cbox)?.addEventListener("click", () => {
+      box.dataset.projCurve = "1";
+      drawProjection(box, d, { scenario, minimum });
+      el.focus();
+    });
+  }
+  if (compact) return () => {};
   // lecture au clavier : un jour à la fois, annoncé ; Échap masque l'info-bulle (WCAG 1.4.13)
   let chart = null, i = Math.max(0, days.findIndex((x) => x.date === d.reference_date));
   const live = $("#stk-proj-live", box);
