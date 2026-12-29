@@ -173,7 +173,7 @@ function infoHtml(c, d) {
       <dt>Relevé</dt><dd>${esc(STOCK_FRESH[it.stock_freshness] || "—")}</dd>
     </dl>
     ${entry}
-    ${missing.length ? `<details open class="fi-missing"><summary>Ce que le système ignore (${missing.length})</summary>${missing.map(reasonHtml(c)).join("")}</details>` : ""}
+    <details ${missing.length ? "open " : ""}class="fi-missing"><summary>Ce que le système ignore (${missing.length})</summary>${missing.length ? missing.map(reasonHtml(c)).join("") : '<p class="small">Aucune information manquante signalée pour cette référence.</p>'}</details>
     ${(d.orders || []).length ? `<details><summary>Commandes fournisseurs (${num(d.orders.length, 0)})</summary><div class="table-wrap"><table class="t"><caption class="sr-only">Commandes fournisseurs de la référence</caption>
       <thead><tr><th scope="col">Commande</th><th scope="col">Fournisseur</th><th scope="col" class="r">Commandé</th><th scope="col" class="r">Reçu</th><th scope="col" class="r">Reste</th><th scope="col">Prévue le</th><th scope="col">Statut</th></tr></thead>
       <tbody>${d.orders.map((o) => `<tr><th scope="row" class="mono">${esc(o.order_id)}/${esc(o.line_id)}</th><td>${esc(o.supplier_id || "")}</td>

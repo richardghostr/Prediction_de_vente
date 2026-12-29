@@ -450,6 +450,9 @@ table.t .bar-cell { min-width: 120px; }
 .dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; }
 .dl dt { color: var(--ink-3); }
 .dl dd { margin: 0; font-weight: 550; }
+/* M06-L05 : une valeur longue sans espace (JSON, empreinte, identifiant) passe à la ligne au lieu d'élargir la grille */
+.dl { grid-template-columns: auto minmax(0, 1fr); }
+.dl dd { min-width: 0; overflow-wrap: anywhere; }
 pre.log { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r); padding: 12px; font: 12px/1.5 var(--mono);
   max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0; color: var(--ink-2); }
 

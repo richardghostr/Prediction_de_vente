@@ -113,7 +113,7 @@ export function situation(body, c, s) {
   // 3. Indicateurs : uniquement les calculables, chacun ouvre la file filtrée ; ils peuvent se recouvrir
   const ind = (k) => {
     const unit = COUNT_UNIT[k.key] || "";
-    const v = k.unavailable ? `<span class="muted">${esc(k.unavailable)}</span>` : `<b class="num">${num(k.value, 0)}</b> <span class="muted">${esc(k.value === 1 ? unit.replace(/s\b/g, "") : unit)}</span>`;
+    const v = k.unavailable ? `<span class="muted">indisponible</span> <span class="xs muted">— ${esc(k.unavailable)}</span>` : `<b class="num">${num(k.value, 0)}</b> <span class="muted">${esc(Math.abs(k.value) < 2 ? unit.replace(/s\b/g, "") : unit)}</span>`;
     const inner = `<span class="sit-il">${esc(k.label)}</span><span class="sit-iv">${v}</span>`;
     return k.flag && !k.unavailable ? `<li><a href="${toQueue({ flag: k.flag })}">${inner}</a></li>` : `<li><span>${inner}</span></li>`;
   };
@@ -123,7 +123,7 @@ export function situation(body, c, s) {
   // 4. Niveaux et données
   const lv = s.levels || {};
   const levels = `<section class="card sit-lv" aria-labelledby="sit-l"><div class="card-head"><div><h2 id="sit-l">Niveaux du calcul</h2>
-      <div class="sub">Ce que vous pouvez faire du résultat ; jamais une probabilité ni une garantie</div></div></div>
+      <div class="sub">Ce que vous pouvez faire du résultat ; un niveau n'est pas une garantie de réussite</div></div></div>
       <ul class="sit-list">${["A", "B", "C"].map((k) => `<li><a href="${toQueue({ level: k })}"><span class="sit-il"><span class="badge ${LEVELS[k].cls}">${k}</span> ${esc(LEVELS[k].name)}</span><span class="sit-iv"><b class="num">${num(lv[k] || 0, 0)}</b> <span class="muted">référence${(lv[k] || 0) === 1 ? "" : "s"}</span></span></a>
         <span class="xs muted">${esc(LEVELS[k].text)}</span></li>`).join("")}</ul>
       <p class="small sit-data">${num(q.recommandation_calculee || 0, 0)} référence(s) avec une recommandation · ${num(q.donnees_manquantes || 0, 0)} sans relevé de stock.

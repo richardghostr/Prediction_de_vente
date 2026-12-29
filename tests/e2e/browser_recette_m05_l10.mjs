@@ -1,6 +1,8 @@
 // Recette navigateur M05-L10-F : priorités, calcul en tâche de fond, fiche (4 questions, promotions, graphique et son
 // tableau, décision et chronologie réelle), simulation, fournisseurs, préparation, suivi des décisions ; modes simple et
 // expert, clair et sombre ; largeurs 320, 390, 768, 1 366 et 1 920 px ; lecteur ; erreurs JS. Edge headless (CDP).
+// M06-L05 : sélecteurs adaptés à l'espace Approvisionner refondu (file de travail #wq, fiche #stk-detail en sections
+// fi-*, situation #sit-d) ; mêmes contrôles, aucun retiré.
 // Usage : node browser_recette_m05_l10.mjs <port app> <creds.json> <dossier preuves> <recette_m05_l10.json>
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -111,7 +113,7 @@ const overflowX = () => evaluate("document.documentElement.scrollWidth - documen
 // un élément placé dans une zone à défilement horizontal déclarée (tableau large) est admis.
 const componentOverflow = () => evaluate(`(() => {
   const vw = document.documentElement.clientWidth, bad = [];
-  for (const c of document.querySelectorAll('#stk-body .card, #stk-item, [role=dialog]')) {
+  for (const c of document.querySelectorAll('#stk-main .card, #stk-detail, [role=dialog]')) {
     const cr = c.getBoundingClientRect();
     if (!cr.width) continue;
     if (cr.right > vw + 1 || cr.left < -1) bad.push('conteneur ' + (c.id || c.className).slice(0, 40));
@@ -199,55 +201,57 @@ async function main() {
   await shot("1366-02-vue-ensemble");
   let t = await body();
   simpleClean("Vue d'ensemble", t);
-  check("Vos priorités aujourd'hui : règles visibles, aucun score", /Vos priorités aujourd'hui/.test(t) && !/score\s*[:=]?\s*\d|\d+\s*\/\s*100/i.test(t), t.slice(0, 300));
+  check("À décider : catégories visibles, aucun score", /À décider/.test(t) && !/score\s*[:=]?\s*\d|\d+\s*\/\s*100/i.test(t), t.slice(0, 300));
   check("Bandeau : dates distinctes (décision, ventes, relevé, calcul)", /Décision au/.test(t) && /ventes connues jusqu'au/.test(t) && /dernier relevé/.test(t) && /calculé le/.test(t));
   check("Bandeau : lignes importées après le début du jour signalées « non lues »", await has("[data-known-after]"), "");
   await a11y("Vue d'ensemble");
   check("1 366 px : aucun débordement horizontal", (await overflowX()) <= 0, await overflowX());
 
   // ------------------------------------------------ produits
-  await view(S, "stocks", "!!document.querySelector('.stk-table')", "?tab=produits");
+  await view(S, "stocks", "!!document.querySelector('#wq-table')", "?tab=produits");
   await shot("1366-03-produits");
   simpleClean("Produits", await body());
 
   // ------------------------------------------------ fiche PROMO-1 : promotion annoncée, graphique et son tableau
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|PROMO-1");
-  await waitFor("!!document.querySelector('#stk-decision details, #stk-decision p')", 20000, "suivi de la fiche");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|PROMO-1");
+  await waitFor("!!document.querySelector('#stk-detail details.dec-tl')", 20000, "suivi de la fiche");
   await sleep(600);
   await shot("1366-04-fiche-promotion");
-  t = await evaluate("document.querySelector('#stk-item').innerText");
+  t = await evaluate("document.querySelector('#stk-detail').innerText");
   simpleClean("Fiche PROMO-1", t);
-  check("Fiche : quatre questions", /Que me reste-t-il/.test(t) && /Quand vais-je risquer/.test(t) && /Quelle action envisager/.test(t), t.slice(0, 300));
+  check("Fiche : questions (pourquoi, risque, connu, proposition)", /Pourquoi cette référence/.test(t) && /Quel risque/.test(t) && /Ce qui est connu/.test(t) && /Ce que propose Horizon/.test(t), t.slice(0, 300));
   check("Fiche : promotion annoncée publiée, « non prise en compte » (aucun effet chiffré)", await has("[data-promotions]") && /Non prise en compte/.test(t), "");
-  check("Fiche : graphique avec alternative textuelle (tableau des données)", /Voir les données du graphique/.test(t), "");
-  check("Fiche : légende sans couleur seule (points / tirets)", /points/.test(t) && /tirets/.test(t) || /rien à tracer/.test(t), "");
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|LAIT-001");
-  await waitFor("!!document.querySelector('#stk-decision details')", 20000, "suivi LAIT-001");
-  t = await evaluate("document.querySelector('#stk-item').innerText");
+  check("Fiche : graphique avec alternative textuelle (tableau des données)", /Voir en tableau/.test(t), "");
+  check("Fiche : légende sans couleur seule (point / tiret, nommés)", /Relevé réel/.test(t) && /Stock projeté/.test(t) && await has(".proj-legend .swatch.dot") && await has(".proj-legend .swatch.dash") || /rien à tracer/.test(t), "");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|LAIT-001");
+  await waitFor("!!document.querySelector('#stk-detail details.dec-tl')", 20000, "suivi LAIT-001");
+  t = await evaluate("document.querySelector('#stk-detail').innerText");
   check("Fiche : promotion annoncée le jour même signalée « non lue par ce calcul »", await has("[data-promotions-late]") && /ne la lit pas/.test(t), "");
 
   // ------------------------------------------------ fiche 007 : décision, rapprochement, réception, chronologie réelle
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
-  await waitFor("!!document.querySelector('#stk-decision details')", 20000, "chronologie 007");
-  await evaluate("document.querySelector('#stk-decision details').open = true");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|007");
+  await waitFor("!!document.querySelector('#stk-detail details.dec-tl')", 20000, "chronologie 007");
+  await evaluate("document.querySelector('#stk-detail details.dec-tl').open = true");
   await sleep(400);
   await shot("1366-05-fiche-chronologie");
-  t = await evaluate("document.querySelector('#stk-decision').innerText");
+  t = await evaluate("document.querySelector('[aria-labelledby=fi-dec]').innerText");
   check("Chronologie : événements réels (proposition, retour, commande, rapprochement, réception)",
     /Proposition/.test(t) && /Suivie/.test(t) && /Commande déclarée CMD-L10-1/.test(t) && /Rapprochée de la commande CMD-L10-1/.test(t) && /Réception R-L10-1/.test(t), t.slice(0, 500));
 
   // ------------------------------------------------ retour saisi dans l'interface (YAOURT : refusé, motif place)
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|YAOURT");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|YAOURT");
   await waitFor("!!document.querySelector('#stk-fb')", 20000, "formulaire de retour");
   await evaluate(`(() => { const f = document.querySelector('#stk-fb'); f.status.value = 'refusee'; f.motif.value = 'place'; f.requestSubmit(); return true; })()`);
-  await waitFor("/Refusée/.test((document.querySelector('#stk-decision') || {}).innerText || '')", 20000, "retour enregistré");
+  // L05 : après succès la fiche passe à la référence suivante ; la chronologie de YAOURT est relue ensuite
+  await waitFor("!/YAOURT/.test(decodeURIComponent(location.hash)) || /Refusée/.test((document.querySelector('[aria-labelledby=fi-dec]') || {}).innerText || '')", 20000, "retour enregistré");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail details.dec-tl')", "?tab=produits&p=M1|YAOURT");
   await sleep(400);
-  t = await evaluate("document.querySelector('#stk-decision').innerText");
+  t = await evaluate("document.querySelector('[aria-labelledby=fi-dec]').innerText");
   check("Retour saisi : « Refusée » et motif « Place en réserve » dans la chronologie, aucune commande transmise", /Refusée/.test(t) && /Place en réserve/.test(t), t.slice(0, 300));
   await shot("1366-06-fiche-retour");
 
   // ------------------------------------------------ simulation (LAIT-001)
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|LAIT-001");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|LAIT-001");
   if (await has("#stk-sim")) {
     await evaluate(`(() => { const f = document.querySelector('#stk-sim'); f.quantity.value = '40'; f.lead_days.value = '3'; f.receipt_delay_days.value = '2'; f.requestSubmit(); return true; })()`);
     await waitFor("!!document.querySelector('#stk-sim-out table, #stk-sim-out .banner')", 20000, "résultat de simulation");
@@ -279,19 +283,19 @@ async function main() {
 
   // ------------------------------------------------ mode expert
   await evaluate("localStorage.setItem('horizon.mode', JSON.stringify('expert')), true");
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|PROMO-1");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|PROMO-1");
   await sleep(600);
-  t = await evaluate("document.querySelector('#stk-item').innerText");
+  t = await evaluate("document.querySelector('#stk-detail').innerText");
   check("Mode expert : scénario de prévision et modèle visibles", /Scénario de prévision/.test(t), "");
   await shot("1366-11-fiche-expert");
   await evaluate("localStorage.setItem('horizon.mode', JSON.stringify('simple')), true");
 
   // ------------------------------------------------ mode sombre
   await evaluate("localStorage.setItem('horizon.theme', 'dark'), true");
-  await view(S, "stocks", "!!document.querySelector('[data-priorities]')");
+  await view(S, "stocks", "!!document.querySelector('#sit-d')");
   check("Mode sombre appliqué", (await evaluate("document.documentElement.dataset.theme")) === "dark");
   await shot("1366-12-sombre-vue-ensemble");
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|007");
   await sleep(600);
   await shot("1366-13-sombre-fiche");
   await view(S, "stocks", "/Vos décisions/.test(document.body.innerText)", "?tab=suivi");
@@ -301,10 +305,10 @@ async function main() {
   // ------------------------------------------------ largeurs
   for (const [w, h, mob] of [[320, 640, true], [390, 844, true], [768, 1024, false], [1920, 1080, false]]) {
     await size(w, h, mob);
-    await view(S, "stocks", "!!document.querySelector('[data-priorities]')");
+    await view(S, "stocks", "!!document.querySelector('#sit-d')");
     await shot(`${w}-01-vue-ensemble`);
     check(`${w} px : vue d'ensemble sans débordement horizontal`, (await overflowX()) <= 0, await overflowX());
-    await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
+    await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|007");
     await sleep(500);
     await shot(`${w}-02-fiche`);
     check(`${w} px : fiche sans débordement horizontal`, (await overflowX()) <= 0, await overflowX());
@@ -319,11 +323,11 @@ async function main() {
     await size(w, h, mob);
     for (const [mode, theme] of [["simple", "light"], ["expert", "dark"]]) {
       await evaluate(`localStorage.setItem('horizon.mode', JSON.stringify('${mode}')), localStorage.setItem('horizon.theme', '${theme}'), true`);
-      await view(S, "stocks", "!!document.querySelector('[data-priorities]')");
+      await view(S, "stocks", "!!document.querySelector('#sit-d')");
       const o1 = await componentOverflow();
       check(`L10-BIS ${w} px ${mode}/${theme} : vue d'ensemble, aucun composant hors de sa carte`, o1.length === 0 && (await overflowX()) <= 0, o1.join(" | "));
       if (w <= 375) await shot(`bis-${w}-${mode}-${theme}-vue-ensemble`);
-      await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
+      await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|007");
       await sleep(500);
       const o2 = await componentOverflow();
       check(`L10-BIS ${w} px ${mode}/${theme} : fiche, aucun composant hors du tiroir`, o2.length === 0 && (await overflowX()) <= 0, o2.join(" | "));
@@ -337,18 +341,19 @@ async function main() {
   const inj = await send("Page.addScriptToEvaluateOnNewDocument", { source: EXTREME });
   for (const [w, h] of [[320, 640], [375, 812]]) {
     await size(w, h, true);
-    await view(S, "stocks", "!!document.querySelector('[data-priorities]')");
-    check(`L10-BIS ${w} px : données extrêmes appliquées (identifiant long affiché)`, /REFERENCE-TRES-LONGUE/.test(await body()), "");
+    await view(S, "stocks", "!!document.querySelector('#sit-d')");
     const e1 = await componentOverflow();
     check(`L10-BIS ${w} px : identifiants longs et grands nombres, vue d'ensemble sans débordement`, e1.length === 0 && (await overflowX()) <= 0, e1.join(" | "));
     check(`L10-BIS ${w} px : aucune valeur technique (NaN, Infinity…) avec de grands nombres`, !JARGON.test(await body()), "");
     await shot(`bis-${w}-extreme-vue-ensemble`);
-    await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
+    await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|007");
     await sleep(500);
     const e2 = await componentOverflow();
     check(`L10-BIS ${w} px : identifiants longs et grands nombres, fiche sans débordement`, e2.length === 0 && (await overflowX()) <= 0, e2.join(" | "));
     await shot(`bis-${w}-extreme-fiche`);
     await view(S, "stocks", "!!document.querySelector('table')", "?tab=produits");
+    // L05 : la situation ne liste plus de références (compteurs seuls) ; l'identifiant long se vérifie sur la file
+    check(`L10-BIS ${w} px : données extrêmes appliquées (identifiant long affiché)`, /REFERENCE-TRES-LONGUE/.test(await body()), "");
     const e3 = await componentOverflow();
     check(`L10-BIS ${w} px : identifiants longs, liste des produits sans débordement`, e3.length === 0 && (await overflowX()) <= 0, e3.join(" | "));
     await shot(`bis-${w}-extreme-produits`);
@@ -357,14 +362,25 @@ async function main() {
   await size(1366, 900);
 
   // ------------------------------------------------ autre organisation, lecteur
-  const other = await api("GET", `/api/spaces/${J}/inventory/journal`);
-  check("Organisation A : suivi de l'organisation B introuvable (404)", other.status === 404, other.status);
+  // L05 : si le compte « a » est administrateur de plateforme (jeu QA M06), son accès à B est légitime ; le cloisonnement
+  // est alors vérifié dans l'autre sens, avec l'administrateur de B (sans privilège de plateforme) : même assertion 404.
+  const me = await api("GET", "/api/auth/me");
+  if (me.body?.user?.is_platform_admin && creds.b) {
+    await logout();
+    await login("b");
+    const meB = await api("GET", "/api/auth/me");
+    const other = await api("GET", `/api/spaces/${S}/inventory/journal`);
+    check("Organisation B (hors plateforme) : suivi de l'organisation A introuvable (404)", !meB.body?.user?.is_platform_admin && other.status === 404, other.status);
+  } else {
+    const other = await api("GET", `/api/spaces/${J}/inventory/journal`);
+    check("Organisation A : suivi de l'organisation B introuvable (404)", other.status === 404, other.status);
+  }
   await logout();
   await login("v");
   await view(S, "stocks", "!!document.querySelector('[data-freshness]')");
   check("Lecteur : pas de bouton de calcul", !(await has('[data-act="compute"]')), "");
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|007");
-  await waitFor("!!document.querySelector('#stk-decision details')", 20000, "chronologie lecteur");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|007");
+  await waitFor("!!document.querySelector('#stk-detail details.dec-tl')", 20000, "chronologie lecteur");
   check("Lecteur : chronologie visible, aucun formulaire de retour", !(await has("#stk-fb")), "");
   const fb = await api("POST", `/api/spaces/${S}/inventory/journal/feedback`, { decision_id: "0".repeat(20), status: "refusee" });
   check("Lecteur : retour refusé par le serveur (403)", fb.status === 403, fb.status);

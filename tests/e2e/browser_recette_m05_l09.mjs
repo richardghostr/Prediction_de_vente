@@ -1,6 +1,8 @@
 // Recette navigateur M05-L09-C : rubrique Stocks (vue d'ensemble, produits, fiche et graphique, réapprovisionnement,
 // simulateur, fournisseurs, préparation, imports), lecteur, autre organisation ; largeurs 375, 768 et 1 366 px ;
 // clavier, focus, contrastes, étiquettes, débordements, erreurs JS ; captures et textes conservés. Edge headless (CDP).
+// M06-L05 : sélecteurs adaptés à l'espace Approvisionner refondu (situation, file #wq-table, fiche #stk-detail) ;
+// mêmes contrôles, équivalents documentés là où le texte a changé.
 // Usage : node browser_recette_m05_l09.mjs <port app> <creds.json> <dossier preuves> <recette_m05_l09.json>
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -132,49 +134,57 @@ async function main() {
   const timeView = async (label, page, wait, extra = "") => { const t = Date.now(); await view(S, page, wait, extra); check(`${label} : affichée en moins de 5 s`, Date.now() - t < 5000, `${Date.now() - t} ms`); };
 
   // ------------------------------------------------ vue d'ensemble (1 366 px)
-  await timeView("Vue d'ensemble", "stocks", "!!document.querySelector('.stk-kpi, .kpis')");
+  await timeView("Vue d'ensemble", "stocks", "!!document.querySelector('#sit-i')");
   await shot("1366-01-vue-ensemble");
   let t = await body();
-  check("Vue d'ensemble : quatre questions métier lisibles (indicateurs, niveaux, qualité)",
-    /Références suivies/.test(t) && /Que signifient les niveaux/.test(t) && /Qualité des données/.test(t), t.slice(0, 300));
+  check("Vue d'ensemble : questions métier lisibles (indicateurs, niveaux, relevés de stock)",
+    /Références suivies/.test(t) && /Niveaux du calcul/.test(t) && /Relevés de stock/.test(t), t.slice(0, 300));
   check("Vue d'ensemble : aucun « NaN / undefined / null » affiché", !JARGON.test(t), (t.match(JARGON) || [])[0]);
-  check("Vue d'ensemble : chaque indicateur porte son périmètre et sa date", (t.match(/sur \d+ référence/g) || []).length >= 4, "");
+  // L05 : périmètre et date sont donnés une fois pour toute la situation ; chaque indicateur porte son unité de compte
+  check("Vue d'ensemble : périmètre et date affichés, chaque indicateur porte son unité", /Périmètre/.test(t) && /Date de décision/.test(t) && (t.match(/\d+ (références?|lignes? de commande|lots?)\b/g) || []).length >= 4, "");
   check("Vue d'ensemble : niveaux A/B/C traduits en mots, sans score", /Proposition calculée/.test(t) && /Simulation sous hypothèses/.test(t) && /Décision humaine/.test(t) && !/score\s*[:=]?\s*\d|\d+\s*\/\s*100|probabilit/i.test(t));
   await a11y("Vue d'ensemble");
   check("Vue d'ensemble : aucun débordement horizontal (1 366 px)", (await overflowX()) <= 0, await overflowX());
 
   // ------------------------------------------------ carte cliquable → liste filtrée
-  const flagHref = await evaluate("(document.querySelector('a.stk-kpi[href*=\"flag=retard\"]') || {}).getAttribute?.('href') || ''");
+  const flagHref = await evaluate("(document.querySelector('#stk-main a[href*=\"flag=retard\"]') || {}).getAttribute?.('href') || ''");
   check("Indicateur « Réceptions en retard » cliquable vers la liste filtrée", flagHref.includes("flag=retard"), flagHref);
-  await timeView("Liste filtrée", "stocks", "!!document.querySelector('.stk-table, .empty')", "?tab=produits&flag=retard");
+  await timeView("Liste filtrée", "stocks", "!!document.querySelector('#wq-table, .empty')", "?tab=produits&flag=retard");
   t = await body();
-  check("Liste filtrée : YAOURT en retard", /YAOURT/.test(t) && /en retard/i.test(t), t.slice(0, 400));
+  // L05 : contrôle rendu indépendant du jeu (L09 : YAOURT ; L10 : LAIT-001 M2) — chaque référence que le serveur classe
+  // « en retard » est affichée, avec la mention « en retard », et seulement elles
+  const late = await api("GET", `/api/spaces/${S}/inventory/items?flag=retard&size=200`);
+  const lateIds = (late.body?.rows || []).map((r) => r.product_id);
+  const shown = await evaluate("[...document.querySelectorAll('#wq-table tbody tr')].length");
+  check("Liste filtrée : références en retard du serveur affichées (« en retard »)", lateIds.length > 0 && shown === lateIds.length && lateIds.every((x) => t.includes(x)) && /en retard/i.test(t), `${lateIds.join(",")} / ${shown} lignes`);
   await shot("1366-02-produits-retard");
 
   // ------------------------------------------------ produits : recherche, tri, clavier
-  await timeView("Produits", "stocks", "!!document.querySelector('.stk-table')", "?tab=produits&q=007");
+  await timeView("Produits", "stocks", "!!document.querySelector('#wq-table')", "?tab=produits&q=007");
   t = await body();
   check("Recherche serveur : identifiant « 007 » conservé avec ses zéros", /\b007\b/.test(t) && !/LAIT-001/.test(t), t.slice(0, 300));
-  await view(S, "stocks", "!!document.querySelector('.stk-table')", "?tab=produits");
+  await view(S, "stocks", "!!document.querySelector('#wq-table')", "?tab=produits");
   await shot("1366-03-produits");
   t = await body();
   check("Produits : stock inconnu affiché « inconnue », jamais 0", /inconnue/.test(t), "");
   // clavier : focus sur la première ligne, Entrée ouvre la fiche
-  await evaluate("document.querySelector('.stk-table tbody tr').focus(), true");
-  const focused = await evaluate("document.activeElement?.tagName === 'TR'");
+  // L05 : la ligne porte un lien produit (élément natif) ; Entrée est une vraie frappe clavier (CDP)
+  await evaluate("document.querySelector('#wq-table tbody tr a').focus(), true");
+  const focused = await evaluate("document.activeElement?.tagName === 'A' && !!document.activeElement.closest('tr')");
   check("Clavier : une ligne de produit reçoit le focus", focused);
-  await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})), true");
-  await waitFor("!!document.querySelector('#stk-item section')", 20000, "fiche produit");
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await waitFor("!!document.querySelector('#stk-detail .fi-sec')", 20000, "fiche produit");
   await sleep(800);
   await shot("1366-04-fiche");
-  t = await evaluate("document.querySelector('#stk-item').innerText");
-  check("Fiche : questions « Que me reste-t-il / rupture / action »", /Que me reste-t-il/.test(t) && /Quand vais-je risquer/.test(t) && /Quelle action envisager/.test(t), t.slice(0, 300));
+  t = await evaluate("document.querySelector('#stk-detail').innerText");
+  check("Fiche : questions « pourquoi / risque / connu / proposition »", /Pourquoi cette référence/.test(t) && /Quel risque/.test(t) && /Ce qui est connu/.test(t) && /Ce que propose Horizon/.test(t), t.slice(0, 300));
   check("Fiche : relevés réels distincts de la projection (légende)", /Relevé réel/.test(t) && /Stock projeté/.test(t) || /rien à tracer/.test(t), "");
   check("Fiche : niveau traduit et explications (pourquoi, date, risque, ignoré)", /Pourquoi cette quantité/.test(t) && /Pourquoi cette date/.test(t) && /Ce que le système ignore/.test(t), "");
   check("Fiche : aide à la décision, rien transmis", /rien n'est transmis/.test(t), "");
 
   // ------------------------------------------------ fiche LAIT-001 : simulateur
-  await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|LAIT-001");
+  await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|LAIT-001");
   const hasSim = await has("#stk-sim");
   check("Simulateur présent sur la fiche (projection disponible)", hasSim);
   if (hasSim) {
@@ -208,31 +218,41 @@ async function main() {
   // ------------------------------------------------ largeurs 768 et 375 px
   for (const [w, h, mob] of [[768, 1024, false], [375, 812, true]]) {
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: mob ? 2 : 1, mobile: mob });
-    await view(S, "stocks", "!!document.querySelector('.kpis')");
+    await view(S, "stocks", "!!document.querySelector('#sit-i, .empty')");
     await shot(`${w}-01-vue-ensemble`);
     check(`${w} px : vue d'ensemble sans débordement horizontal`, (await overflowX()) <= 0, await overflowX());
-    await view(S, "stocks", "!!document.querySelector('.stk-table')", "?tab=produits");
+    await view(S, "stocks", "!!document.querySelector('#wq-table')", "?tab=produits");
     await shot(`${w}-02-produits`);
     check(`${w} px : page produits sans débordement de la page`, (await overflowX()) <= 0, await overflowX());
-    await view(S, "stocks", "!!document.querySelector('#stk-item section')", "?tab=produits&p=M1|LAIT-001");
+    await view(S, "stocks", "!!document.querySelector('#stk-detail .fi-sec')", "?tab=produits&p=M1|LAIT-001");
     await shot(`${w}-03-fiche`);
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // ------------------------------------------------ espace « ventes seules » : indisponible ≠ 0
-  await view(B, "stocks", "!!document.querySelector('.kpis')");
+  await view(B, "stocks", "!!document.querySelector('#sit-i, .empty')");
   t = await body();
   check("Ventes seules : indicateurs « indisponible » (jamais 0 inventé)", /indisponible/.test(t), t.slice(0, 300));
   await shot("1366-09-ventes-seules");
 
   // ------------------------------------------------ autre organisation : refus
-  const other = await api("GET", `/api/spaces/${J}/inventory/summary`);
-  check("Organisation A : espace de B introuvable (404)", other.status === 404, other.status);
+  // L05 : si « a » est administrateur de plateforme (jeu QA M06), le refus est vérifié dans l'autre sens (admin de B).
+  const me = await api("GET", "/api/auth/me");
+  if (me.body?.user?.is_platform_admin && creds.b) {
+    await logout();
+    await login("b");
+    const meB = await api("GET", "/api/auth/me");
+    const other = await api("GET", `/api/spaces/${S}/inventory/summary`);
+    check("Organisation B (hors plateforme) : espace de A introuvable (404)", !meB.body?.user?.is_platform_admin && other.status === 404, other.status);
+  } else {
+    const other = await api("GET", `/api/spaces/${J}/inventory/summary`);
+    check("Organisation A : espace de B introuvable (404)", other.status === 404, other.status);
+  }
 
   // ------------------------------------------------ lecteur
   await logout();
   await login("v");
-  await view(S, "stocks", "!!document.querySelector('.kpis')");
+  await view(S, "stocks", "!!document.querySelector('#sit-i, .empty')");
   t = await body();
   check("Lecteur : pas de bouton de calcul", !(await has('[data-act="compute"]')), "");
   await view(S, "stocks", "!!document.querySelector('.card')", "?tab=imports");
