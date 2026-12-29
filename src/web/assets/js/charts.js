@@ -240,6 +240,83 @@ export function stockChart(el, { observed = [], projected = [], scenario = null,
   }));
 }
 
+/**
+ * M06-L05 (L05-F) : projection « signature » d'une référence (prototype S de L01). `days` = lignes fusionnées par
+ * date (projection.js) : { date, obs, proj, scen, short, rc, rp, open }. Relevés réels en points, stock actuel
+ * marqué, projection en tirets, scénario en trait plein, zone de manque NOMMÉE (ventes perdues ou demande en
+ * attente selon le mode du calcul), jours fermés déclarés et projection inconnue en zones distinctes, réceptions
+ * confirmées (trait plein) et prévues (tirets), rupture projetée, ligne zéro. Aucune valeur inventée : une case
+ * absente reste un trou ; l'axe ne descend sous zéro que si un relevé réel est négatif.
+ */
+export function projectionChart(el, { days, unit = "", decisionDate = null, firstRisk = null, current = null,
+  shortName = "Ventes perdues projetées", minimum = null } = {}, after) {
+  const dates = days.map((d) => d.date);
+  const u = unit ? `\u00a0${unit}` : "";
+  const ranges = (pred) => {
+    const out = [];
+    let s = null;
+    days.forEach((d, i) => {
+      if (pred(d) && s == null) s = i;
+      if ((!pred(d) || i === days.length - 1) && s != null) { out.push([s, pred(d) ? i : i - 1]); s = null; }
+    });
+    return out;
+  };
+  const cs = getComputedStyle(document.documentElement);
+  const crit = cs.getPropertyValue("--critical").trim() || "#d23b3c";
+  const na = cs.getPropertyValue("--na").trim() || "#8899a9";
+  const hasScen = days.some((d) => d.scen != null);
+  return mount(el, (t) => ({
+    ...base(t),
+    grid: { left: 8, right: 16, top: 26, bottom: 8, containLabel: true },
+    tooltip: { ...base(t).tooltip, formatter: (ps) => {
+      const d = days[ps[0].dataIndex];
+      let h = `<div style="font-weight:600;margin-bottom:2px">${dateWeek(d.date)}${d.open === "ferme" ? " · fermé (déclaré)" : ""}</div>`;
+      if (d.obs != null) h += row(t.s1, "Relevé réel", num(d.obs) + u);
+      if (d.proj != null) h += row(t.s2, "Stock projeté (fin de journée)", num(d.proj) + u);
+      else if (d.inProj) h += row(na, "Stock projeté", "inconnu");
+      if (d.scen != null) h += row(t.s3, "Scénario simulé", num(d.scen) + u);
+      if (d.short > 0) h += row(crit, shortName, num(d.short) + u);
+      if (d.rc > 0) h += row(t.ink2, "Réception confirmée", num(d.rc) + u);
+      if (d.rp > 0) h += row(t.ink3, "Réception prévue", num(d.rp) + u);
+      return h;
+    } },
+    xAxis: { type: "category", data: dates, boundaryGap: false, ...axisCommon(t),
+      axisLabel: { color: t.ink3, hideOverlap: true, formatter: (v) => dateShort(v) } },
+    yAxis: { ...valueAxis(t), min: (v) => Math.min(0, v.min) },
+    series: [
+      { name: "Relevé réel", type: "line", data: days.map((d) => d.obs), connectNulls: false, showSymbol: true,
+        symbol: "circle", symbolSize: 8, lineStyle: { width: 0 }, itemStyle: { color: t.s1, borderColor: t.surface, borderWidth: 2 },
+        emphasis: { disabled: true },
+        // stock actuel : point agrandi, nommé dans la légende (aucune étiquette superposée aux repères)
+        markPoint: current ? { silent: true, symbol: "circle", symbolSize: 14, itemStyle: { color: t.s1, borderColor: t.surface, borderWidth: 3 },
+          label: { show: false }, data: [{ coord: [current.date, current.y] }] } : undefined,
+        markArea: { silent: true, data: [
+          ...ranges((d) => d.open === "ferme").map(([a, b]) => [{ name: "Fermé", xAxis: dates[a], itemStyle: { color: alpha(t.ink3, 0.12) },
+            label: { color: t.ink3, fontSize: 10, position: "insideTop" } }, { xAxis: dates[b] }]),
+          ...ranges((d) => d.inProj && d.proj == null).map(([a, b]) => [{ name: "Projection inconnue", xAxis: dates[a],
+            itemStyle: { color: alpha(na, 0.14) }, label: { color: t.ink3, fontSize: 10, position: "insideTop" } }, { xAxis: dates[b] }]),
+        ] },
+        markLine: { silent: true, symbol: "none", label: { color: t.ink3, fontSize: 11, formatter: (p) => p.name },
+          data: [
+            // étiquettes horizontales au-dessus du tracé ; la rupture projetée (pointillés) est nommée dans la légende
+            ...(decisionDate && dates.includes(decisionDate) ? [{ name: "Décision", xAxis: decisionDate, lineStyle: { color: t.ink3, type: "solid", width: 1 }, label: { position: "end", rotate: 0 } }] : []),
+            ...days.filter((d) => d.rc > 0).map((d) => ({ name: "Réception", xAxis: d.date, lineStyle: { color: t.ink2, type: "solid", width: 1 }, label: { show: false } })),
+            ...days.filter((d) => d.rp > 0 && !(d.rc > 0)).map((d) => ({ name: "Réception prévue", xAxis: d.date, lineStyle: { color: t.ink3, type: "dashed", width: 1 }, label: { show: false } })),
+            ...(firstRisk && dates.includes(firstRisk) ? [{ name: "Rupture projetée", xAxis: firstRisk, lineStyle: { type: "dotted", color: crit, width: 2 }, label: { show: false } }] : []),
+            { name: "0", yAxis: 0, lineStyle: { color: t.ink3, width: 1 }, label: { show: false } },
+            ...(minimum != null ? [{ name: "Stock minimal (hypothèse)", yAxis: minimum, lineStyle: { type: "dashed", color: t.ink3 }, label: { position: "insideEndTop" } }] : []),
+          ] } },
+      { name: "Stock projeté", type: "line", data: days.map((d) => d.proj), showSymbol: false, symbolSize: 8, connectNulls: false,
+        lineStyle: { width: 2, type: "dashed", color: t.s2 }, itemStyle: { color: t.s2 }, emphasis: { disabled: true },
+        markArea: { silent: true, data: ranges((d) => d.short > 0).map(([a, b]) => [{ name: shortName, xAxis: dates[a],
+          itemStyle: { color: alpha(crit, 0.13), borderColor: alpha(crit, 0.5), borderWidth: 1 },
+          label: { color: t.ink, fontSize: 10.5, position: "insideTop" } }, { xAxis: dates[b] }]) } },
+      ...(hasScen ? [{ name: "Scénario", type: "line", data: days.map((d) => d.scen), showSymbol: false, symbolSize: 8,
+        lineStyle: { width: 2, color: t.s3 }, itemStyle: { color: t.s3 }, emphasis: { disabled: true } }] : []),
+    ],
+  }), after);
+}
+
 /** Barres horizontales groupées : période précédente (réel) vs prévision. */
 export function compareBars(el, rows, { onClick } = {}) {
   const r = [...rows].reverse();
