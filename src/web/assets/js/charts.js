@@ -413,3 +413,62 @@ export function trackingChart(el, weeks, ref, { yFmt = (v) => num(v), labelFmt =
     }],
   }));
 }
+
+// ---------------------------------------------------------------- M06-L06 : analyses des ventes
+// Couleurs : période = bleu des observations ; référence = gris de contexte en tirets (deux encodages, jamais la
+// couleur seule) ; l'orange reste réservé aux prévisions. Aucun lissage, aucune jonction à travers une absence
+// (`connectNulls: false`) ; un point partiel est creux. Validation : `docs/module_06/CONTRAT_ANALYSES_COMMERCIALES.md`.
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/**
+ * Deux périodes alignées par position (ou par date N-1). `cur` / `ref` : [{start, end, value, status}] ; `ref` peut
+ * contenir null (aucun homologue). `fmt` met en forme une valeur, `period(x)` un intervalle de dates.
+ */
+export function periodLines(el, { cur, ref = null, fmt = (v) => num(v), period = (x) => x.start, curName = "Période", refName = "Référence", onReset } = {}) {
+  const pt = (x) => (x && x.value != null ? { value: x.value, symbol: x.status === "complet" ? "circle" : "emptyCircle" } : null);
+  return mount(el, (t) => {
+    const obs = cssVar("--obs"), cmp = cssVar("--cmp");
+    return {
+      ...base(t),
+      grid: { left: 8, right: 40, top: 16, bottom: 30, containLabel: true },
+      tooltip: { ...base(t).tooltip, formatter: (ps) => {
+        const i = ps[0].dataIndex, c = cur[i], r = ref ? ref[i] : null;
+        const val = (x) => (!x ? "aucun homologue" : x.value == null ? (x.status === "hors_historique" ? "hors historique" : "inconnu") : `${fmt(x.value)}${x.status === "partiel" ? " (partiel)" : ""}`);
+        return `<div style="font-weight:600;margin-bottom:2px">${esc(curName)} : ${esc(period(c))}</div>${row(obs, curName, esc(val(c)))}` +
+          (ref ? `<div style="margin-top:6px;color:${t.ink3}">${esc(refName)} : ${esc(r ? period(r) : "—")}</div>${row(cmp, refName, esc(val(r)))}` : "");
+      } },
+      legend: { show: false },
+      xAxis: { type: "category", data: cur.map((x) => period(x)), boundaryGap: false, ...axisCommon(t) },
+      yAxis: valueAxis(t, fmt),
+      dataZoom: cur.length > 60 ? [{ type: "inside" }, { type: "slider", height: 14, bottom: 4, brushSelect: false }] : [],
+      series: [
+        ...(ref ? [{ name: refName, type: "line", data: ref.map(pt), connectNulls: false, smooth: false, symbolSize: 7,
+          lineStyle: { width: 2, color: cmp, type: "dashed" }, itemStyle: { color: cmp, borderColor: t.surface, borderWidth: 1 }, emphasis: { disabled: true } }] : []),
+        { name: curName, type: "line", data: cur.map(pt), connectNulls: false, smooth: false, symbolSize: 8,
+          lineStyle: { width: 2, color: obs }, itemStyle: { color: obs, borderColor: t.surface, borderWidth: 1 }, emphasis: { disabled: true } },
+      ],
+    };
+  }, (c) => { if (onReset) c.on("dataZoom", () => onReset(true)); });
+}
+
+/** Barres divergentes horizontales (contributions) : `rows` = [{name, value}] ; hausse et baisse en deux teintes. */
+export function divergingBars(el, rows, { fmt = (v) => num(v), onClick } = {}) {
+  const r = [...rows].reverse();
+  const bind = (c) => { if (onClick) c.on("click", (p) => onClick(r[p.dataIndex])); };
+  const chart = mount(el, (t) => {
+    const up = cssVar("--div-up") || cssVar("--obs"), down = cssVar("--div-down") || cssVar("--cmp");
+    return {
+      ...base(t),
+      grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
+      tooltip: { ...base(t).tooltip, axisPointer: { type: "shadow", shadowStyle: { color: alpha(t.ink3, 0.08) } },
+        formatter: (ps) => { const x = r[ps[0].dataIndex]; return `<div style="font-weight:600">${esc(x.name)}</div>${row(x.value >= 0 ? up : down, x.value >= 0 ? "Hausse" : "Baisse", esc(fmt(x.value)))}`; } },
+      xAxis: { ...valueAxis(t, fmt), splitNumber: el.clientWidth < 520 ? 2 : 5, axisLabel: { color: t.ink3, formatter: fmt, hideOverlap: true }, splitLine: { lineStyle: { color: t.grid } } },
+      yAxis: { type: "category", data: r.map((x) => x.name), ...axisCommon(t), axisLabel: { color: t.ink2, width: 140, overflow: "truncate" } },
+      series: [{ type: "bar", barMaxWidth: 18, data: r.map((x) => ({ value: x.value, itemStyle: { color: x.value >= 0 ? up : down,
+        borderRadius: x.value >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] } })),
+        label: { show: true, position: "right", color: t.ink2, fontSize: 11, formatter: (p) => fmt(p.value) } }],
+    };
+  }, bind);
+  if (chart) bind(chart);
+  return chart;
+}

@@ -297,6 +297,17 @@ export const api = {
     link: (id, body) => request("POST", sp(id) + "/inventory/journal/links", body),
     unlink: (id, body) => request("POST", sp(id) + "/inventory/journal/links/cancel", body),
   },
+
+  // M06-L06 : analyses commerciales (lecture seule) et vues enregistrées (paramètres seulement, personnelles).
+  // `query` : liste de paires [clé, valeur] (magasins et produits répétés).
+  analytics: {
+    sales: (id, query) => request("GET", sp(id) + "/analytics/sales?" + new URLSearchParams(query).toString()),
+    exportUrl: (id, query) => "/api" + sp(id) + "/analytics/sales/export.csv?" + new URLSearchParams(query.filter(([k]) => !["page", "size", "grain"].includes(k))).toString(),
+    views: (id) => request("GET", sp(id) + "/analytics/views"),
+    createView: (id, body) => request("POST", sp(id) + "/analytics/views", body),
+    updateView: (id, vid, body) => request("PUT", sp(id) + "/analytics/views/" + encodeURIComponent(vid), body),
+    deleteView: (id, vid) => request("DELETE", sp(id) + "/analytics/views/" + encodeURIComponent(vid)),
+  },
 };
 
 /** Envoi de fichiers avec progression (XMLHttpRequest : `fetch` ne donne pas l'avancement de l'envoi). */

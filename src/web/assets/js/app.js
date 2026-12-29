@@ -24,8 +24,12 @@ import { openSeries } from "./views/series.js";
 import { openMemberManager } from "./security.js";
 
 // Vues de M01-M05 (inchangées) + deux pages d'accueil de cartes déplacées (L02). Libellés : `nav.js`.
+// M06-L06 (UX-21) : la rubrique « Analyses des ventes » est chargée à la demande (aucun poids au premier affichage)
+const lazyView = (load) => { let m = null; const get = async () => (m ||= await load());
+  return { render: async (...a) => (await get()).render(...a) }; };
 const VIEWS = {
   dashboard: { mod: dashboard, horizon: true },
+  sales: { mod: lazyView(() => import("./views/sales.js")) },
   forecasts: { mod: forecasts, horizon: true },
   events: { mod: events },
   models: { mod: models },

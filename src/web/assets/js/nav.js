@@ -4,12 +4,13 @@
 // anciennes ancres restent valides (redirigées quand la destination a déménagé).
 
 /** Vues de l'interface (clé d'ancre `#/<espace>/<vue>`). `scoped` : la vue applique le magasin du périmètre. */
-export const VIEW_KEYS = ["dashboard", "forecasts", "events", "models", "stocks", "data", "fill"];
+export const VIEW_KEYS = ["dashboard", "sales", "forecasts", "events", "models", "stocks", "data", "fill"];
 
 /** Arborescence : univers → destinations. `params` distingue les rubriques d'une même vue (onglets Stocks). */
 export const UNIVERSES = [
   { id: "piloter", label: "Piloter", items: [
     { id: "synthese", label: "Synthèse", view: "dashboard", icon: "dashboard" },
+    { id: "analyses", label: "Analyses des ventes", view: "sales", icon: "chart", scoped: true },
   ] },
   { id: "prevoir", label: "Prévoir", items: [
     { id: "previsions", label: "Prévisions", view: "forecasts", icon: "forecast", scoped: true },
