@@ -16,6 +16,7 @@ import {
 } from "../ui.js";
 import { formatNumber, formatQty, unitKey, unitLabel } from "../format.js";
 import { totalBandInfo } from "../bands.js";
+import { bandMotif } from "../motifs.js";
 import { describeJobError } from "../errors.js";
 import { kpiAction, kpiCell, sectionHead, statusItem, variation, viewToggle } from "../components.js";
 
@@ -61,6 +62,7 @@ export async function render(el, c, alive) {
   api.inv.summary(c.space).then((inv) => {
     if (!alive() || !document.body.contains(el)) return;
     $("#prio-body", el).innerHTML = priorities(c, d, k, inv);
+    stockStatus(el, c, inv);
     $$("#prio-body [data-series]", el).forEach((n) => n.addEventListener("click", (e) => {
       e.preventDefault();
       const [st, pr] = n.dataset.series.split(" / ");
@@ -69,7 +71,35 @@ export async function render(el, c, alive) {
   }, (e) => {
     if (!alive() || e?.name === "AbortError" || !document.body.contains(el)) return;
     $("#prio-body", el).innerHTML = priorities(c, d, k, { error: e?.status === 403 ? "forbidden" : "unavailable" });
+    stockStatus(el, c, { error: e?.status === 403 ? "forbidden" : "unavailable" });
   });
+}
+
+// M06-L05 (L05-A) : la situation dit de quoi elle parle. « Aucune alerte » porte sur les PRÉVISIONS ; les stocks ont
+// leur propre ligne, nombre de produits = priorités publiées (chaque produit une seule fois, aucun double comptage).
+// Une situation de stock illisible ou périmée n'est jamais résumée positivement.
+function stockStatus(el, c, inv) {
+  const box = $("#st-stock", el);
+  if (!box) return;
+  let html = "", attn = false;
+  if (inv?.error === "unavailable") html = `${icon("info")}<span>Situation des stocks non lue pour le moment : cette synthèse ne couvre que les prévisions.</span>`;
+  else if (inv && !inv.error && inv.quality?.total) {
+    const n = inv.priorities?.total || 0;
+    const r = inv.recommendations;
+    const fresh = r?.stale?.freshness?.status || (r?.stale?.stale ? "perimee" : null);
+    const old = fresh && fresh !== "actuelle";
+    if (n) {
+      attn = true;
+      html = `${icon("warning")}<span>${esc(plural(n, "produit nécessite", "produits nécessitent"))} une vérification de stock${old ? " (selon des recommandations qui ne décrivent pas aujourd'hui)" : ""}.
+        <a href="${c.href("stocks", { tab: "produits" })}">Ouvrir la file de travail</a></span>`;
+    } else if (!r) html = `${icon("info")}<span>Stocks : recommandations non calculées ; aucune vérification de stock n'est évaluée.</span>`;
+    else if (old) { attn = true; html = `${icon("warning")}<span>Stocks : les recommandations ne décrivent pas la situation d'aujourd'hui.</span>`; }
+    else html = `${icon("info")}<span>Stocks : aucune situation à vérifier selon les règles publiées.</span>`;
+  }
+  box.innerHTML = html;
+  box.hidden = !html;
+  const sec = box.closest(".sy-status");
+  if (sec && attn) { sec.classList.remove("calm"); sec.classList.add("attn"); }
 }
 
 // ---------------------------------------------------------------- Zone 1 : contexte
@@ -140,14 +170,16 @@ function situation(c, s, d, k, fr, evaluated) {
   if (!items.length) {
     return `<section class="sy-status calm" aria-labelledby="st-t">
       <h2 id="st-t" class="sr-only">Situation</h2>
-      <p class="sy-lead">${icon("info")}<span>Aucune alerte connue au ${esc(date(fr.reference_date))} (date du serveur).</span></p>
+      <p class="sy-lead">${icon("info")}<span>Aucune alerte sur la qualité des prévisions au ${esc(date(fr.reference_date))} (date du serveur).</span></p>
+      <p class="sy-lead sy-stock" id="st-stock" hidden></p>
       <details class="sy-limits"><summary>Limites des contrôles</summary><p>${esc(limits)}</p></details>
     </section>`;
   }
-  const lead = nAttn ? `${plural(nAttn, "point demande", "points demandent")} votre attention.` : "Information en cours.";
+  const lead = nAttn ? `Prévisions : ${plural(nAttn, "point demande", "points demandent")} votre attention.` : "Prévisions : information en cours.";
   return `<section class="sy-status${nAttn ? " attn" : ""}" aria-labelledby="st-t">
     <h2 id="st-t" class="sr-only">Situation</h2>
     <p class="sy-lead">${icon(nAttn ? "warning" : "info")}<span>${esc(lead)}</span></p>
+    <p class="sy-lead sy-stock" id="st-stock" hidden></p>
     <ul class="st-list">${items.map((x) => statusItem({ ...x, fold: !c.expert && (x.category ?? 3) >= 4 })).join("")}</ul>
     <details class="sy-limits"><summary>Limites des contrôles</summary><p>${esc(limits)}</p></details>
   </section>`;
@@ -264,7 +296,7 @@ function drawTotal(el, c, d, k) {
         ...fc.map((r) => `<tr><td>${esc(dateWeek(r.date))}</td><td></td><td class="r strong">${esc(formatNumber(r.y))}</td><td class="r muted">${r.lo == null || r.hi == null ? "non disponible" : `${esc(formatNumber(r.lo))} – ${esc(formatNumber(r.hi))}`}</td></tr>`)].join("")}</tbody></table>`;
     $("#tot-legend", el).innerHTML = `<span><i class="swatch" style="background:var(--obs)"></i>Ventes observées</span>
       <span><i class="swatch" style="background:var(--fc)"></i>Prévision${uh ? ` (${esc(uh)})` : ""}</span>
-      ${tb.status === "indisponible" ? `<span class="muted">Fourchette non disponible : ${esc(tb.motif)}</span>`
+      ${tb.status === "indisponible" ? bandNote(c, tb.motif)
         : `<span><i class="swatch band" style="background:var(--fc)"></i>Fourchette 80 % nominal, étalonnée sur le total ; pas une garantie</span>${tb.motif ? `<span class="muted">${esc(tb.motif)}</span>` : ""}`}
       ${tot_partial(d) ? '<span class="muted">Total partiel : des séries sans prévision ne sont pas comptées.</span>' : ""}`;
   };
@@ -280,6 +312,11 @@ function drawTotal(el, c, d, k) {
   }));
 }
 const tot_partial = (d) => !!d.total.partial;
+// M06-L05 : motif traduit en mode simple (motifs.js) ; texte exact du serveur en mode expert
+function bandNote(c, motif) {
+  const m = bandMotif(motif);
+  return `<span class="muted" data-band-motif>Fourchette non disponible : ${esc(c.expert && m.expert ? m.expert : m.simple)}</span>`;
+}
 function unitTotal(node, hist, fc, u, tb) {
   forecastChart(node, { history: hist, forecast: fc, unit: unitLabel(u, 2) || "", band: tb.status !== "indisponible" });
 }
@@ -303,7 +340,7 @@ function priorities(c, d, k, inv) {
         const names = cat.items.slice(0, 3).map((it) => `${storeName(it.store_id)} / ${it.product_id}`);
         rows.push({ kind: "stock", what: names.join(", ") + (cat.count > names.length ? `, et ${cat.count - names.length} autre${cat.count - names.length > 1 ? "s" : ""}` : ""),
           issue: `${cat.title} (${cat.count})`, when: inv.reference_date ? `au ${date(inv.reference_date)}` : "date inconnue", why: cat.rule,
-          href: c.href("stocks", { tab: "produits" }) });
+          href: c.href("stocks", { tab: "produits", flag: cat.key }) });
       }
       const qual = inv.recommendations?.qualification_simple;
       // M06-L04 : le décompte reste visible ; la réserve de qualification (M05, D-M05-116) est dans un repliable natif

@@ -325,6 +325,9 @@ export const store = {
   get(k, d = null) { try { const v = localStorage.getItem("horizon." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("horizon." + k, JSON.stringify(v)); } catch { /* navigation privée */ } },
 };
+// M06-L05 (UX-45, WCAG 2.1.4) : les raccourcis à une touche (1-4, /, ?, t, h, j, k) se désactivent ; préférence
+// persistante du navigateur. Ctrl/Cmd+K et Échap restent actifs (combinaison ou fermeture, hors critère).
+export const singleKeys = { enabled: () => store.get("single_keys", true) !== false, set: (on) => store.set("single_keys", !!on) };
 
 // ---------------------------------------------------------------- Préparation des prévisions (tâche)
 const STEP_RE = [

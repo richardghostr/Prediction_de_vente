@@ -1,0 +1,48 @@
+// M06-L05 (L05-A) : traductions centralisées des motifs — jamais plus que le motif serveur, texte exact en expert.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { load } from "./load.mjs";
+
+const M = await load("motifs.js");
+
+test("fourchette en abstention : phrase simple, texte serveur conservé pour l'expert", () => {
+  const raw = "fourchette du total non étalonnée (étalonnage du total en abstention)";
+  const m = M.bandMotif(raw);
+  assert.equal(m.expert, raw);
+  assert.doesNotMatch(m.simple, /abstention|étalonn/i);
+  assert.match(m.simple, /historique insuffisant/);
+});
+
+test("modèle ancien : la phrase dit ce qui manque, sans promesse de résultat", () => {
+  const m = M.bandMotif("fourchette du total non étalonnée pour ce modèle (entraîné avant M04-L09)");
+  assert.doesNotMatch(m.simple, /M04|L09/);
+  assert.match(m.simple, /ne fournit pas/);
+});
+
+test("motif inconnu : repris tel quel, jamais masqué ; motif vide : formulation neutre", () => {
+  assert.deepEqual(M.bandMotif("raison inédite"), { simple: "raison inédite", expert: null });
+  assert.equal(M.bandMotif("").simple, "fourchette non disponible");
+});
+
+test("niveaux : aucune probabilité ni garantie, A = éligibilité technique", () => {
+  for (const k of ["A", "B", "C"]) assert.doesNotMatch(M.LEVELS[k].text, /%|probab|garanti(e|t) (de|que)/i);
+  assert.match(M.LEVELS.A.text, /éligibilité technique/);
+  assert.match(M.LEVELS.A.text, /pas une garantie/);
+  assert.match(M.LEVELS.C.text, /une personne décide/);
+});
+
+test("situations : un libellé pour chaque situation publiée par le serveur ; code inconnu lisible", () => {
+  for (const f of ["rupture", "rupture_avant_livraison", "surstock", "retard", "donnees_manquantes", "peremption", "a_examiner", "proposition"]) {
+    assert.ok(M.FLAGS[f], f);
+    assert.ok(M.FLAG_ORDER.includes(f), f);
+  }
+  assert.equal(M.flagLabel("code_neuf"), "code neuf");
+  assert.equal(M.flagTone("rupture"), "critical");
+});
+
+test("suivi : déclaré n'est jamais présenté comme commandé ni reçu", () => {
+  for (const [k, v] of Object.entries(M.FOLLOW)) {
+    if (["suivie", "modifiee", "refusee", "reportee", "commande_externe"].includes(k)) assert.match(v, /^Déclarée/, k);
+    assert.doesNotMatch(v, /reçue|livrée/i, k);
+  }
+});

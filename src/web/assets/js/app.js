@@ -11,7 +11,7 @@ import {
 } from "./nav.js";
 import {
   $, brandMark, closeLayer, date, esc, icon, isExpert, layerOpen, num, openModal, openPalette, plainStep,
-  skeleton, store, storeName, toast, toastError, seriesLabel
+  singleKeys, skeleton, store, storeName, toast, toastError, seriesLabel
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -127,8 +127,7 @@ async function route() {
     history.replaceState(null, "", href(r.view, r.params, r.space));
   } else if (viewChanged) state.notice = "";
   if (state.pendingNotice) { state.notice = state.pendingNotice; state.pendingNotice = ""; }
-  const { serie: _s, ...rest } = r.params;
-  const pkey = JSON.stringify(rest);
+  const pkey = paramKey(r.view, r.params);
   const paramsChanged = pkey !== state.pkey;
   state.pkey = pkey;
   state.space = r.space; state.view = r.view; state.params = r.params;
@@ -153,7 +152,7 @@ async function route() {
     if (fresh.dropped.includes("store")) {
       state.notice = "Le magasin demandé n'existe pas dans cet espace : le périmètre revient à tout le réseau.";
       state.params = fresh.params;
-      state.pkey = JSON.stringify((({ serie: _x, ...o }) => o)(fresh.params));
+      state.pkey = paramKey(fresh.view, fresh.params);
       history.replaceState(null, "", href(fresh.view, fresh.params, fresh.space));
     }
   }
@@ -162,6 +161,7 @@ async function route() {
   renderShell();
   const serie = state.params.serie;
   if (spaceChanged || viewChanged || paramsChanged || !$("#view").dataset.ready) await renderView();
+  else VIEWS[r.view].mod.select?.(ctx());          // M06-L05 : seule la sélection a changé (liste conservée)
   if (serie) {
     const [s, p] = serie.split("|");
     openSeries(ctx(), s, p);
@@ -193,6 +193,14 @@ async function loadSummary() {
   watchJob();
 }
 
+// Paramètres « de sélection » : leur changement ne recharge pas la vue (la fiche ouverte n'efface pas la file).
+const TRANSIENT = { stocks: ["p"] };
+function paramKey(view, params) {
+  const { serie: _s, ...rest } = params;
+  for (const k of TRANSIENT[view] || []) delete rest[k];
+  return JSON.stringify(rest);
+}
+
 const currentSpace = () => state.spaces.find((s) => s.id === state.space) || {};
 
 export const ctx = () => {
@@ -204,18 +212,26 @@ export const ctx = () => {
     readOnly: state.summary?.kind === "demo", expert: isExpert(),
     // M06-L01 (UX-02) : capacités dérivées du rôle d'espace (miroir de ACTION_ROLES) ; le serveur reste l'autorité
     can: cap, canWrite: cap.write, go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
+    // M06-L05 : change des paramètres de la vue courante (historique conservé) ; `replace` : sans nouvelle entrée
+    setParams, singleKeys: singleKeys.enabled(),
     seriesIndex: () => state.seriesIndex, setSeriesIndex: (rows) => { state.seriesIndex = rows; },
     // M06-L02 (UX-28) : signal de la vue affichée ; un écouteur posé hors de la vue s'y abonne pour être retiré
     signal: state.viewSignal,
   };
 };
 
+export function setParams(patch, { replace = false } = {}) {
+  const p = { ...parseHash().params, ...patch };
+  for (const [k, v] of Object.entries(patch)) if (v == null || v === "") delete p[k];
+  history[replace ? "replaceState" : "pushState"](null, "", href(state.view, p));
+  route();
+}
+
 export function setSerie(storeId, product) {
   // part des paramètres réellement dans l'URL (les filtres peuvent avoir changé)
   const p = { ...parseHash().params };
   if (storeId) p.serie = `${storeId}|${product}`; else delete p.serie;
-  const { serie: _s, ...rest } = p;
-  state.pkey = JSON.stringify(rest);
+  state.pkey = paramKey(state.view, p);
   history.pushState(null, "", href(state.view, p));
   route();
 }
@@ -597,10 +613,21 @@ function shortcuts() {
   const rows = [["Ctrl K  ou  /", "Rechercher une série, une rubrique, un espace"],
     ...SHORTCUTS.map((s) => [s.key, `${s.label} (${ITEMS.find((it) => it.id === s.item).label})`]),
     ["H", "Changer d'horizon (7 → 14 → 28 jours) quand la page en propose un"], ["T", "Basculer entre mode clair et mode sombre"],
-    ["?", "Afficher cette aide"], ["Échap", "Fermer le panneau ou le menu ouvert"]];
-  openModal(`<div class="modal-head"><h2>Raccourcis clavier</h2></div>
-    <div class="modal-body"><table class="t"><caption class="sr-only">Raccourcis clavier</caption><thead><tr><th scope="col">Touche</th><th scope="col">Action</th></tr></thead><tbody>${rows.map(([k, d]) => `<tr><th scope="row" class="nowrap"><kbd class="kbd">${esc(k)}</kbd></th><td>${esc(d)}</td></tr>`).join("")}</tbody></table></div>
+    ["?", "Afficher cette aide"], ["J  /  K", "Approvisionner : référence suivante / précédente de la file"],
+    ["Échap", "Fermer le panneau ou le menu ouvert"]];
+  // M06-L05 (UX-45) : les touches seules se désactivent ; Ctrl K et Échap restent actifs
+  const m = openModal(`<div class="modal-head"><h2>Raccourcis clavier</h2></div>
+    <div class="modal-body"><label class="check-row"><input type="checkbox" id="sk-on" ${singleKeys.enabled() ? "checked" : ""}>
+      <span>Activer les raccourcis à une touche<span class="xs muted"> — désactivez-les si vous utilisez une commande vocale ou si une touche vous échappe ; Ctrl K et Échap restent actifs</span></span></label>
+      <p class="xs muted" id="sk-state" role="status" aria-live="polite"></p>
+      <table class="t"><caption class="sr-only">Raccourcis clavier</caption><thead><tr><th scope="col">Touche</th><th scope="col">Action</th></tr></thead><tbody>${rows.map(([k, d]) => `<tr><th scope="row" class="nowrap"><kbd class="kbd">${esc(k)}</kbd></th><td>${esc(d)}</td></tr>`).join("")}</tbody></table></div>
     <div class="modal-foot"><button class="btn" data-close>Fermer</button></div>`);
+  const cb = (m || document).querySelector("#sk-on");
+  cb?.addEventListener("change", () => {
+    singleKeys.set(cb.checked);
+    const out = (m || document).querySelector("#sk-state");
+    if (out) out.textContent = cb.checked ? "Raccourcis à une touche activés." : "Raccourcis à une touche désactivés (préférence enregistrée dans ce navigateur).";
+  });
 }
 
 // ---------------------------------------------------------------- Thème
@@ -780,7 +807,7 @@ document.addEventListener("keydown", (e) => {
     else if ($("#app")?.classList.contains("nav-open")) setNav(false);
     return;
   }
-  if (typing || e.ctrlKey || e.metaKey || e.altKey || layerOpen()) return;
+  if (typing || e.ctrlKey || e.metaKey || e.altKey || layerOpen() || !singleKeys.enabled()) return;
   const sc = SHORTCUTS.find((x) => x.key === e.key);
   if (sc) { const it = ITEMS.find((x) => x.id === sc.item); go(it.view, destinationParams(it, state.params)); return; }
   if (e.key === "/") { e.preventDefault(); palette(); }
