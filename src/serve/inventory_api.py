@@ -80,11 +80,14 @@ def inventory_items(space: str, request: Request,
                     level: Optional[str] = Query(None, pattern="^(A|B|C|aucun)$"),
                     flag: Optional[str] = Query(None, max_length=40),
                     sort: str = Query("attention", max_length=40), page: int = Query(1, ge=1, le=100000),
-                    size: int = Query(50, ge=1, le=200)):
+                    size: int = Query(50, ge=1, le=200), state: Optional[str] = Query(None, max_length=20),
+                    seen: Optional[str] = Query(None, pattern="^(oui|non)$"),
+                    fresh: Optional[str] = Query(None, max_length=20)):
     ws = _ws(space)
     try:
         return W._json_response(V.items(ws, W._organization(request), q=q, store=store, supplier=supplier,
-                                        level=level, flag=flag, sort=sort, page=page, size=size))
+                                        level=level, flag=flag, sort=sort, page=page, size=size, state=state,
+                                        seen=seen, fresh=fresh, actor=W._actor(request)))
     except (V.ViewError, R.RecommendationError) as exc:
         raise _err(exc)
 

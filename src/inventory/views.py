@@ -237,10 +237,14 @@ def _build_index(ws, organization_id: str, rec) -> Dict[str, Any]:
             fr = pj.get("first_risk_date")
             row["coverage_days"] = int((pd.Timestamp(fr) - t).days) if fr and t is not None else None
             row["overstock"] = any(w.get("code") == "surstock_possible" for w in r.get("warnings") or [])
+            row["series_key"] = r.get("series_key")
         else:
             row.update(level=None, level_text="Non calculée", situation=None, situation_text=None, proposal=None,
                        primary_reason=None, first_risk_date=None, risk_before_receipt=None, coverage_days=None,
-                       overstock=None, supplier_id=None)
+                       overstock=None, supplier_id=None, series_key=None)
+        # M06-L05 : fraîcheur du relevé telle que PUBLIÉE par le calcul (motif `releve_trop_ancien`) ; aucun seuil ici
+        row["stock_freshness"] = ("inconnu" if row["available"] is None else "ancien" if r and any(
+            (x or {}).get("code") == "releve_trop_ancien" for x in r.get("reasons") or []) else "utilisable")
         flags = []
         if row["available"] is not None and row["available"] <= 0:
             flags.append("rupture")
@@ -356,13 +360,46 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------ liste
+FOLLOW_STATES = ("a_traiter", "declaree", "sans_decision")
+FRESH_STATES = ("inconnu", "ancien", "utilisable")
+
+
+def follow_states(ws, organization_id: str, rec, actor: Optional[str]) -> Dict[str, Dict[str, Any]]:
+    """M06-L05 (présentation, non scientifique) : état du suivi de chaque série du jeu COURANT, lu dans le journal M05.
+    `follow` = retour en vigueur (« sans_reponse » si aucun retour, « sans_decision » si le jeu n'est pas figé) ;
+    `seen` = fiche déjà consultée par CET utilisateur pour ce jeu. Consulter n'est pas traiter."""
+    from src.inventory import journal as J
+    if not rec:
+        return {}
+    sid = rec.get("set_id")
+    body = J._load_set(ws.path, sid) if sid else None
+    if not isinstance(body, dict) or body.get("organization_id") != organization_id:
+        return {}
+    ids = {d["decision_id"]: d["series_key"] for d in body.get("decisions") or []}
+    evs = [e for e in J.events(ws.path, organization_id)["events"] if e.get("decision_id") in ids]
+    fb = J.effective_feedback(evs)
+    seen = {e["decision_id"] for e in evs if e["type"] == "consultation" and actor and e.get("actor") == actor}
+    return {sk: {"follow": (fb.get(did) or {}).get("status", "sans_reponse"), "seen": did in seen,
+                 "decision_id": did} for did, sk in ids.items()}
+
+
 def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=None, flag=None,
-          sort="attention", page=1, size=50) -> Dict[str, Any]:
+          sort="attention", page=1, size=50, state=None, seen=None, fresh=None, actor=None) -> Dict[str, Any]:
     if sort not in SORTS:
         raise ViewError("tri_inconnu", "Tri inconnu.", 422)
     if flag is not None and flag not in FLAGS:
         raise ViewError("filtre_inconnu", "Filtre inconnu.", 422)
-    rows = _index(ws, organization_id)["rows"]
+    if state is not None and state not in FOLLOW_STATES:
+        raise ViewError("filtre_inconnu", "Filtre de suivi inconnu.", 422)
+    if fresh is not None and fresh not in FRESH_STATES:
+        raise ViewError("filtre_inconnu", "Filtre de fraîcheur inconnu.", 422)
+    if seen is not None and seen not in ("oui", "non"):
+        raise ViewError("filtre_inconnu", "Filtre de consultation inconnu.", 422)
+    ix = _index(ws, organization_id)
+    fs = follow_states(ws, organization_id, ix["rec"], actor)
+    # copie superficielle : l'index en cache n'est jamais modifié
+    rows = [dict(r, follow=(fs.get(r.get("series_key")) or {}).get("follow", "sans_decision"),
+                 seen=bool((fs.get(r.get("series_key")) or {}).get("seen"))) for r in ix["rows"]]
     if q:
         ql = q.strip().lower()
         rows = [r for r in rows if ql in r["product_id"].lower() or ql in r["store_id"].lower()]
@@ -374,6 +411,16 @@ def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=
         rows = [r for r in rows if (r["level"] or "aucun") == level]
     if flag:
         rows = [r for r in rows if flag in r["flags"]]
+    if state == "a_traiter":
+        rows = [r for r in rows if r["follow"] == "sans_reponse"]
+    elif state == "declaree":
+        rows = [r for r in rows if r["follow"] not in ("sans_reponse", "sans_decision")]
+    elif state == "sans_decision":
+        rows = [r for r in rows if r["follow"] == "sans_decision"]
+    if fresh:
+        rows = [r for r in rows if r["stock_freshness"] == fresh]
+    if seen:
+        rows = [r for r in rows if r["seen"] == (seen == "oui")]
     key = {"attention": lambda r: (-r["attention"], r["product_id"], r["store_id"]),
            "produit": lambda r: (r["product_id"], r["store_id"]),
            "magasin": lambda r: (r["store_id"], r["product_id"]),
@@ -382,12 +429,17 @@ def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=
     rows = sorted(rows, key=key)
     total = len(rows)
     start = (page - 1) * size
-    all_rows = _index(ws, organization_id)["rows"]
-    facets = {"stores": sorted({r["store_id"] for r in all_rows})[:500],
-              "suppliers": sorted({r["supplier_id"] for r in all_rows if r.get("supplier_id")})[:500]}
-    return {"total": total, "page": page, "size": size, "pages": max(1, -(-total // size)),
-            "rows": rows[start:start + size], "facets": facets, "flags": list(FLAGS), "sorts": list(SORTS),
-            "reference_date": _index(ws, organization_id)["reference_date"]}
+    all_rows = ix["rows"]
+    stores = sorted({r["store_id"] for r in all_rows})
+    sups = sorted({r["supplier_id"] for r in all_rows if r.get("supplier_id")})
+    facets = {"stores": stores[:500], "suppliers": sups[:500],
+              "stores_total": len(stores), "suppliers_total": len(sups)}
+    return {"total": total, "population": len(all_rows), "page": page, "size": size,
+            "pages": max(1, -(-total // size)), "rows": rows[start:start + size], "facets": facets,
+            "flags": list(FLAGS), "sorts": list(SORTS), "states": list(FOLLOW_STATES), "fresh": list(FRESH_STATES),
+            "set_id": (ix["rec"] or {}).get("set_id"), "reference_date": ix["reference_date"],
+            "order_note": "Ordre « Priorité » : ruptures et ruptures projetées d'abord, puis retards, péremption et "
+                          "propositions (règle fixe publiée, aucun score statistique) ; à égalité, produit puis magasin."}
 
 
 # ------------------------------------------------------------------------------------------------ fiche
@@ -439,8 +491,22 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
         missing = [x for x in r.get("reasons") or [] if x.get("missing")]
     elif row["available"] is None:
         missing.append(R._reason("stock_inconnu"))
+    # M06-L05 (présentation) : jours d'ouverture DÉCLARÉS sur la fenêtre projetée, tels que connus à t (même règle que
+    # la projection, `position._calendar`) ; un jour absent reste inconnu. Mode de rupture : celui du jeu calculé.
+    opening = {}
+    days = (r or {}).get("projection_days") or []
+    if t is not None and days:
+        cal = P._calendar(frames.get("calendar"), t, "ouverture")
+        for d in days:
+            st_ = cal.get((store, pd.Timestamp(d["date"]).normalize()))
+            if st_ is not None:
+                opening[d["date"]] = st_
+    mode_text = ((rec or {}).get("settings") or {}).get("text") or ""
+    stock_mode = None if not rec else ("commandes_en_attente" if "commandes en attente" in mode_text
+                                       else "ventes_perdues")
     return {"item": row, "reference_date": ix["reference_date"], "snapshots": history, "orders": orders,
-            "sales_recent": sales, "recommendation": r, "missing": missing,
+            "sales_recent": sales, "recommendation": r, "missing": missing, "opening": opening,
+            "stock_mode": stock_mode,
             "stale": R.staleness(ws, rec) if rec else None,
             "chart_note": "Observations : relevés de stock réels seulement (aucun historique reconstitué). "
                           "Projection : stock projeté à partir de la prévision, distinct des observations."}
@@ -490,8 +556,18 @@ def suppliers(ws, organization_id: str) -> Dict[str, Any]:
             d["observed_lead"] = {"n": int(len(o)), "mediane": float(np.median(o)), "min": float(o.min()),
                                   "max": float(o.max()), "q25": float(np.quantile(o, .25)),
                                   "q75": float(np.quantile(o, .75)), "statut": "mesuré"}
+        # M06-L05 (présentation) : décomptes tirés de l'index des références (aucune note, aucune distribution)
+        mine = [r for r in ix["rows"] if r.get("supplier_id") == s]
+        d["references"] = len(mine)
+        d["references_missing_info"] = sum("donnees_manquantes" in r["flags"] or "a_examiner" in r["flags"]
+                                           for r in mine)
+        d["references_late"] = sum("retard" in r["flags"] for r in mine)
+        oc = frames.get("order_constraint")
+        d["constraints_declared"] = (int((oc["supplier_id"].astype(str) == s).sum())
+                                     if oc is not None and not oc.empty else 0)
         out.append(d)
     return {"reference_date": ix["reference_date"], "suppliers": out,
+            "unassigned_references": sum(1 for r in ix["rows"] if not r.get("supplier_id")),
             "note": "Aucune note de fournisseur : seulement des faits datés et leurs effectifs."}
 
 
