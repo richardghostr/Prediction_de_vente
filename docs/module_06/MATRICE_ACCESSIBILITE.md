@@ -1,0 +1,83 @@
+# M06 — Matrice de validation d'accessibilité (L04)
+
+**Statut.** Objectif de conception : WCAG 2.2 niveau AA. **Aucune conformité n'est revendiquée** : la matrice dit, critère
+par critère, ce qui a été contrôlé automatiquement, ce qui a été vérifié à la main, et ce qui ne l'a pas été.
+
+- **Auto** : contrôle exécuté par `tests/e2e/a11y_m06_l04.mjs` (règles `a11y_rules.mjs`), dans la CI (job `ui-a11y`) et sur
+  l'instance QA. Chaque règle est d'abord éprouvée sur une page de défauts volontaires (`fixtures/a11y_defauts.html`) :
+  elle doit les détecter (12/12).
+- **Manuel** : vérification visuelle ou au clavier réellement faite pendant L04 (captures `captures/l04/`).
+- **Absent** : non vérifié. À ne pas présenter comme acquis.
+
+Lecteur d'écran : **NVDA n'est pas installé sur le poste**, aucun essai réel n'a été fait. Les noms, rôles et états sont
+lus dans l'arbre d'accessibilité calculé par le navigateur (Chrome / Edge, protocole CDP) ; cette inspection ne remplace
+pas un essai avec un lecteur d'écran (procédure §5).
+
+## 1. Périmètre mesuré
+
+| Axe | Valeurs |
+|---|---|
+| Pages | connexion ; Synthèse ; Prévisions ; Événements ; Fiabilité / Modèles ; Données ; Compléter ; Stocks (aperçu, produits, suivi, fournisseurs, préparation, imports) ; espace sans données (Synthèse, Prévisions, Modèles, Données, Stocks) |
+| Composants | palette (Ctrl+K), menu des espaces, fenêtre des membres, aide des raccourcis, fiche d'une série, tiroir de navigation, sélecteur de magasin, bascule graphique / tableau |
+| Largeurs (px) | 320, 360, 375, 390, 412, 768, 1024, 1280, 1366, 1440, 1920 ; zoom 200 % (1 280 px à l'échelle 2) et 400 % (à l'échelle 4) |
+| Thèmes et modes | clair simple, sombre expert (1 366 px) ; clair simple à toutes les largeurs ; connexion claire et sombre (320, 390, 1 366) |
+| Données | espace QA complet (multi-unités, deux magasins, stocks, recommandations) ; en CI : jeu synthétique léger entraîné + espace vide |
+
+## 2. Critères
+
+| Critère WCAG 2.2 | Méthode | Résultat L04 |
+|---|---|---|
+| 1.1.1 Contenu non textuel | Auto : tout `.chart` a `role="img"`, un nom ≥ 12 caractères et un tableau équivalent dans son bloc | conforme sur le périmètre mesuré |
+| 1.3.1 Information et relations | Auto : un seul `h1` visible, aucun niveau sauté, `main`, tableaux nommés (`caption`) avec en-têtes ; Manuel : relecture des tableaux équivalents | conforme sur le périmètre ; ordre de lecture non vérifié avec un lecteur d'écran |
+| 1.4.1 Utilisation de la couleur | Manuel : variations (flèche + texte), états (icône + libellé), séries (légende + tableau) | vérifié visuellement |
+| 1.4.3 Contraste (texte) | Auto : rendu réel, fond composé (transparences, dégradés au pire cas), texte HTML et SVG, deux thèmes ; 4,5:1 (3:1 grand texte) | 0 écart (3 avant) |
+| 1.4.4 Redimensionnement du texte | Auto : zoom 200 % sans débordement ni troncature | 0 écart |
+| 1.4.10 Redistribution | Auto : 320 px et zoom 400 % sans défilement horizontal de page (tableaux 2D : défilement local autorisé) | 0 écart (2 avant) |
+| 1.4.11 Contraste non textuel | Palette des données validée (`validate_palette.js`) : bleu, orange, vert ≥ 3:1 sur les surfaces des deux thèmes ; focus ≥ 3:1 (4,37:1 clair, 9,56:1 sombre) | conforme ; le gris de comparaison est une couleur de contexte |
+| 1.4.12 Espacement du texte | — | **absent** |
+| 1.4.13 Contenu au survol | Infobulles des graphiques : non contrôlées | **absent** |
+| 2.1.1 Clavier | Auto : parcours Tab sur chaque page (jusqu'à 45 arrêts), dialogues ouverts au clavier | conforme sur le périmètre |
+| 2.1.2 Pas de piège | Auto : Échap ferme chaque couche et rend le focus ; Tab bouclé dans les fenêtres | conforme |
+| 2.1.4 Raccourcis à une touche | Auto : ignorés pendant une saisie et quand une couche est ouverte | **écart connu** : `1`-`4`, `/`, `?`, `t`, `h` actifs sans moyen de les désactiver (UX-45, L05) |
+| 2.2.2 / 2.3.3 Mouvement | Auto : `prefers-reduced-motion: reduce` émulé, aucune transition ni animation résiduelle ; aucun clignotement | conforme |
+| 2.4.1 Contourner des blocs | lien « Aller au contenu » (L02) | présent |
+| 2.4.2 Titre de page | Auto : `document.title` non vide | conforme |
+| 2.4.3 Ordre du focus | Manuel : capture du parcours clavier (`14-focus-clavier-visible.png`) | vérifié sur la Synthèse seulement |
+| 2.4.7 Focus visible | Auto : contour ou ombre à chaque arrêt de tabulation | conforme |
+| 2.4.11 Focus non masqué | Auto : le centre de l'élément focalisé n'est pas couvert (en-têtes collants, barre supérieure) | conforme ; un masquage partiel n'est pas détecté |
+| 2.5.8 Taille des cibles | Auto : 24 × 24 px, exceptions d'espacement et des liens dans une phrase ; 44 px pour les commandes principales sous 600 px | 0 écart (42 avant) |
+| 3.1.1 Langue | Auto : `lang="fr"` | conforme |
+| 3.3.1 / 3.3.2 Erreurs, étiquettes | Auto : champ sans nom = écart ; Manuel : connexion (champs obligatoires annoncés, erreur 401 associée par `aria-describedby`, `aria-invalid`) | conforme sur la connexion ; les autres formulaires ne sont contrôlés que pour leurs noms |
+| 4.1.2 Nom, rôle, valeur | Auto : arbre d'accessibilité du navigateur, aucun bouton, lien, champ, onglet ni tableau sans nom | 0 écart |
+| 4.1.3 Messages d'état | Auto : régions `status` / `alert` présentes ; Manuel : annonces de l'entraînement et du calcul des stocks relues dans le code (une région par tâche, texte remplacé, pas d'ajout) | non entendu avec un lecteur d'écran |
+
+## 3. Clavier (vérifié automatiquement à chaque exécution)
+
+Tab et Maj+Tab sur chaque page ; Ctrl+K (palette) ; menu des espaces ; fenêtre des membres ; aide « ? » ; fiche d'une série ;
+tiroir de navigation sous 1 080 px ; Échap rend le focus au bouton d'origine ; raccourci « 2 » ignoré dans un champ de
+recherche (le caractère est saisi, la rubrique ne change pas) ; bascule graphique ↔ tableau sans perte du contexte
+(adresse inchangée) ; magasin hors des 2 000 premiers trouvé, choisi et conservé par lien (réponses serveur simulées).
+
+## 4. Limites de l'automatisation
+
+- Le contraste est mesuré sur le texte ; les icônes seules et les tracés ECharts ne le sont que par la palette.
+- La troncature (`tronque`) est un avertissement : une ellipse volontaire avec nom complet accessible reste possible.
+- Le parcours clavier s'arrête au premier tour complet ou à 45 arrêts ; les pages très longues ne sont pas parcourues en entier.
+- Aucun jugement sur la pertinence d'un texte alternatif, la clarté d'un message ou la charge cognitive.
+
+## 5. Procédure manuelle avec un lecteur d'écran (à faire ; non réalisée en L04)
+
+Matériel : Windows, NVDA (version stable), Edge ou Firefox ; instance QA isolée, jeu synthétique ; 30 minutes.
+
+1. **Connexion** : Tab jusqu'au formulaire ; NVDA annonce « Adresse e-mail, modifiable, obligatoire ». Valider vide puis avec
+   un mauvais mot de passe : l'erreur est lue une fois, le champ est annoncé « invalide ».
+2. **Synthèse** : touche `H` (titres) : un seul niveau 1, puis la situation et les indicateurs ; `D` (régions) : bandeau,
+   navigation, principal. La situation « Aucune alerte connue au … » est lue avec sa date.
+3. **Graphique** : `G` atteint l'image « Ventes observées et prévues… » ; Entrée sur « Tableau » : `T` atteint le tableau,
+   légende lue, Ctrl+Alt+flèches lisent les en-têtes de colonne avec chaque valeur (unité comprise).
+4. **Fenêtres** : Ctrl+K, puis Échap ; « ? », puis Échap ; NVDA annonce le titre de la fenêtre à l'ouverture et le bouton
+   d'origine à la fermeture.
+5. **Stocks** : lancer « Recalculer » ; l'état du calcul est annoncé une fois, puis le résultat, sans répétition.
+6. **Fiabilité** : un entraînement en cours annonce sa progression sans interrompre la lecture à chaque étape.
+
+Consigner pour chaque étape : attendu, entendu, écart, gravité. Toute annonce manquante devient un défaut `UX-…`.

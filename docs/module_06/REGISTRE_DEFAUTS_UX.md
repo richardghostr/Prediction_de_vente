@@ -131,3 +131,40 @@ Défauts trouvés et corrigés pendant L03 :
 
 Ouvert : orange de prévision en thème clair à 2,88:1 sur la surface (élément graphique, sous 3:1) — compensé par la
 légende, le trait de séparation et le tableau équivalent ; à requalifier en L04 (accessibilité).
+
+## L04 — accessibilité, responsive, finition (29/12/2026)
+
+Mesure : `tests/e2e/a11y_m06_l04.mjs` (règles `a11y_rules.mjs`, arbre d'accessibilité du navigateur), instance QA isolée,
+espace `recette-l10-supermarche-2` (données synthétiques, stocks compris). **Avant** = première exécution, mode rapide
+(58 configurations) : **125 écarts bloquants**, 19 avertissements. **Après** = mode complet (170 configurations : 12 pages ×
+11 largeurs, deux thèmes et deux modes, zoom 200 % et 400 %, connexion, dialogues) : **0 écart, 0 avertissement**.
+Rapports : `captures/l04/audit_avant.json`, `audit_apres.json`.
+
+| ID | Statut | Correction | Preuve (avant → après) |
+|---|---|---|---|
+| UX-11 | **résolu** | débordements à 320 px : collision de classes (`.var` du composant de variation appliqué aux priorités, UX-39), champ fichier et tableau « produits les plus difficiles » non bornés ; aucun `overflow:hidden` global | règle `debordement` : 2 → 0 (11 largeurs, zoom 400 %) |
+| UX-12 | **résolu** | graphiques : `role="img"`, nom explicite et tableau équivalent sur les mêmes valeurs (D-M06-46) ; fenêtres nommées par leur titre, focus placé à l'ouverture (D-M06-45) ; éléments interactifs sans nom : aucun dans l'arbre d'accessibilité | `graphique-nom` 5 → 0, `graphique-alternative` 33 → 0, `nom-accessible` 0 ; dialogues membres, raccourcis, fiche série : focus dans la fenêtre KO → OK |
+| UX-13 | **résolu** | résumés repliables et liens isolés ≥ 24 px, liens empilés de l'aperçu Stocks, exception d'espacement 2.5.8 appliquée telle quelle (D-M06-48) ; commandes principales 44 px sous 600 px | `cible` 39 → 0, `cible-mobile` 3 → 0 |
+| UX-16 | **résolu** | rôle et organisation de la barre latérale, noms d'espace dans le menu : retour à la ligne au lieu de « … » ; espaces insécables entre valeur et unité ou « % » (D-M06-40) | `tronque` 19 → 0 ; « −18,5 % » jamais coupé |
+| UX-24 | **résolu** | flèche de tri (1,67:1) et décompte des filtres (3,83:1) sans opacité ; orange de prévision 2,88 → 3,54:1 (D-M06-47) ; contraste mesuré en rendu réel (fonds composés, SVG, deux thèmes) | `contraste` 3 → 0 |
+
+Défauts trouvés et corrigés pendant L04 :
+
+| ID | Description | Statut |
+|---|---|---|
+| UX-39 | Priorités de la Synthèse de type « variation » : la classe `var` reprenait le style du composant de variation (`nowrap`), page de 343 px à 320 px | **résolu** (préfixe `is-`) |
+| UX-40 | Espace sans données : Prévisions et Modèles sans titre de niveau 1 | **résolu** (h1), détecté par l'audit de l'espace vide |
+| UX-41 | Fenêtres « membres », « raccourcis », fiche série : focus laissé sur la page à l'ouverture | **résolu** (D-M06-45) |
+| UX-42 | 38 tableaux sans légende, 2 sans en-têtes (raccourcis, étapes) ; barres d'importance des variables sans valeur lisible | **résolu** (légendes, en-têtes, valeur relative en texte masqué) |
+| UX-43 | Boutons principaux des cartes Stocks à 33 px sur mobile (règle L10-BIS plus spécifique) ; champ fichier débordant à 320 px | **résolu** |
+| UX-44 | Alerte « prévisions au jour le jour » : conseil hebdomadaire donné même quand la période prévue est passée ; « fiez-vous à sa fourchette » sans fourchette | **résolu** (D-M06-42) |
+
+Ouvert après L04 :
+
+| ID | Description | Prio. | Lot proposé |
+|---|---|---|---|
+| UX-45 | Raccourcis à une touche (`1`-`4`, `/`, `?`, `t`, `h`) actifs sans moyen de les désactiver ni de les remapper (WCAG 2.1.4) ; ils sont déjà ignorés pendant une saisie et quand une fenêtre est ouverte | P3 | L05 (réglage « raccourcis clavier » ou modificateur) |
+
+Aucun autre écart mesuré par l'audit. Non vérifié : un essai réel avec un lecteur d'écran (NVDA absent du poste,
+procédure manuelle dans `MATRICE_ACCESSIBILITE.md` §5) ; l'audit ne juge ni la pertinence des textes alternatifs ni la
+compréhension.

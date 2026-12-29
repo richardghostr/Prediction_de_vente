@@ -10,7 +10,9 @@ Source unique : `src/web/assets/app.css` (en-tête « Jetons ») ; `shell.css` n
   cartes, rayons de 4 à 8 px, icônes seulement là où elles aident à lire (navigation, actions, états).
 - La couleur porte un sens : action, état, ou nature d'une donnée (observé, prévision, comparaison, simulation,
   rupture, indisponible). Elle n'est jamais le seul porteur (flèche, libellé, légende, tableau).
-- Chiffres tabulaires partout (`font-variant-numeric: tabular-nums` sur `body`).
+- Chiffres tabulaires dans les contextes numériques seulement (tableaux, indicateurs, légendes, champs numériques) ;
+  jamais sur le texte courant, où ils élargissent le trait d'union (D-M06-40, L04).
+- Espace insécable entre une valeur et son unité, sa devise ou « % » : « 79,75 kg », « 27 % par jour » (D-M06-40).
 - Densité pensée pour 1366×768 : contexte, situation et indicateurs visibles sans défiler (recette).
 
 ## 2. Couleurs (clair / sombre)
@@ -45,16 +47,16 @@ fonds de bandeau.
 | Nature | Jeton | Clair | Sombre |
 |---|---|---|---|
 | Observé | `--obs` | #257de0 | #338ced |
-| Prévision | `--fc` | #f47230 | #e76624 |
+| Prévision | `--fc` | #e0621f (L04 ; était #f47230) | #e76624 |
 | Comparaison historique | `--cmp` | #7d8b99 | #8899a9 |
 | Simulation | `--sim` | #00a383 | #00a888 |
 | Rupture | `--rupture` | = `--critical` | = `--critical` |
 | Indisponible | `--na` | #c3ccd5 | #42566b |
 
 Palette observé / prévision / simulation passée au validateur de palettes (bande de luminosité, séparation en
-vision des couleurs altérée) dans les deux thèmes. Réserve : l'orange de prévision en clair est à 2,88:1 sur la
-surface ; il est toujours accompagné de la légende, d'un trait de séparation au dernier jour observé et d'un
-tableau équivalent (requalification en L04).
+vision des couleurs altérée) dans les deux thèmes. L04 (D-M06-47) : l'orange de prévision en clair passe à
+#e0621f, 3,54:1 sur la surface et 3,32:1 sur le fond (était 2,88:1) ; bleu, orange, vert revalidés en clair et en sombre
+(séparation en vision altérée ΔE ≥ 12,5). Toujours accompagné de la légende, du trait de séparation et du tableau équivalent.
 
 ## 3. Typographie
 
@@ -92,3 +94,16 @@ graphiques 260 ms ; courbe `--ease`. `prefers-reduced-motion` : aucune transitio
 
 Une galerie de composants séparée n'a pas été jugée utile : les états sont couverts par la recette navigateur et
 les captures (`captures/l03/recette/`).
+
+## 7. Accessibilité et mise en page (L04)
+
+- **Largeurs** : barre latérale 248 px (232 px jusqu'à 1 280 px) ; contenu jusqu'à 1 680 px (`--content-max`).
+- **Synthèse** (D-M06-43) : à partir de 1 280 px, graphique (≈ 2/3) et priorités côte à côte ; graphique de 240 à 380 px
+  selon la hauteur de l'écran ; situation sans alerte sur une ligne, « Limites des contrôles » en repli ; priorités en liste.
+- **Graphiques** (D-M06-46) : `role="img"`, nom explicite, « Voir en tableau » (`details.chart-alt`) sur les mêmes valeurs ;
+  valeur absente « non disponible ».
+- **Tableaux** : légende (`caption`, masquée si le titre de carte la dit déjà), en-têtes `th`, défilement local dans `.table-wrap`.
+- **Cibles** (D-M06-48) : 24 px minimum (résumés repliables, liens isolés, liens empilés) ; 44 px pour `.btn.primary` sous 600 px.
+- **Fenêtres** (D-M06-45) : nommées par leur titre ; focus placé dans la fenêtre ; Échap rend le focus.
+- **Classes de modificateur** : préfixe `is-` quand le nom d'une variante peut coïncider avec un composant (`.var`, UX-39).
+- **Contrôle** : `tests/e2e/a11y_m06_l04.mjs` dans la CI (job `ui-a11y`), voir `MATRICE_ACCESSIBILITE.md`.

@@ -1,0 +1,271 @@
+{
+ "negatif": {
+  "name": "a11y_m06_l04",
+  "ok": 12,
+  "total": 12,
+  "negatif": true,
+  "findings_by_rule": {
+   "titres": 1,
+   "debordement": 1,
+   "contraste": 1,
+   "cible": 2,
+   "graphique-nom": 1,
+   "graphique-alternative": 1,
+   "tableau-nom": 1,
+   "tableau-entetes": 1,
+   "tronque": 1,
+   "nom-accessible": 2,
+   "focus-invisible": 1
+  },
+  "checks": [
+   {
+    "id": "négatif : « nom-accessible » détecte d-nom",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « nom-accessible » détecte d-champ",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « contraste » détecte d-contraste",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « cible » détecte d-cible",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « tableau-nom » détecte d-tableau",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « tableau-entetes » détecte d-tableau",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « graphique-nom » détecte d-graphique",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « graphique-alternative » détecte d-graphique",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « focus-invisible » détecte d-focus",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « tronque » détecte d-coupe",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « debordement » détecte la page",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "négatif : « titres » détecte d-titre",
+    "ok": true,
+    "detail": ""
+   }
+  ],
+  "findings": [
+   {
+    "rule": "titres",
+    "detail": "niveau sauté : h1 puis h4",
+    "where": "h4#d-titre « Niveau de titre sauté »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "debordement",
+    "detail": "page 1816 px pour 1366 px ; div#d-large.large",
+    "where": "div#d-large.large",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "contraste",
+    "detail": "1.81:1 < 4.5:1 (14px)",
+    "where": "p#d-contraste.faible « Texte trop pâle pour être lu par tout le »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "cible",
+    "detail": "14 × 14 px, trop près d'une autre cible",
+    "where": "button#d-cible.petit « Petite cible »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "cible",
+    "detail": "14 × 14 px, trop près d'une autre cible",
+    "where": "button.petit « Petite cible voisine »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "graphique-nom",
+    "detail": "rôle img et nom explicite requis",
+    "where": "div#d-graphique.chart",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "graphique-alternative",
+    "detail": "aucune alternative tabulaire dans le bloc",
+    "where": "div#d-graphique.chart",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "tableau-nom",
+    "detail": "ni caption ni aria-label",
+    "where": "table#d-tableau « 12 »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "tableau-entetes",
+    "detail": "aucun en-tête de colonne",
+    "where": "table#d-tableau « 12 »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "tronque",
+    "detail": "texte coupé sans infobulle ni nom complet",
+    "where": "div#d-coupe.coupe « Texte beaucoup trop long pour sa boîte »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "avertissement"
+   },
+   {
+    "rule": "nom-accessible",
+    "detail": "rôle button sans nom",
+    "where": "<button id=\"d-nom\" type=\"button\"><svg width=\"16\" height=\"16\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"8\" r=\"6\"></",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "nom-accessible",
+    "detail": "rôle textbox sans nom",
+    "where": "<input id=\"d-champ\" type=\"text\">",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   },
+   {
+    "rule": "focus-invisible",
+    "detail": "aucun contour ni ombre au focus clavier",
+    "where": "a#d-focus « Lien sans focus visible »",
+    "page": "defauts",
+    "config": "1366",
+    "level": "erreur"
+   }
+  ]
+ },
+ "application": {
+  "name": "a11y_m06_l04",
+  "ok": 13,
+  "total": 13,
+  "configs": 180,
+  "seconds": 192,
+  "findings_by_rule": {},
+  "checks": [
+   {
+    "id": "palette : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+    "ok": true,
+    "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+   },
+   {
+    "id": "menu des espaces : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+    "ok": true,
+    "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+   },
+   {
+    "id": "membres : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+    "ok": true,
+    "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+   },
+   {
+    "id": "raccourcis : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+    "ok": true,
+    "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+   },
+   {
+    "id": "fiche série : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+    "ok": true,
+    "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+   },
+   {
+    "id": "tiroir de navigation : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+    "ok": true,
+    "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+   },
+   {
+    "id": "raccourci « 2 » ignoré pendant une saisie (rubrique inchangée, caractère saisi)",
+    "ok": true,
+    "detail": "{\"v\":\"2\",\"inField\":true}"
+   },
+   {
+    "id": "Synthèse : tableau équivalent nommé, mêmes valeurs, contexte conservé",
+    "ok": true,
+    "detail": "{\"caption\":\"Ventes observées et prévues, en kg\",\"rows\":21}"
+   },
+   {
+    "id": "mouvement réduit : préférence lue, aucune transition ni animation",
+    "ok": true,
+    "detail": "{\"matches\":true,\"n\":31,\"moving\":0}"
+   },
+   {
+    "id": "plus de 2 000 magasins (simulé, 2500) : liste dite partielle, dernier magasin trouvé, choisi et conservé par lien",
+    "ok": true,
+    "detail": "{\"note\":\"Liste partielle : 2 000 premiers codes sur 2 500 ; la recher\",\"found\":true,\"h\":\"#/audit-l04-supermarche/forecasts?store=S2500\",\"kept\":true}"
+   },
+   {
+    "id": "régions d'annonce présentes (toasts, états)",
+    "ok": true,
+    "detail": "2"
+   },
+   {
+    "id": "aucune erreur JavaScript",
+    "ok": true,
+    "detail": ""
+   },
+   {
+    "id": "audit : aucun écart bloquant",
+    "ok": true,
+    "detail": "0 erreur(s), 0 avertissement(s)"
+   }
+  ],
+  "findings": []
+ },
+ "durees_s": {
+  "préparation": 6.0,
+  "entraînement": 12.5,
+  "audit": 195.8
+ },
+ "total_s": 214.4
+}
