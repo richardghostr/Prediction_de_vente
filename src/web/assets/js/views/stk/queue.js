@@ -94,8 +94,10 @@ function listHtml(c, st, d) {
 function situationCell(r) {
   const f = FLAG_ORDER.filter((x) => (r.flags || []).includes(x) && x !== "proposition");
   if (!f.length) return '<span class="muted">—</span>';
-  const head = f.slice(0, 2).map((x) => `<span class="tag ${flagTone(x)}">${esc(flagLabel(x))}</span>`).join(" ");
-  return head + (f.length > 2 ? ` <span class="xs muted" title="${esc(f.slice(2).map(flagLabel).join(", "))}">+${f.length - 2}</span>` : "");
+  const n = matchMedia("(max-width: 600px)").matches ? 1 : 2;           // petit écran : la situation principale seule
+  const head = f.slice(0, n).map((x) => `<span class="tag ${flagTone(x)}">${esc(flagLabel(x))}</span>`).join(" ");
+  const rest = f.slice(n).map(flagLabel).join(", ");
+  return head + (f.length > n ? ` <span class="xs muted" title="${esc(rest)}">+${f.length - n}<span class="sr-only"> : ${esc(rest)}</span></span>` : "");
 }
 
 function tableHtml(c, st, d) {

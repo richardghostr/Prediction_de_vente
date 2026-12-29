@@ -1,0 +1,115 @@
+{
+ "source": "src.inventory.recommend._reason (catalogue eligibility.CATALOG)",
+ "scenarios": {
+  "05-reception-incertaine": [
+   "date_reception_inconnue"
+  ],
+  "07-stock-ancien": [
+   "releve_trop_ancien"
+  ],
+  "08-disponible-negatif": [
+   "disponible_negatif_declare"
+  ],
+  "10-reprise-activite": [
+   "reprise_apres_absence"
+  ],
+  "12-historique-court": [
+   "historique_court_ML45",
+   "historique_insuffisant"
+  ],
+  "14-contraintes-incompatibles": [
+   "contraintes_incompatibles"
+  ],
+  "15-fournisseur-variable": [
+   "melange_delais_non_controle"
+  ],
+  "16-plusieurs-fournisseurs": [
+   "fournisseur_non_determine"
+  ],
+  "18-devise-inconnue": [
+   "devise_inconnue"
+  ],
+  "20-quantite-fractionnaire": [
+   "pas_de_commande_inconnu"
+  ]
+ },
+ "motifs": {
+  "contraintes_incompatibles": {
+   "code": "contraintes_incompatibles",
+   "level": "C",
+   "text": "Contraintes de commande incompatibles entre elles (aucune quantité ne les respecte toutes).",
+   "missing": "contraintes cohérentes",
+   "action": "Vérifiez minimum, multiple, conditionnement, plafond et capacité."
+  },
+  "date_reception_inconnue": {
+   "code": "date_reception_inconnue",
+   "level": "B",
+   "text": "Date de réception prévue inconnue.",
+   "missing": "date de réception",
+   "action": "Indiquez la date prévue."
+  },
+  "devise_inconnue": {
+   "code": "devise_inconnue",
+   "level": "B",
+   "text": "Devise inconnue pour un calcul monétaire.",
+   "missing": "devise déclarée",
+   "action": "Déclarez la devise."
+  },
+  "disponible_negatif_declare": {
+   "code": "disponible_negatif_declare",
+   "level": "B",
+   "text": "Disponible négatif déclaré (réservations supérieures au stock).",
+   "missing": "vérification du relevé",
+   "action": "Vérifiez les réservations."
+  },
+  "fournisseur_non_determine": {
+   "code": "fournisseur_non_determine",
+   "level": "C",
+   "text": "Plusieurs fournisseurs possibles et aucune règle de choix déclarée.",
+   "missing": "fournisseur retenu",
+   "action": "Indiquez le fournisseur à utiliser pour ce produit."
+  },
+  "historique_court_ML45": {
+   "code": "historique_court_ML45",
+   "level": "B",
+   "text": "Historique de moins de 6 mois : prévision peu fiable.",
+   "missing": "historique plus long",
+   "action": "Résultat conditionnel."
+  },
+  "historique_insuffisant": {
+   "code": "historique_insuffisant",
+   "level": "C",
+   "text": "Historique trop court pour estimer une marge de sécurité fiable.",
+   "missing": "historique plus long",
+   "action": "Décidez du stock à la main ou déclarez un scénario."
+  },
+  "melange_delais_non_controle": {
+   "code": "melange_delais_non_controle",
+   "level": "B",
+   "text": "Délai variable : chaque durée est étalonnée, mais le mélange n'a pas de contrôle propre.",
+   "missing": "contrôle du mélange",
+   "action": "Résultat conditionnel."
+  },
+  "pas_de_commande_inconnu": {
+   "code": "pas_de_commande_inconnu",
+   "level": "B",
+   "text": "Besoin non entier et nature de l'unité inconnue (pas de pas fournisseur) : quantité non exécutable telle quelle.",
+   "missing": "nature de l'unité ou pas de commande",
+   "action": "Indiquez si le produit se commande à l'unité ou au poids, et le pas du fournisseur."
+  },
+  "releve_trop_ancien": {
+   "code": "releve_trop_ancien",
+   "level": "B",
+   "text": "Relevé de stock trop ancien.",
+   "missing": "relevé récent",
+   "action": "Importez un relevé récent."
+  },
+  "reprise_apres_absence": {
+   "code": "reprise_apres_absence",
+   "level": "C",
+   "text": "Ventes reprises après une longue absence : l'historique ne décrit pas la demande actuelle.",
+   "missing": "niveau de demande depuis la reprise",
+   "action": "Vérifiez la reprise et décidez du stock à la main."
+  }
+ }
+}

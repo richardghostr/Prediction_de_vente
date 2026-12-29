@@ -76,3 +76,10 @@ export const RECON = {
 /** Libellé d'un code inconnu : repris tel quel (jamais masqué), sans tiret bas. */
 export const plainCode = (code) => String(code ?? "").replace(/_/g, " ");
 export const flagLabel = (f) => FLAGS[f] || plainCode(f);
+
+/** M06-L05 : statuts de commande et mesures de stock du contrat M05, en mots (le code reste en lecture experte). */
+export const ORDER_STATUS = { ouverte: "ouverte", partiellement_recue: "partiellement reçue", recue: "reçue", annulee: "annulée" };
+export const MEASURE = { physique: "stock physique", disponible: "disponible", reserve: "réservé", initial: "stock de début de journée",
+  final: "stock de fin de journée", en_transit: "en transit", attente_clients: "commandes clients en attente" };
+export const orderStatus = (s) => ORDER_STATUS[s] || plainCode(s);
+export const measureLabel = (m) => MEASURE[m] || plainCode(m);

@@ -48,9 +48,15 @@ export function decisionHtml(c, d, r, j, motifs) {
       <div id="stk-fb-out" role="status" aria-live="polite"></div>
     </form>`;
   }
-  const tl = (j?.timeline || []).slice().reverse();
-  const timeline = `<details class="dec-tl" ${tl.length ? "open" : ""}><summary>Historique de la référence (${num(tl.length, 0)} événement(s) réel(s))</summary>
-    ${tl.length ? `<ol class="small tl">${tl.map((x) => `<li data-kind="${esc(x.kind)}"><span class="tl-d">${date(x.date)}</span> ${esc(x.text)}${x.by && c.expert ? ` <span class="xs muted">(${esc(x.by)})</span>` : ""}</li>`).join("")}</ol>` : '<p class="small muted">Aucun événement.</p>'}
+  // événements identiques consécutifs (même jour, même texte : un recalcul du même jour) regroupés avec leur nombre
+  const tl = [];
+  for (const x of (j?.timeline || []).slice().reverse()) {
+    const p = tl[tl.length - 1];
+    if (p && p.date === x.date && p.text === x.text && p.kind === x.kind) p.n += 1; else tl.push({ ...x, n: 1 });
+  }
+  const nEvents = tl.reduce((s, x) => s + x.n, 0);
+  const timeline = `<details class="dec-tl" ${tl.length ? "open" : ""}><summary>Historique de la référence (${num(nEvents, 0)} événement${nEvents >= 2 ? "s" : ""} réel${nEvents >= 2 ? "s" : ""})</summary>
+    ${tl.length ? `<ol class="small tl">${tl.map((x) => `<li data-kind="${esc(x.kind)}"><span class="tl-d">${date(x.date)}</span> ${esc(x.text)}${x.n > 1 ? ` <span class="xs muted">(× ${num(x.n, 0)}${x.kind === "decision" ? ", un par calcul du même jour" : ""})</span>` : ""}${x.by && c.expert ? ` <span class="xs muted">(${esc(x.by)})</span>` : ""}</li>`).join("")}</ol>` : '<p class="small muted">Aucun événement.</p>'}
     <p class="xs muted">${esc(j?.note || "Seuls des événements réels apparaissent : décisions figées, vos retours, rapprochements, commandes et réceptions déclarées.")}</p></details>`;
   return { html: state + form + timeline, cur };
 }

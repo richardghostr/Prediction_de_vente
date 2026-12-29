@@ -46,3 +46,11 @@ test("suivi : déclaré n'est jamais présenté comme commandé ni reçu", () =>
     assert.doesNotMatch(v, /reçue|livrée/i, k);
   }
 });
+
+test("statuts de commande et mesures de stock en mots ; code inconnu sans tiret bas", () => {
+  assert.equal(M.orderStatus("partiellement_recue"), "partiellement reçue");
+  assert.equal(M.measureLabel("final"), "stock de fin de journée");
+  assert.equal(M.orderStatus("statut_nouveau"), "statut nouveau");
+  for (const s of ["ouverte", "partiellement_recue", "recue", "annulee"]) assert.doesNotMatch(M.orderStatus(s), /_/);
+  for (const m of ["physique", "disponible", "reserve", "initial", "final", "en_transit", "attente_clients"]) assert.doesNotMatch(M.measureLabel(m), /_/);
+});

@@ -5,9 +5,9 @@
 // tracé comme une CONSULTATION par le serveur, jamais comme un traitement.
 import { api } from "../../api.js";
 import { $, date, dateTime, empty, esc, icon, num, skeleton, storeName } from "../../ui.js";
-import { FLAG_ORDER, FOLLOW, LEVELS, STOCK_FRESH, flagLabel, flagTone } from "../../motifs.js";
+import { FLAG_ORDER, FOLLOW, LEVELS, STOCK_FRESH, flagLabel, flagTone, measureLabel, orderStatus } from "../../motifs.js";
 import { latest, refKey } from "../../stock_queue.js";
-import { admissibleHtml, isNum, leadText, plur, promoHtml, qty, qtyWhy, reasonHtml } from "./common.js";
+import { admissibleHtml, isNum, leadText, plur, promoHtml, qty, qtyWhy, reasonHtml, unitWord } from "./common.js";
 import { drawProjection, projectionHtml } from "./projection.js";
 import { simulatorHtml, wireSimulator } from "./simulator.js";
 import { decisionHtml, wireDecision } from "./decision.js";
@@ -101,7 +101,7 @@ function headHtml(c, ref, d, nav) {
     </nav>` : "";
   return `${navHtml}<header class="fi-head">
     <h${nav?.level === 1 ? 1 : 2} id="fi-title" tabindex="-1">${esc(ref.product)}</h${nav?.level === 1 ? 1 : 2}>
-    <p class="fi-sub">${esc(storeName(ref.store))}${it.unit ? ` · unité : ${esc(it.unit)}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
+    <p class="fi-sub">${esc(storeName(ref.store))}${it.unit ? ` · unité : ${esc(unitWord(1, it.unit))}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
     ${d ? `<dl class="fi-facts">
       <div><dt>Décision au</dt><dd>${d.reference_date ? date(d.reference_date) : "—"}</dd></div>
       <div><dt>Dernier relevé</dt><dd>${it.snapshot_date ? `${date(it.snapshot_date)}${it.snapshot_age_days != null ? ` <span class="muted">(${plur(it.snapshot_age_days, "jour")} avant)</span>` : ""}` : '<span class="muted">aucun</span>'}</dd></div>
@@ -146,7 +146,7 @@ function riskHtml(d) {
       ? `Manque projeté de <b>${qty(risk.projected_shortfall, unit)}</b> avant le ${date(risk.until)}${risk.first_date ? `, dès le ${date(risk.first_date)}` : ""} : une commande passée aujourd'hui n'arriverait pas à temps.`
       : `Aucun manque projeté avant le ${date(risk.until)} (délai d'une commande passée aujourd'hui).`;
   } else txt = r ? "Risque avant réception non mesuré : projection indisponible." : "Risque non évalué : recommandations non calculées.";
-  const first = it.first_risk_date ? `Première rupture projetée : <b>${date(it.first_risk_date)}</b>${isNum(it.coverage_days) ? ` (dans ${plur(it.coverage_days, "jour")})` : ""}.` : r?.projection_days ? "Aucune rupture projetée sur la période calculée." : "";
+  const first = it.first_risk_date ? `Première rupture projetée : <b>${date(it.first_risk_date)}</b>${isNum(it.coverage_days) ? (it.coverage_days <= 0 ? " (dès aujourd'hui)" : ` (dans ${plur(it.coverage_days, "jour")})`) : ""}.` : r?.projection_days ? "Aucune rupture projetée sur la période calculée." : "";
   return `<p class="small fi-risk">${txt} ${first}</p>`;
 }
 
@@ -158,14 +158,16 @@ function infoHtml(c, d) {
   const days = r?.projection_days || [];
   const receipts = days.filter((x) => (x.receipts_confirmed || 0) > 0 || (x.receipts_planned || 0) > 0);
   const uncertain = (d.orders || []).filter((o) => ["ouverte", "partiellement_recue"].includes(o.status) && (!o.expected_receipt_date || (d.reference_date && o.expected_receipt_date < d.reference_date)));
-  const missing = [...(r?.reasons || []).filter((x) => x.missing), ...(d.missing || [])];
+  // motifs du calcul et manques de la fiche : un même code n'apparaît qu'une fois (les deux listes se recouvrent)
+  const missing = [...new Map([...(r?.reasons || []).filter((x) => x.missing), ...(d.missing || [])]
+    .map((x) => [x.code || x.text, x])).values()];
   const entry = c.canWrite ? `<a class="small" data-entry-link href="${c.href("stocks", { tab: "preparation", form: "stock_snapshot", from: refKey(it.store_id, it.product_id) })}">${icon("plus")}Saisir un relevé pour cette référence</a>` : "";
   return `<dl class="dl fi-stock">
       <dt>Stock physique</dt><dd>${phys ? `${qty(phys.quantity, phys.unit || unit)} <span class="xs muted">relevé du ${date(phys.date)}</span>` : '<span class="muted">inconnu</span>'}</dd>
-      <dt>Disponible</dt><dd>${qty(it.available, unit)}${it.available_measure ? ` <span class="xs muted">(${esc(it.available_measure)}, relevé du ${date(it.snapshot_date)})</span>` : ' <span class="xs muted">aucun relevé importé ou saisi</span>'}${isNum(it.available) && it.available < 0 ? ' <span class="tag serious">relevé négatif</span>' : ""}</dd>
+      <dt>Disponible</dt><dd>${qty(it.available, unit)}${it.available_measure ? ` <span class="xs muted">(${esc(measureLabel(it.available_measure))}, relevé du ${date(it.snapshot_date)})</span>` : ' <span class="xs muted">aucun relevé importé ou saisi</span>'}${isNum(it.available) && it.available < 0 ? ' <span class="tag serious">relevé négatif</span>' : ""}</dd>
       <dt>Réservé</dt><dd>${qty(it.reserved, unit)}</dd>
       <dt>En transit</dt><dd>${qty(it.in_transit, unit)}</dd>
-      <dt>Commandes ouvertes</dt><dd>${num(it.open_orders, 0)} ligne(s)${it.on_order != null ? ` · reste à recevoir ${qty(it.on_order, unit)}` : it.open_orders ? " · reste à recevoir inconnu" : ""}${it.late_orders ? ` · <span class="tag serious">${num(it.late_orders, 0)} en retard</span>` : ""}</dd>
+      <dt>Commandes ouvertes</dt><dd>${isNum(it.open_orders) ? plur(it.open_orders, "ligne") : '<span class="muted">inconnu</span>'}${it.on_order != null ? ` · reste à recevoir ${qty(it.on_order, unit)}` : it.open_orders ? " · reste à recevoir inconnu" : ""}${it.late_orders ? ` · <span class="tag serious">${num(it.late_orders, 0)} en retard</span>` : ""}</dd>
       <dt>Position de stock</dt><dd>${isNum(pj.inventory_position) ? `${qty(pj.inventory_position, unit)} <span class="xs muted">(vendable + commandes connues ; ce n'est pas le disponible)</span>` : '<span class="muted">non calculée</span>'}</dd>
       <dt>Réceptions attendues</dt><dd>${receipts.length ? `<ul class="plain">${receipts.map((x) => `<li>${date(x.date)} : ${x.receipts_confirmed > 0 ? `${qty(x.receipts_confirmed, unit)} confirmée(s)` : ""}${x.receipts_confirmed > 0 && x.receipts_planned > 0 ? " ; " : ""}${x.receipts_planned > 0 ? `${qty(x.receipts_planned, unit)} prévue(s)` : ""}</li>`).join("")}</ul>` : '<span class="muted">aucune sur la période projetée</span>'}
         ${uncertain.length ? `<div class="small"><span class="tag warning">${num(uncertain.length, 0)} réception(s) incertaine(s)</span> en retard ou sans date prévue (détail ci-dessous)</div>` : ""}</dd>
@@ -179,10 +181,10 @@ function infoHtml(c, d) {
       <thead><tr><th scope="col">Commande</th><th scope="col">Fournisseur</th><th scope="col" class="r">Commandé</th><th scope="col" class="r">Reçu</th><th scope="col" class="r">Reste</th><th scope="col">Prévue le</th><th scope="col">Statut</th></tr></thead>
       <tbody>${d.orders.map((o) => `<tr><th scope="row" class="mono">${esc(o.order_id)}/${esc(o.line_id)}</th><td>${esc(o.supplier_id || "")}</td>
         <td class="r">${qty(o.ordered_quantity, unit)}</td><td class="r">${qty(o.received, unit)}</td><td class="r">${qty(o.remaining, unit)}</td>
-        <td>${o.expected_receipt_date ? date(o.expected_receipt_date) : '<span class="muted">inconnue</span>'}</td><td>${esc(o.status || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
+        <td>${o.expected_receipt_date ? date(o.expected_receipt_date) : '<span class="muted">inconnue</span>'}</td><td>${esc(orderStatus(o.status || ""))}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
     ${(d.snapshots || []).length ? `<details><summary>Relevés de stock (${num(d.snapshots.length, 0)})</summary><div class="table-wrap"><table class="t"><caption class="sr-only">Relevés de stock de la référence</caption>
       <thead><tr><th scope="col">Date</th><th scope="col">Mesure</th><th scope="col" class="r">Quantité</th><th scope="col">Connu le</th><th scope="col">Origine</th></tr></thead>
-      <tbody>${d.snapshots.slice(-60).reverse().map((x) => `<tr><th scope="row">${date(x.date)}</th><td>${esc(x.measure)}</td><td class="r">${qty(x.quantity, x.unit)}</td>
+      <tbody>${d.snapshots.slice(-60).reverse().map((x) => `<tr><th scope="row">${date(x.date)}</th><td>${esc(measureLabel(x.measure))}</td><td class="r">${qty(x.quantity, x.unit)}</td>
         <td class="xs">${esc(dateTime(x.known_at))}</td><td class="xs">${esc(x.source || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}`;
 }
 

@@ -36,7 +36,7 @@ const LEAD_SOURCE = { declare: "déclaré", mesure: "mesuré sur vos commandes",
 export function leadText(p) {
   if (!p) return "délai inconnu";
   if (isNum(p.lead_days)) return `délai de livraison retenu : ${plur(p.lead_days, "jour")}${p.lead_source ? ` (${esc(LEAD_SOURCE[p.lead_source] || p.lead_source)})` : ""}`;
-  if (Array.isArray(p.lead_days_values) && p.lead_days_values.length) return `délais possibles : ${p.lead_days_values.map((x) => plur(x, "jour")).join(", ")} (délais observés)`;
+  if (Array.isArray(p.lead_days_values) && p.lead_days_values.length) return `délais possibles : ${p.lead_days_values.map((x) => plur(x, "jour")).join(", ")} (${esc(LEAD_SOURCE[p.lead_source] || "plusieurs délais, source non précisée")})`;
   return esc(p.lead_unknown || "délai inconnu");
 }
 

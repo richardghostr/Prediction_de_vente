@@ -265,6 +265,9 @@ export function projectionChart(el, { days, unit = "", decisionDate = null, firs
   const crit = cs.getPropertyValue("--critical").trim() || "#d23b3c";
   const na = cs.getPropertyValue("--na").trim() || "#8899a9";
   const hasScen = days.some((d) => d.scen != null);
+  // valeurs toutes entières (pièces…) : graduations entières ; tout à 0 : axe 0 → 1 sans décimales inventées
+  const vals = days.flatMap((d) => [d.obs, d.proj, d.scen]).filter((x) => typeof x === "number");
+  const ints = vals.length > 0 && vals.every(Number.isInteger) && (minimum == null || Number.isInteger(minimum));
   return mount(el, (t) => ({
     ...base(t),
     grid: { left: 8, right: 16, top: 26, bottom: 8, containLabel: true },
@@ -282,7 +285,7 @@ export function projectionChart(el, { days, unit = "", decisionDate = null, firs
     } },
     xAxis: { type: "category", data: dates, boundaryGap: false, ...axisCommon(t),
       axisLabel: { color: t.ink3, hideOverlap: true, formatter: (v) => dateShort(v) } },
-    yAxis: { ...valueAxis(t), min: (v) => Math.min(0, v.min) },
+    yAxis: { ...valueAxis(t), min: (v) => Math.min(0, v.min), ...(ints ? { minInterval: 1 } : {}) },
     series: [
       { name: "Relevé réel", type: "line", data: days.map((d) => d.obs), connectNulls: false, showSymbol: true,
         symbol: "circle", symbolSize: 8, lineStyle: { width: 0 }, itemStyle: { color: t.s1, borderColor: t.surface, borderWidth: 2 },
