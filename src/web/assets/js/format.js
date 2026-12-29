@@ -6,7 +6,9 @@
 
 const LOCALE = "fr-FR";
 const MINUS = "\u2212";
-const NNBSP = "\u202f";        // espace fine insécable entre le nombre et l'unité
+// M06-L04 (D-M06-40) : espace insécable normale entre le nombre et l'unité (l'espace fine, 3 px à 26 px avec Inter,
+// disparaissait en gras : « 79,75kg ») ; l'espace fine reste le séparateur de milliers d'Intl.
+const NBSP = "\u00a0";
 
 // Unités connues : [singulier, pluriel]. Les autres unités sont affichées telles qu'écrites par l'entreprise.
 const UNITS = {
@@ -52,7 +54,7 @@ export function formatQty(v, unit, { max = 2, explicit = false } = {}) {
   const n = formatNumber(v, { max });
   const lab = unitLabel(unit, Math.abs(v));
   if (lab == null) return explicit ? `${n} (unité non précisée)` : n;
-  return `${n}${NNBSP}${lab}`;
+  return `${n}${NBSP}${lab}`;
 }
 
 /** Quantité commandable : AUCUN arrondi d'affichage (jusqu'à 6 décimales, la valeur exacte du serveur). */
@@ -69,7 +71,7 @@ export function formatMoney(v, currency, { max = 2 } = {}) {
   if (code && ISO.test(code)) {
     try {
       const s = new Intl.NumberFormat(LOCALE, { style: "currency", currency: code, maximumFractionDigits: max })
-        .format(Math.abs(v));
+        .format(Math.abs(v)).replace(/\u202f(?=\D)/g, NBSP);       // D-M06-40
       return v < 0 ? MINUS + s : s;
     } catch { /* code refusé par le navigateur : traité comme inconnu */ }
   }

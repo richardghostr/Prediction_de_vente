@@ -32,20 +32,21 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
     <main class="auth-screen">
       <aside class="auth-aside" aria-label="Horizon">
         <div class="brand">${brandMark()}<span>Horizon</span></div>
-        <div>
+        <div class="auth-aside-body">
           <p class="auth-scope">Prévision des ventes et aide à la décision d’approvisionnement, par organisation et par espace.</p>
-          <p style="margin-top:10px">Chaque personne ne voit que les espaces que son administrateur lui a ouverts.</p>
+          <p>Chaque personne ne voit que les espaces que son administrateur lui a ouverts.</p>
         </div>
-        <p>Les sessions sont privées et expirent automatiquement.</p>
+        <p class="auth-aside-foot">Les sessions sont privées et expirent automatiquement.</p>
       </aside>
       <div class="auth-main">
+      <div class="auth-tools"><button type="button" class="auth-theme" data-auth-theme aria-pressed="${darkNow()}">${darkNow() ? "Mode clair" : "Mode sombre"}</button></div>
       <section class="auth-panel" aria-labelledby="auth-title">
         <div class="auth-brand" aria-hidden="true">${brandMark()}<span>Horizon</span></div>
         <h1 id="auth-title">${title}</h1>
         <p class="auth-description">${invitation
           ? hasSession ? "Confirmez votre nom affiché pour rejoindre l’organisation."
             : "Créez votre compte avec l’invitation sécurisée reçue de l’administrateur."
-          : "Connectez-vous avec l’adresse e-mail de votre compte Horizon."}</p>
+          : "Connectez-vous avec l’adresse e-mail de votre compte Horizon."} Tous les champs sont obligatoires.</p>
         ${notice ? `<p class="auth-notice" id="auth-notice" role="status"></p>` : ""}
         <p class="auth-error" id="auth-error" role="alert">${error ? "Une erreur est survenue." : ""}</p>
         <form id="auth-form" novalidate method="post" action="#">
@@ -60,8 +61,7 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
           <button class="btn primary auth-submit" type="submit">${invitation ? "Accepter l’invitation" : "Se connecter"}</button>
         </form>
         ${invitation ? '<button class="auth-switch" id="auth-switch" type="button">J’ai déjà un compte</button>' : ""}
-        <p class="auth-note">En cas d’oubli du mot de passe, adressez-vous à l’administrateur de votre organisation.
-          <button type="button" class="auth-switch" data-auth-theme style="margin:0 0 0 2px;padding:0">${darkNow() ? "Mode clair" : "Mode sombre"}</button></p>
+        <p class="auth-note">En cas d’oubli du mot de passe, adressez-vous à l’administrateur de votre organisation.</p>
       </section>
       </div>
     </main>`;
@@ -84,8 +84,16 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem("horizon.theme", next); } catch { /* stockage indisponible */ }
     e.currentTarget.textContent = next === "dark" ? "Mode clair" : "Mode sombre";
+    e.currentTarget.setAttribute("aria-pressed", String(next === "dark"));
   });
   const errorNode = root.querySelector("#auth-error");
+  // champ en erreur : `aria-invalid` + message d'erreur ajouté à sa description (lu avec le champ)
+  const markInvalid = (inputs) => root.querySelectorAll("#auth-form input").forEach((i) => {
+    const bad = inputs.includes(i);
+    const ids = (i.getAttribute("aria-describedby") || "").split(/\s+/).filter((x) => x && x !== "auth-error");
+    if (bad) { i.setAttribute("aria-invalid", "true"); ids.unshift("auth-error"); } else i.removeAttribute("aria-invalid");
+    if (ids.length) i.setAttribute("aria-describedby", ids.join(" ")); else i.removeAttribute("aria-describedby");
+  });
   if (error) errorNode.textContent = error;
   if (notice) root.querySelector("#auth-notice").textContent = notice;
   root.querySelector("#auth-form input")?.focus({ preventScroll: true });
@@ -103,11 +111,11 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
     const missing = [...form.querySelectorAll("input[required]")].find((i) => !i.value.trim());
     if (missing) {
       errorNode.textContent = `Renseignez le champ « ${form.querySelector(`label[for="${missing.id}"]`)?.textContent || "obligatoire"} ».`;
-      missing.setAttribute("aria-invalid", "true");
+      markInvalid([missing]);
       missing.focus();
       return;
     }
-    form.querySelectorAll("[aria-invalid]").forEach((i) => i.removeAttribute("aria-invalid"));
+    markInvalid([]);
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
     errorNode.textContent = "";
@@ -136,7 +144,7 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
           }
         }
         // M06-L03 : message en français quel que soit le texte technique du serveur (mécanisme inchangé)
-        if (!invitation && response.status === 401) throw new Error("Adresse e-mail ou mot de passe incorrect.");
+        if (!invitation && response.status === 401) throw Object.assign(new Error("Adresse e-mail ou mot de passe incorrect."), { fields: true });
         if (response.status >= 500) throw new Error("Le service de connexion est momentanément indisponible. Réessayez dans un instant.");
         const detail = typeof result.detail === "string" && /[àâçéèêëîïôûùœ]|\b(le|la|les|de|du|des|votre|vous)\b/i.test(result.detail) ? result.detail : "";
         throw new Error(detail || "Connexion impossible. Vérifiez vos informations puis réessayez.");
@@ -153,8 +161,11 @@ function renderForm(mode, error = "", hasSession = false, notice = "") {
       errorNode.textContent = cause instanceof Error ? cause.message : "Connexion impossible.";
       button.disabled = false;
       button.removeAttribute("aria-busy");
-      form.querySelectorAll("input[required]").forEach((i) => i.setAttribute("aria-invalid", "true"));
-      form.querySelector('input[type="password"], input[name="password"]')?.select?.();
+      // M06-L04 : seule une erreur d'identifiants marque les champs ; une panne ou un délai n'accuse pas la saisie
+      if (cause?.fields) {
+        markInvalid([...form.querySelectorAll("input[required]")]);
+        form.querySelector('input[name="password"]')?.select?.();
+      } else button.focus();
     }
   });
 }

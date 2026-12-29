@@ -85,12 +85,14 @@ export const money = (v, compactForm = false, cur = null) => {
   const opts = { maximumFractionDigits: compactForm ? 1 : 0, notation: compactForm ? "compact" : "standard" };
   const c = cur == null ? "" : String(cur).trim();
   if (/^[A-Za-z]{3}$/.test(c)) {
-    try { return new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v); } catch { /* code non reconnu */ }
+    // D-M06-40 : espace insécable normale avant le symbole (l'espace fine reste entre les milliers)
+    try { return new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v).replace(/\u202f(?=\D)/g, "\u00a0"); } catch { /* code non reconnu */ }
   }
   return `${new Intl.NumberFormat("fr-FR", opts).format(v)}\u00a0${c || "¤"}`;
 };
+// D-M06-40 : espace insécable normale avant « % » (l'espace fine d'Intl disparaît en gras avec Inter)
 export const pct = (v, d = 1) => v == null ? "—" :
-  new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v);
+  new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v).replace("\u202f%", "\u00a0%");
 export const spct = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + pct(Math.abs(v), d);
 const DF = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 const DFS = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
@@ -299,8 +301,18 @@ function openLayer(cls, html, onClose) {
     if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
   });
+  // M06-L04 (UX-12) : nom de la fenêtre = son titre ; focus placé dans la fenêtre si l'appelant ne l'a pas fait
+  const title = panel.querySelector("h1, h2, h3");
+  if (title && !panel.hasAttribute("aria-label") && !panel.hasAttribute("aria-labelledby")) {
+    title.id ||= `layer-t-${Date.now()}`;
+    panel.setAttribute("aria-labelledby", title.id);
+  }
+  panel.tabIndex = -1;
   layer = { ov, panel, onClose, prevFocus: document.activeElement };
-  requestAnimationFrame(() => { ov.classList.add("open"); panel.classList.add("open"); });
+  requestAnimationFrame(() => {
+    ov.classList.add("open"); panel.classList.add("open");
+    if (layer?.panel === panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+  });
   return panel;
 }
 export const openDrawer = (html, onClose) => openLayer("drawer", html, onClose);

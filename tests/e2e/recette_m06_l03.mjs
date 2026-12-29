@@ -61,7 +61,7 @@ try {
     && /Date de référence/.test(v) && await t.eval("!!document.querySelector('.sy-status') && !!document.querySelector('.sy-kpis') && !!document.querySelector('#tot-chart svg')"), v.slice(0, 200));
   check("5 : aucune valeur technique affichée (NaN, undefined)", !bad(v));
   check("5 : jamais « saine », « Tout est en ordre » ni « précision »", !/saine|Tout est en ordre|précision/i.test(v));
-  check("5 : écart moyen avec sa granularité (UX-06)", /par semaine/.test(v) && /jour par jour/.test(v) && !/±/.test(await t.text(".sy-kpis")));
+  check("5 : écart moyen avec sa granularité (UX-06)", /par semaine/.test(v) && /par jour/.test(v) && !/±/.test(await t.text(".sy-kpis")));
   const vis = await t.eval(`(() => { const r = (s) => document.querySelector(s)?.getBoundingClientRect(); const H = innerHeight;
     return { facts: r('.sy-facts')?.bottom <= H, status: r('.sy-status')?.bottom <= H, kpis: r('.sy-kpis')?.bottom <= H, scope: r('.scope-row')?.bottom <= H }; })()`);
   check("1366×768 : périmètre, fraîcheur, situation et indicateurs visibles sans défiler", Object.values(vis).every(Boolean), JSON.stringify(vis));
@@ -79,7 +79,7 @@ try {
   await sleep(1500);
   await shot("02-synthese-simple-1366-complete", true);
   check("6 : répartitions dessinées à l'ouverture, une par unité", await t.eval("document.querySelectorAll('[id^=bd-] svg').length >= 2"));
-  metrics.priorities_rows = await t.eval("document.querySelectorAll('.prio-t tbody tr').length");
+  metrics.priorities_rows = await t.eval("document.querySelectorAll('.prio-list > li').length"); // M06-L04 : liste, plus un tableau
   check("priorités : liste compacte (≤ 8 lignes), stocks lus sans recalcul", metrics.priorities_rows <= 8 && /Stocks :/.test(await t.text("#prio-body")), metrics.priorities_rows);
 
   // modes et thèmes
@@ -137,7 +137,9 @@ try {
   await t.view(base, SD, "dashboard"); await settle(); v = await txt();
   check("8 : un montant par devise, jamais additionnés", /un montant par devise, jamais additionnés/.test(v) && /EUR|€/.test(v) && /XOF|F\s?CFA/.test(v), (await t.text("[data-kpi=ca]")).slice(0, 160));
   check("10 : modèle obsolète signalé, action de mise à jour", /De nouvelles ventes n'ont pas encore été prises en compte/.test(v) && /Mettre à jour/.test(v));
-  check("10 : jours non vus par le modèle (barre latérale)", /10 jours non vus/.test(await t.text(".sidebar")));
+  // M06-L04 (D-M06-41) : le décompte passe de la barre latérale à la situation (une seule mention)
+  check("10 : jours non vus par le modèle (situation)", /10 jours de ventes publiées ne sont pas encore vus/.test(v)
+    && !/non vus/.test(await t.text(".sidebar")));
   await shot("22-devises-modele-obsolete-1366");
 
   // ---------------------------------------------------------------- 12 : intermittents

@@ -10,8 +10,8 @@ import {
   storeChoices, universeOf
 } from "./nav.js";
 import {
-  $, brandMark, closeLayer, date, esc, icon, isExpert, layerOpen, num, openModal, openPalette, pct, plainStep,
-  reliaBadge, skeleton, store, storeName, toast, toastError, seriesLabel
+  $, brandMark, closeLayer, date, esc, icon, isExpert, layerOpen, num, openModal, openPalette, plainStep,
+  skeleton, store, storeName, toast, toastError, seriesLabel
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
 import * as forecasts from "./views/forecasts.js";
@@ -405,17 +405,9 @@ function modelChip(s) {
       <span class="small strong" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(plainStep(job.step))}">${esc(plainStep(job.step))}</span></div>
       <div class="xs" style="margin-top:6px">${job.state === "queued" ? "Dans la file d'attente" : job.state === "claimed" ? "Worker réservé" : "Tâche de fond en cours"}</div></a>`;
   }
-  const run = s?.run;
-  if (!run) return "";
-  // UX-06 : granularité toujours écrite ; le niveau qualitatif porte sur l'écart jour par jour
-  const w = run.test?.WAPE, wk = run.test?.weekly_WAPE;
-  const rel = w == null ? "inconnue" : w < 0.15 ? "bonne" : w < 0.3 ? "moyenne" : w < 1 ? "faible" : "insuffisante";
-  const lag = s.freshness?.model_lag_days;
-  return `<a class="model-chip" href="${href("models")}">
-    <div class="t">${isExpert() ? `Modèle en service : ${esc(run.selected)}` : "Écart moyen mesuré"}</div>
-    ${wk != null ? `<div class="strong" style="margin-top:4px">${pct(wk, 0)} par semaine</div>` : ""}
-    <div class="row between" style="margin-top:2px"><span class="small">${pct(w, 0)} jour par jour</span>${reliaBadge(rel, "Niveau de l'écart jour par jour, mesuré sur des mois que le modèle n'avait jamais vus")}</div>
-    <div class="xs" style="margin-top:4px">Appris jusqu'au ${date(run.trained_through)}${lag > 0 ? ` (${num(lag, 0)} jours non vus)` : ""}</div></a>`;
+  // M06-L04 (D-M06-41) : la fiabilité n'est plus répétée en permanence dans la barre latérale ; elle est sur la
+  // Synthèse (indicateur) et dans Fiabilité des modèles ; le retard du modèle est signalé dans la situation.
+  return "";
 }
 
 function canAdminister() {
@@ -607,7 +599,7 @@ function shortcuts() {
     ["H", "Changer d'horizon (7 → 14 → 28 jours) quand la page en propose un"], ["T", "Basculer entre mode clair et mode sombre"],
     ["?", "Afficher cette aide"], ["Échap", "Fermer le panneau ou le menu ouvert"]];
   openModal(`<div class="modal-head"><h2>Raccourcis clavier</h2></div>
-    <div class="modal-body"><table class="t">${rows.map(([k, d]) => `<tr><td class="nowrap"><kbd class="kbd">${esc(k)}</kbd></td><td>${esc(d)}</td></tr>`).join("")}</table></div>
+    <div class="modal-body"><table class="t"><caption class="sr-only">Raccourcis clavier</caption><thead><tr><th scope="col">Touche</th><th scope="col">Action</th></tr></thead><tbody>${rows.map(([k, d]) => `<tr><th scope="row" class="nowrap"><kbd class="kbd">${esc(k)}</kbd></th><td>${esc(d)}</td></tr>`).join("")}</tbody></table></div>
     <div class="modal-foot"><button class="btn" data-close>Fermer</button></div>`);
 }
 

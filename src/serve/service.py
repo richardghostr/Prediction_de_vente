@@ -814,12 +814,12 @@ def _with_partial_alert(out: List[Dict[str, str]], info: Dict[str, Any]) -> List
     if not t.get("partial"):
         return out
     n = int(t.get("series_excluded") or 0)
-    extra = {"level": "warning", "title": "Totaux partiels",
+    extra = {"level": "warning", "category": 3, "title": "Totaux partiels",
              "detail": f"{_int_fr(n)} produit(s) ou magasin(s) n'ont pas assez d'historique, ni de référence "
                        "comparable, pour être prévus : ils ne sont pas comptés dans les totaux affichés.",
              "expert": "Séries en abstention : " + ", ".join(map(str, (info.get("abstained_series") or [])[:20]))}
-    rank = {"critical": 0, "warning": 1, "info": 2}
-    return sorted([extra, *out], key=lambda a: rank.get(a["level"], 3))
+    rank = {"critical": 0, "serious": 1, "warning": 2, "info": 3}
+    return sorted([extra, *out], key=lambda a: (a.get("category", 5), rank.get(a["level"], 4)))
 
 
 def _plan_alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
@@ -875,20 +875,29 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     s = summary(ctx)
     end = pd.Timestamp(s["data_end"])
     age = (pd.Timestamp(server_today()) - end).days
-    if age > 7:
-        out.append({"level": "warning", "title": f"Vos ventes s'arrêtent au {end:%d/%m/%Y}",
-                    "detail": f"La dernière vente connue date d'il y a {_int_fr(age)} jours. "
-                              "Importez vos ventes récentes pour que les prévisions portent sur les jours à venir."})
+    stale = age > STALE_DAYS
+    if stale:
+        start = end + pd.Timedelta(days=1)
+        out.append({"level": "serious" if age > 28 else "warning", "category": 1,
+                    "title": f"Vos ventes s'arrêtent au {end:%d/%m/%Y}",
+                    "detail": f"La dernière vente connue date d'il y a {_int_fr(age)} jours : les prévisions affichées "
+                              f"commencent le {start:%d/%m/%Y}, une période "
+                              + ("déjà entièrement passée" if age > 28 else "déjà en partie passée")
+                              + ". Importez vos ventes récentes pour que les prévisions portent sur les jours à venir."})
     run = s.get("run")
     if run and run.get("trained_through") and run["trained_through"] < s["data_end"]:
-        out.append({"level": "warning", "title": "De nouvelles ventes n'ont pas encore été prises en compte",
-                    "detail": "Mettez à jour les prévisions (menu Fiabilité) pour qu'elles en tiennent compte."})
+        seen = pd.Timestamp(run["trained_through"])
+        lag = (end - seen).days
+        out.append({"level": "warning", "category": 2, "title": "De nouvelles ventes n'ont pas encore été prises en compte",
+                    "detail": f"Le modèle a appris jusqu'au {seen:%d/%m/%Y} : {_int_fr(lag)} jour{'s' if lag > 1 else ''} "
+                              "de ventes publiées ne sont pas encore vus. Mettez à jour les prévisions (menu Fiabilité) "
+                              "pour qu'elles en tiennent compte."})
     elif run:
         # M04-L10 : correction ou retour à une autre version à date égale — le modèle n'a pas vu les données publiées
         cur, st = dataset_pointer(ctx)
         rv = (get_run(ctx) or (None, {}))[1].get("dataset_version_id")
         if st == "illisible" or (cur and rv and cur != rv):
-            out.append({"level": "warning", "title": "Vos données ont changé depuis la préparation des prévisions",
+            out.append({"level": "warning", "category": 2, "title": "Vos données ont changé depuis la préparation des prévisions",
                         "detail": "Une correction ou un retour à une autre version des données a été publié : les "
                                   "prévisions affichées viennent d'un modèle appris sur l'ancienne version. Mettez-les "
                                   "à jour (menu Fiabilité).",
@@ -899,12 +908,14 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
         wk = run["test"].get("weekly_WAPE")
         if w is not None and w >= 1:
             b = run["test"].get("bias_pct")
-            totals = (f"Fiez-vous aux totaux : sur la semaine, l'écart moyen est de {_pct_fr(wk, 0)}. "
-                      if wk is not None else "Fiez-vous aux totaux de la semaine. ")
+            totals = (f"Sur la semaine, l'écart moyen est de {_pct_fr(wk, 0)} : raisonnez sur les totaux. "
+                      if wk is not None else "Raisonnez sur les totaux de la semaine. ")
+            if stale:
+                totals = "Importez d'abord vos ventes récentes : la période prévue est déjà passée. "
             tech = f"WAPE test jour × série = {w:.2f} ≥ 1,00 (prévision nulle)"
             tech += f" ; WAPE hebdomadaire = {wk:.2f}" if wk is not None else ""
             tech += f" ; biais = {b:+.1%}" if b is not None else ""
-            out.append({"level": "critical",
+            out.append({"level": "critical", "category": 4,
                         "title": "Produit par produit et jour par jour, vos ventes sont trop irrégulières",
                         "detail": "À ce niveau de détail, prévoir « aucune vente » se tromperait autant que nos "
                                   "prévisions. " + totals + "C'est fréquent pour des ventes rares et par grosses "
@@ -913,9 +924,10 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                                   "étalonnage commun sur la validation)."})
         elif w is not None and w > 0.3:
             fl = (test_report(ctx, run_dir_id(ctx)) or {}).get("analysis", {}).get("noise_floor")
-            item = {"level": "serious", "title": "Prévisions au jour le jour peu précises",
-                    "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
-                              "Fiez-vous plutôt au total de la semaine et à sa fourchette."}
+            advice = (" Importez d'abord vos ventes récentes : la période prévue est déjà passée." if stale else
+                      " Raisonnez plutôt sur le total de la semaine (et sur sa fourchette lorsqu'elle est affichée).")
+            item = {"level": "serious", "category": 4, "title": "Prévisions au jour le jour peu précises",
+                    "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel." + advice}
             if fl and fl.get("WAPE") is not None and fl["WAPE"] >= 0.8 * w:
                 # l'écart vient surtout du hasard des achats, pas d'un défaut du modèle
                 per_day = f"{fl['mean_per_day']:.1f}".replace(".", ",")
@@ -924,8 +936,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                                     f"Avec environ {per_day} ventes par jour et par produit, "
                                     f"même une prévision parfaite de la demande s'écarterait d'environ "
                                     f"{_pct_fr(fl['WAPE'], 0)} : le hasard des achats d'un jour ne se prévoit pas. "
-                                    "Sur la semaine, ces hasards se compensent : fiez-vous au total de la semaine "
-                                    "et à sa fourchette."),
+                                    "Sur la semaine, ces hasards se compensent en partie." + advice),
                             expert=(f"WAPE test {w:.3f} ; plancher Poisson (prévision = demande moyenne) "
                                     f"{fl['WAPE']:.3f} au jour, {fl['weekly_WAPE']:.3f} sur 7 jours. "
                                     "Borne basse : une demande plus dispersée que Poisson relève le plancher."))
@@ -941,12 +952,12 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
         b = run["test"].get("bias_pct")
         if b is not None and abs(b) > 0.05:
             if b < 0:
-                out.append({"level": "warning", "title": "Nos prévisions sont un peu basses",
+                out.append({"level": "warning", "category": 3, "title": "Nos prévisions sont un peu basses",
                             "detail": f"Elles ont été en moyenne {_pct_fr(-b)} sous les ventes réelles : "
                                       "tenez-en compte avant de décider de vos commandes (stock présent, commandes en "
                                       "cours et délais ne sont pas connus d'Horizon)."})
             else:
-                out.append({"level": "warning", "title": "Nos prévisions sont un peu hautes",
+                out.append({"level": "warning", "category": 3, "title": "Nos prévisions sont un peu hautes",
                             "detail": f"Elles ont été en moyenne {_pct_fr(b)} au-dessus des ventes réelles : "
                                       "tenez-en compte avant de décider de vos commandes."})
     if s.get("excluded"):
@@ -966,7 +977,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     tr = tracking(ctx)
     n = len(tr.get("weeks") or [])
     if tr.get("status") == "degraded":
-        out.append({"level": "critical", "title": "Les prévisions se dégradent",
+        out.append({"level": "critical", "category": 3, "title": "Les prévisions se dégradent",
                     "detail": f"Sur les {n} semaine(s) vendue(s) depuis la mise en service, nos prévisions se "
                               "trompent nettement plus que lors de nos vérifications : "
                               + " ; ".join(tr.get("reasons", [])) + ". Mettez à jour les prévisions (menu Fiabilité).",
@@ -974,7 +985,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                               f"{tr['reference']['weekly_WAPE_mean']:.3f}, pire semaine "
                               f"{tr['reference']['weekly_WAPE_max']:.3f}." if tr.get("reference") else None})
     elif tr.get("status") == "watch":
-        out.append({"level": "warning", "title": "Prévisions à surveiller",
+        out.append({"level": "warning", "category": 4, "title": "Prévisions à surveiller",
                     "detail": "Depuis la mise en service : " + " ; ".join(tr.get("reasons", [])) + ". "
                               "Rien d'alarmant sur une seule semaine, mais une mise à jour peut aider."})
     elif tr.get("status") == "stable" and n >= trk.REFRESH_WEEKS:
@@ -986,10 +997,14 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
         out.append({"level": "info", "title": "Mise à jour des prévisions en cours",
                     "detail": "Les prévisions affichées seront remplacées dès qu'elle sera terminée."})
     if job and job["state"] in ("failed", "stale"):
-        out.append({"level": "critical", "title": "La dernière mise à jour des prévisions a échoué",
+        out.append({"level": "critical", "category": 2, "title": "La dernière mise à jour des prévisions a échoué",
                     "detail": "Les prévisions affichées restent celles d'avant. Détail dans le menu Fiabilité."})
-    rank = {"critical": 0, "warning": 1, "info": 2}
-    return sorted(out, key=lambda a: rank.get(a["level"], 3))     # le plus grave d'abord (tri stable)
+    # M06-L04 : ordre de lecture par nature (1 données inutilisables ou obsolètes, 2 action pour retrouver une situation
+    # exploitable, 3 risques opérationnels, 4 limites de fiabilité, 5 informations), puis par gravité (tri stable)
+    rank = {"critical": 0, "serious": 1, "warning": 2, "info": 3}
+    for a in out:
+        a.setdefault("category", 5 if a["level"] in ("info", "good") else 3)
+    return sorted(out, key=lambda a: (a["category"], rank.get(a["level"], 4)))
 
 
 def _int_fr(n) -> str:

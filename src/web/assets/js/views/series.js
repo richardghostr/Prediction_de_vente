@@ -3,7 +3,7 @@
 import { api } from "../api.js";
 import { bandInfo, bandTexts } from "../bands.js";
 import { unitLabel } from "../format.js";
-import { forecastChart, sweep } from "../charts.js";
+import { chartAlt, forecastChart, NA, sweep } from "../charts.js";
 import {
   $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
   spct, toast, toastError,
@@ -115,7 +115,7 @@ function render(panel, c, d) {
           <button class="btn sm ghost" data-plan="reset">${icon("undo")}Réinitialiser</button></div>` : ""}
       </div>
       <div class="card-body flush">
-        <div class="table-wrap"><table class="t" id="sd-plan">
+        <div class="table-wrap"><table class="t" id="sd-plan"><caption class="sr-only">Prévision jour par jour de la série</caption>
           <thead><tr><th>Jour</th>${hasPrice ? '<th class="r">Prix</th>' : ""}${hasPromo ? `<th>${binaryPromo ? "Promotion" : "Articles en promo"}</th>` : ""}
             <th class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th><th class="r" title="Quantiles 10 % et 90 % étalonnés sur la validation : niveau nominal, pas une garantie">${bi.status === "indisponible" ? "Fourchette" : "Fourchette (80 % nominal)"}</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
           <tbody>${d.forecast.map((r, i) => `<tr data-i="${i}">
@@ -144,7 +144,17 @@ function render(panel, c, d) {
     const el = $("#sd-chart", panel);
     if (!el) return;
     el.innerHTML = "";
-    forecastChart(el, { history: hist.slice(-span), forecast: d.forecast, scenario });
+    const h = hist.slice(-span);
+    forecastChart(el, { history: h, forecast: d.forecast, scenario });
+    // M06-L04 (UX-13) : mêmes valeurs que le tracé ; « — » = sans objet (jour passé ou futur), jamais 0
+    const q = (v) => (v == null ? NA : `${num(v)}${uTxt(v) ? `\u00a0${uTxt(v)}` : ""}`);
+    const sc = scenario ? Object.fromEntries(scenario.map((x) => [x.date, x.y])) : null;
+    chartAlt(el, {
+      title: `Ventes réelles des ${h.length} derniers jours et prévision des ${d.forecast.length} prochains jours`,
+      head: ["Jour", "Réel", "Prévision", "Fourchette basse", "Fourchette haute", ...(sc ? ["Scénario"] : [])],
+      rows: [...h.map((x) => [dateWeek(x.date), q(x.y), "—", "—", "—", ...(sc ? ["—"] : [])]),
+        ...d.forecast.map((x) => [dateWeek(x.date), "—", q(x.y), q(x.lo), q(x.hi), ...(sc ? [q(sc[x.date])] : [])])],
+    });
   };
   draw();
 

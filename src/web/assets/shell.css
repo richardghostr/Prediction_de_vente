@@ -146,7 +146,7 @@
 .scrim { display: none; }
 
 @media (max-width: 1280px) {
-  :root { --sidebar: 208px; }
+  :root { --sidebar: 232px; }
 }
 
 /* ---------- Écran compact : barre du haut + univers + tiroir ---------- */
@@ -207,3 +207,7 @@
 @media print {
   .unibar, .scopebar .scope-btn, .scope-pop, .skip-link { display: none !important; }
 }
+
+/* M06-L04 : rôle et organisation lisibles en entier (plus de troncature) ; logo compact ≥ 24 px */
+.ident-meta small { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1023px) { .brand-compact { min-width: 24px; min-height: 24px; align-items: center; } }

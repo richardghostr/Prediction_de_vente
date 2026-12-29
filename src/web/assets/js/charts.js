@@ -73,6 +73,26 @@ export function mount(el, build, after) {
   return chart;
 }
 
+/** M06-L04 (UX-13) : tableau équivalent d'un graphique, construit sur les MÊMES valeurs et les mêmes formats que le
+ *  tracé (aucun recalcul). Une valeur absente est écrite « non disponible », jamais 0. */
+export const NA = "non disponible";
+export function altTableHtml(caption, head, rows, { summary = "Voir en tableau" } = {}) {
+  return `<summary>${esc(summary)}</summary><div class="table-wrap"><table class="t"><caption class="sr-only">${esc(caption)}</caption>
+    <thead><tr>${head.map((h, i) => `<th scope="col"${i ? ' class="r"' : ""}>${esc(h)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td class="r num">${esc(c ?? NA)}</td>` : `<th scope="row" class="nowrap">${esc(c)}</th>`)).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+/** Nom accessible du graphique + tableau équivalent placé juste après lui (conservé ouvert d'un redessin à l'autre). */
+export function chartAlt(el, { title, head, rows }) {
+  if (!el) return;
+  el.setAttribute("role", "img");
+  el.setAttribute("aria-label", `${title}. Les valeurs sont dans le tableau « Voir en tableau » qui suit.`);
+  let box = el.nextElementSibling?.matches?.("details.chart-alt") ? el.nextElementSibling : null;
+  if (!box) { box = document.createElement("details"); box.className = "chart-alt"; el.insertAdjacentElement("afterend", box); }
+  const open = box.open;
+  box.innerHTML = altTableHtml(title, head, rows);
+  box.open = open;
+}
+
 /** Détruit les graphiques dont l'élément a quitté le document. */
 export function sweep(all = false) {
   for (const e of live) {
@@ -248,7 +268,9 @@ export function compareBars(el, rows, { onClick } = {}) {
 }
 
 /** Courbes (≤ 3) sur catégories ; `series` = [{name, data, slot}] */
-export function lines(el, categories, series, { yFmt = (v) => num(v), xFmt = (v) => v, valueFmt = yFmt } = {}) {
+export function lines(el, categories, series, { yFmt = (v) => num(v), xFmt = (v) => v, valueFmt = yFmt, title = "", xName = "" } = {}) {
+  if (title) chartAlt(el, { title, head: [xName, ...series.map((s) => s.name)],
+    rows: categories.map((c, i) => [xFmt(c), ...series.map((s) => (s.data[i] == null ? NA : valueFmt(s.data[i])))]) });
   return mount(el, (t) => {
     const col = [t.s1, t.s2, t.s3];
     return {
@@ -268,7 +290,8 @@ export function lines(el, categories, series, { yFmt = (v) => num(v), xFmt = (v)
 }
 
 /** Colonnes simples (une série) ; valeurs étiquetées. */
-export function columns(el, categories, values, { yFmt = (v) => num(v), name = "", slot = 0, labelFmt = yFmt } = {}) {
+export function columns(el, categories, values, { yFmt = (v) => num(v), name = "", slot = 0, labelFmt = yFmt, title = "", xName = "" } = {}) {
+  if (title) chartAlt(el, { title, head: [xName, name], rows: categories.map((c, i) => [c, values[i] == null ? NA : labelFmt(values[i])]) });
   return mount(el, (t) => {
     const c = [t.s1, t.s2, t.s3][slot];
     return {

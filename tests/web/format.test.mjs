@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { load } from "./load.mjs";
 
 const F = await load("format.js");
-const NB = "\u202f";
+const NB = "\u00a0";                                  // D-M06-40 : espace insécable entre nombre et unité
 const sp = (s) => s.replace(/[\u202f\u00a0]/g, " ");   // séparateurs français normalisés pour les comparaisons
 
 test("pièces : singulier, pluriel, zéro", () => {

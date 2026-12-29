@@ -28,7 +28,7 @@ const COLS = [
 export async function render(el, c, alive) {
   const s = c.summary;
   if (!s.has_data || !s.run) {
-    el.innerHTML = `<div class="card"><div class="empty"><div class="ill">${icon("forecast", "xl")}</div><h2>Pas encore de prévisions</h2>
+    el.innerHTML = `<div class="card"><div class="empty"><div class="ill">${icon("forecast", "xl")}</div><h1>Pas encore de prévisions</h1>
       <p>${!s.has_data ? "Importez d'abord l'historique des ventes." : "Lancez un entraînement pour obtenir des prévisions."}</p>
       <a class="btn primary" href="${c.href(!s.has_data ? "data" : "models")}">${!s.has_data ? "Importer les données" : "Aller aux modèles"}</a></div></div>`;
     return;
@@ -77,7 +77,7 @@ export async function render(el, c, alive) {
       <div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)">
         <span class="small" id="f-sum"></span><span class="xs muted">Écart : de combien nos prévisions se sont trompées sur des mois jamais vus, par jour — ou par semaine (« /sem. ») pour les produits aux ventes irrégulières${c.expert ? " (WAPE test jour ou hebdo)" : ""}.${hasStock && c.expert ? ` Quantile 90 % ventes 7 j : quantile nominal des ventes prévues sur les 7 prochains jours, étalonné en commun sur tous vos produits (bloc d'étalonnage de la validation) ; ni un niveau de service garanti par produit, ni une quantité à commander (stock présent, commandes en cours et délais non pris en compte) ; décisions de commande : onglet Stocks.` : ""}</span>
       </div>
-      <div class="table-wrap" style="max-height:calc(100vh - 330px);min-height:320px"><table class="t" id="f-table">
+      <div class="table-wrap" style="max-height:calc(100vh - 330px);min-height:320px"><table class="t" id="f-table"><caption class="sr-only">Prévisions par magasin et par produit</caption>
         <thead><tr>${cols.map((x) => `<th class="${x.r ? "r" : ""} ${x.nosort ? "" : "sortable"}" data-k="${x.k}" ${x.title ? `title="${x.title}"` : ""} ${x.nosort ? "" : 'tabindex="0"'}>${x.label}${x.nosort ? "" : '<span class="arrow"></span>'}</th>`).join("")}</tr></thead>
         <tbody></tbody></table></div>
       <div class="pager"><span class="small muted" id="f-pageinfo"></span>

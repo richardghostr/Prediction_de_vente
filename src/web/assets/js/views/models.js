@@ -22,7 +22,7 @@ export async function render(el, c, alive) {
   const s = c.summary;
   if (s.error) throw new Error(s.error);
   if (!s.has_data) {
-    el.innerHTML = `<div class="card">${empty({ ic: "models", title: "Pas encore de données", text: "Importez l'historique des ventes avant d'entraîner un modèle.",
+    el.innerHTML = `<div class="card">${empty({ ic: "models", title: "Pas encore de données", level: 1, text: "Importez l'historique des ventes avant d'entraîner un modèle.",
       action: `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` })}</div>`;
     return;
   }
@@ -166,7 +166,7 @@ function trackingCard(tr, ex) {
         <span><i class="swatch" style="background:var(--ink-3)"></i>Moyenne vérifiée (${pct(ref.weekly_WAPE_mean, 0)})</span>` : ""}
       </div>
     </div>
-    <div class="card-body flush"><div class="table-wrap"><table class="t">
+    <div class="card-body flush"><div class="table-wrap"><table class="t"><caption class="sr-only">Suivi semaine par semaine : vendu, prévu et écart</caption>
       <thead><tr><th>Semaine</th><th>Prévision</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">Couverture du quantile 90 % (7 j)</th>` : ""}</tr></thead>
       <tbody>${[...w].reverse().map((x) => `<tr><td class="nowrap">${dateWeek(x.start)} → ${dateWeek(x.end)}</td>
         <td class="small">${x.source === "journal" ? "émise" + (x.corrected_rows ? ` <span class="muted">(${x.corrected_rows} vente(s) corrigée(s) depuis${ex && x.weekly_WAPE_corrected != null ? ` ; ${pct(x.weekly_WAPE_corrected, 0)} sur les ventes corrigées` : ""})</span>` : "") : (x.source === "rejeu" ? "rejouée" : "—")}</td>
@@ -223,8 +223,8 @@ function simpleBody(p, s) {
     </div>
     ${worst.length ? `<div class="card"><div class="card-head"><div><h2>Les produits les plus difficiles à prévoir</h2>
       <div class="sub">Ceux où nos prévisions se sont trompées du plus grand nombre d'unités : gardez une marge plus large sur ceux-là. Cliquez pour voir le détail.</div></div></div>
-      <div class="card-body flush"><table class="t"><thead><tr><th>Produit</th><th class="r">Écart habituel par jour</th><th>Fiabilité</th></tr></thead>
-        <tbody>${worst.map((r) => `<tr class="click" data-series="${esc(r.series_key)}"><td class="strong">${esc(r.series_key)}</td><td class="r">± ${pct(r.WAPE, 0)}</td><td>${reliaBadge(relOf(r.WAPE))}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      <div class="card-body flush"><div class="table-wrap"><table class="t"><caption class="sr-only">Les produits les plus difficiles à prévoir</caption><thead><tr><th>Produit</th><th class="r">Écart habituel par jour</th><th>Fiabilité</th></tr></thead>
+        <tbody>${worst.map((r) => `<tr class="click" data-series="${esc(r.series_key)}"><td class="strong">${esc(r.series_key)}</td><td class="r">± ${pct(r.WAPE, 0)}</td><td>${reliaBadge(relOf(r.WAPE))}</td></tr>`).join("")}</tbody></table></div></div></div>` : ""}
     <p class="xs muted" style="margin-top:12px">Prévisions établies le ${dateTime(p.run.created_at)} à partir de vos ventes jusqu'au ${date(s.run?.trained_through)}.</p>`;
 }
 
@@ -232,7 +232,8 @@ function wireSimple(el, c, p) {
   const ta = p.test_analysis;
   if (ta) {
     const wd = [...ta.by_weekday].sort((a, b) => a.dayofweek - b.dayofweek);
-    columns($("#s-wd", el), wd.map((r) => DAYS[r.dayofweek]), wd.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => `± ${pct(v, 0)}`, name: "Écart moyen" });
+    columns($("#s-wd", el), wd.map((r) => DAYS[r.dayofweek]), wd.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => `± ${pct(v, 0)}`, name: "Écart moyen",
+      title: "Écart moyen des prévisions selon le jour de la semaine (période de test)", xName: "Jour" });
   }
   $$("[data-series]", el).forEach((n) => n.addEventListener("click", () => {
     const [st, pr] = n.dataset.series.split(" / ");
@@ -270,7 +271,7 @@ function jobCard(j, ex = true, space = "") {
         ${j.cancelable ? `<button class="btn" style="margin-top:10px" data-cancel-training="${esc(space)}">${icon("x")}${cancelLabel}</button>` : ""}` : ""}
       ${j.error ? `<div class="alert critical" style="margin-top:4px"><span class="ic">${icon("critical")}</span><div><div class="t">Erreur</div><div class="d ${ex ? "mono" : ""}">${esc(ex ? j.error : "La préparation n'a pas pu aller au bout. Relancez-la ; si le problème se répète, passez en mode expert pour voir le détail.")}</div></div></div>` : ""}
       ${ex && steps.length ? `<details ${running ? "open" : ""} style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Étapes (${steps.length})</summary>
-        <table class="t" style="margin-top:6px"><tbody>${steps.map(([t, st], i) => {
+        <table class="t" style="margin-top:6px"><caption class="sr-only">Étapes de la préparation</caption><thead><tr><th scope="col">Heure</th><th scope="col">Étape</th><th class="r" scope="col">Durée</th></tr></thead><tbody>${steps.map(([t, st], i) => {
           const next = steps[i + 1]?.[0] || j.finished_at;
           return `<tr><td class="xs muted nowrap num">${new Date(t).toLocaleTimeString("fr-FR")}</td><td class="small">${esc(st)}</td>
             <td class="r xs muted num">${next ? duration((new Date(next) - new Date(t)) / 1000) : running && i === steps.length - 1 ? "en cours" : ""}</td></tr>`;
@@ -317,7 +318,7 @@ function perfBody(p, s) {
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-head"><div><h2>Comparaison des méthodes</h2><div class="sub">Classement sur la validation (sert au choix) · le test, jamais vu, confirme ensuite</div></div></div>
-      <div class="card-body flush"><div class="table-wrap"><table class="t">
+      <div class="card-body flush"><div class="table-wrap"><table class="t"><caption class="sr-only">Comparaison des méthodes</caption>
         <thead><tr><th>Méthode</th><th class="r">${km === "weekly_WAPE" ? "Erreur semaine (validation)" : "Erreur validation"}</th><th class="bar-cell"><span class="sr-only">Barre</span></th><th class="r">Erreur test</th>
           <th class="r">Erreur semaine (test)</th><th class="r">Biais (test)</th><th class="r">MASE (test)</th><th class="r">Durée</th><th></th></tr></thead>
         <tbody>${[...p.leaderboard].sort((a, b) => (a.validation?.[km] ?? 9) - (b.validation?.[km] ?? 9)).map((r) => `<tr class="${r.selected ? "sel" : ""}">
@@ -339,16 +340,16 @@ function perfBody(p, s) {
     </div>
     <div class="grid g-2" style="margin-bottom:16px;align-items:start">
       <div class="card"><div class="card-head"><div><h2>Séries les moins bien prévues</h2><div class="sub">Plus grande erreur en unités (MAE × jours) · cliquez pour ouvrir la série</div></div></div>
-        <div class="card-body flush"><table class="t"><thead><tr><th>Série</th><th class="r">Volume test</th><th class="r">Erreur</th><th class="r">Biais</th><th>Fiabilité</th></tr></thead>
+        <div class="card-body flush"><table class="t"><caption class="sr-only">Séries les moins bien prévues</caption><thead><tr><th>Série</th><th class="r">Volume test</th><th class="r">Erreur</th><th class="r">Biais</th><th>Fiabilité</th></tr></thead>
           <tbody>${worst.map((r) => `<tr class="click" data-series="${esc(r.series_key)}"><td class="strong">${esc(r.series_key)}</td><td class="r">${num(r.volume)}</td>
             <td class="r">${pct(r.WAPE)}</td><td class="r">${spct(r.bias_pct)}</td><td>${reliaBadge(relOf(r.WAPE))}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="stack">
         ${ta.by_promo?.length > 1 ? `<div class="card"><div class="card-head"><div><h2>Promotion</h2><div class="sub">Jours avec et sans promotion</div></div></div>
-          <div class="card-body flush"><table class="t"><thead><tr><th>Jours</th><th class="r">Volume</th><th class="r">Erreur</th><th class="r">Biais</th></tr></thead>
+          <div class="card-body flush"><table class="t"><caption class="sr-only">Erreur avec et sans promotion</caption><thead><tr><th>Jours</th><th class="r">Volume</th><th class="r">Erreur</th><th class="r">Biais</th></tr></thead>
           <tbody>${ta.by_promo.map((r) => `<tr><td>${r.on_promo > 0 ? `En promotion${r.on_promo !== 1 ? ` (${num(r.on_promo)})` : ""}` : "Sans promotion"}</td><td class="r">${num(r.volume)}</td><td class="r">${pct(r.WAPE)}</td><td class="r">${spct(r.bias_pct)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
         ${fi.length ? `<div class="card"><div class="card-head"><div><h2>Ce qui pèse le plus</h2><div class="sub">Importance des variables · ${esc(label(run.selected))} · association apprise, pas une cause</div></div></div>
-          <div class="card-body flush"><table class="t"><tbody>${fi.map(([n, v]) => `<tr><td class="mono">${esc(n)}</td>
-            <td class="bar-cell" style="width:55%"><div class="minibar"><span style="width:${(v / fiMax) * 100}%"></span></div></td></tr>`).join("")}</tbody></table></div></div>` : ""}
+          <div class="card-body flush"><table class="t"><caption class="sr-only">Importance des variables</caption><thead class="sr-only"><tr><th scope="col">Variable</th><th scope="col">Importance relative (100 = la plus forte)</th></tr></thead><tbody>${fi.map(([n, v]) => `<tr><td class="mono">${esc(n)}</td>
+            <td class="bar-cell" style="width:55%"><div class="minibar" aria-hidden="true"><span style="width:${(v / fiMax) * 100}%"></span></div><span class="sr-only">${num((v / fiMax) * 100, 0)}</span></td></tr>`).join("")}</tbody></table></div></div>` : ""}
       </div>
     </div>
     ${quantileProfileCards(ta, p)}` : ""}`;
@@ -364,14 +365,14 @@ function quantileProfileCards(ta, p) {
   return `<div class="grid g-2" style="margin-bottom:16px;align-items:start">
     ${qc ? `<div class="card"><div class="card-head"><div><h2>Quantiles : promesse tenue ?</h2>
       <div class="sub">${esc(p.quantiles?.method || "")} · étalonnés sur la validation, vérifiés ici sur le test. La couverture doit être proche du niveau.</div></div></div>
-      <div class="card-body flush"><table class="t"><thead><tr><th>Niveau</th><th class="r">Couverture jour</th><th class="r">Couverture semaine</th></tr></thead>
+      <div class="card-body flush"><table class="t"><caption class="sr-only">Couverture des quantiles</caption><thead><tr><th>Niveau</th><th class="r">Couverture jour</th><th class="r">Couverture semaine</th></tr></thead>
       <tbody>${lv.map((a) => `<tr><td class="strong">${pct(+a, 1)}</td><td class="r">${qc.day?.[a] ? pct(qc.day[a].coverage) : "non étalonné"}</td><td class="r">${qc.week?.[a] ? pct(qc.week[a].coverage) : "non étalonné"}</td></tr>`).join("")}</tbody></table>
-      ${iv ? `<table class="t"><thead><tr><th>Intervalle central</th><th class="r">Couverture jour</th><th class="r">Largeur moyenne</th></tr></thead>
+      ${iv ? `<table class="t"><caption class="sr-only">Couverture des intervalles centraux</caption><thead><tr><th>Intervalle central</th><th class="r">Couverture jour</th><th class="r">Largeur moyenne</th></tr></thead>
       <tbody>${["50", "80", "95"].map((k) => `<tr><td class="strong">${k} %</td><td class="r">${iv[k] ? pct(iv[k].coverage) : "non étalonné"}</td><td class="r">${iv[k] ? num(iv[k].width) : "—"}</td></tr>`).join("")}</tbody></table>
       <p class="xs muted" style="padding:8px 14px">Couverture empirique, mesurée sur le test : les résidus viennent du modèle appris avant le ré-entraînement final, aucune garantie théorique. Prévisions sans fourchette (abstention) : ${num(iv.abstentions || 0, 0)}.</p>` : ""}
       <p class="xs muted" style="padding:8px 14px">Beaucoup de jours sans vente font dépasser la couverture des petits niveaux : un quantile nul « couvre » une vente nulle.</p></div></div>` : "<div></div>"}
     ${prof.length ? `<div class="card"><div class="card-head"><div><h2>Par profil de demande</h2><div class="sub">Classement Syntetos-Boylan sur le train · erreur au test</div></div></div>
-      <div class="card-body flush"><table class="t"><thead><tr><th>Profil</th><th class="r">Séries</th><th class="r">Volume</th><th class="r">WAPE jour</th><th class="r">WAPE semaine</th><th class="r">Biais</th></tr></thead>
+      <div class="card-body flush"><table class="t"><caption class="sr-only">Erreur par profil de demande</caption><thead><tr><th>Profil</th><th class="r">Séries</th><th class="r">Volume</th><th class="r">WAPE jour</th><th class="r">WAPE semaine</th><th class="r">Biais</th></tr></thead>
       <tbody>${[...prof].sort((a, b) => b.volume - a.volume).map((r) => `<tr><td>${profileBadge(r.profile, true)}</td><td class="r">${num(r.n_series, 0)}</td><td class="r">${num(r.volume)}</td>
         <td class="r">${pct(r.WAPE)}</td><td class="r">${pct(r.weekly_WAPE)}</td><td class="r">${spct(r.bias_pct)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}
   </div>`;
@@ -387,16 +388,19 @@ function wirePerf(el, c, p) {
   const series = [{ name: `${label(sel)} · validation`, data: (p.by_horizon[sel] || []).map((r) => r.WAPE), slot: 0 }];
   if (p.test_analysis?.by_horizon) series.push({ name: `${label(sel)} · test`, data: p.test_analysis.by_horizon.map((r) => r.WAPE), slot: 1 });
   if (ref) series.push({ name: `${label(ref)} · validation`, data: p.by_horizon[ref].map((r) => r.WAPE), slot: 2 });
-  lines($("#hz-chart", el), hs, series, { yFmt: (v) => pct(v, 0), valueFmt: (v) => pct(v), xFmt: (h) => `J+${h}` });
+  lines($("#hz-chart", el), hs, series, { yFmt: (v) => pct(v, 0), valueFmt: (v) => pct(v), xFmt: (h) => `J+${h}`,
+    title: "Erreur (WAPE) selon l'horizon de prévision", xName: "Horizon" });
   $("#hz-leg", el).innerHTML = series.map((s) => `<span><i class="swatch" style="background:var(--series-${s.slot + 1})"></i>${esc(s.name)}</span>`).join("");
 
   const ta = p.test_analysis;
   if (ta) {
     const wd = [...ta.by_weekday].sort((a, b) => a.dayofweek - b.dayofweek);
-    columns($("#wd-chart", el), wd.map((r) => DAYS[r.dayofweek]), wd.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => pct(v, 0), name: "Erreur" });
+    columns($("#wd-chart", el), wd.map((r) => DAYS[r.dayofweek]), wd.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => pct(v, 0), name: "Erreur",
+      title: "Erreur (WAPE) par jour de la semaine, période de test", xName: "Jour" });
     const mo = ta.by_month;
     const MF = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "numeric" });
-    columns($("#mo-chart", el), mo.map((r) => MF.format(new Date(r.month + "-01T00:00:00"))), mo.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => pct(v, 0), name: "Erreur" });
+    columns($("#mo-chart", el), mo.map((r) => MF.format(new Date(r.month + "-01T00:00:00"))), mo.map((r) => r.WAPE), { yFmt: (v) => pct(v, 0), labelFmt: (v) => pct(v, 0), name: "Erreur",
+      title: "Erreur (WAPE) par mois, période de test", xName: "Mois" });
   }
   $$("[data-series]", el).forEach((n) => n.addEventListener("click", () => {
     const [st, pr] = n.dataset.series.split(" / ");
@@ -455,7 +459,7 @@ function explainExpert(x) {
       </dl></div></div>
     <div class="stack">
       <div class="card"><div class="card-head"><div><h2>Horizons</h2><div class="sub">Qualification mesurée sur la validation (L08)</div></div></div>
-        <div class="card-body flush">${x.horizons.items.length ? `<table class="t"><thead><tr><th>Horizon</th><th>Statut</th><th class="r">WAPE hebdo</th><th class="r">Abstentions</th></tr></thead>
+        <div class="card-body flush">${x.horizons.items.length ? `<table class="t"><caption class="sr-only">Qualification des horizons</caption><thead><tr><th>Horizon</th><th>Statut</th><th class="r">WAPE hebdo</th><th class="r">Abstentions</th></tr></thead>
           <tbody>${x.horizons.items.map((h) => `<tr data-horizon="${h.horizon}"><td>${h.horizon} j</td><td>${esc(h.status)}${h.status !== "évalué" ? `<div class="xs muted">${esc(h.motif || h.bands.filter((b) => b.motif).map((b) => `${b.band} : ${b.motif}`).join(" ; "))}</div>` : ""}</td>
             <td class="r">${pct(h.weekly_WAPE)}</td><td class="r">${na(h.abstentions, (v) => num(v, 0))}</td></tr>`).join("")}</tbody></table>`
           : `<p class="small muted" style="padding:12px 14px">${esc(x.horizons.motif)}</p>`}</div></div>

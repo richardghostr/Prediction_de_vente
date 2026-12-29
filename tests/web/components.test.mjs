@@ -22,7 +22,7 @@ test("variation : couleur selon le sens métier, flèche et texte toujours prés
   assert.match(C.variation(-0.12, { sense: "up" }), /class="var defavorable"/);
   assert.match(C.variation(0.12, { sense: "down" }), /class="var defavorable"/);   // ex. ruptures en hausse
   assert.match(C.variation(0.12), /class="var neutral"/);
-  assert.match(C.variation(-0.114, { sense: "up" }), /−11,4 %/);
+  assert.match(C.variation(-0.114, { sense: "up" }), /−11,4\u00a0%/); // M06-L04 (D-M06-40) : espace insécable avant %
   assert.match(C.variation(0.001, { sense: "up" }), /class="var neutral".*stable/s); // variation négligeable : « stable », jamais « −0,0 % »
   assert.match(C.variation(0.2, { sense: "up" }), /évolution favorable/);         // jamais la couleur seule
 });

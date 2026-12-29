@@ -11,17 +11,19 @@ export function variation(v, { sense = null, digits = 1, label = "" } = {}) {
   const dir = flat ? "flat" : v > 0 ? "up" : "down";
   const tone = flat || !sense ? "neutral" : (dir === sense ? "favorable" : "defavorable");
   if (flat) return `<span class="var neutral">${icon("flat")}<span>stable</span></span>${label ? `<span class="var-l">${esc(label)}</span>` : ""}`;
-  const txt = `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(digits).replace(".", ",")} %`;
+  const txt = `${v > 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(digits).replace(".", ",")}\u00a0%`;
   const sr = tone === "favorable" ? " (évolution favorable)" : tone === "defavorable" ? " (évolution défavorable)" : "";
   return `<span class="var ${tone}">${icon(dir)}<span>${txt}</span><span class="sr-only">${sr}</span></span>${label ? `<span class="var-l">${esc(label)}</span>` : ""}`;
 }
 
-/** Ligne de situation : niveau (icône + libellé caché), titre, détail, action facultative (lien interne). */
-export function statusItem({ level = "info", title, detail = "", expert = "", action = null }) {
+/** Ligne de situation : niveau (icône + libellé caché), titre, détail, action facultative (lien interne).
+ *  `fold` (M06-L04, mode simple) : le détail reste accessible dans un élément repliable natif, jamais supprimé. */
+export function statusItem({ level = "info", title, detail = "", expert = "", action = null, fold = false }) {
   return `<li class="st-item ${esc(level)}">
     <span class="st-ic">${icon(LEVEL_ICON[level] || "info")}</span>
     <div class="st-txt"><div class="st-t"><span class="sr-only">${LEVEL_LABEL[level] || ""} : </span>${esc(title)}</div>
-      ${detail ? `<div class="st-d">${esc(detail)}</div>` : ""}
+      ${detail && fold ? `<details class="st-fold"><summary>Détail</summary><div class="st-d">${esc(detail)}</div></details>`
+        : detail ? `<div class="st-d">${esc(detail)}</div>` : ""}
       ${expert && isExpert() ? `<div class="st-x mono">${esc(expert)}</div>` : ""}</div>
     ${action ? `<a class="st-a" href="${esc(action.href)}">${esc(action.label)}</a>` : ""}
   </li>`;

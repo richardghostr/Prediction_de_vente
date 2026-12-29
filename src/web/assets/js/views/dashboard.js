@@ -9,7 +9,7 @@
 // ou de devises différentes ; un écart moyen (WAPE) n'est jamais présenté comme une « précision » ou une probabilité.
 import { api } from "../api.js";
 import { trainWithConsent } from "./consent.js";
-import { compareBars, forecastChart } from "../charts.js";
+import { altTableHtml, compareBars, forecastChart } from "../charts.js";
 import {
   $, $$, exportButton, clock, date, dateShort, dateWeek, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep,
   plural, PROFILE, profileBadge, skeleton, spct, toast, toastError, storeName, seriesLabel,
@@ -40,11 +40,13 @@ export async function render(el, c, alive) {
     ${head(c, s, k, fr)}
     ${situation(c, s, d, k, fr, evaluated)}
     <section class="sy-kpis" aria-label="Indicateurs de la période">${kpis(c, s, k, t, run)}</section>
-    <section class="card sy-chart" aria-labelledby="tot-t">${chartSection(c, d, k)}</section>
-    <section class="card sy-prio" aria-labelledby="prio-t">
-      ${sectionHead("Priorités", "Éléments à traiter, tirés des résultats déjà calculés ; aucun score n'est attribué.", "", 2).replace("<h2>", '<h2 id="prio-t">')}
-      <div id="prio-body">${priorities(c, d, k, null)}</div>
-    </section>
+    <div class="sy-main">
+      <section class="card sy-chart" aria-labelledby="tot-t">${chartSection(c, d, k)}</section>
+      <section class="card sy-prio" aria-labelledby="prio-t">
+        ${sectionHead("Priorités", "Tirées des résultats déjà calculés, sans score.", "", 2).replace("<h2>", '<h2 id="prio-t">')}
+        <div id="prio-body">${priorities(c, d, k, null)}</div>
+      </section>
+    </div>
     <section class="sy-more" aria-label="Analyses secondaires">${secondary(c, d, k)}</section>`;
 
   drawTotal(el, c, d, k);
@@ -97,7 +99,7 @@ function head(c, s, k, fr) {
           ${past ? '<span class="tag serious">période passée</span>' : started ? '<span class="tag warning">déjà commencée</span>' : ""}</dd></div>
         <div><dt>Périmètre</dt><dd>Tout le réseau <span class="muted">· ${esc(scope)}</span></dd></div>
         <div><dt>Dernières ventes</dt><dd>${esc(date(fr.data_end || s.data_end))} <span class="tag ${f.cls}">${icon(f.ic)}${esc(f.text)}</span>
-          ${age ? `<span class="muted">${esc(age)}</span>` : ""}</dd></div>
+          ${age ? `<span class="muted nowrap">${esc(age)}</span>` : ""}</dd></div>
         <div><dt>Date de référence</dt><dd>${esc(date(ref))} <span class="muted">(serveur)</span></dd></div>
       </dl>
   </header>`;
@@ -113,36 +115,46 @@ function alertAction(c, a) {
   return null;
 }
 
+// M06-L04 (D-M06-42) : ordre de lecture par nature, publié par le serveur (`category`) : 1 données inutilisables ou
+// obsolètes, 2 action pour retrouver une situation exploitable, 3 risques opérationnels, 4 limites de fiabilité,
+// 5 informations ; puis par gravité. En mode simple, le détail des limites de fiabilité est replié (jamais retiré).
+const LEVEL_RANK = { critical: 0, serious: 1, warning: 2, info: 3 };
 function situation(c, s, d, k, fr, evaluated) {
   const items = [];
   const job = s.job;
   if (job && RUNNING.includes(job.state)) {
-    items.push({ level: "info", title: job.state === "queued" ? "Mise à jour des prévisions en attente" : "Mise à jour des prévisions en cours",
+    items.push({ level: "info", category: 2, title: job.state === "queued" ? "Mise à jour des prévisions en attente" : "Mise à jour des prévisions en cours",
       detail: `${plainStep(job.step)}. Les chiffres affichés restent ceux du modèle en service jusqu'à la fin de la tâche.`,
       action: { href: c.href("models"), label: "Suivre" } });
   }
   if (k.horizon > evaluated) {
-    items.push({ level: "warning", title: `Horizon de ${k.horizon} jours : erreur non mesurée au-delà de ${evaluated} jours`,
+    items.push({ level: "warning", category: 4, title: `Horizon de ${k.horizon} jours : erreur non mesurée au-delà de ${evaluated} jours`,
       detail: `Le modèle a été vérifié sur ${evaluated} jours ; au-delà, la prévision est indicative.` });
   }
   const serious = (d.alerts || []).filter((a) => a.level !== "info" && a.level !== "good");
   for (const a of serious) items.push({ ...a, action: alertAction(c, a) });
-  const rank = { critical: 0, serious: 1, warning: 2, info: 3 };
-  items.sort((a, b) => (rank[a.level] ?? 4) - (rank[b.level] ?? 4));
+  items.sort((a, b) => ((a.category ?? 3) - (b.category ?? 3)) || ((LEVEL_RANK[a.level] ?? 4) - (LEVEL_RANK[b.level] ?? 4)));
   const nAttn = items.filter((x) => x.level !== "info").length;
-  const lead = nAttn ? `${plural(nAttn, "point demande", "points demandent")} votre attention.`
-    : `Aucune alerte connue au ${date(fr.reference_date)} (date du serveur).`;
+  const limits = "Seuls les contrôles publiés sont effectués (fraîcheur des ventes, version des données, écart mesuré, "
+    + "biais, suivi depuis la mise en service, totaux partiels) ; ils ne garantissent pas l'absence de problème ni la stabilité des ventes.";
+  if (!items.length) {
+    return `<section class="sy-status calm" aria-labelledby="st-t">
+      <h2 id="st-t" class="sr-only">Situation</h2>
+      <p class="sy-lead">${icon("info")}<span>Aucune alerte connue au ${esc(date(fr.reference_date))} (date du serveur).</span></p>
+      <details class="sy-limits"><summary>Limites des contrôles</summary><p>${esc(limits)}</p></details>
+    </section>`;
+  }
+  const lead = nAttn ? `${plural(nAttn, "point demande", "points demandent")} votre attention.` : "Information en cours.";
   return `<section class="sy-status${nAttn ? " attn" : ""}" aria-labelledby="st-t">
     <h2 id="st-t" class="sr-only">Situation</h2>
-    <p class="sy-lead">${icon(nAttn ? "warning" : "info")}<span>${esc(lead)}</span>
-      ${nAttn ? "" : '<span class="muted small">Seuls les contrôles décrits dans « Analyses » sont effectués ; ils ne garantissent pas l’absence de problème.</span>'}</p>
-    ${items.length ? `<ul class="st-list">${items.map(statusItem).join("")}</ul>` : ""}
+    <p class="sy-lead">${icon(nAttn ? "warning" : "info")}<span>${esc(lead)}</span></p>
+    <ul class="st-list">${items.map((x) => statusItem({ ...x, fold: !c.expert && (x.category ?? 3) >= 4 })).join("")}</ul>
+    <details class="sy-limits"><summary>Limites des contrôles</summary><p>${esc(limits)}</p></details>
   </section>`;
 }
 
 // ---------------------------------------------------------------- Zone 3 : indicateurs
 function kpis(c, s, k, t, run) {
-  const period = `${dateShort(k.start)} – ${dateShort(k.end)}`;
   const partial = k.totals?.partial;
   const partialMeta = partial ? `total partiel : ${plural(k.totals.series_excluded || 0, "série", "séries")} sans prévision` : "";
   const prov = c.expert ? `modèle ${run.selected}` : "prévision du modèle en service";
@@ -153,7 +165,7 @@ function kpis(c, s, k, t, run) {
     const lines = Object.entries(k.units_by_unit).map(([u, v]) => `<span class="kc-line"><b>${esc(formatQty(v.forecast, u, { explicit: true }))}</b>
       ${variation(v.previous ? (v.forecast - v.previous) / v.previous : null, { sense: "up", label: `vs ${k.horizon} jours précédents` })}</span>`).join("");
     cells.push(kpiCell({ id: "ventes", label: "Ventes prévues", value: `<span class="kc-multi">${lines}</span>`, state: partial ? "partial" : "",
-      meta: [period, "tout le réseau", "un total par unité, jamais additionnés", partialMeta, prov] }));
+      meta: ["un total par unité, jamais additionnés", partialMeta, c.expert ? prov : ""] }));
   } else if (k.units != null) {
     const u = (k.units_info?.status === "unique" && k.units_info.units?.[0]) || null;
     const lab = unitLabel(u, k.units);
@@ -162,19 +174,19 @@ function kpis(c, s, k, t, run) {
       .map((x) => `<div>${x}</div>`).join("");
     cells.push(kpiCell({ id: "ventes", label: "Ventes prévues", state: partial ? "partial" : "",
       value: `${esc(formatNumber(k.units))}${lab ? `<span class="kc-u">${esc(lab)}</span>` : '<span class="kc-u">(unité non précisée)</span>'}`,
-      meta: [period, "tout le réseau", partialMeta, prov], foot }));
+      meta: [partialMeta, c.expert ? prov : ""], foot }));
   }
 
   // Chiffre d'affaires : devise jamais supposée ; prix inconnu ≠ 0 ; devises jamais additionnées
   const fill = c.can?.write ? { href: c.href("fill"), label: "Compléter les prix" } : null;
   if (k.revenue != null) {
     cells.push(kpiCell({ id: "ca", label: "Chiffre d'affaires prévu", value: esc(money(k.revenue, k.revenue > 1e6, k.revenue_currency)),
-      meta: [period, k.revenue_currency ? `devise ${k.revenue_currency}` : "devise non précisée", "prix connus à l'origine"],
+      meta: [k.revenue_currency ? "" : "devise non précisée", "prix connus à l'origine"],
       foot: k.revenue_prev ? variation((k.revenue - k.revenue_prev) / k.revenue_prev, { sense: "up", label: `vs ${k.horizon} jours précédents` }) : "" }));
   } else if (k.revenue_by_currency) {
     const lines = Object.entries(k.revenue_by_currency).map(([cur, v]) => `<span class="kc-line"><b>${v == null ? "non calculable" : esc(money(v, v > 1e6, cur))}</b></span>`).join("");
     cells.push(kpiCell({ id: "ca", label: "Chiffre d'affaires prévu", value: `<span class="kc-multi">${lines}</span>`,
-      meta: [period, "un montant par devise, jamais additionnés"] }));
+      meta: ["un montant par devise, jamais additionnés"] }));
   } else if (k.revenue_rows_without_price) {
     cells.push(kpiAction({ id: "ca", label: "Chiffre d'affaires prévu",
       reason: `Non calculable : prix inconnu pour ${plural(k.revenue_rows_without_price, "jour-série", "jours-séries")}${k.revenue_known == null ? "" : ` (montant partiel connu : ${money(k.revenue_known, false, k.revenue_currency)}, non présenté comme un total)`}.`,
@@ -188,8 +200,8 @@ function kpis(c, s, k, t, run) {
   // Écart moyen mesuré (WAPE) : granularité toujours écrite, jamais présenté comme une précision ou une probabilité
   if (t.weekly_WAPE != null || t.WAPE != null) {
     cells.push(kpiCell({ id: "ecart", label: "Écart moyen mesuré",
-      value: `${t.weekly_WAPE != null ? `${esc(pct(t.weekly_WAPE, 0))}<span class="kc-u">par semaine</span>` : ""}${t.WAPE != null ? `<span class="kc-sec">${esc(pct(t.WAPE, 0))} jour par jour</span>` : ""}`,
-      meta: ["tout le réseau", "mesuré sur des mois jamais vus par le modèle", c.expert ? `WAPE test, modèle ${run.selected}` : ""],
+      value: `${t.weekly_WAPE != null ? `${esc(pct(t.weekly_WAPE, 0))}<span class="kc-u">par semaine</span>` : ""}${t.WAPE != null ? `<span class="kc-sec">${esc(pct(t.WAPE, 0))} par jour</span>` : ""}`,
+      meta: ["mesuré sur des mois jamais vus par le modèle", c.expert ? `WAPE test, modèle ${run.selected}` : ""],
       foot: `<a class="kc-link" href="${c.href("models")}">Détail de la fiabilité</a>` }));
   } else {
     cells.push(kpiAction({ id: "ecart", label: "Écart moyen mesuré", reason: "Non mesuré pour le modèle en service.",
@@ -209,13 +221,13 @@ function chartSection(c, d, k) {
     `<button type="button" class="${u === sel ? "on" : ""}" data-unit="${esc(u)}" aria-pressed="${u === sel}">${esc(uName(u))}</button>`).join("")}</div>` : "";
   const sub = d.total.units_mixed
     ? "Plusieurs unités : une unité à la fois, jamais additionnées."
-    : `Total de tous les produits et magasins, ${k.horizon} jours prévus.`;
+    : `Total de tous les produits et magasins, ${dateShort(k.start)} – ${dateShort(k.end)} (${k.horizon} jours prévus).`;
   return `${sectionHead("Ventes observées et prévues", esc(sub), `${unitSeg}${viewToggle("tot", "chart")}`).replace("<h2>", '<h2 id="tot-t">')}
     <div class="card-body">
-      <div id="tot-chart" class="chart tall" role="img" aria-label="Ventes observées puis prévues (le tableau donne les mêmes valeurs)"></div>
+      <div id="tot-chart" class="chart tall" role="img" aria-label="${esc(`Ventes observées puis prévues, ${d.total.units_mixed ? "une unité à la fois" : "tout le réseau"}, du ${dateShort(k.start)} au ${dateShort(k.end)} pour la prévision ; le bouton Tableau donne les mêmes valeurs`)}"></div>
       <div id="tot-table" class="table-wrap hidden" style="max-height:380px"></div>
       <div id="tot-legend" class="legend sy-legend"></div>
-      <p class="xs muted sy-foot">La prévision porte sur les ventes, pas sur la demande : une rupture passée a limité ce qui a été vendu. Une prévision n'est pas une quantité à commander.</p>
+      <p class="xs muted sy-foot">Une prévision n'est pas une quantité à commander. Elle porte sur les ventes enregistrées, pas sur la demande : une rupture passée a limité ce qui a été vendu.</p>
     </div>`;
 }
 
@@ -294,8 +306,10 @@ function priorities(c, d, k, inv) {
           href: c.href("stocks", { tab: "produits" }) });
       }
       const qual = inv.recommendations?.qualification_simple;
+      // M06-L04 : le décompte reste visible ; la réserve de qualification (M05, D-M05-116) est dans un repliable natif
       stockNote = `<p class="xs muted">Stocks : ${plural(q.total, "produit suivi", "produits suivis")}, ${num(q.stock_connu, 0)} avec un relevé${q.recommandation_calculee ? `, ${num(q.recommandation_calculee, 0)} avec une recommandation calculée` : ", aucune recommandation calculée"}.
-        ${!cats.length ? "Aucune situation de stock à traiter selon les règles publiées." : ""} ${qual ? esc(qual) : "Une proposition de commande n'est pas une validation commerciale."}</p>`;
+        ${!cats.length ? "Aucune situation de stock à traiter selon les règles publiées." : ""} Horizon ne passe aucune commande.</p>
+        <details class="sy-limits"><summary>Limites des recommandations de stock</summary><p>${qual ? esc(qual) : "Une proposition de commande n'est pas une validation commerciale."}</p></details>`;
     }
   }
   // Variations attendues (prévision vs période précédente, séries à volume significatif)
@@ -309,15 +323,13 @@ function priorities(c, d, k, inv) {
   if (!rows.length) {
     return `${stockNote}<p class="small muted">Aucune priorité selon les règles publiées (stocks et variations attendues).</p>`;
   }
-  return `<div class="table-wrap"><table class="t prio-t"><caption class="sr-only">Priorités</caption>
-    <thead><tr><th scope="col">Produit ou magasin</th><th scope="col">Situation</th><th scope="col" class="hide-sm">Période</th><th scope="col">Conséquence</th><th scope="col" class="r"><span class="sr-only">Action</span></th></tr></thead>
-    <tbody>${rows.map((x) => x.kind === "more"
-      ? `<tr class="prio-more"><td colspan="5"><a href="${esc(x.href)}">${esc(x.what)}</a></td></tr>`
-      : `<tr><td class="prio-what" title="${esc(x.what)}">${esc(x.what)}</td>
-        <td><span class="prio-issue ${x.kind}">${esc(x.issue)}</span>${x.kind === "var" ? ` ${variation(x.pct, { sense: null })}` : ""}</td>
-        <td class="small muted hide-sm">${esc(x.when)}</td><td class="small">${esc(x.why)}</td>
-        <td class="r">${x.kind === "stock" ? `<a href="${esc(x.href)}">Voir</a>` : `<a href="#" data-series="${esc(x.series)}">Voir la série</a>`}</td></tr>`).join("")}</tbody>
-  </table></div>${stockNote}`;
+  return `<ul class="prio-list">${rows.map((x) => `<li class="prio-it is-${x.kind}">
+      <div class="prio-head"><span class="prio-issue is-${x.kind}">${esc(x.issue)}</span>${x.kind === "var" ? variation(x.pct, { sense: null }) : ""}</div>
+      <div class="prio-what">${esc(x.what)}</div>
+      <div class="prio-why"><span>${esc(x.why)}</span><span class="muted"> · ${esc(x.when)}</span></div>
+      ${x.kind === "stock" ? `<a class="prio-a" href="${esc(x.href)}">Voir les produits<span class="sr-only"> : ${esc(x.issue)}</span></a>`
+        : `<a class="prio-a" href="#" data-series="${esc(x.series)}">Voir la série<span class="sr-only"> ${esc(x.what)}</span></a>`}
+    </li>`).join("")}</ul>${stockNote}`;
 }
 
 // ---------------------------------------------------------------- Zone 6 : analyses secondaires
@@ -357,7 +369,7 @@ function profilesBlock(d, c) {
   const st = d.store_total;
   return `<div class="sy-det-body"><p class="small">${regular >= 0.5 ? `${pct(regular, 0)} de vos ventes viennent de produits réguliers : la prévision jour par jour est utilisable pour eux.`
       : `${regular < 0.01 ? "Moins de 1 %" : `Seulement ${pct(regular, 0)}`} de vos ventes viennent de produits réguliers : raisonnez surtout à la semaine et avec les fourchettes de ventes.`}</p>
-    <div class="table-wrap"><table class="t">
+    <div class="table-wrap"><table class="t"><caption class="sr-only">Part des ventes et des prévisions par type de ventes</caption>
       <thead><tr><th scope="col">Type de ventes</th><th scope="col" class="r">Part des ventes</th><th scope="col" class="r">Part des produits</th>
         <th scope="col" class="r">${c.expert ? "WAPE test jour / semaine" : "Écart moyen par semaine"}</th><th scope="col">Lecture</th></tr></thead>
       <tbody>${rows.map((r) => `<tr><td>${profileBadge(r.k, c.expert)}</td>
@@ -388,6 +400,9 @@ function breakdownBlock(title, key, data, H) {
       ${groups.map((g, i) => `<div data-bd-unit="${esc(g.unit ?? "")}" style="margin-top:${i ? 14 : 6}px">
         ${multi ? `<h4 class="small strong">En ${esc(uName(g.unit))}</h4>` : ""}
         <div id="bd-${key}-${i}" class="chart" role="img" aria-label="${esc(`${title}${multi ? `, en ${uName(g.unit)}` : ""} : ${g.rows.map((r) => `${r.name} ${formatQty(r.forecast, g.unit)}`).join(", ")}`)}"></div>
+        <details class="chart-alt">${altTableHtml(`${title}${multi ? `, en ${uName(g.unit)}` : ""} : ${H} derniers jours et prévision des ${H} prochains`,
+          [key === "store" ? "Magasin" : "Produit", `${H} derniers jours (observé)`, `Prévision ${H} jours`],
+          g.rows.map((r) => [r.name, r.previous == null ? null : formatQty(r.previous, g.unit), r.forecast == null ? null : formatQty(r.forecast, g.unit)]))}</details>
         ${g.others ? `<div class="xs muted">Autres : ${esc(formatQty(g.others, g.unit))} prévu${g.others >= 2 ? "s" : ""}</div>` : ""}
       </div>`).join("")}
       <div class="legend" style="margin-top:8px"><span><i class="swatch" style="background:var(--obs)"></i>${H} derniers jours (observé)</span>

@@ -244,7 +244,7 @@ function prioritiesHtml(s, c) {
     <div class="card-body stack">${hist}
       ${cats.map((x) => `<div><div class="row between wrap"><b>${esc(x.title)} · <span class="num">${num(x.count, 0)}</span></b>
           <a class="small" href="${c.href("stocks", { tab: "produits", flag: x.key })}">Voir la liste</a></div>
-        <ul class="small" style="margin:4px 0 0 18px">${x.items.map((it) => `<li><a href="${c.href("stocks", { tab: "produits", flag: x.key, p: `${it.store_id}|${it.product_id}` })}">${esc(it.product_id)}</a> · ${esc(storeName(it.store_id))}${it.also.length ? ` <span class="xs muted">(aussi : ${it.also.map((f) => esc(FLAG_LABEL[f] || f)).join(", ")})</span>` : ""}</li>`).join("")}
+        <ul class="small stk-links" style="margin:4px 0 0 18px">${x.items.map((it) => `<li><a href="${c.href("stocks", { tab: "produits", flag: x.key, p: `${it.store_id}|${it.product_id}` })}">${esc(it.product_id)}</a> · ${esc(storeName(it.store_id))}${it.also.length ? ` <span class="xs muted">(aussi : ${it.also.map((f) => esc(FLAG_LABEL[f] || f)).join(", ")})</span>` : ""}</li>`).join("")}
           ${x.count > x.items.length ? `<li class="muted">et ${num(x.count - x.items.length, 0)} autre(s)</li>` : ""}</ul></div>`).join("")}
       <details class="xs muted"><summary>Règles utilisées</summary><ol>${p.categories.map((x) => `<li><b>${esc(x.title)}</b> : ${esc(x.rule)}</li>`).join("")}</ol><p>${esc(p.note)}</p></details>
     </div></div>`;
@@ -276,7 +276,7 @@ async function products(body, c, alive) {
         <span class="small"><b>${num(d.total, 0)}</b> produit(s)${d.reference_date ? ` · situation au ${date(d.reference_date)}` : ""}</span>
         <span class="xs muted">Couverture : jours avant la première rupture projetée (si calculée). Aucune quantité n'est additionnée entre produits.</span>
       </div>
-      ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table">
+      ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table"><caption class="sr-only">Produits : stock, risque et proposition</caption>
         <thead><tr><th scope="col">Produit</th><th scope="col">Magasin</th><th class="r" scope="col">Disponible</th>
           <th class="r stk-opt" scope="col">Réservé</th><th class="r stk-opt" scope="col">En transit</th>
           <th scope="col" class="stk-opt">Prochaine réception</th><th class="r" scope="col">Couverture</th><th scope="col">Risque</th><th scope="col">Action</th></tr></thead>
@@ -358,12 +358,12 @@ async function openItem(c, store, product) {
     <section aria-labelledby="stk-h-act"><h3 id="stk-h-act">Quelle action envisager ?</h3>${action(r, unit, c, d)}</section>
     ${r ? `<section aria-labelledby="stk-h-dec"><h3 id="stk-h-dec">Qu'avez-vous décidé ?</h3><div id="stk-decision">${skeleton(1)}</div></section>` : ""}
     ${r && r.projection_days ? simulatorHtml(r, c) : ""}
-    ${d.orders.length ? `<details><summary>Commandes fournisseurs (${num(d.orders.length, 0)})</summary><div class="table-wrap"><table class="t">
+    ${d.orders.length ? `<details><summary>Commandes fournisseurs (${num(d.orders.length, 0)})</summary><div class="table-wrap"><table class="t"><caption class="sr-only">Commandes fournisseurs</caption>
       <thead><tr><th>Commande</th><th>Fournisseur</th><th class="r">Commandé</th><th class="r">Reçu</th><th class="r">Reste</th><th>Prévue le</th><th>Statut</th></tr></thead>
       <tbody>${d.orders.map((o) => `<tr><td class="mono">${esc(o.order_id)}/${esc(o.line_id)}</td><td>${esc(o.supplier_id || "")}</td>
         <td class="r">${qty(o.ordered_quantity)}</td><td class="r">${qty(o.received)}</td><td class="r">${qty(o.remaining)}</td>
         <td>${o.expected_receipt_date ? date(o.expected_receipt_date) : '<span class="muted">inconnue</span>'}</td><td>${esc(o.status || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
-    ${d.snapshots.length ? `<details><summary>Relevés de stock (${num(d.snapshots.length, 0)})</summary><div class="table-wrap"><table class="t">
+    ${d.snapshots.length ? `<details><summary>Relevés de stock (${num(d.snapshots.length, 0)})</summary><div class="table-wrap"><table class="t"><caption class="sr-only">Relevés de stock</caption>
       <thead><tr><th>Date</th><th>Mesure</th><th class="r">Quantité</th><th>Connu le</th><th>Origine</th></tr></thead>
       <tbody>${d.snapshots.slice(-60).reverse().map((x) => `<tr><td>${date(x.date)}</td><td>${esc(x.measure)}</td><td class="r">${qty(x.quantity, x.unit)}</td>
         <td class="xs">${esc(x.known_at)}</td><td class="xs">${esc(x.source || "")}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
@@ -512,7 +512,7 @@ function wireItem(el, c, r, d, chart) {
       const cmp = (label, k, u) => `<tr><td>${label}</td><td class="r">${m(s.base, k, u)}</td><td class="r">${m(s.scenario, k, u)}</td></tr>`;
       out.innerHTML = `<div class="card" style="margin-top:8px"><div class="card-body">
         <p class="small"><b>Hypothèses :</b> ${s.hypotheses.length ? s.hypotheses.map(esc).join(" ; ") : "aucune (référence seule)"}</p>
-        <div class="table-wrap"><table class="t"><thead><tr><th></th><th class="r">Référence</th><th class="r">Scénario</th></tr></thead><tbody>
+        <div class="table-wrap"><table class="t"><caption class="sr-only">Référence et scénario simulé</caption><thead><tr><th></th><th class="r">Référence</th><th class="r">Scénario</th></tr></thead><tbody>
           ${cmp("Stock minimal projeté", "min_stock")}${cmp("Stock en fin de période", "end_stock")}${cmp("Ventes manquées projetées", "shortfall")}
           ${cmp("Jours de rupture", "stockout_days", false)}${s.scenario?.days_below_minimum != null ? cmp("Jours sous le stock minimal", "days_below_minimum", false) : ""}
           <tr><td>Première rupture</td><td class="r">${s.base?.first_stockout ? date(s.base.first_stockout) : "aucune"}</td><td class="r">${s.scenario?.first_stockout ? date(s.scenario.first_stockout) : "aucune"}</td></tr>
@@ -589,7 +589,7 @@ async function followup(body, c, alive) {
           </details>
         ${evalHtml(a.evaluations)}</div></div>
     <div class="card" style="margin-top:16px"><div class="row between" style="padding:10px 14px;border-bottom:1px solid var(--border)"><span class="small"><b>${num(d.total, 0)}</b> décision(s)</span></div>
-      ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table"><thead><tr><th scope="col">Date</th><th scope="col">Produit</th><th scope="col">Magasin</th>
+      ${d.rows.length ? `<div class="table-wrap"><table class="t stk-table"><caption class="sr-only">Journal des décisions</caption><thead><tr><th scope="col">Date</th><th scope="col">Produit</th><th scope="col">Magasin</th>
         <th scope="col">Niveau</th><th class="r" scope="col">Proposé</th><th scope="col">Votre décision</th><th class="r stk-opt" scope="col">Retenu</th><th scope="col" class="stk-opt">Commande</th></tr></thead>
         <tbody>${d.rows.map((r) => `<tr class="click" tabindex="0" data-s="${esc(r.store_id)}" data-p="${esc(r.product_id)}"><td>${date(r.decision_date)}</td>
           <td class="strong">${esc(r.product_id)}</td><td>${esc(storeName(r.store_id))}</td><td>${levelBadge(r.level)}</td>
@@ -625,7 +625,7 @@ async function suppliers(body, c, alive) {
     : o.statut === "mesuré" ? `médiane ${num(o.mediane)} j · de ${num(o.min)} à ${num(o.max)} j · n = ${num(o.n, 0)}`
       : `de ${num(o.min)} à ${num(o.max)} j · n = ${num(o.n, 0)} <span class="xs muted">(${esc(o.statut)})</span>`;
   body.innerHTML = `<div class="card"><div class="card-head"><div><h2>Fournisseurs</h2><div class="sub">${esc(d.note)}</div></div></div>
-    <div class="table-wrap"><table class="t"><thead><tr><th>Fournisseur</th><th class="r">Lignes en attente</th><th class="r">Partielles</th><th class="r">En retard</th>
+    <div class="table-wrap"><table class="t"><caption class="sr-only">Fournisseurs : lignes en attente et délais</caption><thead><tr><th>Fournisseur</th><th class="r">Lignes en attente</th><th class="r">Partielles</th><th class="r">En retard</th>
       <th>Délai déclaré</th><th>Délai observé</th></tr></thead>
     <tbody>${d.suppliers.map((s) => `<tr><td class="strong">${esc(s.supplier_id)}</td>
       <td class="r">${s.open_lines == null ? '<span class="muted">inconnu</span>' : num(s.open_lines, 0)}</td>
@@ -734,7 +734,7 @@ async function imports(body, c, alive) {
         <button class="btn primary sm" type="submit">${icon("upload")}Aperçu</button></form><div id="stk-prev"></div>`
         : '<p class="small muted">Consultation seule : l\'import est réservé aux analystes et administrateurs.</p>'}</div></div>
     <div class="card" style="margin-top:16px"><div class="card-head"><div><h2>Historique</h2><div class="sub">Contrat ${esc(d.contract)} · chaque lot est immuable ; un réimport identique ne crée aucun doublon</div></div></div>
-      ${d.journal.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Action</th><th>Table</th><th>Par</th><th>Résultat</th><th class="r">Lignes</th></tr></thead>
+      ${d.journal.length ? `<div class="table-wrap"><table class="t"><caption class="sr-only">Historique des imports de stock</caption><thead><tr><th>Date</th><th>Action</th><th>Table</th><th>Par</th><th>Résultat</th><th class="r">Lignes</th></tr></thead>
         <tbody>${d.journal.map((j) => `<tr><td class="xs">${esc(j.at)}</td><td>${esc(j.action)}</td><td>${esc(TABLE_LABEL[j.table] || j.table)}</td><td class="xs">${esc(j.by || "")}</td>
           <td>${esc(j.status || "")}</td><td class="r">${j.accepted == null ? "" : num(j.accepted, 0)}</td></tr>`).join("")}</tbody></table></div>`
         : `<div class="card-body">${empty({ ic: "upload", title: "Aucun import", text: "Aucune donnée de stock n'a encore été importée ni saisie." })}</div>`}</div>`;
@@ -758,7 +758,7 @@ function previewHtml(p) {
   const prop = Object.fromEntries((p.proposal || []).map((x) => [x.field, x]));
   return `<div style="margin-top:12px"><p class="small"><b>${esc(p.label)}</b> · ${num(p.rows, 0)} ligne(s) lue(s) · ${p.notes.map(esc).join(" ")}</p>
     <form id="stk-pub" class="stack">
-    <div class="table-wrap"><table class="t"><thead><tr><th>Champ</th><th>Colonne du fichier</th><th>Ou valeur pour toutes les lignes</th><th>Proposition</th></tr></thead>
+    <div class="table-wrap"><table class="t"><caption class="sr-only">Correspondance des champs du fichier</caption><thead><tr><th>Champ</th><th>Colonne du fichier</th><th>Ou valeur pour toutes les lignes</th><th>Proposition</th></tr></thead>
     <tbody>${p.fields.filter((f) => f.name !== "known_at").map((f) => `<tr><td>${esc(f.name)}${f.required ? ' <span class="req">*</span>' : ""}<div class="xs muted">${esc(f.description || "")}</div></td>
       <td><select class="select" name="m:${esc(f.name)}"><option value="">—</option>${p.columns.map((col) => `<option ${prop[f.name]?.column === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select></td>
       <td><input class="input" name="k:${esc(f.name)}" ${f.choices?.length ? `list="stk-ch-${esc(f.name)}"` : ""}>${f.choices?.length ? `<datalist id="stk-ch-${esc(f.name)}">${f.choices.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}</td>
@@ -766,7 +766,7 @@ function previewHtml(p) {
     <label class="small">Date de connaissance (si le fichier n'a pas de colonne « known_at »)<select class="select" name="m:known_at"><option value="">—</option>${p.columns.map((col) => `<option ${prop.known_at?.column === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select>
       <input class="input" name="known_at" type="datetime-local"></label>
     <p class="xs muted">La date de connaissance n'est jamais devinée : elle sert à ne jamais réécrire une décision passée.</p>
-    <details><summary>Aperçu des 5 premières lignes</summary><div class="table-wrap"><table class="t"><thead><tr>${p.columns.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead>
+    <details><summary>Aperçu des 5 premières lignes</summary><div class="table-wrap"><table class="t"><caption class="sr-only">Aperçu des 5 premières lignes</caption><thead><tr>${p.columns.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead>
       <tbody>${p.sample.map((r) => `<tr>${p.columns.map((x) => `<td class="xs">${esc(r[x])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>
     <div><button class="btn primary sm" type="submit">${icon("check")}Valider et publier</button></div></form><div id="stk-pub-out" role="status" aria-live="polite"></div></div>`;
 }

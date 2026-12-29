@@ -368,7 +368,7 @@ async function versionsCard(slot, c, viewer, running) {
   }).join("");
   slot.innerHTML = `<div class="card"><div class="card-head"><div><h2>Versions de vos données</h2>
       <div class="sub">Chaque import est conservé tel quel. ${esc(MODEL_STATE[v.model_status?.state] || "")}</div></div></div>
-    <div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="r">Lignes</th>
+    <div class="table-wrap"><table class="t"><caption class="sr-only">Versions de vos données</caption><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="r">Lignes</th>
       <th>Période</th><th>Intégrité</th><th>Modèles liés</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${running ? `<div class="card-body small muted">${icon("clock")} Retour arrière indisponible pendant une préparation des prévisions.</div>` : ""}</div>`;
   slot.querySelectorAll("button[data-vid]").forEach((b) => b.addEventListener("click", async () => {
@@ -452,7 +452,7 @@ function technical(q, s, st) {
       <div class="card-body"><ul class="small" style="margin:0;padding-left:18px">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div></div>` : ""}
     ${q.collapsed_total ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Périodes non enregistrées détectées</h2>
       <div class="sub">${plural(q.collapsed_total, "période", "périodes")} · ${plural(q.collapsed_series, "série", "séries")} · ${q.unreliable_applied ? `${num(q.unreliable_applied, 0)} ignorées` : "comptées comme zéro vente"}</div></div></div>
-      <div class="card-body flush"><div class="table-wrap" style="max-height:240px"><table class="t"><thead><tr><th>Début</th><th>Fin</th><th class="r">Séries</th></tr></thead>
+      <div class="card-body flush"><div class="table-wrap" style="max-height:240px"><table class="t"><caption class="sr-only">Périodes non enregistrées détectées</caption><thead><tr><th>Début</th><th>Fin</th><th class="r">Séries</th></tr></thead>
       <tbody>${q.collapsed_summary.map((r) => `<tr><td>${date(r.start)}</td><td>${date(r.end)}</td><td class="r">${num(r.series, 0)}</td></tr>`).join("")}</tbody></table></div></div></div>` : ""}
     ${qualityTable(q)}`;
 }
@@ -483,7 +483,7 @@ function qualityTable(q) {
       <div class="chips" id="qt-f"><button class="chip on" data-f="">Toutes</button><button class="chip" data-f="flag">À vérifier</button><button class="chip" data-f="ex">Mises de côté</button></div>
       ${q.editable ? `<button class="btn primary" id="qt-save" disabled>${icon("check")}Enregistrer</button>` : ""}
     </div>
-    <div class="table-wrap" style="max-height:520px"><table class="t" id="qt">
+    <div class="table-wrap" style="max-height:520px"><table class="t" id="qt"><caption class="sr-only">Séries contrôlées : état et mise de côté</caption>
       <thead><tr>${q.editable ? '<th style="width:40px"><span class="sr-only">Mise de côté</span></th>' : ""}<th>Série</th><th>État</th>
         <th class="r">Médiane / jour</th><th class="r">Max</th><th class="r">Jours à zéro</th><th class="r" title="Niveau rapporté aux autres magasins du même produit">vs autres magasins</th>
         <th class="r" title="Niveau des 90 derniers jours / 90 premiers">Évolution</th><th>Période</th></tr></thead>
@@ -755,11 +755,11 @@ function wizard(el, c) {
     const cons = a.conservation || {};
     const qtxt = (qq) => Object.entries(qq || {}).map(([u, s]) => `${s.sum == null ? "—" : esc(num(+s.sum))}${u === "non précisée" ? "" : ` ${esc(u)}`}${s.status === "approximate" ? " (approx.)" : ""}`).join(" · ") || "—";
     const bilan = (cons.stages || []).length ? `<details style="margin-top:8px"><summary class="strong">Bilan : ce qui est gardé, ce qui est mis de côté</summary>
-      <div class="table-wrap" style="margin-top:6px"><table class="t"><thead><tr><th>Étape</th><th class="r">Lignes</th><th>Quantités</th><th class="r">Mises de côté</th><th>Contrôle</th></tr></thead><tbody>
+      <div class="table-wrap" style="margin-top:6px"><table class="t"><caption class="sr-only">Bilan par étape : lignes gardées et mises de côté</caption><thead><tr><th>Étape</th><th class="r">Lignes</th><th>Quantités</th><th class="r">Mises de côté</th><th>Contrôle</th></tr></thead><tbody>
       ${cons.stages.map((s) => `<tr><td class="small">${esc(s.label)}</td><td class="r num">${num(s.rows, 0)}</td><td class="small">${qtxt(s.quantity)}</td><td class="r num">${num((s.set_aside || {}).rows || 0, 0)}</td><td class="xs">${!s.check ? "" : s.check.status === "ok" ? "équilibré" : '<span style="color:var(--critical-ink)">écart</span>'}</td></tr>`).join("")}
       </tbody></table></div>
       ${Object.entries(cons.set_aside || {}).map(([why, v]) => `<div class="xs muted">${num(v.rows, 0)} ligne(s) : ${esc(why)}</div>`).join("")}
-      ${(a.relations || []).filter((r) => r.status).length ? `<div class="table-wrap" style="margin-top:6px"><table class="t"><thead><tr><th>Fichier complémentaire</th><th>Rattachement</th><th class="r">Ventes trouvées</th><th class="r">Codes en double</th></tr></thead><tbody>
+      ${(a.relations || []).filter((r) => r.status).length ? `<div class="table-wrap" style="margin-top:6px"><table class="t"><caption class="sr-only">Rattachement des fichiers complémentaires</caption><thead><tr><th>Fichier complémentaire</th><th>Rattachement</th><th class="r">Ventes trouvées</th><th class="r">Codes en double</th></tr></thead><tbody>
         ${a.relations.map((r) => `<tr><td class="small">${esc(r.source)}</td><td class="small">${esc({ used: "utilisé", not_used: "non utilisé", not_applied: "non appliqué", not_applicable: "sans objet" }[r.status] || r.status)}${r.reason ? ` · ${esc(r.reason)}` : ""}</td><td class="r num">${r.matched != null ? `${num(Math.round(r.matched * 100), 0)} %` : "—"}</td><td class="r num">${r.conflicting_keys != null ? num(r.conflicting_keys, 0) : "—"}</td></tr>`).join("")}
       </tbody></table></div>` : ""}</details>` : "";
     return `<div class="card" id="asm" style="margin-bottom:16px">
@@ -771,7 +771,7 @@ function wizard(el, c) {
         ${a.findings.length ? `<div class="alerts">${a.findings.map((f) => `<div class="alert ${LEVEL[f.level] || "info"}"><span class="ic">${icon(f.level === "good" ? "good" : f.level === "warning" ? "warning" : "info")}</span><div><div class="d" style="color:var(--ink-2)">${esc(f.text)}</div></div></div>`).join("")}</div>` : ""}
         ${q}
         ${bilan}
-        <div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
+        <div class="table-wrap" style="margin-top:8px"><table class="t"><caption class="sr-only">Fichiers lus et leur interprétation</caption><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
         ${groups.map((g) => {
           const t = g[0], gid = ids(g);
           const name = g.length === 1 ? esc(t.name) : `${num(g.length, 0)} fichiers <span class="muted" style="font-weight:400">· ${esc(t.name)} … ${esc(g.at(-1).name)}</span>`;
@@ -877,7 +877,7 @@ function wizard(el, c) {
 
     const pv = () => {
       const used = new Map(Object.entries(w.mapping).filter(([, v]) => v).map(([k, v]) => [v, k]));
-      $("#pv", box).innerHTML = `<table class="t"><thead><tr>${u.columns.map((col) => `<th style="${used.has(col) ? "color:var(--accent)" : ""}">${esc(col)}${used.has(col) ? `<div class="xs" style="font-weight:500">→ ${esc(FIELD[used.get(col)].label)}</div>` : ""}</th>`).join("")}</tr></thead>
+      $("#pv", box).innerHTML = `<table class="t"><caption class="sr-only">Aperçu du fichier : colonnes et premières lignes</caption><thead><tr>${u.columns.map((col) => `<th style="${used.has(col) ? "color:var(--accent)" : ""}">${esc(col)}${used.has(col) ? `<div class="xs" style="font-weight:500">→ ${esc(FIELD[used.get(col)].label)}</div>` : ""}</th>`).join("")}</tr></thead>
         <tbody>${u.preview.map((r) => `<tr>${u.columns.map((col) => `<td class="nowrap" style="${used.has(col) ? "background:var(--accent-soft)" : "color:var(--ink-3)"}">${esc(r[col])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
       const live = $("#live", box);
       if (live) {
@@ -1231,7 +1231,7 @@ function wizard(el, c) {
     const what = { excluded_series: "Série exclue", unreliable_periods: "Période peu fiable" };
     const box = frame(`<div class="banner warning">${icon("warning", "lg")}<div><b>Certains de vos réglages ne retrouvent pas leurs ventes</b>
         <div class="small">Le fichier n'utilise plus les mêmes codes de magasin ou de produit. Nous ne devinons pas : dites-nous quoi faire de ces réglages.</div></div></div>
-      <div class="card" style="margin-bottom:16px"><div class="card-body"><table class="t"><thead><tr><th>Réglage</th><th>Concerne</th><th>Correspondance proposée</th></tr></thead>
+      <div class="card" style="margin-bottom:16px"><div class="card-body"><table class="t"><caption class="sr-only">Réglages sans correspondance</caption><thead><tr><th>Réglage</th><th>Concerne</th><th>Correspondance proposée</th></tr></thead>
         <tbody>${problems.slice(0, 50).map((p) => `<tr><td>${esc(what[p.setting] || p.setting)}</td><td>${esc(p.series)}</td><td>${p.proposal ? esc(`${p.proposal.store_id} / ${p.proposal.product_id}`) : "aucune"}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="card"><div class="card-body stack">
         ${canLink ? `<button class="btn primary" id="rlink">${icon("check")}Oui : ${Object.entries(links).slice(0, 6).map(([a, b]) => `${esc(a)} est devenu ${esc(b)}`).join(", ")}</button>` : ""}
