@@ -31,7 +31,7 @@ Ouvert en L00 sur `main` `e77fe93`. Instance QA isolée, données synthétiques 
 | UX-07 | Espace en échec | Exception anglaise brute « TrainingAuthorizationRevoked: Training authorization context is unavailable » en mode simple, et aucun h1 | observé 52 | tous | incompréhensible | **P1** | traduire les codes d'erreur côté interface (table de messages), avec l'action suivante. Garder le code en mode expert | unitaire (table) + e2e | L01 |
 | UX-08 | Navigation | Même page nommée « Modèles » (expert, palette) et « Fiabilité » (simple) | code `app.js:21` ; observé | tous | désorientation | P2 | un seul nom, quel que soit le mode (proposition : « Fiabilité des modèles ») | e2e libellés | L02 |
 | UX-09 | Navigation | Promotions et prix à venir rangés sous Données, « Compléter votre fichier » sous Prévisions | code `plan.js`, `fillfile.js` ; observé | achats, analyste | fonctions introuvables | P2 | ranger selon l'architecture cible (`ARCHITECTURE_INFORMATION.md`) | e2e navigation | L02 |
-| UX-10 | Stocks | Bandeau d'aperçu très long. Deux messages « Calcul annulé » contradictoires (état laissé par la recette). Priorités en listes de liens, sans file de travail | observé 20, 28-32 | achats, stocks | effort, doute | P2 | file de priorités unique, bandeau réduit, un seul état de calcul | e2e | L05 |
+| UX-10 | Stocks | Bandeau d'aperçu très long. Deux messages « Calcul annulé » contradictoires (état laissé par la recette). Priorités en listes de liens, sans file de travail | observé 20, 28-32 | achats, stocks | effort, doute | P2 | file de priorités unique, bandeau réduit, un seul état de calcul | e2e | **résolu L05** : situation compacte (faits calculables seuls), file de travail unique, un seul état de calcul (`RAPPORT_L05.md` §2) |
 | UX-11 | Stocks, Modèles, Tableau de bord | Débordement horizontal de page : 22 px à 320 px (Stocks, Modèles), 5 px (tableau de bord) ; 109 px à 375 px en mode expert (Modèles) | mesuré | mobile | défilement latéral (WCAG 1.4.10) | P2 | conteneurs `min-width:0`, tableaux défilants dans leur cadre ; contrôle automatique de débordement dans la CI | e2e largeurs | L04 |
 | UX-12 | Tableau de bord, Modèles, fiche série | Graphiques ECharts sans nom accessible (aucun des graphiques mesurés n'est nommé). Éléments interactifs sans nom : Données 4, Prévisions 1 | mesuré | lecteur d'écran | non perceptible (WCAG 1.1.1, 4.1.2) | P2 | `role="img"` + `aria-label` récapitulatif, tableau équivalent (la bascule existe déjà), noms sur les boutons icônes | axe automatique + manuel | L04 |
 | UX-13 | Stocks, Données | Cibles inférieures à 24 px : Stocks 15, Données 8, onglet Suivi 3 | mesuré | tactile, motricité | WCAG 2.5.8 | P2 | hauteur minimale de 24 px (44 px sur mobile pour les actions principales) | mesure automatique | L04 |
@@ -44,7 +44,7 @@ Ouvert en L00 sur `main` `e77fe93`. Instance QA isolée, données synthétiques 
 | UX-20 | Toutes | Aucun filtre partagé (magasin, rayon, période) entre les vues ; contexte perdu à chaque changement de vue | code ; observé | direction, achats | répétition | P2 | contexte partagé dans l'URL, remis à zéro à chaque changement d'espace ou d'organisation (D-M06-05) | e2e + test d'isolation | L02 |
 | UX-21 | Toutes | ECharts (1,03 Mo) chargé sur chaque page, même sans graphique | code `index.html` | tous | poids initial | P2 | chargement à la demande (`import()` dynamique, autorisé par la CSP `'self'`) ou graphiques SVG maison | mesure du poids | L06 |
 | UX-22 | Toutes | Environ 135 `addEventListener` pour 2 `removeEventListener`. Nœuds DOM en hausse (4 977 → 10 060) au fil des navigations | code ; mesuré ; **hypothèse** : nœuds détachés | session longue | mémoire | P3 | délégation d'événements par vue, nettoyage à la sortie ; mesure de tas sur 50 navigations | mesure CDP | L06 |
-| UX-23 | Stocks | Six onglets ; actions dispersées (suivi, préparation, imports) | observé 28-32 | achats | effort | P2 | file de travail + fiche ; préparation et imports déplacés vers Données | e2e parcours P-11 à P-14 | L05 |
+| UX-23 | Stocks | Six onglets ; actions dispersées (suivi, préparation, imports) | observé 28-32 | achats | effort | P2 | file de travail + fiche ; préparation et imports déplacés vers Données | e2e parcours P-11 à P-14 | **résolu L05** : trois onglets (Situation, Produits à suivre, Fournisseurs) + Suivi ; fiche unique ; préparation et imports déplacés, anciennes URL préservées (P-11 à P-15 : `recette_m06_l05.mjs`) |
 | UX-24 | Toutes | Un texte à contraste faible mesuré sur presque chaque page ; 21 dans la palette de commandes | mesuré | malvoyants | WCAG 1.4.3 | P2 | identifier l'encre `--muted` concernée ; ratio de 4,5:1 minimum | mesure automatique | L04 |
 | UX-25 | Mode simple / expert | La bascule change libellés et colonnes sans dire ce qui change | observé 18 / 40 | tous | désorientation | P2 | message de changement ; même structure de page dans les deux modes | e2e | L02 |
 | UX-26 | Compte | Pas de profil ni de changement de mot de passe (PASSWORD-RESET, M02) | code | tous | autonomie | P2 | page Paramètres > Profil. Le flux mot de passe dépend de M02 et n'est pas inventé côté interface | e2e + sécurité | L09 |
@@ -163,7 +163,22 @@ Ouvert après L04 :
 
 | ID | Description | Prio. | Lot proposé |
 |---|---|---|---|
-| UX-45 | Raccourcis à une touche (`1`-`4`, `/`, `?`, `t`, `h`) actifs sans moyen de les désactiver ni de les remapper (WCAG 2.1.4) ; ils sont déjà ignorés pendant une saisie et quand une fenêtre est ouverte | P3 | L05 (réglage « raccourcis clavier » ou modificateur) |
+| UX-45 | Raccourcis à une touche (`1`-`4`, `/`, `?`, `t`, `h`) actifs sans moyen de les désactiver ni de les remapper (WCAG 2.1.4) ; ils sont déjà ignorés pendant une saisie et quand une fenêtre est ouverte | P3 | **résolu L05** : préférence persistante dans l'aide des raccourcis (D-M06-55) |
+
+Défauts trouvés et corrigés pendant L05 (espace Approvisionner) :
+
+| ID | Description | Statut |
+|---|---|---|
+| UX-46 | « Ce que le système ignore » : motifs comptés deux fois ; section absente quand rien ne manquait | **résolu** (dédoublonnage par code ; « Aucune information manquante signalée ») |
+| UX-47 | Codes bruts affichés : statut de commande (`partiellement_recue`), mesure de stock (`final`), « unité : piece » ; code interne « (L08-B) » dans le résultat de simulation en mode simple | **résolu** (`motifs.js` ; note serveur réservée au mode expert ; contrôle ajouté à la recette) |
+| UX-48 | Accords et formulations : « dans 0 jour », « 0 ligne(s) », « 0 références » ; délais multiples dits « observés » quelle que soit leur source ; « avant livraison » et « avant réception » pour la même situation | **résolu** |
+| UX-49 | Projection : graduations décimales pour des pièces ; indicateur indisponible affiché 0 ; lecture experte débordante (valeurs JSON sans espace) | **résolu** (graduations entières, « indisponible — motif », retour à la ligne) |
+| UX-50 | Fiche plein écran sans titre de niveau 1 ; textes masqués des cellules élargissant la page mobile ; champs du simulateur en erreur sans `aria-invalid` | **résolu** (audit étendu) |
+| UX-51 | Historique répétant le même événement (une proposition par calcul du même jour) ; file mobile à quatre pastilles par ligne | **résolu** (regroupement « × n » ; une pastille, le reste annoncé) |
+| UX-52 | Fiche lente à 1 000 références : 1,9 s par fiche, la route relisait toutes les ventes à chaque ouverture | **partiellement résolu** (cache des ventes récentes, D-M06-59) : fiche suivante médiane 436 ms, p95 543 ms ; première fiche à froid 1,6 s |
+
+Ouvert après L05 : UX-52 (reste) ; formulaire de préparation avec des noms de champs techniques (`store_id`…, lot L08) ;
+texte serveur concaténé « Stock actuel inconnu.; … ».
 
 Aucun autre écart mesuré par l'audit. Non vérifié : un essai réel avec un lecteur d'écran (NVDA absent du poste,
 procédure manuelle dans `MATRICE_ACCESSIBILITE.md` §5) ; l'audit ne juge ni la pertinence des textes alternatifs ni la

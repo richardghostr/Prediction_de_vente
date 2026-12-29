@@ -92,3 +92,62 @@ def test_supplier_counts_come_from_the_index(computed):  # noqa: F811
         assert x["constraints_declared"] >= 0
         assert "note" not in x and "score" not in x                  # aucune note de fournisseur
 
+
+
+def _direct_sales(ws, t):
+    """Lecture d'origine de la fiche (avant le cache L05) : tranche des ventes de `load_sales`, 56 jours avant t."""
+    import pandas as pd
+    from src.data.load import load_sales
+    from src.inventory.views import _num
+    cfg = ws.config()
+    df = load_sales(cfg).df
+    d, y = cfg.data.date_col, cfg.data.target
+
+    def one(s, p):
+        g = df[(df["store_id"].astype(str) == s) & (df["product_id"].astype(str) == p)]
+        if t is not None:
+            g = g[(g[d] < t) & (g[d] >= t - pd.Timedelta(days=56))]
+        return [{"date": str(x.date()), "quantity": _num(v)} for x, v in zip(g[d], g[y])]
+    return one
+
+
+def test_item_recent_sales_cache_is_identical_reused_and_keyed_on_data_and_config(computed, monkeypatch):  # noqa: F811
+    """§14 : la fiche ne relit plus toutes les ventes à chaque ouverture ; mêmes valeurs, clé = version des données,
+    configuration et date d'observation."""
+    import pandas as pd
+    import src.data.load as L
+    from src.inventory import views as V
+    from src.workspace.store import get_workspace
+    ws = get_workspace(computed["sid"])
+    org = computed["org"]
+    V.invalidate(ws.slug)
+    ix = V._index(ws, org)
+    t = pd.Timestamp(ix["reference_date"]) if ix["reference_date"] else None
+    one = _direct_sales(ws, t)
+    calls = []
+    real = L.load_sales
+    monkeypatch.setattr(L, "load_sales", lambda *a, **k: calls.append(1) or real(*a, **k))
+    for r in ix["rows"]:
+        got = V.item(ws, org, r["store_id"], r["product_id"])["sales_recent"]
+        assert got == one(r["store_id"], r["product_id"])
+    assert len(calls) == 1                                   # une lecture pour toutes les fiches
+    monkeypatch.setattr(V, "_config_digest", lambda ws: "configuration modifiée")
+    V.item(ws, org, ix["rows"][0]["store_id"], ix["rows"][0]["product_id"])
+    assert len(calls) == 2                                   # configuration changée : relue
+    V.invalidate(ws.slug)
+    assert not [k for k in V._sales_cache if k[0] == ws.slug]
+
+
+def test_list_prefetches_recent_sales_in_background_only_when_enabled(computed, monkeypatch):  # noqa: F811
+    import threading
+    from src.inventory import views as V
+    from src.workspace.store import get_workspace
+    ws = get_workspace(computed["sid"])
+    V.invalidate(ws.slug)
+    V.items(ws, computed["org"])                             # désactivé pendant les tests (conftest)
+    assert not [k for k in V._sales_cache if k[0] == ws.slug]
+    monkeypatch.setenv("HORIZON_INVENTORY_PREFETCH", "1")
+    V.items(ws, computed["org"])
+    for th in [x for x in threading.enumerate() if x.name == "horizon-inv-sales"]:
+        th.join(60)
+    assert [k for k in V._sales_cache if k[0] == ws.slug]

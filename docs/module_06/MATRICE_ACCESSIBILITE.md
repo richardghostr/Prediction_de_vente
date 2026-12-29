@@ -34,11 +34,11 @@ pas un essai avec un lecteur d'écran (procédure §5).
 | 1.4.4 Redimensionnement du texte | Auto : zoom 200 % sans débordement ni troncature | 0 écart |
 | 1.4.10 Redistribution | Auto : 320 px et zoom 400 % sans défilement horizontal de page (tableaux 2D : défilement local autorisé) | 0 écart (2 avant) |
 | 1.4.11 Contraste non textuel | Palette des données validée (`validate_palette.js`) : bleu, orange, vert ≥ 3:1 sur les surfaces des deux thèmes ; focus ≥ 3:1 (4,37:1 clair, 9,56:1 sombre) | conforme ; le gris de comparaison est une couleur de contexte |
-| 1.4.12 Espacement du texte | — | **absent** |
-| 1.4.13 Contenu au survol | Infobulles des graphiques : non contrôlées | **absent** |
+| 1.4.12 Espacement du texte | Auto (L05) : espacements du critère injectés (`SPACING_CSS` : interligne 1,5, paragraphes 2, lettres 0,12, mots 0,16 em) sur la situation, la file, la fiche, le suivi et les fournisseurs, à 1 366 et 390 px ; texte rogné ou débordant signalé (règle `espacement-texte`, éprouvée sur `#d-espacement`) | **auto, espace Approvisionner seulement** ; autres vues : absent |
+| 1.4.13 Contenu au survol | Auto (L05) : infobulle de la projection de stock ouverte au clavier, annoncée, masquée par Échap sans perte de focus | **auto, projection de stock seulement** ; autres graphiques : absent |
 | 2.1.1 Clavier | Auto : parcours Tab sur chaque page (jusqu'à 45 arrêts), dialogues ouverts au clavier | conforme sur le périmètre |
 | 2.1.2 Pas de piège | Auto : Échap ferme chaque couche et rend le focus ; Tab bouclé dans les fenêtres | conforme |
-| 2.1.4 Raccourcis à une touche | Auto : ignorés pendant une saisie et quand une couche est ouverte | **écart connu** : `1`-`4`, `/`, `?`, `t`, `h` actifs sans moyen de les désactiver (UX-45, L05) |
+| 2.1.4 Raccourcis à une touche | Auto : ignorés pendant une saisie et quand une couche est ouverte ; L05 : préférence « raccourcis à une touche » dans l'aide des raccourcis (persistante, `horizon.single_keys`), `j` actif puis sans effet une fois désactivé ; Ctrl K et Échap restent actifs | **auto** (UX-45 résolu, D-M06-55) |
 | 2.2.2 / 2.3.3 Mouvement | Auto : `prefers-reduced-motion: reduce` émulé, aucune transition ni animation résiduelle ; aucun clignotement | conforme |
 | 2.4.1 Contourner des blocs | lien « Aller au contenu » (L02) | présent |
 | 2.4.2 Titre de page | Auto : `document.title` non vide | conforme |

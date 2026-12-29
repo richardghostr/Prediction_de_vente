@@ -83,3 +83,22 @@ Contrat détaillé du suivi : `CONTRAT_SUIVI_DECISIONS.md`.
 **Compatibilité `stock_90`** (D-M05-91) : le champ reste dans les réponses des prévisions pour les clients existants ;
 `stock_90_meaning` précise `label` = « quantile 90 % des ventes sur 7 jours », `display` = `expert_seulement`,
 `order_quantity` = `false`, `replaced_by` = `/api/spaces/{space}/inventory/recommendations`. Aucune interface ne l'affiche en mode simple.
+
+## 8. Extensions de présentation M06-L05 (29/12/2026)
+
+Ajouts **non scientifiques**, en lecture seule (D-M06-57) ; aucune route nouvelle, aucun seuil, aucun champ retiré.
+
+| Route | Ajout | Sens |
+|---|---|---|
+| `GET inventory/items` | paramètres `state` (`a_traiter`, `declaree`, `sans_decision`), `seen` (`oui`, `non`), `fresh` (`inconnu`, `ancien`, `utilisable`) ; 422 si valeur inconnue | filtres sur toute la population, avant pagination |
+| `GET inventory/items` | par ligne : `follow` (réponse déclarée au journal pour le jeu courant, `sans_reponse` ou `sans_decision`), `seen` (consultée par l'utilisateur courant), `stock_freshness` | consulter ≠ traiter ; `inconnu` ⇔ disponible inconnu ; `ancien` = motif `releve_trop_ancien` publié par le calcul |
+| `GET inventory/items` | `population`, `states`, `fresh`, `order_note` | effectif avant filtres et règle d'ordre publiée (aucun score) |
+| `GET inventory/items/{store}/{product}` | `opening` (jours d'ouverture déclarés, connus à la date de décision : `ouvert` / `ferme`), `stock_mode` (mode de rupture du jeu) | lecture des déclarations, jamais déduites des ventes |
+| `GET inventory/suppliers` | par fournisseur : `references`, `references_missing_info`, `constraints_declared` ; `unassigned_references` | décomptes tirés de l'index ; aucune note de fournisseur |
+
+L'index partagé (§6) ne reçoit jamais l'état d'un utilisateur (`follow`, `seen` ajoutés à la copie de la réponse).
+
+**Cache des ventes récentes** (D-M06-59) : la fiche lit les ventes des 56 jours précédant la date de décision dans un
+cache par (espace, version des données, empreinte de `pipeline.yaml` et `settings.yaml`, date), 4 entrées au plus,
+vidé par `invalidate` ; valeurs identiques à la lecture directe. La liste le prépare en tâche de fond
+(`HORIZON_INVENTORY_PREFETCH=0` le désactive). Aucun calcul de recommandation pour consulter une référence.

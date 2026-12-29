@@ -160,6 +160,7 @@ try {
   await shot("09-simulation-avant-apres");
   check("P-12 : réception initiale puis testée 2 et 4 jours plus tard (trois dates distinctes, hypothèses visibles)", new Set(arr).size === 3 && arr.every((x) => x.length < 20), JSON.stringify({ lead, arr }));
   const simTxt = await ev("document.querySelector('#stk-sim-out')?.innerText || ''");
+  clean("Résultat de simulation", simTxt);
   check("P-12 : comparaison Référence / Scénario / Différence et « aucune donnée modifiée »", /Référence/.test(simTxt) && /Scénario/.test(simTxt) && /Différence/.test(simTxt) && /aucune donnée/i.test(simTxt), simTxt.slice(0, 200));
   // réponse ancienne : deux envois immédiats, seule la plus récente s'affiche
   await ev(`(() => { const f = document.querySelector('#stk-sim'); f.receipt_delay_days.value = '1'; f.requestSubmit(); f.receipt_delay_days.value = '4'; f.requestSubmit(); return true; })()`);

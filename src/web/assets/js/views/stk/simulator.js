@@ -73,7 +73,7 @@ export function wireSimulator(box, c, d, r, onScenario) {
     }
     if (!seq.is(t)) return;                                  // une demande plus récente a été faite entre-temps
     const stale = !!(d.set_id && s.set_id && s.set_id !== d.set_id);
-    setState(stale ? "ancien" : "disponible", resultHtml(s, d, stale));
+    setState(stale ? "ancien" : "disponible", resultHtml(s, d, stale, c.expert));
     reset.disabled = false;
     onScenario(s.days.map((x) => ({ date: x.date, scenario: x.scenario })), body.minimum_stock ?? null);
   });
@@ -89,7 +89,7 @@ export function wireSimulator(box, c, d, r, onScenario) {
   return () => seq.cancel();
 }
 
-function resultHtml(s, d, stale) {
+function resultHtml(s, d, stale, expert = false) {
   const u = s.unit;
   const m = (x, k, unit = true) => (x == null || x[k] == null ? '<span class="muted">inconnu</span>' : unit ? qty(x[k], u) : num(x[k], 0));
   const diff = (k, unit = true) => {
@@ -115,5 +115,5 @@ function resultHtml(s, d, stale) {
     </tbody></table></div>
     <p class="small"><b>Risques restants :</b> ${risks.length ? risks.join(" ; ") : "aucun manque projeté sur la période, selon la prévision et ces hypothèses (ce n'est pas une garantie)"}.</p>
     <p class="small">Coût d'achat : ${s.cost.status === "connu" ? `${num(s.cost.purchase)}\u00a0${esc(s.cost.currency)}` : "inconnu (coût unitaire ou devise non renseignés)"} · Gaspillage : non calculable (${esc(s.waste.reason)}).</p>
-    <p class="xs muted">${esc(s.note)} ${esc(s.policy_note)} La recommandation d'origine n'est pas modifiée : elle reste en tirets sur le graphique.</p></div>`;
+    <p class="xs muted">${esc(s.note)} ${expert ? esc(s.policy_note) : "Seule la politique de référence est simulée : aucune autre n'est qualifiée."} La recommandation d'origine n'est pas modifiée : elle reste en tirets sur le graphique.</p></div>`;
 }

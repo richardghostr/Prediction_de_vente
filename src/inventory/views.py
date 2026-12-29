@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import os
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -38,6 +39,12 @@ FLAGS = ("rupture", "rupture_avant_livraison", "surstock", "retard", "donnees_ma
 SORTS = ("attention", "produit", "magasin", "couverture", "niveau")
 _cache: "OrderedDict[Tuple, Dict[str, Any]]" = OrderedDict()
 _lock = threading.Lock()
+# Ventes récentes par référence (fenêtre de la fiche) : lecture des ventes une fois par version de données, de
+# configuration et de date d'observation, au lieu d'une lecture complète à chaque fiche (M06-L05 §14). Copie fidèle
+# des lignes lues par `load_sales`, sans calcul ; quatre entrées au plus.
+_sales_cache: "OrderedDict[Tuple, Dict[Tuple[str, str], List[Dict[str, Any]]]]" = OrderedDict()
+SALES_WINDOW_DAYS = 56
+_sales_load = threading.Lock()                          # une seule lecture des ventes à la fois (jamais deux en double)
 
 
 class ViewError(ValueError):
@@ -50,6 +57,66 @@ def invalidate(slug: str) -> None:
     with _lock:
         for k in [k for k in _cache if k[1] == slug]:
             _cache.pop(k, None)
+        for k in [k for k in _sales_cache if k[0] == slug]:
+            _sales_cache.pop(k, None)
+
+
+def _config_digest(ws) -> str:
+    """Empreinte des fichiers qui gouvernent `load_sales` (configuration, réglages) : toute modification change la clé."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in ("pipeline.yaml", "settings.yaml"):
+        f = Path(ws.path) / name
+        h.update(name.encode())
+        h.update(f.read_bytes() if f.exists() else b"-")
+    return h.hexdigest()
+
+
+def _recent_sales(ws, t: Optional[pd.Timestamp]) -> Dict[Tuple[str, str], List[Dict[str, Any]]]:
+    """Ventes des `SALES_WINDOW_DAYS` jours qui précèdent `t` (toutes les ventes connues si `t` est inconnu), par
+    référence, telles que `load_sales` les publie."""
+    key = (ws.slug, _dsv(ws), _config_digest(ws), str(t))
+    with _lock:
+        hit = _sales_cache.get(key)
+        if hit is not None:
+            _sales_cache.move_to_end(key)
+            return hit
+    with _sales_load:
+        with _lock:
+            hit = _sales_cache.get(key)
+        return hit if hit is not None else _load_recent_sales(ws, t, key)
+
+
+def _load_recent_sales(ws, t, key) -> Dict[Tuple[str, str], List[Dict[str, Any]]]:
+    from src.data.load import load_sales
+    cfg = ws.config()
+    df = load_sales(cfg).df
+    d, y = cfg.data.date_col, cfg.data.target
+    if t is not None:
+        df = df[(df[d] < t) & (df[d] >= t - pd.Timedelta(days=SALES_WINDOW_DAYS))]
+    out: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for s, p, day, v in zip(df["store_id"].astype(str), df["product_id"].astype(str), df[d], df[y]):
+        out.setdefault((s, p), []).append({"date": str(day.date()), "quantity": _num(v)})
+    with _lock:
+        _sales_cache[key] = out
+        while len(_sales_cache) > 4:
+            _sales_cache.popitem(last=False)
+    return out
+
+
+def _prefetch_sales(ws, t) -> None:
+    """Prépare en tâche de fond les ventes récentes de la file affichée, pour que la première fiche ouverte ne
+    paie pas la lecture complète des ventes. Une erreur ici n'a aucun effet : la fiche relira elle-même.
+    `HORIZON_INVENTORY_PREFETCH=0` la désactive (tests)."""
+    if os.environ.get("HORIZON_INVENTORY_PREFETCH", "1") == "0":
+        return
+
+    def run():
+        try:
+            _recent_sales(ws, t)
+        except Exception:
+            pass
+    threading.Thread(target=run, name="horizon-inv-sales", daemon=True).start()
 
 
 def _now() -> str:
@@ -317,7 +384,7 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
     out = [ind("references", "Références suivies", n, n)]
     out.append(ind("rupture", "En rupture", sum("rupture" in r["flags"] for r in with_stock), len(with_stock),
                    None if with_stock else "aucun relevé de stock", "rupture"))
-    out.append(ind("rupture_avant_livraison", "Rupture projetée avant livraison",
+    out.append(ind("rupture_avant_livraison", "Rupture projetée avant réception",
                    sum("rupture_avant_livraison" in r["flags"] for r in with_rec), len(with_rec),
                    None if with_rec else "recommandations non calculées", "rupture_avant_livraison"))
     out.append(ind("surstock", "Surstock possible", sum(bool(r["overstock"]) for r in with_rec), len(with_rec),
@@ -396,6 +463,7 @@ def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=
     if seen is not None and seen not in ("oui", "non"):
         raise ViewError("filtre_inconnu", "Filtre de consultation inconnu.", 422)
     ix = _index(ws, organization_id)
+    _prefetch_sales(ws, pd.Timestamp(ix["reference_date"]) if ix["reference_date"] else None)
     fs = follow_states(ws, organization_id, ix["rec"], actor)
     # copie superficielle : l'index en cache n'est jamais modifié
     rows = [dict(r, follow=(fs.get(r.get("series_key")) or {}).get("follow", "sans_decision"),
@@ -474,16 +542,8 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
     rec = ix["rec"]
     r = next((x for x in (rec or {}).get("recommendations", []) if x["store_id"] == store and
               x["product_id"] == product), None)
-    sales = []
     try:
-        from src.data.load import load_sales
-        cfg = ws.config()
-        df = load_sales(cfg).df
-        g = df[(df["store_id"].astype(str) == store) & (df["product_id"].astype(str) == product)]
-        if t is not None:
-            g = g[(g[cfg.data.date_col] < t) & (g[cfg.data.date_col] >= t - pd.Timedelta(days=56))]
-        sales = [{"date": str(d.date()), "quantity": _num(v)} for d, v in zip(g[cfg.data.date_col],
-                                                                              g[cfg.data.target])]
+        sales = [dict(x) for x in _recent_sales(ws, t).get((store, product), [])]
     except Exception:
         sales = []
     missing = []
