@@ -7,6 +7,7 @@
 import { api, ApiError } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
 import { trainWithConsent } from "./consent.js";
+import { historyPage, importHub, overviewPage, qualityPage } from "./data_center.js";
 
 // M03-L09 : un import guidé est une session serveur ; chaque écran fait avancer son état (le serveur refuse
 // toute étape sautée). Le récapitulatif précède toute publication ; l'autorisation d'entraîner vient après.
@@ -26,15 +27,28 @@ export async function render(el, c, alive) {
   const s = c.summary;
   if (s.error) throw new Error(s.error);
   const viewer = !c.readOnly && c.canWrite === false;
+  if (!s.has_data && (c.params.tab === "apercu" || (c.params.tab === "importer" && c.params.kind !== "ventes"))) {
+    return c.params.tab === "apercu" ? overviewPage(el, c, alive) : importHub(el, c, alive);
+  }
   if (!s.has_data) {
     if (c.readOnly || viewer) { el.innerHTML = `<div class="card">${empty({ ic: "data", title: "Aucune donnée",
       ...(viewer ? { text: "Votre rôle dans cet espace permet de consulter, pas d'importer des ventes." } : {}) })}</div>`; return; }
     return wizard(el, c);
   }
-  if (c.params.import === "1" && !c.readOnly && !viewer) return wizard(el, c);
+  if ((c.params.import === "1" || (c.params.tab === "importer" && c.params.kind === "ventes")) && !c.readOnly && !viewer) return wizard(el, c);
+  // M06-L08 : centre de données. `#/data` sans onglet garde la page historique (compatibilité des liens).
+  const tab = c.params.tab;
+  if (tab === "apercu") return overviewPage(el, c, alive);
+  if (tab === "importer") return importHub(el, c, alive);
+  if (tab === "historique") return historyPage(el, c, alive, { versionsCard });
   el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:120px"></div></div>`;
   const q = await api.quality(c.space).catch((e) => ({ error: e.message }));
   if (!alive()) return;
+  if (tab === "qualite") {
+    el.innerHTML = `<div id="dq-res"></div><div id="dq-health"></div>`;
+    health($("#dq-health", el), c, q, { versions: false });
+    return qualityPage($("#dq-res", el), c, alive);
+  }
   health(el, c, q);
 }
 
@@ -230,7 +244,7 @@ async function prepare(c, btn) {
 // ======================================================================
 // Vue « Données » d'un espace alimenté
 // ======================================================================
-function health(el, c, q) {
+function health(el, c, q, { versions = true } = {}) {
   const s = c.summary;
   const viewer = !c.readOnly && c.canWrite === false;          // lecteur : consultation seule
   const st = s.stats || {};
@@ -240,15 +254,15 @@ function health(el, c, q) {
     <div class="page-head">
       <div><h1>Vos données</h1><p>${c.readOnly ? "Espace de démonstration, en lecture seule. Créez un espace pour importer vos propres ventes."
         : `${catalog(st, s.n_series)}, du ${date(s.data_start)} au ${date(s.data_end)}${s.upload ? ` · fichier « ${esc(s.upload)} »` : ""}`}</p></div>
-      ${c.readOnly || viewer ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { import: "1" })}">${icon("upload")}Importer des ventes plus récentes</a>
+      ${c.readOnly || viewer ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { tab: "importer", kind: "ventes" })}">${icon("upload")}Importer des ventes plus récentes</a>
         <button class="btn primary" id="prep" ${running ? "disabled" : ""}>${icon(running ? "clock" : "refresh")}${running ? "Préparation en cours" : "Mettre à jour les prévisions"}</button></div>`}
     </div>`;
 
   if (q.error) {
-    el.innerHTML = head + `<div class="card"><div class="card-body small muted">${icon("info")} Analyse des données indisponible : ${esc(q.error)}</div></div>`;
+    el.innerHTML = (versions ? head : "") + `<div class="card"><div class="card-body small muted">${icon("info")} Analyse des données indisponible : ${esc(q.error)}</div></div>`;
   } else {
     const tech = technical(q, s, st);
-    el.innerHTML = head + `
+    el.innerHTML = (versions ? head : "") + `
       <div class="grid g-main" style="align-items:start;margin-bottom:16px">
         <div class="stack" id="dec">
           <div><h2>Vos choix sur ces données</h2><p class="small muted" style="margin-top:2px">Nous avons analysé vos ventes. ${c.readOnly ? "" : "Vous pouvez changer d'avis à tout moment."}</p></div>
@@ -260,7 +274,7 @@ function health(el, c, q) {
       </div>
       ${c.readOnly || viewer ? "" : `<p class="small muted" style="margin:0 0 16px">Promotions et prix annoncés : <a href="${c.href("events")}">Prévoir › Événements à venir</a>.</p>`}
       ${c.readOnly ? "" : `<div id="calendar" style="margin-bottom:16px"></div>`}
-      ${c.readOnly ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
+      ${c.readOnly || !versions ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
         : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
           <div style="margin-top:16px">${tech}</div></details>`}`;
@@ -343,7 +357,7 @@ const MODEL_STATE = {
   unknown: "Le modèle en service est antérieur au suivi des versions : sa version de données est inconnue.",
 };
 
-async function versionsCard(slot, c, viewer, running) {
+export async function versionsCard(slot, c, viewer, running) {
   if (!slot) return;
   let v;
   try { v = await api.versions(c.space); } catch (e) {

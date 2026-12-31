@@ -23,9 +23,23 @@ test("chaque vue existante reste atteignable depuis le menu", () => {
   for (const it of N.ITEMS) assert.ok(N.VIEW_KEYS.includes(it.view), it.id);
 });
 
-test("tous les onglets de Stocks ont une entrée", () => {
-  const tabs = N.ITEMS.filter((it) => it.view === "stocks").map((it) => it.params?.tab).sort();
-  assert.deepEqual(tabs, ["apercu", "fournisseurs", "imports", "preparation", "produits", "suivi"]);
+test("tous les onglets de Stocks ont une entrée (directe, ou rattachée à « Importer des données »)", () => {
+  const direct = N.ITEMS.filter((it) => it.view === "stocks").map((it) => it.params?.tab);
+  const also = N.ITEMS.flatMap((it) => (it.also || []).filter((a) => a.view === "stocks").map((a) => a.tab));
+  assert.deepEqual([...direct, ...also].sort(), ["apercu", "fournisseurs", "imports", "preparation", "produits", "suivi"]);
+  // M06-L08 : les anciennes ancres des rubriques de stock restent valides et désignent « Importer des données »
+  assert.equal(N.activeItem("stocks", { tab: "imports" }).id, "importer");
+  assert.equal(N.activeItem("stocks", { tab: "preparation" }).id, "importer");
+  assert.equal(N.activeItem("stocks", { tab: "produits" }).id, "produits");
+});
+
+test("M06-L08 : centre de données en cinq accès ; ancienne ancre `data` = vue d'ensemble", () => {
+  assert.deepEqual(N.UNIVERSES[3].items.map((it) => it.label),
+    ["Vue d'ensemble des données", "Importer des données", "Qualité des données", "Historique et versions", "Compléter un fichier"]);
+  assert.equal(N.activeItem("data", {}).id, "donnees-apercu");
+  assert.deepEqual(N.legacyRedirect("data", { import: "1", store: "M1" }), { view: "data", params: { store: "M1", tab: "importer", kind: "ventes" } });
+  assert.equal(N.activeItem("data", { tab: "qualite" }).id, "qualite");
+  assert.ok(!N.UNIVERSES[3].items.some((it) => it.view === "models"));   // l'entraînement reste dans Prévoir
 });
 
 test("univers Prévoir : quatre destinations, dans l'ordre du plan M06-L07", () => {

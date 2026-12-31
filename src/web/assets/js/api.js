@@ -189,6 +189,10 @@ export const api = {
   storeSearch: (id, q, limit = 50) => request("GET", sp(id) + "/stores" + q_({ q, limit }), undefined, { scope: "space" }),
   /** Versions de données (M03-L06) : liste, version active, modèles liés, intégrité. */
   versions: (id) => request("GET", sp(id) + "/versions"),
+  // M06-L08 : centre de données (lectures seules, jamais mises en cache : l'état change à chaque publication)
+  dataOverview: (id) => request("GET", sp(id) + "/data/overview"),
+  dataImports: (id) => request("GET", sp(id) + "/data/imports"),
+  dataCompare: (id, a, b) => request("GET", sp(id) + "/data/compare?a=" + encodeURIComponent(a) + "&b=" + encodeURIComponent(b)),
   /** Retour à une version conservée ; `expected` = version active affichée (refus si elle a changé). */
   activateVersion: (id, vid, expected) => request("POST", sp(id) + "/versions/" + encodeURIComponent(vid) + "/activate",
     { expected_current: expected, confirm: true }),
@@ -238,6 +242,7 @@ export const api = {
     return d;
   },
   quality: (id, opt) => request("GET", sp(id) + "/quality", undefined, opt),
+  dataQuality: (id) => request("GET", sp(id) + "/data-quality", undefined, { quiet: true }),
   setExclusions: (id, keys) => request("PUT", sp(id) + "/exclusions", { keys }),
   setUnreliable: (id, apply) => request("PUT", sp(id) + "/unreliable", { apply }),
   // Consolidation métier M04 (ML-55) : calendrier d'activité déclaré (fermetures jamais devinées)

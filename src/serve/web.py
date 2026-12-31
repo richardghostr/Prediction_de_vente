@@ -1439,6 +1439,38 @@ def _version_id_or_404(ws, vid: str) -> str:
     return vid
 
 
+# ---------------------------------------------------------------- M06-L08 : centre de données (lecture seule)
+@router.get("/spaces/{space}/data/overview", dependencies=[Depends(_require_workspace_read)])
+def data_overview(space: str, request: Request):
+    """Vue d'ensemble des données (`donnees-interface/1`) : domaines réellement fournis, version active, modèle,
+    autorisation, comptes de qualité publiés, lots d'inventaire. Aucun score global, aucune donnée brute."""
+    from src.serve import data_view
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    return _json_response(data_view.overview(c, _consent_status(ws, request)))
+
+
+@router.get("/spaces/{space}/data/imports", dependencies=[Depends(_require_workspace_read)])
+def data_import_catalog(space: str):
+    """Types d'import acceptés (formats, limites effectives, colonnes du contrat, règles de mise à jour)."""
+    from src.serve import data_view
+    workspace_or_403(ctx_or_404(space, need_data=False))
+    return _json_response(data_view.import_catalog())
+
+
+@router.get("/spaces/{space}/data/compare", dependencies=[Depends(_require_workspace_read)])
+def data_compare(space: str, a: str = Query(..., max_length=40), b: str = Query(..., max_length=40)):
+    """Comparaison descriptive de deux versions de ventes (aucune réécriture, aucune restauration)."""
+    from src.serve import data_view
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    a, b = _version_id_or_404(ws, a), _version_id_or_404(ws, b)
+    try:
+        return _json_response(data_view.compare_versions(Path(ws.path), a, b))
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+
+
 @router.get("/spaces/{space}/versions", dependencies=[Depends(_require_workspace_read)])
 def list_dataset_versions(space: str, verify: bool = Query(False)):
     """Versions de l'espace (récentes d'abord) : active, provenance, modèles liés, intégrité (`verify=1` :

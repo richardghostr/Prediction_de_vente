@@ -25,11 +25,16 @@ export const UNIVERSES = [
     { id: "suivi", label: "Suivi des décisions", view: "stocks", params: { tab: "suivi" }, icon: "clock" },
     { id: "fournisseurs", label: "Fournisseurs", view: "stocks", params: { tab: "fournisseurs" }, icon: "store" },
   ] },
+  // M06-L08 : centre de données en cinq accès. L'entraînement reste dans Prévoir. Les rubriques de stock
+  // (préparation, imports et saisie) restent des onglets de la vue Stocks, ouverts depuis « Importer des données » :
+  // leurs anciennes ancres restent valides et mettent en évidence cette destination (`also`).
   { id: "donnees", label: "Données et modèles", short: "Données", items: [
-    { id: "ventes", label: "Ventes : import et qualité", view: "data", icon: "data" },
-    { id: "completer", label: "Compléter un fichier", view: "fill", icon: "upload" },
-    { id: "preparation", label: "Stocks : préparation", view: "stocks", params: { tab: "preparation" }, icon: "check" },
-    { id: "imports-stock", label: "Stocks : imports et saisie", view: "stocks", params: { tab: "imports" }, icon: "upload" },
+    { id: "donnees-apercu", label: "Vue d'ensemble des données", view: "data", params: { tab: "apercu" }, icon: "data" },
+    { id: "importer", label: "Importer des données", view: "data", params: { tab: "importer" }, icon: "upload",
+      also: [{ view: "stocks", tab: "imports" }, { view: "stocks", tab: "preparation" }] },
+    { id: "qualite", label: "Qualité des données", view: "data", params: { tab: "qualite" }, icon: "check" },
+    { id: "historique", label: "Historique et versions", view: "data", params: { tab: "historique" }, icon: "clock" },
+    { id: "completer", label: "Compléter un fichier", view: "fill", icon: "table" },
   ] },
 ];
 
@@ -39,7 +44,7 @@ export const ITEMS = UNIVERSES.flatMap((u) => u.items.map((it) => ({ ...it, univ
 export const SHORTCUTS = UNIVERSES.map((u, i) => ({ key: String(i + 1), item: u.items[0].id, label: u.label }));
 
 /** Onglet par défaut d'une vue dont toutes les destinations portent un onglet. */
-const DEFAULT_TAB = { stocks: "apercu" };
+const DEFAULT_TAB = { stocks: "apercu", data: "apercu" };
 
 /** Destination active pour une vue et ses paramètres : l'onglet exact d'abord (M06-L07 : une destination sans
  *  onglet ne l'emporte plus sur l'onglet demandé), sinon la destination sans onglet, sinon l'onglet par défaut. */
@@ -47,7 +52,9 @@ export function activeItem(view, params = {}) {
   const same = ITEMS.filter((it) => it.view === view);
   if (!same.length) return null;
   const tab = params.tab;
-  return (tab && same.find((it) => it.params?.tab === tab)) || same.find((it) => !it.params)
+  // M06-L08 : une rubrique rattachée à une autre destination (`also`) la met en évidence
+  const alias = tab && ITEMS.find((it) => (it.also || []).some((a) => a.view === view && a.tab === tab));
+  return (tab && same.find((it) => it.params?.tab === tab)) || alias || same.find((it) => !it.params)
     || same.find((it) => it.params?.tab === DEFAULT_TAB[view]) || same[0];
 }
 
@@ -86,6 +93,11 @@ export function legacyRedirect(view, params = {}) {
   if (view === "forecasts" && params.fill) {
     const { fill: _f, ...rest } = params;
     return { view: "fill", params: rest };
+  }
+  // M06-L08 : l'ancien accès direct à l'assistant d'import des ventes ouvre la même étape, sous « Importer des données »
+  if (view === "data" && params.import === "1") {
+    const { import: _i, ...rest } = params;
+    return { view: "data", params: { ...rest, tab: "importer", kind: "ventes" } };
   }
   if (view === "data" && params.plan) {
     const { plan: _p, ...rest } = params;
