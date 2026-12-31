@@ -1,8 +1,13 @@
-// Tiroir « détail d'une série » : historique, prévision + fourchette (si elle existe : M06-L01, UX-01),
-// fiabilité mesurée au test, et simulation d'un plan prix / promotion.
+// Fiche prévisionnelle d'un produit (M06-L07) : tiroir ouvert depuis la liste, lu dans `GET /forecasts/card`
+// (aucun entraînement, aucune recommandation). Dix questions : combien, par rapport à avant, comment (méthode),
+// avec quelle fiabilité, depuis quand (historique, dernière vente), sur quelles observations, règle Z1, promotions
+// lues ou non, même période l'an dernier, et pour le stock (lien, jamais une quantité à commander).
+// Zéro ≠ abstention : une série sans prévision a sa fiche, avec son motif. Simulation : comparée à la référence,
+// retour à l'état initial en un clic.
 import { api } from "../api.js";
 import { bandInfo, bandTexts } from "../bands.js";
 import { unitLabel } from "../format.js";
+import { METHOD, measuredThrough } from "../fc_logic.js";
 import { chartAlt, forecastChart, NA, sweep } from "../charts.js";
 import {
   $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
@@ -25,17 +30,54 @@ export async function openSeries(c, storeId, product) {
   panel.dataset.key = `${storeId}|${product}`;
   if (existing === panel) return;
 
-  let d;
+  let card;
+  const H = [7, 14, 28, 56].includes(+c.params.h) ? +c.params.h : c.horizon;
   try {
-    d = await api.series(c.space, storeId, product, c.horizon);
+    card = await api.forecastCard(c.space, storeId, product, H);
   } catch (e) {
     $("#sd-body", panel).innerHTML = `<div class="empty"><div class="ill">${icon("critical", "xl")}</div><h2>Série indisponible</h2><p>${esc(e.message)}</p></div>`;
     return;
   }
-  render(panel, c, d);
+  if (panel.dataset.key !== `${storeId}|${product}` || !document.body.contains(panel)) return;   // autre fiche ouverte entre-temps
+  if (!card.detail) { renderAbsent(panel, c, card); return; }
+  render(panel, c, card.detail, card);
 }
 
-function render(panel, c, d) {
+/** Liens vers les autres univers, avec le contexte (magasin, produit). */
+function linksHtml(c, card) {
+  const st = card.store === "__single__" ? {} : { store: card.store };
+  return `<div class="row wrap" style="gap:8px;margin-top:12px">
+    <a class="btn sm" href="${c.href("sales", { ...st, products: card.product })}">${icon("chart")}Analyses des ventes</a>
+    ${card.links?.inventory ? `<a class="btn sm" href="${c.href("stocks", { tab: "produits", p: `${card.store}|${card.product}` })}">${icon("box")}Situation du stock</a>` : ""}
+  </div>`;
+}
+
+const qLine = (q, a) => `<div class="fq"><dt>${esc(q)}</dt><dd>${a}</dd></div>`;
+
+/** Réponses factuelles communes (historique, observations, Z1, stock). */
+function factsHtml(c, card, { U = () => "" } = {}) {
+  const h = card.history || {}, ql = card.quality || {};
+  const qual = `${num(ql.observed, 0)} jour(s) observé(s) sur les ${ql.window_days} derniers jours de données`
+    + `${ql.stockout ? `, dont ${ql.stockout} en rupture` : ""}${ql.closed ? ` · ${ql.closed} fermé(s)` : ""}`
+    + `${ql.unknown ? ` · ${ql.unknown} au statut inconnu` : ""}${ql.missing_days ? ` · ${ql.missing_days} sans ligne` : ""}.`;
+  return [
+    qLine("Depuis quand ?", `Ventes du ${esc(dateWeek(h.first_date))} au ${esc(dateWeek(h.last_date))}${h.last_sale ? ` ; dernière vente le ${esc(dateWeek(h.last_sale))}` : " ; aucune vente enregistrée"}.${h.ends_before_data_end ? ` <span class="badge warning">s'arrête avant le ${esc(dateWeek(h.data_end))}</span>` : ""}`),
+    qLine("Sur quelles observations ?", esc(qual) + (ql.missing_days || ql.unknown ? " Une absence d'observation n'est pas une vente nulle." : "")),
+    card.zero_rule?.applied ? qLine("Pourquoi une prévision nulle ?", `Règle Z1 : aucune vente observée sur une longue période. ${esc(card.zero_rule.note)}`) : "",
+    qLine("Et pour le stock ?", esc(card.not_an_order)),
+  ].join("");
+}
+
+/** Fiche d'une série SANS prévision : motif, jamais un zéro. */
+function renderAbsent(panel, c, card) {
+  $("#sd-badge", panel).innerHTML = '<span class="badge critical">Prévision indisponible</span>';
+  $("#sd-body", panel).innerHTML = `
+    <div class="alert critical" style="margin-bottom:16px"><span class="ic">${icon("critical")}</span><div>
+      <div class="t">Aucune prévision pour ce produit</div><div class="d">${esc(card.absence_motif || "")} Ce n'est pas une prévision de zéro vente.</div></div></div>
+    <div class="card"><div class="card-body"><dl class="fq-list">${factsHtml(c, card)}</dl>${linksHtml(c, card)}</div></div>`;
+}
+
+function render(panel, c, d, card = {}) {
   const H = d.forecast.length;
   const total = d.forecast.reduce((a, r) => a + (r.y || 0), 0);
   const hist = d.history;
@@ -48,7 +90,7 @@ function render(panel, c, d) {
   const pastPrice = (d.carried_forward || []).includes("price");
   const promoLevel = d.promo_level || 1;
   const binaryPromo = promoLevel <= 1;
-  const beyond = H > d.evaluated_horizon;
+  const beyond = H > d.evaluated_horizon;   // non évalué au-delà de l'horizon d'entraînement ; voir aussi `mt` (mesure réelle)
   // produits aux ventes irrégulières : on lit la semaine (erreur et fiabilité hebdomadaires)
   const perWeek = d.read_weekly && d.test.weekly_wape != null;
   const wk = d.week || {};
@@ -60,7 +102,26 @@ function render(panel, c, d) {
 
   $("#sd-badge", panel).innerHTML = reliaBadge(perWeek ? d.test.reliability_week : d.test.reliability,
     perWeek ? "Mesurée sur le total de la semaine, sur des mois jamais vus" : "Mesurée sur des mois que le modèle n'avait jamais vus");
+  const mt = measuredThrough({ evaluated_horizon: d.evaluated_horizon, horizons: card.horizons });
+  const meths = (card.methods || []).filter((m) => m.days);
+  const mainM = meths.find((m) => m.method !== "modele") ? meths.filter((m) => m.method !== "modele") : meths;
+  const pl = card.plan || {};
+  const cmpDays = card.comparable?.days || [];
+  const cmpTot = cmpDays.length && cmpDays.every(([, v]) => v != null) ? cmpDays.reduce((a, [, v]) => a + v, 0) : null;
+  const fiab = mt === 0 ? "Horizon non évalué : l'erreur n'a pas pu être mesurée sur assez de données."
+    : H > mt ? `Erreur mesurée jusqu'à J+${mt} ; au-delà, prévision indicative.` : `Horizon évalué (J+1 à J+${mt}).`;
+  const brief = [
+    qLine("Combien ?", `${num(total)}${U(total)} au total, du ${esc(dateWeek(d.forecast[0]?.date))} au ${esc(dateWeek(d.forecast[H - 1]?.date))}.`),
+    qLine("Par rapport à avant ?", prevH > 0 ? `${delta((total - prevH) / prevH)} vs ${num(prevH)} sur les ${H} derniers jours.` : `Ventes des ${H} derniers jours : ${num(prevH)} ; variation non calculable.`),
+    qLine("Comment ?", mainM.map((m) => `${esc(METHOD[m.method]?.short || m.label)}${meths.length > 1 ? ` (${m.days} j)` : ""}`).join(", ") + (card.model?.label ? ` · modèle ${esc(card.model.label)}` : "")),
+    qLine("Avec quelle fiabilité ?", `${esc(fiab)} ${(perWeek ? d.test.weekly_wape : d.test.wape) == null ? "Écart habituel non mesuré pour ce produit." : `Écart habituel ${pct(perWeek ? d.test.weekly_wape : d.test.wape)}${perWeek ? " sur la semaine" : " par jour"}, mesuré sur des mois jamais vus.`}`),
+    qLine("Les promotions comptent-elles ?", pl.promotions_used ? "Oui : le modèle actif lit les promotions déclarées dans votre plan." : pl.model_reads_plan === null ? "Inconnu : capacités du modèle illisibles." : pl.promotions_learnable === false ? "Non : votre historique ne contient aucune promotion, aucun effet n'a pu être appris." : "Non : le modèle actif n'utilise pas les promotions ; une promotion déclarée ne change pas cette prévision."
+      + (d.plan_days ? ` ${d.plan_days} jour(s) de votre plan sur la période.` : "")),
+    qLine("Même période l'an dernier ?", cmpTot != null ? `${num(cmpTot)}${U(cmpTot)} (${esc(card.comparable.label)}).` : "Non disponible : pas d'observation sur les mêmes jours, 52 semaines plus tôt."),
+    factsHtml(c, card, { U }),
+  ].join("");
   $("#sd-body", panel).innerHTML = `
+    <section class="card fq-card" aria-label="En bref" style="margin-bottom:16px"><div class="card-body"><dl class="fq-list">${brief}</dl>${linksHtml(c, card)}</div></section>
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("forecast")}Prévu sur ${H} jours</div>
         <div class="value num">${num(total)}${U(total)}</div>
@@ -112,7 +173,7 @@ function render(panel, c, d) {
         ${hasPrice || hasPromo ? `<div class="row wrap">
           ${hasPromo ? `<button class="btn sm" data-plan="promo-all">${icon("spark")}Promo toute la période</button>` : ""}
           ${hasPrice ? `<button class="btn sm" data-plan="price-10">Prix −10 %</button>` : ""}
-          <button class="btn sm ghost" data-plan="reset">${icon("undo")}Réinitialiser</button></div>` : ""}
+          <button class="btn sm ghost" data-plan="reset">${icon("undo")}Revenir à la prévision de référence</button></div>` : ""}
       </div>
       <div class="card-body flush">
         <div class="table-wrap"><table class="t" id="sd-plan"><caption class="sr-only">Prévision jour par jour de la série</caption>
@@ -173,6 +234,7 @@ function render(panel, c, d) {
       const f = d.forecast[i];
       const pr = tr.querySelector("[name=price]"), po = tr.querySelector("[name=promo]");
       if (k === "reset") {
+        clearScenario();
         if (pr) pr.value = f.price ?? "";
         if (po?.type === "checkbox") { po.checked = f.promo > 0; po.dispatchEvent(new Event("change")); } else if (po) po.value = f.promo ?? 0;
       } else if (k === "promo-all" && po) {
@@ -180,6 +242,16 @@ function render(panel, c, d) {
       } else if (k === "price-10" && pr && pr.value) pr.value = (Math.round(+pr.value * 0.9 * 100) / 100).toString();
     });
   }));
+
+  // retour à l'état initial : la prévision de référence seule, sans scénario
+  function clearScenario() {
+    if (!scenario) return;
+    scenario = null;
+    $$(".sc", panel).forEach((x) => x.classList.add("hidden"));
+    $("#sd-leg-sc", panel)?.classList.add("hidden");
+    const n = $("#sd-note", panel); if (n) n.textContent = "Aucun scénario simulé : prévision de référence affichée.";
+    draw();
+  }
 
   $("#sd-sim", panel)?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;

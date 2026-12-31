@@ -28,6 +28,11 @@ test("tous les onglets de Stocks ont une entrée", () => {
   assert.deepEqual(tabs, ["apercu", "fournisseurs", "imports", "preparation", "produits", "suivi"]);
 });
 
+test("univers Prévoir : quatre destinations, dans l'ordre du plan M06-L07", () => {
+  assert.deepEqual(N.UNIVERSES[1].items.map((it) => it.label),
+    ["Prévisions", "Événements à venir", "Fiabilité des modèles", "Préparer les prévisions"]);
+});
+
 test("raccourcis générés depuis les univers (UX-19)", () => {
   assert.deepEqual(N.SHORTCUTS.map((s) => s.key), ["1", "2", "3", "4"]);
   N.SHORTCUTS.forEach((s, i) => assert.equal(s.item, N.UNIVERSES[i].items[0].id));
@@ -38,6 +43,10 @@ test("rubrique active : onglet par défaut et onglet explicite", () => {
   assert.equal(N.activeItem("stocks", { tab: "suivi" }).id, "suivi");
   assert.equal(N.activeItem("stocks", { tab: "inconnu" }).id, "stocks");
   assert.equal(N.activeItem("models").id, "fiabilite");
+  // M06-L07 : l'onglet exact l'emporte sur la destination sans onglet ; onglet inconnu → destination sans onglet
+  assert.equal(N.activeItem("models", { tab: "preparer" }).id, "preparer");
+  assert.equal(N.activeItem("models", { tab: "suivi" }).id, "fiabilite");
+  assert.equal(N.universeOf(N.activeItem("models", { tab: "preparer" })).id, "prevoir");
   assert.equal(N.activeItem("nulle-part"), null);
   assert.equal(N.universeOf(N.activeItem("events")).id, "prevoir");
   assert.equal(N.universeOf(N.activeItem("fill")).id, "donnees");

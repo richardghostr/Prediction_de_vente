@@ -16,6 +16,8 @@ export const UNIVERSES = [
     { id: "previsions", label: "Prévisions", view: "forecasts", icon: "forecast", scoped: true },
     { id: "evenements", label: "Événements à venir", view: "events", icon: "calendar" },
     { id: "fiabilite", label: "Fiabilité des modèles", view: "models", icon: "models" },
+    // M06-L07 : préparation et entraînement en un seul parcours (même vue, onglet dédié ; ancienne ancre conservée)
+    { id: "preparer", label: "Préparer les prévisions", view: "models", params: { tab: "preparer" }, icon: "play" },
   ] },
   { id: "approvisionner", label: "Approvisionner", items: [
     { id: "stocks", label: "Situation des stocks", view: "stocks", params: { tab: "apercu" }, icon: "box" },
@@ -36,12 +38,17 @@ export const ITEMS = UNIVERSES.flatMap((u) => u.items.map((it) => ({ ...it, univ
 /** Raccourcis clavier : générés depuis l'arborescence (UX-19), un par univers. */
 export const SHORTCUTS = UNIVERSES.map((u, i) => ({ key: String(i + 1), item: u.items[0].id, label: u.label }));
 
-/** Destination active pour une vue et ses paramètres (onglet Stocks inclus). */
+/** Onglet par défaut d'une vue dont toutes les destinations portent un onglet. */
+const DEFAULT_TAB = { stocks: "apercu" };
+
+/** Destination active pour une vue et ses paramètres : l'onglet exact d'abord (M06-L07 : une destination sans
+ *  onglet ne l'emporte plus sur l'onglet demandé), sinon la destination sans onglet, sinon l'onglet par défaut. */
 export function activeItem(view, params = {}) {
   const same = ITEMS.filter((it) => it.view === view);
   if (!same.length) return null;
-  const tab = params.tab || "apercu";
-  return same.find((it) => !it.params || it.params.tab === tab) || same[0];
+  const tab = params.tab;
+  return (tab && same.find((it) => it.params?.tab === tab)) || same.find((it) => !it.params)
+    || same.find((it) => it.params?.tab === DEFAULT_TAB[view]) || same[0];
 }
 
 export const universeOf = (item) => UNIVERSES.find((u) => u.id === item?.universe) || null;

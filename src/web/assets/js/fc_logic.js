@@ -137,6 +137,7 @@ export function planReading(p) {
   if (!p) return null;
   const promo = p.promotions_used ? "lit les promotions déclarées dans votre plan"
     : p.model_reads_plan === null ? "usage des promotions inconnu (modèle illisible)"
+      : p.promotions_learnable === false ? "n'a appris aucun effet de promotion (aucune promotion dans l'historique)"
       : "n'utilise pas les promotions : une promotion déclarée ne change pas sa prévision";
   return { promo, price: p.price_note || null, used: !!p.promotions_used };
 }

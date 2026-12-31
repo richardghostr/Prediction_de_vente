@@ -53,6 +53,8 @@ def test_horizon_states_come_from_the_run_and_are_never_extended(svc):
             assert states[hz]["status"] == q["status"]
         elif hz > Hev:
             assert states[hz]["status"] == "non évalué"                    # jamais « évalué » par extension
+            if q is not None and q.get("motif"):                           # mesure couvrante citée comme telle
+                assert f"mesure à {q['horizon']} jours" in states[hz]["motif"]
     assert states[90]["served"] is False and states[90]["status"] == "non servi"
 
 
@@ -93,6 +95,7 @@ def test_card_matches_series_detail_and_starts_no_training(svc, monkeypatch):
     q = card["quality"]
     assert q["observed"] + q["stockout"] <= q["rows"] and q["rows"] + q["missing_days"] == 56
     assert "commander" in card["not_an_order"]
+    assert card["horizons"] == fv.horizon_states(svc.get_run(ctx)[1])    # mêmes statuts que la page
     with pytest.raises(KeyError):
         fv.series_card(ctx, "X", "INCONNU", 7)
 
@@ -109,7 +112,16 @@ def test_plan_capabilities_follow_the_model_and_ignore_plan_prices(svc):
     assert cap["price_in_plan_used"] is False
     if "price" in carried_columns(FeatureSpec(**run["spec"])):
         assert "prix" in cap["price_note"]
-    assert cap["promotions_used"] == (bool(cap["model_reads_plan"]) and "on_promo" in cap["planned_columns"])
+    assert cap["promotions_learnable"] == ("on_promo" in svc.plannable(ctx))
+    assert cap["promotions_used"] == (bool(cap["model_reads_plan"]) and "on_promo" in cap["planned_columns"]
+                                      and cap["promotions_learnable"])
+    # catalogue : dérivé du registre (source unique), aucun modèle ne lit le prix d'un plan
+    from src.models.registry import COVARIATE_MODELS, MODEL_CLASSES
+    cat = {m["model"]: m for m in cap["catalog"]}
+    assert set(cat) == set(MODEL_CLASSES)
+    for name, m in cat.items():
+        assert m["reads_plan_price"] is False
+        assert m["reads_promotions"] == ("si_membre" if name == "ensemble" else name in COVARIATE_MODELS)
 
 
 def test_issued_lists_journal_metadata_only(svc):

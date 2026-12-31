@@ -982,3 +982,16 @@ tr.fc-ab th, tr.fc-ab td { background: color-mix(in srgb, var(--critical-soft) 4
   .fc-hz-box { align-items: flex-start; }
   .fc-chart-card .chart.tall { height: 300px; }
 }
+.prep-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.prep-steps li { padding-left: 4px; }
+.prep-steps li b { display: block; }
+/* M06-L07 : fiche prévisionnelle, réponses aux dix questions */
+.fq-list { margin: 0; display: grid; gap: 0; }
+.fq { display: grid; grid-template-columns: minmax(150px, 30%) 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.fq:first-child { border-top: 0; padding-top: 0; }
+.fq dt { color: var(--ink-3); font-weight: 600; font-size: var(--fs-sm); }
+.fq dd { margin: 0; line-height: 1.5; }
+@media (max-width: 600px) { .fq { grid-template-columns: 1fr; gap: 2px; } }
+.ev-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.ev-list li { display: flex; gap: 10px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); }
+.ev-list li .badge { margin-left: auto; }

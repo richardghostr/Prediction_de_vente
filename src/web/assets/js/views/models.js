@@ -26,35 +26,58 @@ export async function render(el, c, alive) {
       action: `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` })}</div>`;
     return;
   }
-  let perf = null, xp = null;
+  // M06-L07 : deux destinations sur la même vue : « Fiabilité des modèles » (lecture) et « Préparer les prévisions »
+  // (entraînement en un seul parcours, onglet `preparer`). Aucune route serveur ajoutée pour l'écriture.
+  const prep = c.params.tab === "preparer";
+  let perf = null, xp = null, ov = null, iss = null;
   if (s.run) {
     el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:160px"></div></div>`;
-    [perf, xp] = await Promise.all([api.performance(c.space, c.params.run).catch(() => null),
-      api.explain(c.space, c.params.run).catch(() => null)]);       // M04-L10 : fiche explicative (artefacts du run)
+    [perf, xp, ov, iss] = await Promise.all([
+      prep ? null : api.performance(c.space, c.params.run).catch(() => null),
+      prep ? null : api.explain(c.space, c.params.run).catch(() => null),       // M04-L10 : fiche explicative (artefacts du run)
+      api.forecastOverview(c.space, 7).catch(() => null),                        // état du modèle, horizons mesurés
+      prep ? null : api.forecastIssued(c.space).catch(() => null)]);             // journal des prévisions émises
     if (!alive()) return;
   }
   const job = s.job && Object.keys(s.job).length ? s.job : null;
   const running = job && ["running", "queued", "claimed", "cancelling"].includes(job.state);
 
   const ex = c.expert;
-  el.innerHTML = `
+  // rôle connu sans le droit d'entraîner : action non proposée (le serveur reste l'autorité, 403) ; rôle inconnu : inchangé
+  const noTrain = !!c.can?.role && !c.can.train;
+  const trainBtn = `<button class="btn primary" id="train" ${running || noTrain ? "disabled" : ""}>${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : s.run ? "Mettre à jour les prévisions" : "Préparer les prévisions"}</button>`;
+  if (prep) {
+    el.innerHTML = `
     <div class="page-head">
-      <div><h1>${ex ? "Modèles" : "Fiabilité de vos prévisions"}</h1><p>${ex ? "Plusieurs méthodes sont comparées sur des semaines que le modèle n'a jamais vues ; la plus simple parmi les meilleures est retenue."
+      <div><h1>Préparer les prévisions</h1><p>Un seul parcours : vérifier les données, autoriser leur usage, lancer la préparation et suivre son avancement réel.</p></div>
+      <div class="row wrap">${trainBtn}</div>
+    </div>
+    ${noTrain ? `<p class="banner accent small" role="note">${icon("info")}<span>Votre rôle permet de consulter cet espace, pas de lancer une préparation.</span></p>` : ""}
+    <div id="job-card">${job ? jobCard(job, ex, c.space) : ""}</div>
+    ${prepareBody(s, ov?.context, job)}`;
+  } else {
+    el.innerHTML = `
+    <div class="page-head">
+      <div><h1>${ex ? "Fiabilité des modèles" : "Fiabilité de vos prévisions"}</h1><p>${ex ? "Plusieurs méthodes sont comparées sur des semaines que le modèle n'a jamais vues ; la plus simple parmi les meilleures est retenue."
         : "Peut-on se fier aux prévisions ? Nous l'avons vérifié sur vos derniers mois de ventes, que les prévisions n'avaient jamais vus."}</p></div>
       <div class="row wrap">
         ${ex && perf && perf.runs.length > 1 ? `<select class="select" id="run-sel" aria-label="Entraînement affiché">${perf.runs.map((r) => `<option value="${esc(r)}" ${r === perf.run.id ? "selected" : ""}>Entraînement du ${esc(fmtRun(r))}</option>`).join("")}</select>` : ""}
-        <button class="btn primary" id="train" ${running ? "disabled" : ""}>${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : s.run ? "Mettre à jour les prévisions" : "Préparer les prévisions"}</button>
+        <a class="btn" href="${c.href("models", { tab: "preparer" })}">${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : "Préparer les prévisions"}</a>
       </div>
     </div>
     <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex, c.space) : ""}</div>
+    ${ov ? horizonCard(ov.context, ex) : ""}
     ${s.run ? '<div id="track-card"></div>' : ""}
+    ${iss ? issuedCard(iss, ex) : ""}
     ${xp ? explainCard(xp, ex) : ""}
     ${perf ? (ex ? perfBody(perf, s) + (xp ? explainExpert(xp) : "") : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
       : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
-      text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}. La préparation prend de quelques minutes à plus d'une heure selon le volume ; elle tourne en arrière-plan.` })}</div>` : ""}`;
+      text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}.`,
+      action: `<a class="btn primary" href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a>` })}</div>` : ""}`;
+  }
 
-  $("#train", el).addEventListener("click", async (e) => {
+  $("#train", el)?.addEventListener("click", async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
     try {
@@ -77,7 +100,7 @@ export async function render(el, c, alive) {
     document.addEventListener("job", onJob, c.signal ? { signal: c.signal } : undefined);
     c.signal?.addEventListener("abort", () => clearInterval(tick), { once: true });
   }
-  if (s.run) loadTracking(el, c, ex);
+  if (s.run && !prep) loadTracking(el, c, ex);
   if (perf && ex) wirePerf(el, c, perf);
   if (perf && !ex) {
     wireSimple(el, c, perf);
@@ -476,4 +499,65 @@ function explainExpert(x) {
         ${x.features.causality_note ? `<p class="xs muted" style="margin-top:6px">${esc(x.features.causality_note)}</p>` : ""}</div></div>
     </div>
   </div>`;
+}
+
+
+// ---------------------------------------------------------------- M06-L07 : préparation et fiabilité
+const MODEL_TEXT = {
+  none: ["info", "Aucun modèle", "Aucune prévision n'a encore été préparée pour cet espace."],
+  active: ["good", "Modèle actif", "Les prévisions affichées viennent de ce modèle."],
+  newer: ["info", "Entraînement plus récent non activé", "Un entraînement plus récent existe ; les prévisions affichées viennent du modèle actif."],
+  inactive: ["warning", "Modèle non activé", "Le dernier entraînement n'est pas en service (vérification non concluante ou interrompue)."],
+};
+
+/** Corps de « Préparer les prévisions » : état du modèle, données, étapes réelles (aucun pourcentage inventé). */
+function prepareBody(s, cx, job) {
+  const m = cx?.model;
+  const st = !s.run ? "none" : m && !m.active ? "inactive" : m?.latest_differs ? "newer" : "active";
+  const [tone, title, text] = MODEL_TEXT[st];
+  const ds = cx?.dataset || {};
+  const steps = [
+    ["Données", `${num(s.n_series, 0)} série(s), ventes du ${date(s.data_start)} au ${date(s.data_end)}.`],
+    ["Autorisation", "L'usage de la version importée pour l'entraînement doit être autorisé ; la demande s'affiche au lancement si elle manque."],
+    ["File d'attente", "La préparation attend son tour : une seule à la fois par espace ; vous pouvez naviguer pendant ce temps."],
+    ["Comparaison", "Plusieurs méthodes sont rejouées semaine après semaine sur vos ventes passées."],
+    ["Vérification", "La méthode retenue est vérifiée sur des mois jamais vus ; si la vérification échoue, le modèle actif reste en service."],
+    ["Mise en service", "Les nouvelles prévisions remplacent les précédentes ; les prévisions déjà émises restent dans le journal, jamais réécrites."],
+  ];
+  return `<div class="grid g-main" style="align-items:start;margin-bottom:16px">
+    <div class="card"><div class="card-head"><div><h2>État du modèle</h2></div><span class="badge ${tone}">${esc(title)}</span></div>
+      <div class="card-body"><p>${esc(text)}</p>
+        ${m ? `<dl class="sa-defs small" style="margin-top:10px"><dt>Modèle</dt><dd>${esc(m.label || m.selected || "—")}${m.created_at ? `, entraîné le ${esc(dateTime(m.created_at))}` : ""}</dd>
+          <dt>Ventes apprises jusqu'au</dt><dd>${esc(date(m.trained_through))}</dd><dt>Horizon évalué</dt><dd>${m.evaluated_horizon} jours</dd></dl>` : ""}
+        ${ds.aligned === false ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Données plus récentes que le modèle</div>
+          <div class="d">Le modèle a appris une version antérieure de vos données. Une mise à jour l'entraînera sur la version actuelle ; rien n'est relancé automatiquement.</div></div></div>` : ""}
+        ${job?.state === "failed" || job?.state === "stale" || job?.state === "interrupted" ? `<p class="small" style="margin-top:12px">La dernière préparation n'a pas abouti ; le modèle actif ${s.run ? "reste en service" : "n'existe pas encore"}. Relancez-la quand vous le souhaitez.</p>` : ""}
+      </div></div>
+    <div class="card"><div class="card-head"><div><h2>Ce qui se passe</h2><div class="sub">L'étape en cours s'affiche telle qu'annoncée par le serveur ; aucune durée ni pourcentage n'est estimé.</div></div></div>
+      <div class="card-body"><ol class="prep-steps">${steps.map(([t, d]) => `<li><b>${esc(t)}</b><span class="small muted">${esc(d)}</span></li>`).join("")}</ol></div></div>
+  </div>`;
+}
+
+const HZ_TONE = { "évalué": "good", "non évalué": "warning", "non servi": "" };
+/** Horizons : statut MESURÉ lu dans le run, jamais étendu d'un horizon à un autre. */
+function horizonCard(cx, ex) {
+  const hs = cx?.horizons || [];
+  if (!hs.length) return "";
+  return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Horizons mesurés</h2>
+      <div class="sub">L'erreur d'un horizon n'est connue que s'il a été évalué ; un horizon court bien mesuré ne dit rien d'un horizon plus long.</div></div></div>
+    <div class="card-body flush"><div class="table-wrap"><table class="t"><caption class="sr-only">Statut d'évaluation de chaque horizon proposé</caption>
+      <thead><tr><th scope="col">Horizon</th><th scope="col">Statut</th><th scope="col">Motif</th></tr></thead>
+      <tbody>${hs.map((h) => `<tr><th scope="row">${h.days} jours</th><td><span class="badge ${HZ_TONE[h.status] ?? "warning"}">${esc(h.status === "non servi" ? "non proposé" : h.status)}</span></td>
+        <td class="small muted">${esc(h.motif || (h.status === "évalué" ? "mesuré en validation" : ""))}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+}
+
+/** Journal des prévisions RÉELLEMENT émises (métadonnées ; comparaison aux ventes dans le suivi). */
+function issuedCard(iss, ex) {
+  const n = iss.total || 0;
+  return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Prévisions émises</h2>
+      <div class="sub">${n ? `${num(n, 0)} prévision(s) conservée(s) telles qu'émises pour le modèle actif ; elles ne sont jamais remplacées par un nouveau calcul.` : "Aucune prévision émise conservée pour le modèle actif."}${iss.unreadable ? ` ${iss.unreadable} illisible(s).` : ""}</div></div></div>
+    ${n ? `<div class="card-body flush"><div class="table-wrap" style="max-height:260px"><table class="t"><caption class="sr-only">Dernières prévisions émises</caption>
+      <thead><tr><th scope="col">Émise le</th><th scope="col">Depuis les ventes du</th><th scope="col" class="r">Horizon</th>${ex ? '<th scope="col">Scénario</th><th scope="col">Version des données</th>' : ""}</tr></thead>
+      <tbody>${iss.issues.slice(0, ex ? 20 : 8).map((i) => `<tr><td class="nowrap">${esc(dateTime(i.issued_at))}</td><td>${esc(date(i.origin))}</td><td class="r num">${esc(i.horizon)} j</td>
+        ${ex ? `<td class="small">${esc(i.scenario || "—")}</td><td class="small mono">${esc(String(i.dataset_version_id || "—").slice(0, 12))}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>` : ""}</div>`;
 }

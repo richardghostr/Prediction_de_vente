@@ -64,7 +64,11 @@ def horizon_states(run: Dict[str, Any]) -> List[Dict[str, Any]]:
         elif hz <= Hev:
             status, motif = "évalué", None
         else:
-            status, motif = "non évalué", (q or {}).get("motif") or f"au-delà de l'horizon évalué ({Hev} jours)"
+            # aucune mesure propre à cet horizon : la qualification couvrante (plus longue) est citée comme telle
+            motif = f"au-delà de l'horizon évalué ({Hev} jours)"
+            if q and q.get("motif"):
+                motif += f" ; mesure à {q.get('horizon')} jours : {q['motif']}"
+            status = "non évalué"
         out.append({"days": hz, "status": status, "motif": motif, "served": hz <= SERVER_MAX_HORIZON})
     out.append({"days": 90, "status": "non servi", "served": False,
                 "motif": f"le service de prévision de l'interface accepte au plus {SERVER_MAX_HORIZON} jours"})
@@ -96,12 +100,28 @@ def plan_capabilities(ctx: S.Ctx, run_dir: Path, run: Dict[str, Any]) -> Dict[st
         reads = bool(uses_known_future(S._model(run_dir, run)))
     except Exception:                       # noqa: BLE001 — modèle illisible : usage inconnu, dit tel quel
         reads = None
+    # une promotion n'est « prise en compte » que si le modèle la lit ET si l'historique en contient (sinon aucun
+    # effet n'a pu être appris et le plan n'est pas déposable : `plannable`, M03/M04)
+    learnable = "on_promo" in (S.plannable(ctx) or [])
     return {"model": run.get("selected"), "model_reads_plan": reads,
-            "planned_columns": planned, "carried_columns": carried,
-            "promotions_used": bool(reads) and "on_promo" in planned,
-            "price_in_plan_used": False,
+            "planned_columns": planned, "carried_columns": carried, "promotions_learnable": learnable,
+            "promotions_used": bool(reads) and "on_promo" in planned and learnable,
+            "price_in_plan_used": False, "catalog": model_catalog(),
             "price_note": ("Un prix saisi dans un plan n'est pas lu par la prévision : le dernier prix connu est "
                            "prolongé (contrat d'information M04, D-M04-21).") if "price" in carried else None}
+
+
+def model_catalog() -> List[Dict[str, Any]]:
+    """Capacités DÉCLARÉES par le registre des modèles (source unique : `registry.COVARIATE_MODELS`) : quels modèles
+    lisent les variables planifiées (promotions). Le prix n'est jamais lu d'un plan (D-M04-21)."""
+    from src.models.registry import COVARIATE_MODELS, MODEL_CLASSES
+    from src.serve import explain as ex
+    out = []
+    for name in MODEL_CLASSES:
+        reads = "si_membre" if name == "ensemble" else (name in COVARIATE_MODELS)
+        out.append({"model": name, "label": ex.label(name), "reads_promotions": reads,
+                    "reads_plan_price": False})
+    return out
 
 
 def context(ctx: S.Ctx, H: int, info: Dict[str, Any], last) -> Dict[str, Any]:
@@ -330,6 +350,7 @@ def _series_card(ctx: S.Ctx, store: str, product: str, H: int) -> Dict[str, Any]
         "quality": quality,
         "plan": plan_capabilities(ctx, run_dir, run),
         "model": _model_state(ctx, run_dir, run),
+        "horizons": horizon_states(run),
         "links": {"inventory": bool(ctx.ws is not None and (Path(ctx.ws.path) / "inventory").exists())},
         "not_an_order": "Une quantité prévue n'est pas une quantité à commander : le stock, les commandes en cours et "
                         "les délais sont traités dans Approvisionner.",
