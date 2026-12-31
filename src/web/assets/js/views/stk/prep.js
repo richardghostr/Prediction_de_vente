@@ -4,6 +4,7 @@ import { api } from "../../api.js";
 import { $, $$, empty, esc, icon, num, skeleton, storeName, toast, toastError } from "../../ui.js";
 import { plur, TABLE_LABEL } from "./common.js";
 import { parseRef } from "../../stock_queue.js";
+import { choiceLabel, fieldHelp, fieldLabel, groupFields } from "../../inv_fields.js";
 
 // ---------------------------------------------------------------- préparation des données
 export async function preparation(body, c, alive, s) {
@@ -63,12 +64,14 @@ function entryForm(sch, selected, from) {
   const fields = sch.tables[t].fields.filter((f) => !["organization_id", "known_at", "source"].includes(f.name));
   return `<form id="stk-entry" class="stack">
     <label class="small">Type d'information<select class="select" name="__table">${tables.map((x) => `<option value="${x}" ${x === t ? "selected" : ""}>${esc(TABLE_LABEL[x] || sch.tables[x].label)}</option>`).join("")}</select></label>
+    ${groupFields(fields).map((g) => `<fieldset class="inv-group"><legend>${esc(g.label)}</legend>
     <div class="map-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
-    ${fields.map((f) => `<label class="small">${esc(f.name)}${f.required ? ' <span class="req" aria-label="obligatoire">*</span>' : ""}
-      ${f.choices ? `<select class="select" name="${esc(f.name)}"><option value="">—</option>${f.choices.map((ch) => `<option>${esc(ch)}</option>`).join("")}</select>`
-        : `<input class="input" name="${esc(f.name)}" ${f.type === "date" ? 'type="date"' : ""} ${f.required ? "required" : ""} value="${esc(from && f.name === "store_id" ? from.store : from && f.name === "product_id" ? from.product : "")}">`}
-      <span class="xs muted">${esc(f.description || "")}</span></label>`).join("")}
-    </div>
+    ${g.fields.map((f) => { const id = `inv-${esc(f.name)}`; return `<div class="inv-field"><label class="small" for="${id}">${esc(fieldLabel(f.name))}${f.required ? ' <span class="req" aria-hidden="true">*</span><span class="sr-only"> (obligatoire)</span>' : ""}</label>
+      ${f.choices ? `<select class="select" id="${id}" name="${esc(f.name)}" ${f.required ? "required" : ""} aria-describedby="${id}-h"><option value="">${f.required ? "Choisir…" : "Non renseigné"}</option>${f.choices.map((ch) => `<option value="${esc(ch)}">${esc(choiceLabel(f.name, ch))}</option>`).join("")}</select>`
+        : `<input class="input" id="${id}" name="${esc(f.name)}" ${f.type === "date" ? 'type="date"' : f.type === "decimal" ? 'inputmode="decimal"' : ""} ${f.required ? "required" : ""} aria-describedby="${id}-h" value="${esc(from && f.name === "store_id" ? from.store : from && f.name === "product_id" ? from.product : "")}">`}
+      <span class="xs muted" id="${id}-h">${esc(fieldHelp(f.name, f.description || ""))}</span></div>`; }).join("")}
+    </div></fieldset>`).join("")}
+    <p class="xs muted"><span class="req" aria-hidden="true">*</span> obligatoire. Les codes techniques restent visibles en mode Expert dans l'aperçu d'un fichier.</p>
     <label class="small">Motif (facultatif)<input class="input" name="__reason" maxlength="300"></label>
     <p class="xs muted">Une case vide reste inconnue : elle n'est jamais enregistrée comme 0.</p>
     <div><button class="btn primary sm" type="submit">${icon("check")}Enregistrer la saisie</button> <span class="small" id="stk-entry-out" role="status" aria-live="polite"></span></div></form>
@@ -113,7 +116,7 @@ export async function imports(body, c, alive) {
   body.innerHTML = `
     <div class="card"><div class="card-head"><div><h2>Importer un fichier de stock</h2><div class="sub">CSV ou Excel · une table par fichier · rien n'est publié avant votre confirmation · un fichier de ventes ne devient jamais un inventaire</div></div></div>
       <div class="card-body">${c.canWrite ? `<form id="stk-up" class="row wrap" style="gap:8px;align-items:end">
-        <label class="small">Ce fichier contient<select class="select" name="kind" required>${Object.entries(sch.tables).map(([k, t]) => `<option value="${k}">${esc(TABLE_LABEL[k] || t.label)}</option>`).join("")}</select></label>
+        <label class="small">Ce fichier contient<select class="select" name="kind" required>${Object.entries(sch.tables).map(([k, t]) => `<option value="${k}" ${k === c.params.kind ? "selected" : ""}>${esc(TABLE_LABEL[k] || t.label)}</option>`).join("")}</select></label>
         <label class="small">Fichier<input class="input" type="file" name="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" required></label>
         <button class="btn primary sm" type="submit">${icon("upload")}Aperçu</button></form><div id="stk-prev"></div>`
         : '<p class="small muted">Consultation seule : l\'import est réservé aux analystes et administrateurs.</p>'}</div></div>
@@ -130,7 +133,7 @@ export async function imports(body, c, alive) {
     out.innerHTML = skeleton(1);
     try {
       const p = await api.inv.preview(c.space, f.kind.value, f.file.files[0]);
-      out.innerHTML = previewHtml(p);
+      out.innerHTML = previewHtml(p, c.expert);
       wirePublish(out, c, p);
     } catch (err) {
       out.innerHTML = `<div class="banner warning">${icon("warning")}<div>${esc(err.message)}</div></div>`;
@@ -138,16 +141,16 @@ export async function imports(body, c, alive) {
   });
 }
 
-function previewHtml(p) {
+function previewHtml(p, expert = false) {
   const prop = Object.fromEntries((p.proposal || []).map((x) => [x.field, x]));
   return `<div style="margin-top:12px"><p class="small"><b>${esc(p.label)}</b> · ${plur(p.rows, "ligne")} lue${p.rows >= 2 ? "s" : ""} · ${p.notes.map(esc).join(" ")}</p>
     <form id="stk-pub" class="stack">
     <div class="table-wrap"><table class="t"><caption class="sr-only">Correspondance des champs du fichier</caption><thead><tr><th>Champ</th><th>Colonne du fichier</th><th>Ou valeur pour toutes les lignes</th><th>Proposition</th></tr></thead>
-    <tbody>${p.fields.filter((f) => f.name !== "known_at").map((f) => `<tr><td>${esc(f.name)}${f.required ? ' <span class="req">*</span>' : ""}<div class="xs muted">${esc(f.description || "")}</div></td>
+    <tbody>${p.fields.filter((f) => f.name !== "known_at").map((f) => `<tr><td>${esc(fieldLabel(f.name))}${f.required ? ' <span class="req" aria-hidden="true">*</span><span class="sr-only"> (obligatoire)</span>' : ""}<div class="xs muted">${esc(fieldHelp(f.name, f.description || ""))}</div>${expert ? `<div class="xs mono muted">${esc(f.name)}</div>` : ""}</td>
       <td><select class="select" name="m:${esc(f.name)}"><option value="">—</option>${p.columns.map((col) => `<option ${prop[f.name]?.column === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select></td>
-      <td><input class="input" name="k:${esc(f.name)}" ${f.choices?.length ? `list="stk-ch-${esc(f.name)}"` : ""}>${f.choices?.length ? `<datalist id="stk-ch-${esc(f.name)}">${f.choices.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}</td>
+      <td><input class="input" name="k:${esc(f.name)}" ${f.choices?.length ? `list="stk-ch-${esc(f.name)}"` : ""}>${f.choices?.length ? `<datalist id="stk-ch-${esc(f.name)}">${f.choices.map((x) => `<option value="${esc(x)}">${esc(choiceLabel(f.name, x))}</option>`).join("")}</datalist>` : ""}</td>
       <td class="xs">${prop[f.name] ? `${esc(prop[f.name].level)}${prop[f.name].reason ? ` · ${esc(prop[f.name].reason)}` : ""}` : ""}</td></tr>`).join("")}</tbody></table></div>
-    <label class="small">Date de connaissance (si le fichier n'a pas de colonne « known_at »)<select class="select" name="m:known_at"><option value="">—</option>${p.columns.map((col) => `<option ${prop.known_at?.column === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select>
+    <label class="small">Date de connaissance (si le fichier n'a pas de colonne qui la donne)<select class="select" name="m:known_at"><option value="">—</option>${p.columns.map((col) => `<option ${prop.known_at?.column === col ? "selected" : ""}>${esc(col)}</option>`).join("")}</select>
       <input class="input" name="known_at" type="datetime-local"></label>
     <p class="xs muted">La date de connaissance n'est jamais devinée : elle sert à ne jamais réécrire une décision passée.</p>
     <details><summary>Aperçu des 5 premières lignes</summary><div class="table-wrap"><table class="t"><caption class="sr-only">Aperçu des 5 premières lignes</caption><thead><tr>${p.columns.map((x) => `<th>${esc(x)}</th>`).join("")}</tr></thead>
