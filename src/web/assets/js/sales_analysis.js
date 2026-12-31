@@ -172,9 +172,9 @@ export function analysisSummary(a, { q = String, d = String, label = (x) => x.la
       s += v?.abs == null ? `, comparaison non calculable avec la référence (${ref.status === "hors_historique" ? "hors de l'historique" : "valeur inconnue"})`
         : `, soit ${variationText(v, q)} par rapport à la référence du ${d(a.reference.start)} au ${d(a.reference.end)}`;
     }
-    s += ".";
-    if (cur.status === "partiel" || ref?.status === "partiel") s += " Total partiel : des jours sont inconnus ou hors de l'historique, il n'est pas exhaustif.";
-    out.push(s);
+    // une seule phrase par élément : la synthèse compte au plus 3 phrases (contrat §13)
+    if (cur.status === "partiel" || ref?.status === "partiel") s += " ; total partiel, non exhaustif (jours inconnus ou hors de l'historique)";
+    out.push(`${s}.`);
   }
   const c = a.contributions;
   if (c && main?.available && cur?.value != null && main.variation?.abs != null) {

@@ -63,7 +63,8 @@ test("synthèse déterministe : chiffres du serveur, partiel signalé, aucune ca
   const s = analysisSummary(a, { q: String, d: (x) => x });
   assert.equal(s.length, 3);
   assert.match(s[0], /^Ventes du 2025-04-03 au 2025-04-30 : 120, soit \+20 \(\+20,0/);
-  assert.match(s[0], /Total partiel/);
+  assert.match(s[0], /total partiel/);
+  for (const x of s) assert.equal(x.split(/[.!?](?:\s+(?=[A-ZÀ-Ý])|\s*$)/).filter((y) => y.trim()).length, 1, x);   // une phrase par élément
   assert.match(s[1], /^La plus forte hausse vient de 007 \(\+30\), la plus forte baisse de A2 \(\u221210\) : contributions arithmétiques, sans cause établie\.$/);
   assert.equal(s[2], "Périmètre : 4 références comparables, 1 nouvelle.");
   assert.deepEqual(analysisSummary(a, { q: String, d: (x) => x }), s);                     // reproductible

@@ -35,7 +35,7 @@ Version 1 (L09). Routes sous `/api/spaces/{space}/inventory/…`, implémentées
 | `POST inventory/recommendations/compute` | write | calcul explicite d'un **jeu immuable** | 200 ; 409 ; 422 |
 | `GET inventory/recommendations[?set_id]` | read | en-tête du jeu, état de péremption | 200 ; 404 |
 | `POST inventory/recommendations/verify` | write | réutilisation comme décision actuelle : refusée si périmée ou empreinte différente | 200 ; 409 `recommandation_perimee` / `empreinte_differente` |
-| `POST inventory/simulate` | simulate | scénario sur la projection du jeu courant ; **aucune écriture** | 200 ; 404 ; 409 ; 422 |
+| `POST inventory/simulate` | simulate | scénario sur la projection du jeu courant ; **aucune écriture** ; `reference` nomme la base comparée (`sans_nouvelle_commande`, M06-L06) | 200 ; 404 ; 409 ; 422 |
 | `GET inventory/export.csv?kind=recommandations\|inventaire` | export | CSV protégé contre les formules (`safe_cell`) | 200 ; 409 |
 
 ## 3. Ce que le client ne peut jamais imposer
