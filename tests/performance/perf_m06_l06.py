@@ -95,10 +95,13 @@ def one(n_refs: int) -> dict:
     del df
     rec = {"references": n_refs, "rows": rows, "days": days, "csv_mio": round(len(raw) / 2 ** 20, 1)}
 
-    def open_cold():
-        d = delta.read_sales_csv(raw)
+    def open_cold(reader):
+        d = reader(raw)
         return A._prepare(("bench", "dsv", "m"), "dsv", d, labels, {"stats": {"target": "quantity_sold"}})
-    D, t = timed(open_cold)
+    # M06-L07 (UX-59) : lecteur typé du moteur (`A.read_table`) ; l'ancien chemin (lecteur M03) est mesuré à côté
+    _, t_old = timed(lambda: open_cold(delta.read_sales_csv))
+    rec["premiere_ouverture_lecteur_m03_ms"] = round(t_old[0])
+    D, t = timed(lambda: open_cold(A.read_table))
     rec["premiere_ouverture_ms"] = round(t[0])
     A.invalidate()
     A.load = lambda ws: D                                    # le moteur lit la table préparée (aucun espace)

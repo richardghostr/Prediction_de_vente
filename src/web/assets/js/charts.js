@@ -462,7 +462,8 @@ export function divergingBars(el, rows, { fmt = (v) => num(v), onClick } = {}) {
       grid: { left: 8, right: 56, top: 8, bottom: 8, containLabel: true },
       tooltip: { ...base(t).tooltip, axisPointer: { type: "shadow", shadowStyle: { color: alpha(t.ink3, 0.08) } },
         formatter: (ps) => { const x = r[ps[0].dataIndex]; return `<div style="font-weight:600">${esc(x.name)}</div>${row(x.value >= 0 ? up : down, x.value >= 0 ? "Hausse" : "Baisse", esc(fmt(x.value)))}`; } },
-      xAxis: { ...valueAxis(t, fmt), splitNumber: el.clientWidth < 520 ? 2 : 5, axisLabel: { color: t.ink3, formatter: fmt, hideOverlap: true }, splitLine: { lineStyle: { color: t.grid } } },
+      // M06-L07 : en largeur étroite, graduations masquées (elles se chevauchaient) : chaque barre porte sa valeur
+      xAxis: { ...valueAxis(t, fmt), splitNumber: el.clientWidth < 520 ? 2 : 5, axisLabel: { show: el.clientWidth >= 520, color: t.ink3, formatter: fmt, hideOverlap: true }, splitLine: { lineStyle: { color: t.grid } } },
       yAxis: { type: "category", data: r.map((x) => x.name), ...axisCommon(t), axisLabel: { color: t.ink2, width: 140, overflow: "truncate" } },
       series: [{ type: "bar", barMaxWidth: 18, data: r.map((x) => ({ value: x.value, itemStyle: { color: x.value >= 0 ? up : down,
         borderRadius: x.value >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4] } })),

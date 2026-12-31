@@ -4,6 +4,7 @@
 // Tout vient du serveur (`/inventory/items/{s}/{p}` et `/inventory/journal/items/{s}/{p}`) ; ouvrir la fiche est
 // tracé comme une CONSULTATION par le serveur, jamais comme un traitement.
 import { api } from "../../api.js";
+import { tidyJoin } from "../../format.js";
 import { $, date, dateTime, empty, esc, icon, num, skeleton, storeName } from "../../ui.js";
 import { FLAG_ORDER, FOLLOW, LEVELS, STOCK_FRESH, flagLabel, flagTone, measureLabel, orderStatus } from "../../motifs.js";
 import { latest, refKey } from "../../stock_queue.js";
@@ -202,7 +203,9 @@ function proposalHtml(c, d) {
       ${qn.excess != null ? `<dt>Excédent dû au conditionnement</dt><dd>${qty(qn.excess, unit)}</dd>` : ""}
       ${qn.deficit != null ? `<dt>Déficit de l'alternative inférieure</dt><dd>${qty(qn.deficit, unit)}</dd>` : ""}
     </dl>${typeof qn.question === "string" ? `<p class="small"><b>Question :</b> ${esc(qn.question)}</p>` : ""}` : "";
-  const expl = (r.explanation || []).map((x) => (typeof x === "string" ? x : x.text)).filter(Boolean);
+  // M06-L07 : motifs serveur joints par « ; » après un point final (« Stock actuel inconnu.; … ») : ponctuation
+  // corrigée à l'affichage seulement (le texte du moteur M05 n'est pas modifié)
+  const expl = (r.explanation || []).map((x) => (typeof x === "string" ? x : x.text)).filter(Boolean).map(tidyJoin);
   const verify = c.canWrite && r.digest ? `<p><button class="btn sm" type="button" data-act="verify">${icon("check")}Vérifier que cette proposition est à jour</button> <span class="small" id="stk-verify" role="status" aria-live="polite"></span></p>` : "";
   return `<p class="small"><span class="badge ${L.cls || "info"}">${esc(r.level)}</span> <b>${esc(L.name || r.level_text)}</b> — ${esc(L.text || "")}</p>
     ${quantities}

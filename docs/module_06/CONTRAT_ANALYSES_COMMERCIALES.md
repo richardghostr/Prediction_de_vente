@@ -1,7 +1,7 @@
-# Contrat des analyses commerciales (M06-L06), version 1.0
+# Contrat des analyses commerciales (M06-L06, révisé en M06-L07), version 1.1
 
 Ce contrat est la source unique des définitions de la rubrique **Piloter → Analyses des ventes**.
-- Moteur : `src/analytics/sales.py` (`CONTRACT_VERSION = "1.0"`).
+- Moteur : `src/analytics/sales.py` (`CONTRACT_VERSION = "1.1"`). Les changements de la 1.1 sont au §15.
 - Vues enregistrées : `src/analytics/saved_views.py`.
 - Routes : `src/serve/analytics_api.py`.
 - Interface : `src/web/assets/js/views/sales.js`, `src/web/assets/js/sales_analysis.js`.
@@ -232,3 +232,58 @@ par organisation, permissions objet, CSRF par le middleware sur les écritures, 
 - Le CA est un CA de ventes, ni encaissé ni hors taxes.
 - La décomposition prix-volume exige des prix observés sur tous les jours de vente.
 - Performances mesurées sur des jeux synthétiques seulement : voir `RAPPORT_L06.md`.
+
+## 15. Version 1.1 (M06-L07-A) : une absence d'observation n'est jamais une baisse
+
+Constat L06 : le produit FIN-01 (42 pièces sur la référence, jours inconnus sur la période) était classé
+« absente », son écart −42 entrait dans les plus fortes baisses et dans la synthèse. Ce n'était pas une
+baisse observée.
+
+**Classes** (remplacent celles du §7 quand une référence est comparée) :
+
+| Classe | Période | Référence | Rang dans les hausses / baisses |
+|---|---|---|---|
+| `comparable` | observée | observée | oui |
+| `nouvelle` (nouvellement observée) | observée | aucune ligne | non, effet de périmètre |
+| `reference_inconnue` | observée | lignes, aucune observée | non, donnée non comparable |
+| `absente` (aucune ligne sur la période) | aucune ligne | observée | non, effet de périmètre |
+| `actuelle_inconnue` | lignes, aucune observée | observée | non, donnée non comparable |
+| `inconnue` | aucune observation, jours inconnus | idem | non |
+
+« Observée » : au moins un jour de vente, de zéro déclaré ou de rupture. Un zéro observé est une vraie baisse
+(42 → 0 est comparable, −42, −100 %). « Lignes, aucune observée » : jours inconnus, imputés, invalides ou fermés.
+
+**Contributions.**
+- `by_class` : `comparable`, `nouvelle`, `absente`, `non_comparable` (les deux classes « inconnue » d'un côté).
+  Leur somme égale `total_delta`, la variation des **totaux connus** (`reconciled`). `by_class_points` donne
+  chaque composante en points.
+- `positive` / `negative` : groupes classés sur leurs **seules séries comparables** (`ranking_scope:
+  "comparable"`). `non_comparable_series` compte les séries du groupe hors comparaison (produit vendu dans
+  plusieurs magasins, dont une partie devient inconnue). `others` = reste du périmètre comparable.
+- Identité : classements + `others` = `by_class.comparable` ; + autres composantes = `total_delta`.
+
+**Tableau.** `variation` est calculée à périmètre comparable (`variation_scope: "comparable"`). Sans série
+comparable, elle est non calculable (`pct_reason: "non_comparable"`, `reason` = classe). Nouveaux champs :
+`comparable_series`, `class_counts`, `comparable_current`, `comparable_reference`. Statut d'un groupe :
+`comparable`, `partiellement_comparable`, sinon la classe. `current` et `reference` restent les totaux connus.
+Les tris « hausse », « baisse » et « contribution » suivent cette variation : un écart non comparable est placé
+en fin de liste, jamais classé.
+
+**Prix-volume.**
+- Nouvelle composante `non_comparable` (prix connus).
+- `available` : montants disponibles de chaque période (jours à prix connu) et leur écart.
+- `residual_unattributable` : écart des références dont un prix est inconnu sur l'une des périodes.
+- Identités : composantes = `total_known` (`reconciled`) ; `total_known` + résidu = `available.delta`
+  (`reconciled_available`). Les prix reportés (« estimés ») ne sont pas décomposés.
+
+**Export.** Mêmes colonnes, dans le même ordre, plus `references_comparables` et `portee_ecart` en fin de
+ligne. `ecart` et `ecart_pct` suivent la variation à périmètre comparable.
+
+**Synthèse.** Trois phrases courtes au plus. Les hausses et baisses sont citées « à périmètre comparable ». Les
+effets de périmètre apparaissent dans une phrase « Hors comparaison » distincte.
+
+**Lecture de la version (UX-59).** `read_table` lit la table publiée en un passage typé, avec les mêmes
+colonnes, types et identifiants que `delta.read_sales_csv`. Les nombres sont relus exactement (`round_trip`,
+identique à `float()`), alors que le lecteur M03 peut différer d'un ulp sur 17 chiffres significatifs. Ce
+dernier point est documenté dans le registre UX (UX-60) ; le lecteur M03 n'est pas modifié.
+

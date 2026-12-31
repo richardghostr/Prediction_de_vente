@@ -932,7 +932,18 @@ ol.tl { margin: 6px 0 0 18px; padding: 0; }
 table.t.sa-recon th, .sa-pv table.t th { white-space: normal; position: static; }
 table.t.sa-recon td, .sa-pv table.t td { white-space: nowrap; }
 @media (max-width: 480px) { table.t.sa-recon th, table.t.sa-recon td, .sa-pv table.t th, .sa-pv table.t td { padding: 8px 6px; } }
-.sa-top { margin: 10px 0 0; columns: 2 320px; }
+.sa-top { margin: 10px 0 0; }
+/* M06-L07 : contributions (classement comparable) et réconciliation côte à côte ; filtres secondaires repliables */
+.sa-contrib-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.sa-contrib-grid .sa-recon { margin-top: 0; max-width: none; }
+.sa-recon td .xs { display: block; }
+@media (max-width: 900px) { .sa-contrib-grid { grid-template-columns: 1fr; } }
+.sa-more > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; min-height: 32px; color: var(--ink-2); }
+.sa-more > summary::-webkit-details-marker { display: none; }
+.sa-more > summary::before { content: "▸"; color: var(--ink-3); }
+.sa-more[open] > summary::before { content: "▾"; }
+.sa-more[open] > summary { margin-bottom: 8px; }
+.sa-kpi-na .sa-na-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sa-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; margin: 0 0 8px; }
 .sa-dl dt { color: var(--ink-3); font-size: 12.5px; }
 .sa-dl dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }

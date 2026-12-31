@@ -76,6 +76,8 @@ function filtersHtml(c, st, a) {
         <span class="sa-ccustom" ${st.compare === "custom" ? "" : "hidden"}><label class="small">Du<input class="input" type="date" name="cstart" value="${esc(st.cstart || a.reference?.start || "")}"></label>
           <label class="small">au<input class="input" type="date" name="cend" value="${esc(st.cend || a.reference?.end || "")}"></label></span>
       </div>
+      <details class="sa-more" data-sa-more ${st.stores.length || st.q || st.measure !== "quantity" || st.unit || st.currency ? "data-active" : ""}>
+      <summary class="small"><span>Magasin, recherche, mesure</span>${SA.activeFilters(st, { storeName }).length ? ` <span class="badge info">${SA.activeFilters(st, { storeName }).length} actif${SA.activeFilters(st, { storeName }).length >= 2 ? "s" : ""}</span>` : ""}</summary>
       <div class="sa-row">
         ${stores}
         <div class="search sa-q">${icon("search")}<input class="input" name="q" value="${esc(st.q)}" placeholder="Produit ou magasin…" aria-label="Rechercher un produit ou un magasin (toute la population)"></div>
@@ -84,7 +86,7 @@ function filtersHtml(c, st, a) {
         <button class="btn sm" type="submit">${icon("search")}Appliquer</button>
         ${active.length || st.period !== "last28" || st.compare !== "previous" ? `<button class="btn ghost sm" type="button" data-reset>Réinitialiser</button>` : ""}
         ${st.tab !== "views" ? `<button class="btn ghost sm" type="button" data-save-view>${icon("plus")}Enregistrer cette vue</button>` : ""}
-      </div>
+      </div></details>
       ${active.length ? `<div class="wq-chips" aria-label="Filtres actifs"><span class="small muted">Filtres actifs :</span>
         ${active.map((x) => `<button type="button" class="chip" data-unfilter="${x.key}" aria-label="Retirer le filtre ${esc(x.name)} : ${esc(x.text)}">${esc(x.name)} : ${esc(x.text)} ${icon("x")}</button>`).join("")}</div>` : ""}
       ${a.filters.unknown_stores?.length ? `<p class="small" role="alert">Magasin inconnu dans cet espace : ${a.filters.unknown_stores.map(esc).join(", ")} (aucune vente).</p>` : ""}
@@ -106,8 +108,8 @@ function bodyHtml(c, st, a) {
       ${others.length ? `<p class="small sa-notes">${icon("info")} ${others.join(" ; ")}.</p>` : ""}
       <p class="xs muted">Ventes connues du ${date(a.data.start)} au ${date(a.data.end)} · ${num(a.filters.series_selected, 0)} référence${a.filters.series_selected >= 2 ? "s" : ""} magasin × produit retenue${a.filters.series_selected >= 2 ? "s" : ""} sur ${num(a.filters.series_total, 0)}${a.data.target === "quantity_net" ? " · ventes nettes (retours déjà soustraits)" : ""}.</p>
     </section>
-    ${summary.length ? `<section class="sa-summary card" aria-label="En bref" data-sa-summary><p>${summary.map(esc).join(" ")}</p></section>` : ""}
     ${kpisHtml(a)}
+    ${summary.length ? `<section class="sa-summary card" aria-label="En bref" data-sa-summary><p>${summary.map(esc).join(" ")}</p></section>` : ""}
     ${chartHtml(st, a)}
     ${a.reference ? contribHtml(a, fmt) : ""}
     ${a.reference && a.price_volume && a.measure === "revenue" ? pvHtml(a) : ""}
@@ -121,18 +123,19 @@ const KPI_LABEL = { quantity: "Quantités vendues", revenue: "Chiffre d'affaires
 
 function kpisHtml(a) {
   const tiles = a.kpis.map((k) => {
-    if (!k.available) return `<div class="card kpi sa-kpi" data-kpi="${k.id}"><div class="label">${esc(KPI_LABEL[k.id])}</div>
-      <div class="value muted" style="font-size:18px">indisponible</div><div class="foot">${esc(k.reason || "")}</div></div>`;
+    // M06-L07 : carte indisponible compacte (une ligne, motif en infobulle et pour les lecteurs d'écran)
+    if (!k.available) return `<div class="card kpi sa-kpi sa-kpi-na" data-kpi="${k.id}"><div class="label">${esc(KPI_LABEL[k.id])}</div>
+      <div class="small muted">Indisponible<span class="sr-only"> : ${esc(k.reason || "")}</span></div><div class="xs muted sa-na-why" title="${esc(k.reason || "")}">${esc(k.reason || "")}</div></div>`;
     const f = k.id === "references_sold" ? (v) => (v == null ? NA : num(v, 0)) : k.id === "revenue" ? fmtFor(a, "revenue") : fmtFor(a, "quantity");
     const cur = k.current, ref = k.reference;
-    const val = cur?.value == null ? `<span class="muted" style="font-size:18px">${esc(SA.STATUS_TEXT[cur?.status] || "inconnu")}</span>` : esc(f(cur.value).replace(/\u202f/g, "\u00a0"));   // espace fine illisible en grand corps
+    const val = cur?.value == null ? `<span class="muted" style="font-size:18px">${esc(cur?.status === "non_calculable" ? "—" : SA.STATUS_TEXT[cur?.status] || "inconnu")}</span>` : esc(f(cur.value).replace(/\u202f/g, "\u00a0"));   // espace fine illisible en grand corps
     return `<div class="card kpi sa-kpi" data-kpi="${k.id}"><div class="label">${esc(KPI_LABEL[k.id])} ${statusBadge(cur?.status)}</div>
       <div class="value">${val}</div>
       <div class="foot">${ref ? `<span class="delta">${esc(SA.variationText(k.variation, (v) => (k.id === "references_sold" ? num(v, 0) : f(v))))}</span>
         <span>référence : ${ref.value == null ? esc(SA.STATUS_TEXT[ref.status] || "inconnue") : esc(f(ref.value))}${ref.status === "partiel" ? " (partiel)" : ""}</span>` : '<span class="muted">sans comparaison</span>'}
         ${k.id === "revenue" && cur?.priced_share != null && cur.priced_share < 1 ? `<span>prix connus : ${num(cur.priced_share * 100, 0)}\u00a0% des jours de vente</span>` : ""}
         ${k.id === "revenue" && cur?.estimated_days ? `<span>dont ${num(cur.estimated_days, 0)} jour${cur.estimated_days >= 2 ? "s" : ""} valorisés à un prix reporté (estimé)</span>` : ""}
-        ${k.id === "per_day" && cur?.value == null ? `<span>${esc(cur?.reason || "")}</span>` : ""}</div></div>`;
+        ${k.id === "per_day" && cur?.value == null ? `<span>total incomplet</span>` : ""}</div></div>`;
   }).join("");
   return `<section class="kpis sa-kpis" aria-label="Indicateurs principaux">${tiles}</section>`;
 }
@@ -150,21 +153,23 @@ function chartHtml(st, a) {
 function contribHtml(a, fmt) {
   const c = a.contributions;
   const name = (x) => (x.label ? `${x.key} · ${x.label}` : x.key);
-  const rows = [...c.positive, ...c.negative].map((x) => ({ name: name(x), value: x.delta, key: x.key }));
+  const items = [...c.positive, ...c.negative];
   const pts = (p) => (p == null ? "" : ` · ${p > 0 ? "+" : p < 0 ? "\u2212" : ""}${num(Math.abs(p), 1)}\u00a0point${Math.abs(p) >= 2 ? "s" : ""}`);
   const signed = (v) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${fmt(Math.abs(v))}`;
+  const bc = c.by_class, bp = c.by_class_points || {};
+  // M06-L07 : réconciliation en composantes NOMMÉES ; seules les composantes non nulles sont listées (la comparable toujours)
+  const comps = ["comparable", "nouvelle", "absente", "non_comparable"].filter((k) => k === "comparable" || bc[k]);
   return `<section class="card sa-contrib" aria-labelledby="sa-co-t"><div class="card-head"><h2 id="sa-co-t">Contributions à la variation (${esc(SA.DIM_LABEL[c.dimension].toLowerCase())})</h2>
-      <p class="small muted">Écart entre les deux périodes, référence par référence. Contribution arithmétique : aucune cause n'est établie.</p></div>
-    <div class="card-body">
-      ${rows.length ? `<div id="sa-div" class="chart sa-div" style="height:${Math.max(120, rows.length * 30 + 20)}px"></div>` : '<p class="small muted">Aucune hausse ni baisse sur ce périmètre.</p>'}
-      <table class="t sa-recon"><caption>Réconciliation : ${c.reconciled ? "la somme des contributions égale la variation totale" : "écart de réconciliation (à signaler)"}</caption>
-        <tbody><tr><th scope="row">Références comparables</th><td class="r num">${esc(signed(c.by_class.comparable))}</td></tr>
-        <tr><th scope="row">Nouvelles références</th><td class="r num">${esc(signed(c.by_class.nouvelle))}</td></tr>
-        <tr><th scope="row">Références absentes de la période</th><td class="r num">${esc(signed(c.by_class.absente))}</td></tr>
-        <tr class="strong"><th scope="row">Variation totale</th><td class="r num">${esc(signed(c.total_delta))}</td></tr></tbody></table>
-      <ul class="small plain sa-top">${rows.map((x, i) => `<li>${esc(x.name)} : ${esc(signed(x.value))}${esc(pts([...c.positive, ...c.negative][i].points))}</li>`).join("")}
-        ${c.others_count ? `<li class="muted">Autres (${num(c.others_count, 0)}) : ${esc(signed(c.others))}${esc(pts(c.others_points))}</li>` : ""}</ul>
-      ${c.points_available ? `<p class="xs muted">Points : contribution de chaque ligne à la variation totale en % (${esc(pts(c.total_points).slice(3))}), soit l'écart divisé par le total de la référence ; leur somme égale la variation totale.</p>` : `<p class="xs muted">Contributions en points non affichées : ${esc(c.points_reason || "")}.</p>`}</div></section>`;
+      <p class="small muted">Hausses et baisses à périmètre comparable (références observées dans les deux périodes). Écarts arithmétiques : aucune cause n'est établie.</p></div>
+    <div class="card-body sa-contrib-grid">
+      <div>${items.length ? `<div id="sa-div" class="chart sa-div" style="height:${Math.max(120, items.length * 30 + 20)}px"></div>
+        <ul class="small plain sa-top">${items.map((x) => `<li>${esc(name(x))} : ${esc(signed(x.delta))}${esc(pts(x.points))}${x.non_comparable_series ? ` <span class="xs muted">(${num(x.non_comparable_series, 0)} série${x.non_comparable_series >= 2 ? "s" : ""} hors comparaison)</span>` : ""}</li>`).join("")}
+          ${c.others_count ? `<li class="muted">Autres comparables (${num(c.others_count, 0)}) : ${esc(signed(c.others))}${esc(pts(c.others_points))}</li>` : ""}</ul>`
+        : '<p class="small muted">Aucune hausse ni baisse à périmètre comparable.</p>'}</div>
+      <table class="t sa-recon"><caption>${c.reconciled ? "Des totaux connus à leurs composantes" : "Écart de réconciliation (à signaler)"}</caption>
+        <tbody>${comps.map((k) => `<tr data-recon="${k}"><th scope="row">${esc(SA.RECON_TEXT[k])}</th><td class="r num">${esc(signed(bc[k]))}<span class="xs muted">${esc(pts(bp[k]))}</span></td></tr>`).join("")}
+        <tr class="strong"><th scope="row">Variation des totaux connus</th><td class="r num">${esc(signed(c.total_delta))}<span class="xs muted">${esc(pts(c.total_points))}</span></td></tr></tbody></table>
+      ${c.points_available ? "" : `<p class="xs muted">Points non affichés : ${esc(c.points_reason || "")}.</p>`}</div></section>`;
 }
 
 function pvHtml(a) {
@@ -172,25 +177,29 @@ function pvHtml(a) {
   const f = fmtFor(a, "revenue");
   const s = (v) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${f(Math.abs(v))}`;
   const rows = [["Effet volume", p.volume], ["Effet prix", p.price], ["Interaction prix × volume", p.interaction],
-    ["Références non décomposables (prix non observé)", p.non_decomposable], ["Nouvelles références", p.new], ["Références absentes", p.absent]];
+    ["Non décomposables (prix non observé tous les jours)", p.non_decomposable], ["Nouvellement observées", p.new], ["Sans ligne sur la période", p.absent],
+    ["Non comparables", p.non_comparable]].filter(([l, v], i) => i < 3 || v);
+  const av = p.available;
   return `<section class="card sa-pv" aria-labelledby="sa-pv-t"><div class="card-head"><h2 id="sa-pv-t">Prix et volume</h2>
-      <p class="small muted">Décomposition exacte de l'écart de chiffre d'affaires, référence par référence (${num(p.series.decomposable, 0)} décomposable${p.series.decomposable >= 2 ? "s" : ""}). Aucune cause n'est établie.</p></div>
+      <p class="small muted">${num(p.series.decomposable, 0)} référence${p.series.decomposable >= 2 ? "s" : ""} décomposable${p.series.decomposable >= 2 ? "s" : ""} (prix observé chaque jour de vente des deux périodes). Aucune cause n'est établie.</p></div>
     <div class="card-body"><table class="t"><caption class="sr-only">Décomposition prix-volume</caption><tbody>
       ${rows.map(([l, v]) => `<tr><th scope="row">${esc(l)}</th><td class="r num">${esc(s(v))}</td></tr>`).join("")}
-      <tr class="strong"><th scope="row">Écart de chiffre d'affaires connu</th><td class="r num">${esc(s(p.total_known))}</td></tr></tbody></table>
-      ${p.complete ? "" : `<p class="small">${icon("warning")} ${num(p.series.unknown_price, 0)} référence${p.series.unknown_price >= 2 ? "s" : ""} avec des prix inconnus : exclue${p.series.unknown_price >= 2 ? "s" : ""} de la décomposition, l'écart affiché n'est pas exhaustif.</p>`}
-      <p class="xs muted">${esc(p.formula)}</p></div></section>`;
+      <tr class="strong"><th scope="row">Écart sur les références valorisables dans les deux périodes</th><td class="r num">${esc(s(p.total_known))}</td></tr>
+      ${av && !p.complete ? `<tr data-pv-residual><th scope="row">Résidu non attribuable (${num(p.series.unknown_price, 0)} référence${p.series.unknown_price >= 2 ? "s" : ""} à prix inconnu sur une période)</th><td class="r num">${esc(s(p.residual_unattributable))}</td></tr>
+      <tr class="strong"><th scope="row">Écart des montants disponibles (${esc(f(av.current))} contre ${esc(f(av.reference))})</th><td class="r num">${esc(s(av.delta))}</td></tr>` : ""}</tbody></table>
+      <details class="xs muted"><summary>Formule</summary>${esc(p.formula)}</details></div></section>`;
 }
 
 function perimeterHtml(a, fmt) {
   const p = a.perimeter, cm = p.common;
-  return `<section class="card sa-perim" aria-labelledby="sa-pe-t"><div class="card-head"><h2 id="sa-pe-t">Périmètre total et périmètre commun</h2></div>
+  return `<section class="card sa-perim" aria-labelledby="sa-pe-t"><div class="card-head"><h2 id="sa-pe-t">Périmètre total et périmètre comparable</h2></div>
     <div class="card-body"><dl class="sa-dl">
       <div><dt>Références retenues</dt><dd>${num(p.total_series, 0)}</dd></div>
-      <div><dt>Comparables (vendues dans les deux périodes)</dt><dd>${num(p.comparable, 0)}</dd></div>
-      <div><dt>Nouvelles</dt><dd>${num(p.nouvelle, 0)}</dd></div><div><dt>Absentes de la période</dt><dd>${num(p.absente, 0)}</dd></div>
+      <div><dt>Comparables (observées dans les deux périodes)</dt><dd>${num(p.comparable, 0)}</dd></div>
+      <div><dt>Nouvellement observées</dt><dd>${num(p.nouvelle, 0)}</dd></div><div><dt>Sans ligne sur la période</dt><dd>${num(p.absente, 0)}</dd></div>
+      <div><dt>Non comparables (une période sans observation)</dt><dd>${num((p.actuelle_inconnue || 0) + (p.reference_inconnue || 0), 0)}</dd></div>
       <div><dt>Inconnues (aucun jour observé)</dt><dd>${num(p.inconnue, 0)}</dd></div></dl>
-      ${cm ? `<p class="small"><b>Périmètre commun</b> : ${esc(fmt(cm.current))} contre ${esc(fmt(cm.reference))}, ${esc(SA.variationText(cm.variation, fmt))}${cm.status === "partiel" ? ` · partiel (${num(cm.unknown_days, 0)} jours inconnus)` : ""}.</p>` : ""}
+      ${cm ? `<p class="small"><b>Périmètre comparable</b> : ${esc(fmt(cm.current))} contre ${esc(fmt(cm.reference))}, ${esc(SA.variationText(cm.variation, fmt))}${cm.status === "partiel" ? ` · partiel (${num(cm.unknown_days, 0)} jours inconnus)` : ""}.</p>` : ""}
       <p class="xs muted">${esc(p.explanation || "")}</p></div></section>`;
 }
 
@@ -216,10 +225,10 @@ function tableHtml(c, st, a, fmt) {
       <form data-tq role="search"><input class="input" name="tq" value="${esc(st.tq)}" placeholder="Filtrer ce tableau…" aria-label="Filtrer ce tableau (toutes les pages)"></form></div>
       <p class="small muted" role="status">${num(t.total, 0)} ligne${t.total >= 2 ? "s" : ""}${t.unknown_rows ? ` · ${num(t.unknown_rows, 0)} à valeur inconnue, placée${t.unknown_rows >= 2 ? "s" : ""} en fin de liste (jamais classée${t.unknown_rows >= 2 ? "s" : ""} comme une petite valeur)` : ""}.</p>
       <div class="table-wrap"><table class="t"><caption class="sr-only">Ventes par ${esc(SA.DIM_LABEL[t.dimension].toLowerCase())}, page ${t.page} sur ${t.pages}</caption>
-      <thead><tr><th scope="col">${esc(SA.DIM_LABEL[t.dimension])}</th><th scope="col" class="r">Période</th>${hasRef ? '<th scope="col" class="r">Référence</th><th scope="col" class="r">Écart</th>' : ""}<th scope="col">Statut</th>${t.dimension === "series" ? '<th scope="col">Liens</th>' : ""}</tr></thead>
+      <thead><tr><th scope="col">${esc(SA.DIM_LABEL[t.dimension])}</th><th scope="col" class="r">Période</th>${hasRef ? '<th scope="col" class="r">Référence</th><th scope="col" class="r">Écart <span class="xs muted">(comparable)</span></th>' : ""}<th scope="col">Statut</th>${t.dimension === "series" ? '<th scope="col">Liens</th>' : ""}</tr></thead>
       <tbody>${t.rows.map((x) => `<tr><th scope="row">${link(x)}${x.label ? `<div class="xs muted">${esc(x.label)}</div>` : ""}</th>
         <td class="r num">${esc(fmt(x.current))}</td>${hasRef ? `<td class="r num">${esc(fmt(x.reference))}</td><td class="r num">${esc(SA.variationText(x.variation, fmt))}</td>` : ""}
-        <td class="small">${esc(SA.CLASS_TEXT[x.status] || x.status)}${x.partial ? ' <span class="badge warning">partiel</span>' : ""}${x.stockout_days ? ` <span class="xs muted">${num(x.stockout_days, 0)} j de rupture</span>` : ""}</td>
+        <td class="small">${esc(SA.CLASS_TEXT[x.status] || x.status)}${x.status === "partiellement_comparable" ? ` <span class="xs muted">(${num(x.comparable_series, 0)}/${num(x.series, 0)})</span>` : ""}${x.partial ? ' <span class="badge warning">partiel</span>' : ""}${x.stockout_days ? ` <span class="xs muted">${num(x.stockout_days, 0)} j de rupture</span>` : ""}</td>
         ${t.dimension === "series" ? `<td>${extra(x)}</td>` : ""}</tr>`).join("") || `<tr><td colspan="6">${empty({ ic: "search", title: "Aucune ligne", text: "Retirez un filtre." })}</td></tr>`}</tbody></table></div>
       ${t.pages > 1 ? `<nav class="pager" aria-label="Pages du tableau"><span class="small muted">Page ${t.page} sur ${t.pages}</span><div class="row">
         ${t.page > 1 ? `<a class="btn sm" href="${c.href("sales", SA.stateParams({ ...st, page: t.page - 1 }))}">${icon("left")}Précédente</a>` : ""}
@@ -233,7 +242,7 @@ function methodHtml(c, a) {
       <dt>Vente observée</dt><dd>Jour publié avec une quantité connue (vente, zéro déclaré ou jour de rupture). Une prévision, une valeur imputée ou un jour inconnu n'est jamais une vente ; un jour fermé sort des calculs.</dd>
       <dt>Quantités</dt><dd>${a.data.target === "quantity_net" ? "Ventes nettes (retours soustraits à l'import)." : "Ventes brutes ; les retours sont comptés à part."} Jamais additionnées entre unités.</dd>
       <dt>Chiffre d'affaires</dt><dd>Quantité × prix du jour. Prix observé ce jour-là, ou reporté d'un jour passé (« estimé »). Prix inconnu : montant inconnu, jamais 0. Aucune conversion entre devises. Ce n'est ni une marge ni un montant encaissé.</dd>
-      <dt>Variation</dt><dd>Écart = période − référence. Pourcentage seulement si la référence est strictement positive. Une valeur inconnue rend la comparaison non calculable.</dd>
+      <dt>Variation</dt><dd>Écart = période − référence, calculé à périmètre comparable : seules les références observées dans les deux périodes. Pourcentage seulement si la référence est strictement positive. Une référence sans observation sur l'une des périodes n'est jamais comptée comme une baisse : son effet sur les totaux connus est nommé à part (« données non comparables »).</dd>
       <dt>Partiel</dt><dd>Des jours sont inconnus ou hors de l'historique : le total n'est pas exhaustif.</dd>
       <dt>Moyenne par jour</dt><dd>Total ÷ nombre de jours de la période, seulement si le total est complet.</dd>
       <dt>Catégories</dt><dd>${esc(a.data.categories_reason)}</dd>
@@ -258,6 +267,9 @@ function readForm(f, st) {
 
 function wireBody(el, c, st, a) {
   const f = $("#sa-f", el);
+  // M06-L07 : filtres secondaires dépliés sur grand écran, repliés sur mobile (les indicateurs restent en tête)
+  const more = $("[data-sa-more]", f);
+  if (more && (window.matchMedia?.("(min-width: 768px)").matches || more.hasAttribute("data-active"))) more.open = true;
   f.addEventListener("submit", (e) => { e.preventDefault(); go(c, readForm(f, st)); });
   $$("select", f).forEach((s) => s.addEventListener("change", () => {
     if ((s.name === "period" && s.value === "custom") || (s.name === "compare" && s.value === "custom")) {

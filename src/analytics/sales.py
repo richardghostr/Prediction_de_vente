@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 OBS_STATUSES = ("observed", "explicit_zero", "stockout")
 UNKNOWN_STATUSES = ("unknown", "imputed", "invalid")
 PERIODS = ("last7", "last28", "last30", "mtd", "prev_month", "qtd", "ytd", "custom")
@@ -93,7 +93,6 @@ def _date(o: int) -> dt.date:
 
 def load(ws) -> Data:
     """Version active de l'espace, préparée une fois par (espace, version, empreinte du manifeste)."""
-    from src.ingestion import delta
     from src.workspace import versions
     try:
         cur = versions.read_current(ws.path)
@@ -116,7 +115,7 @@ def load(ws) -> Data:
             return hit
         try:
             manifest = versions.load_manifest(ws.path, vid)
-            df = delta.read_sales_csv(versions.read_version_file(ws.path, vid, "sales_daily.csv.gz", manifest))
+            df = read_table(versions.read_version_file(ws.path, vid, "sales_daily.csv.gz", manifest))
             files = manifest.get("files") or {}
             labels = json.loads(versions.read_version_file(ws.path, vid, "metadata/labels.json", manifest)) \
                 if "metadata/labels.json" in files else {}
@@ -134,6 +133,26 @@ def load(ws) -> Data:
         return data
 
 
+def read_table(data: bytes) -> pd.DataFrame:
+    """M06-L07 (UX-59) : lecture TYPÉE de la table publiée, en un passage. Mêmes colonnes, mêmes types et mêmes
+    identifiants (textes tels quels : « 00123 », « NA ») que `delta.read_sales_csv`, sans la conversion texte →
+    nombre en second passage. Nombres relus EXACTEMENT (`round_trip`, identique à `float()` de Python) ; un texte non
+    numérique dans une colonne de mesure lève une erreur (jamais ignoré). Le lecteur M03 n'est pas modifié."""
+    import io
+    from src.ingestion import delta
+    first = data.split(b"\n", 1)[0].decode("utf-8").lstrip("\ufeff").strip()
+    head = [c.strip('"') for c in first.split(",")]
+    num = [c for c in delta.NUMERIC if c in head]
+    df = pd.read_csv(io.BytesIO(data), dtype={c: ("float64" if c in num else str) for c in head},
+                     keep_default_na=False, na_values={c: [""] for c in num}, float_precision="round_trip",
+                     encoding="utf-8")
+    for c in ("day_status", "price_source"):
+        if c in df:
+            df[c] = df[c].replace("", np.nan)
+    df["date"] = pd.to_datetime(df["date"], format="%Y-%m-%d")
+    return df
+
+
 def invalidate() -> None:
     with _lock:
         _cache.clear()
@@ -145,8 +164,12 @@ def _prepare(key, vid: str, df: pd.DataFrame, labels: Dict[str, Any], meta: Dict
         raise AnalyticsError("aucune_vente", "La version publiée ne contient aucune ligne de vente.", 409)
     store = df["store_id"].astype(str).to_numpy()
     prod = df["product_id"].astype(str).to_numpy()
-    codes, uniq = pd.factorize(pd.Series(store, dtype=object) + "\x1f" + pd.Series(prod, dtype=object), sort=True)
-    pairs = [u.split("\x1f", 1) for u in uniq]
+    # M06-L07 (UX-59) : codes magasin et produit triés séparément puis combinés : même ordre (magasin, produit) que le
+    # tri du texte concaténé, sans construire de chaîne par ligne
+    cs, us = pd.factorize(store, sort=True)
+    cp, up = pd.factorize(prod, sort=True)
+    codes, comb = pd.factorize(cs.astype(np.int64) * len(up) + cp, sort=True)
+    pairs = [(str(us[k // len(up)]), str(up[k % len(up)])) for k in comb]
     units_doc = (labels.get("units") or {}).get("series") or []
     umap = {(str(x.get("store_id")), str(x.get("product_id"))): (x.get("unit"), x.get("currency")) for x in units_doc}
     plab = labels.get("products") or {}
@@ -415,15 +438,34 @@ def _total(D: Data, agg: Dict[str, np.ndarray], mask: np.ndarray, measure: str, 
                                                  else (sales - rev_unk) / sales)}
 
 
+# M06-L07 (contrat 1.1) : une référence n'est COMPARABLE que si elle est observée dans les deux périodes. Une
+# absence d'observation n'est jamais une baisse commerciale : elle est classée (absente, inconnue…) et sort des
+# classements de hausses et de baisses ; son effet sur les totaux connus reste visible, nommé, dans la réconciliation.
+NON_COMPARABLE = ("actuelle_inconnue", "reference_inconnue")
+PERIMETER_CLASSES = ("comparable", "nouvelle", "absente", "actuelle_inconnue", "reference_inconnue", "inconnue",
+                     "hors", "courante")
+
+
 def _series_class(ac: Dict[str, np.ndarray], ar: Optional[Dict[str, np.ndarray]]) -> np.ndarray:
-    """comparable (observée dans les deux périodes), nouvelle, absente, inconnue (aucune observation), hors."""
+    """Classe de chaque série (magasin × produit) :
+
+    - comparable : au moins un jour observé (vente, zéro déclaré, rupture) dans CHAQUE période ;
+    - nouvelle : observée sur la période, aucune ligne sur la référence (nouvellement observée) ;
+    - absente : observée sur la référence, aucune ligne sur la période ;
+    - actuelle_inconnue : observée sur la référence ; lignes sur la période mais aucune observée (jours inconnus,
+      imputés, invalides ou fermés) ;
+    - reference_inconnue : symétrique ;
+    - inconnue : aucune observation dans les deux périodes, mais des jours inconnus ; hors : aucune ligne.
+    """
     oc = ac["obs"] > 0
     if ar is None:
         return np.where(oc, "courante", np.where(ac["unknown"] > 0, "inconnue", "hors"))
     orf = ar["obs"] > 0
+    rows_c, rows_r = ac["rows"] > 0, ar["rows"] > 0
     unk = (ac["unknown"] > 0) | (ar["unknown"] > 0)
-    return np.where(oc & orf, "comparable", np.where(oc, "nouvelle", np.where(orf, "absente",
-                                                                               np.where(unk, "inconnue", "hors"))))
+    return np.select(
+        [oc & orf, oc & ~rows_r, oc, orf & ~rows_c, orf, unk],
+        ["comparable", "nouvelle", "reference_inconnue", "absente", "actuelle_inconnue", "inconnue"], "hors")
 
 
 # ------------------------------------------------------------------------------------------------ analyse
@@ -534,10 +576,11 @@ def _per_json(p: Dict[str, Any], kind: str) -> Dict[str, Any]:
 def _perimeter(D, ac, ar, mask, cls, measure) -> Dict[str, Any]:
     vals_c = ac["q"] if measure == "quantity" else ac["rev"]
     out: Dict[str, Any] = {"total_series": int(mask.sum())}
-    for k in ("comparable", "nouvelle", "absente", "inconnue", "hors", "courante"):
+    for k in PERIMETER_CLASSES:
         out[k] = int((mask & (cls == k)).sum())
     if ar is None:
         return out
+    out["non_comparable"] = out["actuelle_inconnue"] + out["reference_inconnue"]
     vals_r = ar["q"] if measure == "quantity" else ar["rev"]
     common = mask & (cls == "comparable")
     unk = int(ac["unknown"][common].sum() + ar["unknown"][common].sum())
@@ -545,9 +588,11 @@ def _perimeter(D, ac, ar, mask, cls, measure) -> Dict[str, Any]:
     out["common"] = {"current": c if common.any() else None, "reference": r if common.any() else None,
                      "variation": variation(c, r) if common.any() else variation(None, None),
                      "status": "partiel" if unk else "complet", "unknown_days": unk}
-    out["explanation"] = ("Périmètre commun : références avec au moins une vente observée (quantité connue) dans les "
-                          "deux périodes. Exclues : nouvelles (observées seulement sur la période), absentes "
-                          "(seulement sur la référence), inconnues (aucune observation, jours inconnus).")
+    out["explanation"] = ("Périmètre comparable : références observées (vente, zéro déclaré ou rupture) dans les deux "
+                          "périodes. À part : nouvellement observées (aucune ligne sur la référence), absentes (aucune "
+                          "ligne sur la période), non comparables (lignes sans aucune observation sur l'une des "
+                          "périodes : jours inconnus, imputés ou fermés) et inconnues. Une absence d'observation "
+                          "n'est jamais comptée comme une baisse.")
     return out
 
 
@@ -564,34 +609,51 @@ def _contributions(D, ac, ar, mask, cls, measure, dimension) -> Dict[str, Any]:
     vc = ac["q"] if measure == "quantity" else ac["rev"]
     vr = ar["q"] if measure == "quantity" else ar["rev"]
     delta = vc - vr
+    noncomp = np.isin(cls, NON_COMPARABLE)
     part = {k: float(delta[mask & (cls == k)].sum()) for k in ("comparable", "nouvelle", "absente")}
+    part["non_comparable"] = float(delta[mask & noncomp].sum())
     total = float(vc[mask].sum() - vr[mask].sum())
-    recon = part["comparable"] + part["nouvelle"] + part["absente"]
+    recon = sum(part.values())
     ref_total = float(vr[mask].sum())
     # contribution en points : Δ_i / total de référence × 100 ; la somme des points = variation totale en %.
     # (Une « part de la variation » Δ_i / Δ devient négative ou > 100 % dès que les signes se mélangent.)
     points_ok = ref_total > 0
-    g = pd.DataFrame({"key": _group_keys(D, dimension)[mask], "delta": delta[mask], "cls": cls[mask]})
+    comp = mask & (cls == "comparable")
+    # M06-L07 : classements de hausses et de baisses sur les SEULES séries comparables ; un groupe (produit vendu
+    # dans plusieurs magasins) dont une partie du périmètre n'est pas comparable est signalé (`non_comparable_series`)
+    keys = _group_keys(D, dimension)
+    g = pd.DataFrame({"key": keys[comp], "delta": delta[comp]})
     if g.empty:
         groups = pd.DataFrame(columns=["key", "delta"])
     else:
         groups = g.groupby("key", sort=True)["delta"].sum().reset_index()
+    outside = pd.Series(keys[mask & (cls != "comparable") & (cls != "hors")]).value_counts().to_dict()
     pos = groups[groups["delta"] > 0].sort_values(["delta", "key"], ascending=[False, True]).head(5)
     neg = groups[groups["delta"] < 0].sort_values(["delta", "key"], ascending=[True, True]).head(5)
     shown = float(pos["delta"].sum() + neg["delta"].sum())
+    comp_total = part["comparable"]
+
+    def pts(v):
+        return (float(v) / ref_total * 100.0) if points_ok else None
 
     def item(r):
         return {"key": r["key"], "label": _label(D, dimension, r["key"]) if dimension != "series" else None,
-                "delta": float(r["delta"]), "points": (float(r["delta"]) / ref_total * 100.0) if points_ok else None}
+                "delta": float(r["delta"]), "points": pts(r["delta"]),
+                "non_comparable_series": int(outside.get(r["key"], 0))}
     return {"total_delta": total, "by_class": part, "reconciled": abs(recon - total) <= 1e-9 * max(1.0, abs(total)),
+            "by_class_points": {k: pts(v) for k, v in part.items()},
             "positive": [item(r) for _, r in pos.iterrows()], "negative": [item(r) for _, r in neg.iterrows()],
-            "others": total - shown, "others_count": int(len(groups) - len(pos) - len(neg)),
-            "others_points": ((total - shown) / ref_total * 100.0) if points_ok else None,
-            "total_points": (total / ref_total * 100.0) if points_ok else None,
+            "comparable_delta": comp_total,
+            "others": comp_total - shown, "others_count": int(len(groups) - len(pos) - len(neg)),
+            "others_points": pts(comp_total - shown),
+            "total_points": pts(total),
             "points_available": points_ok,
             "points_reason": None if points_ok else "référence nulle ou négative : aucun pourcentage",
-            "dimension": dimension, "note": "Contributions arithmétiques à la variation : aucune cause n'est "
-                                            "établie."}
+            "ranking_scope": "comparable",
+            "dimension": dimension, "note": "Contributions arithmétiques à la variation des totaux connus : aucune "
+                                            "cause n'est établie. Hausses et baisses : références comparables "
+                                            "seulement ; les effets de périmètre (nouvelles, absentes, non "
+                                            "comparables) sont nommés à part."}
 
 
 def _price_volume(D, ac, ar, mask, cls) -> Dict[str, Any]:
@@ -611,19 +673,31 @@ def _price_volume(D, ac, ar, mask, cls) -> Dict[str, Any]:
     unk = mask & ~known
     new = mask & (cls == "nouvelle") & known
     gone = mask & (cls == "absente") & known
+    other = mask & known & ~comp & ~(cls == "nouvelle") & ~(cls == "absente")      # non comparables, inconnues
     parts = {"volume": vol, "price": price, "interaction": inter,
              "non_decomposable": float((r1 - r0)[nd].sum()), "new": float(r1[new].sum()),
-             "absent": float(-r0[gone].sum())}
+             "absent": float(-r0[gone].sum()), "non_comparable": float((r1 - r0)[other].sum())}
     total_known = float((r1 - r0)[mask & known].sum())
     s = sum(parts.values())
+    # M06-L07 : totaux monétaires DISPONIBLES de chaque période (jours à prix connu, y compris pour les références dont
+    # d'autres jours n'ont pas de prix) ; l'écart des références à prix inconnu sur l'une des périodes forme un résidu
+    # non attribuable, publié à part : décomposition + résidu = écart des totaux disponibles.
+    avail_c, avail_r = float(r1[mask].sum()), float(r0[mask].sum())
+    residual = float((r1 - r0)[unk].sum())
     return {"currency": None, **parts, "total_known": total_known,
             "reconciled": abs(s - total_known) <= 1e-9 * max(1.0, abs(total_known)),
+            "available": {"current": avail_c, "reference": avail_r, "delta": avail_c - avail_r},
+            "residual_unattributable": residual,
+            "reconciled_available": abs(total_known + residual - (avail_c - avail_r))
+            <= 1e-9 * max(1.0, abs(avail_c - avail_r)),
             "series": {"decomposable": int(dec.sum()), "non_decomposable": int(nd.sum()),
-                       "unknown_price": int(unk.sum()), "new": int(new.sum()), "absent": int(gone.sum())},
+                       "unknown_price": int(unk.sum()), "new": int(new.sum()), "absent": int(gone.sum()),
+                       "non_comparable": int(other.sum())},
             "complete": int(unk.sum()) == 0,
             "formula": "Par référence comparable : volume = (Q1 − Q0) × P0 ; prix = (P1 − P0) × Q0 ; interaction = "
                        "(Q1 − Q0) × (P1 − P0) ; P = CA ÷ quantité de la période. Références sans prix observé sur "
-                       "tous leurs jours de vente : « non décomposable ». Aucune cause n'est établie."}
+                       "tous leurs jours de vente : « non décomposable ». Références avec un prix inconnu sur l'une "
+                       "des périodes : « résidu non attribuable ». Aucune cause n'est établie."}
 
 
 # ------------------------------------------------------------------------------------------------ séries temporelles
@@ -703,6 +777,11 @@ def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, 
                       "est_c": ac["rev_est"]})
     if vr is not None:
         g["ref"], g["obs_r"], g["unk_r"], g["runk_r"] = vr, ar["obs"], ar["unknown"], ar["rev_unknown"]
+        comp = (cls == "comparable")
+        # M06-L07 : écart à périmètre comparable (séries observées dans les deux périodes) ; nombre de séries par classe
+        g["n_comp"], g["cur_comp"], g["ref_comp"] = comp.astype(int), np.where(comp, vc, 0.0), np.where(comp, vr, 0.0)
+        for k in ("nouvelle", "absente", "actuelle_inconnue", "reference_inconnue"):
+            g["n_" + k] = (cls == k).astype(int)
     g["n"] = 1
     g = g[mask]
     agg = {c: "sum" for c in g.columns if c != "key"}
@@ -713,17 +792,32 @@ def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, 
         cur = float(r["cur"]) if cur_known else None
         ref = None
         status = "courante" if r["obs_c"] > 0 else ("inconnue" if r["unk_c"] > 0 else "sans_ligne")
+        var = None
+        extra: Dict[str, Any] = {}
         if vr is not None:
             ref_known = not (r["obs_r"] == 0 and r["unk_r"] > 0)
             ref = float(r["ref"]) if ref_known else None
-            oc, orf = r["obs_c"] > 0, r["obs_r"] > 0
-            status = "comparable" if oc and orf else "nouvelle" if oc else "absente" if orf else \
-                ("inconnue" if (r["unk_c"] + r["unk_r"]) > 0 else "sans_ligne")
+            n_comp = int(r["n_comp"])
+            counts = {k: int(r["n_" + k]) for k in ("nouvelle", "absente", "actuelle_inconnue", "reference_inconnue")}
+            if n_comp and n_comp == int(r["n"]):
+                status = "comparable"
+            elif n_comp:
+                status = "partiellement_comparable"
+            else:
+                status = next((k for k in ("actuelle_inconnue", "reference_inconnue", "absente", "nouvelle")
+                               if counts[k]), "inconnue" if (r["unk_c"] + r["unk_r"]) > 0 else "sans_ligne")
+            # écart publié : à périmètre comparable seulement ; sans série comparable, non calculable (motif)
+            var = variation(float(r["cur_comp"]), float(r["ref_comp"])) if n_comp else \
+                {**variation(None, None), "pct_reason": "non_comparable", "reason": status}
+            extra = {"comparable_series": n_comp, "class_counts": counts,
+                     "variation_scope": "comparable" if n_comp else None,
+                     "comparable_current": float(r["cur_comp"]) if n_comp else None,
+                     "comparable_reference": float(r["ref_comp"]) if n_comp else None}
         partial = (r["unk_c"] > 0 or (measure == "revenue" and r["runk_c"] > 0)
                    or (vr is not None and (r["unk_r"] > 0 or (measure == "revenue" and r["runk_r"] > 0))))
         rows.append({"key": r["key"], "label": _label(D, dimension, r["key"]) if dimension != "series" else None,
                      "series": int(r["n"]), "current": cur, "reference": ref,
-                     "variation": variation(cur, ref) if vr is not None else None, "status": status,
+                     "variation": var, "status": status, **extra,
                      "partial": bool(partial), "observed_days": int(r["obs_c"]), "unknown_days": int(r["unk_c"]),
                      "zero_days": int(r["zero_c"]), "stockout_days": int(r["stockout_c"]),
                      "estimated_days": int(r["est_c"]) if measure == "revenue" else 0})
@@ -791,7 +885,7 @@ def export_csv(ws, **params) -> Tuple[str, str]:
             f"{(sel.unit if measure == 'quantity' else sel.currency) or 'non déclaré'}")
     head = ["cle", "libelle", "references", "periode", "valeur_periode", "reference", "valeur_reference",
             "ecart", "ecart_pct", "statut", "partiel", "jours_observes", "jours_inconnus", "jours_vente_nulle",
-            "jours_rupture"]
+            "jours_rupture", "references_comparables", "portee_ecart"]
     buf = io.StringIO()
     per = f"{P['start'].isoformat()}..{P['end'].isoformat()}"
     rper = f"{R['start'].isoformat()}..{R['end'].isoformat()}" if R else ""
@@ -806,10 +900,14 @@ def export_csv(ws, **params) -> Tuple[str, str]:
         v = x["variation"] or {}
         cells = [safe_cell(x["key"]), safe_cell(x["label"] or ""), str(x["series"]), per, num(x["current"]), rper,
                  num(x["reference"]), num(v.get("abs")), num(v.get("pct")), x["status"], "oui" if x["partial"] else
-                 "non", str(x["observed_days"]), str(x["unknown_days"]), str(x["zero_days"]), str(x["stockout_days"])]
+                 "non", str(x["observed_days"]), str(x["unknown_days"]), str(x["zero_days"]), str(x["stockout_days"]),
+                 "" if x.get("comparable_series") is None else str(x["comparable_series"]),
+                 "perimetre_comparable" if x.get("variation_scope") == "comparable" else ""]
         buf.write(";".join(_csv_cell(c) for c in cells) + "\n")
     buf.write(_csv_cell(safe_cell(f"Mesure : {what}. Valeur vide = inconnue (jamais zéro). Ventes observées "
-                                  "seulement : aucune prévision ni imputation.")) + "\n")
+                                  "seulement : aucune prévision ni imputation. Écart calculé à périmètre comparable "
+                                  "(références observées dans les deux périodes) ; vide si aucune référence "
+                                  "comparable.")) + "\n")
     name = f"analyse_ventes_{dimension}_{P['start'].isoformat()}_{P['end'].isoformat()}.csv"
     return buf.getvalue(), name
 

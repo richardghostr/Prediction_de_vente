@@ -50,7 +50,8 @@ test("variations : règles du contrat (aucun epsilon)", () => {
   assert.equal(variationText({ abs: 20, pct: 20 }, f), "+20 (+20,0\u00a0%)");
   assert.equal(variationText({ abs: 50, pct: null, pct_reason: "reference_nulle" }, f), "+50 (en % : indisponible, référence nulle)");
   assert.equal(variationText({ abs: 0, pct: null, pct_reason: "reference_nulle" }, f), "0 (en % : indisponible, référence nulle)");
-  assert.equal(variationText({ abs: null, pct: null }, f), "non calculable (valeur inconnue)");
+  assert.equal(variationText({ abs: null, pct: null }, f), "non calculable");
+  assert.equal(variationText({ abs: null, pct: null, pct_reason: "non_comparable" }, f), "non comparable");
   assert.equal(variationText({ abs: -5, pct: -10 }, f), "\u22125 (\u221210,0\u00a0%)");
 });
 
@@ -62,13 +63,27 @@ test("synthèse déterministe : chiffres du serveur, partiel signalé, aucune ca
     perimeter: { comparable: 4, nouvelle: 1, absente: 0 } };
   const s = analysisSummary(a, { q: String, d: (x) => x });
   assert.equal(s.length, 3);
-  assert.match(s[0], /^Ventes du 2025-04-03 au 2025-04-30 : 120, soit \+20 \(\+20,0/);
+  assert.match(s[0], /^Ventes : 120, \+20 \(\+20,0/);
   assert.match(s[0], /total partiel/);
   for (const x of s) assert.equal(x.split(/[.!?](?:\s+(?=[A-ZÀ-Ý])|\s*$)/).filter((y) => y.trim()).length, 1, x);   // une phrase par élément
-  assert.match(s[1], /^La plus forte hausse vient de 007 \(\+30\), la plus forte baisse de A2 \(\u221210\) : contributions arithmétiques, sans cause établie\.$/);
-  assert.equal(s[2], "Périmètre : 4 références comparables, 1 nouvelle.");
+  assert.equal(s[1], "Plus forte hausse 007 (+30), plus forte baisse A2 (\u221210), à périmètre comparable.");
+  assert.equal(s[2], "Hors comparaison : 1 nouvellement observée.");
+  for (const x of s) assert.ok(x.length <= 110, x);                                         // synthèse courte
   assert.deepEqual(analysisSummary(a, { q: String, d: (x) => x }), s);                     // reproductible
   const unk = analysisSummary({ ...a, kpis: [{ ...a.kpis[0], current: { value: null, status: "inconnu" }, variation: { abs: null } }] }, { q: String, d: (x) => x });
   assert.match(unk[0], /inconnues/); assert.equal(unk.length, 2);
   for (const t of s) assert.doesNotMatch(t, /parce que|grâce à|à cause|en raison/);
+});
+
+test("M06-L07 : 42 → inconnu n'est jamais « la plus forte baisse » ; non comparables nommées", () => {
+  // réponse serveur (contrat 1.1) : FIN-01 hors classement, effet porté par « non_comparable »
+  const a = { measure: "quantity", period: { start: "2025-01-08", end: "2025-01-14" }, reference: { start: "2025-01-01", end: "2025-01-07" },
+    kpis: [{ id: "quantity", available: true, current: { value: 84, status: "partiel" }, reference: { value: 112, status: "complet" },
+      variation: { abs: -28, pct: -25 } }],
+    contributions: { positive: [{ key: "A", delta: 14 }], negative: [], by_class: { comparable: 14, nouvelle: 0, absente: 0, non_comparable: -42 } },
+    perimeter: { comparable: 1, nouvelle: 0, absente: 0, actuelle_inconnue: 1, reference_inconnue: 0 } };
+  const s = analysisSummary(a, { q: String, d: (x) => x });
+  assert.ok(!s.some((x) => /baisse/.test(x)), s.join(" | "));
+  assert.equal(s[1], "Plus forte hausse A (+14), à périmètre comparable.");
+  assert.equal(s[2], "Hors comparaison : 1 non comparable (jours sans observation).");
 });

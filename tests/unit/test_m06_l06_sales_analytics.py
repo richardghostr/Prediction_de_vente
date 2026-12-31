@@ -70,11 +70,14 @@ def test_hand_computed_growth_new_reference_contributions_and_price_volume(use):
     rev = _kpi(r, "revenue")
     assert rev["current"]["value"] == 273 and rev["reference"]["value"] == 140      # 168 + 105 ; 140
     c = r["contributions"]
-    assert c["by_class"] == {"comparable": 14.0, "nouvelle": 35.0, "absente": 0.0} and c["reconciled"]
+    assert c["by_class"] == {"comparable": 14.0, "nouvelle": 35.0, "absente": 0.0, "non_comparable": 0.0}
+    assert c["reconciled"]
     assert c["total_delta"] == 49
     # contributions en points de la référence (70) : A +14/70 = +20 pts, B +35/70 = +50 pts ; somme = +70 % (variation)
+    # M06-L07 : B, nouvellement observée, n'est pas une « hausse » classée : son effet (+50 pts) est nommé à part
     pts = {x["key"]: x["points"] for x in c["positive"]}
-    assert pts == {"A": pytest.approx(20.0), "B": pytest.approx(50.0)} and c["total_points"] == pytest.approx(70.0)
+    assert pts == {"A": pytest.approx(20.0)} and c["total_points"] == pytest.approx(70.0)
+    assert c["by_class_points"]["nouvelle"] == pytest.approx(50.0)
     assert r["perimeter"]["comparable"] == 1 and r["perimeter"]["nouvelle"] == 1
     assert r["perimeter"]["common"]["current"] == 84 and r["perimeter"]["common"]["reference"] == 70
     pv = r["price_volume"]
@@ -305,7 +308,11 @@ def test_no_nan_and_order_independence_and_reconciliation_property(use):
     assert r["contributions"]["reconciled"] and r["price_volume"]["reconciled"]
     c = r["contributions"]
     if c["points_available"]:                                           # somme des points = variation totale en %
+        # M06-L07 : classements sur le périmètre comparable ; les effets de périmètre (nouvelles, absentes, non
+        # comparables) sont des composantes nommées : classements + autres + périmètre = variation totale en %
         pts = sum(x["points"] for x in c["positive"] + c["negative"]) + c["others_points"]
+        assert pts == pytest.approx(c["by_class_points"]["comparable"])
+        pts += sum(v for k, v in c["by_class_points"].items() if k != "comparable")
         assert pts == pytest.approx(c["total_points"])
         assert all(x["points"] > 0 for x in c["positive"]) and all(x["points"] < 0 for x in c["negative"])
     q = A.analyze(None, period="last28", compare="previous", dimension="series", size=200)

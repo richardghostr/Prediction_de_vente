@@ -99,3 +99,8 @@ export function byUnitThen(cmp, unit = (r) => r.unit) {
     return ua === ub ? cmp(a, b) : ua.localeCompare(ub, LOCALE);
   };
 }
+
+/** M06-L07 : « Motif.; Autre motif. » → « Motif ; Autre motif. » (motifs joints par le serveur après un point). */
+export function tidyJoin(s) {
+  return String(s ?? "").replace(/\.\s*;\s*/g, " ; ");
+}

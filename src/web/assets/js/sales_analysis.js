@@ -42,8 +42,16 @@ export const STATUS_TEXT = {
   non_calculable: "non calculable",
 };
 export const CLASS_TEXT = {
-  comparable: "comparable", nouvelle: "nouvelle", absente: "absente de la période", inconnue: "inconnue",
+  comparable: "comparable", nouvelle: "nouvellement observée", absente: "aucune ligne sur la période", inconnue: "inconnue",
   sans_ligne: "aucune vente enregistrée", courante: "vendue sur la période",
+  // M06-L07 (contrat 1.1) : une absence d'observation n'est jamais une baisse
+  partiellement_comparable: "en partie comparable", actuelle_inconnue: "période sans observation",
+  reference_inconnue: "référence sans observation",
+};
+/** Composantes nommées de la réconciliation des totaux connus (contrat 1.1). */
+export const RECON_TEXT = {
+  comparable: "Évolution à périmètre comparable", nouvelle: "Références nouvellement observées",
+  absente: "Références sans ligne sur la période", non_comparable: "Données non comparables (jours sans observation)",
 };
 
 const DEFAULTS = { tab: "general", period: "last28", compare: "previous", grain: "day", measure: "quantity",
@@ -145,7 +153,8 @@ const sign = (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "");
 /** « +20 (+20 %) », « +50 (en % : indisponible, référence nulle) », « non calculable (valeur inconnue) ». */
 export function variationText(v, fmt = String, pct = (x) => `${x.toFixed(1).replace(".", ",")}\u00a0%`) {
   if (!v) return "";
-  if (v.abs == null) return "non calculable (valeur inconnue)";
+  // M06-L07 : un seul mot, sans répétition ; le motif est porté par la colonne « Statut »
+  if (v.abs == null) return v.pct_reason === "non_comparable" ? "non comparable" : "non calculable";
   const a = `${sign(v.abs)}${fmt(Math.abs(v.abs))}`;
   if (v.pct != null) return `${a} (${sign(v.pct)}${pct(Math.abs(v.pct))})`;
   const why = v.pct_reason === "reference_nulle" ? "référence nulle" : v.pct_reason === "reference_negative" ? "référence négative" : "indisponible";
@@ -153,8 +162,9 @@ export function variationText(v, fmt = String, pct = (x) => `${x.toFixed(1).repl
 }
 
 /**
- * Synthèse de deux ou trois phrases, tirée des seuls champs publiés par le serveur. Aucune cause : « vient de »
- * décrit une contribution arithmétique. `q(v)` : quantité ou montant mis en forme ; `d(iso)` : date lisible.
+ * Synthèse de trois phrases au plus, courtes, tirée des seuls champs publiés par le serveur. Aucune cause : les
+ * hausses et baisses citées sont des écarts arithmétiques à périmètre COMPARABLE (contrat 1.1) ; une absence
+ * d'observation n'est jamais présentée comme une baisse. `q(v)` : quantité ou montant mis en forme ; `d(iso)` : date.
  */
 export function analysisSummary(a, { q = String, d = String, label = (x) => x.label || x.key } = {}) {
   if (!a?.kpis) return [];
@@ -162,34 +172,35 @@ export function analysisSummary(a, { q = String, d = String, label = (x) => x.la
   const main = a.kpis.find((k) => k.id === a.measure) || a.kpis[0];
   const cur = main?.current, ref = main?.reference;
   const what = a.measure === "revenue" ? "Chiffre d'affaires" : "Ventes";
-  const per = `du ${d(a.period.start)} au ${d(a.period.end)}`;
-  if (!main?.available) out.push(`${what} indisponibles ${per} : ${main?.reason || "donnée absente"}.`);
-  else if (cur?.value == null) out.push(`${what} ${per} : ${cur?.status === "hors_historique" ? "période hors de l'historique publié" : "inconnues (aucun jour observé)"}.`);
+  if (!main?.available) out.push(`${what} indisponibles : ${main?.reason || "donnée absente"}.`);
+  else if (cur?.value == null) out.push(`${what} ${cur?.status === "hors_historique" ? "hors de l'historique publié" : "inconnues sur la période (aucun jour observé)"}.`);
   else {
-    let s = `${what} ${per} : ${q(cur.value)}`;
+    let s = `${what} : ${q(cur.value)}`;
     if (a.reference && ref) {
       const v = main.variation;
-      s += v?.abs == null ? `, comparaison non calculable avec la référence (${ref.status === "hors_historique" ? "hors de l'historique" : "valeur inconnue"})`
-        : `, soit ${variationText(v, q)} par rapport à la référence du ${d(a.reference.start)} au ${d(a.reference.end)}`;
+      s += v?.abs == null ? ", comparaison non calculable" : `, ${variationText(v, q)} sur la référence`;
     }
-    // une seule phrase par élément : la synthèse compte au plus 3 phrases (contrat §13)
-    if (cur.status === "partiel" || ref?.status === "partiel") s += " ; total partiel, non exhaustif (jours inconnus ou hors de l'historique)";
+    // une seule phrase par élément (contrat §13)
+    if (cur.status === "partiel" || ref?.status === "partiel") s += " (total partiel)";
     out.push(`${s}.`);
   }
   const c = a.contributions;
-  if (c && main?.available && cur?.value != null && main.variation?.abs != null) {
+  if (c && main?.available && cur?.value != null) {
     const up = c.positive?.[0], down = c.negative?.[0];
     const parts = [];
-    if (up) parts.push(`la plus forte hausse vient de ${label(up)} (${sign(up.delta)}${q(Math.abs(up.delta))})`);
-    if (down) parts.push(`la plus forte baisse de ${label(down)} (${sign(down.delta)}${q(Math.abs(down.delta))})`);
-    if (parts.length) out.push(`${parts.join(", ")[0].toUpperCase()}${parts.join(", ").slice(1)} : contributions arithmétiques, sans cause établie.`);
+    if (up) parts.push(`hausse ${label(up)} (${sign(up.delta)}${q(Math.abs(up.delta))})`);
+    if (down) parts.push(`baisse ${label(down)} (${sign(down.delta)}${q(Math.abs(down.delta))})`);
+    if (parts.length) out.push(`Plus forte ${parts.join(", plus forte ")}, à périmètre comparable.`);
   }
   const p = a.perimeter;
-  if (p && a.reference && (p.nouvelle || p.absente)) {
+  if (p && a.reference) {
     const bits = [];
-    if (p.nouvelle) bits.push(`${p.nouvelle} nouvelle${p.nouvelle >= 2 ? "s" : ""}`);
-    if (p.absente) bits.push(`${p.absente} absente${p.absente >= 2 ? "s" : ""} de la période`);
-    out.push(`Périmètre : ${p.comparable} référence${p.comparable >= 2 ? "s" : ""} comparable${p.comparable >= 2 ? "s" : ""}, ${bits.join(" et ")}.`);
+    const n = (k) => p[k] || 0;
+    if (n("nouvelle")) bits.push(`${n("nouvelle")} nouvellement observée${n("nouvelle") >= 2 ? "s" : ""}`);
+    if (n("absente")) bits.push(`${n("absente")} sans ligne sur la période`);
+    const nc = n("actuelle_inconnue") + n("reference_inconnue");
+    if (nc) bits.push(`${nc} non comparable${nc >= 2 ? "s" : ""} (jours sans observation)`);
+    if (bits.length) out.push(`Hors comparaison : ${bits.join(", ")}.`);
   }
   return out.slice(0, 3);
 }
