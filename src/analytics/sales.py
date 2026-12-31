@@ -137,7 +137,8 @@ def read_table(data: bytes) -> pd.DataFrame:
     """M06-L07 (UX-59) : lecture TYPÉE de la table publiée, en un passage. Mêmes colonnes, mêmes types et mêmes
     identifiants (textes tels quels : « 00123 », « NA ») que `delta.read_sales_csv`, sans la conversion texte →
     nombre en second passage. Nombres relus EXACTEMENT (`round_trip`, identique à `float()` de Python) ; un texte non
-    numérique dans une colonne de mesure lève une erreur (jamais ignoré). Le lecteur M03 n'est pas modifié."""
+    numérique dans une colonne de mesure lève une erreur (jamais ignoré). Depuis M06-L08 (UX-60), le lecteur M03 relit
+    les mesures exactement lui aussi : les deux lectures sont identiques (`test_ux60_read_sales_exact`)."""
     import io
     from src.ingestion import delta
     first = data.split(b"\n", 1)[0].decode("utf-8").lstrip("\ufeff").strip()

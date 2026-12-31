@@ -65,6 +65,24 @@ class DeltaError(ValueError):
 
 
 # --------------------------------------------------------------------------- lecture et faits exacts
+def _exact_float(text: pd.Series) -> pd.Series:
+    """Texte d'une mesure → float64 EXACT (UX-60, M06-L08, D-M06-82).
+
+    `pd.to_numeric` (analyseur C de pandas) relisait environ 14 % des flottants longs écrits par pandas à 1 ulp
+    près : un ajout pur paraissait « modifier » des valeurs inchangées, et `apply` recopiait ces valeurs décalées
+    dans la version suivante. La validation reste celle de `to_numeric` (mêmes textes acceptés, mêmes refus) ;
+    la valeur retenue est celle de l'analyse correctement arrondie de Python (`float`), identique à
+    `read_csv(float_precision="round_trip")` (`analytics.sales.read_table`)."""
+    s = text.replace("", np.nan)
+    checked = pd.to_numeric(s, errors="raise")                         # refus inchangés (aucune valeur nouvelle)
+    exact = s.astype("float64")
+    # garde-fou : un texte accepté ne change jamais de nature (manquant / fini / infini) entre les deux lectures
+    a, b = checked.astype("float64").to_numpy(), exact.to_numpy()
+    if not np.array_equal(np.isnan(a), np.isnan(b)) or not np.array_equal(np.isinf(a), np.isinf(b)):
+        raise ValueError("lecture numérique incohérente entre l'analyse pandas et l'analyse exacte")
+    return exact
+
+
 def read_sales_csv(data: bytes) -> pd.DataFrame:
     """Table normalisée d'une version (CSV) → DataFrame typé, identifiants laissés TELS QUELS (« 00123 »,
     « NA » restent des textes), mesures exactes (les flottants écrits par pandas se relisent à l'identique)."""
@@ -72,7 +90,7 @@ def read_sales_csv(data: bytes) -> pd.DataFrame:
     df = pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False, na_values=[], encoding="utf-8")
     for c in NUMERIC:
         if c in df:
-            df[c] = pd.to_numeric(df[c].replace("", np.nan), errors="raise").astype("float64")
+            df[c] = _exact_float(df[c])
     for c in ("day_status", "price_source"):
         if c in df:
             df[c] = df[c].replace("", np.nan)
