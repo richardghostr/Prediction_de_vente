@@ -13,9 +13,21 @@ description de la PR. Nature des preuves : **implémenté** (code), **testé** (
 | `58de6c7` | page Prévisions en six zones, graphique signature, UX-61 |
 | `f9b7ced` | fiche produit, Fiabilité, Préparer les prévisions, Événements ; UX-62 |
 | `5ecf909` | scénarios synthétiques Prévoir (graine d'interface 6407) ; repères des promotions |
-| (dernier) | sécurité des routes, recette HTTP, mesures, captures, documents |
+| `4db2411` | sécurité des routes, recette HTTP, mesures, captures, documents |
+| (suivant) | correctif : formulation STK-05 « étalonné en commun sur tous vos produits » rétablie dans `forecasts.js` |
 
-CI du SHA final : voir la description de la PR #32 (mise à jour après la CI).
+CI de `4db2411` (run 53046215743) : 5/7. Échecs :
+
+- `test` (Linux 3.11) : **régression réelle de L07**. `test_m05_l00_caracterisation::test_ui_no_longer_promises_nine_out_of_ten_per_product`
+  (confinement STK-05) exige « étalonné en commun sur tous vos produits » dans `forecasts.js` ; la réécriture avait
+  raccourci la mention en « étalonné en commun ». Formulation rétablie mot pour mot, assertion inchangée. Les tests
+  M04/M05 qui lisent les textes de l'interface ont été rejoués en local (82 réussis).
+- `windows-import-worker-versions (3.14)` : `test_m05_l11_transfert_runner` (« unité orpheline » non arrêtée en 30 s,
+  puis verrou Windows). Aucun fichier exercé par ce test n'a changé en L07 (`src/inventory`, `src/workspace`, runner
+  M05), et le job a réussi sur les 7 runs précédents de la PR. Il est classé comme **instabilité de délai, à
+  surveiller**, mais pas comme démontré : il est rejoué par la CI du SHA final.
+
+CI du SHA final : voir la description de la PR #32.
 
 ## 2. Consolidation L06 (L07-A)
 
@@ -114,6 +126,9 @@ d'écriture ajoutée ; CSP inchangée (modules de même origine).
 | `python tests/e2e/recette_m06_l07.py` (services réels, QA) | **17/17** (`captures/l07/recette_m06_l07.json`) |
 | `python tests/e2e/run_ui_audit.py --rapide` | 24/24 contrôles, 0 constat, négatif 13/13 |
 | `python tests/e2e/run_ui_audit.py` (complet, toutes largeurs, zoom 200 et 400 %) | **24/24**, 0 constat, négatif 13/13, 370,9 s (`captures/l07/audit_l07_complet.json`) |
+| `pytest` tests M04/M05 lisant les textes de l'interface (`test_api_ui`, `test_m04_*_ui/explain/defects/surveillance`, `test_m05_l00_caracterisation`, `test_m05_l10_*`) | 82 réussis |
+| `pytest tests/unit/test_m06*.py tests/integration/test_m06_l07_forecast_view.py` | 82 réussis |
+| `pytest test_web_api.py test_security_middleware.py` | 23 réussis |
 | `flake8 … --select=E9,F63,F7,F82` | 0 |
 
 Scénarios obligatoires (§17 de la mission) :
