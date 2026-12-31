@@ -150,7 +150,9 @@ async function app(port, credsPath, space, reportPath) {
     const PAGES = [["dashboard", ""], ["forecasts", ""], ["events", ""], ["models", ""], ["data", ""], ["fill", ""],
       ["stocks", "?tab=apercu"], ["stocks", "?tab=produits"], ["stocks", "?tab=suivi"], ["stocks", "?tab=fournisseurs"],
       ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"], ["stocks", FICHE],
-      ["sales", ""], ["sales", "?tab=product&dim=series"], ["sales", "?tab=views"]];   // M06-L06
+      ["sales", ""], ["sales", "?tab=product&dim=series"], ["sales", "?tab=views"],   // M06-L06
+      // M06-L07 : univers Prévoir (horizon long non évalué, préparation, fiche prévisionnelle)
+      ["forecasts", "?h=28"], ["models", "?tab=preparer"], ["forecasts", FC_FICHE]];
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);
@@ -168,7 +170,8 @@ async function app(port, credsPath, space, reportPath) {
     for (const w of WIDTHS) {
       await t.size(w, w < 800 ? 844 : 900);
       for (const [v, q] of PAGES) {
-        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits" && q !== FICHE && !(v === "sales" && q === "")) continue;
+        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits" && q !== FICHE && !(v === "sales" && q === "")
+          && !(v === "models" && q === "?tab=preparer")) continue;
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `${w}` }, { mobile: w < 600 }); configs++;
       }
@@ -176,7 +179,8 @@ async function app(port, credsPath, space, reportPath) {
     // zoom 200 % et 400 % d'un écran de 1 280 px (largeur CSS 640 et 320, facteur 2 et 4)
     for (const [w, h, f] of [[640, 400, 2], [320, 200, 4]]) {
       await t.size(w, h, f);
-      for (const [v, q] of [["dashboard", ""], ["forecasts", ""], ["stocks", "?tab=produits"], ["data", ""], ["sales", ""]]) {
+      for (const [v, q] of [["dashboard", ""], ["forecasts", ""], ["stocks", "?tab=produits"], ["data", ""], ["sales", ""],
+        ["forecasts", FC_FICHE], ["events", ""]]) {
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `zoom ${f * 100} %` }, { mobile: w < 600 }); configs++;
       }
@@ -313,6 +317,8 @@ async function storesBeyondCap(t, base, space) {
 // serveur et données intacts), raccourcis à une touche désactivables (UX-45). Écriture : aucune (la simulation ne
 // modifie aucune donnée ; le formulaire de décision n'est jamais soumis).
 const FICHE = "?tab=produits&p=M1|LAIT-001";
+// M06-L07 : fiche prévisionnelle d'une série de l'espace audité (même référence que la fiche Stocks)
+const FC_FICHE = "?serie=M1|LAIT-001";
 async function stockAudit(t, base, space, route) {
   let n = 0;
   await t.size(1366, 768);

@@ -92,3 +92,14 @@ accessible et tableau équivalent construits sur les mêmes valeurs. La période
 couleur **et** par le trait (plein, tirets), plus un point creux pour une valeur partielle ; un trou dans la courbe
 signale une valeur inconnue, jamais 0. Barres divergentes étiquetées en valeur.
 Toujours non réalisé : essai avec un lecteur d'écran réel (§5).
+
+## 7. Résultats L07 (31/12/2026)
+
+Audit `a11y_m06_l04.mjs` étendu à l'univers Prévoir (horizon non évalué `forecasts?h=28`, « Préparer les prévisions »
+`models?tab=preparer`, fiche prévisionnelle `forecasts?serie=…`, Événements au zoom) : rapide et complet **24/24,
+0 constat** (complet : 292 configurations, 370,9 s), négatif 13/13 (`captures/l07/audit_l07_rapide.json`,
+`audit_l07_complet.json`). Graphique signature : nom accessible et tableau équivalent sur les mêmes valeurs (absence =
+« non disponible ») ; observé et prévision distingués par la couleur **et** le trait ; zone non évaluée nommée dans le
+tracé, l'info-bulle et le tableau ; horizons non évalués signalés par un texte, jamais par la couleur seule. Observé
+sur captures : 320, 390, 768, 1 366, 1 920 px, clair et sombre. Toujours non réalisé : essai avec un lecteur d'écran
+réel (§5).

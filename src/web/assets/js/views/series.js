@@ -111,13 +111,13 @@ function render(panel, c, d, card = {}) {
   const fiab = mt === 0 ? "Horizon non évalué : l'erreur n'a pas pu être mesurée sur assez de données."
     : H > mt ? `Erreur mesurée jusqu'à J+${mt} ; au-delà, prévision indicative.` : `Horizon évalué (J+1 à J+${mt}).`;
   const brief = [
-    qLine("Combien ?", `${num(total)}${U(total)} au total, du ${esc(dateWeek(d.forecast[0]?.date))} au ${esc(dateWeek(d.forecast[H - 1]?.date))}.`),
+    qLine("Combien ?", `${num(total)}${uTxt(total) ? `\u00a0${esc(uTxt(total))}` : ""} au total, du ${esc(dateWeek(d.forecast[0]?.date))} au ${esc(dateWeek(d.forecast[H - 1]?.date))}`.replace(/([^.])$/, "$1.")),
     qLine("Par rapport à avant ?", prevH > 0 ? `${delta((total - prevH) / prevH)} vs ${num(prevH)} sur les ${H} derniers jours.` : `Ventes des ${H} derniers jours : ${num(prevH)} ; variation non calculable.`),
     qLine("Comment ?", mainM.map((m) => `${esc(METHOD[m.method]?.short || m.label)}${meths.length > 1 ? ` (${m.days} j)` : ""}`).join(", ") + (card.model?.label ? ` · modèle ${esc(card.model.label)}` : "")),
     qLine("Avec quelle fiabilité ?", `${esc(fiab)} ${(perWeek ? d.test.weekly_wape : d.test.wape) == null ? "Écart habituel non mesuré pour ce produit." : `Écart habituel ${pct(perWeek ? d.test.weekly_wape : d.test.wape)}${perWeek ? " sur la semaine" : " par jour"}, mesuré sur des mois jamais vus.`}`),
     qLine("Les promotions comptent-elles ?", pl.promotions_used ? "Oui : le modèle actif lit les promotions déclarées dans votre plan." : pl.model_reads_plan === null ? "Inconnu : capacités du modèle illisibles." : pl.promotions_learnable === false ? "Non : votre historique ne contient aucune promotion, aucun effet n'a pu être appris." : "Non : le modèle actif n'utilise pas les promotions ; une promotion déclarée ne change pas cette prévision."
       + (d.plan_days ? ` ${d.plan_days} jour(s) de votre plan sur la période.` : "")),
-    qLine("Même période l'an dernier ?", cmpTot != null ? `${num(cmpTot)}${U(cmpTot)} (${esc(card.comparable.label)}).` : "Non disponible : pas d'observation sur les mêmes jours, 52 semaines plus tôt."),
+    qLine("Même période l'an dernier ?", cmpTot != null ? `${num(cmpTot)}${uTxt(cmpTot) ? `\u00a0${esc(uTxt(cmpTot))}` : ""} (${esc(card.comparable.label)}).` : "Non disponible : pas d'observation sur les mêmes jours, 52 semaines plus tôt."),
     factsHtml(c, card, { U }),
   ].join("");
   $("#sd-body", panel).innerHTML = `

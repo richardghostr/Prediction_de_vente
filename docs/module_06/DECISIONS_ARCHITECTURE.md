@@ -81,3 +81,17 @@
 | D-M06-67 | Prix-volume seulement sur les références dont **tous** les jours de vente des deux périodes ont un prix observé ; un prix reporté rend la référence « non décomposable » (montant compté, jamais réparti) | adoptée (L06) | rigueur ; limite documentée |
 | D-M06-68 | Synthèse des analyses : au plus 3 phrases déterministes (total, hausse et baisse les plus fortes, périmètre), formule « sans cause établie » obligatoire, aucun LLM | adoptée (L06) | mission L06-J |
 | D-M06-69 | Catégories : indisponibles tant que l'import ne publie pas de catégorie ; jamais déduites des codes | adoptée (L06) | contrat §6 |
+
+## M06-L07 — univers Prévoir (31/12/2026)
+
+| ID | Décision | Statut | Source |
+|---|---|---|---|
+| D-M06-70 | Contrat d'analyse 1.1 : variations classées sur les références comparables ; nouvelles, absentes, inconnues hors classement ; résidu prix-volume publié | adoptée (L07-A) | FIN-01 |
+| D-M06-71 | Lectures de présentation `previsions-interface/1` (`src/serve/forecast_view.py`, trois routes GET) ; aucune route d'écriture ; ajouts en fin de `GET …/forecasts` seulement | adoptée | `CONTRAT_INTERFACE_PREVISIONS.md` |
+| D-M06-72 | Univers Prévoir en quatre destinations (Prévisions, Événements à venir, Fiabilité des modèles, Préparer les prévisions = `models?tab=preparer`) ; `activeItem` préfère l'onglet exact ; anciennes ancres valides | adoptée | mission L07-B |
+| D-M06-73 | Horizons : accès 7/14/28/56 propres à la page (paramètre `h`), statut lu dans le run, 90 j annoncé « non servi » ; `measuredThrough = 0` si l'horizon d'entraînement n'est pas qualifié | adoptée | UX-63 |
+| D-M06-74 | Page Prévisions en six zones ; synthèse ≤ 3 phrases, même arrondi que les indicateurs ; produits à examiner par motif, sans score ; seuil d'affichage ±50 % | adoptée | mission L07-C |
+| D-M06-75 | Graphique signature dans `charts_fc.js` chargé avec la vue ; fourchette seulement publiée ; une unité à la fois ; promotions en repères verticaux | adoptée | mission L07-E |
+| D-M06-76 | « Promotions prises en compte » = modèle qui lit le plan ET promotions planifiées ET apprenables ; catalogue des capacités dérivé de `registry.COVARIATE_MODELS` | adoptée | UX-62 |
+| D-M06-77 | Fiche prévisionnelle en dix questions sur `/forecasts/card` ; zéro ≠ abstention ; aucune quantité à commander ; retour à la prévision de référence efface le scénario | adoptée | mission L07-F |
+| D-M06-78 | Bouton d'entraînement non proposé à un rôle connu sans droit `train` (le serveur reste l'autorité) ; étapes réelles, aucun pourcentage | adoptée | mission L07-K |

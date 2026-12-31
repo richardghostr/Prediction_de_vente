@@ -201,3 +201,21 @@ compréhension.
 
 Toujours ouverts : texte serveur concaténé « Stock actuel inconnu.; … » ; formulaire de préparation avec des noms de
 champs techniques (lot L08) ; essai avec un lecteur d'écran réel (NVDA absent du poste) ; UX-59.
+
+## L07 — univers Prévoir et consolidation L06 (31/12/2026)
+
+| ID | Défaut | Statut après L07 |
+|---|---|---|
+| FIN-01 | Analyses : une référence passée de 42 à « inconnu » comptée comme une baisse de 42 | **résolu** (contrat d'analyse 1.1) : hausses et baisses classées sur les seules références comparables ; nouvelles, absentes et non comparables publiées à part (`by_class`, somme = variation des totaux connus) ; 12 tests dont une propriété aléatoire |
+| UX-59 | Première ouverture des analyses à 10 000 références | **partiellement résolu** : lecture typée `read_table` 6 248 → 4 799 ms (−23 %, même processus) ; analyse à froid 213 ms, pire filtre 129 ms, pic 908 Mio ; préchauffage écarté (il ferait tourner le cache entre espaces). Réserve maintenue |
+| UX-60 | Lecteur M03 (`delta.read_sales_csv`, `to_numeric`) : 17 % des flottants longs relus à 1 ulp, contrairement à sa docstring | **constaté, non modifié** (moteur M03 hors périmètre) ; les analyses lisent la version par `read_table` (`float_precision="round_trip"`), équivalence testée |
+| UX-61 | Badge « Prix fixé dans votre plan … pris en compte » : faux, un prix de plan n'est jamais lu (dernier prix connu prolongé, D-M04-21) | **résolu** : « Prix non utilisé » ; le plan n'accepte d'ailleurs que les promotions (`plannable`) |
+| UX-62 | « Promotions prises en compte » dès que le modèle lit la colonne, même sans aucune promotion dans l'historique (aucun effet appris) | **résolu** (`promotions_learnable`) ; trouvé pendant la recette L07 |
+| UX-63 | Avertissement « non évalué » seulement au-delà de J+7, alors que J+7 lui-même peut ne pas être qualifié (84 lignes < 200) | **résolu** : statut de chaque horizon lu dans le run, zone non évaluée dès l'origine, indicateur d'erreur marqué « indicatif » |
+| UX-64 | Horizon 56 j : motif citant la fenêtre de 90 j sans le dire | **résolu** (« mesure à 90 jours : … ») |
+| UX-65 | Fiche : « 80pièces », « 4 sept.. » ; promotions d'un jour invisibles sur le graphique (zone de largeur nulle) | **résolu** (relu sur captures) |
+
+Ouverts : UX-59 (réserve) ; UX-60 (M03) ; simulation de promotion proposée par la fiche quand le modèle lit la colonne
+mais qu'aucune promotion n'a été apprise (comportement M04 antérieur : le message `plan_used` reste exact, la fiche dit
+« aucun effet n'a pu être appris ») ; abstention et modèle lisant réellement les promotions non observés sur un
+entraînement réel (le moteur a retenu ETS sur le jeu L07) ; essai avec un lecteur d'écran réel.

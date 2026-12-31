@@ -1,0 +1,197 @@
+{
+ "ok": 17,
+ "total": 17,
+ "scenarios": [
+  {
+   "scenario": 3,
+   "nom": "données autorisées sans modèle",
+   "ok": true,
+   "observe": {
+    "status": 409,
+    "detail": "Aucun modèle entraîné dans cet espace."
+   }
+  },
+  {
+   "scenario": 8,
+   "nom": "historique trop court pour entraîner",
+   "ok": true,
+   "observe": {
+    "status": 409,
+    "detail": "Aucune donnée importée dans cet espace."
+   }
+  },
+  {
+   "scenario": 4,
+   "nom": "modèle actif",
+   "ok": true,
+   "observe": "lightgbm"
+  },
+  {
+   "scenario": 5,
+   "nom": "modèle obsolète (version antérieure)",
+   "ok": true,
+   "observe": {
+    "run_version": "dsv-0a89d320e47a0a395bf56f7b",
+    "current_version": "dsv-d61affa71fe828eb9f31b79a",
+    "current_status": "ok",
+    "aligned": false
+   }
+  },
+  {
+   "scenario": 18,
+   "nom": "devises mixtes jamais additionnées",
+   "ok": true,
+   "observe": [
+    "EUR",
+    "XOF"
+   ]
+  },
+  {
+   "scenario": 10,
+   "nom": "produit entièrement nul (Z1)",
+   "ok": true,
+   "observe": {
+    "forecast": 3,
+    "abstained": 0,
+    "fallback": 0,
+    "zero_rule": 1
+   }
+  },
+  {
+   "scenario": 26,
+   "nom": "horizon non évalué (même J+7)",
+   "ok": true,
+   "observe": {
+    "7": "non évalué",
+    "14": "non évalué",
+    "28": "non évalué",
+    "56": "non évalué",
+    "90": "non servi"
+   }
+  },
+  {
+   "scenario": 25,
+   "nom": "horizon évalué",
+   "ok": true,
+   "observe": {
+    "7": "évalué",
+    "14": "non évalué",
+    "28": "non évalué",
+    "56": "non évalué",
+    "90": "non servi"
+   }
+  },
+  {
+   "scenario": 21,
+   "nom": "modèle ignorant les promotions",
+   "ok": true,
+   "observe": {
+    "model": "ets",
+    "events": 7
+   }
+  },
+  {
+   "scenario": 19,
+   "nom": "promotion connue (plan déposé, dans la période)",
+   "ok": true,
+   "observe": {
+    "repli": 2,
+    "evolution": 1,
+    "promotion": 3
+   }
+  },
+  {
+   "scenario": 23,
+   "nom": "prévision de secours",
+   "ok": true,
+   "observe": {
+    "forecast": 11,
+    "abstained": 0,
+    "fallback": 2,
+    "zero_rule": 0
+   }
+  },
+  {
+   "scenario": 9,
+   "nom": "produit nouveau (fiche : historique court, méthode de repli)",
+   "ok": true,
+   "observe": {
+    "history": {
+     "first_date": "2025-08-12",
+     "last_date": "2025-08-21",
+     "days": 10,
+     "last_sale": "2025-08-21",
+     "ends_before_data_end": false,
+     "data_end": "2025-08-21"
+    },
+    "methods": [
+     {
+      "method": "historique_serie",
+      "label": "repli : niveau récent de la série",
+      "days": 14
+     }
+    ]
+   }
+  },
+  {
+   "scenario": 15,
+   "nom": "jours sans ligne comptés, jamais des ventes nulles",
+   "ok": true,
+   "observe": {
+    "window_days": 56,
+    "rows": 10,
+    "observed": 10,
+    "stockout": 0,
+    "closed": 0,
+    "unknown": 0,
+    "missing_days": 46
+   }
+  },
+  {
+   "scenario": 28,
+   "nom": "intervalle indisponible, motif écrit",
+   "ok": true,
+   "observe": [
+    "fourchette publiée au niveau de l'entreprise seulement : aucune fourchette pour un magasin (les fourchettes de produits ne s'additionnent pas)"
+   ]
+  },
+  {
+   "scenario": 36,
+   "nom": "prévisions réellement émises listées (métadonnées)",
+   "ok": true,
+   "observe": {
+    "total": 3
+   }
+  },
+  {
+   "scenario": 37,
+   "nom": "export CSV lisible, une ligne par série prévue",
+   "ok": true,
+   "observe": {
+    "colonnes": [
+     "date",
+     "store_id",
+     "product_id",
+     "h",
+     "quantite_prevue",
+     "mediane",
+     "bas_80",
+     "haut_80",
+     "bas_95",
+     "haut_95",
+     "fourchette",
+     "unite",
+     "on_promo",
+     "evaluation"
+    ],
+    "lignes": 154
+   }
+  },
+  {
+   "scenario": 31,
+   "nom": "autre organisation : lecture refusée",
+   "ok": true,
+   "observe": 404
+  }
+ ]
+}
