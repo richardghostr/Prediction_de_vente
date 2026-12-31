@@ -101,3 +101,18 @@ test("horizon mesuré : J+7 non qualifié → aucune échéance mesurée, zone n
   assert.equal(m.lastEval, "2025-08-22");
   assert.ok(signatureRows(m, { evaluated: 0 }).slice(1).every((r) => /non évalué/.test(r[1])));
 });
+
+// M06-L08 (D-M06-81) : période précédente incomplète
+import { previousWindow, compareToPrevious, nOf } from "../../src/web/assets/js/fc_logic.js";
+test("période précédente : jours calendaires, jours inconnus jamais comptés pour 0", () => {
+  const hist = [{ date: "2025-08-01", y: 10 }, { date: "2025-08-20", y: 4 }, { date: "2025-08-21", y: null }, { date: "2025-08-22", y: 6 }];
+  const pw = previousWindow(hist, 7, "2025-08-22");
+  assert.deepEqual(pw, { sum: 10, observed: 2, expected: 7, complete: false });   // le 1er août est hors fenêtre
+  const c = compareToPrevious(27, pw);
+  assert.equal(c.kind, "partielle"); assert.equal(c.pct, null); assert.ok(Math.abs(c.arith - 1.7) < 1e-9);
+  const full = previousWindow([1, 2, 3, 4, 5, 6, 7].map((d) => ({ date: `2025-08-0${d}`, y: 2 })), 7);
+  assert.equal(full.complete, true); assert.equal(compareToPrevious(21, full).kind, "comparable");
+  assert.equal(compareToPrevious(5, previousWindow([], 7, "2025-08-22")).kind, "indisponible");
+  assert.equal(compareToPrevious(5, { sum: 0, observed: 7, expected: 7, complete: true }).kind, "indisponible");
+  assert.equal(nOf(1, "jour", "jours"), "1\u00a0jour"); assert.equal(nOf(3, "jour", "jours"), "3\u00a0jours"); assert.equal(nOf(0, "jour", "jours"), "0\u00a0jour");
+});

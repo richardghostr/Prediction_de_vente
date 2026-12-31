@@ -24,9 +24,12 @@ export const REVIEW = {
   promotion: { title: "Promotion déclarée", text: "Une promotion de votre plan tombe dans la période." },
 };
 
-/** Statut d'évaluation lisible ; `status` vient du run (jamais déduit d'un autre horizon). */
-export function evalState(status) {
+/** Statut d'évaluation lisible ; `status` vient du run (jamais déduit d'un autre horizon). M06-L08 (D-M06-80) :
+ *  `kind` (publié par le serveur) distingue une mesure insuffisante d'un horizon au-delà de l'entraînement. */
+export function evalState(status, kind) {
   if (status === "évalué") return { label: "évalué", tone: "good" };
+  if (kind === "mesure_insuffisante") return { label: "mesure insuffisante", tone: "warning" };
+  if (kind === "au_dela") return { label: "au-delà de l'entraînement", tone: "warning" };
   if (status === "partiellement évalué") return { label: "partiellement évalué", tone: "warning" };
   if (status === "non servi") return { label: "non proposé", tone: "" };
   return { label: "non évalué", tone: "warning" };
@@ -43,7 +46,7 @@ export function measuredThrough(c) {
 /** Accès rapides : seuls les horizons servis ; l'état d'évaluation de chacun ; 90 j annoncé non servi. */
 export function horizonChoices(ctx, current) {
   const states = ctx?.horizons || [];
-  const served = states.filter((s) => s.served).map((s) => ({ ...s, on: s.days === current, ev: evalState(s.status) }));
+  const served = states.filter((s) => s.served).map((s) => ({ ...s, on: s.days === current, ev: evalState(s.status, s.kind) }));
   const off = states.filter((s) => !s.served);
   return { served, off };
 }
@@ -96,6 +99,7 @@ export function decisionSummary(o, { q = (v) => String(v), d = (x) => x } = {}) 
     const u = units[0];
     let s = `Ventes prévues du ${d(c.start)} au ${d(c.end)} : ${q(u.forecast, u.unit)}`;
     if (u.delta_pct != null) s += `, ${pctTxt(u.delta_pct)} par rapport aux ${c.horizon} jours précédents`;
+    else if (u.previous_days && !u.previous_days.complete) s += ` ; période précédente incomplète (${u.previous_days.observed} jours-séries connus sur ${u.previous_days.expected}) : aucune évolution comparable`;
     if (k.totals?.partial) s += " (total partiel)";
     out.push(`${s}.`);
   } else if (units.length > 1) {
@@ -172,3 +176,34 @@ export function signatureRows(m, { q = (v) => String(v), d = (x) => x, NA = "non
   }
   return rows;
 }
+
+// ------------------------------------------------------------------ M06-L08 (D-M06-81) : comparaison à la période précédente
+const DAY = 864e5;
+const utc = (s) => Date.parse(`${String(s).slice(0, 10)}T00:00:00Z`);
+
+/** Ventes CONNUES des `H` jours calendaires qui finissent à `end` (date de fin des données ; à défaut, dernier jour de
+ *  l'historique). Un jour sans ligne ou au statut inconnu n'est jamais compté pour 0 : il manque à l'effectif. */
+export function previousWindow(hist, H, end) {
+  const last = end || (hist || []).at(-1)?.date;
+  if (!last || !(H > 0)) return { sum: null, observed: 0, expected: H || 0, complete: false };
+  const e = utc(last), s = e - (H - 1) * DAY;
+  let sum = 0, observed = 0;
+  for (const r of hist || []) {
+    const t = utc(r.date);
+    if (t >= s && t <= e && typeof r.y === "number" && Number.isFinite(r.y)) { sum += r.y; observed++; }
+  }
+  return { sum: observed ? sum : null, observed, expected: H, complete: observed === H };
+}
+
+/** Comparaison prévision / période précédente : `comparable` (période complète, base > 0), `partielle` (des jours
+ *  manquent : l'écart arithmétique sur les valeurs disponibles est donné À PART, jamais comme une évolution),
+ *  `indisponible` (aucune vente connue, ou base nulle). */
+export function compareToPrevious(total, pw) {
+  if (total == null || !pw || !pw.observed) return { kind: "indisponible", pct: null, arith: null };
+  const arith = pw.sum > 0 ? (total - pw.sum) / pw.sum : null;
+  if (!pw.complete) return { kind: "partielle", pct: null, arith };
+  return arith == null ? { kind: "indisponible", pct: null, arith: null } : { kind: "comparable", pct: arith, arith };
+}
+
+/** Accord français (pluriel à partir de 2) : « 1 jour », « 3 jours », « 0 jour ». */
+export const nOf = (n, one, many) => `${new Intl.NumberFormat("fr-FR").format(n)}\u00a0${Math.abs(n) >= 2 ? many : one}`;

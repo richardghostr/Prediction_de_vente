@@ -145,3 +145,32 @@ def test_review_groups_have_declared_order_and_no_risk_score(svc):
             v = [abs(it["delta_pct"]) for it in g["items"]]
             assert v == sorted(v, reverse=True)
     assert np.isfinite(o["kpis"]["series"]["forecast"])
+
+
+def test_previous_period_counts_known_days_and_never_compares_an_incomplete_window(svc):
+    """M06-L08 (D-M06-81) : un jour inconnu de la période précédente n'est jamais compté pour 0 ; sans période
+    complète, aucune évolution comparable n'est publiée (l'écart arithmétique est donné à part)."""
+    from src.serve import forecast_view as fv
+    ctx = svc.get_ctx("demo")
+    cfg = ctx.cfg
+    D = cfg.data
+    h = svc.history(ctx)
+    last = h[D.date_col].max()
+    for H in (7, 28):
+        tab = svc.forecast_table(ctx, H)
+        w = h[(h[D.date_col] >= last - np.timedelta64(H - 1, "D")) & (h[D.date_col] <= last)]
+        obs = w.groupby(svc._key(w, cfg))[D.target].count()
+        for r in tab["rows"]:
+            assert r["previous_days"] == int(obs.get(r["key"], 0)) <= H
+            if r["previous_days"] < H:
+                assert r["delta_pct"] is None
+            else:
+                assert r["delta_pct_available"] is None
+        o = fv.overview(ctx, H)
+        for u in o["kpis"]["by_unit"]:
+            pdays = u["previous_days"]
+            assert pdays["expected"] == u["series"] * H and 0 <= pdays["observed"] <= pdays["expected"]
+            assert (u["delta_pct"] is None) or pdays["complete"]
+        rev = next((g for g in o["review"]["groups"] if g["id"] == "evolution"), None)
+        if rev:
+            assert all(it["delta_pct"] is not None for it in rev["items"])

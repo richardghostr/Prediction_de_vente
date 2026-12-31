@@ -10,13 +10,13 @@ import { unitWord } from "./stk/common.js";
 
 const seq = latest();
 const NO_UNIT = "__aucune__";
-const unitName = (u) => (u === NO_UNIT ? "unité non déclarée" : unitWord(2, u));
-const curName = (c) => (c === NO_UNIT ? "devise non renseignée" : c);
+const unitName = (u) => (u === NO_UNIT ? "unité non précisée" : unitWord(2, u));
+const curName = (c) => (c === NO_UNIT ? "devise non précisée" : c);
 
 function fmtFor(a, measure = a.measure) {
   if (measure === "revenue") {
     const cur = a.filters.currency;
-    return (v) => (v == null ? NA : cur && cur !== NO_UNIT ? money(v, false, cur) : `${num(v)} (devise non renseignée)`);
+    return (v) => (v == null ? NA : cur && cur !== NO_UNIT ? money(v, false, cur) : `${num(v)} (devise non précisée)`);
   }
   const u = a.filters.unit;
   return (v) => (v == null ? NA : `${num(v)}${u && u !== NO_UNIT ? `\u00a0${unitWord(v, u)}` : ""}`);

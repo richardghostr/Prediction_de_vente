@@ -79,16 +79,25 @@ export const num = (v, d) => {
 };
 export const compact = (v) => v == null ? "—" :
   new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
-// M04-L10 (ML-38) : la devise vient des données ; inconnue → « ¤ » (signe monétaire générique), jamais l'euro supposé.
-export const money = (v, compactForm = false, cur = null) => {
-  if (v == null) return "—";
+// M04-L10 (ML-38) : la devise vient des données, jamais l'euro supposé. M06-L08 (D-M06-79) : une devise absente est
+// ANNONCÉE en toutes lettres (« devise non précisée »), plus par le signe générique « ¤ » qui passait pour une devise.
+/** Montant en deux parties : `value` (nombre, avec symbole si la devise est un code ISO reconnu), `note` (texte à
+ *  afficher à côté quand la devise est absente ; vide sinon). Une devise écrite autrement qu'en code ISO reste écrite
+ *  telle quelle, jamais convertie. */
+export const moneyParts = (v, compactForm = false, cur = null) => {
+  if (v == null) return { value: "—", note: "" };
   const opts = { maximumFractionDigits: compactForm ? 1 : 0, notation: compactForm ? "compact" : "standard" };
   const c = cur == null ? "" : String(cur).trim();
   if (/^[A-Za-z]{3}$/.test(c)) {
     // D-M06-40 : espace insécable normale avant le symbole (l'espace fine reste entre les milliers)
-    try { return new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v).replace(/\u202f(?=\D)/g, "\u00a0"); } catch { /* code non reconnu */ }
+    try { return { value: new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v).replace(/\u202f(?=\D)/g, "\u00a0"), note: "" }; } catch { /* code non reconnu */ }
   }
-  return `${new Intl.NumberFormat("fr-FR", opts).format(v)}\u00a0${c || "¤"}`;
+  const n = new Intl.NumberFormat("fr-FR", opts).format(v);
+  return c ? { value: `${n}\u00a0${c}`, note: "" } : { value: n, note: "devise non précisée" };
+};
+export const money = (v, compactForm = false, cur = null) => {
+  const p = moneyParts(v, compactForm, cur);
+  return p.note ? `${p.value} (${p.note})` : p.value;
 };
 // D-M06-40 : espace insécable normale avant « % » (l'espace fine d'Intl disparaît en gras avec Inter)
 export const pct = (v, d = 1) => v == null ? "—" :

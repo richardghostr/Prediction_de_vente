@@ -1061,6 +1061,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     last = h[D.date_col].max()
     H = int(horizon)
     prev = _window_sum(h, cfg, last - pd.Timedelta(days=H - 1), last)
+    # M06-L08 (D-M06-81) : jours connus de la période précédente ; variation publiée seulement si elle est complète
+    _w = h[(h[D.date_col] >= last - pd.Timedelta(days=H - 1)) & (h[D.date_col] <= last)]
+    prev_obs = _w.groupby(_key(_w, cfg))[D.target].count()
     test = test_report(ctx, run["run_id"])
     by_series = {r["series_key"]: r for r in (test["analysis"]["by_series"] if test else [])}
 
@@ -1107,7 +1110,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         rows.append({
             "key": k, "store": first.at[k, D.series_cols[0]], "product": first.at[k, D.series_cols[-1]],
             "forecast": _f(f), "previous": _f(p), "revenue": _f(rev[k]) if rev is not None else None,
-            "delta_pct": _f((f - p) / p) if p and p > 0 else None,
+            "delta_pct": (_f((f - p) / p) if p and p > 0 else None) if int(prev_obs.get(k, 0)) == H else None,
+            "previous_days": int(prev_obs.get(k, 0)),
+            "delta_pct_available": (_f((f - p) / p) if p and p > 0 else None) if int(prev_obs.get(k, 0)) < H else None,
             "wape": _f(w), "bias": _f(t.get("bias_pct")), "reliability": reliability(_f(w)),
             "weekly_wape": _f(ww), "reliability_week": reliability(_f(ww)) if ww is not None else None,
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),

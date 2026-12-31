@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import re
 import numpy as np
 import pandas as pd
 
@@ -52,26 +53,80 @@ def _date(ts) -> str:
 
 
 # ----------------------------------------------------------------------------------------------- contexte
+_PLURAL_RUN = re.compile(r"(\d[\d\u202f\u00a0 ]*)((?:\s+[\wÀ-ÿ'’-]+\(s\))+)")
+
+
+def agree(text: Optional[str]) -> Optional[str]:
+    """M06-L08 (D-M06-80) : accorde les « mot(s) » d'un motif publié par le moteur selon le nombre qui les précède
+    (« 1 origine(s) » → « 1 origine », « 84 ligne(s) prévue(s) » → « 84 lignes prévues »). Présentation seulement :
+    le motif enregistré dans le run n'est jamais réécrit."""
+    if not text:
+        return text
+
+    def fix(m: "re.Match[str]") -> str:
+        n = float(re.sub(r"[\u202f\u00a0 ]", "", m.group(1)) or 0)
+        return m.group(1) + m.group(2).replace("(s)", "s" if abs(n) >= 2 else "")
+    return _PLURAL_RUN.sub(fix, text)
+
+
+_ROWS_RE = re.compile(r"(\d+) ligne\(s\) prévue\(s\) admissible\(s\) \(minimum (\d+)\)")
+_ORIG_RE = re.compile(r"(\d+) origine\(s\) de validation dont la fenêtre de (\d+) jours est complète \(minimum (\d+)\)")
+
+
+def _plain_insufficient(motif: Optional[str]) -> str:
+    """Explication métier courte d'une mesure insuffisante (mode simple) ; le détail reste dans `motif`."""
+    m = _ROWS_RE.findall(motif or "")
+    if m:
+        n, mn = min(int(a) for a, _ in m), int(m[0][1])
+        word = "prévision comparable" if n < 2 else "prévisions comparables"
+        return (f"trop peu de prévisions comparables aux ventes réelles pour mesurer l'erreur ({n} {word}, "
+                f"il en faut au moins {mn})")
+    o = _ORIG_RE.search(motif or "")
+    if o:
+        n, h, mn = int(o.group(1)), o.group(2), int(o.group(3))
+        per = "période" if n < 2 else "périodes"
+        return (f"historique de test trop court : {n} {per} de {h} jours entièrement observée{'s' if n >= 2 else ''}, "
+                f"il en faut au moins {mn}")
+    return "mesure insuffisante sur vos données"
+
+
 def horizon_states(run: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Statut MESURÉ de chaque accès rapide, lu dans le run (jamais étendu d'un horizon à un autre)."""
+    """Statut MESURÉ de chaque accès rapide, lu dans le run (jamais étendu d'un horizon à un autre).
+
+    M06-L08 (D-M06-80) : `kind` distingue les situations que le seul statut « non évalué » confondait :
+    `evalue` (mesuré), `mesure_insuffisante` (dans l'horizon d'entraînement, mais pas assez de données pour mesurer),
+    `au_dela` (au-delà de l'horizon d'entraînement, sans mesure propre), `non_servi` (90 jours). `training_horizon`
+    est l'horizon d'entraînement du run : ce n'est PAS un horizon évalué. `plain` : phrase métier (mode simple) ;
+    `motif` : détail du moteur, accordé."""
     from src.inference.predict import horizon_qualification
     Hev = int(run["spec"]["horizon"])
     out = []
     for hz in QUICK_HORIZONS:
         q = horizon_qualification(run, hz)
         if q is not None and int(q.get("horizon", -1)) == hz:
-            status, motif = q.get("status"), q.get("motif")
+            status, motif = q.get("status"), agree(q.get("motif"))
+            if status == "évalué":
+                kind, plain = "evalue", "erreur mesurée sur des mois jamais vus par le modèle"
+            elif hz <= Hev:
+                kind, plain = "mesure_insuffisante", _plain_insufficient(q.get("motif"))
+            else:
+                kind, plain = "au_dela", (f"au-delà des {Hev} jours pour lesquels le modèle a été entraîné : "
+                                          + _plain_insufficient(q.get("motif")))
         elif hz <= Hev:
             status, motif = "évalué", None
+            kind, plain = "evalue", "mesuré dans le test à l'horizon d'entraînement"
         else:
             # aucune mesure propre à cet horizon : la qualification couvrante (plus longue) est citée comme telle
-            motif = f"au-delà de l'horizon évalué ({Hev} jours)"
+            motif = f"au-delà de l'horizon d'entraînement ({Hev} jours)"
             if q and q.get("motif"):
-                motif += f" ; mesure à {q.get('horizon')} jours : {q['motif']}"
-            status = "non évalué"
-        out.append({"days": hz, "status": status, "motif": motif, "served": hz <= SERVER_MAX_HORIZON})
-    out.append({"days": 90, "status": "non servi", "served": False,
-                "motif": f"le service de prévision de l'interface accepte au plus {SERVER_MAX_HORIZON} jours"})
+                motif += f" ; mesure à {q.get('horizon')} jours : {agree(q['motif'])}"
+            status, kind = "non évalué", "au_dela"
+            plain = f"au-delà des {Hev} jours pour lesquels le modèle a été entraîné : erreur non mesurée"
+        out.append({"days": hz, "status": status, "kind": kind, "motif": motif, "plain": plain,
+                    "training_horizon": Hev, "served": hz <= SERVER_MAX_HORIZON})
+    out.append({"days": 90, "status": "non servi", "kind": "non_servi", "served": False, "training_horizon": Hev,
+                "motif": f"le service de prévision de l'interface accepte au plus {SERVER_MAX_HORIZON} jours",
+                "plain": f"non proposé : l'interface prévoit au plus {SERVER_MAX_HORIZON} jours"})
     return out
 
 
@@ -183,6 +238,10 @@ def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]
     hk = S._key(h, cfg)
     u_of = per.drop_duplicates("series_key").set_index("series_key")["_unit"]
     prev = S._window_sum(h, cfg, last - span, last)
+    # M06-L08 (D-M06-81) : jours CONNUS de la période précédente, par série (un jour sans ligne ou à valeur inconnue
+    # manque à l'effectif, il n'est jamais compté pour 0)
+    _w = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
+    prev_obs = _w.groupby(S._key(_w, cfg))[D.target].count()
     first = last + pd.Timedelta(days=1)
     ly = S._window_sum(h, cfg, first - pd.Timedelta(days=364), first - pd.Timedelta(days=364) + span)
     ly_ok = pd.Timestamp(h[D.date_col].min()) <= first - pd.Timedelta(days=364)
@@ -193,8 +252,16 @@ def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]
         y = ly[ly.index.isin(keys)] if ly_ok else None
         f = float(g["pred"].sum())
         pv = float(p.sum()) if len(p) else None
+        n_obs = int(prev_obs[prev_obs.index.isin(keys)].sum())
+        n_exp = int(len(keys) * H)
+        complete = n_obs == n_exp
+        arith = _f((f - pv) / pv) if pv and pv > 0 else None
         by_unit.append({"unit": None if u == "inconnue" else u, "forecast": _f(f), "previous": _f(pv),
-                        "delta_pct": _f((f - pv) / pv) if pv and pv > 0 else None,
+                        # évolution comparable seulement sur une période précédente complète ; sinon l'écart
+                        # arithmétique sur les valeurs disponibles est publié à part, jamais comme une évolution
+                        "delta_pct": arith if complete else None,
+                        "previous_days": {"observed": n_obs, "expected": n_exp, "complete": complete},
+                        "delta_pct_available": None if complete else arith,
                         "last_year": _f(float(y.sum())) if y is not None and len(y) else None,
                         "series": int(len(keys))})
     rev = None

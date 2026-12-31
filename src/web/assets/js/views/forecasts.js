@@ -5,8 +5,8 @@
 // Contrat : docs/module_06/CONTRAT_INTERFACE_PREVISIONS.md.
 import { api } from "../api.js";
 import {
-  $, $$, dateShort, dateWeek, delta, errorCard, esc, exportButton, icon, money, num, pct, PROFILE, profileBadge,
-  reliaBadge, RELIA, sparkline, storeName
+  $, $$, dateShort, dateWeek, delta, errorCard, esc, exportButton, icon, money, moneyParts, num, pct, spct, PROFILE, profileBadge,
+  reliaBadge, RELIA, plural, sparkline, storeName
 } from "../ui.js";
 import { formatQty, unitKey, unitLabel } from "../format.js";
 import { chartAlt, NA } from "../charts.js";
@@ -95,7 +95,7 @@ export async function render(el, c, alive) {
     const m = signatureModel(ch, { evaluated: mt, events: o.events, closed: o.closed_days });
     const u = ch.unit;
     signatureChart(box, m, { fmt: (v) => q(v, u), showLy: $("#fc-ly", el)?.checked ?? false, compact: box.clientWidth < 520 });
-    chartAlt(box, { title: `Ventes observées et prévues${u ? ` (${unitLabel(u, 2)})` : ""}, du ${dd(m.hist[0]?.date || cx.start)} au ${dd(cx.end)}`,
+    chartAlt(box, { title: `Ventes observées et prévues${unitKey(u) ? ` (${unitLabel(u, 2)})` : " (unité non précisée)"}, du ${dd(m.hist[0]?.date || cx.start)} au ${dd(cx.end)}`,
       head: ["Date", "Nature", "Quantité", "Fourchette 80 %", "Même période l'an dernier"],
       rows: signatureRows(m, { q: (v) => q(v, u), d: dateWeek, NA, evaluated: mt }).map((r) => (m.ly ? r : r.slice(0, 4))) });
     if (!m.ly) {
@@ -132,7 +132,7 @@ function contextHtml(c, o, H) {
           ${ms ? `<span class="badge ${ms.tone}">${esc(ms.text)}</span>` : ""}</p></div>
       <div class="fc-hz-box"><span class="scope-k" id="fc-hz-k">Horizon</span>
         <span class="seg" role="group" aria-labelledby="fc-hz-k" id="fc-hz">${hz.served.map((x) => `<button type="button" data-h="${x.days}" class="${x.on ? "on" : ""}" aria-pressed="${x.on}"
-          title="${esc(x.ev.label + (x.motif ? ` : ${x.motif}` : ""))}">${x.days} j${x.ev.label !== "évalué" ? '<span class="fc-hz-ne" aria-hidden="true">·</span>' : ""}<span class="sr-only"> (${esc(x.ev.label)})</span></button>`).join("")}</span>
+          title="${esc(x.ev.label + ((x.plain || x.motif) ? ` : ${x.plain || x.motif}` : ""))}">${x.days} j${x.ev.label !== "évalué" ? '<span class="fc-hz-ne" aria-hidden="true">·</span>' : ""}<span class="sr-only"> (${esc(x.ev.label)})</span></button>`).join("")}</span>
         <span class="xs muted fc-hz-legend">${hz.served.filter((x) => x.ev.label !== "évalué").length ? "· = non évalué" : ""}${hz.off.length ? `${hz.served.some((x) => x.ev.label !== "évalué") ? " · " : ""}90 j non proposé` : ""}</span></div>
     </header>
     ${fresh ? `<p class="banner accent small" role="note">${icon("info")}<span>${esc(fresh)}</span></p>` : ""}
@@ -141,7 +141,7 @@ function contextHtml(c, o, H) {
 
 // ------------------------------------------------------------------------------------- zone 2 : synthèse décisionnelle
 function summaryHtml(o, q, d) {
-  const lines = decisionSummary(o, { q: (v, u) => q(v, u), d });
+  const lines = decisionSummary(o, { q: (v, u) => (unitKey(u) ? q(v, u) : `${num(v)} (unité non précisée)`), d });
   if (!lines.length) return "";
   return `<section class="card fc-summary" aria-label="En bref">${lines.map((l) => `<p>${esc(l)}</p>`).join("")}</section>`;
 }
@@ -152,22 +152,28 @@ function kpisHtml(c, o) {
   const cards = [];
   for (const u of k.by_unit || []) {
     const lbl = unitKey(u.unit) ? unitLabel(u.unit, u.forecast) : "unité non précisée";
+    // D-M06-79 : une unité absente est annoncée (jamais un nombre nu qui passerait pour une unité connue)
+    const uMotif = !unitKey(u.unit) ? (c.expert && cx.units?.motif ? cx.units.motif : "vos données ne précisent pas l'unité de ces quantités") : "";
     cards.push(`<div class="card kpi"><div class="label">Ventes prévues${(k.by_unit.length > 1) ? ` (${esc(lbl)})` : ""}</div>
-      <div class="value num">${esc(num(u.forecast))}${unitKey(u.unit) ? `<span class="unit">${esc(lbl)}</span>` : ""}</div>
-      <div class="foot">${u.previous != null ? `${delta(u.delta_pct)} vs ${esc(num(u.previous))} les ${cx.horizon} jours précédents` : "période précédente non disponible"}
+      <div class="value num">${esc(num(u.forecast))}<span class="unit">${esc(unitKey(u.unit) ? lbl : "unité non précisée")}</span></div>
+      ${uMotif ? `<div class="xs muted" data-unit-unknown>${esc(uMotif.charAt(0).toUpperCase() + uMotif.slice(1))}.</div>` : ""}
+      <div class="foot">${u.previous_days && !u.previous_days.complete && u.previous != null
+        ? `<span class="badge warning">comparaison partielle</span> ${esc(num(u.previous))} connus les ${cx.horizon} jours précédents (${esc(num(u.previous_days.observed, 0))} jours-séries sur ${esc(num(u.previous_days.expected, 0))})${c.expert && u.delta_pct_available != null ? ` · écart arithmétique ${esc(spct(u.delta_pct_available))}, non comparable` : ""}`
+        : u.previous != null ? `${delta(u.delta_pct)} vs ${esc(num(u.previous))} les ${cx.horizon} jours précédents` : "période précédente non disponible"}
         ${u.last_year != null ? `<span>· ${esc(num(u.last_year))} l'an dernier</span>` : ""}${k.totals?.partial ? '<span class="badge warning">partiel</span>' : ""}</div></div>`);
   }
   const rev = k.revenue;
   if (rev?.by_currency?.length) {
     cards.push(`<div class="card kpi"><div class="label">Chiffre d'affaires prévu</div>
-      <div class="value num">${rev.by_currency.map((r) => esc(money(r.known, false, r.currency))).join(" · ")}</div>
-      <div class="foot">${rev.partial ? `<span class="badge warning">partiel</span> ${rev.by_currency.reduce((a, r) => a + r.series_unpriced, 0)} série(s) sans prix connu` : "prix connus de toutes les séries"}
+      <div class="value num">${rev.by_currency.map((r) => { const p = moneyParts(r.known, false, r.currency); return `${esc(p.value)}${p.note ? `<span class="unit">${esc(p.note)}</span>` : ""}`; }).join(" · ")}</div>
+      ${rev.by_currency.some((r) => !r.currency) ? '<div class="xs muted" data-currency-unknown>Vos données ne précisent pas la devise de ces prix : le montant est affiché sans symbole monétaire.</div>' : ""}
+      <div class="foot">${rev.partial ? `<span class="badge warning">partiel</span> ${plural(rev.by_currency.reduce((a, r) => a + r.series_unpriced, 0), "série sans prix connu", "séries sans prix connu")}` : "prix connus de toutes les séries"}
         ${rev.by_currency.length > 1 ? " · devises jamais additionnées" : ""}</div></div>`);
   }
   const sr = k.series || {};
   cards.push(`<div class="card kpi"><div class="label">Séries prévues</div>
     <div class="value num">${esc(num(sr.forecast, 0))}</div>
-    <div class="foot">${sr.abstained ? `<span class="badge critical">${sr.abstained} sans prévision</span>` : ""}${sr.fallback ? `<span class="badge warning">${sr.fallback} en repli</span>` : ""}${sr.zero_rule ? `<span class="badge info">${sr.zero_rule} nulle(s) Z1</span>` : ""}${!sr.abstained && !sr.fallback && !sr.zero_rule ? "toutes prévues par le modèle" : ""}</div></div>`);
+    <div class="foot">${sr.abstained ? `<span class="badge critical">${sr.abstained} sans prévision</span>` : ""}${sr.fallback ? `<span class="badge warning">${sr.fallback} en repli</span>` : ""}${sr.zero_rule ? `<span class="badge info">${plural(sr.zero_rule, "nulle (Z1)", "nulles (Z1)")}</span>` : ""}${!sr.abstained && !sr.fallback && !sr.zero_rule ? "toutes prévues par le modèle" : ""}</div></div>`);
   const er = k.error;
   if (er) {
     cards.push(`<div class="card kpi"><div class="label">Erreur mesurée (semaine)</div>
@@ -305,16 +311,18 @@ function tableZone(box, c, d, o, H) {
     const byUnit = Object.entries(group(fr, "unit"));
     const qtyTxt = byUnit.map(([u, rs]) => {
       const tot = rs.reduce((a, r) => a + (r.forecast || 0), 0), prev = rs.reduce((a, r) => a + (r.previous || 0), 0);
-      return `<b class="num">${num(tot)}</b> ${esc(unitKey(u) ? unitLabel(u, tot) : "(unité non précisée)")} ${fem(u) ? "prévue" : "prévu"}${Math.abs(tot) >= 2 ? "s" : ""} ${byUnit.length === 1 ? delta(prev ? (tot - prev) / prev : null) : ""}`;
+      // D-M06-81 : variation de la sélection seulement si la période précédente est complète pour toutes ses séries
+      const partial = rs.some((r) => r.previous_days != null && r.previous_days < H);
+      return `<b class="num">${num(tot)}</b> ${esc(unitKey(u) ? unitLabel(u, tot) : "(unité non précisée)")} ${fem(u) ? "prévue" : "prévu"}${Math.abs(tot) >= 2 ? "s" : ""} ${byUnit.length === 1 ? (partial ? '<span class="badge warning" title="Des jours de la période précédente sont inconnus pour certaines séries : aucune évolution comparable">comparaison partielle</span>' : delta(prev ? (tot - prev) / prev : null)) : ""}`;
     }).join(" · ") + (byUnit.length > 1 ? ` <span class="muted">(plusieurs unités : jamais additionnées)</span>` : "");
     const byCur = Object.entries(group(fr.filter((r) => r.revenue != null), "currency"));
     const noPrice = fr.filter((r) => r.revenue == null).length;
     const revAmt = byCur.map(([cur, rs]) => `<b class="num">${money(rs.reduce((a, r) => a + r.revenue, 0), false, cur || null)}</b>`).join(" · ")
       + (byCur.length > 1 ? ` <span class="muted">(plusieurs devises : jamais additionnées)</span>` : "");
-    const revTxt = !byCur.length ? (noPrice ? ` · CA prévu inconnu : ${num(noPrice, 0)} série(s) sans prix` : "")
-      : noPrice ? ` · CA prévu <b>partiel</b> : ${revAmt} connu, ${num(noPrice, 0)} série(s) sans prix` : ` · ${revAmt} de CA prévu`;
+    const revTxt = !byCur.length ? (noPrice ? ` · CA prévu inconnu : ${plural(noPrice, "série sans prix", "séries sans prix")}` : "")
+      : noPrice ? ` · CA prévu <b>partiel</b> : ${revAmt} connu, ${plural(noPrice, "série sans prix", "séries sans prix")}` : ` · ${revAmt} de CA prévu`;
     const nAb = filtered.length - fr.length;
-    $("#f-sum", box).innerHTML = `<b>${num(filtered.length, 0)}</b> série(s)${nAb ? ` dont ${nAb} sans prévision (total partiel)` : ""} · ${qtyTxt}${hasRev ? revTxt : ""}${grouped
+    $("#f-sum", box).innerHTML = `<b>${num(filtered.length, 0)}</b> ${filtered.length > 1 ? "séries" : "série"}${nAb ? ` dont ${nAb} sans prévision (total partiel)` : ""} · ${qtyTxt}${hasRev ? revTxt : ""}${grouped
       ? ` <span class="muted" data-sort-grouped="${gk}">· tri par ${gk === "unit" ? "unité" : "devise"} puis par valeur : les ${gk === "unit" ? "quantités d'unités" : "montants de devises"} différentes ne sont pas classées ensemble</span>` : ""}`;
     $$("#f-table th", box).forEach((th) => {
       const on = th.dataset.k === st.sort;
@@ -387,11 +395,13 @@ function cell(k, r) {
     case "store": return `<td class="nowrap">${esc(storeName(r.store))}</td>`;
     // M06-L07 (UX-61) : un prix saisi dans un plan n'est PAS lu par la prévision (dernier prix connu prolongé,
     // D-M04-21) ; une promotion n'est prise en compte que si le modèle actif lit les variables planifiées
-    case "product": return `<td class="strong">${esc(r.product)}${r.plan_promo_days ? ` <span class="badge info" title="Promotion déclarée dans votre plan : ${r.plan_promo_days} jour(s) sur la période. Voir « Événements à venir » pour savoir si le modèle actif la lit.">Promo</span>` : ""}${r.plan_price_days ? ` <span class="badge" title="Prix saisi dans votre plan : ${r.plan_price_days} jour(s). Il n'est pas utilisé par la prévision : le dernier prix connu est prolongé.">Prix non utilisé</span>` : ""}</td>`;
+    case "product": return `<td class="strong">${esc(r.product)}${r.plan_promo_days ? ` <span class="badge info" title="Promotion déclarée dans votre plan : ${plural(r.plan_promo_days, "jour", "jours")} sur la période. Voir « Événements à venir » pour savoir si le modèle actif la lit.">Promo</span>` : ""}${r.plan_price_days ? ` <span class="badge" title="Prix saisi dans votre plan : ${plural(r.plan_price_days, "jour", "jours")}. Il n'est pas utilisé par la prévision : le dernier prix connu est prolongé.">Prix non utilisé</span>` : ""}</td>`;
     case "spark": return `<td>${sparkline(r.spark, r.spark_fc, 132, 28)}</td>`;
     case "forecast": return `<td class="r strong">${esc(formatQty(r.forecast, r.unit))}</td>`;
     case "previous": return `<td class="r muted">${num(r.previous)}</td>`;
-    case "delta_pct": return `<td class="r">${delta(r.delta_pct)}</td>`;
+    case "delta_pct": return r.delta_pct == null && r.previous_days != null && r.delta_pct_available !== undefined && r.delta_pct_available !== null
+      ? `<td class="r"><span class="badge warning" title="${esc(`Période précédente incomplète : ${r.previous_days} jours connus. Aucune évolution comparable.`)}">partielle</span></td>`
+      : `<td class="r">${delta(r.delta_pct)}</td>`;
     case "method": {
       const m = mainMethod(r.methods);
       const M = METHOD[m];

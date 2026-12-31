@@ -11,7 +11,7 @@ import { api } from "../api.js";
 import { trainWithConsent } from "./consent.js";
 import { altTableHtml, compareBars, forecastChart } from "../charts.js";
 import {
-  $, $$, exportButton, clock, date, dateShort, dateWeek, duration, empty, esc, icon, jobProgress, money, num, pct, plainStep,
+  $, $$, exportButton, clock, date, dateShort, dateWeek, duration, empty, esc, icon, jobProgress, money, moneyParts, num, pct, plainStep,
   plural, PROFILE, profileBadge, skeleton, spct, toast, toastError, storeName, seriesLabel,
 } from "../ui.js";
 import { formatNumber, formatQty, unitKey, unitLabel } from "../format.js";
@@ -212,8 +212,8 @@ function kpis(c, s, k, t, run) {
   // Chiffre d'affaires : devise jamais supposée ; prix inconnu ≠ 0 ; devises jamais additionnées
   const fill = c.can?.write ? { href: c.href("fill"), label: "Compléter les prix" } : null;
   if (k.revenue != null) {
-    cells.push(kpiCell({ id: "ca", label: "Chiffre d'affaires prévu", value: esc(money(k.revenue, k.revenue > 1e6, k.revenue_currency)),
-      meta: [k.revenue_currency ? "" : "devise non précisée", "prix connus à l'origine"],
+    cells.push(kpiCell({ id: "ca", label: "Chiffre d'affaires prévu", value: (() => { const p = moneyParts(k.revenue, k.revenue > 1e6, k.revenue_currency); return `${esc(p.value)}${p.note ? `<span class="kc-u">(${esc(p.note)})</span>` : ""}`; })(),
+      meta: ["prix connus à l'origine"],
       foot: k.revenue_prev ? variation((k.revenue - k.revenue_prev) / k.revenue_prev, { sense: "up", label: `vs ${k.horizon} jours précédents` }) : "" }));
   } else if (k.revenue_by_currency) {
     const lines = Object.entries(k.revenue_by_currency).map(([cur, v]) => `<span class="kc-line"><b>${v == null ? "non calculable" : esc(money(v, v > 1e6, cur))}</b></span>`).join("");

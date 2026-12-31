@@ -7,12 +7,12 @@
 import { api } from "../api.js";
 import { bandInfo, bandTexts } from "../bands.js";
 import { unitLabel } from "../format.js";
-import { METHOD, measuredThrough } from "../fc_logic.js";
+import { METHOD, compareToPrevious, measuredThrough, nOf, previousWindow } from "../fc_logic.js";
 import { chartAlt, forecastChart, NA, sweep } from "../charts.js";
 import {
-  $, $$, dateWeek, delta, esc, icon, money, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
-  spct, toast, toastError,
-} from "../ui.js";
+  $, $$, dateWeek, delta, esc, icon, money, moneyParts, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
+  spct, toast, toastError, plural,
+ } from "../ui.js";
 
 export async function openSeries(c, storeId, product) {
   const existing = $(".drawer");
@@ -57,15 +57,28 @@ const qLine = (q, a) => `<div class="fq"><dt>${esc(q)}</dt><dd>${a}</dd></div>`;
 /** Réponses factuelles communes (historique, observations, Z1, stock). */
 function factsHtml(c, card, { U = () => "" } = {}) {
   const h = card.history || {}, ql = card.quality || {};
-  const qual = `${num(ql.observed, 0)} jour(s) observé(s) sur les ${ql.window_days} derniers jours de données`
-    + `${ql.stockout ? `, dont ${ql.stockout} en rupture` : ""}${ql.closed ? ` · ${ql.closed} fermé(s)` : ""}`
-    + `${ql.unknown ? ` · ${ql.unknown} au statut inconnu` : ""}${ql.missing_days ? ` · ${ql.missing_days} sans ligne` : ""}.`;
+  const qual = `${nOf(ql.observed || 0, "jour observé", "jours observés")} sur les ${ql.window_days} derniers jours de données`
+    + `${ql.stockout ? `, dont ${num(ql.stockout, 0)} en rupture` : ""}${ql.closed ? ` · ${nOf(ql.closed, "jour fermé", "jours fermés")}` : ""}`
+    + `${ql.unknown ? ` · ${nOf(ql.unknown, "jour au statut inconnu", "jours au statut inconnu")}` : ""}${ql.missing_days ? ` · ${nOf(ql.missing_days, "jour sans ligne", "jours sans ligne")}` : ""}.`;
   return [
     qLine("Depuis quand ?", `Ventes du ${esc(dateWeek(h.first_date))} au ${esc(dateWeek(h.last_date))}${h.last_sale ? ` ; dernière vente le ${esc(dateWeek(h.last_sale))}` : " ; aucune vente enregistrée"}.${h.ends_before_data_end ? ` <span class="badge warning">s'arrête avant le ${esc(dateWeek(h.data_end))}</span>` : ""}`),
     qLine("Sur quelles observations ?", esc(qual) + (ql.missing_days || ql.unknown ? " Une absence d'observation n'est pas une vente nulle." : "")),
     card.zero_rule?.applied ? qLine("Pourquoi une prévision nulle ?", `Règle Z1 : aucune vente observée sur une longue période. ${esc(card.zero_rule.note)}`) : "",
     qLine("Et pour le stock ?", esc(card.not_an_order)),
   ].join("");
+}
+
+/** M06-L08 (D-M06-81) : phrase « Par rapport à avant ? » ; une période incomplète n'est jamais lue comme une tendance. */
+function cmpText(cmp, pw, H, expert, uTxt) {
+  const q = (v) => `${num(v)}${uTxt(v) ? `\u00a0${esc(uTxt(v))}` : ""}`;
+  if (cmp.kind === "comparable") return `${delta(cmp.pct)} vs ${q(pw.sum)} sur les ${H} derniers jours.`;
+  if (cmp.kind === "partielle") {
+    return `Comparaison partielle : ventes connues sur ${esc(nOf(pw.observed, "jour", "jours"))} seulement des ${H} derniers (${q(pw.sum)}) ; `
+      + "les jours manquants ne sont pas comptés comme des ventes nulles, et aucune évolution comparable n'est calculée."
+      + (expert && cmp.arith != null ? ` Écart arithmétique sur les seules valeurs disponibles : ${spct(cmp.arith)} (non comparable).` : "");
+  }
+  return pw.observed ? `Ventes des ${H} derniers jours : ${q(pw.sum)} ; variation non calculable sur une base nulle.`
+    : `Aucune vente connue sur les ${H} derniers jours : variation non calculable.`;
 }
 
 /** Fiche d'une série SANS prévision : motif, jamais un zéro. */
@@ -81,7 +94,9 @@ function render(panel, c, d, card = {}) {
   const H = d.forecast.length;
   const total = d.forecast.reduce((a, r) => a + (r.y || 0), 0);
   const hist = d.history;
-  const prevH = hist.slice(-H).reduce((a, r) => a + (r.y || 0), 0);
+  // M06-L08 (D-M06-81) : les H jours CALENDAIRES qui finissent à la fin des données ; un jour inconnu n'est pas un 0
+  const pw = previousWindow(hist, H, card.history?.data_end), prevH = pw.sum;
+  const cmp = compareToPrevious(total, pw);
   // M04-L08 (ML-30) : un jour sans prix rend le chiffre d'affaires inconnu (jamais compté pour 0)
   const rev = d.forecast.some((r) => r.revenue == null) ? null : d.forecast.reduce((a, r) => a + r.revenue, 0);
   const kf = d.known_future || [];
@@ -112,11 +127,11 @@ function render(panel, c, d, card = {}) {
     : H > mt ? `Erreur mesurée jusqu'à J+${mt} ; au-delà, prévision indicative.` : `Horizon évalué (J+1 à J+${mt}).`;
   const brief = [
     qLine("Combien ?", `${num(total)}${uTxt(total) ? `\u00a0${esc(uTxt(total))}` : ""} au total, du ${esc(dateWeek(d.forecast[0]?.date))} au ${esc(dateWeek(d.forecast[H - 1]?.date))}`.replace(/([^.])$/, "$1.")),
-    qLine("Par rapport à avant ?", prevH > 0 ? `${delta((total - prevH) / prevH)} vs ${num(prevH)} sur les ${H} derniers jours.` : `Ventes des ${H} derniers jours : ${num(prevH)} ; variation non calculable.`),
+    qLine("Par rapport à avant ?", cmpText(cmp, pw, H, c.expert, uTxt)),
     qLine("Comment ?", mainM.map((m) => `${esc(METHOD[m.method]?.short || m.label)}${meths.length > 1 ? ` (${m.days} j)` : ""}`).join(", ") + (card.model?.label ? ` · modèle ${esc(card.model.label)}` : "")),
     qLine("Avec quelle fiabilité ?", `${esc(fiab)} ${(perWeek ? d.test.weekly_wape : d.test.wape) == null ? "Écart habituel non mesuré pour ce produit." : `Écart habituel ${pct(perWeek ? d.test.weekly_wape : d.test.wape)}${perWeek ? " sur la semaine" : " par jour"}, mesuré sur des mois jamais vus.`}`),
     qLine("Les promotions comptent-elles ?", pl.promotions_used ? "Oui : le modèle actif lit les promotions déclarées dans votre plan." : pl.model_reads_plan === null ? "Inconnu : capacités du modèle illisibles." : pl.promotions_learnable === false ? "Non : votre historique ne contient aucune promotion, aucun effet n'a pu être appris." : "Non : le modèle actif n'utilise pas les promotions ; une promotion déclarée ne change pas cette prévision."
-      + (d.plan_days ? ` ${d.plan_days} jour(s) de votre plan sur la période.` : "")),
+      + (d.plan_days ? ` ${plural(d.plan_days, "jour", "jours")} de votre plan sur la période.` : "")),
     qLine("Même période l'an dernier ?", cmpTot != null ? `${num(cmpTot)}${uTxt(cmpTot) ? `\u00a0${esc(uTxt(cmpTot))}` : ""} (${esc(card.comparable.label)}).` : "Non disponible : pas d'observation sur les mêmes jours, 52 semaines plus tôt."),
     factsHtml(c, card, { U }),
   ].join("");
@@ -125,9 +140,9 @@ function render(panel, c, d, card = {}) {
     <div class="kpis">
       <div class="card kpi"><div class="label">${icon("forecast")}Prévu sur ${H} jours</div>
         <div class="value num">${num(total)}${U(total)}</div>
-        <div class="foot">${delta(prevH > 0 ? (total - prevH) / prevH : null)} vs ${H} derniers jours (${num(prevH)})</div></div>
+        <div class="foot">${cmp.kind === "comparable" ? `${delta(cmp.pct)} vs ${H} derniers jours (${num(prevH)})` : cmp.kind === "partielle" ? `<span class="badge warning">comparaison partielle</span> ${esc(nOf(pw.observed, "jour connu", "jours connus"))} sur ${H}` : `${H} derniers jours : aucune vente connue`}</div></div>
       <div class="card kpi"><div class="label">${icon("coins")}Chiffre d'affaires prévu</div>
-        <div class="value num">${rev == null ? "—" : money(rev, false, d.currency)}</div>
+        <div class="value num">${rev == null ? "—" : (() => { const p = moneyParts(rev, false, d.currency); return `${esc(p.value)}${p.note ? `<span class="unit">${esc(p.note)}</span>` : ""}`; })()}</div>
         <div class="foot">${hasPrice ? "au prix planifié" : pastPrice ? "au dernier prix constaté" : "prix non fourni"}</div></div>
       <div class="card kpi"><div class="label">${icon("target")}Écart habituel</div>
         <div class="value num">${pct(perWeek ? d.test.weekly_wape : d.test.wape)}</div>
@@ -159,8 +174,8 @@ function render(panel, c, d, card = {}) {
           <span id="sd-leg-sc" class="hidden"><i class="swatch" style="background:var(--series-3)"></i>Scénario</span>
         </div>
         ${bt.note ? `<p class="small muted" id="sd-band-note" style="margin:8px 0 0">${esc(bt.note)}</p>` : ""}
-        ${beyond ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Non évalué au-delà de ${d.evaluated_horizon} jours</div>
-          <div class="d">Le modèle a été évalué jusqu'à ${d.evaluated_horizon} jours ; au-delà, la prévision est conservée à titre indicatif et son erreur n'a pas été mesurée.</div></div></div>` : ""}
+        ${beyond ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Au-delà de l'horizon d'entraînement (${d.evaluated_horizon} jours)</div>
+          <div class="d">Le modèle a été entraîné pour prévoir ${d.evaluated_horizon} jours ; au-delà, la prévision est conservée à titre indicatif et son erreur n'a pas été mesurée.</div></div></div>` : ""}
       </div>
     </div>
 
@@ -180,7 +195,7 @@ function render(panel, c, d, card = {}) {
           <thead><tr><th>Jour</th>${hasPrice ? '<th class="r">Prix</th>' : ""}${hasPromo ? `<th>${binaryPromo ? "Promotion" : "Articles en promo"}</th>` : ""}
             <th class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th><th class="r" title="Quantiles 10 % et 90 % étalonnés sur la validation : niveau nominal, pas une garantie">${bi.status === "indisponible" ? "Fourchette" : "Fourchette (80 % nominal)"}</th><th class="r sc hidden">Scénario</th><th class="r sc hidden">Écart</th></tr></thead>
           <tbody>${d.forecast.map((r, i) => `<tr data-i="${i}">
-            <td class="nowrap">${dateWeek(r.date)}${r.closed ? ` <span class="badge" title="Magasin fermé ce jour-là selon vos jours de fermeture : prévision nulle">fermé</span>` : ""}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon évalué : erreur non mesurée">non évalué</span>` : ""}</td>
+            <td class="nowrap">${dateWeek(r.date)}${r.closed ? ` <span class="badge" title="Magasin fermé ce jour-là selon vos jours de fermeture : prévision nulle">fermé</span>` : ""}${r.h > d.evaluated_horizon ? ` <span class="badge info" title="Au-delà de l'horizon d'entraînement : erreur non mesurée">au-delà de l'entraînement</span>` : ""}</td>
             ${hasPrice ? `<td class="r"><input class="input" type="number" step="0.01" min="0.01" name="price" value="${r.price ?? ""}" aria-label="Prix du ${dateWeek(r.date)}"></td>` : ""}
             ${hasPromo ? `<td>${binaryPromo
               ? `<label class="check"><input type="checkbox" name="promo" ${r.promo > 0 ? "checked" : ""}><span class="small">${r.promo > 0 ? "Oui" : "Non"}</span></label>`

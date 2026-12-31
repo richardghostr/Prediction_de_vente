@@ -5,7 +5,7 @@
 // Un prix saisi dans un plan n'est jamais lu par la prévision (dernier prix connu prolongé, D-M04-21).
 import { api } from "../api.js";
 import { planSlot, wirePlan } from "./plan.js";
-import { dateWeek, empty, esc, num } from "../ui.js";
+import { dateWeek, empty, esc, num, plural } from "../ui.js";
 
 const STATUS = [
   ["Déclaré", "présent dans votre plan."],
@@ -53,7 +53,7 @@ function readingHtml(o, c) {
       <div class="card-body"><p>${esc(verdict[2])}</p>
         <p class="small muted" style="margin-top:8px">${esc(p.price_note || "Un prix saisi dans un plan n'est pas lu par la prévision.")}</p>
         <h3 class="small strong" style="margin-top:14px">Promotions déclarées, 28 prochains jours</h3>
-        ${ev.length ? `<ul class="ev-list">${ev.map((e) => `<li><span>${esc(dateWeek(e.date))}</span><span class="muted small">${num(e.promo_series, 0)} série(s)</span>
+        ${ev.length ? `<ul class="ev-list">${ev.map((e) => `<li><span>${esc(dateWeek(e.date))}</span><span class="muted small">${plural(e.promo_series, "série", "séries")}</span>
           <span class="badge ${used ? "good" : unknown ? "warning" : ""}">${used ? "pris en compte" : unknown ? "inconnu" : "ignoré"}</span></li>`).join("")}</ul>`
           : '<p class="small muted">Aucune promotion déclarée sur cette période.</p>'}
         <p class="xs muted" style="margin-top:10px">Tester l'effet d'une promotion sur un produit : ouvrez sa fiche depuis <a href="${c.href("forecasts")}">Prévisions</a> (simulation comparée à la prévision de référence, sans rien enregistrer)${used ? "" : " ; avec ce modèle, le scénario ne changera pas la prévision"}.</p>

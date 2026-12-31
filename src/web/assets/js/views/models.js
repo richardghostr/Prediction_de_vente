@@ -2,9 +2,10 @@
 // classement validation / test, erreur par horizon, analyse du test.
 import { api } from "../api.js";
 import { trainWithConsent } from "./consent.js";
+import { evalState } from "../fc_logic.js";
 import { columns, lines, trackingChart } from "../charts.js";
 import {
-  $, $$, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, profileBadge, reliaBadge, spct, toast, toastError,
+  $, $$, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, plural, profileBadge, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -171,12 +172,12 @@ function trackingCard(tr, ex) {
   // M04-L13 (ML-50, ML-51) : semaine émise (journal, réels initiaux) ou rejouée ; mesures non évaluées motivées
   const src = tr.sources || {};
   const srcNote = (src.journal || src.rejeu)
-    ? `${src.journal || 0} semaine(s) comparée(s) à la prévision réellement émise, ${src.rejeu || 0} reconstituée(s) par rejeu du modèle (aucune prévision conservée pour ces semaines).`
+    ? `${plural(src.journal || 0, "semaine comparée", "semaines comparées")} à la prévision réellement émise, ${plural(src.rejeu || 0, "reconstituée", "reconstituées")} par rejeu du modèle (aucune prévision conservée pour ces semaines).`
     : "";
-  const unread = tr.journal_unreadable ? `${tr.journal_unreadable} prévision(s) émise(s) illisible(s) : semaines correspondantes reconstituées par rejeu.` : "";
+  const unread = tr.journal_unreadable ? `${plural(tr.journal_unreadable, "prévision émise illisible", "prévisions émises illisibles")} : semaines correspondantes reconstituées par rejeu.` : "";
   const notes = [srcNote, unread, ...(tr.not_evaluated || [])].filter(Boolean);
   return `<div class="card" style="margin-bottom:16px">
-    ${head(`${w.length} semaine(s) de ventes depuis le ${date(tr.trained_through)}, jamais vues par le modèle en service`,
+    ${head(`${plural(w.length, "semaine", "semaines")} de ventes depuis le ${date(tr.trained_through)}, jamais vues par le modèle en service`,
       `<span class="badge ${st.cls}">${icon(st.icon)}${st.label}</span>`)}
     <div class="card-body">
       <p style="margin-bottom:12px">${esc(verdict)}${tr.status === "stable" && w.length >= tr.refresh_weeks ? " Une mise à jour intégrerait ces semaines récentes." : ""}</p>
@@ -192,7 +193,7 @@ function trackingCard(tr, ex) {
     <div class="card-body flush"><div class="table-wrap"><table class="t"><caption class="sr-only">Suivi semaine par semaine : vendu, prévu et écart</caption>
       <thead><tr><th>Semaine</th><th>Prévision</th><th class="r">Vendu</th><th class="r">Prévu</th><th class="r">${ex ? "WAPE hebdo" : "Écart"}</th>${ex ? '<th class="r">WAPE jour</th><th class="r">Biais</th>' : ""}${hasCov ? `<th class="r">Couverture du quantile 90 % (7 j)</th>` : ""}</tr></thead>
       <tbody>${[...w].reverse().map((x) => `<tr><td class="nowrap">${dateWeek(x.start)} → ${dateWeek(x.end)}</td>
-        <td class="small">${x.source === "journal" ? "émise" + (x.corrected_rows ? ` <span class="muted">(${x.corrected_rows} vente(s) corrigée(s) depuis${ex && x.weekly_WAPE_corrected != null ? ` ; ${pct(x.weekly_WAPE_corrected, 0)} sur les ventes corrigées` : ""})</span>` : "") : (x.source === "rejeu" ? "rejouée" : "—")}</td>
+        <td class="small">${x.source === "journal" ? "émise" + (x.corrected_rows ? ` <span class="muted">(${plural(x.corrected_rows, "vente corrigée", "ventes corrigées")} depuis${ex && x.weekly_WAPE_corrected != null ? ` ; ${pct(x.weekly_WAPE_corrected, 0)} sur les ventes corrigées` : ""})</span>` : "") : (x.source === "rejeu" ? "rejouée" : "—")}</td>
         <td class="r num">${num(x.actual)}</td><td class="r num">${num(x.forecast)}</td>
         <td class="r num ${ref.weekly_WAPE_max != null && x.weekly_WAPE > ref.weekly_WAPE_max ? "strong" : ""}">${pct(x.weekly_WAPE, 0)}</td>
         ${ex ? `<td class="r num">${pct(x.WAPE, 0)}</td><td class="r num">${spct(x.bias_pct)}</td>` : ""}
@@ -316,7 +317,7 @@ function perfBody(p, s) {
   return `
     <div class="grid g-main" style="margin-bottom:16px">
       <div class="card">
-        <div class="card-head"><div><h2>Modèle en service : ${esc(label(run.selected))}</h2><div class="sub">Entraînement du ${fmtRun(run.id)} · horizon évalué ${run.horizon} jours · ${run.stage === "production" ? "réentraîné sur tout l'historique" : "candidat"}</div></div>
+        <div class="card-head"><div><h2>Modèle en service : ${esc(label(run.selected))}</h2><div class="sub">Entraînement du ${fmtRun(run.id)} · horizon d'entraînement ${run.horizon} jours · ${run.stage === "production" ? "réentraîné sur tout l'historique" : "candidat"}</div></div>
           ${reliaBadge(relOf(t.WAPE), "Fiabilité mesurée au test")}</div>
         <div class="card-body">
           <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:12px">
@@ -478,7 +479,7 @@ function explainExpert(x) {
         <dt>Lignes</dt><dd>${na(tg.rows, num)} lignes train + validation ; exclues de l'évaluation : ${tg.eval_excluded ? esc(JSON.stringify(tg.eval_excluded)) : "—"}</dd>
         <dt>Unités</dt><dd>${esc(x.units.status)}${x.units.units?.length ? ` (${x.units.units.map(esc).join(", ")})` : ""}${x.units.currencies?.length ? ` · devises ${x.units.currencies.map(esc).join(", ")}` : ""}${x.units.motif ? ` — ${esc(x.units.motif)}` : ""}</dd>
         <dt>Séries</dt><dd>${num(d.n_series, 0)} · exclues : ${d.excluded_series.length ? d.excluded_series.map(esc).join(", ") : "aucune"}${d.corrupted?.length ? ` · suspectes : ${d.corrupted.map(esc).join(", ")}` : ""}${d.inactive?.length ? ` · inactives : ${d.inactive.map(esc).join(", ")}` : ""}</dd>
-        <dt>Protocole</dt><dd>${proto.selection_origins ? `${proto.selection_origins.length} origine(s) de sélection, ${(proto.calibration_origins || []).length} d'étalonnage, ${(proto.purged_origins || []).length} purgée(s) · scénario ${esc(proto.information_scenario || "—")}` : "non enregistré (run ancien)"}</dd>
+        <dt>Protocole</dt><dd>${proto.selection_origins ? `${plural(proto.selection_origins.length, "origine", "origines")} de sélection, ${num((proto.calibration_origins || []).length, 0)} d'étalonnage, ${plural((proto.purged_origins || []).length, "purgée", "purgées")} · scénario ${esc(proto.information_scenario || "—")}` : "non enregistré (run ancien)"}</dd>
       </dl></div></div>
     <div class="stack">
       <div class="card"><div class="card-head"><div><h2>Horizons</h2><div class="sub">Qualification mesurée sur la validation (L08)</div></div></div>
@@ -492,7 +493,7 @@ function explainExpert(x) {
           ${iv.criterion_95 ? `<p class="xs muted" style="margin-top:6px">Critère 95 % : ${esc(iv.criterion_95)}. ${esc(iv.note)}.</p>` : ""}</div></div>
       <div class="card"><div class="card-head"><div><h2>Replis, abstentions, promotions</h2></div></div>
         <div class="card-body"><dl class="dl">
-          <dt>Validation</dt><dd>${na(fb.rows_with_truth, (v) => num(v, 0))} lignes · ${na(fb.abstentions, (v) => num(v, 0))} abstention(s)${fb.methods?.length ? ` · ${fb.methods.map((mm) => `${esc(mm.label)} : ${num(mm.rows, 0)}`).join(" ; ")}` : ""}</dd>
+          <dt>Validation</dt><dd>${na(fb.rows_with_truth, (v) => num(v, 0))} lignes · ${na(fb.abstentions, (v) => plural(v, "abstention", "abstentions"))}${fb.methods?.length ? ` · ${fb.methods.map((mm) => `${esc(mm.label)} : ${num(mm.rows, 0)}`).join(" ; ")}` : ""}</dd>
           <dt>Promotions</dt><dd>${esc({ utilisees: "utilisées par le modèle", ignorees: "ignorées par le modèle", inconnu: "usage inconnu" }[pr.status] || pr.status)}${pr.motif ? ` — ${esc(pr.motif)}` : ""}</dd>
           <dt>Scénario</dt><dd>${esc(pr.scenario || "—")}</dd>
         </dl><p class="xs muted" style="margin-top:6px">${esc(pr.note)}</p>
@@ -517,7 +518,7 @@ function prepareBody(s, cx, job) {
   const [tone, title, text] = MODEL_TEXT[st];
   const ds = cx?.dataset || {};
   const steps = [
-    ["Données", `${num(s.n_series, 0)} série(s), ventes du ${date(s.data_start)} au ${date(s.data_end)}.`],
+    ["Données", `${plural(s.n_series, "série", "séries")}, ventes du ${date(s.data_start)} au ${date(s.data_end)}.`],
     ["Autorisation", "L'usage de la version importée pour l'entraînement doit être autorisé ; la demande s'affiche au lancement si elle manque."],
     ["File d'attente", "La préparation attend son tour : une seule à la fois par espace ; vous pouvez naviguer pendant ce temps."],
     ["Comparaison", "Plusieurs méthodes sont rejouées semaine après semaine sur vos ventes passées."],
@@ -528,7 +529,7 @@ function prepareBody(s, cx, job) {
     <div class="card"><div class="card-head"><div><h2>État du modèle</h2></div><span class="badge ${tone}">${esc(title)}</span></div>
       <div class="card-body"><p>${esc(text)}</p>
         ${m ? `<dl class="sa-defs small" style="margin-top:10px"><dt>Modèle</dt><dd>${esc(m.label || m.selected || "—")}${m.created_at ? `, entraîné le ${esc(dateTime(m.created_at))}` : ""}</dd>
-          <dt>Ventes apprises jusqu'au</dt><dd>${esc(date(m.trained_through))}</dd><dt>Horizon évalué</dt><dd>${m.evaluated_horizon} jours</dd></dl>` : ""}
+          <dt>Ventes apprises jusqu'au</dt><dd>${esc(date(m.trained_through))}</dd><dt>Horizon d'entraînement</dt><dd>${m.evaluated_horizon} jours</dd></dl>` : ""}
         ${ds.aligned === false ? `<div class="alert warning" style="margin-top:12px"><span class="ic">${icon("warning")}</span><div><div class="t">Données plus récentes que le modèle</div>
           <div class="d">Le modèle a appris une version antérieure de vos données. Une mise à jour l'entraînera sur la version actuelle ; rien n'est relancé automatiquement.</div></div></div>` : ""}
         ${job?.state === "failed" || job?.state === "stale" || job?.state === "interrupted" ? `<p class="small" style="margin-top:12px">La dernière préparation n'a pas abouti ; le modèle actif ${s.run ? "reste en service" : "n'existe pas encore"}. Relancez-la quand vous le souhaitez.</p>` : ""}
@@ -539,23 +540,24 @@ function prepareBody(s, cx, job) {
 }
 
 const HZ_TONE = { "évalué": "good", "non évalué": "warning", "non servi": "" };
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
 /** Horizons : statut MESURÉ lu dans le run, jamais étendu d'un horizon à un autre. */
 function horizonCard(cx, ex) {
   const hs = cx?.horizons || [];
   if (!hs.length) return "";
   return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Horizons mesurés</h2>
-      <div class="sub">L'erreur d'un horizon n'est connue que s'il a été évalué ; un horizon court bien mesuré ne dit rien d'un horizon plus long.</div></div></div>
+      <div class="sub">L'erreur d'un horizon n'est connue que s'il a été évalué ; un horizon court bien mesuré ne dit rien d'un horizon plus long.${hs[0]?.training_horizon ? ` Le modèle a été entraîné pour prévoir ${hs[0].training_horizon} jours : c'est son horizon d'entraînement, pas une garantie que l'erreur y soit mesurée.` : ""}</div></div></div>
     <div class="card-body flush"><div class="table-wrap"><table class="t"><caption class="sr-only">Statut d'évaluation de chaque horizon proposé</caption>
       <thead><tr><th scope="col">Horizon</th><th scope="col">Statut</th><th scope="col">Motif</th></tr></thead>
-      <tbody>${hs.map((h) => `<tr><th scope="row">${h.days} jours</th><td><span class="badge ${HZ_TONE[h.status] ?? "warning"}">${esc(h.status === "non servi" ? "non proposé" : h.status)}</span></td>
-        <td class="small muted">${esc(h.motif || (h.status === "évalué" ? "mesuré en validation" : ""))}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+      <tbody>${hs.map((h) => { const ev = evalState(h.status, h.kind); return `<tr data-kind="${esc(h.kind || "")}"><th scope="row">${h.days} jours</th><td><span class="badge ${HZ_TONE[h.status] ?? ev.tone}">${esc(ev.label)}</span></td>
+        <td class="small muted">${esc(cap(ex && h.motif ? h.motif : (h.plain || h.motif || (h.status === "évalué" ? "mesuré en validation" : ""))))}</td></tr>`; }).join("")}</tbody></table></div></div></div>`;
 }
 
 /** Journal des prévisions RÉELLEMENT émises (métadonnées ; comparaison aux ventes dans le suivi). */
 function issuedCard(iss, ex) {
   const n = iss.total || 0;
   return `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Prévisions émises</h2>
-      <div class="sub">${n ? `${num(n, 0)} prévision(s) conservée(s) telles qu'émises pour le modèle actif ; elles ne sont jamais remplacées par un nouveau calcul.` : "Aucune prévision émise conservée pour le modèle actif."}${iss.unreadable ? ` ${iss.unreadable} illisible(s).` : ""}</div></div></div>
+      <div class="sub">${n ? `${plural(n, "prévision conservée telle qu'émise", "prévisions conservées telles qu'émises")} pour le modèle actif ; ${n > 1 ? "elles ne sont jamais remplacées" : "elle n'est jamais remplacée"} par un nouveau calcul.` : "Aucune prévision émise conservée pour le modèle actif."}${iss.unreadable ? ` ${plural(iss.unreadable, "illisible", "illisibles")}.` : ""}</div></div></div>
     ${n ? `<div class="card-body flush"><div class="table-wrap" style="max-height:260px"><table class="t"><caption class="sr-only">Dernières prévisions émises</caption>
       <thead><tr><th scope="col">Émise le</th><th scope="col">Depuis les ventes du</th><th scope="col" class="r">Horizon</th>${ex ? '<th scope="col">Scénario</th><th scope="col">Version des données</th>' : ""}</tr></thead>
       <tbody>${iss.issues.slice(0, ex ? 20 : 8).map((i) => `<tr><td class="nowrap">${esc(dateTime(i.issued_at))}</td><td>${esc(date(i.origin))}</td><td class="r num">${esc(i.horizon)} j</td>
