@@ -1666,6 +1666,32 @@ def series(space: str, store: str, product: str, horizon: int = H):
         raise HTTPException(404, str(e))
 
 
+# M06-L07 : lectures de présentation de l'univers Prévoir (aucun calcul scientifique nouveau, aucun entraînement)
+@router.get("/spaces/{space}/forecasts/overview", dependencies=[Depends(_require_workspace_read)])
+def forecasts_overview(space: str, horizon: int = H, store: Optional[str] = Query(None, max_length=200)):
+    from src.serve import forecast_view
+    try:
+        return _json_response(forecast_view.overview(ctx_or_404(space, need_run=True), horizon, store or None))
+    except KeyError:
+        raise HTTPException(404, "Magasin inconnu dans cet espace.")
+
+
+@router.get("/spaces/{space}/forecasts/card", dependencies=[Depends(_require_workspace_read)])
+def forecasts_card(space: str, store: str = Query(..., max_length=200), product: str = Query(..., max_length=200),
+                   horizon: int = H):
+    from src.serve import forecast_view
+    try:
+        return _json_response(forecast_view.series_card(ctx_or_404(space, need_run=True), store, product, horizon))
+    except KeyError:
+        raise HTTPException(404, "Série inconnue dans cet espace.")
+
+
+@router.get("/spaces/{space}/forecasts/issued", dependencies=[Depends(_require_workspace_read)])
+def forecasts_issued(space: str, limit: int = Query(20, ge=1, le=100)):
+    from src.serve import forecast_view
+    return _json_response(forecast_view.issued(ctx_or_404(space, need_run=True), limit))
+
+
 class PlanDay(BaseModel):
     date: str
     price: Optional[float] = Field(None, gt=0)

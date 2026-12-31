@@ -1073,6 +1073,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
            if "revenue_pred" in per else None)
     first = per.drop_duplicates("series_key").set_index("series_key")
 
+    # M06-L07 : méthodes de prévision de chaque série (modèle, repli, Z1, fermeture), pour filtrer et expliquer
+    meth = per.groupby("series_key")["fallback_method"].agg(lambda m: sorted(set(map(str, m)))) \
+        if "fallback_method" in per else None
     first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()
     # profils et quantile 90 % des ventes sur 7 jours calculés une fois pour toutes les séries (et non ligne par ligne)
     ex = extras(ctx)
@@ -1116,9 +1119,12 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
             "spark_fc": [_f(v) for v in spark_fc.loc[k].tolist()],
+            "methods": meth[k] if meth is not None else None,
         })
     return {"horizon": H, "start": str((last + pd.Timedelta(days=1)).date()),
             "rows": rows, "warnings": warns, "evaluated_horizon": info.get("evaluated_horizon"),
+            # M06-L07 : séries en abstention (aucune prévision, jamais un zéro), publiées à part du tableau
+            "abstained": list(info.get("abstained_series") or []),
             "stock_90_meaning": STOCK_90_MEANING}
 
 
