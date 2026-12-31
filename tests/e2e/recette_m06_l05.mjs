@@ -341,8 +341,8 @@ try {
     await fiche(s04.ref);
     await ev("document.querySelectorAll('#stk-detail details').forEach((x) => { x.open = true; }), true");
     const txt = await ficheText();
-    check("S-04 réception partielle (réel) : « partiellement reçue », commandé, reçu et reste distincts, reste à recevoir chiffré",
-      txt.includes(s04.id) && /partiellement reçue/.test(txt) && /Reste/.test(txt) && /reste à recevoir 14/.test(txt) && !/partiellement_recue/.test(txt),
+    check("S-04 réception partielle (réel) : ligne de la commande = commandé 24, reçu 10, reste 14, « partiellement reçue »",
+      /\b24\s*pi\S+\s+10\s*pi\S+\s+14\s*pi\S+.*partiellement reçue/.test((txt.match(new RegExp(s04.id + "[^\\n]*")) || [""])[0].replace(/[\u00a0\u202f]/g, " ")) && /Reste/.test(txt) && !/partiellement_recue/.test(txt),
       (txt.match(new RegExp(".{0,120}" + s04.id + ".{0,160}")) || [txt.slice(0, 200)])[0], "réel");
     const rc = await api("POST", `/api/spaces/${encodeURIComponent(S)}/inventory/recommendations/compute`, { decision_date: null });
     console.log("S-04 réel : recalcul", rc.status);

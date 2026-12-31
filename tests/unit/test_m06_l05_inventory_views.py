@@ -216,3 +216,29 @@ def test_inventory_tables_cache_is_exact_isolated_and_follows_each_publication(c
     # invalidation explicite : le cache est vidé
     V.invalidate(ws.slug if hasattr(ws, "slug") else sid)
     assert len(V._frames_cache) == 0
+
+
+def test_item_order_shows_known_receipts_ordered_received_and_remaining(computed):  # noqa: F811
+    """M06-L06 (S-04 réel) : une commande de 24, une réception connue de 10 et aucune annulation donnent, sur la fiche,
+    commandé 24, REÇU 10 (somme des réceptions connues, auparavant jamais exposée) et reste 14."""
+    from tests.module05.test_m05_l09_api import _import
+    c, sid = computed["client"], computed["sid"]
+    items = _items(c, sid)
+    od = pd.Timestamp(items["reference_date"])
+    prev = (od - pd.Timedelta(days=1)).date().isoformat()
+    row = items["rows"][0]
+    known = f"{prev}T06:00:00"
+    r = _import(c, sid, "purchase_order_line", [{
+        "effective_date": prev, "order_id": "T-S04", "line_id": "1", "supplier_id": "F1", "store_id": row["store_id"],
+        "product_id": row["product_id"], "ordered_quantity": "24", "cancelled_quantity": "0", "unit": row["unit"],
+        "order_date": prev, "expected_receipt_date": od.date().isoformat(), "status": "partiellement_recue"}],
+        known_at=known)
+    assert r.status_code == 200, r.text
+    r = _import(c, sid, "receipt", [{"effective_date": prev, "receipt_id": "R-T-S04", "order_id": "T-S04", "line_id": "1",
+                                     "store_id": row["store_id"], "product_id": row["product_id"],
+                                     "received_quantity": "10", "unit": row["unit"]}], known_at=known)
+    assert r.status_code == 200, r.text
+    d = c.get(f"/api/spaces/{sid}/inventory/items/{row['store_id']}/{row['product_id']}")
+    assert d.status_code == 200, d.text
+    o = next(x for x in d.json()["orders"] if x["order_id"] == "T-S04")
+    assert (o["ordered_quantity"], o["received"], o["remaining"]) == (24.0, 10.0, 14.0)

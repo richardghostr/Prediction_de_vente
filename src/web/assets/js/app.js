@@ -14,28 +14,25 @@ import {
   singleKeys, skeleton, store, storeName, toast, toastError, seriesLabel
 } from "./ui.js";
 import * as dashboard from "./views/dashboard.js";
-import * as forecasts from "./views/forecasts.js";
-import * as events from "./views/events.js";
-import * as data from "./views/data.js";
-import * as fill from "./views/fill.js";
-import * as models from "./views/models.js";
-import * as stocks from "./views/stocks.js";
-import { openSeries } from "./views/series.js";
+// M06-L06 (UX-21) : seules la coque et la Synthèse (page d'accueil) sont chargées au démarrage ; les autres vues et le
+// tiroir de série sont des modules chargés à leur première ouverture (`import()` dynamique, CSP 'self' inchangée).
+const openSeries = (...a) => import("./views/series.js").then((m) => m.openSeries(...a));
 import { openMemberManager } from "./security.js";
 
 // Vues de M01-M05 (inchangées) + deux pages d'accueil de cartes déplacées (L02). Libellés : `nav.js`.
 // M06-L06 (UX-21) : la rubrique « Analyses des ventes » est chargée à la demande (aucun poids au premier affichage)
 const lazyView = (load) => { let m = null; const get = async () => (m ||= await load());
-  return { render: async (...a) => (await get()).render(...a) }; };
+  // `select` (sélection seule, sans nouveau rendu) n'est appelée qu'après un premier rendu : module déjà chargé
+  return { render: async (...a) => (await get()).render(...a), select: (...a) => m?.select?.(...a) }; };
 const VIEWS = {
   dashboard: { mod: dashboard, horizon: true },
   sales: { mod: lazyView(() => import("./views/sales.js")) },
-  forecasts: { mod: forecasts, horizon: true },
-  events: { mod: events },
-  models: { mod: models },
-  stocks: { mod: stocks },
-  data: { mod: data },
-  fill: { mod: fill },
+  forecasts: { mod: lazyView(() => import("./views/forecasts.js")), horizon: true },
+  events: { mod: lazyView(() => import("./views/events.js")) },
+  models: { mod: lazyView(() => import("./views/models.js")) },
+  stocks: { mod: lazyView(() => import("./views/stocks.js")) },
+  data: { mod: lazyView(() => import("./views/data.js")) },
+  fill: { mod: lazyView(() => import("./views/fill.js")) },
 };
 const HORIZONS = [7, 14, 28];
 const SCOPE_SHOWN = 6;          // magasins listés sans recherche (jamais de liste illimitée)

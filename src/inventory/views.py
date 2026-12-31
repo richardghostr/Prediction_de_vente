@@ -559,6 +559,9 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
         st = T.order_lines_as_of(lines, frames.get("receipt"), t)
         g = st[(st["store_id"].astype(str) == store) & (st["product_id"].astype(str) == product)]
         for r in g.to_dict("records"):
+            # M06-L06 : le moteur publie `received_known` (somme des réceptions connues à t) ; la fiche l'expose sous
+            # `received` (auparavant jamais renseigné : « Reçu » s'affichait « inconnue » malgré une réception connue)
+            r = {**r, "received": r.get("received_known")}
             orders.append({k: (str(v.date()) if isinstance(v, pd.Timestamp) else _num(v) if isinstance(
                 v, (float, np.floating)) else v) for k, v in r.items()
                 if k in ("order_id", "line_id", "supplier_id", "ordered_quantity", "received", "remaining",
