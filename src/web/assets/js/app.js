@@ -27,7 +27,8 @@ const lazyView = (load) => { let m = null; const get = async () => (m ||= await 
 const VIEWS = {
   dashboard: { mod: dashboard, horizon: true },
   sales: { mod: lazyView(() => import("./views/sales.js")) },
-  forecasts: { mod: lazyView(() => import("./views/forecasts.js")), horizon: true },
+  // M06-L07 : la page Prévisions porte son propre sélecteur (7/14/28/56 j, statut mesuré de chacun, paramètre `h`)
+  forecasts: { mod: lazyView(() => import("./views/forecasts.js")) },
   events: { mod: lazyView(() => import("./views/events.js")) },
   models: { mod: lazyView(() => import("./views/models.js")) },
   stocks: { mod: lazyView(() => import("./views/stocks.js")) },

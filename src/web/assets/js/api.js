@@ -29,7 +29,7 @@ const busy = (d) => {
 // vue préchargée en arrière-plan s'ouvre sans attente. Toute modification (import, plan,
 // entraînement…) vide le cache ; la fin d'un entraînement aussi (clearCache, app.js).
 const TTL_MS = 60_000;
-const CACHEABLE = /^\/spaces\/[^/?]+(\/(dashboard|forecasts|performance|plan|quality|series))?(\?|$)/;
+const CACHEABLE = /^\/spaces\/[^/?]+(\/(dashboard|forecasts|forecasts\/overview|forecasts\/card|performance|plan|quality|series))?(\?|$)/;
 const cache = new Map();
 export function clearCache() { cache.clear(); }
 
@@ -196,6 +196,10 @@ export const api = {
   forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),
   csvUrl: (id, horizon) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon }),
   series: (id, store, product, horizon) => request("GET", sp(id) + "/series" + q({ store, product, horizon })),
+  // M06-L07 : lectures de présentation de l'univers Prévoir (aucun calcul scientifique nouveau)
+  forecastOverview: (id, horizon, store, opt) => request("GET", sp(id) + "/forecasts/overview" + q({ horizon, store: store || undefined }), undefined, opt),
+  forecastCard: (id, store, product, horizon, opt) => request("GET", sp(id) + "/forecasts/card" + q({ store, product, horizon }), undefined, opt),
+  forecastIssued: (id, opt) => request("GET", sp(id) + "/forecasts/issued", undefined, opt),
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),
   performance: (id, run, opt) => request("GET", sp(id) + "/performance" + q({ run }), undefined, opt),
   tracking: (id) => request("GET", sp(id) + "/tracking"),

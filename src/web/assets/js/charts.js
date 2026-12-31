@@ -15,7 +15,7 @@ export function tokens() {
   };
 }
 
-const alpha = (hex, a) => {
+export const alpha = (hex, a) => {
   const h = hex.replace("#", "");
   const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
@@ -104,9 +104,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", rerenderAl
 
 // Mouvement (L03-E) : 260 ms maximum pour un graphique, aucun en mouvement réduit.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const motion = () => (reduced.matches ? { animation: false } : { animationDuration: 260, animationDurationUpdate: 200 });
+export const motion = () => (reduced.matches ? { animation: false } : { animationDuration: 260, animationDurationUpdate: 200 });
 
-function base(t) {
+export function base(t) {
   return {
     textStyle: { fontFamily: t.font, color: t.ink3, fontSize: 12 },
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
@@ -118,15 +118,15 @@ function base(t) {
     },
   };
 }
-const axisCommon = (t) => ({
+export const axisCommon = (t) => ({
   axisLine: { lineStyle: { color: t.grid } }, axisTick: { show: false },
   axisLabel: { color: t.ink3, hideOverlap: true }, splitLine: { show: false },
 });
-const valueAxis = (t, fmt = (v) => num(v)) => ({
+export const valueAxis = (t, fmt = (v) => num(v)) => ({
   type: "value", axisLabel: { color: t.ink3, formatter: fmt }, splitLine: { lineStyle: { color: t.grid, width: 1 } },
   axisLine: { show: false }, axisTick: { show: false },
 });
-const row = (color, label, value, band = false) =>
+export const row = (color, label, value, band = false) =>
   `<div style="display:flex;align-items:center;gap:8px;margin-top:3px">
      <span style="width:10px;height:${band ? 8 : 3}px;border-radius:2px;background:${color};${band ? "opacity:.35" : ""}"></span>
      <span style="flex:1">${esc(label)}</span><b style="font-variant-numeric:tabular-nums">${value}</b></div>`;
@@ -418,7 +418,7 @@ export function trackingChart(el, weeks, ref, { yFmt = (v) => num(v), labelFmt =
 // Couleurs : période = bleu des observations ; référence = gris de contexte en tirets (deux encodages, jamais la
 // couleur seule) ; l'orange reste réservé aux prévisions. Aucun lissage, aucune jonction à travers une absence
 // (`connectNulls: false`) ; un point partiel est creux. Validation : `docs/module_06/CONTRAT_ANALYSES_COMMERCIALES.md`.
-const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+export const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 /**
  * Deux périodes alignées par position (ou par date N-1). `cur` / `ref` : [{start, end, value, status}] ; `ref` peut
