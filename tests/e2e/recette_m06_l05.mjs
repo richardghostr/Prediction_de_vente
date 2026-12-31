@@ -323,17 +323,17 @@ try {
     const known = prev + "T" + new Date().toISOString().slice(11, 19);
     const id = "S04-" + Date.now();
     const pub = async (kind, header, cells) => {
-      const fd = new FormData(); fd.append("file", new Blob([header + "\n" + cells.join(",") + "\n"], { type: "text/csv" }), kind + ".csv");
+      const fd = new FormData(); fd.append("file", new Blob([header + "\\n" + cells.join(",") + "\\n"], { type: "text/csv" }), kind + ".csv");
       const pv = await fetch(base + "/imports/preview?kind=" + kind, { method: "POST", body: fd, headers: H, credentials: "same-origin" });
       if (!pv.ok) return "preview " + pv.status;
       const p = await pv.json();
       const pb = await fetch(base + "/imports/publish", { method: "POST", credentials: "same-origin", headers: { ...H, "Content-Type": "application/json" },
         body: JSON.stringify({ upload_id: p.upload_id, mapping: Object.fromEntries(p.columns.map((c) => [c, c])), constants: {}, known_at: known }) });
-      return pb.status;
+      return pb.ok ? 200 : pb.status + " " + (await pb.text()).slice(0, 400);
     };
-    const a = await pub("purchase_order_line", "order_id,line_id,supplier_id,store_id,product_id,ordered_quantity,cancelled_quantity,unit,order_date,expected_receipt_date,status",
-      [id, "1", "F1", row.store_id, row.product_id, "24", "0", row.unit, prev, od, "partiellement_recue"]);
-    const b = await pub("receipt", "receipt_id,order_id,line_id,store_id,product_id,received_quantity,unit", ["R-" + id, id, "1", row.store_id, row.product_id, "10", row.unit]);
+    const a = await pub("purchase_order_line", "effective_date,order_id,line_id,supplier_id,store_id,product_id,ordered_quantity,cancelled_quantity,unit,order_date,expected_receipt_date,status",
+      [prev, id, "1", "F1", row.store_id, row.product_id, "24", "0", row.unit, prev, od, "partiellement_recue"]);
+    const b = await pub("receipt", "effective_date,receipt_id,order_id,line_id,store_id,product_id,received_quantity,unit", [prev, "R-" + id, id, "1", row.store_id, row.product_id, "10", row.unit]);
     return { id, ref: row.store_id + "|" + row.product_id, a, b };
   })()`);
   console.log("S-04 réel :", JSON.stringify(s04));

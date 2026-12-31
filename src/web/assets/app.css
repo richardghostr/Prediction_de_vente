@@ -928,11 +928,18 @@ ol.tl { margin: 6px 0 0 18px; padding: 0; }
 .sa-ts { height: 300px; }
 .sa-recon { margin-top: 10px; max-width: 520px; }
 .sa-recon caption { text-align: left; font-size: 12.5px; color: var(--ink-3); padding-bottom: 4px; }
+/* tableaux à libellés longs (réconciliation, prix-volume) : libellés repliés, jamais de débordement à 320 px */
+table.t.sa-recon th, .sa-pv table.t th { white-space: normal; position: static; }
+table.t.sa-recon td, .sa-pv table.t td { white-space: nowrap; }
+@media (max-width: 480px) { table.t.sa-recon th, table.t.sa-recon td, .sa-pv table.t th, .sa-pv table.t td { padding: 8px 6px; } }
 .sa-top { margin: 10px 0 0; columns: 2 320px; }
 .sa-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 16px; margin: 0 0 8px; }
 .sa-dl dt { color: var(--ink-3); font-size: 12.5px; }
 .sa-dl dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .sa-tools { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: center; }
+.sa-tools .seg, .sa-chart .seg { flex-wrap: wrap; max-width: 100%; }
+.sa-links { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.sa-lnk { display: inline-flex; align-items: center; min-height: 24px; min-width: 24px; }
 .sa-defs dt { font-weight: 650; margin-top: 8px; }
 .sa-defs dd { margin: 2px 0 0; max-width: 80ch; }
 .sa-method summary { padding: 12px 16px; cursor: pointer; }

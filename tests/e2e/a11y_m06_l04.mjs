@@ -149,7 +149,8 @@ async function app(port, credsPath, space, reportPath) {
     // 2. Pages de l'application
     const PAGES = [["dashboard", ""], ["forecasts", ""], ["events", ""], ["models", ""], ["data", ""], ["fill", ""],
       ["stocks", "?tab=apercu"], ["stocks", "?tab=produits"], ["stocks", "?tab=suivi"], ["stocks", "?tab=fournisseurs"],
-      ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"], ["stocks", FICHE]];
+      ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"], ["stocks", FICHE],
+      ["sales", ""], ["sales", "?tab=product&dim=series"], ["sales", "?tab=views"]];   // M06-L06
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);
@@ -167,7 +168,7 @@ async function app(port, credsPath, space, reportPath) {
     for (const w of WIDTHS) {
       await t.size(w, w < 800 ? 844 : 900);
       for (const [v, q] of PAGES) {
-        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits" && q !== FICHE) continue;
+        if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits" && q !== FICHE && !(v === "sales" && q === "")) continue;
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `${w}` }, { mobile: w < 600 }); configs++;
       }
@@ -175,7 +176,7 @@ async function app(port, credsPath, space, reportPath) {
     // zoom 200 % et 400 % d'un écran de 1 280 px (largeur CSS 640 et 320, facteur 2 et 4)
     for (const [w, h, f] of [[640, 400, 2], [320, 200, 4]]) {
       await t.size(w, h, f);
-      for (const [v, q] of [["dashboard", ""], ["forecasts", ""], ["stocks", "?tab=produits"], ["data", ""]]) {
+      for (const [v, q] of [["dashboard", ""], ["forecasts", ""], ["stocks", "?tab=produits"], ["data", ""], ["sales", ""]]) {
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `zoom ${f * 100} %` }, { mobile: w < 600 }); configs++;
       }

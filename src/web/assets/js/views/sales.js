@@ -205,7 +205,7 @@ function tableHtml(c, st, a, fmt) {
   const extra = (x) => {
     if (t.dimension !== "series") return "";
     const [s, p] = String(x.key).split(" / ");
-    return `<a class="xs" href="${c.href("stocks", { tab: "produits", p: `${s}|${p}` })}">fiche stock</a> · <a class="xs" href="${c.href("forecasts", { serie: `${s}|${p}` })}">prévision</a>`;
+    return `<span class="sa-links"><a class="xs sa-lnk" href="${c.href("stocks", { tab: "produits", p: `${s}|${p}` })}">fiche stock</a><a class="xs sa-lnk" href="${c.href("forecasts", { serie: `${s}|${p}` })}">prévision</a></span>`;
   };
   const dims = SA.DIMENSIONS.map((d) => `<button type="button" data-dim="${d}" class="${t.dimension === d ? "on" : ""}" aria-pressed="${t.dimension === d}">${esc(SA.DIM_LABEL[d])}</button>`).join("");
   const csvName = `analyse_ventes_${t.dimension}.csv`;
