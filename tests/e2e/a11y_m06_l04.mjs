@@ -152,7 +152,10 @@ async function app(port, credsPath, space, reportPath) {
       ["stocks", "?tab=preparation"], ["stocks", "?tab=imports"], ["stocks", FICHE],
       ["sales", ""], ["sales", "?tab=product&dim=series"], ["sales", "?tab=views"],   // M06-L06
       // M06-L07 : univers Prévoir (horizon long non évalué, préparation, fiche prévisionnelle)
-      ["forecasts", "?h=28"], ["models", "?tab=preparer"], ["forecasts", FC_FICHE]];
+      ["forecasts", "?h=28"], ["models", "?tab=preparer"], ["forecasts", FC_FICHE],
+      // M06-L08 : centre de données (5 accès) et formulaire d'inventaire groupé
+      ["data", "?tab=apercu"], ["data", "?tab=importer"], ["data", "?tab=qualite"], ["data", "?tab=historique"],
+      ["stocks", "?tab=preparation&form=stock_snapshot"]];
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);
@@ -191,7 +194,7 @@ async function app(port, credsPath, space, reportPath) {
     if (vide) {
       for (const w of [1366, 390]) {
         await t.size(w, w < 800 ? 844 : 768);
-        for (const v of ["dashboard", "forecasts", "models", "data", "stocks"]) {
+        for (const v of ["dashboard", "forecasts", "models", "data", "stocks", "data?tab=apercu", "data?tab=importer&kind=ventes"]) {
           await t.goto(`${base}/#/${encodeURIComponent(vide)}/${v}`); await t.settled(20000); await sleep(400);
           await audit(t, { page: `vide:${v}`, config: `${w}` }, { mobile: w < 600 }); configs++;
         }

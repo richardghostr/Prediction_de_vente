@@ -89,7 +89,7 @@ function firstUse(el, c, ov, open, writer) {
         <div class="card-body"><a class="btn primary" href="${c.href("data", { tab: "importer", kind: "ventes" })}">${icon("upload")}${open ? "Reprendre l'import en cours" : "Importer vos ventes"}</a>
           <a class="btn" href="${c.href("data", { tab: "importer" })}">Voir tous les types d'import</a></div></section>
       <section class="card" aria-labelledby="fu-need"><div class="card-head"><div><h2 id="fu-need">Ce qui est indispensable, ce qui est facultatif</h2></div></div>
-        <div class="card-body"><dl class="dl">
+        <div class="card-body"><dl class="dl dl-stack">
           <dt>Ventes (indispensable)</dt><dd>date, produit, quantité vendue : analyses des ventes, puis préparation des prévisions si l'historique est suffisant.</dd>
           <dt>Prix (facultatif)</dt><dd>valoriser les ventes et les prévisions ; un prix inconnu n'est jamais compté pour 0.</dd>
           <dt>Stocks courants (facultatif)</dt><dd>projection du stock.</dd>
@@ -204,6 +204,16 @@ const INV_LABEL = { stock_snapshot: "Relevés de stock", purchase_order_line: "C
   lead_time: "Délais fournisseur", order_constraint: "Contraintes de commande", calendar: "Calendriers", cost: "Coûts",
   perishability: "Péremption", item_setting: "Réglages par article", promotion: "Promotions annoncées" };
 
+/** Fichiers sources : un même nom des deux côtés = nouveau contenu sous le même nom (comparaison par empreinte). */
+function filesHtml(added, removed, list) {
+  if (!added.length && !removed.length) return "";
+  const same = added.filter((n) => removed.includes(n));
+  const add = added.filter((n) => !same.includes(n)), rem = removed.filter((n) => !same.includes(n));
+  const parts = [same.length ? `nouveau contenu sous le même nom : ${list(same, same.length)}` : "",
+    add.length ? `ajoutés : ${list(add, add.length)}` : "", rem.length ? `retirés : ${list(rem, rem.length)}` : ""].filter(Boolean);
+  return `<dt>Fichiers</dt><dd>${parts.join(" · ")}</dd>`;
+}
+
 function compareHtml(d) {
   const k = d.counts || {};
   const list = (arr, n) => (arr?.length ? `${arr.map(esc).join(", ")}${n > arr.length ? ` et ${num(n - arr.length, 0)} autres` : ""}` : "aucun");
@@ -213,7 +223,7 @@ function compareHtml(d) {
     <dt>Nouveaux produits</dt><dd>${list(d.products?.added, d.products?.n_added)}</dd>
     <dt>Produits absents</dt><dd>${list(d.products?.absent, d.products?.n_absent)}</dd>
     <dt>Magasins</dt><dd>apparus : ${list(d.stores?.added, d.stores?.added?.length)} · absents : ${list(d.stores?.absent, d.stores?.absent?.length)}</dd>
-    ${d.sources_added?.length || d.sources_removed?.length ? `<dt>Fichiers</dt><dd>ajoutés : ${list(d.sources_added, d.sources_added?.length)} · retirés : ${list(d.sources_removed, d.sources_removed?.length)}</dd>` : ""}
+    ${filesHtml(d.sources_added || [], d.sources_removed || [], list)}
   </dl><p class="xs muted">${esc(d.note)}</p>`;
 }
 
@@ -233,12 +243,17 @@ export async function qualityPage(el, c, alive) {
     return;
   }
   const k = r.counts || {};
+  const nB = Array.isArray(r.blocking) ? r.blocking.length : Number(r.blocking) || 0;
+  const nP = Array.isArray(r.pending) ? r.pending.length : Number(r.pending) || 0;
   const groups = qualityGroups(r.anomalies);
+  const info = (a) => a.severity === "INFO" && (a.state === "open" || !a.state);
+  const pop = (a) => [a.rows ? plural(a.rows, "ligne concernée", "lignes concernées") : a.rows === 0 ? "ensemble du fichier" : "non chiffrée",
+    a.column ? `colonne « ${esc(a.column)} »` : "", a.file ? `fichier « ${esc(a.file)} »` : ""].filter(Boolean).join(" · ");
   const row = (a) => `<li class="dq-item" data-rule="${esc(a.rule_id)}"><div class="dq-t"><span class="strong">${esc(a.description || a.rule_id)}</span>
-      <span class="badge ${a.state === "blocked" ? "critical" : ["accepted", "applied"].includes(a.state) ? "good" : ""}">${esc(ANOMALY_STATE[a.state] || a.state)}</span></div>
-    <dl class="dl dq-dl"><dt>Population</dt><dd>${a.rows != null ? plural(a.rows, "ligne concernée", "lignes concernées") : "non chiffrée"}${a.column ? ` · colonne « ${esc(a.column)} »` : ""}${a.file ? ` · fichier « ${esc(a.file)} »` : ""}</dd>
+      ${info(a) ? "" : `<span class="badge ${a.state === "blocked" ? "critical" : ["accepted", "applied"].includes(a.state) ? "good" : ""}">${esc(ANOMALY_STATE[a.state] || a.state)}</span>`}</div>
+    <dl class="dl dq-dl"><dt>Population</dt><dd>${pop(a)}</dd>
       ${a.consequence ? `<dt>Conséquence</dt><dd>${esc(a.consequence)}</dd>` : ""}
-      ${a.action ? `<dt>Correction possible</dt><dd>${esc(a.action)}</dd>` : ""}
+      ${a.action && !/^aucune\.?$/i.test(a.action.trim()) ? `<dt>Correction possible</dt><dd>${esc(a.action)}</dd>` : ""}
       ${c.expert ? `<dt>Règle</dt><dd class="mono xs">${esc(a.rule_id)}${a.reversible ? " · réversible" : ""}</dd>` : ""}</dl></li>`;
   el.innerHTML = head + `
     <div class="kpis">
@@ -246,7 +261,7 @@ export async function qualityPage(el, c, alive) {
       <div class="card kpi"><div class="label">Lignes retenues</div><div class="value num">${k.accepted != null ? num(k.accepted, 0) : "—"}</div></div>
       <div class="card kpi"><div class="label">Mises de côté</div><div class="value num">${num((k.quarantined || 0) + (k.excluded || 0), 0)}</div>
         <div class="foot">${k.quarantined ? `<a href="/api/spaces/${encodeURIComponent(c.space)}/quarantine.csv" download>Télécharger les lignes et leur motif</a>` : "aucune ligne en quarantaine"}</div></div>
-      <div class="card kpi"><div class="label">Points à traiter</div><div class="value num">${num((r.blocking || 0) + (r.pending || 0), 0)}</div><div class="foot">${r.blocking ? plural(r.blocking, "bloquant", "bloquants") : "aucun bloquant"}</div></div>
+      <div class="card kpi"><div class="label">Points à traiter</div><div class="value num">${num(nB + nP, 0)}</div><div class="foot">${nB ? plural(nB, "bloquant", "bloquants") : "aucun bloquant"}</div></div>
     </div>
     ${groups.length ? groups.map((g) => `<section class="card" style="margin-bottom:12px" aria-labelledby="dq-${g.id}"><div class="card-head"><div>
         <h2 id="dq-${g.id}"><span class="badge ${g.tone}">${esc(g.label)}</span> ${plural(g.open.length + g.treated.length, "point", "points")}</h2><div class="sub">${esc(g.text)}</div></div></div>

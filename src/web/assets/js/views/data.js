@@ -37,7 +37,7 @@ export async function render(el, c, alive) {
   }
   if ((c.params.import === "1" || (c.params.tab === "importer" && c.params.kind === "ventes")) && !c.readOnly && !viewer) return wizard(el, c);
   // M06-L08 : centre de données. `#/data` sans onglet garde la page historique (compatibilité des liens).
-  const tab = c.params.tab;
+  const tab = c.readOnly ? null : c.params.tab;           // démonstration : lecture seule, page historique
   if (tab === "apercu") return overviewPage(el, c, alive);
   if (tab === "importer") return importHub(el, c, alive);
   if (tab === "historique") return historyPage(el, c, alive, { versionsCard });
@@ -552,6 +552,23 @@ function wireQuality(el, c, q) {
 // ======================================================================
 // Assistant d'import
 // ======================================================================
+/** M06-L08-J : ce que la publication change, et ce qu'elle ne change pas (rien n'est recalculé d'office). */
+function consequences(c, r, needConsent) {
+  const ms = r.model_status || {};
+  const items = [
+    [`Analyses des ventes : elles lisent déjà cette version.`, c.href("sales"), "Voir les analyses"],
+    [ms.state === "no_model" || !ms.state ? "Prévisions : aucune prévision n'est encore préparée."
+      : "Prévisions : celles en service sont inchangées ; elles ne tiendront compte de ces ventes qu'après une nouvelle préparation, que vous lancez vous-même.",
+      c.href("forecasts"), "Voir les prévisions"],
+    ["Stocks : les recommandations ne sont pas recalculées d'office ; elles restent datées et peuvent être signalées périmées jusqu'au prochain calcul que vous demandez.", c.href("stocks", { tab: "apercu" }), "Voir les stocks"],
+    [needConsent ? "Autorisation d'entraînement : à donner pour cette version (elle n'est jamais reprise d'une version précédente)."
+      : "Autorisation d'entraînement : vérifiée pour cette version.", c.href("models", { tab: "preparer" }), "Préparer les prévisions"],
+    ["Historique : la version précédente reste consultable et restaurable sur confirmation.", c.href("data", { tab: "historique" }), "Voir l'historique"],
+  ];
+  return `<section class="card" style="margin-bottom:16px" aria-labelledby="pub-csq"><div class="card-head"><div><h2 id="pub-csq">Ce que cette publication change</h2></div></div>
+    <div class="card-body"><ul class="list">${items.map(([t, h, l]) => `<li class="list-item"><span class="grow small">${esc(t)}</span> <a class="small" href="${h}">${esc(l)}</a></li>`).join("")}</ul></div></section>`;
+}
+
 function wizard(el, c) {
   const s = c.summary;
   // M03-L07 : un nouveau dépôt reprend les choix déjà faits pour cet espace (jours absents, calendrier) :
@@ -1349,6 +1366,7 @@ function wizard(el, c) {
       ? `<div class="small" style="margin-top:4px">Vos prévisions actuelles ont été préparées sur vos ventes précédentes ; elles restent consultables. Préparez-les à nouveau pour tenir compte de ces ventes.</div>` : "";
     const box = frame(`<div class="banner accent">${icon("good", "lg")}<div><b>${esc(head)}</b>
         <div class="small">${catalog(st)}, du ${date(st.start)} au ${date(st.end)} (${years(months(st.start, st.end))}).${r.mode && r.mode !== "replace" && r.outcome !== "initial" ? " Le reste de votre historique et vos réglages sont conservés." : ""}${r.mode === "replace" && r.outcome !== "initial" ? " Votre historique précédent reste restaurable." : ""}</div>${modelNote}</div></div>
+      ${consequences(c, r, needConsent)}
       ${(r.notes || []).length ? `<details class="card" style="padding:14px 18px;margin-bottom:16px"${r.notes.length <= 6 ? " open" : ""}>
         <summary class="strong" style="cursor:pointer">${icon("good")} Nettoyage fait sur votre fichier · ${plural(r.notes.length, "point", "points")}</summary>
         <div class="small muted" style="margin:8px 0 4px">Rien n'est inventé : une valeur douteuse est écartée ou laissée inconnue, et votre fichier d'origine est conservé tel quel.</div>

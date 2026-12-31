@@ -1001,3 +1001,27 @@ tr.fc-ab th, tr.fc-ab td { background: color-mix(in srgb, var(--critical-soft) 4
 .inv-group legend { padding: 0 6px; font-weight: 600; font-size: 13px; color: var(--ink-2); }
 .inv-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .inv-field .input, .inv-field .select { width: 100%; }
+
+/* M06-L08 : centre de données (première utilisation, imports, qualité, historique) */
+.fu-steps { list-style: none; margin: 0; padding: 4px 18px 8px; counter-reset: none; }
+.fu-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.fu-step:last-child { border-bottom: 0; }
+.fu-n { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.fu-step[data-state="fait"] .fu-n { background: var(--accent-soft); }
+.fu-step[aria-current="step"] .fu-n { border-color: var(--accent); color: var(--accent); }
+.fu-t { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.dl-stack { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.dl-stack dt { font-weight: 600; margin-top: 8px; }
+.dl-stack dt:first-child { margin-top: 0; }
+.h-sm { font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+.h-sm:first-child { margin-top: 0; }
+.dc-links { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; margin-top: 16px; font-size: 13px; }
+.dc-name { overflow-wrap: anywhere; }
+.dq-list { list-style: none; margin: 0; padding: 0; }
+.dq-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.dq-item:last-child { border-bottom: 0; }
+.dq-t { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; margin-bottom: 6px; }
+.dq-dl { font-size: 12.5px; }
+section[aria-labelledby="dc-next"] .list-item, section[aria-labelledby="pub-csq"] .list-item, section[aria-labelledby="ex-h"] .list-item { cursor: default; }
+.imp-inv td, .imp-inv th { vertical-align: top; }
+section[aria-labelledby="dc-next"] ul.list, section[aria-labelledby="pub-csq"] ul.list, section[aria-labelledby="ex-h"] ul.list { margin: 0; padding: 0; list-style: none; }

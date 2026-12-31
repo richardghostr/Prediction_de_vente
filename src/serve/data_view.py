@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 import pandas as pd
 
 from src.serve import service as S
+from src.utils.clock import server_today
 
 SCHEMA = "donnees-interface/1"
 
@@ -79,7 +80,7 @@ def _sales(ctx: S.Ctx, summ: Dict[str, Any]) -> Dict[str, Any]:
     end = summ.get("data_end")
     age = None
     if end:
-        age = int((pd.Timestamp.now().normalize() - pd.Timestamp(end)).days)
+        age = int((pd.Timestamp(server_today()) - pd.Timestamp(end)).days)   # date de référence du serveur (UX-18)
     return {
         "status": "present",
         "period": {"start": summ.get("data_start"), "end": end, "days": st.get("days")},

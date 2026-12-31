@@ -70,7 +70,7 @@ export function signatureChart(el, m, { fmt = (v) => num(v), showLy = true, comp
       ...base(t),
       grid: { left: 8, right: 16, top: 40, bottom: 8, containLabel: true },
       legend: { type: "scroll", top: 0, left: 0, data: legendData, itemWidth: 18, itemHeight: 8, itemGap: 14,
-        textStyle: { color: t.ink2, fontSize: 12 }, inactiveColor: alpha(t.ink3, 0.5),
+        textStyle: { color: t.ink2, fontSize: 12 }, inactiveColor: t.ink3,   // texte inactif lisible (contraste ≥ 4,5:1) ; l'icône grisée porte l'état
         selected: ly ? { [LEGEND.ly]: !!showLy } : {} },
       tooltip: {
         ...base(t).tooltip,
