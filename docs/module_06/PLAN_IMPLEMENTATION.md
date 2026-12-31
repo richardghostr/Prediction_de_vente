@@ -1,6 +1,6 @@
 # M06 — Plan d'implémentation (L00 à L11)
 
-**Statut** (28/12/2026) : L00 (`21587f4`), L01 (`1777013`) et L02 (`a4b95c5`) livrés et validés par le propriétaire ; direction Horizon Pilotage adoptée (D-M06-01). L03 (`8a50989`) validé par le propriétaire le 29/12/2026. L04 (`e2bbf90`) validé par le propriétaire le 29/12/2026. **L05 livré (29/12/2026), en attente de validation** (`RAPPORT_L05.md`). L06 et suivants : non autorisés.
+**Statut** (28/12/2026) : L00 (`21587f4`), L01 (`1777013`) et L02 (`a4b95c5`) livrés et validés par le propriétaire ; direction Horizon Pilotage adoptée (D-M06-01). L03 (`8a50989`) validé par le propriétaire le 29/12/2026. L04 (`e2bbf90`) validé par le propriétaire le 29/12/2026. L05 (`9687d70`) validé sous réserves par le propriétaire. **L06 livré (31/12/2026), en attente de validation** (`RAPPORT_L06.md`) ; aucun bundler introduit (gain obtenu par `import()` natif, D-M06-66). L07 et suivants : non autorisés.
 
 ## 1. Options technologiques (audit technique frontend)
 

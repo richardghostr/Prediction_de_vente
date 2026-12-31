@@ -1,0 +1,173 @@
+{
+ "banc": "perf_m06_l05",
+ "graine": 20261229,
+ "jour_de_decision": "2025-08-23",
+ "paliers": [
+  {
+   "palier": 1000,
+   "references": 1000,
+   "entrainement_s": 68.0,
+   "moteur": {
+    "calcul_s": 65.54,
+    "pic_memoire_mib": 1100.6,
+    "etapes_s": {
+     "lecture_ventes": 1.737,
+     "historiques": 1.718,
+     "lecture_inventaire": 0.147,
+     "reconstitution_m04": 20.05,
+     "emission_m04": 1.495,
+     "donnees_etalonnage": 4.589,
+     "declarations": 2.942,
+     "etalonnage": 3.382,
+     "chaine_decision": 27.465,
+     "publication_entrees": 0.741,
+     "entete": 0.012
+    },
+    "niveaux": {
+     "A": 0,
+     "B": 69,
+     "C": 931
+    }
+   },
+   "navigateur": [
+    {
+     "espace": "qa-perf-l10-1000",
+     "synthetique": null,
+     "navigateur": "Edge headless (CDP)",
+     "fenetre": "1366 × 768",
+     "decision_message": "",
+     "memoire": {
+      "tas_avant_mio": 5.5,
+      "tas_apres_100_fiches_mio": 7.9,
+      "ecart_mio": 2.4,
+      "tas_par_palier_mio": {
+       "0": 5.5,
+       "25": 6.7,
+       "50": 9.2,
+       "75": 10.3,
+       "100": 7.9
+      },
+      "noeuds_avant": 2193,
+      "noeuds_apres": 2045,
+      "fiche_suivante_mediane_ms": 289,
+      "fiche_suivante_p95_ms": 369,
+      "echecs": 0
+     },
+     "references": 1000,
+     "erreurs_js": [],
+     "etapes": [
+      {
+       "etape": "ouverture de l'espace Stocks",
+       "ms": 508,
+       "requetes": 6,
+       "ttfb_max_ms": 525,
+       "ttfb_total_ms": 1228,
+       "octets": 125962,
+       "appels": [
+        "/forecasts",
+        "/inventory/summary",
+        "/performance",
+        "/inventory/recommendations/job",
+        "/quality",
+        "/plan"
+       ]
+      },
+      {
+       "etape": "affichage de la file",
+       "ms": 212,
+       "requetes": 1,
+       "ttfb_max_ms": 200,
+       "ttfb_total_ms": 200,
+       "octets": 2957,
+       "appels": [
+        "/inventory/items"
+       ]
+      },
+      {
+       "etape": "recherche « P0003 »",
+       "ms": 429,
+       "requetes": 1,
+       "ttfb_max_ms": 415,
+       "ttfb_total_ms": 415,
+       "octets": 2969,
+       "appels": [
+        "/inventory/items"
+       ]
+      },
+      {
+       "etape": "filtre « rupture projetée »",
+       "ms": 305,
+       "requetes": 1,
+       "ttfb_max_ms": 292,
+       "ttfb_total_ms": 292,
+       "octets": 2961,
+       "appels": [
+        "/inventory/items"
+       ]
+      },
+      {
+       "etape": "ouverture d'une fiche",
+       "ms": 1472,
+       "requetes": 3,
+       "ttfb_max_ms": 1177,
+       "ttfb_total_ms": 1698,
+       "octets": 7352,
+       "appels": [
+        "/inventory/journal/items/{ref}",
+        "/inventory/items/{ref}",
+        "/inventory/journal"
+       ]
+      },
+      {
+       "etape": "fiche suivante",
+       "ms": 298,
+       "requetes": 2,
+       "ttfb_max_ms": 282,
+       "ttfb_total_ms": 342,
+       "octets": 5767,
+       "appels": [
+        "/inventory/journal/items/{ref}",
+        "/inventory/items/{ref}"
+       ]
+      },
+      {
+       "etape": "simulation",
+       "ms": 326,
+       "requetes": 1,
+       "ttfb_max_ms": 295,
+       "ttfb_total_ms": 295,
+       "octets": 1492,
+       "appels": [
+        "/inventory/simulate"
+       ]
+      },
+      {
+       "etape": "retour à la file",
+       "ms": 21,
+       "requetes": 0,
+       "ttfb_max_ms": null,
+       "ttfb_total_ms": 0,
+       "octets": 0,
+       "appels": []
+      },
+      {
+       "etape": "enregistrement d'une décision (« reportée »)",
+       "ms": 518,
+       "requetes": 3,
+       "ttfb_max_ms": 269,
+       "ttfb_total_ms": 741,
+       "octets": 7111,
+       "appels": [
+        "/inventory/journal/feedback",
+        "/inventory/journal/items/{ref}",
+        "/inventory/items/{ref}"
+       ]
+      }
+     ],
+     "mode": "réel (serveur isolé)"
+    }
+   ],
+   "serveur_rss_mio": null
+  }
+ ]
+}

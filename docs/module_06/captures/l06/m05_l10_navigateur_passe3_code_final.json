@@ -1,0 +1,445 @@
+{
+ "base": "http://127.0.0.1:8062",
+ "browser": "Microsoft Edge headless (CDP)",
+ "checks": [
+  {
+   "check": "Avant : jeu signalé périmé après la correction antidatée",
+   "ok": true,
+   "detail": "perimee"
+  },
+  {
+   "check": "Calcul en tâche de fond : progression affichée puis « Décision du jour »",
+   "ok": true,
+   "detail": "Calcul en cours · étape : Démarrage · 0 % des étapes terminées  \nAnnuler\nLes recommandations affichées restent celles du"
+  },
+  {
+   "check": "Vue d'ensemble : aucun « NaN / undefined / null / Infinity / [object »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Vue d'ensemble : mode simple sans vocabulaire interne (codes, lots, fichiers)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "À décider : catégories visibles, aucun score",
+   "ok": true,
+   "detail": "Aller au contenu\nHorizon\nPILOTER\nSynthèse\nAnalyses des ventes\nPRÉVOIR\nPrévisions\nÉvénements à venir\nFiabilité des modèles\nAPPROVISIONNER\nSituation des stocks\nProduits à suivre\nSuivi des décisions\nFournisseurs\nDONNÉES ET MODÈLES\nVentes : import et qualité\nCompléter un fichier\nStocks : préparation\nSto"
+  },
+  {
+   "check": "Bandeau : dates distinctes (décision, ventes, relevé, calcul)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Bandeau : lignes importées après le début du jour signalées « non lues »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Vue d'ensemble : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+   "ok": true,
+   "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":4,\"lang\":\"fr\"}"
+  },
+  {
+   "check": "1 366 px : aucun débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "Produits : aucun « NaN / undefined / null / Infinity / [object »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Produits : mode simple sans vocabulaire interne (codes, lots, fichiers)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche PROMO-1 : aucun « NaN / undefined / null / Infinity / [object »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche PROMO-1 : mode simple sans vocabulaire interne (codes, lots, fichiers)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : questions (pourquoi, risque, connu, proposition)",
+   "ok": true,
+   "detail": "Retour à la file\n6 sur 8\nPROMO-1\n\nM1 · unité : pièce · fournisseur F1\n\nDécision au\n23 août 2025\nDernier relevé\n22 août 2025 (1 jour avant)\nRecommandation\ndu jour\nNiveau\nB Simulation sous hypothèses\nPourquoi cette référence\nRupture projetée avant réception\nÀ examiner\n\nQuantité conditionnelle (simulat"
+  },
+  {
+   "check": "Fiche : promotion annoncée publiée, « non prise en compte » (aucun effet chiffré)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : graphique avec alternative textuelle (tableau des données)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : légende sans couleur seule (point / tiret, nommés)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fiche : promotion annoncée le jour même signalée « non lue par ce calcul »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Chronologie : événements réels (proposition, retour, commande, rapprochement, réception)",
+   "ok": true,
+   "detail": "Votre décision et son suivi\nProposé (calcul du 23 août 2025)\n132 pièces\nDéclaré (votre retour)\nSuivie (quantité proposée retenue) · 132 pièces\nCommandé (commandes importées)\nCommande rapprochée\nVotre décision\nSuivie : je retiens la quantité proposée\nModifiée : je retiens une autre quantité\nRefusée : je ne commande pas\nReportée : je décide plus tard\nCommande passée hors proposition\nQuantité retenue"
+  },
+  {
+   "check": "Retour saisi : « Refusée » et motif « Place en réserve » dans la chronologie, aucune commande transmise",
+   "ok": true,
+   "detail": "Votre décision et son suivi\nProposé (calcul du 23 août 2025)\n138 pièces\nDéclaré (votre retour)\nRefusée (2 corrections, historique conservé)\nCommandé (commandes importées)\nAucune commande rapprochée\nVotre décision\nSuivie : je retiens la quantité proposée\nModifiée : je retiens une autre quantité\nRefus"
+  },
+  {
+   "check": "Simulation : hypothèses visibles, aucune donnée modifiée",
+   "ok": true,
+   "detail": "En bref : Le scénario réduit le manque projeté de <span class=\"num\">40</span> <span class=\"muted\">pièces</span> et réduit la durée de rupture de 3 jours. La première rupture reste prévue le 24 août 20"
+  },
+  {
+   "check": "Fournisseurs : aucun « NaN / undefined / null / Infinity / [object »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Fournisseurs : mode simple sans vocabulaire interne (codes, lots, fichiers)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Préparation : aucun « NaN / undefined / null / Infinity / [object »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Préparation : mode simple sans vocabulaire interne (codes, lots, fichiers)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Suivi des décisions : aucun « NaN / undefined / null / Infinity / [object »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Suivi des décisions : mode simple sans vocabulaire interne (codes, lots, fichiers)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Suivi : mesures avec effectif (n = … sur …) ; non évalué avec motif ; règles sous l'effectif « Non évalué — historique insuffisant » ; aucune action automatique",
+   "ok": true,
+   "detail": "Aller au contenu\nHorizon\nPILOTER\nSynthèse\nAnalyses des ventes\nPRÉVOIR\nPrévisions\nÉvénements à venir\nFiabilité des modèles\nAPPROVISIONNER\nSituation des stocks\nProduits à suivre\nSuivi des décisions\nFournisseurs\nDONNÉES ET MODÈLES\nVentes : import et qualité\nCompléter un fichier\nStocks : préparation\nSto"
+  },
+  {
+   "check": "Suivi : alerte « rupture observée » listée (incident, pas une note)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Suivi : la réponse « suivie » et le rapprochement de 007 survivent au recalcul du même jour",
+   "ok": true,
+   "detail": "23 août 2025\t007\tM1\tA\t132 pièces\tSuivie (quantité proposée retenue)\t132 pièces\tCommande rapprochée"
+  },
+  {
+   "check": "Suivi des décisions : accessibilité de base (alt, noms accessibles, étiquettes, titres, langue)",
+   "ok": true,
+   "detail": "{\"noAlt\":0,\"unnamed\":0,\"inputs\":0,\"h\":4,\"lang\":\"fr\"}"
+  },
+  {
+   "check": "Mode expert : scénario de prévision et modèle visibles",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Mode sombre appliqué",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "320 px : vue d'ensemble sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "320 px : fiche sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "320 px : suivi sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "390 px : vue d'ensemble sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "390 px : fiche sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "390 px : suivi sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "768 px : vue d'ensemble sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "768 px : fiche sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "768 px : suivi sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "1920 px : vue d'ensemble sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "1920 px : fiche sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "1920 px : suivi sans débordement horizontal",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "check": "L10-BIS 320 px simple/light : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px simple/light : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px simple/light : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px expert/dark : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px expert/dark : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px expert/dark : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px simple/light : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px simple/light : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px simple/light : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px expert/dark : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px expert/dark : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px expert/dark : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 768 px simple/light : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 768 px simple/light : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 768 px simple/light : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 768 px expert/dark : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 768 px expert/dark : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 768 px expert/dark : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 1366 px simple/light : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 1366 px simple/light : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 1366 px simple/light : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 1366 px expert/dark : vue d'ensemble, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 1366 px expert/dark : fiche, aucun composant hors du tiroir",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 1366 px expert/dark : suivi, aucun composant hors de sa carte",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px : identifiants longs et grands nombres, vue d'ensemble sans débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px : aucune valeur technique (NaN, Infinity…) avec de grands nombres",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px : identifiants longs et grands nombres, fiche sans débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px : données extrêmes appliquées (identifiant long affiché)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 320 px : identifiants longs, liste des produits sans débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px : identifiants longs et grands nombres, vue d'ensemble sans débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px : aucune valeur technique (NaN, Infinity…) avec de grands nombres",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px : identifiants longs et grands nombres, fiche sans débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px : données extrêmes appliquées (identifiant long affiché)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "L10-BIS 375 px : identifiants longs, liste des produits sans débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Organisation B (hors plateforme) : suivi de l'organisation A introuvable (404)",
+   "ok": true,
+   "detail": "404"
+  },
+  {
+   "check": "Lecteur : pas de bouton de calcul",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Lecteur : chronologie visible, aucun formulaire de retour",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Lecteur : retour refusé par le serveur (403)",
+   "ok": true,
+   "detail": "403"
+  },
+  {
+   "check": "Durée totale de la recette navigateur",
+   "ok": true,
+   "detail": "147 s"
+  },
+  {
+   "check": "Aucune exception JavaScript",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "Aucune erreur console hors réseau",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "js_errors": [],
+ "console_errors": [],
+ "network_errors": [
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8062/api/auth/me",
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8062/api/auth/me",
+  "Failed to load resource: the server responded with a status of 404 (Not Found) http://127.0.0.1:8062/api/spaces/recette-l10-supermarche/inventory/journal",
+  "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://127.0.0.1:8062/api/auth/me",
+  "Failed to load resource: the server responded with a status of 403 (Forbidden) http://127.0.0.1:8062/api/spaces/recette-l10-supermarche/inventory/journal/feedback"
+ ]
+}

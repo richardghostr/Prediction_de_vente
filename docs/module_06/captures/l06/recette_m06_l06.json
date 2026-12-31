@@ -1,0 +1,224 @@
+{
+ "name": "recette_m06_l06",
+ "space": "recette-l06-analyses",
+ "seed": 6403,
+ "ok": 43,
+ "total": 43,
+ "checks": [
+  {
+   "id": "R-01 quantités = fichier source (pièces, 28 jours, tous magasins) et référence",
+   "ok": true,
+   "detail": "{\"got\":2207,\"ref\":2241,\"exp\":[2207,2241]}"
+  },
+  {
+   "id": "R-02 unités jamais additionnées : kg et pièces séparés, M1 seul = source",
+   "ok": true,
+   "detail": "[336,728]"
+  },
+  {
+   "id": "R-03 devises jamais additionnées ni converties (EUR et XOF analysés séparément)",
+   "ok": true,
+   "detail": "[4528.249999999999,1631289.2999999998]"
+  },
+  {
+   "id": "R-04 jours inconnus (référence arrêtée) : total partiel, moyenne par jour non calculée ; total complet (kg) : moyenne publiée",
+   "ok": true,
+   "detail": "[\"partiel\",{\"value\":12,\"status\":\"complet\",\"days\":28}]"
+  },
+  {
+   "id": "R-05 retours publiés à part en ventes brutes",
+   "ok": true,
+   "detail": "{\"id\":\"returns\",\"available\":true,\"unit\":\"pièce\",\"current\":{\"value\":6,\"status\":\"partiel\"},\"reference\":{\"value\":10,\"status\":\"partiel\"},\"variation\":{\"abs\":-4,\"pct\":-40,\"pct_reason\":null,\"status\":\"calculee\"}}"
+  },
+  {
+   "id": "R-06 contributions réconciliées ; somme des points = variation totale en %",
+   "ok": true,
+   "detail": "{\"pts\":-1.5171798304328423,\"tp\":-1.5171798304328425,\"pct\":-1.5171798304328425}"
+  },
+  {
+   "id": "R-07 prix-volume réconcilié (CA EUR) ; nouvelles et absentes séparées",
+   "ok": true,
+   "detail": "{\"decomposable\":1,\"non_decomposable\":9,\"unknown_price\":0,\"new\":0,\"absent\":2}"
+  },
+  {
+   "id": "R-08 56 combinaisons période × comparaison × mesure : 200, JSON strict, aucun NaN",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "R-09 N-1 = mêmes dates ; 364 jours = autres dates, signalé (jamais présenté comme les mêmes dates)",
+   "ok": true,
+   "detail": "[{\"kind\":\"yoy\",\"start\":\"2024-07-27\",\"end\":\"2024-08-23\",\"days\":28,\"notes\":[]},{\"kind\":\"shift364\",\"start\":\"2024-07-28\",\"end\":\"2024-08-24\",\"days\":28,\"notes\":[\"decalage_364_jours\"]}]"
+  },
+  {
+   "id": "R-10 mois en cours incomplet signalé ; périodes personnalisées qui se chevauchent et de durées différentes signalées",
+   "ok": true,
+   "detail": "[[\"mois_incomplet\"],[\"periodes_qui_se_chevauchent\",\"durees_differentes\"]]"
+  },
+  {
+   "id": "R-11 période hors historique : valeur nulle, statut « hors historique », jamais 0",
+   "ok": true,
+   "detail": "{\"value\":null,\"status\":\"hors_historique\",\"unknown_days\":0,\"observed_days\":0,\"out_of_history_days\":30,\"estimated_days\":0,\"unpriced_sale_days\":0}"
+  },
+  {
+   "id": "R-12 entrées invalides refusées (422) : période inversée, trop longue, date impossible, période inconnue, unité absente",
+   "ok": true,
+   "detail": "422,422,422,422,422"
+  },
+  {
+   "id": "R-13 magasin inconnu signalé, jamais ignoré en silence",
+   "ok": true,
+   "detail": "{\"stores\":[\"M9\"],\"products\":[],\"q\":\"\",\"unknown_stores\":[\"M9\"],\"unit\":null,\"currency\":null,\"units_present\":[],\"currencies_present\":[],\"series_selected\":0,\"series_total\":18,\"series_measured\":0}"
+  },
+  {
+   "id": "R-14 tri par ventes : valeurs inconnues en fin de liste, jamais classées comme petites valeurs",
+   "ok": true,
+   "detail": "[203,197,191,187,187,185,183,181,181,175,172,165,null,null,null]"
+  },
+  {
+   "id": "R-15 export CSV : BOM, no-store, toutes les lignes, somme = indicateur, « 007 » conservé, ligne de mesure",
+   "ok": true,
+   "detail": "{\"sum\":2207,\"n\":5,\"last\":\"Mesure : quantité en pièce. Valeur vide = inconnue (jamais zéro). Ventes observé\"}"
+  },
+  {
+   "id": "R-16 lecteur : lecture autorisée, export refusé (403)",
+   "ok": true,
+   "detail": "200/403"
+  },
+  {
+   "id": "R-17 autre organisation : 404 sur l'analyse et sur les vues, aucune donnée",
+   "ok": true,
+   "detail": "404/404"
+  },
+  {
+   "id": "R-18 vue sans session ni jeton CSRF refusée",
+   "ok": true,
+   "detail": "401"
+  },
+  {
+   "id": "R-19 vues : création 201, doublon 409, paramètre inconnu 422, vues d'un autre utilisateur invisibles",
+   "ok": true,
+   "detail": "[201,409,422,0]"
+  },
+  {
+   "id": "B-01 écran = API : quantité affichée = total source",
+   "ok": true,
+   "detail": "2 207 pièces"
+  },
+  {
+   "id": "B-02 synthèse : au plus 3 phrases, aucune causalité, « sans cause établie »",
+   "ok": true,
+   "detail": "Ventes du 27 juil. 2025 au 23 août 2025 : 2 207 pièces, soit −34 pièces (−1,5 %) par rapport à la référence du 29 juin 2025 au 26 juil. 2025 ; total partiel, non exhaustif (jours inconnus ou hors de l'historique). La plus forte hausse vient de NOUV-01 (+23 pièces), la plus forte baisse de FIN-01 (−42 pièces) : contributions arithmétiques, sans cause établie. Périmètre : 12 références comparables, "
+  },
+  {
+   "id": "B-03 mode simple : aucune valeur technique (NaN, code interne, clé brute)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "B-04 graphique = tableau équivalent (une ligne par jour de la période)",
+   "ok": true,
+   "detail": "28"
+  },
+  {
+   "id": "B-05 référence en gris (tirets), orange réservé aux prévisions",
+   "ok": true,
+   "detail": "{\"c\":\"rgb(125, 139, 153)\",\"isOrange\":false}"
+  },
+  {
+   "id": "B-06 « Vue initiale » masqué tant que le graphique n'est pas zoomé",
+   "ok": true,
+   "detail": "true"
+  },
+  {
+   "id": "B-07 filtre magasin : conservé dans l'URL, filtre actif visible, total = source",
+   "ok": true,
+   "detail": "#/recette-l06-analyses/sales?store=M1&unit=pièce&currency=EUR 728 pièces"
+  },
+  {
+   "id": "B-08 retrait du filtre en un clic",
+   "ok": true,
+   "detail": "#/recette-l06-analyses/sales?unit=pièce&currency=EUR"
+  },
+  {
+   "id": "B-09 exploration magasin → produits (comparaison conservée), retour arrière = état précédent",
+   "ok": true,
+   "detail": "#/recette-l06-analyses/sales?tab=product&compare=yoy&store=M3 | #/recette-l06-analyses/sales?tab=store&compare=yoy"
+  },
+  {
+   "id": "B-10 produit → détail magasin × produit avec liens vers la fiche stock et la prévision",
+   "ok": true,
+   "detail": "#/recette-l06-analyses/sales?tab=product&products=NOUV-01&dim=series liens=3"
+  },
+  {
+   "id": "B-11 tri et filtre du tableau dans l'URL ; code « 007 » conservé",
+   "ok": true,
+   "detail": "[\"007\"]"
+  },
+  {
+   "id": "B-12 unité kg : total kg affiché, nommé « kg »",
+   "ok": true,
+   "detail": "336 kg"
+  },
+  {
+   "id": "B-13 CA en XOF : prix-volume affiché, autre devise nommée « aucune conversion »",
+   "ok": true,
+   "detail": "Période du 27 juil. 2025 au 23 août 2025 (28 jours) · comparée à du 29 juin 2025 au 26 juil. 2025 (28 jours) (Période précédente de même durée)\n\nquantités en pièces seulement (kg : choisissez l'unité,"
+  },
+  {
+   "id": "B-14 sans comparaison : aucune contribution ni écart affiché",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "B-15 364 jours : libellé explicite, jamais « mêmes dates »",
+   "ok": true,
+   "detail": "Période du 27 juil. 2025 au 23 août 2025 (28 jours) · comparée à du 28 juil. 2024 au 24 août 2024 (28 jours) (Même jour de semaine, 52 semaines avant (364 jours))\n\ndécalage de 364 jours : mêmes jours de semaine, pas les mêmes dates.\n\nquantités en pièces seulement (kg : choisissez l'unité, jamais additionnées).\n\nVentes connues du 1 janv. 2024 au 23 août 2025 · 18 références magasin × produit retenu"
+  },
+  {
+   "id": "B-16 année en cours vs N-1 par mois : signalée « année en cours »",
+   "ok": true,
+   "detail": "Période du 1 janv. 2025 au 23 août 2025 (235 jours) · comparée à du 1 janv. 2024 au 23 août 2024 (236 jours) (Mêmes dates l'année précédente)\n\nannée en cours, incomplète ; les deux périodes n'ont pas la même durée : comparez plutôt les moyennes par jour.\n\nquantités en pièces seulement (kg : choisissez l'unité, jamais additionnées).\n\nVentes connues du 1 janv. 2024 au 23 août 2025 · 18 références ma"
+  },
+  {
+   "id": "B-17 navigation rapide : l'écran correspond à la dernière demande (aucune réponse périmée)",
+   "ok": true,
+   "detail": "336 kg"
+  },
+  {
+   "id": "B-18 vue enregistrée depuis l'interface, listée (période relative)",
+   "ok": true,
+   "detail": "Recette L06 — M1 en kg\n28 derniers jours de données · Mêmes dates l'année précédente · 1 magasin · période relative\nRenommer\nSupprimer\nSemaine vs N-1\n7 derniers jours de données · Mêmes dates l'année "
+  },
+  {
+   "id": "B-19 ouverture d'une vue : mêmes réglages dans l'URL",
+   "ok": true,
+   "detail": "#/recette-l06-analyses/sales?period=last7&compare=yoy"
+  },
+  {
+   "id": "B-20 mobile 390 px : aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "id": "B-21 thème sombre + mode expert : contrat et version de données visibles dans la méthode",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "B-22 mouvement réduit : page rendue sans erreur",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "B-23 lecteur : analyse visible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "B-24 aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

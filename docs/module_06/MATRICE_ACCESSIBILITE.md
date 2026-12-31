@@ -17,7 +17,7 @@ pas un essai avec un lecteur d'écran (procédure §5).
 
 | Axe | Valeurs |
 |---|---|
-| Pages | connexion ; Synthèse ; Prévisions ; Événements ; Fiabilité / Modèles ; Données ; Compléter ; Stocks (aperçu, produits, suivi, fournisseurs, préparation, imports) ; espace sans données (Synthèse, Prévisions, Modèles, Données, Stocks) |
+| Pages | connexion ; Synthèse ; Prévisions ; Événements ; Fiabilité / Modèles ; Données ; Compléter ; Stocks (aperçu, produits, suivi, fournisseurs, préparation, imports) ; Analyses des ventes (vue générale, détail magasin × produit, vues enregistrées ; M06-L06, aussi au zoom 200 et 400 %) ; espace sans données (Synthèse, Prévisions, Modèles, Données, Stocks) |
 | Composants | palette (Ctrl+K), menu des espaces, fenêtre des membres, aide des raccourcis, fiche d'une série, tiroir de navigation, sélecteur de magasin, bascule graphique / tableau |
 | Largeurs (px) | 320, 360, 375, 390, 412, 768, 1024, 1280, 1366, 1440, 1920 ; zoom 200 % (1 280 px à l'échelle 2) et 400 % (à l'échelle 4) |
 | Thèmes et modes | clair simple, sombre expert (1 366 px) ; clair simple à toutes les largeurs ; connexion claire et sombre (320, 390, 1 366) |
@@ -81,3 +81,14 @@ Matériel : Windows, NVDA (version stable), Edge ou Firefox ; instance QA isolé
 6. **Fiabilité** : un entraînement en cours annonce sa progression sans interrompre la lecture à chaque étape.
 
 Consigner pour chaque étape : attendu, entendu, écart, gravité. Toute annonce manquante devient un défaut `UX-…`.
+
+## 6. Résultats L06 (31/12/2026)
+
+Audit complet `a11y_m06_l04.mjs` étendu aux analyses des ventes : **24/24, 0 constat**
+(`captures/l06/audit_l06_complet.json`). Deux écarts corrigés pendant le lot : débordement à 320 px (tableau de
+réconciliation de 352 px, sélecteur de niveau), et cibles des liens « fiche stock » et « prévision » (60 × 14 px).
+Recette L06 : mouvement réduit, thème sombre, mode expert, 390 px sans débordement. Graphiques des analyses : nom
+accessible et tableau équivalent construits sur les mêmes valeurs. La période et la référence se distinguent par la
+couleur **et** par le trait (plein, tirets), plus un point creux pour une valeur partielle ; un trou dans la courbe
+signale une valeur inconnue, jamais 0. Barres divergentes étiquetées en valeur.
+Toujours non réalisé : essai avec un lecteur d'écran réel (§5).

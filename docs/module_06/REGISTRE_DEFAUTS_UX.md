@@ -183,3 +183,21 @@ texte serveur concaténé « Stock actuel inconnu.; … ».
 Aucun autre écart mesuré par l'audit. Non vérifié : un essai réel avec un lecteur d'écran (NVDA absent du poste,
 procédure manuelle dans `MATRICE_ACCESSIBILITE.md` §5) ; l'audit ne juge ni la pertinence des textes alternatifs ni la
 compréhension.
+
+## L06 — analyses des ventes et consolidation L05 (31/12/2026)
+
+| ID | Défaut | Statut après L06 |
+|---|---|---|
+| UX-21 | Tout le JavaScript des vues chargé au démarrage | **résolu** : vues chargées à leur première ouverture (D-M06-66). Au démarrage (Synthèse) : 17 modules, **76 Kio gzip**, contre 36 modules et 188 Kio avant ; cible ≤ 150 Kio ; ECharts absent (`captures/l06/perf_navigateur_l06.json`) |
+| UX-22 | Nœuds DOM et écouteurs en hausse au fil des navigations | **résolu (mesuré)** : sur 50 navigations, après ramasse-miettes, tas +0,3 Mio, nœuds et écouteurs identiques entre la 10ᵉ et la 50ᵉ navigation |
+| UX-52 | Fiche de stock lente à 1 000 références | **résolu pour la fiche suivante** (cache des tables d'inventaire indexé par l'empreinte du manifeste, D-M06-61) : médiane **289 ms**, p95 **369 ms** (436 et 543 avant) ; **première fiche 1 472 ms** (1 601 avant), car elle inclut la première lecture des tables : réserve |
+| UX-53 | Colonne « Reçu » d'une commande toujours « inconnue », même avec une réception connue (champ du moteur `received_known` jamais exposé) | **résolu** (D-M06-62), test commandé 24 / reçu 10 / reste 14 |
+| UX-54 | Graphique de rupture permanente : une courbe plate à 0 sans information | **résolu** : forme compacte (phrase et chronologie), tableau conservé, « Afficher la courbe » |
+| UX-55 | Simulation sans référence nommée ; une amélioration partielle pouvait se lire comme une résolution | **résolu** : référence « sans nouvelle commande » et synthèse déterministe |
+| UX-56 | « oui (B) », « jour(s) », « correction(s) », dates ISO en mode simple ; aide clavier affichée sur écran tactile ; file mobile trop haute | **résolu** |
+| UX-57 | Analyses à 320 px : tableau de réconciliation (352 px) et sélecteur de niveau débordants ; liens « fiche stock · prévision » de 14 px de haut | **résolu** (audit complet 24/24, 0 constat) |
+| UX-58 | Parts de la variation négatives ou supérieures à 100 % quand hausses et baisses se mêlent (exact, mais trompeur) | **résolu** : contributions en points de la référence, dont la somme égale la variation en % (D-M06-63) |
+| UX-59 | Première ouverture des analyses à 10 000 références : 3,96 s (lecture et préparation de la version, une fois par version) | **ouvert, réserve** : analyses à chaud et filtres sous les cibles (≤ 159 ms et ≤ 63 ms) |
+
+Toujours ouverts : texte serveur concaténé « Stock actuel inconnu.; … » ; formulaire de préparation avec des noms de
+champs techniques (lot L08) ; essai avec un lecteur d'écran réel (NVDA absent du poste) ; UX-59.
