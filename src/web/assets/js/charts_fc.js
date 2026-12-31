@@ -58,9 +58,11 @@ export function signatureChart(el, m, { fmt = (v) => num(v), showLy = true, comp
         lineStyle: { width: 1.5, color: c.cmp, type: [2, 3] }, itemStyle: { color: c.cmp }, emphasis: { disabled: true } });
     }
     if (promoDates.length) {
-      series.push({ name: LEGEND.promo, type: "line", data: [], itemStyle: { color: c.sim }, lineStyle: { color: c.sim },
-        markArea: { silent: true, itemStyle: { color: alpha(c.sim, 0.14) },
-          data: promoDates.map((d) => [{ xAxis: d }, { xAxis: d }]) } });
+      // un repère vertical par jour de promotion déclarée (une zone d'un seul jour aurait une largeur nulle sur un
+      // axe de catégories) ; masquable par la légende comme les autres séries
+      series.push({ name: LEGEND.promo, type: "line", data: [], itemStyle: { color: c.sim }, lineStyle: { color: c.sim, type: [3, 3] },
+        markLine: { silent: true, symbol: "none", label: { show: false },
+          lineStyle: { color: c.sim, type: [3, 3], width: 1.5 }, data: promoDates.map((d) => ({ xAxis: d })) } });
     }
     const legendData = [LEGEND.obs, LEGEND.fc, ...(band ? [LEGEND.band] : []), ...(ly ? [LEGEND.ly] : []),
       ...(promoDates.length ? [LEGEND.promo] : [])];
