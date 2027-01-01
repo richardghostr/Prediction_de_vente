@@ -135,20 +135,20 @@ export async function importHub(el, c, alive) {
         <div><h3 class="h-sm">Colonnes nécessaires</h3><p class="small">${esc(sales.required.join(", "))}</p>
           <h3 class="h-sm">Colonnes facultatives</h3><p class="small">${esc(sales.optional.join(", "))}</p>
           ${exLinks("ventes") ? `<h3 class="h-sm">Exemples</h3><p class="small">${exLinks("ventes")}</p>` : ""}</div>
-        <div><h3 class="h-sm">Ce qui se passe</h3><ul class="small">${sales.consequences.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-          <h3 class="h-sm">Mises à jour</h3><ul class="small">${sales.update_rules.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-          <p class="xs muted">${esc(sales.rollback)}.</p></div></div></section>
+        <div><details class="imp-more"><summary class="small strong">Ce qui se passe à l'import</summary><ul class="small">${sales.consequences.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
+          <details class="imp-more"><summary class="small strong">Mises à jour et corrections</summary><ul class="small">${sales.update_rules.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+          <p class="xs muted">${esc(sales.rollback)}.</p></details></div></div></section>
     <section class="card" style="margin-top:16px" aria-labelledby="imp-inv"><div class="card-head"><div><h2 id="imp-inv">Stocks et approvisionnement</h2>
       <div class="sub">Chaque table s'importe séparément (${esc(cat.inventory[0]?.formats.join(", ") || "")} · un fichier à la fois · jusqu'à ${num(cat.inventory[0]?.max_mib || 0, 0)} Mio). Toutes sont facultatives.</div></div>
       ${writer ? `<a class="btn" href="${c.href("stocks", { tab: "imports" })}">${icon("upload")}Importer un fichier de stock</a>` : ""}</div>
-      <div class="table-wrap"><table class="t imp-inv"><caption class="sr-only">Tables d'approvisionnement : colonnes et actions</caption>
+      <div class="table-wrap"><table class="t imp-inv t-stack"><caption class="sr-only">Tables d'approvisionnement : colonnes et actions</caption>
         <thead><tr><th scope="col">Information</th><th scope="col">Ce qu'elle permet</th><th scope="col">Colonnes nécessaires</th><th scope="col">Actions</th></tr></thead>
-        <tbody>${cat.inventory.map((t) => `<tr data-table="${esc(t.id)}"><th scope="row">${esc(t.label)}</th><td class="small">${esc(t.enables)}</td>
-          <td class="small">${cols(t.required.filter((n) => n !== "known_at"), true)}${t.required.includes("known_at") ? ", date de connaissance" : ""}
+        <tbody>${cat.inventory.map((t) => `<tr data-table="${esc(t.id)}"><th scope="row">${esc(t.label)}</th><td class="small" data-label="Permet">${esc(t.enables)}</td>
+          <td class="small" data-label="Colonnes nécessaires">${cols(t.required.filter((n) => n !== "known_at"), true)}${t.required.includes("known_at") ? ", date de connaissance" : ""}
             <details class="xs"><summary>Facultatives</summary>${cols(t.optional, true) || "aucune"}</details></td>
-          <td class="small nowrap">${writer ? `<a href="${c.href("stocks", { tab: "imports", kind: t.id })}">Fichier</a>${t.manual_entry ? ` · <a href="${c.href("stocks", { tab: "preparation", form: t.id })}">Saisie</a>` : ""}` : "—"}
+          <td class="small nowrap imp-act" data-label="Importer">${writer ? `<a href="${c.href("stocks", { tab: "imports", kind: t.id })}">Fichier<span class="sr-only"> : ${esc(t.label)}</span></a>${t.manual_entry ? ` · <a href="${c.href("stocks", { tab: "preparation", form: t.id })}">Saisie</a>` : ""}` : "—"}
             ${ex(t.id).map((e) => ` · <a href="${EX}${esc(e.file)}" download>Exemple</a>`).join("")}</td></tr>`).join("")}</tbody></table></div>
-      <div class="card-body small"><ul>${cat.inventory[0]?.consequences.map((x) => `<li>${esc(x)}</li>`).join("")}${cat.inventory[0]?.update_rules.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <div class="card-body small"><details class="imp-more"><summary class="small strong">Règles des imports de stock</summary><ul>${cat.inventory[0]?.consequences.map((x) => `<li>${esc(x)}</li>`).join("")}${cat.inventory[0]?.update_rules.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
         <p class="xs muted">Une information absente n'est jamais un zéro ; une contrainte inconnue n'est jamais déclarée inexistante ; aucune unité n'est convertie.</p></div></section>
     <section class="card" style="margin-top:16px" aria-labelledby="imp-plan"><div class="card-head"><div><h2 id="imp-plan">${esc(cat.plan.label)}</h2>
       <div class="sub">Formats : ${esc(cat.plan.formats.join(", "))} · colonnes : ${esc(cat.plan.required.join(", "))} (magasin facultatif)</div></div>

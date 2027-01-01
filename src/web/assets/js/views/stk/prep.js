@@ -78,6 +78,41 @@ function entryForm(sch, selected, from) {
     ${from ? `<p class="small">Saisie pour <b>${esc(from.product)}</b> · ${esc(storeName(from.store))}. <a href="#" data-back-ref>Revenir à sa fiche sans enregistrer</a></p>` : ""}`;
 }
 
+// M06-L09 (L09-A C) : suggestions de magasins et de produits DE CET ESPACE (recherches serveur bornées, droits de
+// lecture vérifiés) ; la valeur reste saisie librement et envoyée telle quelle (casse, zéros initiaux, Unicode).
+// Une suggestion n'identifie rien d'office : c'est une aide à la frappe, la validation reste celle de M05.
+export function suggest(f, c) {
+  const pairs = [["store_id", "inv-sugg-store"], ["product_id", "inv-sugg-product"]];
+  for (const [name, id] of pairs) {
+    const inp = f.elements[name];
+    if (!inp || inp.tagName !== "INPUT") continue;
+    const dl = document.createElement("datalist");
+    dl.id = id;
+    f.append(dl);
+    inp.setAttribute("list", id);
+    inp.setAttribute("autocomplete", "off");
+    inp.setAttribute("spellcheck", "false");
+    let t = 0, seq = 0;
+    inp.addEventListener("input", () => {
+      clearTimeout(t);
+      const q = inp.value.trim(), my = ++seq;
+      t = setTimeout(async () => {
+        let vals = [];
+        try {
+          if (name === "store_id") vals = (await api.storeSearch(c.space, q, 20)).stores || [];
+          else {
+            const store = f.elements.store_id?.value.trim() || undefined;
+            const r = await api.inv.items(c.space, { q: q || undefined, store, size: 20 });
+            vals = [...new Set((r.rows || []).map((x) => String(x.product_id)))];
+          }
+        } catch { vals = []; }              // suggestions facultatives : la saisie manuelle reste possible
+        if (my !== seq) return;             // réponse tardive : ignorée
+        dl.replaceChildren(...vals.slice(0, 20).map((v) => { const o = document.createElement("option"); o.value = v; return o; }));
+      }, 200);
+    });
+  }
+}
+
 function wireEntry(body, c, sch) {
   const f = $("#stk-entry", body);
   if (!f) return;
@@ -90,6 +125,7 @@ function wireEntry(body, c, sch) {
     else c.go("stocks", { tab: "produits", p: c.params.from });
   };
   $("[data-back-ref]", body)?.addEventListener("click", (e) => { e.preventDefault(); back(); });
+  suggest(f, c);
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const values = {};
