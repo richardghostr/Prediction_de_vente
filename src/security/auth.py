@@ -376,13 +376,22 @@ def create_initial_platform_admin(email: str, display_name: str, password: str) 
     return user_id
 
 
-def create_organization(name: str) -> str:
+def create_organization(name: str, *, actor_id: Optional[str] = None, request_id: Optional[str] = None) -> str:
+    """Crée une organisation. Avec `actor_id` (route HTTP) : rôle d'administrateur de plateforme revérifié et audit
+    `organization.create` écrit DANS la transaction (M06-L09-SEC, SEC-L09-E) ; sans `actor_id` (console locale,
+    fixtures), comportement M02 inchangé."""
     organization_id = str(uuid.uuid4())
+    label = _clean_label(name)
     with connection(write=True) as db:
+        if actor_id is not None:
+            _require_platform_admin_tx(db, actor_id)
         db.execute(
             "INSERT INTO organizations(id,name,status,created_at) VALUES(?,?,?,?)",
-            (organization_id, _clean_label(name), "active", time.time()),
+            (organization_id, label, "active", time.time()),
         )
+        if actor_id is not None:
+            _audit_tx(db, actor_id=actor_id, action="organization.create", request_id=request_id,
+                      organization_id=organization_id, resource_type="identity", resource_id=organization_id)
     return organization_id
 
 
@@ -554,7 +563,8 @@ def _password_change_bucket(user_id: str) -> str:
     return _digest("password-change:" + user_id)
 
 
-def change_password(user_id: str, current_password: str, new_password: str) -> tuple[str, str]:
+def change_password(user_id: str, current_password: str, new_password: str, *,
+                    request_id: Optional[str] = None) -> tuple[str, str]:
     """Change le mot de passe d'un compte authentifié (M02), avec limitation des échecs (M06-L09-SEC, SEC-B).
 
     Limitation par compte (jamais par adresse réseau, jamais partagée avec la connexion) : au plus
@@ -584,13 +594,20 @@ def change_password(user_id: str, current_password: str, new_password: str) -> t
     if not valid:
         _finish_login_attempt(reservation, None, now, "failed")
         raise InvalidCredentials("Current password is incorrect")
-    with connection(write=True) as db:
-        changed = db.execute(
-            "UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND status='active'",
-            (encoded_new, time.time(), user_id),
-        ).rowcount
-        if changed == 1:
-            db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+    try:
+        with connection(write=True) as db:
+            changed = db.execute(
+                "UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND status='active'",
+                (encoded_new, time.time(), user_id),
+            ).rowcount
+            if changed == 1:
+                db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+                _audit_tx(db, actor_id=user_id, action="auth.password_change", request_id=request_id,
+                          resource_type="identity")
+    except BaseException:
+        # Rien n'a été appliqué (audit indisponible, base occupée) : la tentative n'est pas comptée comme un échec.
+        _finish_login_attempt(reservation, None, now, "abandoned")
+        raise
     if changed != 1:
         _finish_login_attempt(reservation, None, now, "abandoned")
         raise InvalidCredentials("Current password is incorrect")
@@ -608,6 +625,8 @@ def reset_user_password(email: str, password: str) -> str:
             raise WorkspaceNotVisible("User not found")
         db.execute("UPDATE users SET password_hash=?,updated_at=? WHERE id=?", (encoded, now, row["id"]))
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (row["id"],))
+        _audit_tx(db, actor_id=None, action="auth.password_reset_console", resource_type="user",
+                  resource_id=row["id"])
     return row["id"]
 
 
@@ -752,7 +771,49 @@ def require_organization_admin(principal: Principal, organization_id: str) -> st
     return row["role"]
 
 
-def create_workspace_binding(slug: str, organization_id: str, actor_id: str) -> None:
+def _require_organization_admin_tx(db: sqlite3.Connection, principal: Principal, organization_id: str) -> str:
+    """Revérifie, DANS la transaction d'écriture `db` (BEGIN IMMEDIATE), que l'auteur peut administrer l'organisation
+    (M06-L09-SEC, SEC-L09-D). Les écritures d'identité étant sérialisées par SQLite, un droit retiré et validé avant
+    cette lecture est vu ; un droit retiré après attend la fin de cette transaction. Le rôle d'administrateur de
+    plateforme est relu en base (jamais tiré de la session seule)."""
+    org = db.execute("SELECT status FROM organizations WHERE id=?", (organization_id,)).fetchone()
+    actor = db.execute("""
+        SELECT u.status, EXISTS(SELECT 1 FROM platform_admins p WHERE p.user_id=u.id) AS platform_admin
+        FROM users u WHERE u.id=?
+    """, (principal.id,)).fetchone()
+    if not actor or actor["status"] != "active":
+        raise PermissionDenied("Organization administration is not permitted")
+    if not org or org["status"] != "active":
+        raise WorkspaceNotVisible("Organization not visible")
+    if actor["platform_admin"]:
+        return "platform_admin"
+    row = db.execute("SELECT role FROM memberships WHERE user_id=? AND organization_id=?",
+                     (principal.id, organization_id)).fetchone()
+    if not row:
+        raise WorkspaceNotVisible("Organization not visible")
+    if row["role"] != "org_admin":
+        raise PermissionDenied("Organization administration is not permitted")
+    return row["role"]
+
+
+def _require_platform_admin_tx(db: sqlite3.Connection, actor_id: str) -> None:
+    row = db.execute("""
+        SELECT 1 FROM platform_admins p JOIN users u ON u.id=p.user_id WHERE p.user_id=? AND u.status='active'
+    """, (actor_id,)).fetchone()
+    if row is None:
+        raise PermissionDenied("Platform administrator role required")
+
+
+def _audit_tx(db: sqlite3.Connection, **event: Any) -> None:
+    """Audit d'une écriture administrative réussie, dans SA transaction : en cas d'échec, tout est annulé."""
+    try:
+        _insert_audit(db, result="success", **event)
+    except sqlite3.Error as exc:
+        raise AuditUnavailable("Audit event could not be recorded; nothing was applied") from exc
+
+
+def create_workspace_binding(slug: str, organization_id: str, actor_id: str, *,
+                             request_id: Optional[str] = None) -> None:
     if _workspace_path(slug) is None:
         raise WorkspaceNotVisible("Workspace not visible")
     now = time.time()
@@ -769,6 +830,9 @@ def create_workspace_binding(slug: str, organization_id: str, actor_id: str) -> 
             "INSERT INTO workspace_bindings(workspace_slug,organization_id,assigned_by,assigned_at) VALUES(?,?,?,?)",
             (slug, organization_id, actor_id, now),
         )
+        _audit_tx(db, actor_id=actor_id, action="workspace.assign", request_id=request_id,
+                  organization_id=organization_id, workspace_slug=slug, resource_type="workspace",
+                  resource_id=slug, details={"state": "created"})
 
 
 def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign: bool = False,
@@ -813,15 +877,18 @@ def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign
     return {"outcome": outcome, "previous_organization_id": previous}
 
 
-def create_invitation(principal: Principal, organization_id: str, email: str, role: str) -> tuple[str, float]:
+def create_invitation(principal: Principal, organization_id: str, email: str, role: str, *,
+                      request_id: Optional[str] = None) -> tuple[str, float]:
+    """Crée une invitation. Droit contrôlé avant (réponse rapide) PUIS revérifié dans la transaction d'écriture
+    (SEC-L09-D) ; audit `membership.invitation_create` dans la même transaction (SEC-L09-E), identifié par
+    l'identifiant public de l'invitation (jamais le jeton ni son empreinte)."""
     role = _role(role)
     normalized = normalize_email(email)
     require_organization_admin(principal, organization_id)
     now = time.time()
     token = secrets.token_urlsafe(32)
     with connection(write=True) as db:
-        if db.execute("SELECT 1 FROM organizations WHERE id=? AND status='active'", (organization_id,)).fetchone() is None:
-            raise WorkspaceNotVisible("Organization not visible")
+        _require_organization_admin_tx(db, principal, organization_id)
         user = db.execute("SELECT id FROM users WHERE email=? COLLATE NOCASE", (normalized,)).fetchone()
         if user and db.execute(
             "SELECT 1 FROM memberships WHERE user_id=? AND organization_id=?", (user["id"], organization_id)
@@ -832,11 +899,14 @@ def create_invitation(principal: Principal, organization_id: str, email: str, ro
             VALUES(?,?,?,?,?,?,?)
         """, (_digest(token), organization_id, normalized, role, principal.id, now,
               now + INVITATION_TTL_SECONDS))
+        _audit_tx(db, actor_id=principal.id, action="membership.invitation_create", request_id=request_id,
+                  organization_id=organization_id, resource_type="invitation",
+                  resource_id=invitation_public_id(_digest(token)), details={"role": role})
     return token, now + INVITATION_TTL_SECONDS
 
 
 def accept_invitation(token: str, display_name: str, password: Optional[str],
-                      principal: Optional[Principal] = None) -> dict[str, Any]:
+                      principal: Optional[Principal] = None, *, request_id: Optional[str] = None) -> dict[str, Any]:
     if not isinstance(token, str) or not _TOKEN.fullmatch(token):
         raise InvalidInvitation("Invitation is invalid or expired")
     now = time.time()
@@ -889,6 +959,9 @@ def accept_invitation(token: str, display_name: str, password: Optional[str],
                    (user_id, invitation["organization_id"], invitation["role"], now))
         db.execute("UPDATE invitations SET accepted_at=?,accepted_user_id=? WHERE token_hash=?",
                    (now, user_id, _digest(token)))
+        _audit_tx(db, actor_id=user_id, action="auth.invitation_accept", request_id=request_id,
+                  organization_id=invitation["organization_id"], resource_type="invitation",
+                  resource_id=invitation_public_id(_digest(token)), details={"role": invitation["role"]})
         user = db.execute("SELECT id,email,display_name FROM users WHERE id=?", (user_id,)).fetchone()
     return {"user": dict(user), "organization_id": invitation["organization_id"]}
 
@@ -922,11 +995,7 @@ def revoke_invitation(principal: Principal, organization_id: str, invitation_id:
     now = time.time()
     with connection(write=True) as db:
         # Rôle revérifié DANS la transaction d'écriture : un rôle retiré pendant l'action est refusé.
-        if not principal.is_platform_admin and db.execute("""
-            SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN organizations o ON o.id=m.organization_id
-            WHERE m.user_id=? AND m.organization_id=? AND m.role='org_admin' AND u.status='active' AND o.status='active'
-        """, (principal.id, organization_id)).fetchone() is None:
-            raise PermissionDenied("Organization administration is not permitted")
+        _require_organization_admin_tx(db, principal, organization_id)
         rows = db.execute("""
             SELECT i.token_hash,i.email,i.role,i.expires_at,i.accepted_at,r.revoked_at
             FROM invitations i LEFT JOIN invitation_revocations r ON r.token_hash=i.token_hash
@@ -961,7 +1030,11 @@ def organization_members(principal: Principal, organization_id: str) -> list[dic
 
 
 def change_membership(principal: Principal, organization_id: str, user_id: str,
-                      role: Optional[str] = None, *, remove: bool = False) -> None:
+                      role: Optional[str] = None, *, remove: bool = False,
+                      request_id: Optional[str] = None) -> None:
+    """Change le rôle d'un membre ou retire son accès. Droit de l'auteur contrôlé avant puis revérifié dans la
+    transaction d'écriture (SEC-L09-D), règle du dernier administrateur dans la même transaction (M02), audit
+    `membership.role_change` / `membership.revoke` dans la même transaction (SEC-L09-E)."""
     require_organization_admin(principal, organization_id)
     if not remove and role is None:
         raise ValueError("A role is required")
@@ -970,6 +1043,7 @@ def change_membership(principal: Principal, organization_id: str, user_id: str,
         if ROLE_RANK[role] > ROLE_RANK["org_admin"]:
             raise PermissionDenied("Cannot grant a role above your own")
     with connection(write=True) as db:
+        _require_organization_admin_tx(db, principal, organization_id)
         target = db.execute("""
             SELECT m.role,u.status FROM memberships m JOIN users u ON u.id=m.user_id
             WHERE m.organization_id=? AND m.user_id=?
@@ -991,15 +1065,29 @@ def change_membership(principal: Principal, organization_id: str, user_id: str,
             db.execute("UPDATE memberships SET role=? WHERE organization_id=? AND user_id=?",
                        (next_role, organization_id, user_id))
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+        if remove:
+            _audit_tx(db, actor_id=principal.id, action="membership.revoke", request_id=request_id,
+                      organization_id=organization_id, resource_type="membership", resource_id=user_id)
+        else:
+            _audit_tx(db, actor_id=principal.id, action="membership.role_change", request_id=request_id,
+                      organization_id=organization_id, resource_type="membership", resource_id=user_id,
+                      details={"role": next_role})
 
 
-def disable_user(user_id: str) -> None:
+def disable_user(user_id: str, *, actor_id: Optional[str] = None, request_id: Optional[str] = None) -> None:
+    """Désactive un compte et ferme ses sessions. Avec `actor_id` (route HTTP) : rôle d'administrateur de plateforme
+    revérifié et audit `user.disable` dans la même transaction (SEC-L09-E)."""
     now = time.time()
     with connection(write=True) as db:
+        if actor_id is not None:
+            _require_platform_admin_tx(db, actor_id)
         changed = db.execute("UPDATE users SET status='disabled',updated_at=? WHERE id=?", (now, user_id)).rowcount
         if not changed:
             raise WorkspaceNotVisible("User not found")
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+        if actor_id is not None:
+            _audit_tx(db, actor_id=actor_id, action="user.disable", request_id=request_id,
+                      resource_type="user", resource_id=user_id)
 
 
 def _insert_audit(db: sqlite3.Connection, *, actor_id: Optional[str], action: str, result: str,

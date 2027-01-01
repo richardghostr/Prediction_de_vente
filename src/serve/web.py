@@ -169,7 +169,11 @@ def new_space(body: NewSpace, request: Request):
         raise HTTPException(422, "Le nom de l'espace est obligatoire.")
     ws = create_workspace(name)
     try:
-        auth.create_workspace_binding(ws.slug, organization_id, principal.id)
+        auth.create_workspace_binding(ws.slug, organization_id, principal.id,
+                                      request_id=getattr(request.state, "request_id", None))
+    except auth.AuditUnavailable as exc:
+        raise HTTPException(503, "Journal d'audit indisponible : l'espace n'a pas été associé à l'organisation. "
+                                 "Réessayez plus tard.") from exc
     except auth.SecurityError as exc:
         raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
     request.state.workspace_slug = ws.slug

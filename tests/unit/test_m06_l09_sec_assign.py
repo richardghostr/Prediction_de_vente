@@ -47,6 +47,13 @@ def world(authenticated_client_factory, security_account):
         r = platform.post("/api/spaces", json={"name": name, "organization_id": org_a})
         assert r.status_code == 201, r.text
         spaces[name] = r.json()["id"]
+    # SEC-L09-E : la création d'un espace par l'API trace son rattachement initial (état « created »), une fois.
+    with auth.connection() as db:
+        creation = db.execute("SELECT event_id,resource_id,details_json FROM audit_events "
+                              "WHERE action='workspace.assign'").fetchall()
+    assert sorted(r["resource_id"] for r in creation) == sorted(spaces.values())
+    assert {r["details_json"] for r in creation} == {'{"state":"created"}'}
+    _CREATION.update(r["event_id"] for r in creation)
     return {"root": root, "org_a": org_a, "org_b": org_b, "platform": platform, "admin_a": admin_a,
             "viewer_b": viewer_b, "spaces": spaces, "app": app}
 
@@ -59,13 +66,17 @@ def _binding(slug):
     return dict(row) if row else None
 
 
+_CREATION: set = set()      # événements écrits à la création des espaces du module, exclus des contrôles de la route
+
+
 def _events(slug):
+    """Événements écrits par la route de rattachement (hors création initiale de l'espace)."""
     from src.security import auth
     with auth.connection() as db:
-        rows = db.execute("SELECT actor_id,organization_id,workspace_slug,action,resource_type,resource_id,result,"
+        rows = db.execute("SELECT event_id,actor_id,organization_id,workspace_slug,action,resource_type,resource_id,result,"
                           "details_json FROM audit_events WHERE action='workspace.assign' AND resource_id=? "
                           "ORDER BY occurred_at", (slug,)).fetchall()
-    return [dict(r) for r in rows]
+    return [{k: r[k] for k in r.keys() if k != "event_id"} for r in rows if r["event_id"] not in _CREATION]
 
 
 def test_reproduction_assign_returns_success_and_writes_audit(world):
