@@ -196,6 +196,25 @@ L11 **non commencé, non autorisé**. Conditions proposées au propriétaire :
 3. CI 6/6 sur le dernier SHA de #35 (§18) puis décision de fusion de #35 dans la branche de module.
 4. Facultatif : test utilisateurs (3 à 5 participants) et essai d'un lecteur d'écran, avec accord pour l'installation.
 
-## 18. Contrôles de fin (complétés après exécution)
+## 18. Contrôles de fin
 
-À compléter.
+Sur le code de `bca7be1` (dernier commit touchant l'application ; `44c8166` et le commit de ce rapport ne modifient que
+des documents), serveur QA isolé (port 8061, dossier QA synthétique, `HORIZON_TODAY=2025-08-23`) [T] :
+
+| Contrôle | Commande | Résultat |
+|---|---|---|
+| Recette L03 | `node tests/e2e/recette_m06_l03.mjs 8061 …` | 44/45 → libellé adapté (`17dd048`) → **45/45** |
+| Recette L05 | `node tests/e2e/recette_m06_l05.mjs 8061 … recette-l10-supermarche-2 --org-b recette-l10-org-b` | **77/77** (réel 50, fixture 27) |
+| Recette L06 | `node tests/e2e/recette_m06_l06.mjs 8061 … l06_setup.json` | **43/43** |
+| Recette L10 | `node tests/e2e/recette_m06_l10.mjs 8061 …` | **21/21** |
+| Audit a11y complet | `node tests/e2e/a11y_m06_l04.mjs 8061 … recette-l10-supermarche-2 …` | 48/49 (UX-127, UX-128) → **49/49, 0 constat** (648 configurations) |
+| Audit a11y négatif | `node tests/e2e/a11y_m06_l04.mjs --negatif …` | **13/13** (chaque règle détecte son défaut volontaire) |
+| Personas | `node tests/e2e/personas_m06_l10.mjs 8061 …` | 56 parcours, 0 erreur JS, 0 contexte absent, **0 impasse muette** (20 impasses expliquées, comme en L10) |
+| pytest M06 | `pytest -o addopts="" -q tests/**/test_m06_*.py` | **249 réussis** (109 s) |
+| Interface | `node --test tests/web/*.test.mjs` | **135/135** |
+| Lint bloquant | `flake8 src tests --select=E9,F63,F7,F82` | **0** |
+| CI (`ci.yml`, 6 jobs) | `gh workflow run ci.yml --ref feature/m06-l10` | `44c8166` : **6/6** (run 53218418764) ; SHA final : voir la description de #35 |
+
+Recettes M05 rejouées : §12. Suite Python complète : couverte par la CI (job `test`), non rejouée en local (aucun
+fichier Python de `src/` modifié). Ressources : serveur QA et worker arrêtés par leur PID, aucun processus QA restant ;
+archive hors ligne de la galerie dans le dossier QA (`revue_l10_bis.zip`, 13,7 Mio, hors dépôt).
