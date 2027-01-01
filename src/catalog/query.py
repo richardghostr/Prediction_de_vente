@@ -100,19 +100,13 @@ def available_dimensions(df: Optional[pd.DataFrame]) -> List[str]:
     return [d for d in C.DIMENSIONS if d in df and df[d].notna().any()]
 
 
-def _filter(t: pd.DataFrame, q: Optional[str], filters: Dict[str, List[str]], status: str) -> pd.DataFrame:
+def _masks(t: pd.DataFrame, q: Optional[str], filters: Dict[str, List[str]], status: str
+           ) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
+    """Masques booléens : (recherche ∧ état, {dimension: masque de son filtre}). M06-L10-H (UX-92) : chaque masque est
+    calculé UNE fois par requête, puis combiné pour la liste et pour chaque facette (résultats identiques)."""
     m = np.ones(len(t), dtype=bool)
     if q:
         m &= t["_hay"].str.contains(str(q).strip().casefold(), regex=False).to_numpy()
-    for dim, values in (filters or {}).items():
-        if dim not in C.DIMENSIONS or not values:
-            continue
-        want = set(values)
-        col = t[dim]
-        hit = col.isin(want - {C.UNCLASSIFIED}).to_numpy()
-        if C.UNCLASSIFIED in want:
-            hit |= col.isna().to_numpy()
-        m &= hit
     if status == "unclassified":                   # vendu, absent du référentiel
         m &= (t["sold"] & ~t["in_catalog"]).to_numpy()
     elif status == "incomplete":                   # au référentiel, au moins un niveau utilisé non renseigné
@@ -124,7 +118,25 @@ def _filter(t: pd.DataFrame, q: Optional[str], filters: Dict[str, List[str]], st
         m &= t["in_catalog"].to_numpy()
     elif status != "all":
         raise C.CatalogError("filtre_inconnu", "Filtre d'état inconnu.")
-    return t[m]
+    per_dim = {}
+    for dim, values in (filters or {}).items():
+        if dim not in C.DIMENSIONS or not values:
+            continue
+        want = set(values)
+        col = t[dim]
+        hit = col.isin(want - {C.UNCLASSIFIED}).to_numpy()
+        if C.UNCLASSIFIED in want:
+            hit |= col.isna().to_numpy()
+        per_dim[dim] = hit
+    return m, per_dim
+
+
+def _combine(base: np.ndarray, per_dim: Dict[str, np.ndarray], skip: Optional[str] = None) -> np.ndarray:
+    m = base.copy()
+    for d, hit in per_dim.items():
+        if d != skip:
+            m &= hit
+    return m
 
 
 def _row(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -138,7 +150,8 @@ def listing(ws, *, version: Optional[str] = None, q: Optional[str] = None,
             size: int = 50, sort: str = "code") -> Dict[str, Any]:
     t, e, man, D = joined(ws, version)
     dims = available_dimensions(t[t["in_catalog"]])
-    f = _filter(t, q, filters or {}, status)
+    base, per_dim = _masks(t, q, filters or {}, status)
+    f = t[_combine(base, per_dim)]
     if sort == "label":
         f = f.assign(_k=f["label"].fillna(f["sales_label"]).fillna("").str.casefold()).sort_values(
             ["_k", "product_id"], kind="stable")
@@ -155,8 +168,7 @@ def listing(ws, *, version: Optional[str] = None, q: Optional[str] = None,
     for d in dims:
         # facette d'une dimension : calculée SANS son propre filtre (on peut passer d'une famille à une autre), avec
         # les autres filtres, la recherche et l'état
-        base = _filter(t, q, {k: v for k, v in (filters or {}).items() if k != d}, status)
-        vc = base[d].fillna(C.UNCLASSIFIED).value_counts()
+        vc = t[d][_combine(base, per_dim, skip=d)].fillna(C.UNCLASSIFIED).value_counts()
         vals = sorted(vc.items(), key=lambda kv: (kv[0] == C.UNCLASSIFIED, str(kv[0]).casefold()))
         facets[d] = {"values": [{"value": v, "count": int(n)} for v, n in vals[:MAX_FACET]],
                      "total": int(len(vc))}
