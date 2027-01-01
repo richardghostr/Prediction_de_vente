@@ -235,3 +235,18 @@ entraînement réel (le moteur a retenu ETS sur le jeu L07) ; essai avec un lect
 | UX-72 | Comparaison de versions : « ajoutés : ventes.csv · retirés : ventes.csv » pour un même nom au contenu différent | **résolu** (« nouveau contenu sous le même nom ») |
 
 Ouverts : UX-59 (réserve, inchangé) ; catégories (D-M06-90, décision M03) ; essai avec un lecteur d'écran réel.
+
+## L09 — compte, préférences, administration (01/01/2027)
+
+| ID | Défaut | Statut après L09 |
+|---|---|---|
+| UX-26 | Pas de profil ni de changement de mot de passe | **partiellement résolu** : Mon compte (profil réel, préférences, changement authentifié M02, session, droits). Mot de passe oublié, réinitialisation par un administrateur, liste des sessions et modification du profil restent absents (M02, `DECISION_CAPACITES_ABSENTES_L09.md`) |
+| UX-74 | Après un lien de la barre latérale, le focus retombe sur `body` (barre reconstruite) : la tabulation repart du haut du document | **résolu** : focus perdu → contenu principal (`#view`) ; défaut L02 révélé par le contrôle L09 de l'audit |
+| UX-75 | Sur téléphone, une nouvelle page s'ouvre avec le défilement de la précédente (la fenêtre défile, pas `#view`) | **résolu** : défilement remis en haut au changement d'espace, de vue ou d'onglet ; défaut L04 révélé par l'audit complet (case sous la barre supérieure à 320 px) |
+| UX-76 | `GET /api/spaces` : 3,9 s pour un compte voyant 1 110 espaces (`auth.accessible_spaces` relit chaque espace) | **ouvert, réserve** (code M02, non modifié) ; l'administration ne relit plus cette liste |
+| UX-77 | Onglet Espaces : relecture complète de `/api/spaces` à chaque affichage (4,7 s à 1 110 espaces) | **résolu** (liste de la coquille : 124 ms) |
+| UX-78 | `/api/account` : espaces comptés en relisant chaque espace (4,5 s à 1 110 espaces) | **résolu** avant livraison (une requête SQL : 14 ms) |
+| UX-79 | Import à 390 px (`l08/04-importer-mobile.png`) : tableau des tables défilant horizontalement, textes longs d'un bloc | **résolu** (L09-A B) : tableau empilé avec libellés, sections dépliables ; capture `l09/15` |
+| UX-80 | Rapport L08 : P-14 décrit comme « historique » alors que P-14 est la saisie des relevés d'inventaire | **résolu** (correction documentaire, `RAPPORT_L08.md` §4) ; parcours fiche → relevé → retour vérifié (recette B19) |
+
+Rappel : UX-60 résolu en L08 (`b4afe56`), rien de plus dans M03. UX-59 inchangé (réserve). Constats M02 hors registre UX : aucune limitation de débit sur `change-password` ; `workspaces/assign` répond 500 sans audit (`DECISION_CAPACITES_ABSENTES_L09.md` §3).

@@ -115,3 +115,33 @@ ayant une comparaison annuelle). Formulaires d'inventaire : groupes `fieldset`/`
 `aria-describedby`. Première utilisation : liste ordonnée, étape courante marquée `aria-current="step"`, état en texte
 (jamais par la couleur seule). Comparaison de versions : résultat annoncé (`role="status"`). Observé sur captures :
 320, 390, 1 366 et 1 920 px, clair et sombre. Toujours non réalisé : essai avec un lecteur d'écran réel (§5).
+
+## 9. Résultats L09 (01/01/2027)
+
+L'audit `a11y_m06_l04.mjs` est étendu aux pages suivantes :
+- Mon compte (profil, préférences, mot de passe et session, droits) ;
+- Administration (organisation, membres, espaces, calendriers et paramètres, activité).
+
+Ces pages sont auditées aux 11 largeurs de 320 à 1 920 px, en clair et en sombre, en modes simple et expert. Les pages Membres, Préférences et Paramètres le sont aussi aux zooms 200 et 400 %.
+
+Contrôles dédiés (`adminAudit`, 1 366 et 390 px) :
+- fenêtre de rôle : nommée, focus à l'intérieur, récapitulatif « passera du rôle » ; Échap la ferme et rend le focus au bouton ;
+- fenêtre de retrait : focus initial sur « Annuler » ;
+- calendrier : une déclaration incomplète est refusée avant l'envoi, avec un message explicite ;
+- mot de passe : une confirmation différente est refusée avant l'envoi ; `autocomplete` vaut `current-password` / `new-password` ;
+- lecteur (thème sombre) : aucune entrée Administration ; une adresse d'administration forcée affiche un refus expliqué.
+
+Le contrôle « membres », qui attendait l'ancienne fenêtre, vérifie désormais :
+- que le lien « Membres et accès » ouvre la page ;
+- que le focus est déplacé dans la page ;
+- que le retour arrière ramène à l'origine.
+
+**Complet : 33/33, 0 constat, 494 configurations** (`captures/l09/audit_l09_complet.json`) ; négatif 13/13.
+
+Deux défauts préexistants ont été trouvés par ces contrôles puis corrigés :
+- UX-74 : après un lien de navigation, le focus tombait sur `body` ;
+- UX-75 : le défilement de la page précédente était conservé sur téléphone.
+
+Tableaux d'administration : en-têtes de colonne et de ligne, légende masquée, affichage empilé sous 640 px avec le libellé de chaque valeur. Messages d'état en `role="status"` ou `role="alert"`. Les préférences sont groupées par `fieldset`/`legend`. Le réglage « animations » suit celui du système : il n'est pas simulé.
+
+Lecteur d'écran réel : NVDA n'est **pas installé** sur le poste (vérifié dans `Program Files` et dans le registre des désinstallations). Il n'a pas été installé. Cet essai reste **non réalisé**.

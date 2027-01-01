@@ -50,8 +50,12 @@ l'ancien lecteur, 8/8 après. Suite `tests/module03` + UX-60 + `test_import_http
 - **P-04 (qualité)** : problème → population → conséquence → correction → nouveau contrôle (réimport). Aucun score ;
   quarantaine téléchargeable, protégée contre les formules (S23) ; décisions M03 proposées puis décidées (S22a : la
   recette répond explicitement à la question « ventes nettes »).
-- **P-14 (historique)** : versions de ventes, sessions d'import et lots d'inventaire distingués ; comparaison
-  descriptive (S16, S17) ; retour arrière = route M03 confirmée existante (S38), aucune restauration automatique ajoutée.
+- **Historique et versions** (rattaché par erreur à P-14 dans la première version de ce rapport ; correction L09,
+  UX-80) : versions de ventes, sessions d'import et lots d'inventaire distingués ; comparaison descriptive (S16, S17) ;
+  retour arrière = route M03 confirmée existante (S38), aucune restauration automatique ajoutée.
+- **P-14 (saisir des relevés d'inventaire)** : formulaire groupé `stocks?tab=preparation&form=stock_snapshot` (L08-G).
+  Parcours fiche produit → relevé pré-rempli → enregistrement → retour à la même fiche, sans nouveau calcul de
+  recommandation, **vérifié en L09** (recette navigateur B19, `RAPPORT_L09.md` §2).
 - **P-17 (compléter un fichier)** : STK-09 vérifié sur « Qté à commander », « QTÉ À COMMANDER », « Commande »,
   « Réassort », « Besoin », « Order », « Purchase », « À livrer »… (15 variantes, `test_m06_l08_fill_stk09.py`, 18/18) ;
   zéros initiaux et Unicode conservés ; produit inconnu jamais rempli par 0 ; formules neutralisées. Par HTTP : S36 et

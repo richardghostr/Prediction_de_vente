@@ -1,5 +1,5 @@
 {
-  "tag": "t2",
+  "tag": "t3",
   "etapes": [
     {
       "etape": 1,
@@ -13,14 +13,14 @@
       "ok": true,
       "detail": {
         "membres": 3,
-        "espaces": 43
+        "espaces": 44
       }
     },
     {
       "etape": 3,
       "label": "création d'un espace de test (état « vide » lu sans calcul)",
       "ok": true,
-      "detail": "recette-l09-espace-t2"
+      "detail": "recette-l09-espace-t3"
     },
     {
       "etape": 4,
@@ -173,7 +173,7 @@
     {
       "controle": "activité : invitation, acceptation, rôle, retrait et espace tracés, sans secret",
       "ok": true,
-      "detail": "['Accès retiré', 'Entraînement autorisé sur une version', 'Entraînement demandé', 'Espace créé', 'Espace supprimé', 'Invitation acceptée', 'Invitation créée', 'Jours de fermeture modifiés', 'Réglages de commande modifiés', 'Rôle modifié', 'Version de données publiée', 'Version de données réactivée']"
+      "detail": "['Accès retiré', 'Entraînement autorisé sur une version', 'Entraînement demandé', 'Espace créé', 'Invitation acceptée', 'Invitation créée', 'Jours de fermeture modifiés', 'Réglages de commande modifiés', 'Rôle modifié', 'Version de données publiée', 'Version de données réactivée']"
     },
     {
       "controle": "réponses d'administration non mises en cache",
@@ -182,7 +182,7 @@
     }
   ],
   "mesures": {
-    "liste_espaces_ms_moyenne": 243.8
+    "liste_espaces_ms_moyenne": 234.9
   },
   "resultat": "17/17 étapes, 9/9 contrôles"
 }

@@ -113,3 +113,16 @@
 | D-M06-89 | Carte « Ce que cette publication change » après publication : analyses à jour, prévisions et stocks non recalculés d'office, autorisation redemandée, historique restaurable | adoptée | L08-J |
 | D-M06-90 | Catégories et rayons non implémentés : publication impossible sans modifier le contenu (donc l'identité) des versions M03 ; contrat et proposition de lot | adoptée | L08-L |
 | D-M06-91 | Modèles de fichiers servis en `text/csv` (`mimetypes.add_type`) quel que soit le registre du système | adoptée | recette S03 |
+
+## M06-L09 — compte, préférences, administration, droits (01/01/2027)
+
+| ID | Décision | Statut | Source |
+|---|---|---|---|
+| D-M06-92 | Lectures `compte/1`, `droits/1`, `administration/1` (`src/serve/admin_view.py`), sans écriture ; écritures = routes M02 existantes ; `src/security` inchangé ; 404 pour une organisation inaccessible | adoptée | `CONTRAT_INTERFACE_ADMINISTRATION.md` |
+| D-M06-93 | Matrice des droits unique (`src/serve/permissions.py`), rôles dérivés de `auth.ACTION_ROLES`, testée route par route et rôle par rôle contre le serveur ; un contrôle désactivé n'est jamais présenté comme une protection | adoptée | L09-G |
+| D-M06-94 | Rubriques « Mon compte » (tous) et « Administration » (administrateurs) ; anciennes URL et raccourcis conservés ; « Membres de l'organisation » devient une page (la fenêtre historique reste pour l'écran sans espace) | adoptée | L09-B |
+| D-M06-95 | Changement de rôle et retrait : récapitulatif nommé (personne, rôles, organisation, droits gagnés ou perdus, sessions), relecture du membre avant envoi, focus initial sur « Annuler » pour un retrait ; dernier administrateur annoncé avant envoi, refusé par le serveur | adoptée | L09-F |
+| D-M06-96 | Capacités absentes déclarées, jamais imitées (mot de passe oublié, réinitialisation par un administrateur, révocation d'invitation, sessions, profil, renommage, partage de vues) | adoptée | `DECISION_CAPACITES_ABSENTES_L09.md` |
+| D-M06-97 | Préférences du navigateur seulement (thème, mode, raccourcis ; animations = réglage du système) ; « système » = absence de clé ; dernier espace oublié à la déconnexion ; aucune donnée commerciale ni secret stockés | adoptée | L09-C |
+| D-M06-98 | Calendrier d'ouverture administré par la route M04 existante (`known_since` et source obligatoires, aucune rétroactivité, aucun recalcul) ; livraisons = données d'inventaire ; Z1 en lecture seule ; aucun éditeur générique de configuration | adoptée | L09-I |
+| D-M06-99 | Listes d'administration sans relecture de `/api/spaces` ni requête par ligne ; espaces comptés en SQL ; focus déplacé au contenu après navigation (UX-74) ; défilement remis en haut au changement de page (UX-75) | adoptée | L09 §18, audit |
