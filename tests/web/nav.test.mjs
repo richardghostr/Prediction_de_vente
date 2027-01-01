@@ -35,7 +35,7 @@ test("tous les onglets de Stocks ont une entrée (directe, ou rattachée à « I
 
 test("M06-L08 : centre de données en cinq accès ; ancienne ancre `data` = vue d'ensemble", () => {
   assert.deepEqual(N.UNIVERSES[3].items.map((it) => it.label),
-    ["Vue d'ensemble des données", "Importer des données", "Qualité des données", "Historique et versions", "Compléter un fichier"]);
+    ["Vue d'ensemble des données", "Importer des données", "Référentiel produits", "Qualité des données", "Historique et versions", "Compléter un fichier"]);
   assert.equal(N.activeItem("data", {}).id, "donnees-apercu");
   assert.deepEqual(N.legacyRedirect("data", { import: "1", store: "M1" }), { view: "data", params: { store: "M1", tab: "importer", kind: "ventes" } });
   assert.equal(N.activeItem("data", { tab: "qualite" }).id, "qualite");

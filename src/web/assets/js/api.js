@@ -316,6 +316,21 @@ export const api = {
     unlink: (id, body) => request("POST", sp(id) + "/inventory/journal/links/cancel", body),
   },
 
+  // M06-L09-BIS : référentiel produits (versions immuables, import en cinq étapes, publication explicite)
+  catalog: {
+    list: (id, query) => request("GET", sp(id) + "/catalog?" + new URLSearchParams(query).toString()),
+    product: (id, code, version) => request("GET", sp(id) + "/catalog/product" + q({ code, version })),
+    lookup: (id, codes) => request("GET", sp(id) + "/catalog/lookup?" + new URLSearchParams(codes.map((x) => ["code", x])).toString(), undefined, { quiet: true }),
+    history: (id) => request("GET", sp(id) + "/catalog/history"),
+    compare: (id, a, b, page = 1) => request("GET", sp(id) + "/catalog/compare" + q({ a, b, page })),
+    exportUrl: (id, version) => "/api" + sp(id) + "/catalog/export.csv" + q({ version }),
+    templateUrl: (id) => "/api" + sp(id) + "/catalog/template.csv",
+    upload: (id, file, onProgress) => sendFiles(sp(id) + "/catalog/imports", file, onProgress),
+    preview: (id, uid, body) => request("POST", sp(id) + "/catalog/imports/" + encodeURIComponent(uid) + "/preview", body),
+    publish: (id, uid, body) => request("POST", sp(id) + "/catalog/imports/" + encodeURIComponent(uid) + "/publish", body),
+    reactivate: (id, vid, body) => request("POST", sp(id) + "/catalog/versions/" + encodeURIComponent(vid) + "/reactivate", body),
+  },
+
   // M06-L06 : analyses commerciales (lecture seule) et vues enregistrées (paramètres seulement, personnelles).
   // `query` : liste de paires [clé, valeur] (magasins et produits répétés).
   analytics: {

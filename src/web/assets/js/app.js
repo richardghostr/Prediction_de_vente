@@ -34,6 +34,8 @@ const VIEWS = {
   stocks: { mod: lazyView(() => import("./views/stocks.js")) },
   data: { mod: lazyView(() => import("./views/data.js")) },
   fill: { mod: lazyView(() => import("./views/fill.js")) },
+  // M06-L09-BIS : référentiel produits (Données) ; la fiche (`code`) s'ouvre sans recharger la liste
+  catalog: { mod: lazyView(() => import("./views/catalog.js")) },
   // M06-L09 : compte (tout utilisateur) et administration (droits vérifiés par le serveur à chaque lecture)
   // M06-L09-SEC : `perimeter` = ces pages ne portent ni sur un magasin ni sur une période de ventes
   account: { mod: lazyView(() => import("./views/account.js")), perimeter: "account" },
@@ -170,12 +172,15 @@ async function route() {
   // M06-L09 (UX-75) : sur téléphone c'est la fenêtre qui défile (pas #view) ; une autre page ou un autre onglet
   // s'ouvre en haut, au lieu de garder le défilement de la page précédente. Un filtre de la même page ne bouge rien.
   if (spaceChanged || viewChanged || tabChanged) window.scrollTo(0, 0);
+  // M06-L09-BIS (UX-96) : la fiche produit du référentiel ne survit pas à un changement de page (liens Prévision / Stock)
+  if ((spaceChanged || viewChanged) && $(".drawer.open[data-cat-sheet]")) closeLayer();
   if (spaceChanged || viewChanged || paramsChanged || !$("#view").dataset.ready) await renderView();
   else VIEWS[r.view].mod.select?.(ctx());          // M06-L05 : seule la sélection a changé (liste conservée)
   if (serie) {
     const [s, p] = serie.split("|");
     openSeries(ctx(), s, p);
-  } else if (layerOpen() && $(".drawer") && !(r.view === "stocks" && r.params.p)) closeLayer();   // fiche de stock (M05-L09)
+  } else if (layerOpen() && $(".drawer") && !(r.view === "stocks" && r.params.p)
+    && !(r.view === "catalog" && r.params.code)) closeLayer();   // fiches de stock (M05-L09) et produit (M06-L09-BIS, UX-91)
 }
 
 /** UX-32 : un 404 sur l'espace courant peut signifier un accès retiré ; vérification dans `space_admin.js`. */
@@ -204,7 +209,7 @@ async function loadSummary() {
 }
 
 // Paramètres « de sélection » : leur changement ne recharge pas la vue (la fiche ouverte n'efface pas la file).
-const TRANSIENT = { stocks: ["p"] };
+const TRANSIENT = { stocks: ["p"], catalog: ["code"] };
 function paramKey(view, params) {
   const { serie: _s, ...rest } = params;
   for (const k of TRANSIENT[view] || []) delete rest[k];
