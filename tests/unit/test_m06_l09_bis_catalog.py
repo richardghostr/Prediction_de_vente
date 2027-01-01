@@ -152,6 +152,7 @@ def test_publish_is_versioned_immutable_and_idempotent(ws):
     assert v1["previous"] is None and v1["author_id"] == "u1" and v1["source"]["name"] == "referentiel.csv"
     _, again = _publish(ws, V1)
     assert again["status"] == "inchange" and len(S.manifest(ws.path)["versions"]) == 1
+    assert isinstance(again["version"], dict) and again["version"]["id"] == S.manifest(ws.path)["current"]
     # version 2 : un changement ; la version 1 reste lisible à l'identique
     _, out2 = _publish(ws, V1.replace("Café moulu", "Café moulu 250 g"))
     assert out2["version"]["previous"] == v1["id"] and out2["version"]["stats"]["changed"] == 1

@@ -262,6 +262,25 @@ Rappel : UX-60 résolu en L08 (`b4afe56`), rien de plus dans M03. UX-59 inchang�
 | UX-84 | Après une révocation réussie, la ligne quitte la liste : le focus serait retombé sur `body` | **résolu avant livraison** (focus sur « En attente ») |
 | UX-85 | Adresses des membres coupées à chaque caractère (colonne réduite à ~72 px à 768 px, 11 car./ligne à 1 366 px avec la note « dernier administrateur ») | **résolu** (finalisation L09-SEC, `1b4c633` : coupure aux points naturels, largeurs minimales, empilement jusqu'à 960 px ; `ux85_membres.mjs` avant 54/58, après 58/58) |
 
+### Référentiel produits — registre L09-BIS (01/01/2027)
+
+| ID | Défaut | Statut |
+|---|---|---|
+| UX-86 | P1 — Dépôt d'un référentiel de plus de 2 Mio (≈ 11 000 lignes) refusé en 413 par le middleware M02 (limite JSON), alors que le contrat annonce 64 Mio ; trouvé au palier 50 000 du banc | **résolu avant livraison** (D-M06-116 : le dépôt suit la limite des dépôts, plafond de 64 Mio en flux dans la route ; étapes JSON à 2 Mio ; test permanent) |
+| UX-87 | P2 — Facette d'un niveau calculée avec son propre filtre : une fois une famille choisie, impossible d'en choisir une autre sans tout effacer ; trouvé par la mesure du filtre à 10 000 | **résolu avant livraison** (`query.listing`, test `test_facet_of_a_dimension_ignores_its_own_filter`, recette R05) |
+| UX-88 | P2 — Une vue enregistrée par classification suivait le référentiel actif : après une nouvelle publication, ses regroupements changeaient en silence | **résolu avant livraison** (D-M06-117, test JS) |
+| UX-89 | P3 — Le contrat des classifications annonçait un filtre des stocks par rayon ou famille non implémenté et citait un fichier de tests inexistant | **résolu** (contrat corrigé : filtre reporté, fichier de tests exact) |
+| UX-90 | P2 — Référentiel à 320 px (zoom 400 %) : le groupe d'états (« Classification incomplète »…) ne passait pas à la ligne, page de 524 px ; trouvé par l'audit bloquant étendu au référentiel | **résolu avant livraison** (`.cat-tools .seg` passe à la ligne, champ de recherche borné) |
+| UX-91 | P1 — Fiche produit jamais affichée : le routeur refermait tout tiroir après la sélection (exception réservée à la fiche de stock), à l'ouverture par clic, clavier ou adresse ; trouvé par la recette navigateur (R06, R07) | **résolu avant livraison** (`app.js` : exception étendue à `catalog` + `code` ; recette 16/16 ; la mesure « fiche » antérieure, non vérifiée, est invalidée et refaite) |
+| UX-92 | P3 — Recherche dans le référentiel à 50 000 références : p95 396 ms dans la mesure stricte (280 ms dans une première mesure non stricte), objectif 300 ms ; atteint à 10 000 (164 ms) | **ouvert, réserve** (aucune optimisation dans ce lot ; piste : facettes recalculées à chaque recherche) |
+| UX-93 | P3 — L'onglet « Importer » du référentiel était proposé au lecteur (page d'explication seulement, aucune action possible) | **résolu avant livraison** (onglet réservé aux rôles qui importent) |
+| UX-94 | P3 — Contributions par classification : chaque valeur affichée deux fois, dans le graphique (« Laits · Laits ») et dans la phrase de synthèse (« Crèmerie (Crèmerie) ») ; « Non classé » exposé sous son code interne ; trouvé par la planche (captures 13, 14) | **résolu avant livraison** (même règle de nom que le tableau) |
+| UX-95 | P3 — Fiche produit : unité brute « 323 piece » au lieu de « 323 pièces » ; trouvé par la planche (capture 10) | **résolu avant livraison** (`format.unitLabel`) |
+| UX-96 | P2 — Depuis la fiche produit, le lien « Stock » ouvrait la page de stock mais laissait la fiche produit ouverte par-dessus ; trouvé par la planche (capture 16) | **résolu avant livraison** (fiche refermée à tout changement de page, sans réécrire l'adresse ; recette R15) |
+| UX-97 | P3 — Historique du référentiel vu par un lecteur : la mention « export réservé » répétée sur chaque ligne ; trouvé par la planche (capture 19) | **résolu avant livraison** (mention unique sous le titre) |
+| UX-98 | P3 — Publication d'un référentiel identique à la version active : `version` rendu comme identifiant nu, alors que « publié » et « réactivé » rendent l'entrée de version ; trouvé en rejouant la recette HTTP | **résolu avant livraison** (même forme pour les trois statuts, test) |
+| UX-59 | Première ouverture des analyses à 10 000 références | **ouvert, réserve** : les classifications ajoutent 247 ms à froid (analyse par famille, 10 000 réf.) ; le coût dominant reste la lecture de la version des ventes |
+
 ### Sécurité (M02) — registre L09-SEC
 
 | ID | Défaut | Statut |

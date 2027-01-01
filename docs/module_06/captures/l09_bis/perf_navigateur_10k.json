@@ -1,0 +1,162 @@
+{
+ "space": "recette-l08-mille-references",
+ "js_initial": {
+  "files": 17,
+  "raw_kib": 235.8,
+  "gzip_kib": 79.9,
+  "objective_kib": 150,
+  "ok": true,
+  "scope": "hors bibliothèque de graphiques (convention V-PERF-01)",
+  "charts_library_gzip_kib": 327.2,
+  "detail": [
+   {
+    "file": "/assets/js/theme.js",
+    "gzip_kib": 0.2,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/boot.js",
+    "gzip_kib": 4.6,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/ui.js",
+    "gzip_kib": 9.7,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/session.js",
+    "gzip_kib": 1.6,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/errors.js",
+    "gzip_kib": 3.1,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/capabilities.js",
+    "gzip_kib": 1,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/app.js",
+    "gzip_kib": 16.2,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/api.js",
+    "gzip_kib": 6.9,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/charts.js",
+    "gzip_kib": 8.9,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/nav.js",
+    "gzip_kib": 3.6,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/views/dashboard.js",
+    "gzip_kib": 12.3,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/security.js",
+    "gzip_kib": 2.5,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/views/consent.js",
+    "gzip_kib": 1.7,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/format.js",
+    "gzip_kib": 2.2,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/bands.js",
+    "gzip_kib": 1.5,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/motifs.js",
+    "gzip_kib": 2,
+    "vendor": false
+   },
+   {
+    "file": "/assets/js/components.js",
+    "gzip_kib": 1.8,
+    "vendor": false
+   },
+   {
+    "file": "/assets/vendor/echarts.min.js",
+    "gzip_kib": 327.2,
+    "vendor": true
+   }
+  ]
+ },
+ "js_catalog_lazy": {
+  "views/catalog.js": 10.2,
+  "catalog_logic.js": 2.1,
+  "catalog_label.js": 1.2
+ },
+ "catalog_loaded_at_start": false,
+ "first_page": {
+  "first_visit_ms": 379,
+  "warm": {
+   "p50_ms": 180,
+   "p95_ms": 208,
+   "n": 5
+  },
+  "objective_ms": 2000,
+  "ok": true
+ },
+ "rows_total": "10 000 références · page 1 sur 200.",
+ "search": {
+  "p50_ms": 138,
+  "p95_ms": 164,
+  "n": 20,
+  "objective_p95_ms": 300,
+  "ok": true
+ },
+ "filter": {
+  "p50_ms": 150,
+  "p95_ms": 181,
+  "n": 20,
+  "objective_p95_ms": 300,
+  "ok": true
+ },
+ "sheet": {
+  "p50_ms": 138,
+  "p95_ms": 153,
+  "n": 20,
+  "objective_p95_ms": 500,
+  "ok": true
+ },
+ "memory": {
+  "samples": [
+   {
+    "nav": 10,
+    "heap_mib": 7.44
+   },
+   {
+    "nav": 30,
+    "heap_mib": 7.46
+   },
+   {
+    "nav": 50,
+    "heap_mib": 7.47
+   }
+  ],
+  "growth_10_to_50_mib": 0.03,
+  "ok": true,
+  "rule": "croissance < 2 Mio entre la 10e et la 50e navigation (tas après ramasse-miettes)"
+ },
+ "errors": []
+}

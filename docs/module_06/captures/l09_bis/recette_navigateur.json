@@ -1,0 +1,97 @@
+{
+ "name": "recette navigateur M06-L09-BIS",
+ "ok": 18,
+ "total": 18,
+ "checks": [
+  {
+   "id": "R01-light-simple",
+   "ok": true,
+   "detail": "48 pages sans débordement horizontal"
+  },
+  {
+   "id": "R01-dark-expert",
+   "ok": true,
+   "detail": "48 pages sans débordement horizontal"
+  },
+  {
+   "id": "R02-zoom-200",
+   "ok": true,
+   "detail": "6 pages lisibles sans défilement horizontal"
+  },
+  {
+   "id": "R02-zoom-400",
+   "ok": true,
+   "detail": "6 pages lisibles sans défilement horizontal"
+  },
+  {
+   "id": "R03-tableau",
+   "ok": true,
+   "detail": "{\"col\":8,\"row\":9,\"n\":9}"
+  },
+  {
+   "id": "R04-recherche",
+   "ok": true,
+   "detail": "[\"PIECE-RARE Article PIECE-RARE — yaourts (b5) Produits frais Crèmerie Yaourts Maison Kora 1 classé et vendu\",\"PROMO-1 Article PROMO-1 — yaourts (b5) Produits frais Crèmerie Yaourts Marque distributeu"
+  },
+  {
+   "id": "R05-filtre-facette",
+   "ok": true,
+   "detail": "2 lignes ; familles proposées : Biscuits, Bœuf, Cafés, Fromages, Laits, Pâtes, Yaourts, Éponges"
+  },
+  {
+   "id": "R06-clavier-fiche",
+   "ok": true,
+   "detail": "{\"opened\":true,\"closed\":true,\"focus\":\"YAOURT\",\"hash\":\"#/recette-l10-supermarche-2/catalog\"}"
+  },
+  {
+   "id": "R07-fiche-sans-calcul",
+   "ok": true,
+   "detail": "GET /api/spaces/recette-l10-supermarche-2/catalog/product ; liens : 2"
+  },
+  {
+   "id": "R08-comparaison",
+   "ok": true,
+   "detail": "Du 1 janv. 2027, 15:02 au 1 janv. 2027, 15:03\n\n0 nouvelle, 1 modifiée, 0 retirée, 1 changement de classification.\n\nRéférences modifiées entre les deux versions\n"
+  },
+  {
+   "id": "R09-version-classification",
+   "ok": true,
+   "detail": "Classifications : référentiel produits publié le 1 janv. 2027, appliqué aux deux périodes. Une reclassification ne crée aucune variation."
+  },
+  {
+   "id": "R10-descente",
+   "ok": true,
+   "detail": "{\"dim0\":\"department\",\"dim\":\"aisle\",\"crumbs\":\"Toutes les ventes Département : Produits frais par rayon\"}"
+  },
+  {
+   "id": "R11-sans-referentiel",
+   "ok": true,
+   "detail": "Analyses des ventes Ventes observées seulement : aucune prévision ni valeur imputée n'est comptée. Comparez deux périodes, puis descendez jusqu'au produit. Vue "
+  },
+  {
+   "id": "R12-libelle-stocks",
+   "ok": true,
+   "detail": "Article YAOURT — biscuits (b5)"
+  },
+  {
+   "id": "R15-lien-stocks",
+   "ok": true,
+   "detail": "{\"hash\":\"#/recette-l10-supermarche-2/stocks?tab=produits&p=M1%7CYAOURT\",\"catSheet\":false,\"serie\":null,\"h1\":\"Produits à suivre\"}"
+  },
+  {
+   "id": "R15-lien-forecasts",
+   "ok": true,
+   "detail": "{\"hash\":\"#/recette-l10-supermarche-2/forecasts\",\"catSheet\":false,\"serie\":\"YAOURT\",\"h1\":\"Prévisions\"}"
+  },
+  {
+   "id": "R13-lecteur",
+   "ok": true,
+   "detail": "{\"lienImport\":false,\"reactiver\":0,\"importer\":\"Référentiel produits Libellés, rayons, familles et marques de vos produits. Un code et un libellé suffisent ; chaque pub\"}"
+  },
+  {
+   "id": "R14-erreurs-js",
+   "ok": true,
+   "detail": "[]"
+  }
+ ]
+}

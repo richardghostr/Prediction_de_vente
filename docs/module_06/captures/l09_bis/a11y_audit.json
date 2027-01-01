@@ -1,0 +1,19 @@
+{
+ "negatif": {
+  "ok": 13,
+  "total": 13
+ },
+ "application": {
+  "ok": 49,
+  "total": 49,
+  "configs": 598,
+  "seconds": 555,
+  "findings_by_rule": {}
+ },
+ "durees_s": {
+  "préparation": 10.9,
+  "entraînement": 25.0,
+  "inventaire": 18.9,
+  "audit": 560.3
+ }
+}

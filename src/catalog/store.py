@@ -364,7 +364,8 @@ def publish(ws, uid: str, mapping: Dict[str, Optional[str]], intent: str, token:
                                                                    "confirmez-le explicitement.", 409)
         if pv["identical"]:
             shutil.rmtree(pending_dir(ws.path) / uid, ignore_errors=True)
-            return {"status": "inchange", "version": pv["base_version"], "summary": pv["summary"]}
+            # même forme que « publie » et « reactive » : l'entrée de la version active (jamais un identifiant nu)
+            return {"status": "inchange", "version": entry(manifest(ws.path), pv["base_version"]), "summary": pv["summary"]}
         man = manifest(ws.path)
         text = canonical_csv(pv["_result"])
         fp = pv["_fingerprint"]

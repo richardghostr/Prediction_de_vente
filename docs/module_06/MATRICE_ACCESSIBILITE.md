@@ -171,3 +171,15 @@ Constat non bloquant UX-85 (adresses coupées à chaque caractère dans le table
 finalisation (coupure aux points naturels, empilement jusqu'à 960 px ; `ux85_membres.mjs` avant 54/58, après 58/58).
 Audit après finalisation : **négatif 13/13, complet 49/49, 0 constat, 489 configurations**
 (`captures/l09_sec_fin/a11y_fin_*.json`). Lecteur d'écran réel : toujours **non réalisé** (NVDA absent, non installé).
+
+## 11. M06-L09-BIS — référentiel produits et analyses par classification (01/01/2027)
+
+- Audit bloquant `run_ui_audit.py` étendu : liste, non classés, fiche, import, historique du référentiel ; analyses
+  « Par classification » (niveau par défaut et famille) ; espace sans référentiel. Résultat final : **49/49, aucun
+  constat, 598 configurations** ; audit négatif 13/13. Constats trouvés puis corrigés avant livraison : débordement à
+  320 px (UX-90), cibles de moins de 24 px dans la fiche et la liste (révélées quand la fiche s'est enfin ouverte,
+  UX-91).
+- Recette navigateur `recette_m06_l09_bis.mjs` : 18/18 (largeurs 320 à 1 920 en clair-simple et sombre-expert,
+  zoom 200 et 400 %, clavier sur la fiche, fiche sans calcul, lecteur, liens vers Prévoir et Approvisionner).
+- Observé sur la planche `captures/l09_bis/` (20 captures).
+- **Non vérifié** : lecteur d'écran réel. Aucune conformité WCAG n'est revendiquée.
