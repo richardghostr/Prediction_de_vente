@@ -582,10 +582,12 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 /* Zone 1 : contexte */
 .sy-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 24px; margin-bottom: 14px; }
 .sy-title { min-width: 0; }
-.sy-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 32px; margin: 0; }
-.sy-facts > div { min-width: 0; }
-.sy-facts dt { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 500; }
-.sy-facts dd { margin: 1px 0 0; font-size: 13.5px; font-weight: 550; color: var(--ink); white-space: nowrap; }
+/* M06-L10-BIS (lot A) : libellé et valeur sur la même ligne ; une ligne de contexte au lieu de deux */
+.sy-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; }
+.sy-facts > div { min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.sy-facts dt { font-size: var(--fs-xs); color: var(--ink-3); font-weight: 500; white-space: nowrap; }
+.sy-facts dd { margin: 0; font-size: 13.5px; font-weight: 550; color: var(--ink); white-space: nowrap; }
+.sy-facts .sy-scope dd { white-space: normal; }
 .sy-facts dd .muted { font-weight: 400; }
 .sy-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 
@@ -593,13 +595,15 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 .sy-status { margin-bottom: 14px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
   border-left: 3px solid var(--info); }
 .sy-status.attn { border-left-color: var(--warning); }
-.sy-lead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 13.5px; }
+.sy-lead { display: flex; align-items: flex-start; gap: 8px; font-weight: 600; font-size: 13.5px; }
+.sy-lead > svg.i { flex: none; margin-top: 2px; }
 .sy-lead > svg.i { color: var(--info-ink); }
 .sy-status.attn .sy-lead > svg.i { color: var(--warning-ink); }
 .sy-lead .muted { font-weight: 400; }
 /* M06-L04 : situation normale compacte (une ligne) ; limites des contrôles dans un élément repliable natif */
 .sy-status.calm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 7px 14px; }
 .sy-status.calm .sy-lead { font-weight: 550; }
+.sy-status.calm .sy-stock { order: 3; flex-basis: 100%; }      /* M06-L10-BIS : limites sur la première ligne */
 .sy-limits { font-size: var(--fs-sm); color: var(--ink-3); }
 .sy-limits > summary { cursor: pointer; color: var(--link); font-weight: 600; display: inline-flex; align-items: center;
   min-height: 24px; }
@@ -627,6 +631,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 .kc-l { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
 .kc-v { margin-top: 4px; font-size: var(--fs-num); font-weight: 650; letter-spacing: -.01em; line-height: 1.15; color: var(--ink); }
 .kc-u { margin-left: 5px; font-size: var(--fs); font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+.kc-sec.kc-inl { display: inline; margin-left: 6px; }
 .kc-sec { display: block; margin-top: 3px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--ink-2); }
 .kc-multi { display: flex; flex-direction: column; gap: 2px; font-size: 18px; }
 .kc-line { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
@@ -657,6 +662,7 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 .prio-it:first-child { border-top: 0; }
 .prio-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .prio-issue { font-weight: 600; font-size: 13px; }
+.prio-n { margin-left: auto; font-size: var(--fs-xs); font-weight: 600; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .prio-issue.is-stock { color: var(--critical-ink); } /* M06-L04 : préfixe « is- » (la classe « var » héritait du composant de variation) */
 .prio-what { font-weight: 550; font-size: 13px; overflow-wrap: anywhere; }
 .prio-why { font-size: var(--fs-sm); color: var(--ink-2); }

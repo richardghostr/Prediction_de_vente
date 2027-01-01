@@ -57,6 +57,17 @@ export function formatQty(v, unit, { max = 2, explicit = false } = {}) {
   return `${n}${NBSP}${lab}`;
 }
 
+/** M06-L10-BIS (UX-109) : précision de PRÉSENTATION d'une quantité PRÉVUE (moyenne du modèle, agrégée ou non) —
+ *  entier à partir de 100, une décimale en dessous (même règle que `ui.num`, partout où une prévision est affichée).
+ *  La valeur calculée n'est pas modifiée (tableaux et exports gardent la précision du serveur) ; ce n'est jamais un
+ *  arrondi au pas de commande (voir `formatOrderQty`). */
+export function forecastDigits(v) {
+  return isNum(v) && Math.abs(v) >= 100 ? 0 : 1;
+}
+export function formatForecastQty(v, unit, { explicit = false } = {}) {
+  return formatQty(v, unit, { max: forecastDigits(v), explicit });
+}
+
 /** Quantité commandable : AUCUN arrondi d'affichage (jusqu'à 6 décimales, la valeur exacte du serveur). */
 export function formatOrderQty(v, unit) {
   return formatQty(v, unit, { max: 6, explicit: true });

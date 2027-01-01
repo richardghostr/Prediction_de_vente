@@ -83,3 +83,14 @@ test("tri : l'unité d'abord, jamais un classement global entre unités", () => 
   rows.sort(F.byUnitThen((a, b) => b.v - a.v));
   assert.deepEqual(rows.map((r) => `${r.unit}:${r.v}`), ["kg:9", "kg:5", "piece:100", "piece:50"]);
 });
+
+// M06-L10-BIS (UX-109) : une même prévision agrégée a la même présentation dans la Synthèse et dans Prévisions
+test("formatForecastQty : entier à partir de 100, une décimale en dessous ; valeur non modifiée", () => {
+  const { formatForecastQty, formatOrderQty } = F;
+  assert.equal(formatForecastQty(79.75, "kg"), "79,8\u00a0kg");
+  assert.equal(formatForecastQty(460.5, "pièce"), "461\u00a0pièces");
+  assert.equal(formatForecastQty(0.04, "kg"), "0\u00a0kg");
+  assert.equal(formatForecastQty(null, "kg"), "—");
+  assert.equal(formatForecastQty(12.5, null, { explicit: true }), "12,5 (unité non précisée)");
+  assert.equal(formatOrderQty(460.5, "pièce"), "460,5\u00a0pièces");   // une quantité commandable n'est jamais arrondie
+});
