@@ -1960,8 +1960,13 @@ def fill_download(space: str, fid: str):
 # Interface
 # ---------------------------------------------------------------------------
 def mount_ui(app) -> None:
+    import mimetypes
+
     from fastapi.staticfiles import StaticFiles
 
+    # M06-L08 : modèles de fichiers (assets/exemples) servis en text/csv sur tous les systèmes (le registre Windows
+    # associe .csv à application/vnd.ms-excel). Aucune autre extension n'est modifiée.
+    mimetypes.add_type("text/csv", ".csv")
     app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
 
     @app.get("/", include_in_schema=False)

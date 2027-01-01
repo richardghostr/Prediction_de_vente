@@ -219,3 +219,18 @@ Ouverts : UX-59 (réserve) ; UX-60 (M03) ; simulation de promotion proposée par
 mais qu'aucune promotion n'a été apprise (comportement M04 antérieur : le message `plan_used` reste exact, la fiche dit
 « aucun effet n'a pu être appris ») ; abstention et modèle lisant réellement les promotions non observés sur un
 entraînement réel (le moteur a retenu ETS sur le jeu L07) ; essai avec un lecteur d'écran réel.
+
+## L08 — données, imports, qualité, historique (01/01/2027)
+
+| ID | Défaut | Statut après L08 |
+|---|---|---|
+| UX-60 | Lecteur M03 : 17 % des flottants longs relus à 1 ulp ; sur un pur ajout, l'assistant proposait une décision (54 valeurs « changées ») au lieu d'un ajout | **résolu** (`b4afe56`, commit M03 distinct) : 3 tests échouaient sur l'ancien lecteur, 8/8 après ; suite `tests/module03` 1 019 réussis |
+| UX-66 | Devise absente affichée « ¤ » ; unité absente passée sous silence | **résolu** (D-M06-79), capture 17 |
+| UX-67 | « Horizon évalué » employé pour l'horizon d'entraînement ; horizons au-delà confondus avec une mesure insuffisante | **résolu** (D-M06-80), capture 19 |
+| UX-68 | Évolution calculée sur une période précédente incomplète (historique faible, P6) | **résolu** (D-M06-81), captures 20-21 |
+| UX-69 | Formulaire de préparation des stocks avec des noms de champs techniques (réserve L06) | **résolu** (D-M06-83), captures 11-12 |
+| UX-70 | Ancienneté des ventes calculée à la date du navigateur dans la vue d'ensemble (« il y a 16 mois » contre « il y a 3 jours » dans la barre) | **résolu** avant livraison (date de référence du serveur) ; trouvé à la relecture des captures |
+| UX-71 | Légende « Même période l'an dernier » désactivée à 2,15:1 (ECharts, opacité 50 %) | **résolu** (ink3 plein) ; défaut L07 révélé par l'audit L08 sur un espace ayant une comparaison annuelle |
+| UX-72 | Comparaison de versions : « ajoutés : ventes.csv · retirés : ventes.csv » pour un même nom au contenu différent | **résolu** (« nouveau contenu sous le même nom ») |
+
+Ouverts : UX-59 (réserve, inchangé) ; catégories (D-M06-90, décision M03) ; essai avec un lecteur d'écran réel.

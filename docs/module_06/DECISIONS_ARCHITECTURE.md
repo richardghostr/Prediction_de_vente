@@ -95,3 +95,21 @@
 | D-M06-76 | « Promotions prises en compte » = modèle qui lit le plan ET promotions planifiées ET apprenables ; catalogue des capacités dérivé de `registry.COVARIATE_MODELS` | adoptée | UX-62 |
 | D-M06-77 | Fiche prévisionnelle en dix questions sur `/forecasts/card` ; zéro ≠ abstention ; aucune quantité à commander ; retour à la prévision de référence efface le scénario | adoptée | mission L07-F |
 | D-M06-78 | Bouton d'entraînement non proposé à un rôle connu sans droit `train` (le serveur reste l'autorité) ; étapes réelles, aucun pourcentage | adoptée | mission L07-K |
+
+## M06-L08 — données, imports unifiés, qualité, historique, première utilisation (01/01/2027)
+
+| ID | Décision | Statut | Source |
+|---|---|---|---|
+| D-M06-79 | Devise absente annoncée « devise non précisée » (fin du « ¤ ») ; unité absente annoncée ; `ui.moneyParts` | adoptée | L08-A A |
+| D-M06-80 | États d'horizon distingués (`kind` : évalué, mesure insuffisante, au-delà, non servi) ; vocabulaire « horizon d'entraînement » ; accords des motifs à l'affichage seulement (run jamais réécrit) | adoptée | L08-A B, D |
+| D-M06-81 | Période précédente comptée en jours connus : évolution publiée seulement si la période est complète, sinon écart arithmétique à part (`delta_pct_available`) ; fiche sur fenêtre calendaire | adoptée | L08-A C |
+| D-M06-82 | UX-60 : `delta.read_sales_csv` relit les mesures d'une version à l'identique (`_exact_float`) ; commit M03 distinct, versions anciennes non réécrites | adoptée | L08-B |
+| D-M06-83 | Formulaires d'inventaire en français métier, groupés (fieldset/legend) ; codes M05 envoyés inchangés ; code technique visible en mode Expert seulement | adoptée | L08-G |
+| D-M06-84 | Lectures `donnees-interface/1` (trois routes GET) ; aucune route d'écriture ; démo en lecture seule (403, comme `/versions`) | adoptée | `CONTRAT_INTERFACE_DONNEES.md` |
+| D-M06-85 | Univers « Données et modèles » en cinq accès (`tab=apercu/importer/qualite/historique`, `fill`) ; `#/data` sans onglet et `data?import=1` conservés | adoptée | L08-C |
+| D-M06-86 | Point d'entrée unique des imports = catalogue aux limites effectives ; chaînes M03 et M05 distinctes, annoncées comme telles ; type d'inventaire présélectionné par `kind` | adoptée | L08-E |
+| D-M06-87 | Première utilisation : étapes tirées de l'état serveur (ventes, import ouvert, autorisation, modèle, stocks) ; indispensable / facultatif ; modèles de fichiers fictifs, jamais importés d'office | adoptée | L08-D |
+| D-M06-88 | Qualité orientée résolution : problème, population, conséquence, correction, nouveau contrôle = réimport ; points « pour information » sans état « à traiter » ; quarantaine inchangée | adoptée | L08-H |
+| D-M06-89 | Carte « Ce que cette publication change » après publication : analyses à jour, prévisions et stocks non recalculés d'office, autorisation redemandée, historique restaurable | adoptée | L08-J |
+| D-M06-90 | Catégories et rayons non implémentés : publication impossible sans modifier le contenu (donc l'identité) des versions M03 ; contrat et proposition de lot | adoptée | L08-L |
+| D-M06-91 | Modèles de fichiers servis en `text/csv` (`mimetypes.add_type`) quel que soit le registre du système | adoptée | recette S03 |

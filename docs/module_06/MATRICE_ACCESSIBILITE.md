@@ -103,3 +103,15 @@ Audit `a11y_m06_l04.mjs` étendu à l'univers Prévoir (horizon non évalué `fo
 tracé, l'info-bulle et le tableau ; horizons non évalués signalés par un texte, jamais par la couleur seule. Observé
 sur captures : 320, 390, 768, 1 366, 1 920 px, clair et sombre. Toujours non réalisé : essai avec un lecteur d'écran
 réel (§5).
+
+## 8. Résultats L08 (01/01/2027)
+
+Audit `a11y_m06_l04.mjs` étendu au centre de données (`data?tab=apercu`, `importer`, `qualite`, `historique`), à la
+saisie d'inventaire groupée (`stocks?tab=preparation&form=stock_snapshot`) et, pour l'espace vide, à la première
+utilisation et à l'assistant de dépôt. Rapide et complet : **24/24, 0 constat** (complet : 361 configurations,
+`captures/l08/audit_l08_complet.json`) ; négatif 13/13. Un constat de contraste a été trouvé puis corrigé avant
+livraison : la légende « Même période l'an dernier » désactivée était à 2,15:1 (UX-71, défaut L07 révélé par un espace
+ayant une comparaison annuelle). Formulaires d'inventaire : groupes `fieldset`/`legend`, `label for`, aide reliée par
+`aria-describedby`. Première utilisation : liste ordonnée, étape courante marquée `aria-current="step"`, état en texte
+(jamais par la couleur seule). Comparaison de versions : résultat annoncé (`role="status"`). Observé sur captures :
+320, 390, 1 366 et 1 920 px, clair et sombre. Toujours non réalisé : essai avec un lecteur d'écran réel (§5).

@@ -1,0 +1,151 @@
+{
+ "ok": 17,
+ "total": 17,
+ "espace": "recette-l08-transversale-t3",
+ "etapes": [
+  {
+   "etape": 1,
+   "label": "création d'un espace neuf",
+   "ok": true,
+   "detail": "201"
+  },
+  {
+   "etape": 2,
+   "label": "première utilisation : aucune donnée, action unique « importer les ventes »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "etape": 3,
+   "label": "modèle de fichier de démonstration téléchargé",
+   "ok": true,
+   "detail": "53642"
+  },
+  {
+   "etape": 4,
+   "label": "dépôt : colonnes reconnues (date, produit, quantité)",
+   "ok": true,
+   "detail": {
+    "date": "date",
+    "product_id": "produit",
+    "quantity": "quantite",
+    "store_id": "magasin",
+    "price": "prix_unitaire"
+   }
+  },
+  {
+   "etape": 5,
+   "label": "contrôle : rapport de qualité compté, aucune décision prise d'office",
+   "ok": true,
+   "detail": "ready"
+  },
+  {
+   "etape": 6,
+   "label": "publication confirmée",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "etape": 7,
+   "label": "vue d'ensemble : ventes présentes, autorisation non donnée, aucun modèle",
+   "ok": true,
+   "detail": {
+    "series": 8,
+    "periode": {
+     "start": "2026-01-01",
+     "end": "2026-07-19",
+     "days": 200
+    }
+   }
+  },
+  {
+   "etape": 8,
+   "label": "analyses des ventes lisibles sur la nouvelle version",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "etape": 9,
+   "label": "entraînement refusé sans autorisation",
+   "ok": true,
+   "detail": "409"
+  },
+  {
+   "etape": 10,
+   "label": "autorisation explicite pour CETTE version",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "etape": 11,
+   "label": "entraînement réel borné terminé (file + worker)",
+   "ok": true,
+   "detail": {
+    "etat": "done",
+    "duree_s": 20,
+    "modele": "ensemble"
+   }
+  },
+  {
+   "etape": 12,
+   "label": "prévisions servies à 14 jours ; horizon d'entraînement publié, abstentions rapportées",
+   "ok": true,
+   "detail": {
+    "horizon_entrainement": 7,
+    "abstentions": 0
+   }
+  },
+  {
+   "etape": 13,
+   "label": "informations de stock importées par la chaîne M05 (aperçu puis publication)",
+   "ok": true,
+   "detail": {
+    "order_constraint": 1,
+    "lead_time": 1,
+    "purchase_order_line": 1,
+    "stock_snapshot": 1
+   }
+  },
+  {
+   "etape": 14,
+   "label": "recommandations calculées sur demande explicite ; niveaux rapportés tels quels (aucun A forcé)",
+   "ok": true,
+   "detail": {
+    "sans_reglages": 409,
+    "reglages": 200,
+    "calcul": 200,
+    "niveaux": {
+     "C": 8
+    },
+    "n": 8
+   }
+  },
+  {
+   "etape": 15,
+   "label": "fiche de stock lisible (lien de retour porté par l'URL)",
+   "ok": true,
+   "detail": "M01|000123"
+  },
+  {
+   "etape": 16,
+   "label": "Compléter un fichier : colonne « Commande » jamais remplie (STK-09)",
+   "ok": true,
+   "detail": "(200, ['Commande'])"
+  },
+  {
+   "etape": 17,
+   "label": "nouvelle version : autorisation redemandée, modèle signalé sur une version antérieure, historique conservé",
+   "ok": true,
+   "detail": {
+    "publication": 200,
+    "modele": {
+     "state": "different",
+     "run_id": "20270101-010811",
+     "model_dataset_version_id": "dsv-989f82bef053b6208ed487d8",
+     "dataset_version_id": "dsv-26a6ef2e18b7ba256aea95a7"
+    },
+    "versions": 2
+   }
+  }
+ ]
+}
