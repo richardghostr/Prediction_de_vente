@@ -12,6 +12,14 @@ import {
 import { formatQty, unitKey, unitLabel } from "../format.js";
 import { chartAlt, NA } from "../charts.js";
 import { barHtml as clsBar, readCls, wireBar as wireCls } from "../class_filter.js";
+
+// M06-L10-BIS (lot E) : panneau de classification ouvert sur grand écran, replié sur téléphone ; le choix de la personne
+// (ouvert ou replié) est conservé pendant la session.
+const CLS_KEY = "horizon.cls-open";
+function clsOpen() {
+  try { const v = sessionStorage.getItem(CLS_KEY); if (v != null) return v === "1"; } catch { /* */ }
+  return matchMedia("(min-width: 821px)").matches;
+}
 import { signatureChart } from "../charts_fc.js";
 import {
   decisionSummary, freshnessNote, measuredThrough, horizonChoices, mainMethod, METHOD, METHOD_FILTER_LABEL, methodFilterValues,
@@ -76,7 +84,7 @@ export async function render(el, c, alive) {
   const emptySel = clsApplied && !clsApplied.kept;
   el.innerHTML = `
     ${contextHtml(c, o, H)}
-    ${clsBar(d.classification_facets, cls, clsApplied, { unit: "séries", id: "fc-cls", fmt: { esc, num, plural } })}
+    ${clsBar(d.classification_facets, cls, clsApplied, { unit: "séries", id: "fc-cls", fmt: { esc, num, plural }, open: clsOpen() })}
     ${emptySel ? `<div class="card">${`<div class="empty"><h2>Aucune série pour ce filtre</h2><p>Aucun produit de ce périmètre ne correspond à la classification choisie : aucune prévision n'est affichée (ce n'est pas une prévision nulle).</p></div>`}</div>` : `
     ${summaryHtml(o, q, dd)}
     ${kpisHtml(c, o)}
@@ -89,6 +97,7 @@ export async function render(el, c, alive) {
       <div class="card" id="fc-table-card"></div>
     </section>`}`;
   wireCls(el, c);
+  el.querySelector("[data-cls-panel]")?.addEventListener("toggle", (e) => { try { sessionStorage.setItem(CLS_KEY, e.target.open ? "1" : "0"); } catch { /* */ } });
   if (emptySel) return;
 
   // horizons : paramètre d'URL (historique conservé)

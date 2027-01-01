@@ -15,7 +15,7 @@ export function readCls(params = {}) {
 }
 
 /** Barre de filtres. `facets` = réponse `classification_facets` ; `applied` = réponse `classification` (ou null). */
-export function barHtml(facets, cls, applied, { unit = "séries", id = "cls", fmt }) {
+export function barHtml(facets, cls, applied, { unit = "séries", id = "cls", fmt, open = true }) {
   const { esc, num, plural } = fmt;
   const dims = Object.entries(facets?.dimensions || {});
   // M06-L10-D : sans niveau de classification disponible, la barre le DIT au lieu de disparaître (impasse muette)
@@ -37,11 +37,16 @@ export function barHtml(facets, cls, applied, { unit = "séries", id = "cls", fm
       applied.filters.map((f) => `${esc(f.label)} : ${esc(f.value_text)}`).join(" · ")}`
     : "Aucun filtre de classification.";
   const ver = facets?.catalog_version ? "" : ' <span class="muted">Aucun référentiel publié : tous les produits sont « Non classé ».</span>';
-  return `<div class="cls-bar" id="${id}" role="group" aria-label="Filtrer par classification">
-      ${dims.map(sel).join("")}
-      ${Object.keys(cls).length ? `<button type="button" class="btn ghost sm" data-cls-reset>Retirer les filtres</button>` : ""}
-    </div>
-    <p class="small muted cls-scope" role="status">${scope}${ver}</p>`;
+  // M06-L10-BIS (lot E) : les listes sont regroupées dans un panneau repliable (replié par défaut sur petit écran),
+  // le nombre de filtres actifs reste visible dans son titre, la réinitialisation et le périmètre restent hors du panneau.
+  const n = Object.keys(cls).length;
+  return `<details class="cls-panel" data-cls-panel ${open ? "open" : ""}>
+      <summary class="small">Classification${n ? ` <span class="cls-n">${plural(n, "filtre actif", "filtres actifs")}</span>` : ""}</summary>
+      <div class="cls-bar" id="${id}" role="group" aria-label="Filtrer par classification">${dims.map(sel).join("")}</div>
+    </details>
+    <div class="cls-foot"><p class="small muted cls-scope" role="status">${scope}${ver}</p>
+      ${n ? `<button type="button" class="btn ghost sm" data-cls-reset>Retirer les filtres</button>` : ""}</div>
+`;
 }
 
 /** Branche la barre : chaque choix devient un paramètre d'URL (retour arrière, lien direct, rechargement). */
