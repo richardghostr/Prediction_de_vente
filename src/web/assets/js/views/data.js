@@ -304,7 +304,7 @@ async function calendarCard(slot, c, viewer, running) {
   if (!slot) return;
   let v;
   try { v = await api.calendar(c.space); } catch (e) {
-    slot.innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Jours de fermeture indisponibles : ${esc(e.message)}</div></div>`;
+    slot.innerHTML = errorCard(e, "lire les jours de fermeture");      // M06-L10-J (UX-105) : annoncée, explication et action
     return;
   }
   const entries = v.calendar?.entries || [];
@@ -361,7 +361,7 @@ export async function versionsCard(slot, c, viewer, running) {
   if (!slot) return;
   let v;
   try { v = await api.versions(c.space); } catch (e) {
-    slot.innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Versions indisponibles : ${esc(e.message)}</div></div>`;
+    slot.innerHTML = errorCard(e, "lire l'historique des versions");      // M06-L10-J (UX-105) : annoncée, explication et action
     return;
   }
   if (v.status === "unversioned") {

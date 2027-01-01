@@ -429,3 +429,20 @@ def test_estimated_revenue_stays_declared_per_classification_group(ws, sales):
     assert g["Est"]["current"] == 84 and g["Est"]["estimated_days"] == 7
     k = next(x for x in r["kpis"] if x["id"] == "revenue")["current"]
     assert k["value"] == 154 and k["estimated_days"] == 7
+
+
+def test_same_preview_published_twice_creates_one_version(ws):
+    """M06-L10-H (anti-double soumission) : deux envois du même aperçu (double clic, requête rejouée) ne créent
+    qu'une version ; le second est refusé (aperçu périmé) ou sans effet (« inchange »), jamais une seconde version."""
+    _publish(ws, V1)
+    uid = _deposit(ws, V1.replace("Café moulu", "Café moulu 250 g"))
+    pv = S.build_preview(ws, uid, MAP, "update", "org-1")
+    first = S.publish(ws, uid, MAP, "update", pv["token"], organization_id="org-1", actor="u1")
+    assert first["status"] == "publie"
+    try:
+        again = S.publish(ws, uid, MAP, "update", pv["token"], organization_id="org-1", actor="u1")
+    except C.CatalogError as e:
+        assert e.code in {"apercu_perime", "depot_inconnu"}
+    else:
+        assert again["status"] == "inchange"
+    assert len(S.manifest(ws.path)["versions"]) == 2

@@ -90,6 +90,27 @@ try {
   check("E6-changement-espace", prodA.every((p) => !p || !txt.includes(p)) && !(await t.eval(`location.hash.includes(${JSON.stringify(S)})`)),
     `${prodA.length} lignes de ${S} absentes de ${VIDE}`);
 
+  // ---------------------------------------------------------------- L10-H : anti-double soumission (import)
+  // H1 : deux dépôts rapprochés du référentiel (réseau ralenti) → UN seul envoi ; état sans pourcentage inventé ;
+  // aucune publication (le parcours s'arrête à l'association des colonnes)
+  await t.view(base, S, "catalog?tab=importer");
+  await t.waitFor("!!document.querySelector('#cfile')", 20000);
+  await t.send("Network.emulateNetworkConditions", { offline: false, latency: 600, downloadThroughput: 500000, uploadThroughput: 50000 });
+  const before = t.requests.filter((u) => /\/catalog\/imports(\?|$)/.test(u)).length;
+  await t.eval(`(() => { const inp = document.querySelector('#cfile');
+    const f = new File(["Code;Libellé;Famille\\n" + Array.from({ length: 400 }, (_, i) => "H1-" + i + ";Produit " + i + ";Famille H1").join("\\n")], "h1.csv", { type: "text/csv" });
+    const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files;
+    inp.dispatchEvent(new Event("change")); inp.dispatchEvent(new Event("change"));
+    document.querySelector('#cdrop').dispatchEvent(Object.assign(new Event("drop", { cancelable: true }), { dataTransfer: dt }));
+    return true; })()`);
+  await sleep(200);
+  const waitTxt = await t.eval("document.querySelector('#cprog')?.innerText || ''");
+  const mapped = await t.waitFor("/Associez les colonnes/.test(document.querySelector('#view')?.innerText || '')", 30000);
+  await t.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const sent = t.requests.filter((u) => /\/catalog\/imports(\?|$)/.test(u)).length - before;
+  check("H1-import-un-seul-envoi", sent === 1 && mapped, `${sent} envoi(s) pour 3 déclenchements ; colonnes proposées : ${mapped}`);
+  check("H2-import-etat-honnete", waitTxt.length > 0 && !/Envoi : 100 %/.test(waitTxt), waitTxt.slice(0, 160));
+
   // ---------------------------------------------------------------- L10-J : états dégradés
   // J1 : réseau lent (800 ms par requête) : squelette puis page, jamais de page blanche
   await t.send("Network.enable");
@@ -100,12 +121,19 @@ try {
   const during = await t.eval("(document.querySelector('#view')?.innerText || '').trim().length > 0 || !!document.querySelector('#view .skel')");
   const slowOk = await ready(40000);
   check("J1-reseau-lent", during && slowOk, `pendant : ${during ? "squelette ou contenu" : "VIDE"} ; prête : ${slowOk}`);
-  // J2 : hors ligne : message compréhensible, aucune erreur technique brute en mode simple
+  // J2 : hors ligne : message compréhensible, aucune erreur technique brute en mode simple. L'application précharge
+  // les autres vues et garde 60 s les réponses lues : on attend leur expiration pour que la coupure soit réellement
+  // rencontrée (sinon la page s'afficherait, à juste titre, avec des données lues il y a moins d'une minute)
+  await sleep(61000);
   await t.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await t.eval(`(location.hash = ${JSON.stringify(`#/${S}/catalog`)}, true)`);
+  await t.eval(`(location.hash = ${JSON.stringify(`#/${S}/data?tab=historique`)}, true)`);
   await sleep(4000);
   const off = await t.text();
-  check("J2-hors-ligne", off.trim().length > 0 && !/TypeError|Failed to fetch|NetworkError|Traceback|undefined/.test(off), off.replace(/\s+/g, " ").slice(0, 180));
+  // la liste ne peut pas être lue hors ligne : un message d'erreur explicite doit la remplacer (jamais un tableau vide
+  // présenté comme « aucun produit »)
+  const alertTxt = await t.eval("[...document.querySelectorAll('#view [role=alert], .toast')].map((x) => x.innerText).join(' | ')");
+  check("J2-hors-ligne", off.trim().length > 0 && alertTxt.trim().length > 0 && !/TypeError|Failed to fetch|NetworkError|Traceback|undefined/.test(off + alertTxt),
+    `message : ${alertTxt.replace(/\s+/g, " ").slice(0, 200) || "AUCUN"} | page : ${off.replace(/\s+/g, " ").slice(0, 300)}`);
   await t.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   // J3 : session perdue (cookie retiré) : retour à la connexion, aucune donnée affichée
   await t.view(base, S, "forecasts");

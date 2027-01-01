@@ -257,6 +257,13 @@ async function renderImport(el, c, alive) {
     return $("#ci", body);
   };
   const restart = () => { imp = { space: c.space, step: 0 }; renderImport(el, c, alive); };
+  // état d'attente d'une étape serveur (texte seul, aucun pourcentage : la durée n'est pas connue à l'avance)
+  const wait = (box, text) => {
+    let w = box.querySelector("[data-wait]");
+    if (!text) { w?.remove(); return; }
+    if (!w) { box.querySelector(".card-body")?.insertAdjacentHTML("beforeend", '<p class="small muted" role="status" data-wait></p>'); w = box.querySelector("[data-wait]"); }
+    if (w) w.textContent = text;
+  };
   const fail = (box, e) => {
     const d = e?.message?.details?.issues;
     box.querySelector("[data-err]")?.remove();
@@ -282,18 +289,29 @@ async function renderImport(el, c, alive) {
     </div></div>`);
     $("[data-template]", box).addEventListener("click", () => download(api.catalog.templateUrl(c.space), "modele_referentiel_produits.csv").catch((e) => toastError(e, "télécharger le modèle")));
     const input = $("#cfile", box);
+    // M06-L10-H : un seul envoi à la fois ; le pourcentage n'est affiché que pour les octets réellement envoyés, la
+    // lecture par le serveur (plusieurs secondes pour un grand fichier) est annoncée sans pourcentage
+    let sending = false;
     const send = async (file) => {
-      if (!file) return;
-      const prog = $("#cprog", box);
+      if (!file || sending) return;
+      sending = true;
+      const prog = $("#cprog", box), drop = $("#cdrop", box);
+      input.disabled = true; drop.setAttribute("aria-disabled", "true"); drop.setAttribute("aria-busy", "true");
       prog.classList.remove("hidden");
       prog.textContent = `Lecture de ${file.name}…`;
       try {
-        const up = await api.catalog.upload(c.space, file, (f) => { prog.textContent = `Envoi : ${Math.round(f * 100)} %`; });
+        const up = await api.catalog.upload(c.space, file, (f) => {
+          prog.textContent = f < 1 ? `Envoi du fichier : ${Math.round(f * 100)} %`
+            : "Fichier envoyé. Lecture par le serveur en cours : cela peut prendre quelques secondes pour un grand fichier.";
+        });
         const mapping = {};
         for (const p of up.proposals) mapping[p.field] = p.column;
         imp = { ...imp, step: 1, up, mapping, intent: "update" };
         renderImport(el, c, alive);
-      } catch (e) { prog.classList.add("hidden"); fail(box, e); }
+      } catch (e) {
+        sending = false; input.disabled = false; drop.removeAttribute("aria-disabled"); drop.removeAttribute("aria-busy");
+        prog.classList.add("hidden"); fail(box, e);
+      }
     };
     input.addEventListener("change", () => send(input.files[0]));
     const drop = $("#cdrop", box);
@@ -321,13 +339,17 @@ async function renderImport(el, c, alive) {
     $("[data-back]", box).addEventListener("click", restart);
     $("#cmap", box).addEventListener("submit", async (e) => {
       e.preventDefault();
+      const sb = $("button[type=submit]", box);
+      if (sb.disabled) return;                       // M06-L10-H : une vérification à la fois
       const m = Object.fromEntries([...new FormData(e.target).entries()].filter(([, v]) => v));
       imp.mapping = m;
+      sb.disabled = true; sb.setAttribute("aria-busy", "true");
+      wait(box, "Vérification du fichier en cours : cela peut prendre quelques secondes pour un grand fichier.");
       try {
         imp.pv = await api.catalog.preview(c.space, up.upload_id, { mapping: m, intent: imp.intent });
         imp.step = 2;
         renderImport(el, c, alive);
-      } catch (err) { fail(box, err); }
+      } catch (err) { sb.disabled = false; sb.removeAttribute("aria-busy"); wait(box, ""); fail(box, err); }
     });
     return;
   }
@@ -383,11 +405,14 @@ async function renderImport(el, c, alive) {
           : `<button type="button" class="btn primary" data-publish>${icon("check")}Publier le référentiel</button>`}</div>
     </div></div>`);
     $$("input[name=intent]", box).forEach((r) => r.addEventListener("change", async () => {
+      const radios = $$("input[name=intent]", box), go = $("[data-next], [data-publish]", box);
+      radios.forEach((x) => { x.disabled = true; }); if (go) go.disabled = true;   // aperçu recalculé : rien d'autre
+      wait(box, "Aperçu recalculé en cours…");
       try {
         imp.intent = r.value;
         imp.pv = await api.catalog.preview(c.space, imp.up.upload_id, { mapping: imp.mapping, intent: r.value });
         renderImport(el, c, alive);
-      } catch (e) { fail(box, e); }
+      } catch (e) { radios.forEach((x) => { x.disabled = false; }); if (go) go.disabled = false; wait(box, ""); fail(box, e); }
     }));
     $("[data-back]", box).addEventListener("click", () => { imp.step -= 1; renderImport(el, c, alive); });
     $("[data-next]", box)?.addEventListener("click", () => { imp.step = 4; renderImport(el, c, alive); });
@@ -395,14 +420,16 @@ async function renderImport(el, c, alive) {
       const btn = ev.currentTarget;
       const cr = $("input[name=confirm_replace]", box), cm = $("input[name=confirm_massive]", box);
       if ((cr && !cr.checked) || (cm && !cm.checked)) { fail(box, { message: "Cochez la confirmation demandée avant de publier." }); return; }
-      btn.disabled = true;
+      if (btn.disabled) return;                      // M06-L10-H : une publication à la fois (le serveur reste juge)
+      btn.disabled = true; btn.setAttribute("aria-busy", "true");
+      wait(box, "Publication en cours : cela peut prendre quelques secondes pour un grand référentiel. Ne fermez pas la page.");
       try {
         const out = await api.catalog.publish(c.space, imp.up.upload_id, { mapping: imp.mapping, intent: imp.intent, token: pv.token,
           confirm_replace: !!cr?.checked, confirm_massive: !!cm?.checked });
         imp = { space: c.space, step: 5, out };
         renderImport(el, c, alive);
       } catch (e) {
-        btn.disabled = false;
+        btn.disabled = false; btn.removeAttribute("aria-busy"); wait(box, "");
         if (e?.message?.code === "apercu_perime") fail(box, { message: "Le référentiel a changé depuis cet aperçu (une autre publication a eu lieu) : l'aperçu a été recalculé, vérifiez-le avant de publier." });
         else fail(box, e);
         if (e?.message?.code === "apercu_perime") {
