@@ -48,9 +48,10 @@ def world(authenticated_client_factory, security_account):
         assert r.status_code == 201, r.text
         spaces[name] = r.json()["id"]
     # SEC-L09-E : la création d'un espace par l'API trace son rattachement initial (état « created »), une fois.
+    # Base d'identité partagée par la suite complète : seuls les événements de l'organisation A (ce module) comptent.
     with auth.connection() as db:
         creation = db.execute("SELECT event_id,resource_id,details_json FROM audit_events "
-                              "WHERE action='workspace.assign'").fetchall()
+                              "WHERE action='workspace.assign' AND organization_id=?", (org_a,)).fetchall()
     assert sorted(r["resource_id"] for r in creation) == sorted(spaces.values())
     assert {r["details_json"] for r in creation} == {'{"state":"created"}'}
     _CREATION.update(r["event_id"] for r in creation)
