@@ -6,6 +6,7 @@
 // Tas JS après 50 et 100 navigations (ramasse-miettes forcé).
 //   node tests/e2e/perf_m06_l10.mjs <port> <creds.json> <espace> <rapport.json> [--only search|heap]
 import { readFileSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { launch, sleep } from "./cdp.mjs";
 
 const [PORT, CREDS, SPACE, OUT, , ONLY] = process.argv.slice(2);
@@ -76,6 +77,45 @@ try {
       polled.push(Date.now() - t0);
     }
     res.search_polled_l09bis_method = { ...stat(polled), objective_p95_ms: 300, ok: rank(polled, 0.95) < 300 };
+  }
+  if (!ONLY || ONLY === "ready") {
+    // V-PERF-01b : JS initial (coquille + synthèse), hors bibliothèque de graphiques (`vendor/`), gzip niveau 6 des
+    // fichiers servis (convention L06-L09-BIS)
+    await t.goto(`${base}/#/${encodeURIComponent(SPACE)}/dashboard`); await t.settled(); await sleep(1500);
+    const js = await t.eval("[...new Set(performance.getEntriesByType('resource').map((e) => e.name.split('?')[0]).filter((n) => n.endsWith('.js')))]");
+    let gz = 0, vgz = 0;
+    for (const u of js.filter((x) => x.startsWith(base))) {
+      const b = Buffer.from(await (await fetch(u)).arrayBuffer());
+      const z = gzipSync(b, { level: 6 }).length;
+      if (u.includes("/vendor/")) vgz += z; else gz += z;
+    }
+    res.js_initial = { gzip_kib: +(gz / 1024).toFixed(1), objective_kib: 150, ok: gz / 1024 < 150, charts_library_gzip_kib: +(vgz / 1024).toFixed(1) };
+    // V-PERF-01a : page prête, à chaud (navigation dans l'application), chronomètre dans la page : changement
+    // d'adresse → titre présent, aucun squelette, image suivante peinte ; 5 mesures par page après une visite
+    const PAGES = ["dashboard", "forecasts", "stocks?tab=apercu", "stocks?tab=produits", "catalog", "sales", "data?tab=apercu",
+      "models", "events", "account?tab=profil", "admin?tab=membres"];
+    await t.eval(`(() => { window.__ready = (h) => new Promise((done, fail) => {
+      const t0 = performance.now(); location.hash = h;
+      const ok = () => location.hash === h && document.querySelector('#view h1') && !document.querySelector('#view .skel') && document.querySelector('#view').dataset.ready;
+      const fin = () => requestAnimationFrame(() => setTimeout(() => done(performance.now() - t0), 0));
+      const mo = new MutationObserver(() => { if (ok()) { mo.disconnect(); clearTimeout(to); fin(); } });
+      mo.observe(document.getElementById('view'), { childList: true, subtree: true });
+      const to = setTimeout(() => { mo.disconnect(); fail(new Error('attente expirée ' + h)); }, 20000);
+    }); return true; })()`);
+    const ready = {};
+    for (const pg of PAGES) {
+      const xs = [];
+      for (let k = 0; k < 6; k++) {
+        await t.eval(`(location.hash = ${JSON.stringify(`#/${SPACE}/data?tab=historique`)}, true)`); await t.settled(); await sleep(300);
+        const ms = await t.eval(`window.__ready(${JSON.stringify(`#/${SPACE}/${pg}`)})`);
+        if (k > 0) xs.push(ms);                       // première visite écartée (module chargé), publiée à part
+        else ready[`${pg}__premiere`] = Math.round(ms);
+        await sleep(200);
+      }
+      ready[pg] = stat(xs);
+    }
+    const worst = Math.max(...PAGES.map((p) => ready[p].p95_ms));
+    res.page_ready = { pages: ready, worst_p95_ms: worst, objective_ms: 400, ok: worst <= 400 };
   }
   if (!ONLY || ONLY === "sales") {
     // UX-59 : première ouverture des analyses dans le navigateur (serveur redémarré = cache du moteur vide) :
