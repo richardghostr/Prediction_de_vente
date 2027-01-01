@@ -1,0 +1,73 @@
+{
+ "tag": "c5",
+ "ok": 11,
+ "total": 11,
+ "resultats": [
+  {
+   "id": "C0",
+   "label": "administration : bandeau du périmètre (organisation entière), ni magasin ni date de ventes",
+   "ok": true,
+   "detail": "Périmètre : l'organisation « Synthetic L03 Org A » entière, tous ses espaces et tous ses magasins. Le magasin sélectionné et les dates de ventes ne s'appliquent pas à l'administration."
+  },
+  {
+   "id": "C1",
+   "label": "confirmation : organisation et destinataire nommés, conséquences, focus sur « Annuler »",
+   "ok": true,
+   "detail": "Révoquer l'invitation de sec-ui-c5-myctd095-1@example.invalid ? Organisation « Synthetic L03 Org A » · expire le 4 janv. 2027, 10:52 Destinataire : sec-ui-c5-myctd095-1@example.invalid Organisation : "
+  },
+  {
+   "id": "C2",
+   "label": "révocation appliquée : retirée des invitations en attente, historique « Révoquée » avec auteur et date",
+   "ok": true,
+   "detail": "sec-ui-c5-myctd095-1@example.invalid Analyste Révoquée 1 janv. 2027, 10:52 par Synthetic L03 A révoquée le 1 janv. 2027, 10:52 par Synthetic L03 A "
+  },
+  {
+   "id": "C3",
+   "label": "lien révoqué : refusé par le serveur, aucune session ouverte",
+   "ok": true,
+   "detail": "Horizon Prévision des ventes et aide à la décision d’approvisionnement, par organisation et par espace. Chaque personne ne voit que les espaces que son administ"
+  },
+  {
+   "id": "C4",
+   "label": "second onglet (liste périmée) : « déjà révoquée » expliqué, bouton inactif, liste relue",
+   "ok": true,
+   "detail": "{\"stale\":true,\"msg\":\"ouveau cette personne, créez une nouvelle invitation.\\n\\nCette invitation est déjà révoquée.\",\"btn\":true,\"relue\":true}"
+  },
+  {
+   "id": "C5",
+   "label": "nouvelle invitation acceptée dans l'autre navigateur",
+   "ok": true,
+   "detail": "{\"form\":true,\"txt\":\"Aller au contenu Horizon PILOTER Synthèse Analyses des ventes PRÉVOIR Prévisions Événements à venir Fiabilité des modèles Préparer les prévisions APPROVISIONNER Situation des stocks Produits à suivre Suivi des décisions "
+  },
+  {
+   "id": "C6",
+   "label": "mot de passe : après 5 échecs, message « Réessayez dans … minutes », session conservée",
+   "ok": true,
+   "detail": "Trop d'essais du mot de passe actuel. Réessayez dans 15 minutes ; votre session reste ouverte."
+  },
+  {
+   "id": "C7",
+   "label": "retour arrière / avant : onglet Membres puis Espaces restitués, focus jamais perdu",
+   "ok": true,
+   "detail": "{\"hash\":\"#/recette-l10-supermarche-2/admin?tab=membres\",\"focus\":true,\"fwd\":\"#/recette-l10-supermarche-2/admin?tab=espaces\"}"
+  },
+  {
+   "id": "C8",
+   "label": "dernier administrateur actif signalé dans la liste (le serveur refuse toujours)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "C9",
+   "label": "mobile 390 px : aucune page plus large que l'écran ; révocation accessible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "C10",
+   "label": "Mon compte : périmètre personnel, sans magasin",
+   "ok": true,
+   "detail": "Périmètre : votre compte personnel, dans toutes vos organisations. Le magasin et les dates de ventes ne s'appliquent pas ici."
+  }
+ ]
+}

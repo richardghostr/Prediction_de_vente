@@ -21,9 +21,9 @@ et ne modifie pas `src/security`. Toutes les réponses `/api/` portent `Cache-Co
 |---|---|---|---|
 | `GET /api/account` | `compte/1` | toute session | `user` (adresse, nom affiché, statut, création, administrateur de plateforme) ; `memberships` (organisation, rôle, libellé, nombre d'espaces rattachés, compté en une requête SQL) ; `session` (début, échéance, inactivité 30 min, durée absolue 12 h) ; `capabilities` (voir §4) |
 | `GET /api/account/permissions` | `droits/1` | toute session | matrice (§3), `mine` (ses propres rôles seulement), `platform_admin` |
-| `GET /api/admin/organizations/{o}/overview` | `administration/1` | administrateur de `o` (ou plateforme) | organisation, `my_role`, membres (total, par rôle, désactivés, administrateurs actifs), invitations (en attente, expirées), espaces (total), règles |
+| `GET /api/admin/organizations/{o}/overview` | `administration/1` | administrateur de `o` (ou plateforme) | organisation, `my_role`, membres (total, par rôle, désactivés, administrateurs actifs), invitations (en attente, expirées, révoquées — L09-SEC), espaces (total), règles |
 | `GET /api/admin/organizations/{o}/spaces?page&size≤50` | `administration/1` | idem | page d'espaces : nom, état (`empty`, `data`, `forecasts`, `model_behind`, `processing`, `missing`), dernière publication et ancienneté (date du serveur), modèle, lots d'inventaire ; `size=51` → 422 |
-| `GET /api/admin/organizations/{o}/invitations` | `administration/1` | idem | adresse, rôle, statut (`pending`, `accepted`, `expired`), dates, auteur ; 200 au plus ; **jamais le jeton** ; note « ne peut pas être révoquée » |
+| `GET /api/admin/organizations/{o}/invitations?status&q&page&size≤100` | `administration/1` | idem | **L09-SEC** : `id` public (dérivé à sens unique de l'empreinte, jamais l'empreinte ni le jeton), adresse, rôle, statut (`pending`, `accepted`, `expired`, `revoked`), dates, auteur, `revoked_at`/`revoked_by`, `membership_active` (invitation acceptée ≠ accès encore actif), `revocable` ; en attente d'abord (échéance la plus proche), puis historique du plus récent ; `status=history` = tout sauf en attente ; recherche sur l'adresse ; `counts` par statut ; `total`, `page`, `size` (25 par défaut) ; statut inconnu → 422 |
 | `GET /api/admin/organizations/{o}/activity?limit≤200` | `administration/1` | idem | événements traduits (invitation créée ou acceptée, rôle modifié, accès retiré, espace créé ou supprimé, fermetures, réglages de commande, autorisation d'entraînement, version publiée ou réactivée, entraînement demandé), acteur et cible par leur nom (« ancien membre », « espace supprimé ou non rattaché »), résultat, `other_operations` ; note « journal non signé : pas une preuve infalsifiable » |
 
 ## 3. Matrice des droits (`droits/1`)
@@ -43,7 +43,8 @@ réelle, refus = 403), recette transversale (étapes 7, 9, 13).
 | Plan de promotions, jours de fermeture, cycle de commande | — | oui | oui | espace | oui | `write` (`_require_training_idle` pour le calendrier) |
 | Saisir l'inventaire, recalculer, simuler, déclarer une décision | — | oui | oui | espace | oui | `write` / `simulate` |
 | Mise en service d'un modèle | — | — | — | — | aucune commande | à la publication de l'entraînement |
-| Membres, invitations, activité, créer un espace | — | — | oui | organisation | oui (sauf activité) | `require_organization_admin` |
+| Membres, invitations (création, **révocation** — L09-SEC), activité, créer un espace | — | — | oui | organisation | oui (sauf activité) | `require_organization_admin` (révocation : rôle revérifié dans la transaction) |
+| Rattacher un espace à une autre organisation | — | — | — | plateforme | oui | administrateur de plateforme ; réaffectation confirmée (`reassign`) ; audit dans la même transaction (L09-SEC) |
 | Supprimer un espace | — | — | oui | espace | oui | `delete` + saisie du nom |
 | Créer une organisation | — | — | — | plateforme | oui | administrateur de plateforme |
 
@@ -54,9 +55,11 @@ les espaces de l'organisation (aucun droit propre à un espace) ; la démonstrat
 
 | Action dans l'interface | Route | Règles serveur vérifiées par les tests L09 |
 |---|---|---|
-| Changer mon mot de passe | `POST /api/auth/change-password` | mot de passe actuel exigé ; 12 à 128 caractères ; toutes les sessions supprimées puis une nouvelle créée. **Aucune limitation de débit** (risque, `DECISION_CAPACITES_ABSENTES_L09.md`) |
+| Changer mon mot de passe | `POST /api/auth/change-password` | mot de passe actuel exigé ; 12 à 128 caractères ; toutes les sessions supprimées puis une nouvelle créée. **L09-SEC** : 5 échecs par compte sur 15 min glissantes, puis **429** `password_change_rate_limited` + `Retry-After` (session conservée) ; erreur `400` `current_password_incorrect` ; messages en français ; refus audités sans valeur saisie |
 | Inviter | `POST /api/security/organizations/{o}/invitations` | lien renvoyé une seule fois, `delivery: "manual"`, 72 h ; déjà membre → 409 ; rôle invalide → 422 ; invitation répétée acceptée (deux invitations) |
-| Accepter une invitation | `POST /api/auth/invitations/accept` | usage unique (second usage 400) |
+| Accepter une invitation | `POST /api/auth/invitations/accept` | usage unique (second usage 400) ; invitation révoquée → 400 (L09-SEC) |
+| Révoquer une invitation (L09-SEC) | `POST /api/security/organizations/{o}/invitations/{id}/revoke` | administrateur de `o` ; 200 `{status: revoked, invitation: {id, email, role}}` ; inconnue ou d'une autre organisation → 404 ; acceptée / expirée / déjà révoquée → 409 `{code: invitation_not_pending, state, message}` ; journal indisponible → 503, rien appliqué ; CSRF 403 ; aucun compte ni accès touché |
+| Rattacher un espace (plateforme, L09-SEC) | `POST /api/security/workspaces/{slug}/assign` | 200 `{status, workspace, organization_id, outcome: created \| reassigned \| unchanged}` ; réaffectation sans `reassign` → 409 ; espace ou organisation inexistants → 404 ; journal indisponible → 503, rien appliqué ; événement `transferred_out` pour l'organisation de départ |
 | Changer un rôle | `PATCH /api/security/organizations/{o}/members/{u}` | dernier administrateur → 409 ; sessions de la personne supprimées ; CSRF 403 |
 | Retirer un accès | `DELETE /api/security/organizations/{o}/members/{u}` | dernier administrateur → 409 ; sessions supprimées ; compte conservé |
 | Créer un espace | `POST /api/spaces` | administrateur de l'organisation |
@@ -78,3 +81,15 @@ dans cette version », sans bouton inactif qui suggérerait le contraire.
 `localStorage` : `horizon.theme` (absent = réglage du système), `horizon.mode`, `horizon.single_keys`,
 `horizon.horizon`, `horizon.space` (retiré à la déconnexion). `sessionStorage` : `horizon.recent.*` (purgés à la
 déconnexion), `horizon.stkReturn`. Aucun mot de passe, jeton, donnée commerciale ni réponse d'API (recette B17).
+
+## 7. Compléments M06-L09-SEC (01/01/2027)
+
+- **Périmètre affiché** : sur Administration et Mon compte, la barre supérieure ne montre plus le magasin ni la date des
+  ventes ; elle annonce le périmètre réel (« l'organisation « X » entière, tous ses espaces et tous ses magasins » ;
+  « votre compte personnel, dans toutes vos organisations »). Aucun filtre magasin n'est appliqué à l'administration.
+- **Invitations** : en attente d'abord (recherche, pagination 25, action « Révoquer l'invitation ») ; historique
+  repliable (acceptées, expirées, révoquées, filtre par statut) ; confirmation nommant organisation, destinataire et
+  rôle, focus initial sur « Annuler », un seul envoi ; conflit (autre onglet) expliqué et liste relue.
+- **Dernier administrateur** : signalé dans la ligne du membre ; le refus serveur (409) est inchangé et tient sous
+  modifications concurrentes (`test_m06_l09_sec_last_admin.py`).
+- Schéma d'identité **v2** (table additive `invitation_revocations`) : voir `RAPPORT_L09_SEC.md` §10.

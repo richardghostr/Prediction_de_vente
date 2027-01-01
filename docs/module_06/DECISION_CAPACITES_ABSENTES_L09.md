@@ -22,23 +22,23 @@ contournement de session.
 
 | Capacité | Pourquoi elle n'est pas livrée | Proposition (lot à autoriser) |
 |---|---|---|
-| Révocation d'une invitation | aucune route M02 ; une invitation expire seule après 72 h | route `DELETE …/invitations/{id}` (administrateur, CSRF, audit), statut `revoked` |
+| ~~Révocation d'une invitation~~ | **livrée en M06-L09-SEC** (`POST …/invitations/{id}/revoke`, statut `revoked`, audit) | — |
 | Liste des sessions, déconnexion d'un appareil | aucune route ; le jeton n'est stocké qu'haché | liste (début, dernière activité, appareil déclaré) sans empreinte ; « se déconnecter partout » = changement de mot de passe aujourd'hui |
 | Modification du profil (nom affiché) | aucune route | `PATCH /api/auth/me` limité au nom affiché |
 | Renommage d'un espace | aucune route | route d'écriture dédiée, audit, sans toucher au slug |
 | Partage de vues enregistrées | exigerait un modèle de droits par vue (nouvelle architecture) | vues partagées en lecture dans une organisation, propriétaire seul modificateur ; reporté |
 | Édition de `forecasting.zero_rule` (Z1) | aucun contrat d'administration ; réglage scientifique M04 | lecture seule (« non modifiable ici ») |
 
-## 3. Risques constatés (M02, non corrigés en L09)
+## 3. Risques constatés (M02, non corrigés en L09 ; **corrigés en M06-L09-SEC**, voir `RAPPORT_L09_SEC.md`)
 
-1. **Aucune limitation de débit sur `change-password`** : une session volée peut tenter des mots de passe actuels sans
+1. **[Corrigé L09-SEC, SEC-B]** **Aucune limitation de débit sur `change-password`** : une session volée peut tenter des mots de passe actuels sans
    frein. Proposition : même limiteur que la connexion, par utilisateur. Dépend de M02.
-2. **Défaut `POST /api/security/workspaces/{slug}/assign`** (administrateur de plateforme, non utilisé par
+2. **[Corrigé L09-SEC, SEC-A]** **Défaut `POST /api/security/workspaces/{slug}/assign`** (administrateur de plateforme, non utilisé par
    l'interface) : l'appel `_audit(..., workspace_slug=...)` (`src/security/api.py:272`) vise un paramètre
    inexistant. Le rattachement est appliqué, puis la route répond **500** (`TypeError`) et **aucun événement d'audit**
    n'est écrit. Constaté par un test jetable (non versionné). Correction proposée : ajouter `workspace_slug` à
    `_audit` et le transmettre à `auth.audit_event`, avec un test. `src/security` étant hors périmètre de L09, la
    correction attend une autorisation (branche `fix/…`).
-3. `GET /api/spaces` relit chaque espace visible (`auth.accessible_spaces`) : 3,9 s pour un compte de 1 110 espaces
+3. **[Corrigé L09-SEC, SEC-D : 3,2 s → 0,52 s à 1 000 espaces]** `GET /api/spaces` relit chaque espace visible (`auth.accessible_spaces`) : 3,9 s pour un compte de 1 110 espaces
    (fixture Perf L09). L09 ne relit plus cette liste dans l'administration ; la coquille la lit encore une fois à
    l'ouverture (UX-76).

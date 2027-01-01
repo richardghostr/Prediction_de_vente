@@ -126,3 +126,19 @@
 | D-M06-97 | Préférences du navigateur seulement (thème, mode, raccourcis ; animations = réglage du système) ; « système » = absence de clé ; dernier espace oublié à la déconnexion ; aucune donnée commerciale ni secret stockés | adoptée | L09-C |
 | D-M06-98 | Calendrier d'ouverture administré par la route M04 existante (`known_since` et source obligatoires, aucune rétroactivité, aucun recalcul) ; livraisons = données d'inventaire ; Z1 en lecture seule ; aucun éditeur générique de configuration | adoptée | L09-I |
 | D-M06-99 | Listes d'administration sans relecture de `/api/spaces` ni requête par ligne ; espaces comptés en SQL ; focus déplacé au contenu après navigation (UX-74) ; défilement remis en haut au changement de page (UX-75) | adoptée | L09 §18, audit |
+
+## M06-L09-SEC — consolidation administrative et corrections ciblées M02 (01/01/2027)
+
+Autorisation explicite du propriétaire de modifier les composants M02 strictement nécessaires. Branche
+`fix/m06-l09-sec` issue de `7ed6d66`, PR brouillon vers `feature/module-06-ux-ui`.
+
+| ID | Décision | Statut | Source |
+|---|---|---|---|
+| D-M06-100 | SEC-A : rattachement d'espace et événement d'audit écrits dans la **même transaction** (`auth._insert_audit`) ; audit impossible → tout annulé, 503 ; organisation de départ tracée (`transferred_out`, sans l'organisation d'arrivée) ; résultat `created` / `reassigned` / `unchanged` | adoptée | `RAPPORT_L09_SEC.md` §3 |
+| D-M06-101 | SEC-B : au plus 5 échecs de vérification du mot de passe actuel **par compte** sur la fenêtre glissante de 15 min de la connexion, puis 429 + `Retry-After` ; `auth_attempts` réutilisée (réservation avant Argon2) ; compteur distinct de la connexion ; effacé par une réussite ; jamais par adresse réseau | adoptée | §4 |
+| D-M06-102 | SEC-C : révocation d'invitation par **table additive** `invitation_revocations` (schéma d'identité v1 → v2) ; format des invitations inchangé ; identifiant public dérivé à sens unique ; révocation et acceptation sérialisées par `BEGIN IMMEDIATE` ; rôle revérifié dans la transaction ; historique conservé | adoptée | §5 |
+| D-M06-103 | Une invitation acceptée ne se révoque jamais ; la révocation ne touche aucun compte ni accès (le retrait reste `DELETE …/members/{u}`) ; `membership_active` distingue invitation acceptée et accès actif | adoptée | §5 |
+| D-M06-104 | SEC-D (UX-76) : `accessible_spaces` en une requête SQL (rôle tiré de la jointure), une lecture de `workspace.json` par espace rattaché (`_workspace_meta`, mêmes contrôles) ; aucun cache de permissions ; équivalence exacte testée contre l'ancienne implémentation | adoptée | §6 |
+| D-M06-105 | SEC-E : pages Administration et Mon compte sans magasin ni date de ventes ; bandeau du périmètre réel ; sélecteur d'espace des paramètres borné (UX-81) | adoptée | §7 |
+| D-M06-106 | Invitations : en attente d'abord, historique repliable, filtre, recherche et pagination **côté serveur** (aucune liste illimitée) | adoptée | §7 |
+| D-M06-107 | Hors périmètre maintenu : mot de passe oublié, réinitialisation administrative, MFA, SSO, envoi d'emails, signature ou conservation des journaux ; note `NOTE_PASSWORD_RESET.md` | adoptée | §11 |
