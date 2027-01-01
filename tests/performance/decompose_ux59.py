@@ -40,7 +40,7 @@ def one(n: int) -> dict:
     d, rec["lecture_ms"] = ms(lambda: A.read_table(raw))
     D, rec["preparation_ms"] = ms(lambda: A._prepare(("ux59", "dsv", "m"), "dsv", d, labels,
                                                        {"stats": {"target": "quantity_sold"}}))
-    del d
+    d = None          # libère la table lue (pas de `del` : la fermeture ci-dessus la référence)
     prods = sorted(D.series["product_id"].unique())
     fam = {p: f"Famille {i // 10}" for i, p in enumerate(prods) if i % 10 != 9}
     cat = {"info": {"id": "v1", "fingerprint": "fp-ux59", "published_at": "2027-01-01T00:00:00Z", "active": True},

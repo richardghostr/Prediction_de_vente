@@ -91,12 +91,16 @@ try {
     }
     res.js_initial = { gzip_kib: +(gz / 1024).toFixed(1), objective_kib: 150, ok: gz / 1024 < 150, charts_library_gzip_kib: +(vgz / 1024).toFixed(1) };
     // V-PERF-01a : page prête, à chaud (navigation dans l'application), chronomètre dans la page : changement
-    // d'adresse → titre présent, aucun squelette, image suivante peinte ; 5 mesures par page après une visite
+    // d'adresse → ancien contenu remplacé, titre présent, aucun squelette ni zone occupée, image suivante peinte ;
+    // 20 mesures par page après une première visite
     const PAGES = ["dashboard", "forecasts", "stocks?tab=apercu", "stocks?tab=produits", "catalog", "sales", "data?tab=apercu",
       "models", "events", "account?tab=profil", "admin?tab=membres"];
     await t.eval(`(() => { window.__ready = (h) => new Promise((done, fail) => {
+      // l'ancien contenu est marqué : il ne peut pas satisfaire la condition (data-ready est posé au DÉBUT du rendu)
+      for (const x of document.querySelectorAll('#view *')) x.dataset.perfOld = '1';
       const t0 = performance.now(); location.hash = h;
-      const ok = () => location.hash === h && document.querySelector('#view h1') && !document.querySelector('#view .skel') && document.querySelector('#view').dataset.ready;
+      const ok = () => location.hash === h && document.querySelector('#view h1:not([data-perf-old])') && !document.querySelector('#view [data-perf-old]')
+        && !document.querySelector('#view .skel') && !document.querySelector('#view [aria-busy=true]');
       const fin = () => requestAnimationFrame(() => setTimeout(() => done(performance.now() - t0), 0));
       const mo = new MutationObserver(() => { if (ok()) { mo.disconnect(); clearTimeout(to); fin(); } });
       mo.observe(document.getElementById('view'), { childList: true, subtree: true });
@@ -105,7 +109,7 @@ try {
     const ready = {};
     for (const pg of PAGES) {
       const xs = [];
-      for (let k = 0; k < 6; k++) {
+      for (let k = 0; k < 21; k++) {     // 1 première visite + 20 mesures (protocole §2.5)
         await t.eval(`(location.hash = ${JSON.stringify(`#/${SPACE}/data?tab=historique`)}, true)`); await t.settled(); await sleep(300);
         const ms = await t.eval(`window.__ready(${JSON.stringify(`#/${SPACE}/${pg}`)})`);
         if (k > 0) xs.push(ms);                       // première visite écartée (module chargé), publiée à part
@@ -162,6 +166,13 @@ try {
       }
     }
     out.ok = Math.abs(out.after_50.delta_pct) <= 10 && Math.abs(out.after_100.delta_pct) <= 10;
+    // diagnostic UX-101 (ne remplace pas le verdict ci-dessus) : après expiration du cache API (60 s), une
+    // navigation le purge ; si le tas revient vers la référence, la croissance venait des réponses en cache
+    await sleep(65000);
+    await go(101, "forecasts");
+    const hd = await at();
+    out.diagnostic_after_cache_ttl = { ...hd, delta_pct: +((hd.mib - h0.mib) / h0.mib * 100).toFixed(1),
+      note: "65 s d'attente (TTL du cache API 60 s) puis une navigation : diagnostic seulement, pas une mesure de verdict" };
     out.rule = "± 10 % (V-PERF-01c) par rapport à la référence après un tour des six vues, mesuré sur la synthèse";
     res.heap = out;
   }

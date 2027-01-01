@@ -7,7 +7,7 @@ figure « non classé » (c'est ce que le filtre « Produits non classés » mon
 from __future__ import annotations
 
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -91,6 +91,7 @@ def joined(ws, version: Optional[str] = None) -> Tuple[pd.DataFrame, Optional[Di
 def invalidate() -> None:
     with _lock:
         _joined.clear()
+        _class_maps_cache.clear()
     S.invalidate()
 
 
@@ -295,6 +296,31 @@ def group_map(ws, version: Optional[str] = None) -> Tuple[Optional[Dict[str, Any
 
 
 FILTER_DIMENSIONS: Tuple[str, ...] = ("department", "aisle", "family", "category", "brand")
+_class_maps_cache: "OrderedDict[Tuple, Dict[str, Dict[str, str]]]" = OrderedDict()
+
+
+def _class_maps(ws_path, e: Optional[Dict[str, Any]], df: Optional[pd.DataFrame]) -> Dict[str, Dict[str, str]]:
+    """{dimension: {code: valeur}} des niveaux RENSEIGNÉS d'une version (M06-L10-H) ; mis en cache par (espace,
+    version, empreinte), comme l'instantané lui-même : une version est immuable, l'empreinte change sinon."""
+    if e is None or df is None:
+        return {}
+    key = (str(ws_path), e["id"], e["fingerprint"])
+    with _lock:
+        hit = _class_maps_cache.get(key)
+        if hit is not None:
+            _class_maps_cache.move_to_end(key)
+            return hit
+    out = {}
+    for d in FILTER_DIMENSIONS:
+        if d in df:
+            sub = df[["product_id", d]]
+            sub = sub[sub[d].notna()]
+            out[d] = dict(zip(sub["product_id"].astype(str), sub[d].astype(str)))
+    with _lock:
+        _class_maps_cache[key] = out
+        while len(_class_maps_cache) > 6:
+            _class_maps_cache.popitem(last=False)
+    return out
 
 
 def parse_filters(raw: Dict[str, Optional[str]]) -> Dict[str, str]:
@@ -320,21 +346,16 @@ def selector(ws, filters: Dict[str, str]) -> Tuple[Dict[str, Any], Any]:
     est non classé. Aucune modification de prévision, de seuil ni de recommandation : c'est un filtre d'affichage."""
     e, df, man = resolve_version(ws.path, None)
     dims = available_dimensions(df)
-    maps = {}
-    for d in filters:
-        if df is not None and d in df:
-            sub = df[["product_id", d]]
-            sub = sub[sub[d].notna()]
-            maps[d] = dict(zip(sub["product_id"].astype(str), sub[d].astype(str)))
-        else:
-            maps[d] = {}
+    known = _class_maps(ws.path, e, df)
+    maps = {d: known.get(d, {}) for d in filters}
 
     def keep(codes) -> np.ndarray:
-        s = pd.Series(codes, dtype=object).astype(str)
+        # accès direct au dictionnaire : coût proportionnel aux codes demandés, pas à la taille du référentiel
+        s = [str(c) for c in codes]
         m = np.ones(len(s), dtype=bool)
         for d, v in filters.items():
-            got = s.map(maps[d]).fillna(C.UNCLASSIFIED).to_numpy(dtype=object)
-            m &= got == v
+            mp, u = maps[d], C.UNCLASSIFIED
+            m &= np.fromiter((mp.get(c, u) == v for c in s), dtype=bool, count=len(s))
         return m
 
     info = {"filters": [{"dimension": d, "label": C.LABELS[d], "value": v,
@@ -349,14 +370,13 @@ def facet_values(ws, codes, dims: Optional[List[str]] = None) -> Dict[str, Any]:
     compris. Version active du référentiel."""
     e, df, man = resolve_version(ws.path, None)
     have = available_dimensions(df)
-    s = pd.Series(sorted(set(map(str, codes))), dtype=object)
+    s = sorted(set(map(str, codes)))
     out = {}
     for d in (dims or [x for x in FILTER_DIMENSIONS if x in have]):
         if d not in have:
             continue
-        sub = df[df[d].notna()]
-        mp = dict(zip(sub["product_id"].astype(str), sub[d].astype(str)))
-        vc = s.map(mp).fillna(C.UNCLASSIFIED).value_counts()
+        mp = _class_maps(ws.path, e, df).get(d, {})
+        vc = Counter(mp.get(c, C.UNCLASSIFIED) for c in s)
         vals = [{"value": k, "count": int(n)} for k, n in sorted(vc.items(), key=lambda kv: (kv[0] == C.UNCLASSIFIED, kv[0]))]
         out[d] = {"label": C.LABELS[d], "values": vals[:MAX_FACET], "truncated": len(vals) > MAX_FACET}
     return {"catalog_version": version_info(e, man), "dimensions": out}

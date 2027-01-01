@@ -90,3 +90,18 @@ def test_facet_values_count_the_page_population_with_unclassified_last(ws):
     assert fam == [{"value": "Cafés", "count": 1}, {"value": "Laitiers", "count": 1},
                    {"value": C.UNCLASSIFIED, "count": 2}]
     assert sum(v["count"] for v in f["dimensions"]["aisle"]["values"]) == len(CODES)
+
+
+def test_cached_maps_follow_new_version_without_invalidation(ws):
+    """M06-L10-H : les correspondances code → valeur sont mises en cache par (espace, version, empreinte). Une
+    nouvelle version publiée est lue sans purge explicite du cache, et les facettes suivent."""
+    _publish(ws, V1)
+    _, keep = Q.selector(ws, {"aisle": "Crèmerie"})
+    assert [c for c, k in zip(CODES, keep(CODES)) if k] == ["A", "B"]
+    before = Q.facet_values(ws, CODES)["dimensions"]["aisle"]["values"]
+    assert {"value": "Crèmerie", "count": 2} in before
+    _publish(ws, "Code;Libellé;Rayon;Famille;Marque\nA;Yaourt;Frais;Laitiers;Val\n", intent="replace")
+    _, keep = Q.selector(ws, {"aisle": "Crèmerie"})
+    assert not keep(CODES).any()
+    after = Q.facet_values(ws, CODES)["dimensions"]["aisle"]["values"]
+    assert after == [{"value": "Frais", "count": 1}, {"value": C.UNCLASSIFIED, "count": 3}]
