@@ -241,3 +241,25 @@ rattaché exclus ; une seule connexion quel que soit le nombre d'espaces. UX-76 
 2. Classement de l'incident GitGuardian 46091224.
 3. Acceptation explicite du schéma d'identité v2 (retour arrière = restauration de sauvegarde).
 4. Autorisation distincte de L09-BIS (catégories et rayons, `NOTE_L09_BIS.md`).
+
+## 13. Finalisation (01/01/2027, après validation conditionnelle au SHA `eaea546`)
+
+Autorisation du propriétaire : corrections résiduelles, acceptation du schéma v2 pour le développement et les tests
+synthétiques, fusion de #33 dans `feature/module-06-ux-ui` si les conditions sont réunies.
+
+| Point | Correction | Preuves |
+|---|---|---|
+| SEC-L09-D | `change_membership`, `create_invitation` (et `revoke_invitation`, factorisé) revérifient le droit de l'auteur dans la transaction d'écriture (`_require_organization_admin_tx`) | caractérisation **avant : 20 échecs sur 21** (écritures acceptées après retrait du droit) ; **après : 22/22** (`test_m06_l09_sec_tx_authz.py`, commit `1e97f7f`) |
+| SEC-L09-E | audit dans la même transaction pour rôle, retrait, invitation, acceptation, organisation, désactivation, rattachement initial, mot de passe (changement, console) ; 503 `no-store` si impossible ; plus de doublon | inventaire `INVENTAIRE_ECRITURES_M02.md` ; test HTTP (5 routes : 503 sans modification, un événement par requête) ; base QA : aucun doublon (action, requête, cible) |
+| UX-85 | coupure aux points naturels, largeurs minimales, empilement jusqu'à 960 px | `ux85_membres.mjs` (2 organisations synthétiques, 72 membres, administrateur unique, Unicode ; 320 à 1 920 px, clair / sombre, zoom 200 / 400 %) : **avant 54/58** (768 px : colonne de 72 px, 5,5 car./ligne), **après 58/58** ; captures `captures/l09_sec_fin/` examinées |
+| Schéma v2 | aucune modification ; vérifications complètes | `test_m06_l09_sec_schema_v2.py` 6/6 ; `MIGRATION_IDENTITE_V2.md` (conséquences d'une restauration : révocations, rôles, sessions et comptes postérieurs perdus) |
+
+Contrôles exécutés (Windows, Python 3.14, instance QA isolée port 8061) : ensemble ciblé sécurité, administration et
+intégration **149 réussis** puis `tests/integration` + API M03 + calendrier M04 **159 réussis, 1 ignoré** ; tests web
+**116/116** ; lint bloquant 0 ; recette transversale HTTP **17/17 + 7/7** ; recette navigateur **11/11** ; audit
+d'accessibilité **négatif 13/13** (chaque défaut injecté détecté) et **complet 49/49, 0 constat, 489 configurations,
+464 s** (`captures/l09_sec_fin/a11y_fin_*.json`). Lecteur d'écran réel : non réalisé.
+
+Limites restantes (documentées, lots séparés proposés) : connexion et déconnexion auditées après coup ; dossier
+d'espace non rattaché si le rattachement initial échoue ; trace de route du middleware « au mieux » ; garantie liée à
+la sérialisation SQLite (à reprendre avec SEC-06).

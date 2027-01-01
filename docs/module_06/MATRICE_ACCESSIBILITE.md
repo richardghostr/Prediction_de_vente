@@ -167,5 +167,7 @@ l'organisation QA, les contrôle, puis révoque celles qui restent en attente (a
 (`audit_l09sec_negatif.json`, chaque défaut injecté est détecté) ; **complet : 49/49, 0 constat, 489 configurations**
 (`audit_l09sec_complet.json`, 465 s).
 
-Constat non bloquant ouvert : UX-85 (adresses coupées à chaque caractère dans le tableau des membres à 1 366 px,
-P3). Lecteur d'écran réel : toujours **non réalisé** (NVDA absent, non installé).
+Constat non bloquant UX-85 (adresses coupées à chaque caractère dans le tableau des membres, P3) : **résolu** à la
+finalisation (coupure aux points naturels, empilement jusqu'à 960 px ; `ux85_membres.mjs` avant 54/58, après 58/58).
+Audit après finalisation : **négatif 13/13, complet 49/49, 0 constat, 489 configurations**
+(`captures/l09_sec_fin/a11y_fin_*.json`). Lecteur d'écran réel : toujours **non réalisé** (NVDA absent, non installé).

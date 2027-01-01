@@ -1,0 +1,212 @@
+{
+  "tag": "f1",
+  "etapes": [
+    {
+      "etape": 1,
+      "label": "connexion de l'administrateur",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 2,
+      "label": "création d'une organisation QA",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 3,
+      "label": "création d'un espace (organisation A)",
+      "ok": true,
+      "detail": "recette-sec-f1-espace"
+    },
+    {
+      "etape": 4,
+      "label": "rattachement autorisé (réaffectation sans confirmation refusée, puis confirmée)",
+      "ok": true,
+      "detail": {
+        "sans_confirmation": 409,
+        "confirme": 200,
+        "resultat": "reassigned"
+      }
+    },
+    {
+      "etape": 5,
+      "label": "rattachement et audit vérifiés (arrivée et départ)",
+      "ok": true,
+      "detail": {
+        "journal_arrivee": [
+          "Espace rattaché à l'organisation",
+          "Organisation créée"
+        ],
+        "journal_depart": [
+          "Espace transféré vers une autre organisation",
+          "Espace créé"
+        ]
+      }
+    },
+    {
+      "etape": 6,
+      "label": "invitation d'un compte synthétique (aucun envoi)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 7,
+      "label": "révocation de l'invitation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 8,
+      "label": "lien révoqué inutilisable (refus serveur) ; historique conservé",
+      "ok": true,
+      "detail": {
+        "acceptation": 400,
+        "revoquees": 1
+      }
+    },
+    {
+      "etape": 9,
+      "label": "nouvelle invitation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 10,
+      "label": "acceptation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 11,
+      "label": "droits vérifiés (espace visible en analyste ; administration refusée)",
+      "ok": true,
+      "detail": {
+        "espaces": 1
+      }
+    },
+    {
+      "etape": 12,
+      "label": "changement légitime du mot de passe",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 13,
+      "label": "anciennes sessions fermées, nouvelle session conservée",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 14,
+      "label": "rôle inchangé après le changement de mot de passe",
+      "ok": true,
+      "detail": [
+        "analyst"
+      ]
+    },
+    {
+      "etape": 15,
+      "label": "retrait d'accès (sessions fermées ; plus aucun espace ; invitation acceptée ≠ accès actif)",
+      "ok": true,
+      "detail": {
+        "session_apres_retrait": 401
+      }
+    },
+    {
+      "etape": 16,
+      "label": "isolation de la deuxième organisation",
+      "ok": true,
+      "detail": {
+        "apercu_S": 404,
+        "invitations_S": 404,
+        "revocation_S": 404,
+        "revocation_dans_B_avec_id_S": 404,
+        "rattachement": 403,
+        "espace_visible": false
+      }
+    },
+    {
+      "etape": 17,
+      "label": "déconnexion",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "controles_complementaires": [
+    {
+      "controle": "session expirée ou inconnue : 401",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "rôle retiré pendant une action : session fermée (401), puis écriture refusée (403)",
+      "ok": true,
+      "detail": {
+        "pendant": 401,
+        "apres_reconnexion": 403
+      }
+    },
+    {
+      "controle": "changement de mot de passe limité (5 échecs, puis 429 même avec le bon mot de passe) ; session conservée",
+      "ok": true,
+      "detail": {
+        "echecs": [
+          400,
+          400,
+          400,
+          400,
+          400,
+          429
+        ],
+        "apres": 429,
+        "retry_after_s": "900"
+      }
+    },
+    {
+      "controle": "limitation sans effet sur un autre compte (connexion et compte)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "changement rapide d'organisation : chaque réponse correspond à sa demande",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "double soumission : révocation 200 puis 409 ; rattachement inchangé",
+      "ok": true,
+      "detail": {
+        "revocations": [
+          200,
+          409
+        ],
+        "rattachements": [
+          "unchanged",
+          "unchanged"
+        ]
+      }
+    },
+    {
+      "controle": "anciens comptes et invitations historiques lisibles après migration",
+      "ok": true,
+      "detail": {
+        "comptes": {
+          "v": 200,
+          "n": 200,
+          "e": 200
+        },
+        "invitations_org_A": {
+          "pending": 0,
+          "accepted": 13,
+          "expired": 0,
+          "revoked": 119
+        }
+      }
+    }
+  ],
+  "reussies": 17,
+  "total": 17,
+  "controles_reussis": 7,
+  "controles_total": 7
+}

@@ -260,7 +260,7 @@ Rappel : UX-60 résolu en L08 (`b4afe56`), rien de plus dans M03. UX-59 inchang�
 | UX-82 | Administration et Mon compte affichent le sélecteur de magasin et « Ventes connues jusqu'au … » : une action d'organisation peut sembler limitée au magasin | **résolu** (bandeau du périmètre réel, D-M06-105) |
 | UX-83 | Liste d'invitations : historique accepté sans fin sur mobile, aucune recherche ni pagination | **résolu** (en attente d'abord, historique repliable, filtre, recherche, pagination serveur) |
 | UX-84 | Après une révocation réussie, la ligne quitte la liste : le focus serait retombé sur `body` | **résolu avant livraison** (focus sur « En attente ») |
-| UX-85 | Adresses des membres coupées à chaque caractère dans le tableau à 1 366 px (`overflow-wrap: anywhere`, colonne étroite) | **ouvert, P3** (lisible, sans perte ; visible sur `captures/l09_sec/01`, antérieur à L09-SEC) |
+| UX-85 | Adresses des membres coupées à chaque caractère (colonne réduite à ~72 px à 768 px, 11 car./ligne à 1 366 px avec la note « dernier administrateur ») | **résolu** (finalisation L09-SEC, `1b4c633` : coupure aux points naturels, largeurs minimales, empilement jusqu'à 960 px ; `ux85_membres.mjs` avant 54/58, après 58/58) |
 
 ### Sécurité (M02) — registre L09-SEC
 
@@ -269,5 +269,5 @@ Rappel : UX-60 résolu en L08 (`b4afe56`), rien de plus dans M03. UX-59 inchang�
 | SEC-L09-A | `POST /api/security/workspaces/{slug}/assign` : rattachement appliqué puis 500 sans audit | **résolu** (SEC-A, test de reproduction permanent) |
 | SEC-L09-B | `change-password` sans limitation des échecs | **résolu** (SEC-B) |
 | SEC-L09-C | Invitation impossible à révoquer (72 h de validité sans recours) | **résolu** (SEC-C) |
-| SEC-L09-D | Dans `change_membership` et `create_invitation` (M02), le rôle de l'auteur est vérifié avant la transaction d'écriture (fenêtre de quelques millisecondes) ; la règle du dernier administrateur, elle, est vérifiée dans la transaction | **ouvert, P3** (non modifié : hors périmètre strict ; la révocation L09-SEC revérifie le rôle dans sa transaction) |
-| SEC-L09-E | Les autres écritures M02 (`_audit` après l'action : invitation, rôle, retrait, organisation, désactivation) gardent un audit écrit après validation : un échec d'écriture du journal y produirait une 500 après effet | **ouvert, P3** (même classe que SEC-A ; non constaté ; proposition : même `_insert_audit` transactionnel) |
+| SEC-L09-D | `change_membership` et `create_invitation` vérifiaient le rôle de l'auteur avant la transaction d'écriture | **résolu** (`1e97f7f` : droit revérifié dans la transaction ; caractérisation 20 échecs avant, 22/22 après) |
+| SEC-L09-E | Audit écrit après validation pour les écritures M02 (invitation, rôle, retrait, organisation, désactivation, acceptation, mot de passe) | **résolu** (`1e97f7f` : audit dans la même transaction, 503 si impossible ; inventaire `INVENTAIRE_ECRITURES_M02.md` ; connexion / déconnexion et trace de route restent après coup, documentées) |
