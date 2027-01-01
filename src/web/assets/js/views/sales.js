@@ -114,6 +114,9 @@ function bodyHtml(c, st, a) {
   const others = [];
   if (a.filters.units_present.length > 1) others.push(`quantités en ${esc(unitName(a.filters.unit))} seulement (${a.filters.units_present.filter((u) => u !== a.filters.unit).map((u) => esc(unitName(u))).join(", ")} : choisissez l'unité, jamais additionnées)`);
   if (a.measure === "revenue" && a.filters.currencies_present.length > 1) others.push(`chiffre d'affaires en ${esc(curName(a.filters.currency))} seulement (aucune conversion)`);
+  // M06-L10-BIS (lot D) : dans une vue par magasin, produit ou classification, « qui explique la variation » vient
+  // avant l'évolution dans le temps ; la vue générale garde l'évolution d'abord.
+  const contribFirst = !!a.reference && st.tab !== "general";
   const summary = SA.analysisSummary(a, { q: fmt, d: date, label: (x) => (SA.CAT_DIMENSIONS.includes(a.contributions?.dimension) ? SA.catValue(x.key)
     : x.label && x.label !== x.key ? `${x.key} (${x.label})` : x.key) });
   return `${filtersHtml(c, st, a)}
@@ -121,13 +124,13 @@ function bodyHtml(c, st, a) {
       <p class="sa-periods"><b>Période</b> ${perText(a.period)}${a.reference ? ` · <b>comparée à</b> ${perText(a.reference)} <span class="muted">(${esc(SA.COMPARE_LABEL[a.reference.kind])})</span>` : ' · <span class="muted">sans comparaison</span>'}</p>
       ${notes.length ? `<p class="small sa-notes">${icon("info")} ${notes.map(esc).join(" ; ")}.</p>` : ""}
       ${others.length ? `<p class="small sa-notes">${icon("info")} ${others.join(" ; ")}.</p>` : ""}
-      ${classifLine(c, a)}
-      <p class="xs muted">Ventes connues du ${date(a.data.start)} au ${date(a.data.end)} · ${num(a.filters.series_selected, 0)} référence${a.filters.series_selected >= 2 ? "s" : ""} magasin × produit retenue${a.filters.series_selected >= 2 ? "s" : ""} sur ${num(a.filters.series_total, 0)}${a.data.target === "quantity_net" ? " · ventes nettes (retours déjà soustraits)" : ""}.</p>
+      <p class="xs muted">Ventes connues du ${date(a.data.start)} au ${date(a.data.end)} · ${num(a.filters.series_selected, 0)} référence${a.filters.series_selected >= 2 ? "s" : ""} magasin × produit retenue${a.filters.series_selected >= 2 ? "s" : ""} sur ${num(a.filters.series_total, 0)}${a.data.target === "quantity_net" ? " · ventes nettes (retours déjà soustraits)" : ""}${classifShort(c, a)}.</p>
     </section>
-    ${kpisHtml(a)}
     ${summary.length ? `<section class="sa-summary card" aria-label="En bref" data-sa-summary><p>${summary.map(esc).join(" ")}</p></section>` : ""}
+    ${kpisHtml(a)}
+    ${contribFirst ? contribHtml(a, fmt) : ""}
     ${chartHtml(st, a)}
-    ${a.reference ? contribHtml(a, fmt) : ""}
+    ${a.reference && !contribFirst ? contribHtml(a, fmt) : ""}
     ${a.reference && a.price_volume && a.measure === "revenue" ? pvHtml(a) : ""}
     ${a.reference ? perimeterHtml(a, fmt) : ""}
     ${SA.CAT_DIMENSIONS.includes(a.dimension) || Object.keys(st.cats).length ? crumbsHtml(c, st, a) : ""}
@@ -135,13 +138,15 @@ function bodyHtml(c, st, a) {
     ${methodHtml(c, a)}`;
 }
 
-// M06-L09-BIS : version du référentiel appliquée (la même aux deux périodes) et chemin de navigation agrégé → détail
-function classifLine(c, a) {
+// M06-L10-BIS (lot D) : version du référentiel appliquée dite en une mention courte dans le périmètre ; la règle
+// (« une reclassification ne crée aucune variation ») est dans « Méthode et définitions ».
+function classifShort(c, a) {
   const k = a.data.classification;
   if (!k) return "";
-  return `<p class="xs muted" data-classif-version>Classifications : référentiel produits publié le ${esc(date(k.published_at))}${k.active ? "" : " (version antérieure, figée par cette vue)"}, appliqué aux deux périodes${c.expert ? ` · version ${esc(k.id)}` : ""}. Une reclassification ne crée aucune variation.</p>`;
+  return ` · <span data-classif-version>classifications du référentiel publié le ${esc(date(k.published_at))}${k.active ? "" : " (version antérieure, figée par cette vue)"}, identiques pour les deux périodes${c.expert ? ` (version ${esc(k.id)})` : ""}</span>`;
 }
 
+// M06-L09-BIS : chemin de navigation agrégé → détail
 function crumbsHtml(c, st, a) {
   const path = SA.CAT_DIMENSIONS.filter((d) => st.cats[d]);
   const parts = [`<li><a href="${c.href("sales", SA.stateParams({ ...st, cats: {}, dim: SA.firstLevel(a.data.categories || []) || st.dim, page: 1, tq: "" }))}">Toutes les ventes</a></li>`];
@@ -158,11 +163,12 @@ function crumbsHtml(c, st, a) {
 const KPI_LABEL = { quantity: "Quantités vendues", revenue: "Chiffre d'affaires", references_sold: "Références vendues",
   per_day: "Moyenne par jour", returns: "Retours" };
 
+// M06-L10-BIS (lot D) : les indicateurs disponibles forment une seule ligne ; les indisponibles sont nommés ensemble,
+// motif complet lisible (jamais tronqué), au lieu de cartes presque vides sur une deuxième ligne.
+const lowerFirst = (t) => (t && /^[A-ZÀ-Ý][a-zà-ÿ]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 function kpisHtml(a) {
-  const tiles = a.kpis.map((k) => {
-    // M06-L07 : carte indisponible compacte (une ligne, motif en infobulle et pour les lecteurs d'écran)
-    if (!k.available) return `<div class="card kpi sa-kpi sa-kpi-na" data-kpi="${k.id}"><div class="label">${esc(KPI_LABEL[k.id])}</div>
-      <div class="small muted">Indisponible<span class="sr-only"> : ${esc(k.reason || "")}</span></div><div class="xs muted sa-na-why" title="${esc(k.reason || "")}">${esc(k.reason || "")}</div></div>`;
+  const ok = a.kpis.filter((k) => k.available), na = a.kpis.filter((k) => !k.available);
+  const tiles = ok.map((k) => {
     const f = k.id === "references_sold" ? (v) => (v == null ? NA : num(v, 0)) : k.id === "revenue" ? fmtFor(a, "revenue") : fmtFor(a, "quantity");
     const cur = k.current, ref = k.reference;
     const val = cur?.value == null ? `<span class="muted" style="font-size:18px">${esc(cur?.status === "non_calculable" ? "—" : SA.STATUS_TEXT[cur?.status] || "inconnu")}</span>` : esc(f(cur.value).replace(/\u202f/g, "\u00a0"));   // espace fine illisible en grand corps
@@ -174,7 +180,9 @@ function kpisHtml(a) {
         ${k.id === "revenue" && cur?.estimated_days ? `<span>dont ${num(cur.estimated_days, 0)} jour${cur.estimated_days >= 2 ? "s" : ""} valorisés à un prix reporté (estimé)</span>` : ""}
         ${k.id === "per_day" && cur?.value == null ? `<span>total incomplet</span>` : ""}</div></div>`;
   }).join("");
-  return `<section class="kpis sa-kpis" aria-label="Indicateurs principaux">${tiles}</section>`;
+  const naLine = na.length ? `<p class="small sa-na" data-kpi-na>${icon("info")}<span><b>Indisponible${na.length >= 2 ? "s" : ""} :</b> ${na.map((k) =>
+    `<span class="sa-na-it" data-kpi="${k.id}">${esc(KPI_LABEL[k.id])}${k.reason ? ` <span class="muted">(${esc(lowerFirst(k.reason.replace(/\.$/, "")))})</span>` : ""}</span>`).join(" · ")}.</span></p>` : "";
+  return `<section class="sa-kpis-wrap" aria-label="Indicateurs principaux"><div class="kpis sa-kpis" style="--n:${Math.max(ok.length, 1)}">${tiles}</div>${naLine}</section>`;
 }
 
 function chartHtml(st, a) {

@@ -94,3 +94,11 @@ test("formatForecastQty : entier à partir de 100, une décimale en dessous ; va
   assert.equal(formatForecastQty(12.5, null, { explicit: true }), "12,5 (unité non précisée)");
   assert.equal(formatOrderQty(460.5, "pièce"), "460,5\u00a0pièces");   // une quantité commandable n'est jamais arrondie
 });
+
+// M06-L10-BIS (lot F) : séparateur de milliers lisible (espace insécable normale, jamais l'espace fine)
+test("milliers : espace insécable normale dans les nombres, quantités et montants", () => {
+  assert.equal(F.formatNumber(1842), "1\u00a0842");
+  assert.equal(F.formatQty(12345.5, "kg"), "12\u00a0345,5\u00a0kg");
+  assert.ok(!/\u202f/.test(F.formatMoney(1234567.5, "EUR")));
+  assert.equal(F.formatNumber(-1842), "\u22121\u00a0842");
+});

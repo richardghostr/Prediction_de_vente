@@ -42,7 +42,9 @@ const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 /** Nombre au format français ; « — » si absent. `max` décimales au plus (2 par défaut), sans zéros inutiles. */
 export function formatNumber(v, { max = 2, min = 0 } = {}) {
   if (!isNum(v)) return "—";
-  const s = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: max, minimumFractionDigits: min }).format(Math.abs(v));
+  // M06-L10-BIS (lot F) : séparateur de milliers = espace insécable normale (l'espace fine d'Intl, ~1,5 px avec
+  // Inter, faisait lire « 1842 » dans une phrase et « 1 842 » dans l'indicateur voisin)
+  const s = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: max, minimumFractionDigits: min }).format(Math.abs(v)).replace(/\u202f/g, NBSP);
   // -0,001 arrondi à 0 reste 0 (pas de « −0 »)
   return v < 0 && /[1-9]/.test(s) ? MINUS + s : s;
 }
@@ -82,7 +84,7 @@ export function formatMoney(v, currency, { max = 2 } = {}) {
   if (code && ISO.test(code)) {
     try {
       const s = new Intl.NumberFormat(LOCALE, { style: "currency", currency: code, maximumFractionDigits: max })
-        .format(Math.abs(v)).replace(/\u202f(?=\D)/g, NBSP);       // D-M06-40
+        .format(Math.abs(v)).replace(/\u202f/g, NBSP);       // D-M06-40 ; M06-L10-BIS : milliers compris
       return v < 0 ? MINUS + s : s;
     } catch { /* code refusé par le navigateur : traité comme inconnu */ }
   }
