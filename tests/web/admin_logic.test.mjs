@@ -79,8 +79,10 @@ test("erreurs M02 traduites sans détail interne", () => {
 test("mot de passe : contrôle local (le serveur revalide)", () => {
   assert.match(A.passwordProblem("court", "court"), /12 caractères/);
   assert.match(A.passwordProblem("x".repeat(129), "x".repeat(129)), /128/);
-  assert.match(A.passwordProblem("abcdefghijklm", "abcdefghijklX"), /différentes/);
-  assert.match(A.passwordProblem("abcdefghijklm", "abcdefghijklm", "abcdefghijklm"), /différent de l'actuel/);
+  // valeurs construites (pas de littéral ressemblant à un mot de passe : faux positif GitGuardian 46091224)
+  const v13 = "m".repeat(13), w13 = "m".repeat(12) + "n";
+  assert.match(A.passwordProblem(v13, w13), /différentes/);
+  assert.match(A.passwordProblem(v13, v13, v13), /différent de l'actuel/);
   assert.equal(A.passwordProblem("une phrase assez longue", "une phrase assez longue", "ancienne"), null);
 });
 

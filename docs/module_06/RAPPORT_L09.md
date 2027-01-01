@@ -157,6 +157,10 @@ Sur la capture 05, le lien d'invitation est masqué dans la page avant la prise 
   d'espace et partage de vues sont absents (proposés, non autorisés).
 - Défaut M02 `workspaces/assign` (500, sans audit) et absence de limitation sur `change-password` : non corrigés.
 - UX-76 (`/api/spaces` à 1 000+ espaces) ; UX-59 inchangé.
+- **GitGuardian 46091224 (faux positif)** : deux chaînes de test `"abcdefghijklm"` (`tests/web/admin_logic.test.mjs`, commit
+  `24bec19`) détectées comme « Generic Password ». Ce ne sont pas des secrets (valeurs factices d'un contrôle de longueur).
+  Elles sont remplacées par des valeurs construites ; l'historique n'est pas réécrit (aucun force-push). L'incident reste
+  à **classer par le propriétaire** dans GitGuardian, qui n'est pas désactivé. Tant qu'il n'est pas classé, ce contrôle reste rouge sur la PR.
 - Vérifications non faites :
   - essai avec un lecteur d'écran réel ;
   - recette graphique manuelle du propriétaire (facultative) ;
