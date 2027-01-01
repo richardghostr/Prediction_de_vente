@@ -631,24 +631,39 @@ def manageable_organizations(principal: Principal) -> list[dict[str, str]]:
     return [membership for membership in memberships_for(principal.id) if membership["role"] == "org_admin"]
 
 
-def _workspace_path(slug: str) -> Optional[Path]:
+def _workspace_meta(slug: str, root: Optional[Path] = None) -> Optional[tuple[Path, dict[str, Any]]]:
+    """Dossier et métadonnées d'un espace, avec les contrôles de `_workspace_path` (une seule lecture du fichier).
+
+    Contrôles : identifiant valide ; ni le dossier ni `workspace.json` ne sont des liens ; le dossier résolu est un
+    enfant direct de la racine résolue, le fichier un enfant direct du dossier résolu ; le fichier déclare ce même
+    identifiant. `root` (racine déjà résolue) évite de la résoudre à chaque espace d'une liste ; le dossier n'est
+    résolu qu'une fois (SEC-D)."""
     if not isinstance(slug, str) or not _WORKSPACE_SLUG.fullmatch(slug):
         return None
-    from src.workspace.store import workspaces_dir
-    root = workspaces_dir().resolve()
+    if root is None:
+        from src.workspace.store import workspaces_dir
+        root = workspaces_dir().resolve()
     candidate = root / slug
     try:
-        if candidate.is_symlink() or candidate.resolve().parent != root:
+        if candidate.is_symlink():
+            return None
+        resolved = candidate.resolve()
+        if resolved.parent != root:
             return None
         marker = candidate / "workspace.json"
-        if marker.is_symlink() or marker.resolve().parent != candidate.resolve() or not marker.is_file():
+        if marker.is_symlink() or marker.resolve().parent != resolved or not marker.is_file():
             return None
         metadata = json.loads(marker.read_text(encoding="utf-8"))
         if metadata.get("slug") != slug:
             return None
     except (OSError, ValueError, TypeError):
         return None
-    return candidate.resolve()
+    return resolved, metadata
+
+
+def _workspace_path(slug: str) -> Optional[Path]:
+    found = _workspace_meta(slug)
+    return found[0] if found else None
 
 
 def authorize_workspace(principal: Principal, slug: str, action: str = "read") -> dict[str, Any]:
@@ -678,32 +693,39 @@ def authorize_workspace(principal: Principal, slug: str, action: str = "read") -
 
 
 def accessible_spaces(principal: Principal) -> list[dict[str, Any]]:
-    from src.workspace.store import list_workspaces
+    """Espaces visibles : rattachés à une organisation active dont l'utilisateur actif est membre, et présents sur le
+    disque avec des métadonnées valides (`_workspace_meta`, mêmes contrôles que l'autorisation).
+
+    M06-L09-SEC (SEC-D, UX-76) : une seule requête SQL (le rôle vient de la jointure d'appartenance, au lieu d'une
+    connexion par espace), une seule lecture de `workspace.json` par espace rattaché, aucun parcours des espaces non
+    rattachés. Règles d'accès inchangées ; équivalence vérifiée contre l'ancienne implémentation
+    (`tests/unit/test_m06_l09_sec_spaces.py`)."""
     with connection() as db:
         rows = db.execute("""
-            SELECT b.workspace_slug,b.organization_id,o.name AS organization_name
+            SELECT b.workspace_slug,b.organization_id,o.name AS organization_name,m.role
             FROM workspace_bindings b
             JOIN memberships m ON m.organization_id=b.organization_id AND m.user_id=?
             JOIN organizations o ON o.id=b.organization_id
             JOIN users u ON u.id=m.user_id
             WHERE o.status='active' AND u.status='active'
         """, (principal.id,)).fetchall()
-        bindings = {row["workspace_slug"]: dict(row) for row in rows}
-    existing = {workspace.slug: workspace for workspace in list_workspaces()}
+    from src.workspace.store import workspaces_dir
+    root = workspaces_dir().resolve()
     visible = []
-    for slug, binding in bindings.items():
-        workspace = existing.get(slug)
-        if workspace is None or _workspace_path(slug) is None:
+    for row in rows:
+        slug = row["workspace_slug"]
+        found = _workspace_meta(slug, root)
+        if found is None:
             continue
+        path, metadata = found
         visible.append({
             "id": slug,
-            "name": workspace.name,
+            "name": metadata["name"],
             "kind": "workspace",
-            "has_data": workspace.has_data,
-            "organization_id": binding["organization_id"],
-            "organization_name": binding["organization_name"],
-            "role": next((m["role"] for m in memberships_for(principal.id)
-                          if m["organization_id"] == binding["organization_id"]), "viewer"),
+            "has_data": (path / "pipeline.yaml").exists(),
+            "organization_id": row["organization_id"],
+            "organization_name": row["organization_name"],
+            "role": row["role"],
         })
     visible.sort(key=lambda item: (item["organization_name"].casefold(), item["name"].casefold()))
     if principal.is_platform_admin:
