@@ -4,7 +4,7 @@
 // cycle de commande). Le serveur vérifie chaque appel : un bouton masqué ou désactivé n'est jamais une protection.
 import { api } from "../api.js";
 import {
-  CALENDAR_EFFECTS, ROLE_ORDER, adminError, calendarEntryFromForm, filterMembers, invitationDeadline, invitationStatus,
+  CALENDAR_EFFECTS, ROLE_ORDER, activeAdmins, adminError, calendarEntryFromForm, filterMembers, invitationDeadline, invitationStatus,
   removalSummary, revocationSummary,
   roleChangeSummary, roleName, spaceState
 } from "../admin_logic.js";
@@ -124,7 +124,7 @@ async function membres(body, c, o, alive) {
       <div class="card-body row wrap adm-filters" style="gap:8px;align-items:end">
         <label class="field">Rechercher une adresse<input class="input" type="search" id="iv-q" autocomplete="off" spellcheck="false" maxlength="120"></label>
         <span class="small muted" id="iv-count" role="status" aria-live="polite"></span></div>
-      <h3 class="card-body adm-subhead" id="ip-h" style="padding-bottom:0">En attente</h3>
+      <h3 class="card-body adm-subhead" id="ip-h" tabindex="-1" style="padding-bottom:0">En attente</h3>
       <div id="iv-list" aria-labelledby="ip-h"></div>
       <details class="sy-det adm-history" id="iv-hist"><summary><span id="ih-sum">Historique des invitations</span></summary>
         <div class="card-body row wrap" style="gap:8px;align-items:end;padding-top:0">
@@ -135,10 +135,12 @@ async function membres(body, c, o, alive) {
   const draw = () => {
     const list = filterMembers(members, filters);
     count.textContent = `${list.length} membre${list.length > 1 ? "s" : ""} sur ${members.length}`;
+    const lastAdmin = activeAdmins(members) <= 1;
     rows.innerHTML = list.map((m) => `<tr data-id="${esc(m.id)}">
       <th scope="row" data-label="Nom" class="adm-break">${esc(m.display_name)}${m.id === selfId ? ' <span class="badge accent">vous</span>' : ""}</th>
       <td data-label="Adresse" class="small adm-break">${esc(m.email)}</td>
-      <td data-label="Rôle">${esc(roleName(m.role))}</td>
+      <td data-label="Rôle">${esc(roleName(m.role))}${lastAdmin && m.role === "org_admin" && m.status === "active"
+        ? `<div class="xs muted">Dernier administrateur actif : son rôle ne peut pas être abaissé ni son accès retiré tant qu'un autre administrateur n'est pas nommé.</div>` : ""}</td>
       <td data-label="Compte">${m.status === "active" ? "actif" : '<span class="badge">désactivé</span>'}</td>
       <td data-label="Membre depuis" class="small">${m.created_at ? esc(date(new Date(m.created_at * 1000))) : "—"}</td>
       <td class="adm-actions"><button type="button" class="btn sm" data-role-of="${esc(m.id)}">Modifier le rôle<span class="sr-only"> de ${esc(m.display_name)}</span></button>
@@ -317,6 +319,7 @@ function revokeDialog({ o, i, refresh }) {
       closeLayer();
       toast("Invitation révoquée", `Le lien destiné à ${i.email} ne fonctionne plus. Aucun accès existant n'a été modifié.`, 7000, "good");
       await refresh();
+      document.getElementById("ip-h")?.focus();                 // la ligne révoquée a quitté la liste : focus sur la section
     } catch (ex) {
       b.insertAdjacentHTML("beforeend", `<p class="banner ${ex?.status === 409 ? "warning" : "critical"} small" role="alert">${icon(ex?.status === 409 ? "warning" : "critical")}<span>${esc(adminError(ex))}</span></p>`);
       if (ex?.status === 409 || ex?.status === 404 || ex?.status === 403) await refresh();   // état relu ; bouton laissé inactif
@@ -407,7 +410,7 @@ async function parametres(body, c, o, alive) {
   const ws = list.find((s) => s.id === c.params.ws) || list.find((s) => s.id === c.space) || list[0];
   body.innerHTML = `
     <div class="row wrap" style="gap:8px;align-items:end;margin-bottom:12px">
-      ${list.length > 1 ? `<label class="field">Espace<select class="select" id="pm-ws">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === ws.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`
+      ${list.length > 1 ? `<label class="field adm-org">Espace<select class="select" id="pm-ws">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === ws.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`
         : `<p class="small">Espace : <b>${esc(ws.name)}</b></p>`}
       <p class="xs muted" style="margin:0">Ces paramètres appartiennent à l'espace : ils s'appliquent à tous ses membres.</p></div>
     <div id="pm-cal">${skeleton(1)}</div><div id="pm-inv" style="margin-top:16px">${skeleton(1)}</div>

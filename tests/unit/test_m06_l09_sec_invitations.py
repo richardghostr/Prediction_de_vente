@@ -274,3 +274,26 @@ def test_schema_v1_to_v2_migration_on_synthetic_copy(tmp_path, monkeypatch):
     auth._INITIALIZED.discard(str(db_path.resolve()))
     with pytest.raises(RuntimeError, match="newer"):
         auth.initialize_database()
+
+
+def test_role_removed_during_action_is_refused(world, monkeypatch):
+    """Rôle retiré entre le contrôle initial et l'écriture : la révocation est refusée, l'invitation reste en attente."""
+    from src.security import auth
+    _, iid, email = _invite(world)
+    extra = _member(world["root"], world["org"], "org_admin")
+    actor = auth.Principal(extra["id"], extra["email"], "x", False)
+    real = auth.require_organization_admin
+
+    def passes_then_demoted(principal, organization_id):
+        role = real(principal, organization_id)
+        with auth.connection(write=True) as db:                                          # retiré « pendant » l'action
+            db.execute("UPDATE memberships SET role='viewer' WHERE user_id=? AND organization_id=?",
+                       (principal.id, organization_id))
+        return role
+    monkeypatch.setattr(auth, "require_organization_admin", passes_then_demoted)
+    with pytest.raises(auth.PermissionDenied):
+        auth.revoke_invitation(actor, world["org"], iid)
+    monkeypatch.undo()
+    rows = world["admin"]["client"].get(f"/api/admin/organizations/{world['org']}/invitations",
+                                        params={"q": email}).json()["invitations"]
+    assert rows[0]["status"] == "pending"

@@ -921,6 +921,12 @@ def revoke_invitation(principal: Principal, organization_id: str, invitation_id:
         raise WorkspaceNotVisible("Invitation not found")
     now = time.time()
     with connection(write=True) as db:
+        # Rôle revérifié DANS la transaction d'écriture : un rôle retiré pendant l'action est refusé.
+        if not principal.is_platform_admin and db.execute("""
+            SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN organizations o ON o.id=m.organization_id
+            WHERE m.user_id=? AND m.organization_id=? AND m.role='org_admin' AND u.status='active' AND o.status='active'
+        """, (principal.id, organization_id)).fetchone() is None:
+            raise PermissionDenied("Organization administration is not permitted")
         rows = db.execute("""
             SELECT i.token_hash,i.email,i.role,i.expires_at,i.accepted_at,r.revoked_at
             FROM invitations i LEFT JOIN invitation_revocations r ON r.token_hash=i.token_hash
