@@ -161,7 +161,10 @@ async function app(port, credsPath, space, reportPath) {
       // M06-L09 : Mon compte et Administration
       ["account", "?tab=profil"], ["account", "?tab=preferences"], ["account", "?tab=securite"], ["account", "?tab=droits"],
       ["admin", "?tab=organisation"], ["admin", "?tab=membres"], ["admin", "?tab=espaces"], ["admin", "?tab=parametres"],
-      ["admin", "?tab=activite"]];
+      ["admin", "?tab=activite"],
+      // M06-L09-BIS : référentiel produits (liste, non classés, fiche, import, historique) et analyses par classification
+      ["catalog", ""], ["catalog", "?st=unclassified"], ["catalog", "?code=LAIT-001"], ["catalog", "?tab=importer"],
+      ["catalog", "?tab=historique"], ["sales", "?tab=classif"], ["sales", "?tab=classif&dim=family"]];
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);
@@ -200,7 +203,7 @@ async function app(port, credsPath, space, reportPath) {
     if (vide) {
       for (const w of [1366, 390]) {
         await t.size(w, w < 800 ? 844 : 768);
-        for (const v of ["dashboard", "forecasts", "models", "data", "stocks", "data?tab=apercu", "data?tab=importer&kind=ventes"]) {
+        for (const v of ["dashboard", "forecasts", "models", "data", "stocks", "data?tab=apercu", "data?tab=importer&kind=ventes", "catalog", "sales?tab=classif"]) {
           await t.goto(`${base}/#/${encodeURIComponent(vide)}/${v}`); await t.settled(20000); await sleep(400);
           await audit(t, { page: `vide:${v}`, config: `${w}` }, { mobile: w < 600 }); configs++;
         }

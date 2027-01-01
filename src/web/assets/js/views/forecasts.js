@@ -4,6 +4,7 @@
 // recalculée côté client hors sommes affichées par unité ; une absence reste « non disponible », jamais 0.
 // Contrat : docs/module_06/CONTRAT_INTERFACE_PREVISIONS.md.
 import { api } from "../api.js";
+import { decorate } from "../catalog_label.js";
 import {
   $, $$, dateShort, dateWeek, delta, errorCard, esc, exportButton, icon, money, moneyParts, num, pct, spct, PROFILE, profileBadge,
   reliaBadge, RELIA, plural, sparkline, storeName
@@ -340,6 +341,8 @@ function tableZone(box, c, d, o, H) {
     tbody.innerHTML = rows.length ? rows.map((r) => `<tr class="click${r.abstained ? " fc-ab" : ""}" tabindex="0" data-s="${esc(r.store)}" data-p="${esc(r.product)}">
       ${cols.map((x) => cell(x.k, r, c, H)).join("")}</tr>`).join("")
       : `<tr><td colspan="${cols.length}"><div class="empty" style="padding:32px">${icon("search", "xl")}<h3>Aucune série ne correspond</h3><p>Modifiez la recherche ou les filtres.</p></div></td></tr>`;
+    // M06-L09-BIS : libellé et classification du référentiel sous le code (description seulement)
+    decorate(tbody, c.space, { rowSel: "tr[data-p]", codeOf: (tr) => tr.dataset.p, cellOf: (tr) => tr.firstElementChild });
     const n = filtered.length;
     $("#f-pageinfo", box).textContent = n ? `${num(st.page * PAGE + 1, 0)}–${num(Math.min(n, (st.page + 1) * PAGE), 0)} sur ${num(n, 0)}` : "";
     $("#f-prev", box).disabled = st.page === 0;

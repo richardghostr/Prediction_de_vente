@@ -9,6 +9,7 @@ import { PAGE_SIZE, activeFilters, latest, neighbors, parseRef, queueParams, que
   scrollKey, without } from "../../stock_queue.js";
 import { isNum, qty } from "./common.js";
 import { renderItem } from "./item.js";
+import { decorate } from "../../catalog_label.js";
 
 const SORT_LABEL = { attention: "Priorité (règle fixe)", produit: "Produit", magasin: "Magasin", couverture: "Couverture", niveau: "Niveau" };
 const STATE_LABEL = { a_traiter: "À traiter", declaree: "Décision déclarée", sans_decision: "Aucune décision figée" };
@@ -38,6 +39,8 @@ export async function render(el, c, alive) {
   if (!alive() || !loadSeq.is(t)) return;
   page = { c, st, d, el };
   $("#wq-list", el).innerHTML = listHtml(c, st, d);
+  // M06-L09-BIS : libellé et classification du référentiel (description seulement ; rien d'autre ne change)
+  decorate($("#wq-list", el), c.space, { rowSel: "tr[data-product]", codeOf: (tr) => tr.dataset.product, cellOf: (tr) => tr.querySelector("th") });
   wireList(el, c, st, d);
   wireKeys(c);
   select(c);
@@ -110,7 +113,7 @@ function tableHtml(c, st, d) {
     <tbody>${d.rows.map((r) => {
       const key = refKey(r.store_id, r.product_id);
       const human = r.level === "B" ? "oui : quantité à confirmer" : r.level === "C" ? "oui : quantité à décider" : r.level === "A" ? "vérifier" : "oui";
-      return `<tr data-ref="${esc(key)}" class="${r.seen ? "is-seen" : ""}">
+      return `<tr data-ref="${esc(key)}" data-product="${esc(r.product_id)}" class="${r.seen ? "is-seen" : ""}">
         <th scope="row" class="strong"><a class="wq-open" href="${c.href("stocks", { tab: "produits", ...queueParams(st), p: key })}">${esc(r.product_id)}<span class="wq-m">${icon("right")}</span></a><span class="wq-m xs muted">${esc(storeName(r.store_id))}</span>${r.seen ? '<span class="sr-only"> (déjà consultée)</span>' : ""}</th>
         <td class="wq-m-opt">${esc(storeName(r.store_id))}</td>
         <td>${situationCell(r)}</td>

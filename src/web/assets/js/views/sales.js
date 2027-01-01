@@ -30,6 +30,20 @@ export async function render(el, c, alive) {
   wireTabs(el, c, st);
   if (st.tab === "views") return renderViews(el, c, st, alive);
   const t = seq.next();
+  // M06-L09-BIS : « Par classification » sans niveau choisi → plus haut niveau renseigné du référentiel de l'espace
+  if (st.tab === "classif" && !st.dim) {
+    let dims = [];
+    try { dims = (await api.catalog.list(c.space, [["size", "1"]])).dimensions || []; } catch (e) { if (e?.aborted) return; }
+    if (!alive() || !seq.is(t)) return;
+    const first = SA.firstLevel(dims);
+    if (!first) {
+      $("#sa-body", el).innerHTML = `<div class="card">${empty({ ic: "table", title: "Aucune classification publiée",
+        text: "Importez votre référentiel produits (rayons, familles, marques) pour analyser vos ventes par classification. Un code et un libellé suffisent pour commencer ; les niveaux s'ajoutent quand vous les avez.",
+        action: `<a class="btn" href="${c.href("catalog", { tab: "importer" })}">${icon("upload")}Importer le référentiel produits</a>` })}</div>`;
+      return;
+    }
+    st.dim = first; st.dimension = first;
+  }
   let a;
   try {
     a = await api.analytics.sales(c.space, SA.apiQuery(st));
@@ -47,7 +61,7 @@ export async function render(el, c, alive) {
 
 // ------------------------------------------------------------------------------------------------ en-tête
 function headHtml(c, st) {
-  const tabs = [["general", "Vue générale"], ["store", "Par magasin"], ["product", "Par produit"], ["views", "Vues enregistrées"]];
+  const tabs = [["general", "Vue générale"], ["store", "Par magasin"], ["product", "Par produit"], ["classif", "Par classification"], ["views", "Vues enregistrées"]];
   return `<div class="sa-head"><h1>Analyses des ventes</h1>
       <p class="small muted">Ventes observées seulement : aucune prévision ni valeur imputée n'est comptée. Comparez deux périodes, puis descendez jusqu'au produit.</p></div>
     <nav class="sa-tabs seg" aria-label="Rubriques des analyses">${tabs.map(([id, l]) =>
@@ -100,12 +114,14 @@ function bodyHtml(c, st, a) {
   const others = [];
   if (a.filters.units_present.length > 1) others.push(`quantités en ${esc(unitName(a.filters.unit))} seulement (${a.filters.units_present.filter((u) => u !== a.filters.unit).map((u) => esc(unitName(u))).join(", ")} : choisissez l'unité, jamais additionnées)`);
   if (a.measure === "revenue" && a.filters.currencies_present.length > 1) others.push(`chiffre d'affaires en ${esc(curName(a.filters.currency))} seulement (aucune conversion)`);
-  const summary = SA.analysisSummary(a, { q: fmt, d: date, label: (x) => x.label ? `${x.key} (${x.label})` : x.key });
+  const summary = SA.analysisSummary(a, { q: fmt, d: date, label: (x) => (SA.CAT_DIMENSIONS.includes(a.contributions?.dimension) ? SA.catValue(x.key)
+    : x.label && x.label !== x.key ? `${x.key} (${x.label})` : x.key) });
   return `${filtersHtml(c, st, a)}
     <section class="sa-context" aria-label="Périodes comparées">
       <p class="sa-periods"><b>Période</b> ${perText(a.period)}${a.reference ? ` · <b>comparée à</b> ${perText(a.reference)} <span class="muted">(${esc(SA.COMPARE_LABEL[a.reference.kind])})</span>` : ' · <span class="muted">sans comparaison</span>'}</p>
       ${notes.length ? `<p class="small sa-notes">${icon("info")} ${notes.map(esc).join(" ; ")}.</p>` : ""}
       ${others.length ? `<p class="small sa-notes">${icon("info")} ${others.join(" ; ")}.</p>` : ""}
+      ${classifLine(c, a)}
       <p class="xs muted">Ventes connues du ${date(a.data.start)} au ${date(a.data.end)} · ${num(a.filters.series_selected, 0)} référence${a.filters.series_selected >= 2 ? "s" : ""} magasin × produit retenue${a.filters.series_selected >= 2 ? "s" : ""} sur ${num(a.filters.series_total, 0)}${a.data.target === "quantity_net" ? " · ventes nettes (retours déjà soustraits)" : ""}.</p>
     </section>
     ${kpisHtml(a)}
@@ -114,8 +130,29 @@ function bodyHtml(c, st, a) {
     ${a.reference ? contribHtml(a, fmt) : ""}
     ${a.reference && a.price_volume && a.measure === "revenue" ? pvHtml(a) : ""}
     ${a.reference ? perimeterHtml(a, fmt) : ""}
+    ${SA.CAT_DIMENSIONS.includes(a.dimension) || Object.keys(st.cats).length ? crumbsHtml(c, st, a) : ""}
     ${tableHtml(c, st, a, fmt)}
     ${methodHtml(c, a)}`;
+}
+
+// M06-L09-BIS : version du référentiel appliquée (la même aux deux périodes) et chemin de navigation agrégé → détail
+function classifLine(c, a) {
+  const k = a.data.classification;
+  if (!k) return "";
+  return `<p class="xs muted" data-classif-version>Classifications : référentiel produits publié le ${esc(date(k.published_at))}${k.active ? "" : " (version antérieure, figée par cette vue)"}, appliqué aux deux périodes${c.expert ? ` · version ${esc(k.id)}` : ""}. Une reclassification ne crée aucune variation.</p>`;
+}
+
+function crumbsHtml(c, st, a) {
+  const path = SA.CAT_DIMENSIONS.filter((d) => st.cats[d]);
+  const parts = [`<li><a href="${c.href("sales", SA.stateParams({ ...st, cats: {}, dim: SA.firstLevel(a.data.categories || []) || st.dim, page: 1, tq: "" }))}">Toutes les ventes</a></li>`];
+  path.forEach((d, i) => {
+    const keep = Object.fromEntries(path.slice(0, i + 1).map((x) => [x, st.cats[x]]));
+    const last = i === path.length - 1 && !SA.CAT_DIMENSIONS.includes(a.dimension);
+    const hrefI = c.href("sales", SA.stateParams({ ...st, cats: keep, dim: SA.nextLevel(d, a.data.categories || []), page: 1, tq: "" }));
+    parts.push(`<li>${last ? `<span aria-current="location">${esc(SA.DIM_LABEL[d])} : ${esc(SA.catValue(st.cats[d]))}</span>` : `<a href="${hrefI}">${esc(SA.DIM_LABEL[d])} : ${esc(SA.catValue(st.cats[d]))}</a>`}</li>`);
+  });
+  if (SA.CAT_DIMENSIONS.includes(a.dimension)) parts.push(`<li><span aria-current="location">par ${esc(SA.DIM_LABEL[a.dimension].toLowerCase())}</span></li>`);
+  return `<nav class="sa-crumbs small" aria-label="Chemin dans les classifications"><ol>${parts.join("")}</ol></nav>`;
 }
 
 const KPI_LABEL = { quantity: "Quantités vendues", revenue: "Chiffre d'affaires", references_sold: "Références vendues",
@@ -152,7 +189,7 @@ function chartHtml(st, a) {
 
 function contribHtml(a, fmt) {
   const c = a.contributions;
-  const name = (x) => (x.label ? `${x.key} · ${x.label}` : x.key);
+  const name = (x) => (SA.CAT_DIMENSIONS.includes(c.dimension) ? SA.catValue(x.key) : x.label && x.label !== x.key ? `${x.key} · ${x.label}` : x.key);
   const items = [...c.positive, ...c.negative];
   const pts = (p) => (p == null ? "" : ` · ${p > 0 ? "+" : p < 0 ? "\u2212" : ""}${num(Math.abs(p), 1)}\u00a0point${Math.abs(p) >= 2 ? "s" : ""}`);
   const signed = (v) => `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${fmt(Math.abs(v))}`;
@@ -209,6 +246,11 @@ function tableHtml(c, st, a, fmt) {
   const link = (x) => {
     if (t.dimension === "store") return `<a href="${c.href("sales", SA.stateParams({ ...st, tab: "product", stores: [x.key], dim: null, page: 1, tq: "" }))}">${esc(storeName(x.key))}</a>`;
     if (t.dimension === "product") return `<a href="${c.href("sales", SA.stateParams({ ...st, products: [x.key], dim: "series", page: 1, tq: "" }))}">${esc(x.key)}</a>`;
+    if (SA.CAT_DIMENSIONS.includes(t.dimension)) {
+      const next = SA.nextLevel(t.dimension, a.data.categories || []);
+      return `<a href="${c.href("sales", SA.stateParams({ ...st, cats: { ...st.cats, [t.dimension]: x.key }, dim: next, page: 1, tq: "" }))}"
+        aria-label="${esc(SA.catValue(x.key))} : détail par ${esc(SA.DIM_LABEL[next].toLowerCase())}">${esc(SA.catValue(x.key))}</a>`;
+    }
     return esc(x.key);
   };
   const extra = (x) => {
@@ -216,7 +258,7 @@ function tableHtml(c, st, a, fmt) {
     const [s, p] = String(x.key).split(" / ");
     return `<span class="sa-links"><a class="xs sa-lnk" href="${c.href("stocks", { tab: "produits", p: `${s}|${p}` })}">fiche stock</a><a class="xs sa-lnk" href="${c.href("forecasts", { serie: `${s}|${p}` })}">prévision</a></span>`;
   };
-  const dims = SA.DIMENSIONS.map((d) => `<button type="button" data-dim="${d}" class="${t.dimension === d ? "on" : ""}" aria-pressed="${t.dimension === d}">${esc(SA.DIM_LABEL[d])}</button>`).join("");
+  const dims = SA.DIMENSIONS.filter((d) => !SA.CAT_DIMENSIONS.includes(d) || (a.data.categories || []).includes(d)).map((d) => `<button type="button" data-dim="${d}" class="${t.dimension === d ? "on" : ""}" aria-pressed="${t.dimension === d}">${esc(SA.DIM_LABEL[d])}</button>`).join("");
   const csvName = `analyse_ventes_${t.dimension}.csv`;
   return `<section class="card sa-table" aria-labelledby="sa-tb-t" id="sa-table"><div class="card-head row between"><h2 id="sa-tb-t">Détail par ${esc(SA.DIM_LABEL[t.dimension].toLowerCase())}</h2>
       <div class="row">${exportButton(c, api.analytics.exportUrl(c.space, SA.apiQuery(st)), csvName, "Exporter tout (CSV)")}</div></div>
@@ -226,7 +268,7 @@ function tableHtml(c, st, a, fmt) {
       <p class="small muted" role="status">${num(t.total, 0)} ligne${t.total >= 2 ? "s" : ""}${t.unknown_rows ? ` · ${num(t.unknown_rows, 0)} à valeur inconnue, placée${t.unknown_rows >= 2 ? "s" : ""} en fin de liste (jamais classée${t.unknown_rows >= 2 ? "s" : ""} comme une petite valeur)` : ""}.</p>
       <div class="table-wrap"><table class="t"><caption class="sr-only">Ventes par ${esc(SA.DIM_LABEL[t.dimension].toLowerCase())}, page ${t.page} sur ${t.pages}</caption>
       <thead><tr><th scope="col">${esc(SA.DIM_LABEL[t.dimension])}</th><th scope="col" class="r">Période</th>${hasRef ? '<th scope="col" class="r">Référence</th><th scope="col" class="r">Écart <span class="xs muted">(comparable)</span></th>' : ""}<th scope="col">Statut</th>${t.dimension === "series" ? '<th scope="col">Liens</th>' : ""}</tr></thead>
-      <tbody>${t.rows.map((x) => `<tr><th scope="row">${link(x)}${x.label ? `<div class="xs muted">${esc(x.label)}</div>` : ""}</th>
+      <tbody>${t.rows.map((x) => `<tr><th scope="row">${link(x)}${x.label && !SA.CAT_DIMENSIONS.includes(t.dimension) ? `<div class="xs muted">${esc(x.label)}</div>` : ""}</th>
         <td class="r num">${esc(fmt(x.current))}</td>${hasRef ? `<td class="r num">${esc(fmt(x.reference))}</td><td class="r num">${esc(SA.variationText(x.variation, fmt))}</td>` : ""}
         <td class="small">${esc(SA.CLASS_TEXT[x.status] || x.status)}${x.status === "partiellement_comparable" ? ` <span class="xs muted">(${num(x.comparable_series, 0)}/${num(x.series, 0)})</span>` : ""}${x.partial ? ' <span class="badge warning">partiel</span>' : ""}${x.stockout_days ? ` <span class="xs muted">${num(x.stockout_days, 0)} j de rupture</span>` : ""}</td>
         ${t.dimension === "series" ? `<td>${extra(x)}</td>` : ""}</tr>`).join("") || `<tr><td colspan="6">${empty({ ic: "search", title: "Aucune ligne", text: "Retirez un filtre." })}</td></tr>`}</tbody></table></div>
@@ -245,7 +287,7 @@ function methodHtml(c, a) {
       <dt>Variation</dt><dd>Écart = période − référence, calculé à périmètre comparable : seules les références observées dans les deux périodes. Pourcentage seulement si la référence est strictement positive. Une référence sans observation sur l'une des périodes n'est jamais comptée comme une baisse : son effet sur les totaux connus est nommé à part (« données non comparables »).</dd>
       <dt>Partiel</dt><dd>Des jours sont inconnus ou hors de l'historique : le total n'est pas exhaustif.</dd>
       <dt>Moyenne par jour</dt><dd>Total ÷ nombre de jours de la période, seulement si le total est complet.</dd>
-      <dt>Catégories</dt><dd>${esc(a.data.categories_reason)}</dd>
+      <dt>Classifications</dt><dd>${a.data.classification ? "Rayons, familles, marques… lus dans le référentiel produits de l'espace, à l'identique du code produit (aucun rapprochement par libellé). La même version s'applique aux deux périodes : changer un produit de famille ne crée aucune variation. Produit absent du référentiel ou niveau non renseigné : « Non classé », ses ventes sont comptées." : esc(a.data.categories_reason)}</dd>
     </dl>
     ${c.expert ? `<p class="xs muted">Contrat ${esc(a.contract)} · version de données ${esc(a.dataset_version_id)} · ${num(a.filters.series_measured, 0)} séries mesurées · jours observés / inconnus (période) : ${a.kpis[0].current ? `${num(a.kpis[0].current.observed_days, 0)} / ${num(a.kpis[0].current.unknown_days, 0)}` : "—"} · hors historique : ${a.kpis[0].current?.out_of_history_days ?? "—"} j.</p>` : ""}
   </div></details>`;
@@ -281,7 +323,7 @@ function wireBody(el, c, st, a) {
   }));
   $$("[data-unfilter]", f).forEach((b) => b.addEventListener("click", () => go(c, SA.without(st, b.dataset.unfilter))));
   $("[data-reset]", f)?.addEventListener("click", () => c.go("sales", st.tab !== "general" ? { tab: st.tab } : {}));
-  $("[data-save-view]", f)?.addEventListener("click", () => saveDialog(c, st));
+  $("[data-save-view]", f)?.addEventListener("click", () => saveDialog(c, SA.pinClassification(st, a?.data?.classification)));
   $$("[data-grain]", el).forEach((b) => b.addEventListener("click", () => c.setParams({ grain: b.dataset.grain === "day" ? null : b.dataset.grain }, { replace: true })));
   $$("[data-dim]", el).forEach((b) => b.addEventListener("click", () => go(c, { ...st, dim: b.dataset.dim, page: 1 })));
   $("[data-sort]", el)?.addEventListener("change", (e) => go(c, { ...st, sort: e.target.value, page: 1 }));
@@ -310,7 +352,9 @@ function drawCharts(el, st, a) {
   const dv = $("#sa-div", el);
   if (dv && a.contributions) {
     const c = a.contributions;
-    const rows = [...c.positive, ...c.negative].map((x) => ({ name: x.label ? `${x.key} · ${x.label}` : x.key, value: x.delta }));
+    // classification : la valeur EST le libellé (jamais « Laits · Laits ») ; « Non classé » jamais sous son code interne
+    const nm = (x) => (SA.CAT_DIMENSIONS.includes(c.dimension) ? SA.catValue(x.key) : x.label && x.label !== x.key ? `${x.key} · ${x.label}` : x.key);
+    const rows = [...c.positive, ...c.negative].map((x) => ({ name: nm(x), value: x.delta }));
     chartAlt(dv, { title: "Contributions à la variation, plus fortes hausses et baisses", head: ["Référence", "Contribution"],
       rows: rows.map((x) => [x.name, `${x.value > 0 ? "+" : x.value < 0 ? "\u2212" : ""}${fmt(Math.abs(x.value))}`]) });
     divergingBars(dv, rows, { fmt });
@@ -322,7 +366,7 @@ function saveDialog(c, st, existing = null) {
   openModal(`<div class="modal-head"><h2>${existing ? "Renommer la vue" : "Enregistrer cette vue"}</h2></div>
     <form class="modal-body stack" id="sv-f"><label class="small" for="sv-n">Nom de la vue</label>
       <input class="input" id="sv-n" name="name" maxlength="80" required value="${esc(existing?.name || "")}" autocomplete="off">
-      <p class="xs muted">Seuls les réglages sont enregistrés (période, comparaison, filtres), jamais les chiffres. ${st.period === "custom" ? "Période fixe : les mêmes dates à chaque ouverture." : "Période relative : recalculée sur les dernières données à chaque ouverture."} Vue personnelle, non partagée.</p>
+      <p class="xs muted">Seuls les réglages sont enregistrés (période, comparaison, filtres), jamais les chiffres. ${st.period === "custom" ? "Période fixe : les mêmes dates à chaque ouverture." : "Période relative : recalculée sur les dernières données à chaque ouverture."} Vue personnelle, non partagée.${st.cv ? " La version du référentiel produits utilisée est conservée : les regroupements ne changeront pas après une nouvelle publication." : ""}</p>
       <p class="small field-err" id="sv-e" role="alert"></p>
       <div class="row"><button class="btn primary" type="submit">${icon("check")}${existing ? "Renommer" : "Enregistrer"}</button><button class="btn ghost" type="button" data-close>Annuler</button></div></form>`);
   const f = document.getElementById("sv-f");

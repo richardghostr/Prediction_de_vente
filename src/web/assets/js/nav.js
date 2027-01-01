@@ -4,7 +4,7 @@
 // anciennes ancres restent valides (redirigées quand la destination a déménagé).
 
 /** Vues de l'interface (clé d'ancre `#/<espace>/<vue>`). `scoped` : la vue applique le magasin du périmètre. */
-export const VIEW_KEYS = ["dashboard", "sales", "forecasts", "events", "models", "stocks", "data", "fill", "account", "admin"];
+export const VIEW_KEYS = ["dashboard", "sales", "forecasts", "events", "models", "stocks", "data", "fill", "catalog", "account", "admin"];
 
 /** Arborescence : univers → destinations. `params` distingue les rubriques d'une même vue (onglets Stocks). */
 export const UNIVERSES = [
@@ -32,6 +32,8 @@ export const UNIVERSES = [
     { id: "donnees-apercu", label: "Vue d'ensemble des données", view: "data", params: { tab: "apercu" }, icon: "data" },
     { id: "importer", label: "Importer des données", view: "data", params: { tab: "importer" }, icon: "upload",
       also: [{ view: "stocks", tab: "imports" }, { view: "stocks", tab: "preparation" }] },
+    // M06-L09-BIS : libellés, rayons, familles et marques (versions immuables, import en cinq étapes)
+    { id: "referentiel", label: "Référentiel produits", view: "catalog", icon: "table" },
     { id: "qualite", label: "Qualité des données", view: "data", params: { tab: "qualite" }, icon: "check" },
     { id: "historique", label: "Historique et versions", view: "data", params: { tab: "historique" }, icon: "clock" },
     { id: "completer", label: "Compléter un fichier", view: "fill", icon: "table" },

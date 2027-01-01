@@ -145,6 +145,25 @@ def _publish_inv(a, sid: str, kind: str, rows: list, known_at: str) -> dict:
     return r.json()
 
 
+def catalog_setup(a, sid: str) -> dict:
+    """M06-L09-BIS : petit référentiel produits publié par la vraie chaîne (dépôt, aperçu, publication) ; FROM-KG reste
+    volontairement non classé. Tout refus fait échouer l'audit."""
+    text = ("Code produit;Libellé;Rayon;Famille;Marque\n"
+            "LAIT-001;Lait demi-écrémé 1 L;Crèmerie;Laits;Marque A\n"
+            "YAOURT;Yaourt nature x4;Crèmerie;Ultra-frais;Marque B\n"
+            "PAIN;Baguette tradition;Boulangerie;Pains;Marque C\n")
+    r = a.post(f"/api/spaces/{sid}/catalog/imports", files={"file": ("referentiel.csv", text.encode("utf-8"), "text/csv")})
+    assert r.status_code == 200, r.text[:300]
+    up = r.json()
+    m = {"product_id": "Code produit", "label": "Libellé", "aisle": "Rayon", "family": "Famille", "brand": "Marque"}
+    pv = a.post(f"/api/spaces/{sid}/catalog/imports/{up['upload_id']}/preview", json={"mapping": m, "intent": "update"})
+    assert pv.status_code == 200, pv.text[:300]
+    r = a.post(f"/api/spaces/{sid}/catalog/imports/{up['upload_id']}/publish",
+               json={"mapping": m, "intent": "update", "token": pv.json()["token"]})
+    assert r.status_code == 200, r.text[:300]
+    return {"references": pv.json()["summary"]["references_after"]}
+
+
 def stock_setup(a, sid: str) -> dict:
     """M06-L05 : inventaire synthétique déclaré (relevés, délais, réglages, calendrier, une commande en retard, un lot),
     puis calcul des recommandations par la vraie chaîne M05. Unités identiques à celles des ventes ; M2 / FROM-KG reste
@@ -260,6 +279,7 @@ def main() -> int:
         inv = stock_setup(a, sid)
         timings["inventaire"] = round(time.time() - t3, 1)
         print(f"inventaire synthétique : {inv} ({timings['inventaire']} s)", flush=True)
+        print(f"référentiel produits synthétique : {catalog_setup(a, sid)}", flush=True)
         node = shutil.which("node") or "node"
         t2 = time.time()
         neg = subprocess.run([node, str(HERE / "a11y_m06_l04.mjs"), "--negatif", str(tmp / "negatif.json")], cwd=ROOT)

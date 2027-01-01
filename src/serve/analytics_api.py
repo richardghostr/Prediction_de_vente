@@ -51,10 +51,29 @@ _P = dict(
     cstart=Query(None, pattern=_ISO), cend=Query(None, pattern=_ISO),
     q=Query(None, max_length=120), unit=Query(None, max_length=120), currency=Query(None, max_length=120),
     measure=Query("quantity", pattern="^(quantity|revenue)$"), grain=Query("day", pattern="^(day|week|month)$"),
-    dimension=Query("product", pattern="^(store|product|series)$"),
+    dimension=Query("product", pattern="^(" + "|".join(A.DIMENSIONS) + ")$"),
+    catalog_version=Query(None, max_length=80, pattern=r"^[A-Za-z0-9_-]+$"),
     sort=Query("contribution", pattern="^(" + "|".join(A.SORTS) + ")$"),
     tq=Query(None, max_length=120),
 )
+
+
+def _cat_filters(request: Request) -> Optional[Dict[str, List[str]]]:
+    """Filtres de classification `cat_<dimension>=valeur` (répétables ; `__non_classe__` = non classés)."""
+    out: Dict[str, List[str]] = {}
+    for key in request.query_params.keys():
+        if not key.startswith("cat_"):
+            continue
+        dim = key[4:]
+        if dim not in A.CAT_DIMENSIONS:
+            raise HTTPException(422, {"code": "dimension_inconnue", "message": "Classification inconnue."})
+        vals = [v for v in request.query_params.getlist(key) if v]
+        if len(vals) > A.MAX_CAT_VALUES or any(len(v) > 120 for v in vals):
+            raise HTTPException(422, {"code": "filtre_trop_long", "message": f"{A.MAX_CAT_VALUES} valeurs au plus, "
+                                                                            "120 caractères chacune."})
+        if vals:
+            out[dim] = vals
+    return out or None
 
 
 def _lists(store: Optional[List[str]], product: Optional[List[str]]):
@@ -73,13 +92,15 @@ def sales_analysis(space: str, request: Request, period: str = _P["period"], sta
                    unit: Optional[str] = _P["unit"], currency: Optional[str] = _P["currency"],
                    measure: str = _P["measure"], grain: str = _P["grain"], dimension: str = _P["dimension"],
                    sort: str = _P["sort"], page: int = Query(1, ge=1, le=100000), size: int = Query(50, ge=1, le=200),
-                   tq: Optional[str] = _P["tq"]):
+                   tq: Optional[str] = _P["tq"], catalog_version: Optional[str] = _P["catalog_version"]):
     _lists(store, product)
+    cats = _cat_filters(request)
     ws = _ws(space)
     try:
         return W._json_response(A.analyze(ws, **_params(period, start, end, compare, cstart, cend, store, product,
                                                           q, unit, currency, measure, grain, dimension, sort, page,
-                                                          size, tq)))
+                                                          size, tq), catalog_version=catalog_version,
+                                          cat_filters=cats))
     except A.AnalyticsError as exc:
         raise _err(exc)
 
@@ -91,13 +112,15 @@ def sales_export(space: str, request: Request, period: str = _P["period"], start
                  product: Optional[List[str]] = Query(None), q: Optional[str] = _P["q"],
                  unit: Optional[str] = _P["unit"], currency: Optional[str] = _P["currency"],
                  measure: str = _P["measure"], dimension: str = _P["dimension"], sort: str = _P["sort"],
-                 tq: Optional[str] = _P["tq"]):
+                 tq: Optional[str] = _P["tq"], catalog_version: Optional[str] = _P["catalog_version"]):
     _lists(store, product)
+    cats = _cat_filters(request)
     ws = _ws(space)
     try:
         p = _params(period, start, end, compare, cstart, cend, store, product, q, unit, currency, measure, "day",
                     dimension, sort, 1, 200, tq)
         p.pop("page"), p.pop("size"), p.pop("grain")
+        p.update(catalog_version=catalog_version, cat_filters=cats)
         data, name = A.export_csv(ws, **p)
     except A.AnalyticsError as exc:
         raise _err(exc)
