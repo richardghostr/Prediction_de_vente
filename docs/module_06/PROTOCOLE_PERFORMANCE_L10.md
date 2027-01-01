@@ -59,3 +59,17 @@ l'envoi (anti-double soumission) ; un second envoi forcé par HTTP est refusé o
 
 Résultats dans `RESULTATS_PERFORMANCE_L10.md`, rattachés au SHA mesuré. Un objectif non atteint reste ouvert
 au registre (aucun seuil déplacé).
+
+## 7. Addendum de méthode (commité avant toute mesure L10)
+
+Constat sur le script L09-BIS : `cdp.waitFor` sonde toutes les **100 ms** depuis Node. Le temps mesuré inclut
+donc jusqu'à environ 100 ms de quantification plus un aller-retour CDP, indépendamment de l'application.
+
+- **Mesure de verdict (UX-92)** : chronomètre **dans la page** (`tests/e2e/perf_m06_l10.mjs`) :
+  `performance.now()` à la soumission → `MutationObserver` détecte le nouveau compteur sans squelette → image
+  suivante (`requestAnimationFrame` + tâche). Décomposition par `PerformanceResourceTiming` de la requête
+  `/catalog?` : départ de la requête, attente serveur (TTFB), transfert, travail client après réponse.
+- **Mesure de continuité** : la méthode par sondage de L09-BIS est rejouée dans le même script et publiée à côté,
+  avec son biais. Elle n'est pas retirée du rapport.
+- Le seuil (p95 < 300 ms) n'est pas modifié. Les deux mesures sont prises **avant** toute optimisation (point de
+  départ L10) puis après ; les deux sont publiées.
