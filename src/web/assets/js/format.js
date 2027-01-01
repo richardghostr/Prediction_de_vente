@@ -117,3 +117,15 @@ export function byUnitThen(cmp, unit = (r) => r.unit) {
 export function tidyJoin(s) {
   return String(s ?? "").replace(/\.\s*;\s*/g, " ; ");
 }
+
+/** M06-L10-BIS (UX-114) : dans un texte DÉJÀ échappé venant du serveur, une date ISO « 2027-01-01 » est présentée en
+ *  français (« 1 janv. 2027 ») ; la valeur technique d'origine reste dans `datetime` et l'info-bulle. Le texte source
+ *  (moteur de correspondance M03) n'est pas modifié. Une chaîne qui n'est pas une date valide reste telle quelle. */
+const DF_FR = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export function isoDatesFr(escaped) {
+  return String(escaped ?? "").replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => {
+    const t = Date.UTC(+y, +mo - 1, +d);
+    const ok = +mo >= 1 && +mo <= 12 && new Date(t).getUTCDate() === +d;
+    return ok ? `<time datetime="${m}" title="${m}">${DF_FR.format(t)}</time>` : m;
+  });
+}

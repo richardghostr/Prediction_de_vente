@@ -942,6 +942,7 @@ ol.tl { margin: 6px 0 0 18px; padding: 0; }
   .fi-step .btn.icon { min-width: 44px; min-height: 44px; }
   .proj-chart { height: 220px; }
   .wq-more-box .input, .wq-more-box .select { max-width: 100%; flex: 1 1 140px; }
+  .wq-filters > .select, .wq-more-box .input, .wq-more-box .select { flex-basis: 100%; }   /* M06-L10-BIS (UX-109) : aucune valeur tronquée à 390 px */
 }
 .legend li[hidden] { display: none; }
 .sit-decide .card-head .btn { white-space: nowrap; flex: none; }

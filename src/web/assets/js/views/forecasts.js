@@ -194,7 +194,7 @@ function kpisHtml(c, o) {
   const sr = k.series || {};
   cards.push(`<div class="card kpi"><div class="label">Séries prévues</div>
     <div class="value num">${esc(num(sr.forecast, 0))}</div>
-    <div class="foot">${sr.abstained ? `<span class="badge critical">${sr.abstained} sans prévision</span>` : ""}${sr.fallback ? `<span class="badge warning">${sr.fallback} en repli</span>` : ""}${sr.zero_rule ? `<span class="badge info">${plural(sr.zero_rule, "nulle (Z1)", "nulles (Z1)")}</span>` : ""}${!sr.abstained && !sr.fallback && !sr.zero_rule ? "toutes prévues par le modèle" : ""}</div></div>`);
+    <div class="foot">${sr.abstained ? `<span class="badge critical">${sr.abstained} sans prévision</span>` : ""}${sr.fallback ? `<span class="badge warning">${sr.fallback} en repli</span>` : ""}${sr.zero_rule ? `<span class="badge info">${c.expert ? plural(sr.zero_rule, "nulle (Z1)", "nulles (Z1)") : plural(sr.zero_rule, "nulle : longue absence de vente", "nulles : longue absence de vente")}</span>` : ""}${!sr.abstained && !sr.fallback && !sr.zero_rule ? "toutes prévues par le modèle" : ""}</div></div>`);
   const er = k.error;
   if (er) {
     cards.push(`<div class="card kpi"><div class="label">Erreur mesurée (semaine)</div>

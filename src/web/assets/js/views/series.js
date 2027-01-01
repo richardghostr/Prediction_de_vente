@@ -63,7 +63,7 @@ function factsHtml(c, card, { U = () => "" } = {}) {
   return [
     qLine("Depuis quand ?", `Ventes du ${esc(dateWeek(h.first_date))} au ${esc(dateWeek(h.last_date))}${h.last_sale ? ` ; dernière vente le ${esc(dateWeek(h.last_sale))}` : " ; aucune vente enregistrée"}.${h.ends_before_data_end ? ` <span class="badge warning">s'arrête avant le ${esc(dateWeek(h.data_end))}</span>` : ""}`),
     qLine("Sur quelles observations ?", esc(qual) + (ql.missing_days || ql.unknown ? " Une absence d'observation n'est pas une vente nulle." : "")),
-    card.zero_rule?.applied ? qLine("Pourquoi une prévision nulle ?", `Règle Z1 : aucune vente observée sur une longue période. ${esc(card.zero_rule.note)}`) : "",
+    card.zero_rule?.applied ? qLine("Pourquoi une prévision nulle ?", `${c.expert ? "Règle Z1 : aucune" : "Aucune"} vente observée sur une longue période. ${esc(card.zero_rule.note)}`) : "",
     qLine("Et pour le stock ?", esc(card.not_an_order)),
   ].join("");
 }

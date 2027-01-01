@@ -8,6 +8,7 @@ import { api, ApiError } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
 import { trainWithConsent } from "./consent.js";
 import { historyPage, importHub, overviewPage, qualityPage } from "./data_center.js";
+import { isoDatesFr } from "../format.js";
 
 // M03-L09 : un import guidé est une session serveur ; chaque écran fait avancer son état (le serveur refuse
 // toute étape sautée). Le récapitulatif précède toute publication ; l'autorisation d'entraîner vient après.
@@ -981,7 +982,7 @@ function wizard(el, c) {
       const alts = mine && (s.alternatives || []).length ? `Autres possibilités : ${s.alternatives.map((a) => `« ${a.column} »`).join(", ")}.` : "";
       const ex = examples(col);
       return `<tr><td class="nowrap">${esc(FIELD[f.key].label)}</td><td><span class="strong">« ${esc(col)} »</span>${ex.length ? `<div class="xs muted">ex. ${esc(ex.join(", "))}</div>` : ""}</td>
-        <td><span class="badge ${tone}">${lab}</span></td><td class="small">${esc(why.join(" ; "))}${alts ? `<div class="xs muted">${esc(alts)}</div>` : ""}</td></tr>`;
+        <td><span class="badge ${tone}">${lab}</span></td><td class="small">${isoDatesFr(esc(why.join(" ; ")))}${alts ? `<div class="xs muted">${esc(alts)}</div>` : ""}</td></tr>`;
     }).join("");
     const extra = [...(p.relations || []), ...(p.notes || [])];
     const recognized = (p.columns || []).filter((col) => !col.used_for && col.recognized_label);

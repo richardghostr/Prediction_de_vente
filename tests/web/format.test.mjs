@@ -102,3 +102,11 @@ test("milliers : espace insécable normale dans les nombres, quantités et monta
   assert.ok(!/\u202f/.test(F.formatMoney(1234567.5, "EUR")));
   assert.equal(F.formatNumber(-1842), "\u22121\u00a0842");
 });
+
+// M06-L10-BIS (UX-114) : dates ISO d'un texte serveur présentées en français, valeur d'origine conservée
+test("isoDatesFr : date française, valeur technique en attribut, non-dates intactes", () => {
+  const out = F.isoDatesFr("reprise de la mémoire de correspondance dans cet espace le 2027-01-01");
+  assert.match(out, /<time datetime="2027-01-01" title="2027-01-01">1 janv\. 2027<\/time>/);
+  assert.equal(F.isoDatesFr("code 2027-13-45 inchangé"), "code 2027-13-45 inchangé");
+  assert.equal(F.isoDatesFr("aucune date"), "aucune date");
+});
