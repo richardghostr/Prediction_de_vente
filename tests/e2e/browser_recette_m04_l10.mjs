@@ -164,11 +164,17 @@ async function main() {
   check("Tableau de bord : aucun symbole euro pour un espace en XOF", !/€/.test(t), t.match(/[^\n]*€[^\n]*/)?.[0]);
   check("Tableau de bord : en-tête « Prévision » explicite (prévision ponctuelle ≠ médiane)", await evaluate(
     "[...document.querySelectorAll('#tot-table th')].some((h) => /médiane/.test(h.title))"), "");
+  // M06 : le tableau du total montre aussi 14 jours observés (sans prévision, donc sans fourchette) ; la règle porte sur
+  // chaque ligne de prévision : fourchette publiée ou « non disponible », jamais vide ni 0 – 0
   check("Tableau de bord : fourchette étalonnée ou « non étalonnée » (jamais vide ni 0 – 0)", !/\b0 – 0\b/.test(t)
-    && await evaluate("[...document.querySelectorAll('#tot-table tbody tr td:nth-child(4)')].every((c) => c.innerText.trim() !== '')"), "");
+    && await evaluate(`(() => { const rows = [...document.querySelectorAll('#tot-table tbody tr')].filter((r) => r.cells[2]?.innerText.trim());
+      return rows.length > 0 && rows.every((r) => /non disponible|\\d – \\d/.test(r.cells[3]?.innerText || '')); })()`), "");
   check("Tableau de bord : aucune valeur « NaN » / « undefined »", !/\bNaN\b|undefined/.test(t), "");
+  // M06-L03 : plusieurs unités → un graphique PAR unité consultée (sélecteur), jamais un total commun
   check("ML-43 : plusieurs unités, aucun graphique total ni « 0 dernières semaines »",
-    !/0 dernières semaines/.test(t) && await evaluate("document.querySelector('#tot-chart').classList.contains('hidden')"), "");
+    !/0 dernières semaines/.test(t) && await evaluate(`(() => { const u = [...document.querySelectorAll('[data-unit]')];
+      const on = u.filter((b) => b.getAttribute('aria-pressed') === 'true');
+      return u.length >= 2 && on.length === 1 && /Prévision \\(/.test(document.querySelector('#tot-legend')?.innerText || ''); })()`), "");
   await a11y("Tableau de bord");
 
   // ------------------------------------------------ Prévisions : totaux par unité (ML-41)
@@ -203,8 +209,13 @@ async function main() {
     await view(I, "dashboard", "!!document.querySelector('#tot-table')");
     await shot("intermittent-01-tableau-de-bord");
     t = await body();
-    check("Intermittent : devises mêlées -> « devise non précisée », jamais l'euro par défaut", !/€/.test(t)
-      && /devise non précisée|plusieurs devises|prix absents|partiel/.test(t), t.match(/[^\n]*(devise|€)[^\n]*/)?.[0]);
+    // M06 : le CA est donné par devise ; un montant en € n'est admis que pour une devise EUR publiée par le serveur, et
+    // la part en devise inconnue est nommée « devise non précisée » (jamais l'euro par défaut)
+    const rbc = await evaluate(`fetch('/api/spaces/${I}/dashboard?horizon=7').then((r) => r.json()).then((d) => d.kpi?.revenue_by_currency || null)`);
+    const euroOk = !/€/.test(t) || (rbc && Object.prototype.hasOwnProperty.call(rbc, "EUR") && rbc.EUR != null);
+    const unknownOk = !rbc || !Object.prototype.hasOwnProperty.call(rbc, "inconnue") || /devise non précisée/.test(t);
+    check("Intermittent : devises mêlées -> « devise non précisée », jamais l'euro par défaut", euroOk && unknownOk
+      && /devise non précisée|plusieurs devises|prix absents|partiel/.test(t), `${JSON.stringify(rbc)} | ${t.match(/[^\n]*(devise|€)[^\n]*/)?.[0]}`);
     await view(I, "forecasts", "document.querySelectorAll('table tbody tr').length > 0");
     const sum = await evaluate("document.querySelector('#f-sum')?.innerText || ''");
     check("Intermittent : CA prévu déclaré partiel (série sans prix exploitable), jamais complété",

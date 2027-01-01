@@ -218,7 +218,9 @@ function kpis(c, s, k, t, run) {
       meta: ["prix connus à l'origine"],
       foot: k.revenue_prev ? variation((k.revenue - k.revenue_prev) / k.revenue_prev, { sense: "up", label: `vs ${k.horizon} jours précédents` }) : "" }));
   } else if (k.revenue_by_currency) {
-    const lines = Object.entries(k.revenue_by_currency).map(([cur, v]) => `<span class="kc-line"><b>${v == null ? "non calculable" : esc(money(v, v > 1e6, cur))}</b></span>`).join("");
+    // M06-L10 (UX-113) : chaque ligne nomme sa devise ; une devise inconnue n'est jamais supposée ni laissée muette
+    const curName = (cur) => (cur === "inconnue" || !cur ? "devise non précisée" : cur);
+    const lines = Object.entries(k.revenue_by_currency).map(([cur, v]) => `<span class="kc-line"><b>${v == null ? `${esc(curName(cur))} : non calculable` : esc(money(v, v > 1e6, cur))}</b></span>`).join("");
     cells.push(kpiCell({ id: "ca", label: "Chiffre d'affaires prévu", value: `<span class="kc-multi">${lines}</span>`,
       meta: ["un montant par devise, jamais additionnés"] }));
   } else if (k.revenue_rows_without_price) {
@@ -292,7 +294,7 @@ function drawTotal(el, c, d, k) {
     const uh = unitLabel(u, 2);
     table.innerHTML = nothing ? `<p class="small muted" style="padding:12px 0">Aucune valeur à afficher pour cette unité.</p>`
       : `<table class="t"><caption class="sr-only">Ventes observées et prévues${uh ? `, en ${esc(uh)}` : ""}</caption>
-      <thead><tr><th scope="col">Jour</th><th scope="col" class="r">Observé${uh ? ` (${esc(uh)})` : ""}</th><th scope="col" class="r">Prévision</th>
+      <thead><tr><th scope="col">Jour</th><th scope="col" class="r">Observé${uh ? ` (${esc(uh)})` : ""}</th><th scope="col" class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th>
       <th scope="col" class="r" title="Fourchette étalonnée directement sur le total ; « non disponible » sinon (jamais une somme de fourchettes)">Fourchette (80 % nominal)</th></tr></thead><tbody>
       ${[...hist.slice(-14).map((r) => `<tr><td>${esc(dateWeek(r.date))}</td><td class="r">${esc(formatNumber(r.y))}</td><td></td><td></td></tr>`),
         ...fc.map((r) => `<tr><td>${esc(dateWeek(r.date))}</td><td></td><td class="r strong">${esc(formatNumber(r.y))}</td><td class="r muted">${r.lo == null || r.hi == null ? "non disponible" : `${esc(formatNumber(r.lo))} – ${esc(formatNumber(r.hi))}`}</td></tr>`)].join("")}</tbody></table>`;

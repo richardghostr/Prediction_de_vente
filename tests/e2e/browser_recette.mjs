@@ -218,7 +218,11 @@ async function main() {
   await goto(`${BASE}/#/${space}/data?import=1`);
   await uploadAndWait("ventes_iso.csv");
   t = await body();
-  check("Réimport : mémoire réutilisée (mapping repris)", /précédent|mémoire|déjà|repris/i.test(t), t.match(/[^\n]*(précédent|mémoire|repris)[^\n]*/gi)?.slice(0, 3).join(" / "));
+  // M06 : la mémoire est dite colonne par colonne (« vous avez confirmé « Produit » = produit dans cet espace le … ») ;
+  // au moins trois colonnes reprises de la confirmation précédente sont exigées
+  const memo = (t.match(/vous avez confirmé «[^»]+» =/gi) || []).length;
+  check("Réimport : mémoire réutilisée (mapping repris)", memo >= 3 || /précédent|mémoire|repris/i.test(t),
+    `${memo} colonnes reprises ; ${t.match(/[^\n]*(vous avez confirmé|précédent|mémoire|repris)[^\n]*/gi)?.slice(0, 2).join(" / ")}`);
   await shot("reimport-memoire");
   if (await click("#fix")) {
     await sleep(500);
