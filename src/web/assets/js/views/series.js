@@ -7,7 +7,7 @@
 import { api } from "../api.js";
 import { bandInfo, bandTexts } from "../bands.js";
 import { unitLabel } from "../format.js";
-import { METHOD, compareToPrevious, measuredThrough, nOf, previousWindow } from "../fc_logic.js";
+import { METHOD, compareToPrevious, measuredThrough, nOf, previousWindow, sumKnown } from "../fc_logic.js";
 import { chartAlt, forecastChart, NA, sweep } from "../charts.js";
 import {
   $, $$, dateWeek, delta, esc, icon, money, moneyParts, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
@@ -92,7 +92,7 @@ function renderAbsent(panel, c, card) {
 
 function render(panel, c, d, card = {}) {
   const H = d.forecast.length;
-  const total = d.forecast.reduce((a, r) => a + (r.y || 0), 0);
+  const total = sumKnown(d.forecast.map((r) => r.y));            // M06-L10-G : un jour inconnu n'est pas un 0
   const hist = d.history;
   // M06-L08 (D-M06-81) : les H jours CALENDAIRES qui finissent à la fin des données ; un jour inconnu n'est pas un 0
   const pw = previousWindow(hist, H, card.history?.data_end), prevH = pw.sum;
@@ -283,7 +283,7 @@ function render(panel, c, d, card = {}) {
     try {
       const r = await api.simulate(c.space, { store: d.store, product: d.product, horizon: H, plan });
       scenario = r.forecast;
-      const st = scenario.reduce((a, x) => a + (x.y || 0), 0);
+      const st = sumKnown(scenario.map((x) => x.y));
       $$(".sc", panel).forEach((x) => x.classList.remove("hidden"));
       $("#sd-leg-sc", panel).classList.remove("hidden");
       rows.forEach((tr, i) => {

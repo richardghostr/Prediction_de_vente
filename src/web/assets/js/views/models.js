@@ -348,7 +348,7 @@ function perfBody(p, s) {
         <tbody>${[...p.leaderboard].sort((a, b) => (a.validation?.[km] ?? 9) - (b.validation?.[km] ?? 9)).map((r) => `<tr class="${r.selected ? "sel" : ""}">
           <td><div class="strong">${esc(label(r.model))}</div><div class="xs muted mono">${esc(r.model)}</div></td>
           <td class="r strong">${pct(r.validation?.[km])}</td>
-          <td class="bar-cell"><div class="minibar"><span style="width:${((r.validation?.[km] || 0) / best) * 100}%;${r.selected ? "" : "opacity:.45"}"></span></div></td>
+          <td class="bar-cell">${r.validation?.[km] == null ? "" : `<div class="minibar"><span style="width:${(r.validation[km] / best) * 100}%;${r.selected ? "" : "opacity:.45"}"></span></div>`}</td>
           <td class="r">${pct(r.test?.WAPE)}</td><td class="r">${pct(r.test?.weekly_WAPE)}</td><td class="r">${spct(r.test?.bias_pct)}</td>
           <td class="r">${r.test?.MASE == null ? "—" : num(r.test.MASE, 2)}</td><td class="r muted">${duration(r.seconds)}</td>
           <td>${r.selected ? `<span class="badge accent">${icon("check")}Retenu</span>` : r.model === sel.best_score_model ? `<span class="badge info">Meilleur score</span>` : ""}</td></tr>`).join("")}

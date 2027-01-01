@@ -198,6 +198,13 @@ export function previousWindow(hist, H, end) {
 /** Comparaison prévision / période précédente : `comparable` (période complète, base > 0), `partielle` (des jours
  *  manquent : l'écart arithmétique sur les valeurs disponibles est donné À PART, jamais comme une évolution),
  *  `indisponible` (aucune vente connue, ou base nulle). */
+/** M06-L10-G : somme de quantités connues ; un seul jour inconnu rend le total inconnu (jamais compté pour 0). */
+export function sumKnown(values) {
+  let s = 0;
+  for (const v of values) { if (typeof v !== "number" || !Number.isFinite(v)) return null; s += v; }
+  return values.length ? s : null;
+}
+
 export function compareToPrevious(total, pw) {
   if (total == null || !pw || !pw.observed) return { kind: "indisponible", pct: null, arith: null };
   const arith = pw.sum > 0 ? (total - pw.sum) / pw.sum : null;

@@ -77,6 +77,21 @@ try {
     }
     res.search_polled_l09bis_method = { ...stat(polled), objective_p95_ms: 300, ok: rank(polled, 0.95) < 300 };
   }
+  if (!ONLY || ONLY === "sales") {
+    // UX-59 : première ouverture des analyses dans le navigateur (serveur redémarré = cache du moteur vide) :
+    // attente serveur (lecture + préparation + agrégation + JSON côté serveur), transfert, rendu jusqu'à la page prête
+    await t.goto(`${base}/#/${encodeURIComponent(SPACE)}/dashboard`); await t.settled();
+    await t.eval("performance.clearResourceTimings(), true");
+    const t0 = await t.eval("performance.now()");
+    await t.eval(`(location.hash = ${JSON.stringify(`#/${SPACE}/sales`)}, true)`);
+    await t.waitFor("performance.getEntriesByType('resource').some((x) => x.name.includes('/analytics/sales?') && x.responseEnd > 0)", 120000);
+    await t.waitFor("!!document.querySelector('#view h1') && !document.querySelector('#view .skel') && !document.querySelector('#view [aria-busy=true]')", 60000);
+    const t1 = await t.eval("performance.now()");
+    const r = await t.eval("(() => { const e = performance.getEntriesByType('resource').filter((x) => x.name.includes('/analytics/sales?')).pop(); return e ? { start: e.startTime, ttfb: e.responseStart - e.requestStart, transfer: e.responseEnd - e.responseStart, end: e.responseEnd, bytes: e.encodedBodySize } : null; })()");
+    res.sales_first_open = r ? { total_ms: Math.round(t1 - t0), request_start_ms: Math.round(r.start - t0), server_ms: Math.round(r.ttfb),
+      transfer_ms: Math.round(r.transfer), render_after_response_ms: Math.round(t1 - r.end), body_kio: +(r.bytes / 1024).toFixed(1),
+      note: "temps de page prête mesuré par sondage (100 ms) : borne haute du rendu" } : { invalid: "requête d'analyse non observée" };
+  }
   if (!ONLY || ONLY === "heap") {
     // tas après ramasse-miettes (Runtime.getHeapUsage, comme L05 et L09-BIS), TOUJOURS mesuré sur la synthèse ;
     // référence prise après un premier tour des six vues (modules chargés à la demande), puis 50 et 100 navigations
