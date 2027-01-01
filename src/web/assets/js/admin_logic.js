@@ -101,7 +101,8 @@ export function adminError(e) {
   if (st === 404) return "Ce membre ou cette organisation n'est plus accessible : la liste a été relue.";
   if (st === 403) return "Votre rôle ne permet plus cette action : les droits ont été relus.";
   if (st === 401) return "Votre session est terminée : reconnectez-vous.";
-  if (st === 400 && /password/i.test(msg)) return "Le mot de passe actuel est incorrect.";
+  if (st === 400 && (e?.code === "current_password_incorrect" || /password/i.test(msg))) return "Le mot de passe actuel est incorrect.";
+  if (st === 429 && e?.code === "password_change_rate_limited") return msg;
   if (st === 422) return "La valeur saisie n'est pas acceptée (adresse, rôle ou longueur).";
   if (st === 429) return "Trop de tentatives : réessayez dans quelques minutes.";
   return "L'opération n'a pas abouti. Réessayez ; si le problème continue, contactez l'administrateur de la plateforme.";

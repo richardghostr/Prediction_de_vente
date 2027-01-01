@@ -34,6 +34,9 @@ INVITATION_TTL_SECONDS = 72 * 60 * 60
 AUTH_WINDOW_SECONDS = 15 * 60
 AUTH_MAX_FAILURES = 10
 AUTH_IP_MAX_FAILURES = 100
+# M06-L09-SEC (SEC-B) : échecs de vérification du mot de passe ACTUEL lors d'un changement, par compte authentifié,
+# sur la même fenêtre glissante que la connexion. Plus bas que AUTH_MAX_FAILURES : l'appelant détient déjà une session.
+PASSWORD_CHANGE_MAX_FAILURES = 5
 DB_SCHEMA_VERSION = 1
 ROLES = ("viewer", "analyst", "org_admin")
 ROLE_RANK = {"viewer": 1, "analyst": 2, "org_admin": 3}
@@ -529,21 +532,51 @@ def authenticate_credentials(email: str, password: str, remote_address: str) -> 
     }
 
 
+def _password_change_bucket(user_id: str) -> str:
+    return _digest("password-change:" + user_id)
+
+
 def change_password(user_id: str, current_password: str, new_password: str) -> tuple[str, str]:
-    encoded_new = hash_password(new_password)
-    with connection() as db:
-        row = db.execute("SELECT password_hash,status FROM users WHERE id=?", (user_id,)).fetchone()
-    if not row or row["status"] != "active" or not verify_password(current_password, row["password_hash"]):
-        raise InvalidCredentials("Current password is incorrect")
+    """Change le mot de passe d'un compte authentifié (M02), avec limitation des échecs (M06-L09-SEC, SEC-B).
+
+    Limitation par compte (jamais par adresse réseau, jamais partagée avec la connexion) : au plus
+    `PASSWORD_CHANGE_MAX_FAILURES` échecs de vérification du mot de passe actuel sur `AUTH_WINDOW_SECONDS` glissantes,
+    puis `RateLimitExceeded(retry_after)` jusqu'à ce que l'échec le plus ancien sorte de la fenêtre (aucun blocage
+    permanent). Une place est réservée AVANT la vérification Argon2 (même mécanisme que la connexion), ce qui tient
+    la limite entre sessions, fils et processus partageant la base. Une réussite efface le compteur du compte.
+    Le contrat M02 est inchangé : toutes les sessions du compte sont supprimées, une nouvelle session est émise."""
+    bucket = _password_change_bucket(user_id)
     now = time.time()
+    with connection(write=True) as db:
+        db.execute("DELETE FROM auth_attempts WHERE ABS(attempted_at)<?", (now - 24 * 60 * 60,))
+        retry_after = _bucket_retry_after(db, bucket, now, PASSWORD_CHANGE_MAX_FAILURES)
+        if retry_after:
+            raise RateLimitExceeded(retry_after)
+        row = db.execute("SELECT password_hash,status FROM users WHERE id=?", (user_id,)).fetchone()
+        cursor = db.execute("INSERT INTO auth_attempts(bucket_hash,attempted_at) VALUES(?,?)", (bucket, -now))
+        reservation = [(int(cursor.lastrowid), bucket)]
+    try:
+        with _LOGIN_HASH_LIMIT:
+            valid = bool(row and row["status"] == "active"
+                         and verify_password(current_password, row["password_hash"]))
+            encoded_new = hash_password(new_password) if valid else None
+    except BaseException:
+        _finish_login_attempt(reservation, None, now, "abandoned")
+        raise
+    if not valid:
+        _finish_login_attempt(reservation, None, now, "failed")
+        raise InvalidCredentials("Current password is incorrect")
     with connection(write=True) as db:
         changed = db.execute(
             "UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND status='active'",
-            (encoded_new, now, user_id),
+            (encoded_new, time.time(), user_id),
         ).rowcount
-        if changed != 1:
-            raise InvalidCredentials("Current password is incorrect")
-        db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+        if changed == 1:
+            db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+    if changed != 1:
+        _finish_login_attempt(reservation, None, now, "abandoned")
+        raise InvalidCredentials("Current password is incorrect")
+    _finish_login_attempt(reservation, bucket, now, "success")
     return create_session(user_id)
 
 

@@ -138,11 +138,27 @@ def me(request: Request):
 
 @router.post("/change-password")
 def change_password(body: ChangePasswordPayload, request: Request, response: Response):
+    """Changement de mot de passe (session + CSRF exigés par le middleware). M06-L09-SEC (SEC-B) : échecs limités par
+    compte (429 + Retry-After) ; messages en français ; ni mot de passe ni empreinte dans l'audit."""
     principal = principal_from_request(request)
     try:
         token, csrf = auth.change_password(principal.id, body.current_password, body.new_password)
+    except auth.RateLimitExceeded as exc:
+        _audit(request, actor_id=principal.id, action="auth.password_change", result="denied",
+               reason_code="rate_limited")
+        minutes = max(1, -(-exc.retry_after // 60))
+        raise HTTPException(429, {
+            "code": "password_change_rate_limited",
+            "message": "Trop d'essais du mot de passe actuel. Réessayez dans "
+                       f"{minutes} minute{'s' if minutes > 1 else ''} ; votre session reste ouverte.",
+            "retry_after": exc.retry_after,
+        }, headers={"Retry-After": str(exc.retry_after), "Cache-Control": "no-store"}) from exc
     except auth.InvalidCredentials as exc:
-        raise HTTPException(400, "Current password is incorrect") from exc
+        _audit(request, actor_id=principal.id, action="auth.password_change", result="denied",
+               reason_code="credentials_rejected")
+        raise HTTPException(400, {"code": "current_password_incorrect",
+                                  "message": "Le mot de passe actuel est incorrect."},
+                            headers={"Cache-Control": "no-store"}) from exc
     _set_session_cookies(response, token, csrf)
     _audit(request, actor_id=principal.id, action="auth.password_change", result="success")
     return {"status": "password_changed"}

@@ -73,6 +73,9 @@ test("erreurs M02 traduites sans détail interne", () => {
   assert.match(A.adminError({ status: 409, message: "An organization must retain at least one active administrator" }), /au moins un administrateur/);
   assert.match(A.adminError({ status: 409, message: "User is already a member of this organization" }), /déjà à un membre/);
   assert.match(A.adminError({ status: 400, message: "Current password is incorrect" }), /actuel est incorrect/);
+  assert.match(A.adminError({ status: 400, code: "current_password_incorrect", message: "Le mot de passe actuel est incorrect." }), /actuel est incorrect/);
+  assert.equal(A.adminError({ status: 429, code: "password_change_rate_limited", message: "Trop d'essais du mot de passe actuel. Réessayez dans 3 minutes ; votre session reste ouverte." }),
+    "Trop d'essais du mot de passe actuel. Réessayez dans 3 minutes ; votre session reste ouverte.");
   assert.doesNotMatch(A.adminError({ status: 500, message: "Traceback /srv/app.py" }), /Traceback|srv/);
 });
 
