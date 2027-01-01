@@ -1,17 +1,18 @@
 # Module 06 (UX/UI) — index des documents
 
-État au 01/01/2027 : lots L00 à L10 livrés sur la branche `feature/module-06-ux-ui` (PR brouillon #32) et ses
-branches de lot ; L10 sur `feature/m06-l10` (PR brouillon #35). **L11 non commencé**, soumis à l'autorisation du
-propriétaire. Point d'entrée conseillé : `RAPPORT_L10.md`, puis `MATRICE_RECETTE_GLOBALE.md` et
-`REGISTRE_DEFAUTS_UX.md`.
+État au 02/01/2027 : lots L00 à L10 livrés sur la branche `feature/module-06-ux-ui` (PR brouillon #32) et ses
+branches de lot ; L10 puis L10-BIS sur `feature/m06-l10` (PR brouillon #35). **L11 non commencé**, soumis à
+l'autorisation du propriétaire. Point d'entrée conseillé : `RAPPORT_L10_BIS.md`, puis `RAPPORT_L10.md`,
+`MATRICE_RECETTE_GLOBALE.md` et `REGISTRE_DEFAUTS_UX.md`.
 
 ## État et décisions
 
 | Document | Rôle |
 |---|---|
-| `RAPPORT_L10.md` | Dernier rapport : recette globale, verdicts, défauts ouverts, avis sur L11 |
+| `RAPPORT_L10_BIS.md` | Dernier rapport : finitions L10-BIS, mémoire, UX-59, recettes rejouées, conditions de L11 |
+| `RAPPORT_L10.md` | Recette globale L10, verdicts, défauts ouverts, avis sur L11 |
 | `MATRICE_RECETTE_GLOBALE.md` | Recettes, suites et audits rattachés au SHA candidat |
-| `REGISTRE_DEFAUTS_UX.md` | Tous les défauts UX-01 … UX-114, statut et preuve |
+| `REGISTRE_DEFAUTS_UX.md` | Tous les défauts UX-01 … UX-128, statut et preuve |
 | `DECISIONS_ARCHITECTURE.md` | Décisions D-M06-… |
 | `PLAN_IMPLEMENTATION.md`, `PLAN_VALIDATION.md` | Plan des lots et critères de validation (V-…) |
 | `DECISION_CAPACITES_ABSENTES_L09.md` | Capacités absentes, déclarées comme telles |
@@ -22,7 +23,7 @@ propriétaire. Point d'entrée conseillé : `RAPPORT_L10.md`, puis `MATRICE_RECE
 system, Synthèse) · `RAPPORT_L04.md` (accessibilité, responsive) · `RAPPORT_L05.md` (Approvisionner) ·
 `RAPPORT_L06.md` (analyses des ventes) · `RAPPORT_L07.md` (Prévoir) · `RAPPORT_L08.md` (données, imports) ·
 `RAPPORT_L09.md` (compte, administration) · `RAPPORT_L09_SEC.md` (corrections M02 ciblées) · `RAPPORT_L09_BIS.md`
-(référentiel produits) · `RAPPORT_L10.md`.
+(référentiel produits) · `RAPPORT_L10.md` · `RAPPORT_L10_BIS.md`.
 
 ## Audit final L10
 
@@ -52,3 +53,14 @@ system, Synthèse) · `RAPPORT_L04.md` (accessibilité, responsive) · `RAPPORT_
 `MATRICE_ACCESSIBILITE.md` (L04) · `MATRICE_TESTS_REFERENTIEL.md` · `PROTOCOLE_PERF_L09_BIS.md` ·
 `RESULTATS_PERF_L09_BIS.md` · `SCENARIOS_L08_A_E.md` · `INVENTAIRE_FRONTEND.md` · `INVENTAIRE_ECRITURES_M02.md` ·
 `MIGRATION_IDENTITE_V2.md` · `NOTE_L09_BIS.md` · `NOTE_PASSWORD_RESET.md` · `AUDIT_UX_UI.md` (L00).
+
+## Finitions L10-BIS
+
+| Document | Lot |
+|---|---|
+| `AUDIT_VISUEL_L10_BIS.md` | §2 audit des 32 vues, lots A-F |
+| `PROTOCOLE_MEMOIRE_L10_BIS.md` (gelé avant mesure), `RESULTATS_MEMOIRE_L10_BIS.json` | G — UX-101 |
+| `ETUDE_UX59_L10_BIS.md`, `RESULTATS_UX59_L10_BIS.json` | H — UX-59 |
+| `GRAINES_RECETTE_M06.md` | I — graines de recette 60601-60610 réservées avant usage |
+| `DEMONSTRATION_AUTONOME.md` | I, J — démonstration sur le scénario commercial synthétique |
+| `revue_l10_bis/index.html` | K — galerie avant / après et scénario commercial, hors ligne |
