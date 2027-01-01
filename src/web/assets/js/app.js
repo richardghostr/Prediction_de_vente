@@ -35,8 +35,9 @@ const VIEWS = {
   data: { mod: lazyView(() => import("./views/data.js")) },
   fill: { mod: lazyView(() => import("./views/fill.js")) },
   // M06-L09 : compte (tout utilisateur) et administration (droits vérifiés par le serveur à chaque lecture)
-  account: { mod: lazyView(() => import("./views/account.js")) },
-  admin: { mod: lazyView(() => import("./views/admin.js")) },
+  // M06-L09-SEC : `perimeter` = ces pages ne portent ni sur un magasin ni sur une période de ventes
+  account: { mod: lazyView(() => import("./views/account.js")), perimeter: "account" },
+  admin: { mod: lazyView(() => import("./views/admin.js")), perimeter: "organization" },
 };
 const HORIZONS = [7, 14, 28];
 const SCOPE_SHOWN = 6;          // magasins listés sans recherche (jamais de liste illimitée)
@@ -390,9 +391,25 @@ function selectStore(code) {
   location.hash = href(state.view, p);
 }
 
+/** Périmètre réel des pages de compte et d'administration (SEC-E) : jamais de magasin ni de date de ventes, qui
+ *  laisseraient croire qu'une action d'organisation est limitée au magasin sélectionné. */
+function perimeterStatus(kind) {
+  if (kind === "account") {
+    return `<div class="scope-row"><p class="scope-field adm-scope" role="note">${icon("info")}<span>Périmètre : votre compte personnel, dans toutes vos organisations. Le magasin et les dates de ventes ne s'appliquent pas ici.</span></p></div>`;
+  }
+  // organisation demandée, sinon celle de l'espace ouvert (c'est celle que la page d'administration affiche)
+  const sp = state.spaces.find((x) => x.id === state.space);
+  const id = state.params.org || sp?.organization_id;
+  const name = (state.session?.organizations || []).find((o) => o.organization_id === id)?.organization_name
+    || state.spaces.find((x) => x.organization_id === id)?.organization_name;
+  const who = name ? `l'organisation « ${esc(name)} » entière` : "l'organisation choisie, entière";
+  return `<div class="scope-row"><p class="scope-field adm-scope" role="note">${icon("info")}<span>Périmètre : ${who}, tous ses espaces et tous ses magasins. Le magasin sélectionné et les dates de ventes ne s'appliquent pas à l'administration.</span></p></div>`;
+}
+
 function scopeStatus() {
-  const { s, item, selected, multi, applies } = scopeState();
   const v = VIEWS[state.view];
+  if (v?.perimeter) return perimeterStatus(v.perimeter);
+  const { s, item, selected, multi, applies } = scopeState();
   const label = selected ? storeName(selected) : "Tout le réseau";
   const parts = [];
   if (s.has_data && multi) {

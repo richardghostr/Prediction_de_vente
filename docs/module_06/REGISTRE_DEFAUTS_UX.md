@@ -243,10 +243,31 @@ Ouverts : UX-59 (réserve, inchangé) ; catégories (D-M06-90, décision M03) ; 
 | UX-26 | Pas de profil ni de changement de mot de passe | **partiellement résolu** : Mon compte (profil réel, préférences, changement authentifié M02, session, droits). Mot de passe oublié, réinitialisation par un administrateur, liste des sessions et modification du profil restent absents (M02, `DECISION_CAPACITES_ABSENTES_L09.md`) |
 | UX-74 | Après un lien de la barre latérale, le focus retombe sur `body` (barre reconstruite) : la tabulation repart du haut du document | **résolu** : focus perdu → contenu principal (`#view`) ; défaut L02 révélé par le contrôle L09 de l'audit |
 | UX-75 | Sur téléphone, une nouvelle page s'ouvre avec le défilement de la précédente (la fenêtre défile, pas `#view`) | **résolu** : défilement remis en haut au changement d'espace, de vue ou d'onglet ; défaut L04 révélé par l'audit complet (case sous la barre supérieure à 320 px) |
-| UX-76 | `GET /api/spaces` : 3,9 s pour un compte voyant 1 110 espaces (`auth.accessible_spaces` relit chaque espace) | **ouvert, réserve** (code M02, non modifié) ; l'administration ne relit plus cette liste |
+| UX-76 | `GET /api/spaces` : 3,9 s pour un compte voyant 1 110 espaces (`auth.accessible_spaces` relit chaque espace) | **résolu en L09-SEC** (SEC-D : 1 000 espaces 3 159 → 521 ms en HTTP, 1 connexion SQLite au lieu de 1 001 ; voir `RAPPORT_L09_SEC.md` §6). Historique L09 : **ouvert, réserve** (code M02, non modifié) ; l'administration ne relit plus cette liste |
 | UX-77 | Onglet Espaces : relecture complète de `/api/spaces` à chaque affichage (4,7 s à 1 110 espaces) | **résolu** (liste de la coquille : 124 ms) |
 | UX-78 | `/api/account` : espaces comptés en relisant chaque espace (4,5 s à 1 110 espaces) | **résolu** avant livraison (une requête SQL : 14 ms) |
 | UX-79 | Import à 390 px (`l08/04-importer-mobile.png`) : tableau des tables défilant horizontalement, textes longs d'un bloc | **résolu** (L09-A B) : tableau empilé avec libellés, sections dépliables ; capture `l09/15` |
 | UX-80 | Rapport L08 : P-14 décrit comme « historique » alors que P-14 est la saisie des relevés d'inventaire | **résolu** (correction documentaire, `RAPPORT_L08.md` §4) ; parcours fiche → relevé → retour vérifié (recette B19) |
 
 Rappel : UX-60 résolu en L08 (`b4afe56`), rien de plus dans M03. UX-59 inchangé (réserve). Constats M02 hors registre UX : aucune limitation de débit sur `change-password` ; `workspaces/assign` répond 500 sans audit (`DECISION_CAPACITES_ABSENTES_L09.md` §3).
+
+## L09-SEC — consolidation administrative et sécurité (01/01/2027)
+
+| ID | Défaut | Statut |
+|---|---|---|
+| UX-76 | Liste des espaces lente (M02) | **résolu** (ci-dessus) |
+| UX-81 | Paramètres : le sélecteur d'espace n'a pas de largeur maximale ; avec un nom long, page de 543 px à 390 px (et 542 px au zoom 400 %) | **résolu** (défaut L09 révélé par l'audit L09-SEC sur une organisation aux noms longs ; largeur bornée `.adm-org`) |
+| UX-82 | Administration et Mon compte affichent le sélecteur de magasin et « Ventes connues jusqu'au … » : une action d'organisation peut sembler limitée au magasin | **résolu** (bandeau du périmètre réel, D-M06-105) |
+| UX-83 | Liste d'invitations : historique accepté sans fin sur mobile, aucune recherche ni pagination | **résolu** (en attente d'abord, historique repliable, filtre, recherche, pagination serveur) |
+| UX-84 | Après une révocation réussie, la ligne quitte la liste : le focus serait retombé sur `body` | **résolu avant livraison** (focus sur « En attente ») |
+| UX-85 | Adresses des membres coupées à chaque caractère (colonne réduite à ~72 px à 768 px, 11 car./ligne à 1 366 px avec la note « dernier administrateur ») | **résolu** (finalisation L09-SEC, `1b4c633` : coupure aux points naturels, largeurs minimales, empilement jusqu'à 960 px ; `ux85_membres.mjs` avant 54/58, après 58/58) |
+
+### Sécurité (M02) — registre L09-SEC
+
+| ID | Défaut | Statut |
+|---|---|---|
+| SEC-L09-A | `POST /api/security/workspaces/{slug}/assign` : rattachement appliqué puis 500 sans audit | **résolu** (SEC-A, test de reproduction permanent) |
+| SEC-L09-B | `change-password` sans limitation des échecs | **résolu** (SEC-B) |
+| SEC-L09-C | Invitation impossible à révoquer (72 h de validité sans recours) | **résolu** (SEC-C) |
+| SEC-L09-D | `change_membership` et `create_invitation` vérifiaient le rôle de l'auteur avant la transaction d'écriture | **résolu** (`1e97f7f` : droit revérifié dans la transaction ; caractérisation 20 échecs avant, 22/22 après) |
+| SEC-L09-E | Audit écrit après validation pour les écritures M02 (invitation, rôle, retrait, organisation, désactivation, acceptation, mot de passe) | **résolu** (`1e97f7f` : audit dans la même transaction, 503 si impossible ; inventaire `INVENTAIRE_ECRITURES_M02.md` ; connexion / déconnexion et trace de route restent après coup, documentées) |

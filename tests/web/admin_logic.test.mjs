@@ -65,7 +65,17 @@ test("retrait : compte conservé, sessions fermées, nombre d'espaces", () => {
 test("statuts d'invitation : seulement ceux que le serveur connaît", () => {
   assert.equal(A.invitationStatus("pending").label, "En attente");
   assert.equal(A.invitationStatus("expired").label, "Expirée");
-  assert.equal(A.invitationStatus("revoked").label, "statut inconnu");
+  assert.equal(A.invitationStatus("revoked").label, "Révoquée");                 // état réel du serveur (SEC-C)
+  const fmt = (x) => x;
+  assert.equal(A.invitationDeadline({ status: "revoked", revoked_at: "R", revoked_by: "Ana" }, fmt), "révoquée le R par Ana");
+  assert.equal(A.invitationDeadline({ status: "accepted", accepted_at: "A", membership_active: false }, fmt), "acceptée le A ; accès retiré depuis");
+  assert.equal(A.invitationDeadline({ status: "accepted", accepted_at: "A", membership_active: true }, fmt), "acceptée le A ; accès actif");
+  assert.equal(A.invitationDeadline({ status: "pending", expires_at: "E" }, fmt), "expire le E");
+  const rs = A.revocationSummary({ invitation: { email: "x@example.invalid", role: "viewer", status: "pending" }, organization: "Org" });
+  assert.ok(rs.lines.some((l) => l.includes("x@example.invalid")) && rs.lines.some((l) => l.includes("« Org »")));
+  assert.ok(rs.consequences.some((c) => /Aucun compte ni aucun accès existant/.test(c)) && rs.blocked === null);
+  assert.match(A.revocationSummary({ invitation: { email: "x", role: "viewer", status: "accepted" }, organization: "O" }).blocked, /en attente/);
+  assert.match(A.adminError({ status: 409, code: "invitation_not_pending", message: "Cette invitation est déjà révoquée." }), /déjà révoquée/);
   assert.equal(A.invitationStatus("sent").label, "statut inconnu");
 });
 
@@ -73,6 +83,9 @@ test("erreurs M02 traduites sans détail interne", () => {
   assert.match(A.adminError({ status: 409, message: "An organization must retain at least one active administrator" }), /au moins un administrateur/);
   assert.match(A.adminError({ status: 409, message: "User is already a member of this organization" }), /déjà à un membre/);
   assert.match(A.adminError({ status: 400, message: "Current password is incorrect" }), /actuel est incorrect/);
+  assert.match(A.adminError({ status: 400, code: "current_password_incorrect", message: "Le mot de passe actuel est incorrect." }), /actuel est incorrect/);
+  assert.equal(A.adminError({ status: 429, code: "password_change_rate_limited", message: "Trop d'essais du mot de passe actuel. Réessayez dans 3 minutes ; votre session reste ouverte." }),
+    "Trop d'essais du mot de passe actuel. Réessayez dans 3 minutes ; votre session reste ouverte.");
   assert.doesNotMatch(A.adminError({ status: 500, message: "Traceback /srv/app.py" }), /Traceback|srv/);
 });
 
@@ -105,4 +118,14 @@ test("calendrier : déclaration manuelle validée avant envoi (le serveur revali
   const op = A.calendarEntryFromForm({ kind: "open", start: "2027-05-01", end: "2027-05-01", known_since: today, today, storeKey: "magasin", store: "Café" });
   assert.equal(op.entry.magasin, "Café");
   assert.match(A.calendarEntryFromForm({ kind: "hidden", known_since: today, today }).error, /inconnu/);
+});
+
+test("UX-85 : segments d'adresse aux points naturels, adresse reconstituée à l'identique", async () => {
+  const { mailSegments } = await import("../../src/web/assets/js/admin_logic.js");
+  const cases = ["a@b.c", "jean-françois.dupont+achats@sous-domaine.example.invalid",
+    "très.long.prénom_composé-de-plusieurs-mots-sans-espace@exemple-d-entreprise-régionale.example.invalid",
+    "名前@例え.example.invalid", "", "sans-arobase"];
+  for (const e of cases) assert.equal(mailSegments(e).join(""), e);
+  assert.deepEqual(mailSegments("ab.cd@ef.gh"), ["ab", ".cd@", "ef", ".gh"]);
+  assert.deepEqual(mailSegments(null), []);
 });

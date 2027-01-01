@@ -145,3 +145,29 @@ Deux défauts préexistants ont été trouvés par ces contrôles puis corrigés
 Tableaux d'administration : en-têtes de colonne et de ligne, légende masquée, affichage empilé sous 640 px avec le libellé de chaque valeur. Messages d'état en `role="status"` ou `role="alert"`. Les préférences sont groupées par `fieldset`/`legend`. Le réglage « animations » suit celui du système : il n'est pas simulé.
 
 Lecteur d'écran réel : NVDA n'est **pas installé** sur le poste (vérifié dans `Program Files` et dans le registre des désinstallations). Il n'a pas été installé. Cet essai reste **non réalisé**.
+
+## 10. Résultats L09-SEC (01/01/2027)
+
+`a11y_m06_l04.mjs` appelle `secAudit` depuis `adminAudit`. Il crée 27 invitations synthétiques `a11y-sec-…` dans
+l'organisation QA, les contrôle, puis révoque celles qui restent en attente (aucune suppression). Configurations :
+1 366 px clair, 390 px clair, 390 px sombre.
+
+- Bandeau de périmètre : sur Administration et Mon compte, le magasin et la date de ventes sont remplacés par le
+  périmètre réel (organisation entière / compte personnel).
+- Invitations : liste « En attente » titrée, compteur en `role="status"`, pagination par boutons nommés, focus
+  conservé sur la page demandée ; historique en `<details>` ouvert au clavier (Entrée), filtre étiqueté.
+- Confirmation de révocation : fenêtre nommée, destinataire, organisation et rôle cités, focus initial sur
+  « Annuler », Échap ferme et rend le focus au bouton d'origine ; après une révocation réelle, message en
+  `role="status"` et focus sur le titre « En attente ».
+- Zoom 200 / 400 % de la page Membres : couvre désormais la section invitations. UX-81 (sélecteur d'espace des
+  paramètres trop large à 390 px et à 400 %) trouvé puis corrigé.
+- Dernier administrateur : explication textuelle dans la ligne, pas seulement un bouton désactivé.
+
+**Rapide : 49/49, 0 constat** (`captures/l09_sec/audit_l09sec_rapide.json`) ; **négatif : 13/13**
+(`audit_l09sec_negatif.json`, chaque défaut injecté est détecté) ; **complet : 49/49, 0 constat, 489 configurations**
+(`audit_l09sec_complet.json`, 465 s).
+
+Constat non bloquant UX-85 (adresses coupées à chaque caractère dans le tableau des membres, P3) : **résolu** à la
+finalisation (coupure aux points naturels, empilement jusqu'à 960 px ; `ux85_membres.mjs` avant 54/58, après 58/58).
+Audit après finalisation : **négatif 13/13, complet 49/49, 0 constat, 489 configurations**
+(`captures/l09_sec_fin/a11y_fin_*.json`). Lecteur d'écran réel : toujours **non réalisé** (NVDA absent, non installé).

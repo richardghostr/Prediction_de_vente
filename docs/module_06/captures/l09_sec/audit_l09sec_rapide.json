@@ -1,0 +1,256 @@
+{
+ "name": "a11y_m06_l04",
+ "ok": 49,
+ "total": 49,
+ "configs": 201,
+ "seconds": 289,
+ "findings_by_rule": {},
+ "checks": [
+  {
+   "id": "Approvisionner : fiche ouverte depuis la file (inventaire synthétique)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1.4.13 : info-bulle de la projection au clavier (flèche), annoncée, masquée par Échap, focus conservé",
+   "ok": true,
+   "detail": "{\"shown\":{\"vis\":true,\"live\":\"dim. 24 août, stock projeté 0 pièce, ventes perdues projetées 4,8 pièces\",\"focus\":true},\"hidden\":{\"vis\":false,\"live\":\"\",\"focus\":true}}"
+  },
+  {
+   "id": "décision : choix groupés et nommés (fieldset + légende)",
+   "ok": true,
+   "detail": "{\"radios\":5,\"grouped\":true}"
+  },
+  {
+   "id": "simulateur : saisie invalide signalée (état, message relié au champ, aria-invalid, focus)",
+   "ok": true,
+   "detail": "{\"state\":\"invalide\",\"invalid\":\"true\",\"msg\":\"Quantité commandée : au moins 0.\",\"desc\":\"sim-e-quantity\",\"focus\":true}"
+  },
+  {
+   "id": "simulateur : résultat affiché avec un état explicite",
+   "ok": true,
+   "detail": "disponible"
+  },
+  {
+   "id": "UX-45 : « j » passe à la référence suivante, puis reste sans effet une fois les raccourcis à une touche désactivés",
+   "ok": true,
+   "detail": "{\"h0\":\"#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001\",\"h1\":\"#/recette-l10-supermarche-2/stocks?tab=produits&p=M1%7CFROM-KG\",\"h2\":\"#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001\",\"h3\":\"#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001\"}"
+  },
+  {
+   "id": "mobile : fiche plein écran (focus sur son titre), retour à la file avec filtre conservé et focus sur la ligne",
+   "ok": true,
+   "detail": "{\"key\":\"M1|YAOURT\",\"opened\":true,\"h\":\"#/recette-l10-supermarche-2/stocks?tab=produits&store=M1\",\"row\":\"M1|YAOURT\"}"
+  },
+  {
+   "id": "projection entièrement nulle : résumé compact (« nul »), chronologie, tableau complet et bouton « Afficher la courbe »",
+   "ok": true,
+   "detail": "{\"shown\":true,\"txt\":\"Stock projeté nul pendant toute la période calculée, du 23 août 2025 au 3 oct. 2025 (42 jours) : aucune réception connue ne le reconstitue.\\n\\n22 août 2025 · Dernier relevé réel : 0 pièce\\n23 août 2025 · Décision (début de la projection publiée)\\n24 août 2025 · Rupture projetée\\"
+  },
+  {
+   "id": "projection entièrement nul : graphique nommé et tracé, tableau complet, aucune valeur technique",
+   "ok": true,
+   "detail": "{\"chart\":true,\"drawn\":true,\"rows\":43,\"bad\":false,\"neg\":false}"
+  },
+  {
+   "id": "projection avec relevé négatif : jamais en forme compacte (la courbe est gardée)",
+   "ok": true,
+   "detail": "{\"shown\":false,\"txt\":\"\",\"items\":0,\"rows\":43,\"btn\":false}"
+  },
+  {
+   "id": "projection relevé négatif : graphique nommé et tracé, tableau complet, aucune valeur technique, valeur négative affichée telle quelle et signalée",
+   "ok": true,
+   "detail": "{\"chart\":true,\"drawn\":true,\"rows\":43,\"bad\":false,\"neg\":true}"
+  },
+  {
+   "id": "administration 1366 px : fenêtre de rôle nommée, focus dedans, récapitulatif « passera du rôle », Échap ferme et rend le focus au bouton",
+   "ok": true,
+   "detail": "{\"inside\":true,\"recap\":\"Synthetic Analyst passera du rôle Analyste au rôle Lecteur dans l'organisation «\",\"name\":\"layer-t-1798796558720\",\"back\":true}"
+  },
+  {
+   "id": "administration 1366 px : retrait, focus initial sur « Annuler » (action destructive jamais par défaut), Échap rend le focus",
+   "ok": true,
+   "detail": "{\"rm\":true,\"rmBack\":true}"
+  },
+  {
+   "id": "calendrier 1366 px : déclaration incomplète refusée avant envoi, message explicite",
+   "ok": true,
+   "detail": "Choisissez au moins un jour de la semaine."
+  },
+  {
+   "id": "mot de passe 1366 px : confirmation différente refusée avant envoi ; autocomplete current/new-password",
+   "ok": true,
+   "detail": "{\"err\":\"Les deux saisies du nouveau mot de passe sont différentes.\",\"ac\":[\"current-password\",\"new-password\",\"new-password\"]}"
+  },
+  {
+   "id": "administration 390 px : fenêtre de rôle nommée, focus dedans, récapitulatif « passera du rôle », Échap ferme et rend le focus au bouton",
+   "ok": true,
+   "detail": "{\"inside\":true,\"recap\":\"Synthetic Analyst passera du rôle Analyste au rôle Lecteur dans l'organisation «\",\"name\":\"layer-t-1798796564084\",\"back\":true}"
+  },
+  {
+   "id": "administration 390 px : retrait, focus initial sur « Annuler » (action destructive jamais par défaut), Échap rend le focus",
+   "ok": true,
+   "detail": "{\"rm\":true,\"rmBack\":true}"
+  },
+  {
+   "id": "calendrier 390 px : déclaration incomplète refusée avant envoi, message explicite",
+   "ok": true,
+   "detail": "Choisissez au moins un jour de la semaine."
+  },
+  {
+   "id": "mot de passe 390 px : confirmation différente refusée avant envoi ; autocomplete current/new-password",
+   "ok": true,
+   "detail": "{\"err\":\"Les deux saisies du nouveau mot de passe sont différentes.\",\"ac\":[\"current-password\",\"new-password\",\"new-password\"]}"
+  },
+  {
+   "id": "SEC : 27 invitations synthétiques créées pour l'essai (aucun envoi)",
+   "ok": true,
+   "detail": "27"
+  },
+  {
+   "id": "SEC 1366 light : administration = périmètre de l'organisation entière, ni magasin ni date de ventes",
+   "ok": true,
+   "detail": "{\"txt\":\"Périmètre : l'organisation « Synthetic L03 Org A » entière, tous ses espaces et tous ses magasins. Le magasin sélectionné et les dates de ventes ne s'appliquent pas à l'administration.\",\"store\":false,\"sales\":false}"
+  },
+  {
+   "id": "SEC 1366 light : pagination « Page suivante », page 2 affichée, focus conservé sur la pagination",
+   "ok": true,
+   "detail": "{\"on\":true,\"txt\":\"Page précédente\"}"
+  },
+  {
+   "id": "SEC 1366 light : révocation — focus initial sur « Annuler », organisation et destinataire nommés, conséquences, Échap rend le focus",
+   "ok": true,
+   "detail": "{\"cancel\":true,\"named\":true,\"back\":true}"
+  },
+  {
+   "id": "SEC 1366 light : historique ouvert au clavier (Entrée), filtre « Révoquées » appliqué",
+   "ok": true,
+   "detail": "{\"open\":true,\"rows\":25}"
+  },
+  {
+   "id": "SEC 390 light : administration = périmètre de l'organisation entière, ni magasin ni date de ventes",
+   "ok": true,
+   "detail": "{\"txt\":\"Périmètre : l'organisation « Synthetic L03 Org A » entière, tous ses espaces et tous ses magasins. Le magasin sélectionné et les dates de ventes ne s'appliquent pas à l'administration.\",\"store\":false,\"sales\":false}"
+  },
+  {
+   "id": "SEC 390 light : pagination « Page suivante », page 2 affichée, focus conservé sur la pagination",
+   "ok": true,
+   "detail": "{\"on\":true,\"txt\":\"Page précédente\"}"
+  },
+  {
+   "id": "SEC 390 light : révocation — focus initial sur « Annuler », organisation et destinataire nommés, conséquences, Échap rend le focus",
+   "ok": true,
+   "detail": "{\"cancel\":true,\"named\":true,\"back\":true}"
+  },
+  {
+   "id": "SEC 390 light : révocation appliquée, annoncée, focus sur « En attente », historique compté",
+   "ok": true,
+   "detail": "{\"focus\":\"ip-h\",\"toast\":true,\"sum\":\"Historique des invitations : 11 acceptées, 0 expirée, 56 révoquées\",\"before\":25}"
+  },
+  {
+   "id": "SEC 390 light : historique ouvert au clavier (Entrée), filtre « Révoquées » appliqué",
+   "ok": true,
+   "detail": "{\"open\":true,\"rows\":25}"
+  },
+  {
+   "id": "SEC 390 dark : administration = périmètre de l'organisation entière, ni magasin ni date de ventes",
+   "ok": true,
+   "detail": "{\"txt\":\"Périmètre : l'organisation « Synthetic L03 Org A » entière, tous ses espaces et tous ses magasins. Le magasin sélectionné et les dates de ventes ne s'appliquent pas à l'administration.\",\"store\":false,\"sales\":false}"
+  },
+  {
+   "id": "SEC 390 dark : pagination « Page suivante », page 2 affichée, focus conservé sur la pagination",
+   "ok": true,
+   "detail": "{\"on\":true,\"txt\":\"Page précédente\"}"
+  },
+  {
+   "id": "SEC 390 dark : révocation — focus initial sur « Annuler », organisation et destinataire nommés, conséquences, Échap rend le focus",
+   "ok": true,
+   "detail": "{\"cancel\":true,\"named\":true,\"back\":true}"
+  },
+  {
+   "id": "SEC 390 dark : historique ouvert au clavier (Entrée), filtre « Révoquées » appliqué",
+   "ok": true,
+   "detail": "{\"open\":true,\"rows\":25}"
+  },
+  {
+   "id": "SEC : Mon compte = périmètre personnel, sans sélecteur de magasin",
+   "ok": true,
+   "detail": "{\"txt\":\"Périmètre : votre compte personnel, dans toutes vos organisations. Le magasin et les dates de ventes ne s'appliquent pas ici.\",\"store\":false}"
+  },
+  {
+   "id": "SEC : invitations d'essai restantes révoquées (aucune laissée en attente)",
+   "ok": true,
+   "detail": "26"
+  },
+  {
+   "id": "lecteur : aucune entrée Administration ; adresse forcée = refus expliqué, aucune liste de membres",
+   "ok": true,
+   "detail": "{\"rows\":false,\"nav\":false}"
+  },
+  {
+   "id": "palette : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "menu des espaces : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "membres : le lien « Membres et accès » ouvre Administration › Membres, focus déplacé dans la page, retour arrière vers l'origine",
+   "ok": true,
+   "detail": "{\"link\":true,\"h\":\"#/recette-l10-supermarche-2/admin?tab=membres\",\"focus\":\"MAIN\",\"inView\":true,\"back\":\"#/recette-l10-supermarche-2/dashboard\",\"from\":\"#/recette-l10-supermarche-2/dashboard\"}"
+  },
+  {
+   "id": "raccourcis : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "fiche série : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "tiroir de navigation : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "raccourci « 2 » ignoré pendant une saisie (rubrique inchangée, caractère saisi)",
+   "ok": true,
+   "detail": "{\"v\":\"2\",\"inField\":true}"
+  },
+  {
+   "id": "Synthèse : tableau équivalent nommé, mêmes valeurs, contexte conservé",
+   "ok": true,
+   "detail": "{\"caption\":\"Ventes observées et prévues, en kg\",\"rows\":21}"
+  },
+  {
+   "id": "mouvement réduit : préférence lue, aucune transition ni animation",
+   "ok": true,
+   "detail": "{\"matches\":true,\"n\":38,\"moving\":0}"
+  },
+  {
+   "id": "plus de 2 000 magasins (simulé, 2500) : liste dite partielle, dernier magasin trouvé, choisi et conservé par lien",
+   "ok": true,
+   "detail": "{\"note\":\"Liste partielle : 2 000 premiers codes sur 2 500 ; la recher\",\"found\":true,\"h\":\"#/recette-l10-supermarche-2/forecasts?store=S2500\",\"kept\":true}"
+  },
+  {
+   "id": "régions d'annonce présentes (toasts, états)",
+   "ok": true,
+   "detail": "3"
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "audit : aucun écart bloquant",
+   "ok": true,
+   "detail": "0 erreur(s), 0 avertissement(s)"
+  }
+ ],
+ "findings": []
+}

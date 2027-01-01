@@ -1032,6 +1032,27 @@ section[aria-labelledby="dc-next"] ul.list, section[aria-labelledby="pub-csq"] u
 .adm-tabs a:hover { background: var(--surface-2); color: var(--ink); }
 .adm-tabs a.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
 .adm-break { overflow-wrap: anywhere; min-width: 0; }
+/* UX-85 : noms et adresses jamais réduits à une colonne d'un caractère. Coupure d'abord aux points naturels
+   (<wbr> après « @ », avant « . »), puis n'importe où seulement si un segment dépasse la largeur disponible. */
+.adm-name { overflow-wrap: anywhere; min-width: 12ch; }
+.adm-mail { overflow-wrap: anywhere; min-width: 20ch; }
+.adm-note { max-width: 34ch; }
+/* UX-85 : largeurs intermédiaires (tablette, zoom 200 %) : les tableaux des membres et des invitations (six colonnes)
+   passent en disposition empilée dès 960 px au lieu de déborder de leur conteneur (boutons cachés à droite). */
+@media (min-width: 641px) and (max-width: 960px) {
+  table.adm-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.adm-stack, table.adm-stack tbody, table.adm-stack tr, table.adm-stack th, table.adm-stack td { display: block; width: auto; }
+  table.adm-stack tr { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  table.adm-stack td, table.adm-stack th[scope="row"] { border: 0; padding: 2px 0; text-align: left; position: static; background: none; }
+  table.adm-stack td[data-label]::before { content: attr(data-label) " : "; color: var(--ink-3); font-size: 12px; }
+  table.adm-stack .adm-actions { text-align: left; white-space: normal; padding-top: 6px; }
+  table.adm-stack .adm-actions .btn { margin: 4px 6px 0 0; }
+  table.adm-stack .adm-name, table.adm-stack .adm-mail { min-width: 0; }
+  table.adm-stack .adm-note { max-width: none; }
+}
+.adm-subhead { margin: 0; font-size: var(--fs-md, 15px); font-weight: 600; }
+.adm-history { border-top: 1px solid var(--border); }
+.adm-scope { font-size: var(--fs-sm); color: var(--ink-2); }
 .adm-org { min-width: 220px; max-width: 360px; }
 .adm-org .select { width: 100%; }
 .adm-filters .field { min-width: 160px; }
@@ -1062,6 +1083,7 @@ a.ident-name:hover { text-decoration: underline; }
   table.t-stack td, table.t-stack th[scope="row"] { border: 0; padding: 2px 0; text-align: left; position: static; background: none; }
   table.t-stack td[data-label]::before { content: attr(data-label) " : "; color: var(--ink-3); font-size: 12px; }
   table.t-stack .adm-actions { text-align: left; white-space: normal; padding-top: 6px; }
+  table.t-stack .adm-name, table.t-stack .adm-mail { min-width: 0; }
   table.t-stack .adm-actions .btn { margin: 4px 6px 0 0; }
 }
 .adm-cal-form [hidden] { display: none !important; }

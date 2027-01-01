@@ -4,11 +4,15 @@
 // cycle de commande). Le serveur vérifie chaque appel : un bouton masqué ou désactivé n'est jamais une protection.
 import { api } from "../api.js";
 import {
-  CALENDAR_EFFECTS, ROLE_ORDER, adminError, calendarEntryFromForm, filterMembers, invitationStatus, removalSummary,
+  CALENDAR_EFFECTS, ROLE_ORDER, activeAdmins, adminError, calendarEntryFromForm, filterMembers, invitationDeadline, invitationStatus,
+  mailSegments, removalSummary, revocationSummary,
   roleChangeSummary, roleName, spaceState
 } from "../admin_logic.js";
 import { ADMIN_ITEMS } from "../nav.js";
 import { $, $$, closeLayer, date, dateTime, esc, icon, num, openModal, skeleton, toast } from "../ui.js";
+
+/** UX-85 : adresse affichée en entier, coupée seulement aux points naturels (voir `mailSegments`). */
+const mail = (email) => mailSegments(email).map(esc).join("<wbr>");
 
 const TABS = ADMIN_ITEMS;
 const WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -63,7 +67,7 @@ async function organisation(body, c, o, alive) {
         <dt>Votre rôle</dt><dd>${d.my_role === "platform_admin" ? "Administrateur de la plateforme (sans appartenance)" : esc(roleName(d.my_role))}</dd>
         <dt>Membres</dt><dd>${num(d.members.total, 0)} : ${ROLE_ORDER.map((r) => `${num(br[r] || 0, 0)} ${roleName(r).toLowerCase()}${(br[r] || 0) > 1 ? "s" : ""}`).join(", ")}${d.members.disabled ? ` ; ${num(d.members.disabled, 0)} compte${d.members.disabled > 1 ? "s" : ""} désactivé${d.members.disabled > 1 ? "s" : ""}` : ""}</dd>
         <dt>Administrateurs actifs</dt><dd>${num(d.members.active_admins, 0)}</dd>
-        <dt>Invitations</dt><dd>${num(d.invitations.pending, 0)} en attente, ${num(d.invitations.expired, 0)} expirée${d.invitations.expired > 1 ? "s" : ""}</dd>
+        <dt>Invitations</dt><dd>${num(d.invitations.pending, 0)} en attente, ${num(d.invitations.expired, 0)} expirée${d.invitations.expired > 1 ? "s" : ""}, ${num(d.invitations.revoked || 0, 0)} révoquée${d.invitations.revoked > 1 ? "s" : ""}</dd>
         <dt>Espaces</dt><dd>${num(d.spaces.total, 0)}</dd></dl>
         <div class="row wrap" style="gap:8px;margin-top:12px">
           <a class="btn" href="${c.href("admin", { tab: "membres", org: o.id })}">${icon("user")}Gérer les membres</a>
@@ -91,7 +95,8 @@ async function organisation(body, c, o, alive) {
 
 // ---------------------------------------------------------------------------------------------- membres et accès
 async function membres(body, c, o, alive) {
-  const load = () => Promise.all([api.members(o.id), api.adminInvitations(o.id), api.permissions(), api.adminOverview(o.id)]);
+  const inv = { q: "", pendPage: 1, histStatus: "history", histPage: 1, histOpen: false, hist: null };
+  const load = () => Promise.all([api.members(o.id), api.adminInvitations(o.id, { status: "pending" }), api.permissions(), api.adminOverview(o.id)]);
   let members, invitations, matrix, overview;
   try { [{ members }, invitations, matrix, overview] = await load(); } catch (e) { if (alive() && !e?.aborted) body.innerHTML = failCard(e); return; }
   if (!alive()) return;
@@ -105,7 +110,7 @@ async function membres(body, c, o, alive) {
         <label class="field">Rôle<select class="select" id="mb-role"><option value="">Tous</option>${ROLE_ORDER.map((r) => `<option value="${r}">${esc(roleName(r))}</option>`).join("")}</select></label>
         <label class="field">Compte<select class="select" id="mb-status"><option value="">Tous</option><option value="active">Actif</option><option value="disabled">Désactivé</option></select></label>
         <span class="small muted" id="mb-count" role="status" aria-live="polite"></span></div>
-      <div class="table-wrap"><table class="t t-stack"><caption class="sr-only">Membres de l'organisation ${esc(o.name)}</caption>
+      <div class="table-wrap"><table class="t t-stack adm-stack"><caption class="sr-only">Membres de l'organisation ${esc(o.name)}</caption>
         <thead><tr><th scope="col">Nom</th><th scope="col">Adresse</th><th scope="col">Rôle</th><th scope="col">Compte</th><th scope="col">Membre depuis</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="mb-rows"></tbody></table></div></section>
     <section class="card" style="margin-top:16px" aria-labelledby="iv-h"><div class="card-head"><div><h2 id="iv-h">Inviter un membre</h2>
@@ -118,40 +123,94 @@ async function membres(body, c, o, alive) {
         <div><button class="btn primary" type="submit">${icon("plus")}Créer l'invitation</button></div>
         <div id="iv-out" hidden></div></form></section>
     <section class="card" style="margin-top:16px" aria-labelledby="il-h"><div class="card-head"><div><h2 id="il-h">Invitations</h2>
-      <div class="sub">${esc(invitations.note)}</div></div></div><div id="iv-list"></div></section>`;
+      <div class="sub">${esc(invitations.note)}</div></div></div>
+      <div class="card-body row wrap adm-filters" style="gap:8px;align-items:end">
+        <label class="field">Rechercher une adresse<input class="input" type="search" id="iv-q" autocomplete="off" spellcheck="false" maxlength="120"></label>
+        <span class="small muted" id="iv-count" role="status" aria-live="polite"></span></div>
+      <h3 class="card-body adm-subhead" id="ip-h" tabindex="-1" style="padding-bottom:0">En attente</h3>
+      <div id="iv-list" aria-labelledby="ip-h"></div>
+      <details class="sy-det adm-history" id="iv-hist"><summary><span id="ih-sum">Historique des invitations</span></summary>
+        <div class="card-body row wrap" style="gap:8px;align-items:end;padding-top:0">
+          <label class="field">Statut<select class="select" id="ih-st"><option value="history">Tous</option><option value="accepted">Acceptées</option><option value="expired">Expirées</option><option value="revoked">Révoquées</option></select></label></div>
+        <div id="ih-list"></div></details></section>`;
 
   const rows = $("#mb-rows", body), count = $("#mb-count", body);
   const draw = () => {
     const list = filterMembers(members, filters);
     count.textContent = `${list.length} membre${list.length > 1 ? "s" : ""} sur ${members.length}`;
+    const lastAdmin = activeAdmins(members) <= 1;
     rows.innerHTML = list.map((m) => `<tr data-id="${esc(m.id)}">
-      <th scope="row" data-label="Nom" class="adm-break">${esc(m.display_name)}${m.id === selfId ? ' <span class="badge accent">vous</span>' : ""}</th>
-      <td data-label="Adresse" class="small adm-break">${esc(m.email)}</td>
-      <td data-label="Rôle">${esc(roleName(m.role))}</td>
+      <th scope="row" data-label="Nom" class="adm-name">${esc(m.display_name)}${m.id === selfId ? ' <span class="badge accent">vous</span>' : ""}</th>
+      <td data-label="Adresse" class="small adm-mail">${mail(m.email)}</td>
+      <td data-label="Rôle">${esc(roleName(m.role))}${lastAdmin && m.role === "org_admin" && m.status === "active"
+        ? `<div class="xs muted adm-note">Dernier administrateur actif : son rôle ne peut pas être abaissé ni son accès retiré tant qu'un autre administrateur n'est pas nommé.</div>` : ""}</td>
       <td data-label="Compte">${m.status === "active" ? "actif" : '<span class="badge">désactivé</span>'}</td>
       <td data-label="Membre depuis" class="small">${m.created_at ? esc(date(new Date(m.created_at * 1000))) : "—"}</td>
       <td class="adm-actions"><button type="button" class="btn sm" data-role-of="${esc(m.id)}">Modifier le rôle<span class="sr-only"> de ${esc(m.display_name)}</span></button>
         <button type="button" class="btn sm ghost" data-remove-of="${esc(m.id)}">Retirer l'accès<span class="sr-only"> de ${esc(m.display_name)}</span></button></td></tr>`).join("")
       || `<tr><td colspan="6" class="small muted">Aucun membre ne correspond à ces filtres.</td></tr>`;
   };
-  const drawInvitations = () => {
-    const list = invitations.invitations || [];
-    $("#iv-list", body).innerHTML = list.length ? `<div class="table-wrap"><table class="t t-stack"><caption class="sr-only">Invitations de l'organisation</caption>
-      <thead><tr><th scope="col">Adresse</th><th scope="col">Rôle</th><th scope="col">Statut</th><th scope="col">Créée le</th><th scope="col">Échéance</th><th scope="col">Par</th></tr></thead>
-      <tbody>${list.map((i) => { const st = invitationStatus(i.status); return `<tr><th scope="row" data-label="Adresse" class="small adm-break">${esc(i.email)}</th>
+  const invRow = (i) => { const st = invitationStatus(i.status); return `<tr data-inv="${esc(i.id)}"><th scope="row" data-label="Adresse" class="small adm-mail">${mail(i.email)}</th>
         <td data-label="Rôle">${esc(roleName(i.role))}</td><td data-label="Statut"><span class="badge ${st.tone === "neutral" ? "" : st.tone}">${esc(st.label)}</span></td>
-        <td data-label="Créée le" class="small">${esc(dateTime(i.created_at))}</td>
-        <td data-label="Échéance" class="small">${i.status === "accepted" ? `acceptée le ${esc(dateTime(i.accepted_at))}` : `${i.status === "expired" ? "expirée le" : "expire le"} ${esc(dateTime(i.expires_at))}`}</td>
-        <td data-label="Par" class="small">${esc(i.created_by || "—")}</td></tr>`; }).join("")}</tbody></table></div>`
-      : `<div class="card-body small muted">Aucune invitation créée pour cette organisation.</div>`;
+        <td data-label="Créée le" class="small">${esc(dateTime(i.created_at))}${i.created_by ? `<span class="xs muted"> par ${esc(i.created_by)}</span>` : ""}</td>
+        <td data-label="Échéance" class="small">${esc(invitationDeadline(i, dateTime))}</td>
+        <td class="adm-actions">${i.revocable ? `<button type="button" class="btn sm ghost" data-revoke="${esc(i.id)}">Révoquer l'invitation<span class="sr-only"> de ${esc(i.email)}</span></button>` : ""}</td></tr>`; };
+  const invTable = (d, caption, key) => {
+    const pages = Math.max(1, Math.ceil(d.total / d.size));
+    return d.invitations.length ? `<div class="table-wrap"><table class="t t-stack adm-stack"><caption class="sr-only">${esc(caption)}</caption>
+      <thead><tr><th scope="col">Adresse</th><th scope="col">Rôle</th><th scope="col">Statut</th><th scope="col">Créée le</th><th scope="col">Échéance</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>${d.invitations.map(invRow).join("")}</tbody></table></div>
+      ${pages > 1 ? `<div class="card-body row" style="gap:8px;align-items:center"><button type="button" class="btn sm" data-page="${key}:${d.page - 1}" ${d.page > 1 ? "" : "disabled"}>Page précédente</button>
+        <span class="small">Page ${d.page} sur ${pages}</span><button type="button" class="btn sm" data-page="${key}:${d.page + 1}" ${d.page < pages ? "" : "disabled"}>Page suivante</button></div>` : ""}`
+      : `<div class="card-body small muted">${inv.q ? "Aucune invitation ne correspond à cette recherche." : key === "p" ? "Aucune invitation en attente." : "Aucune invitation dans l'historique."}</div>`;
   };
+  const drawInvitations = () => {
+    const c0 = invitations.counts || {};
+    $("#iv-list", body).innerHTML = invTable(invitations, "Invitations en attente", "p");
+    const hist = (c0.accepted || 0) + (c0.expired || 0) + (c0.revoked || 0);
+    $("#ih-sum", body).textContent = `Historique des invitations : ${num(c0.accepted || 0, 0)} acceptée${c0.accepted > 1 ? "s" : ""}, ${num(c0.expired || 0, 0)} expirée${c0.expired > 1 ? "s" : ""}, ${num(c0.revoked || 0, 0)} révoquée${c0.revoked > 1 ? "s" : ""}`;
+    $("#iv-count", body).textContent = `${num(invitations.total, 0)} en attente${inv.q ? " correspondant à la recherche" : ""} ; ${num(hist, 0)} dans l'historique`;
+    if (inv.hist) $("#ih-list", body).innerHTML = invTable(inv.hist, "Historique des invitations", "h");
+  };
+  const loadInvitations = async () => {
+    const [p, h] = await Promise.all([
+      api.adminInvitations(o.id, { status: "pending", q: inv.q, page: inv.pendPage }),
+      inv.histOpen ? api.adminInvitations(o.id, { status: inv.histStatus, q: inv.q, page: inv.histPage }) : null]);
+    invitations = p; if (h) inv.hist = h;
+  };
+  const reloadInvitations = async () => {
+    try { await loadInvitations(); } catch (e) { if (!e?.aborted) toast("Invitations non relues", adminError(e), 8000, "critical"); return; }
+    if (alive()) drawInvitations();
+  };
+  let ivT = 0;
+  $("#iv-q", body).addEventListener("input", (e) => { clearTimeout(ivT); ivT = setTimeout(() => { inv.q = e.target.value.trim(); inv.pendPage = 1; inv.histPage = 1; reloadInvitations(); }, 250); });
+  $("#ih-st", body).addEventListener("change", (e) => { inv.histStatus = e.target.value; inv.histPage = 1; reloadInvitations(); });
+  $("#iv-hist", body).addEventListener("toggle", (e) => { inv.histOpen = e.target.open; if (inv.histOpen && !inv.hist) reloadInvitations(); });
+  body.addEventListener("click", (e) => {
+    const pg = e.target.closest("[data-page]");
+    if (pg && !pg.disabled) {
+      const [k, n] = pg.dataset.page.split(":");
+      // le rendu remplace les boutons : le focus revient sur le bouton de même sens, sinon sur l'autre (jamais sur body)
+      const dir = Number(n) > (k === "p" ? inv.pendPage : inv.histPage) ? "next" : "prev";
+      if (k === "p") inv.pendPage = Math.max(1, Number(n)); else inv.histPage = Math.max(1, Number(n));
+      reloadInvitations().then(() => {
+        const btns = $$(`[data-page^="${k}:"]`, body);
+        (btns.find((b) => !b.disabled && (dir === "prev" ? b === btns[0] : b === btns[1])) || btns.find((b) => !b.disabled))?.focus();
+      });
+      return;
+    }
+    const rv = e.target.closest("[data-revoke]");
+    if (!rv) return;
+    const i = [...(invitations.invitations || []), ...(inv.hist?.invitations || [])].find((x) => x.id === rv.dataset.revoke);
+    if (i) revokeDialog({ o, i, refresh: reloadInvitations });
+  });
   draw(); drawInvitations();
   $("#mb-q", body).addEventListener("input", (e) => { filters.q = e.target.value; draw(); });
   $("#mb-role", body).addEventListener("change", (e) => { filters.role = e.target.value; draw(); });
   $("#mb-status", body).addEventListener("change", (e) => { filters.status = e.target.value; draw(); });
 
   const refresh = async () => {
-    try { [{ members }, invitations] = await Promise.all([api.members(o.id), api.adminInvitations(o.id)]); }
+    try { [{ members }] = await Promise.all([api.members(o.id), loadInvitations()]); }
     catch (e) { if (!e?.aborted) toast("Liste non relue", adminError(e), 8000, "critical"); return; }
     if (alive()) { draw(); drawInvitations(); }
   };
@@ -174,11 +233,11 @@ async function membres(body, c, o, alive) {
     if (!f.email.value.trim() || !f.email.checkValidity()) { recap.textContent = "Saisissez une adresse électronique valide."; f.email.focus(); return; }
     btn.disabled = true; out.hidden = true;
     try {
-      const inv = await api.inviteMember(o.id, { email: f.email.value.trim(), role: f.role.value });
-      const url = new URL(location.href); url.hash = `invite=${encodeURIComponent(inv.invitation_token)}`;
+      const created = await api.inviteMember(o.id, { email: f.email.value.trim(), role: f.role.value });
+      const url = new URL(location.href); url.hash = `invite=${encodeURIComponent(created.invitation_token)}`;
       out.hidden = false;
       out.innerHTML = `<div class="alert info"><span class="ic">${icon("info")}</span><div><div class="t">Invitation créée : lien affiché une seule fois</div>
-        <div class="d">Horizon n'a envoyé aucun message. Copiez ce lien et transmettez-le uniquement à ${esc(f.email.value.trim())}. Il expire le ${esc(dateTime(new Date(inv.expires_at * 1000)))}.</div>
+        <div class="d">Horizon n'a envoyé aucun message. Copiez ce lien et transmettez-le uniquement à ${esc(f.email.value.trim())}. Il expire le ${esc(dateTime(new Date(created.expires_at * 1000)))}.</div>
         <div class="invite-link-row" style="margin-top:8px"><input class="input mono" id="iv-url" readonly aria-label="Lien d'invitation" value="${esc(url.href)}">
         <button class="btn sm" type="button" id="iv-copy">Copier le lien</button></div></div></div>`;
       $("#iv-copy", out).addEventListener("click", async () => {
@@ -243,6 +302,31 @@ function roleDialog({ o, m, members, matrix, selfId, refresh }) {
       rec.insertAdjacentHTML("beforeend", `<p class="banner critical small" role="alert">${icon("critical")}<span>${esc(adminError(ex))}</span></p>`);
       btn.disabled = false;
       if (ex?.status === 404 || ex?.status === 403) await refresh();
+    }
+  });
+}
+
+function revokeDialog({ o, i, refresh }) {
+  const s = revocationSummary({ invitation: i, organization: o.name });
+  const p = openModal(`<div class="modal-head"><h2>Révoquer l'invitation de ${mail(i.email)} ?</h2><p class="muted small adm-break">Organisation « ${esc(o.name)} » · expire le ${esc(dateTime(i.expires_at))}</p></div>
+    <div class="modal-body" id="rv-body">${recapHtml(s)}</div>
+    <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
+      <button class="btn danger" type="button" id="rv-go" ${s.blocked ? "disabled" : ""}>${icon("x")}Révoquer l'invitation</button></div>`);
+  const btn = $("#rv-go", p), b = $("#rv-body", p);
+  setTimeout(() => $("[data-close]", p)?.focus(), 50);          // action sensible : le focus va sur « Annuler »
+  btn.addEventListener("click", async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;                                       // double clic : un seul envoi
+    try {
+      await api.revokeInvitation(o.id, i.id);
+      closeLayer();
+      toast("Invitation révoquée", `Le lien destiné à ${i.email} ne fonctionne plus. Aucun accès existant n'a été modifié.`, 7000, "good");
+      await refresh();
+      document.getElementById("ip-h")?.focus();                 // la ligne révoquée a quitté la liste : focus sur la section
+    } catch (ex) {
+      b.insertAdjacentHTML("beforeend", `<p class="banner ${ex?.status === 409 ? "warning" : "critical"} small" role="alert">${icon(ex?.status === 409 ? "warning" : "critical")}<span>${esc(adminError(ex))}</span></p>`);
+      if (ex?.status === 409 || ex?.status === 404 || ex?.status === 403) await refresh();   // état relu ; bouton laissé inactif
+      else btn.disabled = false;
     }
   });
 }
@@ -329,7 +413,7 @@ async function parametres(body, c, o, alive) {
   const ws = list.find((s) => s.id === c.params.ws) || list.find((s) => s.id === c.space) || list[0];
   body.innerHTML = `
     <div class="row wrap" style="gap:8px;align-items:end;margin-bottom:12px">
-      ${list.length > 1 ? `<label class="field">Espace<select class="select" id="pm-ws">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === ws.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`
+      ${list.length > 1 ? `<label class="field adm-org">Espace<select class="select" id="pm-ws">${list.map((s) => `<option value="${esc(s.id)}" ${s.id === ws.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>`
         : `<p class="small">Espace : <b>${esc(ws.name)}</b></p>`}
       <p class="xs muted" style="margin:0">Ces paramètres appartiennent à l'espace : ils s'appliquent à tous ses membres.</p></div>
     <div id="pm-cal">${skeleton(1)}</div><div id="pm-inv" style="margin-top:16px">${skeleton(1)}</div>

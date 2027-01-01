@@ -3,7 +3,9 @@
 //   node tests/e2e/a11y_m06_l04.mjs <port> <creds.json> <espace> <rapport.json> [--rapide]
 //   node tests/e2e/a11y_m06_l04.mjs --negatif <rapport.json>      (page de défauts volontaires : chaque règle doit sonner)
 // Noms et rôles : arbre d'accessibilité calculé par le navigateur (CDP Accessibility), jamais une inspection de cet
-// arbre présentée comme un essai avec un lecteur d'écran. Aucune écriture de données : lecture et navigation seules.
+// arbre présentée comme un essai avec un lecteur d'écran. Aucune écriture de données métier : lecture et navigation, sauf
+// M06-L09-SEC (`secAudit`) qui crée puis révoque des invitations synthétiques (`a11y-sec-…@example.invalid`, jamais
+// acceptées, jamais envoyées) dans l'organisation du compte d'audit.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -484,14 +486,16 @@ async function adminAudit(t, base, space, route, creds) {
     const other = "[...document.querySelectorAll('#mb-rows tr')].find((r) => !r.querySelector('.badge.accent'))";
     await t.eval(`(${other}.querySelector('[data-role-of]').focus(), ${other}.querySelector('[data-role-of]').click(), true)`);
     await t.waitFor("!!document.querySelector('#rl-f')", 8000); await sleep(300);
-    await t.eval("(() => { const s = document.querySelector('#rl-f select[name=role]'); s.value = 'analyst'; s.dispatchEvent(new Event('change')); return true; })()");
+    // rôle cible = la dernière option proposée (toujours différente du rôle actuel : le serveur de données peut avoir changé)
+    await t.eval("(() => { const s = document.querySelector('#rl-f select[name=role]'); s.value = s.options[s.options.length - 1].value; s.dispatchEvent(new Event('change')); return true; })()");
     await sleep(200);
     const rl = await t.eval("({ inside: document.querySelector('.modal')?.contains(document.activeElement), recap: document.querySelector('#rl-recap')?.innerText || '', name: document.querySelector('[role=dialog]')?.getAttribute('aria-labelledby') || document.querySelector('[role=dialog]')?.getAttribute('aria-label') || '' })");
     await audit(t, { page: "admin:changement-de-role", config: `${w}` }, { mobile: w < 600 }); n++;
     await t.key("Escape", "Escape", { vk: 27 }); await sleep(400);
     const back = await t.eval("!document.querySelector('#rl-f') && !!document.activeElement?.hasAttribute('data-role-of')");
     check(`administration ${w} px : fenêtre de rôle nommée, focus dedans, récapitulatif « passera du rôle », Échap ferme et rend le focus au bouton`,
-      rl.inside && /passera du rôle Lecteur au rôle Analyste/.test(rl.recap) && rl.name.length > 0 && back, JSON.stringify({ ...rl, recap: rl.recap.slice(0, 80), back }));
+      rl.inside && /passera du rôle (Lecteur|Analyste|Administrateur) au rôle (Lecteur|Analyste|Administrateur)/.test(rl.recap)
+        && !/rôle inconnu/.test(rl.recap) && rl.name.length > 0 && back, JSON.stringify({ ...rl, recap: rl.recap.slice(0, 80), back }));
     await t.eval(`(${other}.querySelector('[data-remove-of]').focus(), ${other}.querySelector('[data-remove-of]').click(), true)`);
     await t.waitFor("!!document.querySelector('#rm-go')", 8000); await sleep(300);
     const rm = await t.eval("document.activeElement?.hasAttribute('data-close') && /Annuler/.test(document.activeElement.innerText)");
@@ -518,6 +522,7 @@ async function adminAudit(t, base, space, route, creds) {
     check(`mot de passe ${w} px : confirmation différente refusée avant envoi ; autocomplete current/new-password`,
       pw.err.length > 10 && pw.ac.join() === "current-password,new-password,new-password", JSON.stringify(pw));
   }
+  n += await secAudit(t, base, route, creds);
   // lecteur : Mon compte accessible, Administration refusée et expliquée
   await t.size(1366, 768);
   await t.login(base, creds.v, { theme: "dark", mode: "simple" });
@@ -528,6 +533,96 @@ async function adminAudit(t, base, space, route, creds) {
   await audit(t, { page: "admin:refus-lecteur", config: "1366 dark" }); n++;
   check("lecteur : aucune entrée Administration ; adresse forcée = refus expliqué, aucune liste de membres",
     /réservée aux administrateurs/.test(denied.txt) && !denied.rows && !denied.nav, JSON.stringify({ rows: denied.rows, nav: denied.nav }));
+  await t.login(base, creds.a, { theme: "light", mode: "simple" });
+  return n;
+}
+
+/** M06-L09-SEC : invitations (révocation, historique, pagination) et périmètre des pages d'administration. */
+async function secAudit(t, base, route, creds) {
+  let n = 0;
+  const org = creds.a.org;
+  const csrf = "decodeURIComponent((document.cookie.match(/horizon_csrf=([^;]+)/) || [])[1] || '')";
+  const api = (method, path, body) => `fetch(${JSON.stringify(path)}, { method: ${JSON.stringify(method)}, headers: { "Content-Type": "application/json", "X-CSRF-Token": ${csrf} }${body ? `, body: JSON.stringify(${body})` : ""} })`;
+  // 27 invitations synthétiques en attente (page 1 de 25 + page 2) ; les liens renvoyés ne sont ni lus ni conservés
+  const made = await t.eval(`(async () => { let ok = 0; const k = Date.now().toString(36);
+    for (let i = 0; i < 27; i++) { const r = await ${api("POST", `/api/security/organizations/${org}/invitations`, '{ email: `a11y-sec-${k}-${i}@example.invalid`, role: "viewer" }')}; if (r.ok) ok++; } return ok; })()`);
+  check("SEC : 27 invitations synthétiques créées pour l'essai (aucun envoi)", made === 27, made);
+  const open = async () => {
+    // rendu neuf à chaque passage (même adresse = vue conservée : l'historique resterait ouvert)
+    await route("admin", `?tab=organisation&org=${encodeURIComponent(org)}`);
+    await route("admin", `?tab=membres&org=${encodeURIComponent(org)}`);
+    return t.waitFor("!!document.querySelector('#iv-list [data-revoke]')", 15000);
+  };
+  for (const [w, theme] of [[1366, "light"], [390, "light"], [390, "dark"]]) {
+    if (theme === "dark") await t.login(base, creds.a, { theme: "dark", mode: "simple" });
+    await t.size(w, w < 800 ? 844 : 768);
+    await open();
+    const cfg = `${w} ${theme}`;
+    const per = await t.eval("({ txt: document.querySelector('#scopebar .adm-scope')?.innerText || '', store: !!document.querySelector('#scopebar .scope-btn'), sales: /Ventes connues/.test(document.querySelector('#scopebar')?.innerText || '') })");
+    check(`SEC ${cfg} : administration = périmètre de l'organisation entière, ni magasin ni date de ventes`,
+      /organisation/.test(per.txt) && /tous ses magasins/.test(per.txt) && !per.store && !per.sales, JSON.stringify(per));
+    await audit(t, { page: "admin:invitations", config: cfg }, { mobile: w < 600 }); n++;
+    // pagination des invitations en attente : le focus reste sur un bouton de pagination
+    const pg = await t.eval("!!document.querySelector('[data-page=\"p:2\"]:not([disabled])')");
+    if (pg) {
+      await t.eval("(document.querySelector('[data-page=\"p:2\"]').focus(), document.querySelector('[data-page=\"p:2\"]').click(), true)");
+      await t.waitFor("/Page 2 sur/.test(document.querySelector('#iv-list')?.innerText || '')", 8000); await sleep(300);
+      const f = await t.eval("({ on: document.activeElement?.hasAttribute('data-page') || false, txt: document.activeElement?.innerText || '' })");
+      check(`SEC ${cfg} : pagination « Page suivante », page 2 affichée, focus conservé sur la pagination`, f.on, JSON.stringify(f));
+      await t.eval("(document.querySelector('[data-page=\"p:1\"]')?.click(), true)"); await sleep(600);
+    } else check(`SEC ${cfg} : pagination présente au-delà de 25 invitations en attente`, false, "");
+    // fenêtre de révocation : nommée, focus sur « Annuler », organisation et destinataire nommés, Échap rend le focus
+    const mine = "[...document.querySelectorAll('#iv-list tr')].find((r) => /a11y-sec-/.test(r.innerText))?.querySelector('[data-revoke]')";   // seules les invitations d'essai sont touchées
+    await t.waitFor(`!!${mine}`, 8000);
+    await t.eval(`(${mine}.focus(), ${mine}.click(), true)`);
+    await t.waitFor("!!document.querySelector('#rv-go')", 8000); await sleep(300);
+    const dlg = await t.eval("({ cancel: document.activeElement?.hasAttribute('data-close') && /Annuler/.test(document.activeElement.innerText), txt: document.querySelector('[role=dialog]')?.innerText || '', named: !!(document.querySelector('[role=dialog]')?.getAttribute('aria-labelledby') || document.querySelector('[role=dialog]')?.getAttribute('aria-label')) })");
+    await audit(t, { page: "admin:revocation", config: cfg }, { mobile: w < 600 }); n++;
+    await t.key("Escape", "Escape", { vk: 27 }); await sleep(400);
+    const back = await t.eval("!document.querySelector('#rv-go') && !!document.activeElement?.hasAttribute('data-revoke')");
+    check(`SEC ${cfg} : révocation — focus initial sur « Annuler », organisation et destinataire nommés, conséquences, Échap rend le focus`,
+      dlg.cancel && dlg.named && /Organisation/.test(dlg.txt) && /a11y-sec-/.test(dlg.txt) && /Aucun compte ni aucun accès existant/.test(dlg.txt) && back,
+      JSON.stringify({ cancel: dlg.cancel, named: dlg.named, back }));
+    if (w === 390 && theme === "light") {
+      // révocation réelle : le lien devient inutilisable, la liste est relue, le focus va sur la section (jamais sur body)
+      const before = await t.eval("document.querySelectorAll('#iv-list [data-revoke]').length");
+      await t.eval(`(${mine}.click(), true)`);
+      await t.waitFor("!!document.querySelector('#rv-go')", 8000); await sleep(200);
+      await t.eval("(document.querySelector('#rv-go').click(), true)");
+      await t.waitFor("!document.querySelector('#rv-go')", 8000); await sleep(800);
+      const after = await t.eval("({ focus: document.activeElement?.id || document.activeElement?.tagName, toast: document.body.innerText.includes('Invitation révoquée'), sum: document.querySelector('#ih-sum')?.innerText || '' })");
+      check(`SEC ${cfg} : révocation appliquée, annoncée, focus sur « En attente », historique compté`,
+        after.focus === "ip-h" && after.toast && /1 révoquée|[0-9]+ révoquées/.test(after.sum), JSON.stringify({ ...after, before }));
+    }
+    // historique repliable, au clavier
+    await t.eval("(document.querySelector('#iv-hist > summary').focus(), true)");
+    await t.key("Enter", "Enter", { vk: 13, text: "\r" }); await sleep(900);
+    await t.waitFor("!!document.querySelector('#ih-list table, #ih-list .card-body')", 8000);
+    await t.eval("(() => { const s = document.querySelector('#ih-st'); s.value = 'revoked'; s.dispatchEvent(new Event('change')); return true; })()");
+    await sleep(900);
+    const h = await t.eval("({ open: document.querySelector('#iv-hist')?.open, rows: document.querySelectorAll('#ih-list tbody tr').length, txt: document.querySelector('#ih-list')?.innerText || '' })");
+    await audit(t, { page: "admin:historique-invitations", config: cfg }, { mobile: w < 600 }); n++;
+    check(`SEC ${cfg} : historique ouvert au clavier (Entrée), filtre « Révoquées » appliqué`,
+      h.open && (h.rows === 0 ? /Aucune invitation/.test(h.txt) : /Révoquée/.test(h.txt) && !/En attente/.test(h.txt)),JSON.stringify({ open: h.open, rows: h.rows }));
+  }
+  // compte : périmètre personnel, sans magasin
+  await route("account", "?tab=profil");
+  const acc = await t.eval("({ txt: document.querySelector('#scopebar .adm-scope')?.innerText || '', store: !!document.querySelector('#scopebar .scope-btn') })");
+  check("SEC : Mon compte = périmètre personnel, sans sélecteur de magasin", /compte personnel/.test(acc.txt) && !acc.store, JSON.stringify(acc));
+  // nettoyage : les invitations d'essai encore en attente sont révoquées (historique conservé, aucune suppression)
+  const cleanup = `(async (org) => { let n = 0;
+    const h = { "X-CSRF-Token": ${csrf} };
+    for (let k = 0; k < 5; k++) {
+      const d = await (await fetch("/api/admin/organizations/" + org + "/invitations?status=pending&q=a11y-sec-&size=100")).json();
+      if (!d.invitations.length) break;
+      for (const i of d.invitations) {
+        const r = await fetch("/api/security/organizations/" + org + "/invitations/" + i.id + "/revoke", { method: "POST", headers: h });
+        if (r.ok) n++;
+      }
+    }
+    return n; })(${JSON.stringify(org)})`;
+  const left = await t.eval(cleanup);
+  check("SEC : invitations d'essai restantes révoquées (aucune laissée en attente)", left >= 25, left);
   await t.login(base, creds.a, { theme: "light", mode: "simple" });
   return n;
 }

@@ -10,7 +10,8 @@ de donnée commerciale.
 - `GET /api/account/permissions`          : matrice des droits (identique pour tous) et mes rôles ;
 - `GET /api/admin/organizations/{o}/overview`     : l'organisation (administrateurs) ;
 - `GET /api/admin/organizations/{o}/spaces`       : ses espaces, état léger, paginé ;
-- `GET /api/admin/organizations/{o}/invitations`  : invitations connues (statuts dérivés, jamais le jeton) ;
+- `GET /api/admin/organizations/{o}/invitations`  : invitations connues (statuts dérivés, jamais le jeton ni son
+  empreinte ; identifiant public à sens unique), filtrées par statut, recherche, paginées (M06-L09-SEC) ;
 - `GET /api/admin/organizations/{o}/activity`     : activité administrative traduite.
 """
 from __future__ import annotations
@@ -124,9 +125,11 @@ def organization_overview(organization_id: str, request: Request):
         org = db.execute("SELECT name,status,created_at FROM organizations WHERE id=?", (organization_id,)).fetchone()
         members = _members(db, organization_id)
         inv = db.execute("""SELECT
-              SUM(CASE WHEN accepted_at IS NULL AND expires_at>? THEN 1 ELSE 0 END),
-              SUM(CASE WHEN accepted_at IS NULL AND expires_at<=? THEN 1 ELSE 0 END)
-            FROM invitations WHERE organization_id=?""", (now, now, organization_id)).fetchone()
+              SUM(CASE WHEN i.accepted_at IS NULL AND r.revoked_at IS NULL AND i.expires_at>? THEN 1 ELSE 0 END),
+              SUM(CASE WHEN i.accepted_at IS NULL AND r.revoked_at IS NULL AND i.expires_at<=? THEN 1 ELSE 0 END),
+              SUM(CASE WHEN i.accepted_at IS NULL AND r.revoked_at IS NOT NULL THEN 1 ELSE 0 END)
+            FROM invitations i LEFT JOIN invitation_revocations r ON r.token_hash=i.token_hash
+            WHERE i.organization_id=?""", (now, now, organization_id)).fetchone()
         slugs = _bound_slugs(db, organization_id)
     by_role = {r: sum(1 for m in members if m["role"] == r) for r in auth.ROLES}
     mine = next((m["role"] for m in members if m["id"] == principal.id), None)
@@ -138,12 +141,13 @@ def organization_overview(organization_id: str, request: Request):
         "members": {"total": len(members), "by_role": by_role,
                     "disabled": sum(1 for m in members if m["status"] != "active"),
                     "active_admins": sum(1 for m in members if m["role"] == "org_admin" and m["status"] == "active")},
-        "invitations": {"pending": int(inv[0] or 0), "expired": int(inv[1] or 0)},
+        "invitations": {"pending": int(inv[0] or 0), "expired": int(inv[1] or 0), "revoked": int(inv[2] or 0)},
         "spaces": {"total": len(slugs)},
         "rules": [
             "Une organisation garde toujours au moins un administrateur actif : le serveur refuse de retirer le dernier.",
             "Modifier le rôle d'un membre ou le retirer ferme toutes ses sessions ouvertes.",
-            "Une invitation est un lien à usage unique, valable 72 heures ; Horizon n'envoie aucun message.",
+            "Une invitation est un lien à usage unique, valable 72 heures ; Horizon n'envoie aucun message. "
+            "Une invitation en attente peut être révoquée : le lien devient inutilisable.",
         ],
     }
 
@@ -209,30 +213,59 @@ def organization_spaces(organization_id: str, request: Request, page: int = Quer
     return {"schema": "administration/1", "total": len(slugs), "page": page, "size": size, "rows": rows}
 
 
+_INV_STATUSES = ("pending", "accepted", "expired", "revoked")
+
+
 @router.get("/admin/organizations/{organization_id}/invitations")
-def organization_invitations(organization_id: str, request: Request):
+def organization_invitations(organization_id: str, request: Request,
+                             status: Optional[str] = Query(None, pattern="^(pending|accepted|expired|revoked|history)$"),
+                             q: Optional[str] = Query(None, max_length=120),
+                             page: int = Query(1, ge=1, le=10_000), size: int = Query(25, ge=1, le=100)):
+    """Invitations de l'organisation. En attente d'abord (expiration la plus proche en tête), puis l'historique du plus
+    récent au plus ancien. `membership_active` distingue une invitation acceptée d'un accès encore actif."""
     _admin(request, organization_id)
     now = time.time()
     with auth.connection() as db:
         rows = db.execute("""
-            SELECT i.email,i.role,i.created_at,i.expires_at,i.accepted_at,u.display_name AS created_by
-            FROM invitations i LEFT JOIN users u ON u.id=i.created_by
-            WHERE i.organization_id=? ORDER BY i.created_at DESC LIMIT 200""", (organization_id,)).fetchall()
-    out = []
+            SELECT i.token_hash,i.email,i.role,i.created_at,i.expires_at,i.accepted_at,
+                   u.display_name AS created_by, r.revoked_at, ru.display_name AS revoked_by,
+                   (m.user_id IS NOT NULL) AS membership_active
+            FROM invitations i
+            LEFT JOIN users u ON u.id=i.created_by
+            LEFT JOIN invitation_revocations r ON r.token_hash=i.token_hash
+            LEFT JOIN users ru ON ru.id=r.revoked_by
+            LEFT JOIN memberships m ON m.user_id=i.accepted_user_id AND m.organization_id=i.organization_id
+            WHERE i.organization_id=?""", (organization_id,)).fetchall()
+    items = []
     for r in rows:
-        status = "accepted" if r["accepted_at"] is not None else "expired" if r["expires_at"] <= now else "pending"
-        out.append({"email": r["email"], "role": r["role"], "role_label": P.ROLE_LABELS.get(r["role"], r["role"]),
-                    "status": status, "created_at": _iso(r["created_at"]), "expires_at": _iso(r["expires_at"]),
-                    "accepted_at": _iso(r["accepted_at"]), "created_by": r["created_by"]})
-    return {"schema": "administration/1", "invitations": out, "limit": 200,
-            "known_statuses": ["pending", "accepted", "expired"],
-            "note": "Une invitation ne peut pas être révoquée dans cette version : elle expire seule après 72 heures."}
+        st = auth.invitation_state(r, now)
+        items.append((st, r))
+    counts = {k: sum(1 for st, _ in items if st == k) for k in _INV_STATUSES}
+    needle = (q or "").strip().casefold()
+    chosen = [(st, r) for st, r in items
+              if (status is None or st == status or (status == "history" and st != "pending")) and (not needle or needle in r["email"].casefold())]
+    chosen.sort(key=lambda x: (0, x[1]["expires_at"]) if x[0] == "pending" else (1, -x[1]["created_at"]))
+    total = len(chosen)
+    out = []
+    for st, r in chosen[(page - 1) * size: page * size]:
+        out.append({"id": auth.invitation_public_id(r["token_hash"]), "email": r["email"], "role": r["role"],
+                    "role_label": P.ROLE_LABELS.get(r["role"], r["role"]), "status": st,
+                    "created_at": _iso(r["created_at"]), "expires_at": _iso(r["expires_at"]),
+                    "accepted_at": _iso(r["accepted_at"]), "created_by": r["created_by"],
+                    "revoked_at": _iso(r["revoked_at"]), "revoked_by": r["revoked_by"],
+                    "membership_active": bool(r["membership_active"]) if st == "accepted" else None,
+                    "revocable": st == "pending"})
+    return {"schema": "administration/1", "invitations": out, "total": total, "page": page, "size": size,
+            "counts": counts, "known_statuses": list(_INV_STATUSES),
+            "note": "Révoquer une invitation en attente rend son lien inutilisable ; cela ne retire aucun accès "
+                    "existant. Une invitation acceptée ne se révoque pas : retirez le membre si nécessaire."}
 
 
 # Actions traduites. Les autres écritures sont comptées, jamais détaillées.
 _ACTIONS = {
     "membership.invitation_create": "Invitation créée",
     "auth.invitation_accept": "Invitation acceptée",
+    "membership.invitation_revoke": "Invitation révoquée",
     "membership.role_change": "Rôle modifié",
     "membership.revoke": "Accès retiré",
     "organization.create": "Organisation créée",
@@ -257,10 +290,17 @@ def organization_activity(organization_id: str, request: Request, limit: int = Q
     with auth.connection() as db:
         names = {m["id"]: m["display_name"] for m in _members(db, organization_id)}
         bound = set(_bound_slugs(db, organization_id))
-    spaces = {w.slug: w.name for w in list_workspaces() if w.slug in bound}
+        invitees = {}
+        if any(e["resource_type"] == "invitation" and e["resource_id"] for e in events):
+            invitees = {auth.invitation_public_id(r[0]): r[1] for r in db.execute(
+                "SELECT token_hash,email FROM invitations WHERE organization_id=?", (organization_id,)).fetchall()}
+    seen = bound | {e["workspace_slug"] for e in events if e["workspace_slug"]}    # espaces déjà connus de l'organisation
+    spaces = {w.slug: w.name for w in list_workspaces() if w.slug in seen}
     rows, other = [], 0
     for e in events:
         label = _ACTIONS.get(e["action"])
+        if e["action"] == "workspace.assign" and (e.get("details") or {}).get("state") == "transferred_out":
+            label = "Espace transféré vers une autre organisation"
         if label is None:
             other += 1
             continue
@@ -268,6 +308,8 @@ def organization_activity(organization_id: str, request: Request, limit: int = Q
         target = None
         if e["resource_type"] == "membership" and e["resource_id"]:
             target = names.get(e["resource_id"]) or "ancien membre"
+        elif e["resource_type"] == "invitation" and e["resource_id"]:
+            target = invitees.get(e["resource_id"])
         elif e["workspace_slug"]:
             target = spaces.get(e["workspace_slug"]) or "espace supprimé ou non rattaché"
         role = (e.get("details") or {}).get("role")

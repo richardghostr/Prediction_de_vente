@@ -79,8 +79,9 @@ export const INVITATION_STATUS = {
   pending: { label: "En attente", tone: "warning" },
   accepted: { label: "Acceptée", tone: "good" },
   expired: { label: "Expirée", tone: "neutral" },
+  revoked: { label: "Révoquée", tone: "neutral" },
 };
-/** Statut connu du serveur seulement ; jamais « révoquée » ni « envoyée » (aucun service d'envoi). */
+/** Statut connu du serveur seulement (révocation réelle depuis M06-L09-SEC) ; jamais « envoyée » (aucun service d'envoi). */
 export const invitationStatus = (s) => INVITATION_STATUS[s] || { label: "statut inconnu", tone: "neutral" };
 
 export const SPACE_STATE = {
@@ -101,10 +102,34 @@ export function adminError(e) {
   if (st === 404) return "Ce membre ou cette organisation n'est plus accessible : la liste a été relue.";
   if (st === 403) return "Votre rôle ne permet plus cette action : les droits ont été relus.";
   if (st === 401) return "Votre session est terminée : reconnectez-vous.";
-  if (st === 400 && /password/i.test(msg)) return "Le mot de passe actuel est incorrect.";
+  if (st === 400 && (e?.code === "current_password_incorrect" || /password/i.test(msg))) return "Le mot de passe actuel est incorrect.";
+  if (st === 429 && e?.code === "password_change_rate_limited") return msg;
+  if (st === 409 && e?.code === "invitation_not_pending") return msg;
+  if (st === 503 && /aucune modification/i.test(msg)) return msg;
   if (st === 422) return "La valeur saisie n'est pas acceptée (adresse, rôle ou longueur).";
   if (st === 429) return "Trop de tentatives : réessayez dans quelques minutes.";
   return "L'opération n'a pas abouti. Réessayez ; si le problème continue, contactez l'administrateur de la plateforme.";
+}
+
+/** Récapitulatif avant révocation d'une invitation (SEC-C) : organisation, destinataire, conséquences exactes. */
+export function revocationSummary({ invitation, organization }) {
+  return {
+    lines: [`Destinataire : ${invitation.email}`, `Organisation : « ${organization} »`, `Rôle prévu : ${roleName(invitation.role)}`],
+    consequences: [
+      "Le lien d'invitation ne fonctionnera plus, même s'il a déjà été transmis.",
+      "Aucun compte ni aucun accès existant n'est modifié : pour retirer l'accès d'un membre, utilisez « Retirer l'accès ».",
+      "L'invitation reste visible dans l'historique, avec la date et l'auteur de la révocation.",
+      "Pour inviter à nouveau cette personne, créez une nouvelle invitation.",
+    ],
+    blocked: invitation.status !== "pending" ? "Seule une invitation en attente peut être révoquée." : null,
+  };
+}
+
+/** Texte d'échéance d'une invitation selon son statut (jamais « envoyée »). */
+export function invitationDeadline(i, fmt) {
+  if (i.status === "accepted") return `acceptée le ${fmt(i.accepted_at)}${i.membership_active === false ? " ; accès retiré depuis" : i.membership_active ? " ; accès actif" : ""}`;
+  if (i.status === "revoked") return `révoquée le ${fmt(i.revoked_at)}${i.revoked_by ? ` par ${i.revoked_by}` : ""}`;
+  return `${i.status === "expired" ? "expirée le" : "expire le"} ${fmt(i.expires_at)}`;
 }
 
 /** Contrôle local du nouveau mot de passe (le serveur revalide : 12 à 128 caractères). Jamais conservé. */
@@ -164,4 +189,12 @@ export function calendarEntryFromForm({ kind, weekdays = [], start = "", end = "
     return { entry: { kind, start, end, ...scope, known_since, source: "déclaré par l'utilisateur" } };
   }
   return { error: "Type de déclaration inconnu." };
+}
+
+/** UX-85 : segments d'une adresse électronique aux points de coupure naturels (après « @ », avant « . », « + »,
+ *  « - », « _ »). La concaténation des segments redonne exactement l'adresse : rien n'est tronqué ni modifié ;
+ *  l'affichage insère une opportunité de coupure (`<wbr>`) entre segments, au lieu de couper n'importe où. */
+export function mailSegments(email) {
+  const s = String(email ?? "");
+  return s ? s.split(/(?<=@)|(?=[.+\-_])/u).filter((p) => p !== "") : [];
 }
