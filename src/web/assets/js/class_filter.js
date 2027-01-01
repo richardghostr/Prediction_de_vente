@@ -18,7 +18,12 @@ export function readCls(params = {}) {
 export function barHtml(facets, cls, applied, { unit = "séries", id = "cls", fmt }) {
   const { esc, num, plural } = fmt;
   const dims = Object.entries(facets?.dimensions || {});
-  if (!dims.length && !Object.keys(cls).length) return "";
+  // M06-L10-D : sans niveau de classification disponible, la barre le DIT au lieu de disparaître (impasse muette)
+  if (!dims.length && !Object.keys(cls).length) {
+    return `<p class="small muted cls-scope">${facets?.catalog_version
+      ? "Le référentiel produits publié ne renseigne ni rayon, ni famille, ni catégorie, ni marque : aucun filtre par classification."
+      : "Aucun référentiel produits publié : les filtres par rayon, famille, catégorie ou marque ne sont pas disponibles (voir Référentiel produits)."}</p>`;
+  }
   const sel = ([d, f]) => {
     const cur = cls[d] || "";
     const known = f.values.some((v) => v.value === cur);

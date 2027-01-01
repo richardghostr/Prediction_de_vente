@@ -24,7 +24,7 @@ export async function render(el, c, alive) {
   if (s.error) throw new Error(s.error);
   if (!s.has_data) {
     el.innerHTML = `<div class="card">${empty({ ic: "models", title: "Pas encore de données", level: 1, text: "Importez l'historique des ventes avant d'entraîner un modèle.",
-      action: `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` })}</div>`;
+      action: c.can?.write ? `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` : "" })}</div>`;   // M06-L10-D (UX-107)
     return;
   }
   // M06-L07 : deux destinations sur la même vue : « Fiabilité des modèles » (lecture) et « Préparer les prévisions »
@@ -63,7 +63,7 @@ export async function render(el, c, alive) {
         : "Peut-on se fier aux prévisions ? Nous l'avons vérifié sur vos derniers mois de ventes, que les prévisions n'avaient jamais vus."}</p></div>
       <div class="row wrap">
         ${ex && perf && perf.runs.length > 1 ? `<select class="select" id="run-sel" aria-label="Entraînement affiché">${perf.runs.map((r) => `<option value="${esc(r)}" ${r === perf.run.id ? "selected" : ""}>Entraînement du ${esc(fmtRun(r))}</option>`).join("")}</select>` : ""}
-        <a class="btn" href="${c.href("models", { tab: "preparer" })}">${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : "Préparer les prévisions"}</a>
+        ${c.can?.train || running ? `<a class="btn" href="${c.href("models", { tab: "preparer" })}">${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : "Préparer les prévisions"}</a>` : ""}
       </div>
     </div>
     <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex, c.space) : ""}</div>
@@ -75,7 +75,7 @@ export async function render(el, c, alive) {
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
       : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
       text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}.`,
-      action: `<a class="btn primary" href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a>` })}</div>` : ""}`;
+      action: c.can?.train ? `<a class="btn primary" href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a>` : "" })}</div>` : ""}`;
   }
 
   $("#train", el)?.addEventListener("click", async (e) => {

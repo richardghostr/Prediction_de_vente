@@ -39,7 +39,7 @@ export async function render(el, c, alive) {
     if (!first) {
       $("#sa-body", el).innerHTML = `<div class="card">${empty({ ic: "table", title: "Aucune classification publiée",
         text: "Importez votre référentiel produits (rayons, familles, marques) pour analyser vos ventes par classification. Un code et un libellé suffisent pour commencer ; les niveaux s'ajoutent quand vous les avez.",
-        action: `<a class="btn" href="${c.href("catalog", { tab: "importer" })}">${icon("upload")}Importer le référentiel produits</a>` })}</div>`;
+        action: c.can?.write ? `<a class="btn" href="${c.href("catalog", { tab: "importer" })}">${icon("upload")}Importer le référentiel produits</a>` : "" })}</div>`;   // M06-L10-D (UX-107)
       return;
     }
     st.dim = first; st.dimension = first;
@@ -51,7 +51,7 @@ export async function render(el, c, alive) {
     if (!alive() || !seq.is(t) || e?.aborted) return;
     const demo = e?.status === 409;
     $("#sa-body", el).innerHTML = `<div class="card">${empty({ ic: demo ? "info" : "critical", title: demo ? "Analyses indisponibles" : "Analyse impossible",
-      text: esc(typeof e.message === "string" ? e.message : e?.message?.message || "Erreur"), action: demo ? `<a class="btn" href="${c.href("data")}">${icon("upload")}Importer des ventes</a>` : "" })}</div>`;
+      text: esc(typeof e.message === "string" ? e.message : e?.message?.message || "Erreur"), action: demo && c.can?.write ? `<a class="btn" href="${c.href("data")}">${icon("upload")}Importer des ventes</a>` : "" })}</div>`;
     return;
   }
   if (!alive() || !seq.is(t)) return;

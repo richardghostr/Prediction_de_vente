@@ -46,7 +46,8 @@ export async function render(el, c, alive) {
   if (!s.has_data || !s.run) {
     el.innerHTML = `<div class="card"><div class="empty"><div class="ill">${icon("forecast", "xl")}</div><h1>Pas encore de prévisions</h1>
       <p>${!s.has_data ? "Importez d'abord l'historique des ventes." : "Préparez les prévisions : un premier entraînement est nécessaire."}</p>
-      <a class="btn primary" href="${!s.has_data ? c.href("data") : c.href("models", { tab: "preparer" })}">${!s.has_data ? "Importer les données" : "Préparer les prévisions"}</a></div></div>`;
+      ${(!s.has_data ? c.can?.write : c.can?.train) ? `<a class="btn primary" href="${!s.has_data ? c.href("data") : c.href("models", { tab: "preparer" })}">${!s.has_data ? "Importer les données" : "Préparer les prévisions"}</a>`
+        : `<p class="small muted">${icon("shield")} Un analyste ou un administrateur de l'organisation doit ${!s.has_data ? "importer l'historique des ventes" : "préparer les prévisions"}. Votre rôle permet la consultation.</p>`}</div></div>`;
     return;
   }
   const H = pageHorizon(c);

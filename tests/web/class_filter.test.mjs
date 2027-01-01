@@ -29,6 +29,12 @@ test("une valeur de l'URL absente de la version active reste affichée et dite a
   assert.match(h, /Retirer les filtres/);
 });
 
+test("sans aucun niveau disponible, la barre explique au lieu de disparaître", () => {
+  assert.match(F.barHtml({ catalog_version: null, dimensions: {} }, {}, null, { fmt }), /Aucun référentiel produits publié/);
+  assert.match(F.barHtml({ catalog_version: { id: "v1" }, dimensions: {} }, {}, null, { fmt }), /ne renseigne ni rayon/);
+  assert.doesNotMatch(F.barHtml({ catalog_version: null, dimensions: {} }, {}, null, { fmt }), /<select/);
+});
+
 test("sans référentiel publié, la barre le dit", () => {
   assert.match(F.barHtml({ catalog_version: null, dimensions: {} }, { family: "__non_classe__" }, null, { fmt }), /Aucun référentiel publié/);
 });
