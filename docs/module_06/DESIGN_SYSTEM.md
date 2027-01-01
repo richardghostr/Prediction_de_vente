@@ -107,3 +107,25 @@ les captures (`captures/l03/recette/`).
 - **Fenêtres** (D-M06-45) : nommées par leur titre ; focus placé dans la fenêtre ; Échap rend le focus.
 - **Classes de modificateur** : préfixe `is-` quand le nom d'une variante peut coïncider avec un composant (`.var`, UX-39).
 - **Contrôle** : `tests/e2e/a11y_m06_l04.mjs` dans la CI (job `ui-a11y`), voir `MATRICE_ACCESSIBILITE.md`.
+
+## 8. Consolidation L10 (01/01/2027)
+
+Aucune couleur, aucune taille, aucun rayon n'a été modifié. Les changements réduisent les doublons et alignent
+quelques règles isolées sur les jetons existants.
+
+- **Doublons fusionnés** (`aca5d6a`) : `.nowrap`, `.dl`, `.dl dd`, `.sy-facts dd`, `.sidebar .model-chip .xs`,
+  `.ident-meta small` étaient déclarés deux fois, avec des propriétés partiellement différentes. Chaque sélecteur a
+  désormais une seule déclaration ; la valeur retenue est celle qui s'appliquait déjà (la dernière dans la cascade),
+  pour que le rendu ne change pas.
+- **Barre de classification** (`.cls-bar`, `.cls-scope`, L10-F) : elle partage ses règles avec `.cat-tools`
+  (référentiel), au lieu d'en créer de nouvelles. Groupe nommé (`role="group"`), listes natives, ligne de périmètre
+  « N séries sur M · Famille : X », bouton « Retirer les filtres ».
+- **Mouvement** : la zone de dépôt (`.drop`) utilisait une durée écrite en dur (`.12s`) ; elle passe au jeton
+  `--t-fast` et à la courbe `--ease`. Toutes les animations et transitions restent neutralisées par
+  `prefers-reduced-motion: reduce` (`app.css`, `shell.css`) ; les graphiques lisent la même préférence
+  (`charts.js`).
+- **Symbole** : inchangé. Il est vérifié sur les captures de la galerie L10 (connexion, barre latérale, clair et
+  sombre, mobile) et comme icône d'onglet (`favicon.svg`, vectoriel).
+- **Graphiques** (L10-G) : un total n'est affiché que si toutes ses valeurs sont connues (`fc_logic.sumKnown`) ; une
+  validation absente n'affiche plus de barre (UX-102, UX-103). Une sélection de produits n'a pas de fourchette :
+  les fourchettes de produits ne s'additionnent pas.
