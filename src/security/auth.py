@@ -82,6 +82,10 @@ class WorkspaceNotVisible(SecurityError):
     pass
 
 
+class AuditUnavailable(SecurityError):
+    """The audit event of a state change could not be written; the change was rolled back."""
+
+
 class PermissionDenied(SecurityError):
     pass
 
@@ -694,7 +698,14 @@ def create_workspace_binding(slug: str, organization_id: str, actor_id: str) -> 
         )
 
 
-def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign: bool = False) -> None:
+def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign: bool = False,
+                     request_id: Optional[str] = None) -> dict[str, Any]:
+    """Rattache un espace à une organisation ; l'audit est écrit dans la MÊME transaction (M06-L09-SEC, SEC-A).
+
+    Retourne `{"outcome": "created" | "reassigned" | "unchanged", "previous_organization_id": ...}`. Si
+    l'événement d'audit ne peut pas être écrit, la transaction est annulée et `AuditUnavailable` est levée :
+    aucun rattachement n'est appliqué sans sa trace. En cas de réaffectation, l'organisation de départ reçoit son
+    propre événement (`transferred_out`), sans l'identifiant de l'organisation d'arrivée."""
     if _workspace_path(slug) is None:
         raise WorkspaceNotVisible("Workspace not visible")
     now = time.time()
@@ -703,16 +714,30 @@ def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign
         if not organization or organization["status"] != "active":
             raise WorkspaceNotVisible("Organization not visible")
         current = db.execute("SELECT organization_id FROM workspace_bindings WHERE workspace_slug=?", (slug,)).fetchone()
-        if current and current["organization_id"] != organization_id and not reassign:
+        previous = current["organization_id"] if current else None
+        if previous is not None and previous != organization_id and not reassign:
             raise SecurityError("Reassignment requires explicit confirmation")
-        db.execute("""
-            INSERT INTO workspace_bindings(workspace_slug,organization_id,assigned_by,assigned_at)
-            VALUES(?,?,?,?)
-            ON CONFLICT(workspace_slug) DO UPDATE SET
-                organization_id=excluded.organization_id,
-                assigned_by=excluded.assigned_by,
-                assigned_at=excluded.assigned_at
-        """, (slug, organization_id, actor_id, now))
+        outcome = "unchanged" if previous == organization_id else "reassigned" if previous else "created"
+        if outcome != "unchanged":
+            db.execute("""
+                INSERT INTO workspace_bindings(workspace_slug,organization_id,assigned_by,assigned_at)
+                VALUES(?,?,?,?)
+                ON CONFLICT(workspace_slug) DO UPDATE SET
+                    organization_id=excluded.organization_id,
+                    assigned_by=excluded.assigned_by,
+                    assigned_at=excluded.assigned_at
+            """, (slug, organization_id, actor_id, now))
+        try:
+            _insert_audit(db, actor_id=actor_id, action="workspace.assign", result="success", request_id=request_id,
+                          organization_id=organization_id, workspace_slug=slug, resource_type="workspace",
+                          resource_id=slug, details={"state": outcome})
+            if outcome == "reassigned":
+                _insert_audit(db, actor_id=actor_id, action="workspace.assign", result="success",
+                              request_id=request_id, organization_id=previous, workspace_slug=slug,
+                              resource_type="workspace", resource_id=slug, details={"state": "transferred_out"})
+        except sqlite3.Error as exc:
+            raise AuditUnavailable("Audit event could not be recorded; nothing was applied") from exc
+    return {"outcome": outcome, "previous_organization_id": previous}
 
 
 def create_invitation(principal: Principal, organization_id: str, email: str, role: str) -> tuple[str, float]:
@@ -843,23 +868,35 @@ def disable_user(user_id: str) -> None:
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
 
 
+def _insert_audit(db: sqlite3.Connection, *, actor_id: Optional[str], action: str, result: str,
+                  request_id: Optional[str] = None, organization_id: Optional[str] = None,
+                  workspace_slug: Optional[str] = None, resource_type: str = "http",
+                  resource_id: Optional[str] = None, reason_code: Optional[str] = None,
+                  details: Optional[dict[str, Any]] = None) -> None:
+    """Écrit un événement d'audit dans la transaction `db` de l'appelant (atomicité avec l'action tracée)."""
+    allowed_details = {k: str(v)[:80] for k, v in (details or {}).items()
+                       if k in {"role", "state", "status"} and v is not None}
+    db.execute("""
+        INSERT INTO audit_events(
+            event_id,occurred_at,request_id,actor_id,organization_id,workspace_slug,
+            action,resource_type,resource_id,result,reason_code,details_json
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    """, (str(uuid.uuid4()), time.time(), request_id, actor_id, organization_id,
+          workspace_slug, action[:200], resource_type[:80], resource_id[:100] if resource_id else None,
+          result, reason_code[:80] if reason_code else None,
+          json.dumps(allowed_details, sort_keys=True, separators=(",", ":"))))
+
+
 def audit_event(*, actor_id: Optional[str], action: str, result: str,
                 request_id: Optional[str] = None, organization_id: Optional[str] = None,
                 workspace_slug: Optional[str] = None, resource_type: str = "http",
                 resource_id: Optional[str] = None, reason_code: Optional[str] = None,
                 details: Optional[dict[str, Any]] = None) -> None:
-    allowed_details = {k: str(v)[:80] for k, v in (details or {}).items()
-                       if k in {"role", "state", "status"} and v is not None}
     with connection(write=True) as db:
-        db.execute("""
-            INSERT INTO audit_events(
-                event_id,occurred_at,request_id,actor_id,organization_id,workspace_slug,
-                action,resource_type,resource_id,result,reason_code,details_json
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (str(uuid.uuid4()), time.time(), request_id, actor_id, organization_id,
-              workspace_slug, action[:200], resource_type[:80], resource_id[:100] if resource_id else None,
-              result, reason_code[:80] if reason_code else None,
-              json.dumps(allowed_details, sort_keys=True, separators=(",", ":"))))
+        _insert_audit(db, actor_id=actor_id, action=action, result=result, request_id=request_id,
+                      organization_id=organization_id, workspace_slug=workspace_slug,
+                      resource_type=resource_type, resource_id=resource_id, reason_code=reason_code,
+                      details=details)
 
 
 def audit_events(principal: Principal, organization_id: str, *, limit: int = 100) -> list[dict[str, Any]]:

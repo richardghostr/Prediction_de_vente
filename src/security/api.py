@@ -54,7 +54,8 @@ def principal_from_request(request: Request) -> auth.Principal:
 
 
 def _audit(request: Request, *, actor_id: Optional[str], action: str, result: str,
-           organization_id: Optional[str] = None, resource_type: str = "identity",
+           organization_id: Optional[str] = None, workspace_slug: Optional[str] = None,
+           resource_type: str = "identity",
            resource_id: Optional[str] = None, reason_code: Optional[str] = None,
            details: Optional[dict] = None) -> None:
     auth.audit_event(
@@ -63,6 +64,7 @@ def _audit(request: Request, *, actor_id: Optional[str], action: str, result: st
         result=result,
         request_id=getattr(request.state, "request_id", None),
         organization_id=organization_id,
+        workspace_slug=workspace_slug,
         resource_type=resource_type,
         resource_id=resource_id,
         reason_code=reason_code,
@@ -261,17 +263,23 @@ def organization_audit(organization_id: str, request: Request, limit: int = 100)
 
 @admin_router.post("/workspaces/{workspace_slug}/assign")
 def assign_workspace(workspace_slug: str, body: WorkspaceAssignmentPayload, request: Request):
+    """Rattachement d'un espace (administrateur de plateforme). Le rattachement et son audit sont écrits ensemble
+    (SEC-A) : 200 = appliqué et tracé ; 503 = rien n'a été appliqué ; 409 = réaffectation non confirmée."""
     principal = _require_platform_admin(request)
     try:
-        auth.assign_workspace(workspace_slug, body.organization_id, principal.id, reassign=body.reassign)
+        result = auth.assign_workspace(workspace_slug, body.organization_id, principal.id, reassign=body.reassign,
+                                       request_id=getattr(request.state, "request_id", None))
+    except auth.AuditUnavailable as exc:
+        raise HTTPException(503, "Journal d'audit indisponible : aucune modification n'a été appliquée. "
+                                 "Réessayez plus tard.") from exc
     except (auth.SecurityError, ValueError) as exc:
         raise _map_security_error(exc) from exc
+    # Après validation de la transaction : l'espace ne doit plus être servi depuis un cache de l'ancienne
+    # organisation. `invalidate` ne fait que vider un dictionnaire en mémoire.
     from src.serve import service
     service.invalidate(workspace_slug)
-    _audit(request, actor_id=principal.id, action="workspace.assign", result="success",
-           organization_id=body.organization_id, workspace_slug=workspace_slug,
-           resource_type="workspace", resource_id=workspace_slug)
-    return {"status": "assigned", "workspace": workspace_slug, "organization_id": body.organization_id}
+    return {"status": "assigned", "workspace": workspace_slug, "organization_id": body.organization_id,
+            "outcome": result["outcome"]}
 
 
 @admin_router.post("/users/{user_id}/disable")
