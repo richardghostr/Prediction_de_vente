@@ -284,8 +284,7 @@ async function espaces(body, c, o, alive) {
   try { d = await api.adminSpaces(o.id, page); } catch (e) { if (alive() && !e?.aborted) body.innerHTML = failCard(e); return; }
   if (!alive()) return;
   const pages = Math.max(1, Math.ceil(d.total / d.size));
-  const known = new Set((await api.spaces().catch(() => [])).map((s) => s.id));
-  if (!alive()) return;
+  const known = { has: (id) => c.knowsSpace(id) };     // liste de la coquille : aucune relecture de /api/spaces
   body.innerHTML = `
     <section class="card" aria-labelledby="sp-h"><div class="card-head"><div><h2 id="sp-h">Espaces de l'organisation</h2>
       <div class="sub">${num(d.total, 0)} espace${d.total > 1 ? "s" : ""}. Tous les membres de l'organisation y accèdent selon leur rôle. État lu sans aucun calcul.</div></div></div>
@@ -316,8 +315,7 @@ async function espaces(body, c, o, alive) {
     try {
       const r = await api.createSpace(name, o.id);
       toast("Espace créé", `« ${r.name} » est prêt : importez son historique de ventes.`, 6000, "good");
-      window.dispatchEvent(new Event("horizon-spaces-changed"));
-      c.refresh();
+      window.dispatchEvent(new CustomEvent("horizon-spaces-changed", { detail: { refresh: true } }));
     } catch (ex) { btn.disabled = false; toast("Création refusée", adminError(ex), 8000, "critical"); }
   });
 }

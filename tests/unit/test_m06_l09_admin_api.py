@@ -178,7 +178,7 @@ def test_account_describes_only_the_caller(world):
     orgs = {m["organization_id"]: m for m in doc["memberships"]}
     assert set(orgs) == {world["org"], world["long_org"]}                  # ni l'organisation étrangère ni les autres
     assert orgs[world["org"]]["role"] == "viewer" and orgs[world["long_org"]]["role"] == "org_admin"
-    assert orgs[world["org"]]["spaces"] == 2
+    assert orgs[world["org"]]["spaces"] == 2 and orgs[world["long_org"]]["spaces"] == 0   # décompte SQL des rattachements
     assert doc["session"]["started_at"] and doc["session"]["idle_minutes"] == 30
     assert doc["capabilities"]["forgotten_password"] is False                 # PASSWORD-RESET non livré
     assert not FORBIDDEN_KEYS.search(r.text)

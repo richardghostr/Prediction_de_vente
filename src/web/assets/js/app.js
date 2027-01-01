@@ -126,6 +126,7 @@ async function route() {
   const spaceChanged = r.space !== state.space;
   if (spaceChanged) resetForSpace();
   const viewChanged = r.view !== state.view;
+  const tabChanged = (r.params.tab || "") !== (state.params?.tab || "");
   if (r.dropped.length || r.unknownView) {
     state.notice = r.unknownView ? "Adresse inconnue : la synthèse est affichée à la place."
       : "Une partie de l'adresse était invalide ; elle a été ignorée.";
@@ -165,6 +166,9 @@ async function route() {
   if (state.summary?.loading) { renderShell(); return; }
   renderShell();
   const serie = state.params.serie;
+  // M06-L09 (UX-75) : sur téléphone c'est la fenêtre qui défile (pas #view) ; une autre page ou un autre onglet
+  // s'ouvre en haut, au lieu de garder le défilement de la page précédente. Un filtre de la même page ne bouge rien.
+  if (spaceChanged || viewChanged || tabChanged) window.scrollTo(0, 0);
   if (spaceChanged || viewChanged || paramsChanged || !$("#view").dataset.ready) await renderView();
   else VIEWS[r.view].mod.select?.(ctx());          // M06-L05 : seule la sélection a changé (liste conservée)
   if (serie) {
@@ -217,6 +221,8 @@ export const ctx = () => {
     readOnly: state.summary?.kind === "demo", expert: isExpert(),
     // M06-L09 : organisation de l'espace ouvert (contexte affiché) ; jamais une source d'autorisation
     org: cur.organization_id ? { id: cur.organization_id, name: cur.organization_name } : null,
+    // M06-L09 : espaces déjà lus par la coquille (liens « Ouvrir ») ; évite de relire toute la liste à chaque page
+    knowsSpace: (id) => state.spaces.some((x) => x.id === id),
     // M06-L01 (UX-02) : capacités dérivées du rôle d'espace (miroir de ACTION_ROLES) ; le serveur reste l'autorité
     can: cap, canWrite: cap.write, go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
     // M06-L05 : change des paramètres de la vue courante (historique conservé) ; `replace` : sans nouvelle entrée
@@ -266,6 +272,9 @@ async function renderView() {
   document.title = `${item?.label || "Horizon"} · ${state.summary?.name || ""} · Horizon`;
   try {
     await v.mod.render(el, ctx(), () => id === state.renderId);
+    // M06-L09 (UX-74) : le lien activé dans la barre latérale est reconstruit ; le focus, perdu (body), va au contenu
+    // principal au lieu de repartir du haut du document. Un focus encore placé (onglet, champ, fenêtre) n'est pas déplacé.
+    if (id === state.renderId && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
     if (id === state.renderId) prefetch();
   } catch (e) {
     if (id !== state.renderId || e?.aborted) return;
@@ -846,7 +855,8 @@ window.addEventListener("horizon-forbidden", async () => {
 window.addEventListener("horizon-space-missing", (e) => { if (e.detail?.space === state.space) spaceGone(state.space); });
 // M06-L09 : préférences changées depuis Mon compte ; liste des espaces changée depuis l'administration
 window.addEventListener("horizon-prefs", () => { renderShell(); rerenderAll(); });
-window.addEventListener("horizon-spaces-changed", async () => { try { state.spaces = await api.spaces(); renderShell(); } catch { /* */ } });
+// liste des espaces relue, puis (detail.refresh) vue redessinée avec la liste à jour : l'ordre évite un lien manquant
+window.addEventListener("horizon-spaces-changed", async (e) => { try { state.spaces = await api.spaces(); renderShell(); } catch { /* */ } if (e.detail?.refresh) renderView(); });
 window.addEventListener("hashchange", onNavigate);
 window.addEventListener("popstate", onNavigate);
 

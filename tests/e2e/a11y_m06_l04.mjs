@@ -155,7 +155,11 @@ async function app(port, credsPath, space, reportPath) {
       ["forecasts", "?h=28"], ["models", "?tab=preparer"], ["forecasts", FC_FICHE],
       // M06-L08 : centre de données (5 accès) et formulaire d'inventaire groupé
       ["data", "?tab=apercu"], ["data", "?tab=importer"], ["data", "?tab=qualite"], ["data", "?tab=historique"],
-      ["stocks", "?tab=preparation&form=stock_snapshot"]];
+      ["stocks", "?tab=preparation&form=stock_snapshot"],
+      // M06-L09 : Mon compte et Administration
+      ["account", "?tab=profil"], ["account", "?tab=preferences"], ["account", "?tab=securite"], ["account", "?tab=droits"],
+      ["admin", "?tab=organisation"], ["admin", "?tab=membres"], ["admin", "?tab=espaces"], ["admin", "?tab=parametres"],
+      ["admin", "?tab=activite"]];
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);
@@ -174,7 +178,7 @@ async function app(port, credsPath, space, reportPath) {
       await t.size(w, w < 800 ? 844 : 900);
       for (const [v, q] of PAGES) {
         if (QUICK && !["dashboard", "forecasts", "data"].includes(v) && q !== "?tab=produits" && q !== FICHE && !(v === "sales" && q === "")
-          && !(v === "models" && q === "?tab=preparer")) continue;
+          && !(v === "models" && q === "?tab=preparer") && q !== "?tab=membres" && q !== "?tab=preferences") continue;
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `${w}` }, { mobile: w < 600 }); configs++;
       }
@@ -183,7 +187,7 @@ async function app(port, credsPath, space, reportPath) {
     for (const [w, h, f] of [[640, 400, 2], [320, 200, 4]]) {
       await t.size(w, h, f);
       for (const [v, q] of [["dashboard", ""], ["forecasts", ""], ["stocks", "?tab=produits"], ["data", ""], ["sales", ""],
-        ["forecasts", FC_FICHE], ["events", ""]]) {
+        ["forecasts", FC_FICHE], ["events", ""], ["admin", "?tab=membres"], ["account", "?tab=preferences"], ["admin", "?tab=parametres"]]) {
         await route(v, q);
         await audit(t, { page: `${v}${q}`, config: `zoom ${f * 100} %` }, { mobile: w < 600 }); configs++;
       }
@@ -203,6 +207,7 @@ async function app(port, credsPath, space, reportPath) {
 
     // 2 ter. Approvisionner (M06-L05)
     configs += await stockAudit(t, base, space, route);
+    configs += await adminAudit(t, base, space, route, creds);
 
     // 3. Dialogues, menus, tiroirs : nom, focus initial, Échap et restauration du focus
     await t.size(1366, 768);
@@ -220,7 +225,20 @@ async function app(port, credsPath, space, reportPath) {
     };
     await dialog("palette", () => t.key("k", "KeyK", { vk: 75, modifiers: 2 }), ".palette, [role=dialog]", "[data-action=palette]");
     await dialog("menu des espaces", () => t.click("#space-btn"), "#space-menu:not(.hidden)", "#space-btn");
-    await dialog("membres", () => t.click("[data-action=manage-members]"), "[role=dialog], .modal", "[data-action=manage-members]");
+    // M06-L09 : dans un espace, l'ancien bouton « Membres de l'organisation » (fenêtre) est remplacé par le lien
+    // « Membres et accès » du groupe Administration (page) ;
+    // exigences : page atteinte, focus sur son titre (annoncé), retour par l'historique vers la page d'origine
+    {
+      const from = await t.hash();
+      const link = await t.eval("(() => { const a = [...document.querySelectorAll('a[href]')].find((x) => /\\/admin\\?tab=membres/.test(x.getAttribute('href')) && x.closest('[aria-labelledby=nav-u-admin]')); if (!a) return false; a.focus(); a.click(); return true; })()");
+      await t.waitFor("!!document.querySelector('#mb-rows')", 15000); await sleep(400);
+      const st = await t.eval("({ h: location.hash, focus: document.activeElement?.tagName, inView: document.querySelector('#view')?.contains(document.activeElement) || document.activeElement === document.querySelector('#view h1') })");
+      await t.history(-1); await sleep(1200);
+      const back = await t.hash();
+      check("membres : le lien « Membres et accès » ouvre Administration › Membres, focus déplacé dans la page, retour arrière vers l'origine",
+        link && /\/admin\?tab=membres/.test(st.h) && st.inView && back === from, JSON.stringify({ link, ...st, back, from }));
+      await route("dashboard");
+    }
     await dialog("raccourcis", () => t.click("[data-action=shortcuts]"), "[role=dialog], .modal", "[data-action=shortcuts]");
     // fiche d'une série (tiroir) depuis les priorités
     if (await t.eval("!!document.querySelector('#view [data-series]')")) {
@@ -450,6 +468,67 @@ async function stockAudit(t, base, space, route) {
       await audit(t, { page: `stocks:projection-${kind}`, config: "1366" }); n++;
     } finally { clearInterval(pump); await t.send("Fetch.disable").catch(() => {}); }
   }
+  return n;
+}
+
+// ------------------------------------------------------------------ M06-L09 : administration et compte
+// Fenêtres de rôle et de retrait (ouvertes, jamais confirmées), formulaire de calendrier et de mot de passe en erreur
+// (refus par le navigateur avant tout envoi), lecteur sur une adresse d'administration. Écriture : aucune.
+async function adminAudit(t, base, space, route, creds) {
+  let n = 0;
+  await t.login(base, creds.a, { theme: "light", mode: "simple" });
+  for (const w of [1366, 390]) {
+    await t.size(w, w < 800 ? 844 : 768);
+    await route("admin", "?tab=membres");
+    await t.waitFor("!!document.querySelector('#mb-rows [data-role-of]')", 15000);
+    const other = "[...document.querySelectorAll('#mb-rows tr')].find((r) => !r.querySelector('.badge.accent'))";
+    await t.eval(`(${other}.querySelector('[data-role-of]').focus(), ${other}.querySelector('[data-role-of]').click(), true)`);
+    await t.waitFor("!!document.querySelector('#rl-f')", 8000); await sleep(300);
+    await t.eval("(() => { const s = document.querySelector('#rl-f select[name=role]'); s.value = 'analyst'; s.dispatchEvent(new Event('change')); return true; })()");
+    await sleep(200);
+    const rl = await t.eval("({ inside: document.querySelector('.modal')?.contains(document.activeElement), recap: document.querySelector('#rl-recap')?.innerText || '', name: document.querySelector('[role=dialog]')?.getAttribute('aria-labelledby') || document.querySelector('[role=dialog]')?.getAttribute('aria-label') || '' })");
+    await audit(t, { page: "admin:changement-de-role", config: `${w}` }, { mobile: w < 600 }); n++;
+    await t.key("Escape", "Escape", { vk: 27 }); await sleep(400);
+    const back = await t.eval("!document.querySelector('#rl-f') && !!document.activeElement?.hasAttribute('data-role-of')");
+    check(`administration ${w} px : fenêtre de rôle nommée, focus dedans, récapitulatif « passera du rôle », Échap ferme et rend le focus au bouton`,
+      rl.inside && /passera du rôle Lecteur au rôle Analyste/.test(rl.recap) && rl.name.length > 0 && back, JSON.stringify({ ...rl, recap: rl.recap.slice(0, 80), back }));
+    await t.eval(`(${other}.querySelector('[data-remove-of]').focus(), ${other}.querySelector('[data-remove-of]').click(), true)`);
+    await t.waitFor("!!document.querySelector('#rm-go')", 8000); await sleep(300);
+    const rm = await t.eval("document.activeElement?.hasAttribute('data-close') && /Annuler/.test(document.activeElement.innerText)");
+    await audit(t, { page: "admin:retrait", config: `${w}` }, { mobile: w < 600 }); n++;
+    await t.key("Escape", "Escape", { vk: 27 }); await sleep(400);
+    const rmBack = await t.eval("!document.querySelector('#rm-go') && !!document.activeElement?.hasAttribute('data-remove-of')");
+    check(`administration ${w} px : retrait, focus initial sur « Annuler » (action destructive jamais par défaut), Échap rend le focus`, rm && rmBack, JSON.stringify({ rm, rmBack }));
+    // calendrier : déclaration incomplète refusée avant envoi, message relié
+    await route("admin", "?tab=parametres");
+    const hasForm = await t.waitFor("!!document.querySelector('#cl-f')", 15000);
+    if (hasForm) {
+      await t.eval("(document.querySelector('#cl-f').requestSubmit(), true)"); await sleep(500);
+      const err = await t.eval("document.querySelector('#cl-err')?.innerText || ''");
+      await audit(t, { page: "admin:calendrier-erreur", config: `${w}` }, { mobile: w < 600 }); n++;
+      check(`calendrier ${w} px : déclaration incomplète refusée avant envoi, message explicite`, err.length > 10, err.slice(0, 100));
+    } else check(`calendrier ${w} px : formulaire de déclaration présent pour un administrateur`, false, "");
+    // mot de passe : confirmation différente refusée avant envoi, champs non mémorisés
+    await route("account", "?tab=securite");
+    await t.waitFor("!!document.querySelector('#pw')", 15000);
+    await t.eval(`(() => { const f = document.querySelector('#pw'); f.current.value = 'x'.repeat(12); f.next.value = 'phrase de test synthétique un'; f.confirm.value = 'phrase de test synthétique deux'; f.requestSubmit(); return true; })()`);
+    await sleep(400);
+    const pw = await t.eval("({ err: document.querySelector('#pw-err')?.innerText || '', ac: [...document.querySelectorAll('#pw input[type=password]')].map((i) => i.autocomplete) })");
+    await audit(t, { page: "account:mot-de-passe-erreur", config: `${w}` }, { mobile: w < 600 }); n++;
+    check(`mot de passe ${w} px : confirmation différente refusée avant envoi ; autocomplete current/new-password`,
+      pw.err.length > 10 && pw.ac.join() === "current-password,new-password,new-password", JSON.stringify(pw));
+  }
+  // lecteur : Mon compte accessible, Administration refusée et expliquée
+  await t.size(1366, 768);
+  await t.login(base, creds.v, { theme: "dark", mode: "simple" });
+  await route("account", "?tab=droits");
+  await audit(t, { page: "account:droits-lecteur", config: "1366 dark" }); n++;
+  await route("admin", "?tab=membres");
+  const denied = await t.eval("({ txt: document.querySelector('#view')?.innerText || '', rows: !!document.querySelector('#mb-rows'), nav: !!document.querySelector('#nav-u-admin') })");
+  await audit(t, { page: "admin:refus-lecteur", config: "1366 dark" }); n++;
+  check("lecteur : aucune entrée Administration ; adresse forcée = refus expliqué, aucune liste de membres",
+    /réservée aux administrateurs/.test(denied.txt) && !denied.rows && !denied.nav, JSON.stringify({ rows: denied.rows, nav: denied.nav }));
+  await t.login(base, creds.a, { theme: "light", mode: "simple" });
   return n;
 }
 

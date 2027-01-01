@@ -66,11 +66,11 @@ def account(request: Request):
         token = getattr(request.state, "session_token", None)
         session = db.execute("SELECT created_at,last_seen_at,expires_at FROM auth_sessions WHERE session_hash=?",
                              (auth._digest(token),)).fetchone() if token else None
-    spaces = auth.accessible_spaces(principal)
-    per_org: Dict[str, int] = {}
-    for s in spaces:
-        if s.get("organization_id"):
-            per_org[s["organization_id"]] = per_org.get(s["organization_id"], 0) + 1
+        # espaces rattachés par organisation : même décompte que la vue d'ensemble et la liste paginée (une requête,
+        # aucune lecture de dossier ; `accessible_spaces` relirait chaque espace : 4 s pour 1 000 espaces en L09)
+        per_org: Dict[str, int] = {r[0]: r[1] for r in db.execute(
+            "SELECT b.organization_id, COUNT(*) FROM workspace_bindings b JOIN memberships m "
+            "ON m.organization_id=b.organization_id AND m.user_id=? GROUP BY b.organization_id", (principal.id,)).fetchall()}
     memberships = [{**m, "role_label": P.ROLE_LABELS.get(m["role"], m["role"]),
                     "spaces": per_org.get(m["organization_id"], 0)} for m in auth.memberships_for(principal.id)]
     return {

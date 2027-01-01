@@ -1,0 +1,114 @@
+{
+  "tag": "u5",
+  "resultats": [
+    {
+      "id": "B1",
+      "label": "invitation créée par l'interface : récapitulatif, lien unique, aucun envoi annoncé",
+      "ok": true,
+      "detail": "<adresse synthétique> recevra le rôle Analyste dans l'organisation « Synthetic L03 Org A » après avoir accepté l'invitation."
+    },
+    {
+      "id": "B2",
+      "label": "invitation listée « En attente », sans lien ni jeton",
+      "ok": true,
+      "detail": "<adresse synthétique> Analyste En attente 1 janv. 2027, 03:32 expire le 4 janv. 2027, 03:32 Synthetic L03 A"
+    },
+    {
+      "id": "B3",
+      "label": "acceptation par le lien dans un autre navigateur, session ouverte",
+      "ok": true,
+      "detail": "#/boulangerie-les-delices-de-letang-zoe-sn/dashboard"
+    },
+    {
+      "id": "B4",
+      "label": "profil du membre : rôle Analyste dans l'organisation A ; aucun menu d'administration",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "B5",
+      "label": "adresse d'administration forcée : refus expliqué, aucune liste de membres",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "B7",
+      "label": "changement de rôle : phrase exacte, conséquences, focus dans la fenêtre, rôle appliqué",
+      "ok": true,
+      "detail": "Membre UI u5 passera du rôle Analyste au rôle Lecteur dans l'organisation « Synthetic L03 Org A »."
+    },
+    {
+      "id": "B8",
+      "label": "session du membre fermée : à la requête suivante, écran de connexion et page purgée dans les deux onglets (UX-32)",
+      "ok": true,
+      "detail": "{\"t1\":true,\"t2\":true,\"before2\":232}"
+    },
+    {
+      "id": "B9",
+      "label": "nouvelle connexion : « Votre rôle : Lecteur »",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "B10",
+      "label": "ancien formulaire : modification faite ailleurs détectée, rien n'est envoyé",
+      "ok": true,
+      "detail": "Membre UI u5 <adresse synthétique> Analyste actif 1 janv. 2027 Modifier le rôle de Membre UI u5 Retirer l'accès de Membre UI u5"
+    },
+    {
+      "id": "B11",
+      "label": "dernier administrateur : changement signalé refusé, bouton indisponible (le serveur refuse aussi : 409)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "B12",
+      "label": "retrait : cible nommée, conséquences, focus sur « Annuler », membre retiré",
+      "ok": true,
+      "detail": "Retirer l'accès de Membre UI u5 ?"
+    },
+    {
+      "id": "B13",
+      "label": "après retrait : session fermée, puis « Aucun espace disponible » à la reconnexion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "B14",
+      "label": "déconnexion : dernier espace oublié ; le retour arrière ne réaffiche aucune donnée",
+      "ok": true,
+      "detail": "{\"form\":true,\"view\":0}"
+    },
+    {
+      "id": "B15",
+      "label": "changement rapide d'organisation : seule la dernière choisie est affichée",
+      "ok": true,
+      "detail": "{\"h\":\"Synthetic L03 Org A\",\"lead\":\"Vous administrez l'organisation Synthetic L03 Org A. Chaque action ci-dessous s'applique à elle seule.\",\"sel\":\"Synthetic L03 Org A\"}"
+    },
+    {
+      "id": "B16",
+      "label": "préférences : thème sombre conservé au rechargement ; « système » retire la préférence",
+      "ok": true,
+      "detail": "{\"attr\":null,\"stored\":null}"
+    },
+    {
+      "id": "B17",
+      "label": "stockage du navigateur : préférences et contexte seulement, aucun secret ni donnée commerciale",
+      "ok": true,
+      "detail": "[\"horizon.space\",\"horizon.mode\"]"
+    },
+    {
+      "id": "B19",
+      "label": "P-14 : fiche → relevé pré-rempli (M1, YAOURT) → enregistré → retour à la même fiche ; aucun nouveau calcul de recommandation",
+      "ok": true,
+      "detail": "{\"pre\":{\"s\":\"M1\",\"p\":\"YAOURT\",\"t\":\"stock_snapshot\",\"h\":\"#/recette-l10-supermarche-2/stocks?tab=preparation&form=stock_snapshot&from=M1%7CYAOURT\"},\"saved\":\"Enregistrée Revenir à la fiche (les recommandations affichées restent celles du derni"
+    },
+    {
+      "id": "B18",
+      "label": "aucune erreur JavaScript",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "bilan": "18/18"
+}
