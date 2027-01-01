@@ -73,3 +73,6 @@ qui manque.
 
 Préparé le 01/01/2027. **Non exécuté** : aucune personne contactée (consigne du propriétaire). Résultats humains :
 non vérifiés.
+
+Relu en M06-L10-BIS (01/01/2027) : inchangé, toujours **non exécuté**. Un environnement de séance plus réaliste est
+disponible : scénario commercial synthétique (`tests/e2e/scenario_commercial_m06.py`, `DEMONSTRATION_AUTONOME.md`).

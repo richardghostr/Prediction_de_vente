@@ -291,6 +291,9 @@ async function renderView() {
     if (id === state.renderId) prefetch();
   } catch (e) {
     if (id !== state.renderId || e?.aborted) return;
+    // M06-L10-BIS (UX-125) : session expirée pendant un rendu (401) : déjà prise en charge par « session perdue »
+    // (page purgée, écran de connexion) ; ni journal d'erreur ni carte d'erreur par-dessus
+    if (e?.status === 401) return;
     console.error(e);
     // M06-L01 (UX-07) : erreur présentée (titre, explication, conséquence, action), détail nettoyé en expert
     const x = describeError(e, { what: "afficher cette vue", expert: isExpert() });

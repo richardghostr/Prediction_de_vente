@@ -872,7 +872,8 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
   .wq-table .wq-open { display: flex; justify-content: space-between; width: 100%; min-height: 32px; }
   .wq-table .wq-chev { display: inline-flex; color: var(--ink-3); }
   .wq-table .wq-chev svg { width: 14px; height: 14px; }
-  .wq-table .wq-m-store { display: inline; }
+  .wq-table .wq-m-store { display: inline; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .wq-table .wq-sub { flex-wrap: wrap; }
   .wq-table td.wq-store, .wq-table td.wq-opt { display: none; }
   .wq-table .wq-m-store:not(:last-child)::after { content: "\00a0·\00a0"; }
   .wq-table tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
