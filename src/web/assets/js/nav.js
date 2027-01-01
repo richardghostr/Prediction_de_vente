@@ -4,7 +4,7 @@
 // anciennes ancres restent valides (redirigées quand la destination a déménagé).
 
 /** Vues de l'interface (clé d'ancre `#/<espace>/<vue>`). `scoped` : la vue applique le magasin du périmètre. */
-export const VIEW_KEYS = ["dashboard", "sales", "forecasts", "events", "models", "stocks", "data", "fill"];
+export const VIEW_KEYS = ["dashboard", "sales", "forecasts", "events", "models", "stocks", "data", "fill", "account", "admin"];
 
 /** Arborescence : univers → destinations. `params` distingue les rubriques d'une même vue (onglets Stocks). */
 export const UNIVERSES = [
@@ -40,16 +40,39 @@ export const UNIVERSES = [
 
 export const ITEMS = UNIVERSES.flatMap((u) => u.items.map((it) => ({ ...it, universe: u.id })));
 
+// M06-L09 : le compte (tout utilisateur connecté) et l'administration (administrateurs d'organisation, droits
+// vérifiés par le serveur à chaque lecture). Hors des quatre univers : pas de raccourci numérique, pas d'onglet
+// dans la barre des univers. Les pages portent l'espace courant dans l'adresse (contexte conservé) mais ne lisent
+// aucune donnée commerciale.
+export const ACCOUNT = { id: "compte", label: "Mon compte", items: [
+  { id: "profil", label: "Mon profil", view: "account", params: { tab: "profil" }, icon: "user" },
+  { id: "preferences", label: "Préférences", view: "account", params: { tab: "preferences" }, icon: "layers" },
+  { id: "securite", label: "Mot de passe et session", view: "account", params: { tab: "securite" }, icon: "shield" },
+  { id: "droits", label: "Droits par rôle", view: "account", params: { tab: "droits" }, icon: "table" },
+] };
+export const ADMIN = { id: "admin", label: "Administration", items: [
+  { id: "organisation", label: "Organisation", view: "admin", params: { tab: "organisation" }, icon: "store" },
+  { id: "membres", label: "Membres et accès", view: "admin", params: { tab: "membres" }, icon: "user" },
+  { id: "espaces", label: "Espaces de travail", view: "admin", params: { tab: "espaces" }, icon: "data" },
+  { id: "parametres", label: "Calendriers et paramètres", view: "admin", params: { tab: "parametres" }, icon: "calendar" },
+  { id: "activite", label: "Activité administrative", view: "admin", params: { tab: "activite" }, icon: "clock" },
+] };
+const tag = (g) => g.items.map((it) => ({ ...it, universe: g.id }));
+export const ACCOUNT_ITEMS = tag(ACCOUNT);
+export const ADMIN_ITEMS = tag(ADMIN);
+/** Toutes les destinations (menu complet) ; `ITEMS` reste la liste des univers métier (raccourcis, palette). */
+export const ALL_ITEMS = [...ITEMS, ...ACCOUNT_ITEMS, ...ADMIN_ITEMS];
+
 /** Raccourcis clavier : générés depuis l'arborescence (UX-19), un par univers. */
 export const SHORTCUTS = UNIVERSES.map((u, i) => ({ key: String(i + 1), item: u.items[0].id, label: u.label }));
 
 /** Onglet par défaut d'une vue dont toutes les destinations portent un onglet. */
-const DEFAULT_TAB = { stocks: "apercu", data: "apercu" };
+const DEFAULT_TAB = { stocks: "apercu", data: "apercu", account: "profil", admin: "organisation" };
 
 /** Destination active pour une vue et ses paramètres : l'onglet exact d'abord (M06-L07 : une destination sans
  *  onglet ne l'emporte plus sur l'onglet demandé), sinon la destination sans onglet, sinon l'onglet par défaut. */
 export function activeItem(view, params = {}) {
-  const same = ITEMS.filter((it) => it.view === view);
+  const same = ALL_ITEMS.filter((it) => it.view === view);
   if (!same.length) return null;
   const tab = params.tab;
   // M06-L08 : une rubrique rattachée à une autre destination (`also`) la met en évidence
@@ -58,7 +81,7 @@ export function activeItem(view, params = {}) {
     || same.find((it) => it.params?.tab === DEFAULT_TAB[view]) || same[0];
 }
 
-export const universeOf = (item) => UNIVERSES.find((u) => u.id === item?.universe) || null;
+export const universeOf = (item) => [...UNIVERSES, ACCOUNT, ADMIN].find((u) => u.id === item?.universe) || null;
 
 /** Paramètres partagés entre destinations (le périmètre). Le reste appartient à la vue. */
 export const SHARED = ["store"];

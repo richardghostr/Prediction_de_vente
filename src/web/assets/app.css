@@ -1025,3 +1025,53 @@ tr.fc-ab th, tr.fc-ab td { background: color-mix(in srgb, var(--critical-soft) 4
 section[aria-labelledby="dc-next"] .list-item, section[aria-labelledby="pub-csq"] .list-item, section[aria-labelledby="ex-h"] .list-item { cursor: default; }
 .imp-inv td, .imp-inv th { vertical-align: top; }
 section[aria-labelledby="dc-next"] ul.list, section[aria-labelledby="pub-csq"] ul.list, section[aria-labelledby="ex-h"] ul.list { margin: 0; padding: 0; list-style: none; }
+
+/* M06-L09 : compte et administration (sobre : sous-navigation, tableaux empilés sur petit écran, récapitulatifs) */
+.adm-tabs { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.adm-tabs a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 12px; border-radius: var(--r-sm); color: var(--ink-2); text-decoration: none; font-size: 13px; font-weight: 550; }
+.adm-tabs a:hover { background: var(--surface-2); color: var(--ink); }
+.adm-tabs a.on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+.adm-break { overflow-wrap: anywhere; min-width: 0; }
+.adm-org { min-width: 220px; max-width: 360px; }
+.adm-org .select { width: 100%; }
+.adm-filters .field { min-width: 160px; }
+.adm-actions { white-space: nowrap; text-align: right; }
+.adm-actions .btn + .btn { margin-left: 6px; }
+.adm-fs { margin: 0; padding: 0; min-width: 0; }
+.adm-fs legend { padding: 14px 18px 0; float: left; width: 100%; }
+.adm-fs legend h2 { margin: 0; font-size: 15px; }
+.adm-fs > .card-body { clear: both; }
+.adm-matrix th.c, .adm-matrix td.c { text-align: center; width: 112px; }
+.adm-matrix th.mine { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+.adm-matrix tr.grp th { background: var(--surface-2); font-size: 12px; color: var(--ink-2); }
+.adm-matrix td.c svg { color: var(--good-ink); }
+.adm-cal { margin: 0 0 12px; padding-left: 18px; }
+.adm-cal li { margin: 4px 0; }
+.adm-cal-form { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+.adm-days { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.adm-days legend { margin-bottom: 4px; }
+.adm-effects { margin: 8px 0; }
+.adm-effects summary { cursor: pointer; min-height: 24px; }
+a.ident-name { display: block; min-height: 24px; line-height: 24px; text-decoration: none; }
+a.ident-name:hover { text-decoration: underline; }
+/* Tableaux empilés : sous 640 px, chaque ligne devient un bloc lisible (libellé de colonne répété) ; rien n'est masqué */
+@media (max-width: 640px) {
+  table.t-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.t-stack, table.t-stack tbody, table.t-stack tr, table.t-stack th, table.t-stack td { display: block; width: auto; }
+  table.t-stack tr { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  table.t-stack td, table.t-stack th[scope="row"] { border: 0; padding: 2px 0; text-align: left; position: static; background: none; }
+  table.t-stack td[data-label]::before { content: attr(data-label) " : "; color: var(--ink-3); font-size: 12px; }
+  table.t-stack .adm-actions { text-align: left; white-space: normal; padding-top: 6px; }
+  table.t-stack .adm-actions .btn { margin: 4px 6px 0 0; }
+}
+.adm-cal-form [hidden] { display: none !important; }
+.adm-cal-form > .btn { align-self: flex-start; }
+/* M06-L09 (L09-A B) : types de stock lisibles sur téléphone (présentation verticale, rien de masqué) */
+@media (max-width: 640px) {
+  table.imp-inv.t-stack th[scope="row"] { font-size: 14px; padding-top: 4px; }
+  table.imp-inv.t-stack td.imp-act { white-space: normal; }
+  table.imp-inv.t-stack td.imp-act a { display: inline-flex; align-items: center; min-height: 32px; }
+  .imp-card .card-head, section[aria-labelledby="imp-inv"] .card-head { flex-wrap: wrap; gap: 10px; }
+}
+.imp-more { margin: 4px 0 8px; }
+.imp-more summary { cursor: pointer; min-height: 24px; padding: 2px 0; }

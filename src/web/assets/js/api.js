@@ -181,6 +181,13 @@ export const api = {
   inviteMember: (organizationId, body) => request("POST", `/security/organizations/${encodeURIComponent(organizationId)}/invitations`, body),
   changeMemberRole: (organizationId, userId, role) => request("PATCH", `/security/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}`, { role }),
   removeMember: (organizationId, userId) => request("DELETE", `/security/organizations/${encodeURIComponent(organizationId)}/members/${encodeURIComponent(userId)}`),
+  // M06-L09 : compte et administration (lectures seules, jamais mises en cache ; écritures = routes M02 ci-dessus)
+  account: () => request("GET", "/account"),
+  permissions: () => request("GET", "/account/permissions"),
+  adminOverview: (org) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/overview`),
+  adminSpaces: (org, page = 1, size = 25) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/spaces` + q({ page, size })),
+  adminInvitations: (org) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/invitations`),
+  adminActivity: (org, limit = 50) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/activity` + q({ limit })),
   spaces: () => request("GET", "/spaces"),
   createSpace: (name, organizationId) => request("POST", "/spaces", { name, organization_id: organizationId }),
   /** Efface l'espace et toutes ses données ; `confirm` = nom exact de l'entreprise. */

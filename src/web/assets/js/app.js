@@ -6,7 +6,7 @@ import { capabilities } from "./capabilities.js";
 import { describeError } from "./errors.js";
 import { rerenderAll, sweep } from "./charts.js";
 import {
-  ITEMS, SHORTCUTS, UNIVERSES, activeItem, destinationParams, legacyRedirect, pushRecent, sanitizeParams,
+  ACCOUNT_ITEMS, ADMIN_ITEMS, ITEMS, SHORTCUTS, UNIVERSES, activeItem, destinationParams, legacyRedirect, pushRecent, sanitizeParams,
   storeChoices, universeOf
 } from "./nav.js";
 import {
@@ -34,6 +34,9 @@ const VIEWS = {
   stocks: { mod: lazyView(() => import("./views/stocks.js")) },
   data: { mod: lazyView(() => import("./views/data.js")) },
   fill: { mod: lazyView(() => import("./views/fill.js")) },
+  // M06-L09 : compte (tout utilisateur) et administration (droits vérifiés par le serveur à chaque lecture)
+  account: { mod: lazyView(() => import("./views/account.js")) },
+  admin: { mod: lazyView(() => import("./views/admin.js")) },
 };
 const HORIZONS = [7, 14, 28];
 const SCOPE_SHOWN = 6;          // magasins listés sans recherche (jamais de liste illimitée)
@@ -212,6 +215,8 @@ export const ctx = () => {
     // paramètres lus dans l'URL : une vue peut les avoir mis à jour (filtres) sans re-routage
     space: state.space, summary: state.summary, horizon: state.horizon, params: parseHash().params,
     readOnly: state.summary?.kind === "demo", expert: isExpert(),
+    // M06-L09 : organisation de l'espace ouvert (contexte affiché) ; jamais une source d'autorisation
+    org: cur.organization_id ? { id: cur.organization_id, name: cur.organization_name } : null,
     // M06-L01 (UX-02) : capacités dérivées du rôle d'espace (miroir de ACTION_ROLES) ; le serveur reste l'autorité
     can: cap, canWrite: cap.write, go, href, refresh, reloadSummary, openSeries: (s, p) => setSerie(s, p),
     // M06-L05 : change des paramètres de la vue courante (historique conservé) ; `replace` : sans nouvelle entrée
@@ -434,12 +439,15 @@ function canAdminister() {
 
 function navHtml(active) {
   const keep = state.params;
+  // M06-L09 : compte et administration n'emportent pas le périmètre (aucune donnée commerciale)
+  const plain = (it) => `<a href="${href(it.view, it.params)}" class="nav-link ${active?.id === it.id ? "active" : ""}"
+      ${active?.id === it.id ? 'aria-current="page"' : ""} data-nav="${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`;
   const link = (it) => `<a href="${href(it.view, destinationParams(it, keep))}" class="nav-link ${active?.id === it.id ? "active" : ""}"
       ${active?.id === it.id ? 'aria-current="page"' : ""} data-nav="${it.id}">${icon(it.icon)}<span>${esc(it.label)}</span></a>`;
   return `${UNIVERSES.map((u) => `<div class="nav-group" role="group" aria-labelledby="nav-u-${u.id}">
       <div class="nav-label" id="nav-u-${u.id}">${esc(u.label)}</div>${u.items.map(link).join("")}</div>`).join("")}
     ${canAdminister() ? `<div class="nav-group" role="group" aria-labelledby="nav-u-admin"><div class="nav-label" id="nav-u-admin">Administration</div>
-      <button type="button" class="nav-link" data-action="manage-members">${icon("shield")}<span>${state.session?.is_platform_admin ? "Organisations et membres" : "Membres de l'organisation"}</span></button></div>` : ""}`;
+      ${ADMIN_ITEMS.map(plain).join("")}</div>` : ""}`;
 }
 
 function renderShell() {
@@ -477,7 +485,7 @@ function renderShell() {
       <button type="button" class="nav-link side-theme" data-action="theme">${icon(isDark() ? "sun" : "moon")}<span>${isDark() ? "Mode clair" : "Mode sombre"}</span></button>
       <div class="ident">
         <span class="monogram" aria-hidden="true">${esc(initials(who))}</span>
-        <div class="ident-meta"><div class="ident-name" title="${esc(who)}">${esc(who)}</div>
+        <div class="ident-meta"><a class="ident-name" href="${href("account", { tab: "profil" })}" title="Mon compte : ${esc(who)}">${esc(who)}</a>
           <small>${esc(cap.role ? cap.roleLabel.charAt(0).toUpperCase() + cap.roleLabel.slice(1) : "Rôle inconnu")} · ${esc(org)}</small></div>
         <button class="ident-out" data-action="logout" title="Se déconnecter" aria-label="Se déconnecter">${icon("logout")}</button>
       </div>
@@ -569,6 +577,7 @@ async function palette() {
   const cap = ctx().can;
   const base = [
     ...ITEMS.map((it) => ({ kind: "Rubrique", label: it.label, sub: universeOf(it)?.label, ic: it.icon, run: () => go(it.view, destinationParams(it, state.params)) })),
+    ...[...ACCOUNT_ITEMS, ...(canAdminister() ? ADMIN_ITEMS : [])].map((it) => ({ kind: "Rubrique", label: it.label, sub: universeOf(it)?.label, ic: it.icon, run: () => go(it.view, it.params) })),
     ...state.spaces.filter((s) => s.id !== state.space).slice(0, 30).map((s) => ({ kind: "Espace", label: s.name, sub: s.organization_name, ic: "store", run: () => go("dashboard", {}, s.id) })),
     ...(cap.export && state.summary?.run ? [{ kind: "Action", label: "Exporter les prévisions (CSV)", ic: "download", run: () => download(api.csvUrl(state.space, state.horizon), `previsions-${state.space}.csv`).catch((e) => toastError(e, "exporter ces données")) }] : []),
     ...((state.session?.organizations || []).some((o) => o.role === "org_admin") ? [{ kind: "Action", label: "Nouvel espace entreprise", ic: "plus", run: () => setTimeout(() => spaceAdmin("newSpaceModal"), 50) }] : []),
@@ -741,13 +750,15 @@ document.addEventListener("click", async (e) => {
   else if (act === "manage-members") {
     toggleSpaceMenu(false);
     if (compact()) $("#app")?.classList.remove("nav-open");
-    openMemberManager(state.session?.organizations, currentSpace()?.organization_id);
+    if (state.space && state.spaces.length) go("admin", { tab: "membres" });
+    else openMemberManager(state.session?.organizations, currentSpace()?.organization_id);
   }
   else if (act === "logout") {
     a.disabled = true;
     try {
       purgeRecents();
       await api.logout();
+      try { localStorage.removeItem("horizon.space"); } catch { /* */ }   // M06-L09 : dernier espace ouvert (propre à la personne)
       announce("logout");                     // UX-32 : les autres onglets retirent aussitôt leurs données
       $("#app")?.replaceChildren();
       location.reload();
@@ -833,6 +844,9 @@ window.addEventListener("horizon-forbidden", async () => {
   try { state.spaces = await api.spaces(); renderShell(); } catch { /* le message d'erreur de l'action suffit */ }
 });
 window.addEventListener("horizon-space-missing", (e) => { if (e.detail?.space === state.space) spaceGone(state.space); });
+// M06-L09 : préférences changées depuis Mon compte ; liste des espaces changée depuis l'administration
+window.addEventListener("horizon-prefs", () => { renderShell(); rerenderAll(); });
+window.addEventListener("horizon-spaces-changed", async () => { try { state.spaces = await api.spaces(); renderShell(); } catch { /* */ } });
 window.addEventListener("hashchange", onNavigate);
 window.addEventListener("popstate", onNavigate);
 

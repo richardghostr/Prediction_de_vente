@@ -19,8 +19,8 @@ test("chaque destination a un identifiant et un nom uniques (UX-08)", () => {
 });
 
 test("chaque vue existante reste atteignable depuis le menu", () => {
-  for (const v of N.VIEW_KEYS) assert.ok(N.ITEMS.some((it) => it.view === v), v);
-  for (const it of N.ITEMS) assert.ok(N.VIEW_KEYS.includes(it.view), it.id);
+  for (const v of N.VIEW_KEYS) assert.ok(N.ALL_ITEMS.some((it) => it.view === v), v);
+  for (const it of N.ALL_ITEMS) assert.ok(N.VIEW_KEYS.includes(it.view), it.id);
 });
 
 test("tous les onglets de Stocks ont une entrée (directe, ou rattachée à « Importer des données »)", () => {
@@ -116,4 +116,17 @@ test("périmètre : jamais de liste illimitée, recherche et récents", () => {
   assert.equal(b.shown.length, 8);
   assert.equal(b.more, 2);
   assert.deepEqual(N.storeChoices(stores, { query: "zz" }).shown, []);
+});
+
+test("M06-L09 : compte et administration hors des univers, identifiants et noms uniques, onglets par défaut", () => {
+  const ids = N.ALL_ITEMS.map((it) => it.id), labels = N.ALL_ITEMS.map((it) => it.label);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(labels).size, labels.length);
+  assert.equal(N.UNIVERSES.length, 4);                       // aucun univers ajouté (raccourcis 1-4 inchangés)
+  assert.equal(N.SHORTCUTS.length, 4);
+  assert.equal(N.activeItem("account", {}).id, "profil");
+  assert.equal(N.activeItem("admin", {}).id, "organisation");
+  assert.equal(N.activeItem("admin", { tab: "membres" }).id, "membres");
+  assert.equal(N.universeOf(N.activeItem("admin", { tab: "activite" })).label, "Administration");
+  assert.equal(N.universeOf(N.activeItem("account", { tab: "securite" })).label, "Mon compte");
 });
