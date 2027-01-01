@@ -20,7 +20,10 @@ UPLOAD_SUFFIXES = ("/upload", "/plan", "/fill", "/inventory/imports/preview")
 # (lecture en flux, `inventory_api.MAX_INVENTORY_UPLOAD`). Les autres routes d'inventaire gardent la limite JSON.
 # M03-L09 : dépôt du parcours guidé (`POST /api/spaces/{space}/imports`), même limite que `/upload` ; les étapes
 # JSON (`/imports/{id}/mapping`, `/check`…) gardent la limite JSON.
-_GUIDED_DEPOSIT = re.compile(r"^/api/spaces/[^/]+/imports$")
+# M06-L09-BIS : dépôt d'un référentiel produits (`POST /api/spaces/{space}/catalog/imports`), même règle que
+# l'inventaire : limite des dépôts ici, plafond de 64 Mio en flux dans la route (`catalog.store.MAX_UPLOAD`) ;
+# aperçu, publication et réactivation gardent la limite JSON.
+_GUIDED_DEPOSIT = re.compile(r"^/api/spaces/[^/]+/(?:catalog/)?imports$")
 MAX_JSON_BODY = 2 * 1024 * 1024
 UPLOAD_BODY_OVERHEAD = 16 * 1024 * 1024
 

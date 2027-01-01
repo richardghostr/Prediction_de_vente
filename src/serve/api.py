@@ -188,6 +188,8 @@ from src.serve.inventory_api import router as inventory_router  # noqa: E402  (M
 app.include_router(inventory_router)
 from src.serve.analytics_api import router as analytics_router  # noqa: E402  (M06-L06)
 app.include_router(analytics_router)
+from src.serve.catalog_api import router as catalog_router  # noqa: E402  (M06-L09-BIS)
+app.include_router(catalog_router)
 from src.serve.admin_view import router as admin_view_router  # noqa: E402  (M06-L09, lectures seules)
 app.include_router(admin_view_router)
 mount_ui(app)

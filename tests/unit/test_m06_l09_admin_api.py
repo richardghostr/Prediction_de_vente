@@ -93,9 +93,10 @@ def test_matrix_routes_exist_and_match_server_dependencies():
     from src.security import auth
     from src.serve import permissions as P
     from src.security import api as SA
-    from src.serve import admin_view, analytics_api, inventory_api, web
+    from src.serve import admin_view, analytics_api, catalog_api, inventory_api, web
     table = {}
-    routers = (web.router, inventory_api.router, analytics_api.router, SA.router, SA.admin_router, admin_view.router)
+    routers = (web.router, inventory_api.router, analytics_api.router, catalog_api.router, SA.router, SA.admin_router,
+               admin_view.router)
     for r in (route for router in routers for route in router.routes):
         if isinstance(r, APIRoute):
             for m in r.methods:
