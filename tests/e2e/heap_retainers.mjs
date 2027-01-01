@@ -2,7 +2,7 @@
 // du tas V8 (.heapsnapshot) pris par `mem_m06_l10_bis.mjs --diag --snap-dir`. Lecture seule, hors ligne.
 //   node tests/e2e/heap_retainers.mjs <instantané> <sortie.json> <chaîne> [<chaîne>…]
 // Pour chaque chaîne contenant un marqueur : jusqu'à 4 chemins vers une racine (profondeur ≤ 14), arêtes faibles
-// ignorées ; chaque maillon = « type:nom —[arête]→ ».
+// ignorées ; « node:Nom » cherche des objets de ce nom exact ; chaque maillon = « type:nom —[arête]→ ».
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [SNAP, OUT, ...MARKERS] = process.argv.slice(2);
@@ -53,7 +53,12 @@ function paths(start, max = 4, depth = 14) {
 const res = { snapshot: SNAP, markers: {} };
 for (const mk of MARKERS) {
   const hits = [];
-  for (let i = 0; i < count; i++) if (isString(i) && String(strings[nodes[i * NF + nN]]).includes(mk)) hits.push(i);
+  // « node:Nom » : nœuds de ce nom exact (objets natifs, p. ex. node:blink::MediaQuery) ; sinon chaînes contenant le marqueur
+  const exact = mk.startsWith("node:") ? mk.slice(5) : null;
+  for (let i = 0; i < count; i++) {
+    const nm = String(strings[nodes[i * NF + nN]]);
+    if (exact ? nm === exact : isString(i) && nm.includes(mk)) hits.push(i);
+  }
   res.markers[mk] = { strings: hits.length, samples: hits.slice(0, 6).map((i) => ({ value: String(strings[nodes[i * NF + nN]]).slice(0, 120), paths: paths(i) })) };
 }
 writeFileSync(OUT, JSON.stringify(res, null, 1));

@@ -3,7 +3,7 @@
 // fenêtre 450–500, [1 000], inactivité, changement d'espace, déconnexion. Passage de DIAGNOSTIC (`--diag`), séparé :
 // instrumentation de l'outil (minuteries, observateurs, écouteurs de window/document) et instantanés du tas à 100 et 500.
 // Aucune collecte n'est ajoutée à l'application : la collecte forcée est demandée par l'outil, au moment des mesures.
-//   node tests/e2e/mem_m06_l10_bis.mjs <port> <creds.json> <espace> <espace2> <sortie.json> [--navs 500] [--diag] [--run n]
+//   node tests/e2e/mem_m06_l10_bis.mjs <port> <creds.json> <espace> <espace2> <sortie.json> [--navs 500] [--diag] [--run n] [--snap-dir d]
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { launch, sleep } from "./cdp.mjs";
@@ -14,6 +14,7 @@ const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const NAVS = Number(opt("--navs", "500"));
 const DIAG = args.includes("--diag");
 const RUN = opt("--run", "1");
+const SNAPDIR = opt("--snap-dir", "");                    // diagnostic : instantanés bruts pour `heap_retainers.mjs`
 const base = `http://127.0.0.1:${PORT}`;
 const creds = JSON.parse(readFileSync(CREDS, "utf8"));
 const VIEWS = ["dashboard", "forecasts", "stocks", "catalog", "sales", "data"];
@@ -91,7 +92,9 @@ async function snapshot(label) {
   await t.send("HeapProfiler.collectGarbage"); await sleep(300);
   chunks = [];
   await t.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
-  const s = JSON.parse(chunks.join("")); chunks = [];
+  const raw = chunks.join(""); chunks = [];
+  if (SNAPDIR) writeFileSync(`${SNAPDIR}/run${RUN}_${label}.heapsnapshot`, raw);
+  const s = JSON.parse(raw);
   const f = s.snapshot.meta.node_fields, types = s.snapshot.meta.node_types[0], n = f.length;
   const iT = f.indexOf("type"), iN = f.indexOf("name"), iS = f.indexOf("self_size");
   const byType = {}, byName = {}; let detached = 0, detachedSize = 0; const markers = Object.fromEntries(MARKERS.map((m) => [m, 0]));
