@@ -829,17 +829,56 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .wq.is-split .wq-opt { display: none; }
 .wq.is-detail .wq-list { display: none; }
 .wq-empty { padding: 20px 0; }
-@media (max-width: 860px) { .wq-opt { display: none; } }
-.wq-m { display: none; }
-/* M06-L06-A (D) : file compacte sur téléphone. Produit + magasin dans la même cellule, une situation, le disponible et
-   une flèche vers la fiche ; magasin, proposition et suivi restent dans la fiche (aucune information supprimée). */
-@media (max-width: 600px) {
-  .wq-m-opt { display: none; }
-  .wq-table .wq-m { display: block; }
-  .wq-table .wq-open { display: flex; justify-content: space-between; gap: 6px; min-height: 32px; }
-  .wq-table .wq-open .wq-m { display: inline-flex; color: var(--ink-3); }
-  .wq-table .wq-open .wq-m svg { width: 14px; height: 14px; }
-  .wq-table .tag { white-space: normal; }
+/* M06-L10-BIS (lot B) : lignes denses et stables. Produit (libellé prioritaire, code, classification sur UNE ligne),
+   magasin dans sa propre colonne, situation principale sur une ligne + bouton « +N » (les autres situations se déplient
+   au clavier ou au toucher), dates, quantités et décision sans retour à la ligne. */
+.wq-table tbody th.wq-prod { position: static; white-space: normal; font-weight: 400; color: var(--ink); background: transparent;
+  min-width: 11rem; max-width: 15rem; z-index: auto; }
+.wq-table .wq-open { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; color: inherit; font-weight: 600; max-width: 100%; }
+.wq-table .wq-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wq-table .wq-chev { display: none; }
+.wq-table .wq-sub { display: flex; gap: 0; min-width: 0; font-size: var(--fs-xs); color: var(--ink-3); }
+.wq-table .wq-meta { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wq-table .wq-m-store { display: none; flex: none; }
+.wq-table td.wq-store, .wq-table .wq-nw, .wq-table td.r { white-space: nowrap; }
+.wq-table td.wq-human { white-space: normal; min-width: 6.5rem; }
+.wq-table td.wq-sit { white-space: nowrap; }
+.wq-table td.wq-sit .tag { margin: 0; }
+.wq-plus { margin-left: 4px; padding: 0 6px; min-width: 24px; min-height: 24px; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink-2); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.wq-plus:hover { background: var(--surface-2); }
+.wq-plus[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+.wq-flags { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; margin-top: 4px; white-space: nowrap; }
+.wq-flags[hidden] { display: none; }
+.wq-table td, .wq-table th { padding: 7px 8px; }
+.wq-table th:first-child, .wq-table td:first-child { padding-left: 12px; }
+@media (max-width: 1340px) { .wq-table .wq-opt { display: none; } }
+/* Téléphone et tablette portrait (≤ 820 px) : une référence = un bloc lisible sans défilement horizontal (produit, magasin, situation principale,
+   disponible, proposé, décision et suivi) ; dates de risque et de réception restent dans la fiche. */
+@media (max-width: 820px) {
+  .wq-wrap { overflow: visible; }
+  .wq-table, .wq-table tbody { display: block; }
+  .wq-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .wq-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 2px;
+    border-bottom: 1px solid var(--border); }
+  .wq-table tbody tr > * { display: block; padding: 0; border: 0; }
+  .wq-table tbody th.wq-prod { grid-column: 1 / -1; min-width: 0; max-width: none; }
+  .wq-table .wq-open { display: flex; justify-content: space-between; width: 100%; min-height: 32px; }
+  .wq-table .wq-chev { display: inline-flex; color: var(--ink-3); }
+  .wq-table .wq-chev svg { width: 14px; height: 14px; }
+  .wq-table .wq-m-store { display: inline; }
+  .wq-table td.wq-store, .wq-table td.wq-opt { display: none; }
+  .wq-table .wq-m-store:not(:last-child)::after { content: "\00a0·\00a0"; }
+  .wq-table tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wq-table td[data-label], .wq-table td[data-label].r { text-align: left; white-space: normal; }
+  .wq-table td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-3); font-size: var(--fs-xs); }
+  .wq-table td.wq-sit { grid-column: 1 / -1; padding: 2px 0 4px; }
+  .wq-table td.wq-sit::before { content: none; }
+  .wq-table tbody tr > th:first-child { padding-left: 0; }
+  .wq-table .tag, .wq-flags { white-space: normal; }
+}
+@media (min-width: 480px) and (max-width: 820px) {
+  .wq-table tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 /* aide des raccourcis clavier inutile sur un appareil tactile sans clavier */
 @media (hover: none) and (pointer: coarse) { .kbd-hint { display: none; } }

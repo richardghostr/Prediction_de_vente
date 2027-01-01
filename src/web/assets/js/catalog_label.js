@@ -17,11 +17,18 @@ export function describe(item) {
   return [item.label, path.join(" › "), item.brand].filter(Boolean).join(" · ");
 }
 
+/** Classification seule « Rayon › Famille · Marque » (sans le libellé). */
+export function classPath(item) {
+  if (!item) return "";
+  const path = ["aisle", "family"].filter((d) => item[d]).map((d) => item[d]);
+  return [path.join(" › "), item.brand].filter(Boolean).join(" · ");
+}
+
 /**
  * Décrit les lignes `rowSel` de `root` : `codeOf(tr)` donne le code produit ; `cellOf(tr)` la cellule où ajouter la
  * description. Idempotent (une ligne déjà décrite n'est pas retouchée).
  */
-export async function decorate(root, space, { rowSel, codeOf, cellOf }) {
+export async function decorate(root, space, { rowSel, codeOf, cellOf, render }) {
   if (!root || !space) return;
   const rows = [...root.querySelectorAll(rowSel)].filter((tr) => !tr.dataset.catDone);
   if (!rows.length) return;
@@ -38,6 +45,7 @@ export async function decorate(root, space, { rowSel, codeOf, cellOf }) {
   for (const tr of rows) {
     const item = cache.get(`${space}|${codeOf(tr)}`)?.item;
     tr.dataset.catDone = "1";
+    if (render) { if (item) render(tr, item); continue; }     // M06-L10-BIS : présentation propre à l'appelant
     const text = describe(item);
     const cell = cellOf(tr);
     if (text && cell && !cell.querySelector(".cat-desc")) cell.insertAdjacentHTML("beforeend", `<span class="cat-desc xs muted">${esc(text)}</span>`);
