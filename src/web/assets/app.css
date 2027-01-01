@@ -948,6 +948,8 @@ ol.tl { margin: 6px 0 0 18px; padding: 0; }
 .sit-decide .card-head .btn { white-space: nowrap; flex: none; }
 .stk-banner details summary { cursor: pointer; }
 .stk-banner .xs { margin: 2px 0; }
+.stk-banner.compact { padding-block: 8px; align-items: center; }
+.stk-banner.compact .grow > * { margin-inline-end: 6px; }
 
 /* M06-L06-A (B) : projection compacte (stock nul ou constant) : résumé + chronologie, courbe sur demande */
 .proj-compact { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--border-strong); background: var(--surface-2); border-radius: 0 6px 6px 0; }

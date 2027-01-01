@@ -31,7 +31,7 @@ export async function render(el, c, alive) {
   el.innerHTML = skeleton(2);
   const s = await api.inv.summary(c.space);
   if (!alive()) return;
-  el.innerHTML = `<div id="stk-main">${headHtml(c, s, TABS[tab])}<div id="stk-body"></div></div>
+  el.innerHTML = `<div id="stk-main">${headHtml(c, s, TABS[tab], tab !== "apercu")}<div id="stk-body"></div></div>
     <section id="stk-detail" class="stk-full" aria-label="Fiche de la référence" tabindex="-1" hidden></section>`;
   wireCompute(el, c, alive);
   const body = $("#stk-body", el);
