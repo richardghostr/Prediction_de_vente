@@ -1,0 +1,355 @@
+{
+ "name": "ux85_membres",
+ "ok": 54,
+ "total": 58,
+ "checks": [
+  {
+   "id": "M-320 px clair org 1",
+   "label": "320 px clair org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-320 px clair org 1",
+   "label": "320 px clair org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 320 / 320"
+  },
+  {
+   "id": "M-320 px clair org 2",
+   "label": "320 px clair org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-320 px clair org 2",
+   "label": "320 px clair org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 320 / 320"
+  },
+  {
+   "id": "M-375 px clair org 1",
+   "label": "375 px clair org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-375 px clair org 1",
+   "label": "375 px clair org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 375 / 375"
+  },
+  {
+   "id": "M-375 px clair org 2",
+   "label": "375 px clair org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-375 px clair org 2",
+   "label": "375 px clair org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 375 / 375"
+  },
+  {
+   "id": "M-390 px clair org 1",
+   "label": "390 px clair org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-390 px clair org 1",
+   "label": "390 px clair org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 390 / 390"
+  },
+  {
+   "id": "M-390 px clair org 2",
+   "label": "390 px clair org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-390 px clair org 2",
+   "label": "390 px clair org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 390 / 390"
+  },
+  {
+   "id": "M-768 px clair org 1",
+   "label": "768 px clair org 1 : adresses lisibles (pire 5.8 car./ligne), noms et invitations",
+   "ok": false,
+   "detail": "tres_long_identifiant_de_compte_sans_aucun_separateur_lisible_x.2e9a15@example.invalid : 13 lignes, 72 px | jean-francois.dupont-moretti+achats.2e9a25@direction-commerciale.grande-distribution-regionale.example.invalid : 18 lignes, 72 px"
+  },
+  {
+   "id": "T-768 px clair org 1",
+   "label": "768 px clair org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 768 / 768"
+  },
+  {
+   "id": "M-768 px clair org 2",
+   "label": "768 px clair org 2 : adresses lisibles (pire 5.5 car./ligne), noms et invitations",
+   "ok": false,
+   "detail": "a.567a@example.invalid : 4 lignes, 72 px | marie-helene.delatour-dauvergne.567a@direction-commerciale.example.invalid : 12 lignes, 72 px"
+  },
+  {
+   "id": "T-768 px clair org 2",
+   "label": "768 px clair org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 768 / 768"
+  },
+  {
+   "id": "M-1366 px clair org 1",
+   "label": "1366 px clair org 1 : adresses lisibles (pire 21.5 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations"
+  },
+  {
+   "id": "T-1366 px clair org 1",
+   "label": "1366 px clair org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1351 / 1366"
+  },
+  {
+   "id": "M-1366 px clair org 2",
+   "label": "1366 px clair org 2 : adresses lisibles (pire 11.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations"
+  },
+  {
+   "id": "T-1366 px clair org 2",
+   "label": "1366 px clair org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1351 / 1366"
+  },
+  {
+   "id": "M-1920 px clair org 1",
+   "label": "1920 px clair org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations"
+  },
+  {
+   "id": "T-1920 px clair org 1",
+   "label": "1920 px clair org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1905 / 1920"
+  },
+  {
+   "id": "M-1920 px clair org 2",
+   "label": "1920 px clair org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations"
+  },
+  {
+   "id": "T-1920 px clair org 2",
+   "label": "1920 px clair org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1905 / 1920"
+  },
+  {
+   "id": "M-320 px sombre org 1",
+   "label": "320 px sombre org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-320 px sombre org 1",
+   "label": "320 px sombre org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 320 / 320"
+  },
+  {
+   "id": "M-320 px sombre org 2",
+   "label": "320 px sombre org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-320 px sombre org 2",
+   "label": "320 px sombre org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 320 / 320"
+  },
+  {
+   "id": "M-375 px sombre org 1",
+   "label": "375 px sombre org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-375 px sombre org 1",
+   "label": "375 px sombre org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 375 / 375"
+  },
+  {
+   "id": "M-375 px sombre org 2",
+   "label": "375 px sombre org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-375 px sombre org 2",
+   "label": "375 px sombre org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 375 / 375"
+  },
+  {
+   "id": "M-390 px sombre org 1",
+   "label": "390 px sombre org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-390 px sombre org 1",
+   "label": "390 px sombre org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 390 / 390"
+  },
+  {
+   "id": "M-390 px sombre org 2",
+   "label": "390 px sombre org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-390 px sombre org 2",
+   "label": "390 px sombre org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 390 / 390"
+  },
+  {
+   "id": "M-768 px sombre org 1",
+   "label": "768 px sombre org 1 : adresses lisibles (pire 5.8 car./ligne), noms et invitations",
+   "ok": false,
+   "detail": "tres_long_identifiant_de_compte_sans_aucun_separateur_lisible_x.2e9a15@example.invalid : 13 lignes, 72 px | jean-francois.dupont-moretti+achats.2e9a25@direction-commerciale.grande-distribution-regionale.example.invalid : 18 lignes, 72 px"
+  },
+  {
+   "id": "T-768 px sombre org 1",
+   "label": "768 px sombre org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 768 / 768"
+  },
+  {
+   "id": "M-768 px sombre org 2",
+   "label": "768 px sombre org 2 : adresses lisibles (pire 5.5 car./ligne), noms et invitations",
+   "ok": false,
+   "detail": "a.567a@example.invalid : 4 lignes, 72 px | marie-helene.delatour-dauvergne.567a@direction-commerciale.example.invalid : 12 lignes, 72 px"
+  },
+  {
+   "id": "T-768 px sombre org 2",
+   "label": "768 px sombre org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 768 / 768"
+  },
+  {
+   "id": "M-1366 px sombre org 1",
+   "label": "1366 px sombre org 1 : adresses lisibles (pire 21.5 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations"
+  },
+  {
+   "id": "T-1366 px sombre org 1",
+   "label": "1366 px sombre org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1351 / 1366"
+  },
+  {
+   "id": "M-1366 px sombre org 2",
+   "label": "1366 px sombre org 2 : adresses lisibles (pire 11.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations"
+  },
+  {
+   "id": "T-1366 px sombre org 2",
+   "label": "1366 px sombre org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1351 / 1366"
+  },
+  {
+   "id": "M-1920 px sombre org 1",
+   "label": "1920 px sombre org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations"
+  },
+  {
+   "id": "T-1920 px sombre org 1",
+   "label": "1920 px sombre org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1905 / 1920"
+  },
+  {
+   "id": "M-1920 px sombre org 2",
+   "label": "1920 px sombre org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations"
+  },
+  {
+   "id": "T-1920 px sombre org 2",
+   "label": "1920 px sombre org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 1905 / 1920"
+  },
+  {
+   "id": "M-zoom 200 % (1 280 px) org 1",
+   "label": "zoom 200 % (1 280 px) org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-zoom 200 % (1 280 px) org 1",
+   "label": "zoom 200 % (1 280 px) org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 640 / 640"
+  },
+  {
+   "id": "M-zoom 200 % (1 280 px) org 2",
+   "label": "zoom 200 % (1 280 px) org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-zoom 200 % (1 280 px) org 2",
+   "label": "zoom 200 % (1 280 px) org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 640 / 640"
+  },
+  {
+   "id": "M-zoom 400 % (1 280 px) org 1",
+   "label": "zoom 400 % (1 280 px) org 1 : adresses lisibles (pire 23.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "72 adresses, 8 invitations, empilé"
+  },
+  {
+   "id": "T-zoom 400 % (1 280 px) org 1",
+   "label": "zoom 400 % (1 280 px) org 1 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 320 / 320"
+  },
+  {
+   "id": "M-zoom 400 % (1 280 px) org 2",
+   "label": "zoom 400 % (1 280 px) org 2 : adresses lisibles (pire 22.0 car./ligne), noms et invitations",
+   "ok": true,
+   "detail": "4 adresses, 0 invitations, empilé"
+  },
+  {
+   "id": "T-zoom 400 % (1 280 px) org 2",
+   "label": "zoom 400 % (1 280 px) org 2 : adresses complètes et identiques, aucun débordement horizontal de la page",
+   "ok": true,
+   "detail": "scrollWidth 320 / 320"
+  },
+  {
+   "id": "K1",
+   "label": "clavier : l'action « Modifier le rôle » reçoit le focus et nomme le membre",
+   "ok": true,
+   "detail": "Modifier le rôle de Anne 15"
+  },
+  {
+   "id": "K2",
+   "label": "recherche sur l'adresse : les coupures d'affichage ne gênent pas la recherche",
+   "ok": true,
+   "detail": "12 résultats"
+  }
+ ]
+}

@@ -119,3 +119,13 @@ test("calendrier : déclaration manuelle validée avant envoi (le serveur revali
   assert.equal(op.entry.magasin, "Café");
   assert.match(A.calendarEntryFromForm({ kind: "hidden", known_since: today, today }).error, /inconnu/);
 });
+
+test("UX-85 : segments d'adresse aux points naturels, adresse reconstituée à l'identique", async () => {
+  const { mailSegments } = await import("../../src/web/assets/js/admin_logic.js");
+  const cases = ["a@b.c", "jean-françois.dupont+achats@sous-domaine.example.invalid",
+    "très.long.prénom_composé-de-plusieurs-mots-sans-espace@exemple-d-entreprise-régionale.example.invalid",
+    "名前@例え.example.invalid", "", "sans-arobase"];
+  for (const e of cases) assert.equal(mailSegments(e).join(""), e);
+  assert.deepEqual(mailSegments("ab.cd@ef.gh"), ["ab", ".cd@", "ef", ".gh"]);
+  assert.deepEqual(mailSegments(null), []);
+});

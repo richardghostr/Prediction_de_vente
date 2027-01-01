@@ -190,3 +190,11 @@ export function calendarEntryFromForm({ kind, weekdays = [], start = "", end = "
   }
   return { error: "Type de déclaration inconnu." };
 }
+
+/** UX-85 : segments d'une adresse électronique aux points de coupure naturels (après « @ », avant « . », « + »,
+ *  « - », « _ »). La concaténation des segments redonne exactement l'adresse : rien n'est tronqué ni modifié ;
+ *  l'affichage insère une opportunité de coupure (`<wbr>`) entre segments, au lieu de couper n'importe où. */
+export function mailSegments(email) {
+  const s = String(email ?? "");
+  return s ? s.split(/(?<=@)|(?=[.+\-_])/u).filter((p) => p !== "") : [];
+}

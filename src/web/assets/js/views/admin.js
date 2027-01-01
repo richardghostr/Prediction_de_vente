@@ -5,11 +5,14 @@
 import { api } from "../api.js";
 import {
   CALENDAR_EFFECTS, ROLE_ORDER, activeAdmins, adminError, calendarEntryFromForm, filterMembers, invitationDeadline, invitationStatus,
-  removalSummary, revocationSummary,
+  mailSegments, removalSummary, revocationSummary,
   roleChangeSummary, roleName, spaceState
 } from "../admin_logic.js";
 import { ADMIN_ITEMS } from "../nav.js";
 import { $, $$, closeLayer, date, dateTime, esc, icon, num, openModal, skeleton, toast } from "../ui.js";
+
+/** UX-85 : adresse affichée en entier, coupée seulement aux points naturels (voir `mailSegments`). */
+const mail = (email) => mailSegments(email).map(esc).join("<wbr>");
 
 const TABS = ADMIN_ITEMS;
 const WEEKDAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
@@ -107,7 +110,7 @@ async function membres(body, c, o, alive) {
         <label class="field">Rôle<select class="select" id="mb-role"><option value="">Tous</option>${ROLE_ORDER.map((r) => `<option value="${r}">${esc(roleName(r))}</option>`).join("")}</select></label>
         <label class="field">Compte<select class="select" id="mb-status"><option value="">Tous</option><option value="active">Actif</option><option value="disabled">Désactivé</option></select></label>
         <span class="small muted" id="mb-count" role="status" aria-live="polite"></span></div>
-      <div class="table-wrap"><table class="t t-stack"><caption class="sr-only">Membres de l'organisation ${esc(o.name)}</caption>
+      <div class="table-wrap"><table class="t t-stack adm-stack"><caption class="sr-only">Membres de l'organisation ${esc(o.name)}</caption>
         <thead><tr><th scope="col">Nom</th><th scope="col">Adresse</th><th scope="col">Rôle</th><th scope="col">Compte</th><th scope="col">Membre depuis</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="mb-rows"></tbody></table></div></section>
     <section class="card" style="margin-top:16px" aria-labelledby="iv-h"><div class="card-head"><div><h2 id="iv-h">Inviter un membre</h2>
@@ -137,24 +140,24 @@ async function membres(body, c, o, alive) {
     count.textContent = `${list.length} membre${list.length > 1 ? "s" : ""} sur ${members.length}`;
     const lastAdmin = activeAdmins(members) <= 1;
     rows.innerHTML = list.map((m) => `<tr data-id="${esc(m.id)}">
-      <th scope="row" data-label="Nom" class="adm-break">${esc(m.display_name)}${m.id === selfId ? ' <span class="badge accent">vous</span>' : ""}</th>
-      <td data-label="Adresse" class="small adm-break">${esc(m.email)}</td>
+      <th scope="row" data-label="Nom" class="adm-name">${esc(m.display_name)}${m.id === selfId ? ' <span class="badge accent">vous</span>' : ""}</th>
+      <td data-label="Adresse" class="small adm-mail">${mail(m.email)}</td>
       <td data-label="Rôle">${esc(roleName(m.role))}${lastAdmin && m.role === "org_admin" && m.status === "active"
-        ? `<div class="xs muted">Dernier administrateur actif : son rôle ne peut pas être abaissé ni son accès retiré tant qu'un autre administrateur n'est pas nommé.</div>` : ""}</td>
+        ? `<div class="xs muted adm-note">Dernier administrateur actif : son rôle ne peut pas être abaissé ni son accès retiré tant qu'un autre administrateur n'est pas nommé.</div>` : ""}</td>
       <td data-label="Compte">${m.status === "active" ? "actif" : '<span class="badge">désactivé</span>'}</td>
       <td data-label="Membre depuis" class="small">${m.created_at ? esc(date(new Date(m.created_at * 1000))) : "—"}</td>
       <td class="adm-actions"><button type="button" class="btn sm" data-role-of="${esc(m.id)}">Modifier le rôle<span class="sr-only"> de ${esc(m.display_name)}</span></button>
         <button type="button" class="btn sm ghost" data-remove-of="${esc(m.id)}">Retirer l'accès<span class="sr-only"> de ${esc(m.display_name)}</span></button></td></tr>`).join("")
       || `<tr><td colspan="6" class="small muted">Aucun membre ne correspond à ces filtres.</td></tr>`;
   };
-  const invRow = (i) => { const st = invitationStatus(i.status); return `<tr data-inv="${esc(i.id)}"><th scope="row" data-label="Adresse" class="small adm-break">${esc(i.email)}</th>
+  const invRow = (i) => { const st = invitationStatus(i.status); return `<tr data-inv="${esc(i.id)}"><th scope="row" data-label="Adresse" class="small adm-mail">${mail(i.email)}</th>
         <td data-label="Rôle">${esc(roleName(i.role))}</td><td data-label="Statut"><span class="badge ${st.tone === "neutral" ? "" : st.tone}">${esc(st.label)}</span></td>
         <td data-label="Créée le" class="small">${esc(dateTime(i.created_at))}${i.created_by ? `<span class="xs muted"> par ${esc(i.created_by)}</span>` : ""}</td>
         <td data-label="Échéance" class="small">${esc(invitationDeadline(i, dateTime))}</td>
         <td class="adm-actions">${i.revocable ? `<button type="button" class="btn sm ghost" data-revoke="${esc(i.id)}">Révoquer l'invitation<span class="sr-only"> de ${esc(i.email)}</span></button>` : ""}</td></tr>`; };
   const invTable = (d, caption, key) => {
     const pages = Math.max(1, Math.ceil(d.total / d.size));
-    return d.invitations.length ? `<div class="table-wrap"><table class="t t-stack"><caption class="sr-only">${esc(caption)}</caption>
+    return d.invitations.length ? `<div class="table-wrap"><table class="t t-stack adm-stack"><caption class="sr-only">${esc(caption)}</caption>
       <thead><tr><th scope="col">Adresse</th><th scope="col">Rôle</th><th scope="col">Statut</th><th scope="col">Créée le</th><th scope="col">Échéance</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
       <tbody>${d.invitations.map(invRow).join("")}</tbody></table></div>
       ${pages > 1 ? `<div class="card-body row" style="gap:8px;align-items:center"><button type="button" class="btn sm" data-page="${key}:${d.page - 1}" ${d.page > 1 ? "" : "disabled"}>Page précédente</button>
@@ -305,7 +308,7 @@ function roleDialog({ o, m, members, matrix, selfId, refresh }) {
 
 function revokeDialog({ o, i, refresh }) {
   const s = revocationSummary({ invitation: i, organization: o.name });
-  const p = openModal(`<div class="modal-head"><h2>Révoquer l'invitation de ${esc(i.email)} ?</h2><p class="muted small adm-break">Organisation « ${esc(o.name)} » · expire le ${esc(dateTime(i.expires_at))}</p></div>
+  const p = openModal(`<div class="modal-head"><h2>Révoquer l'invitation de ${mail(i.email)} ?</h2><p class="muted small adm-break">Organisation « ${esc(o.name)} » · expire le ${esc(dateTime(i.expires_at))}</p></div>
     <div class="modal-body" id="rv-body">${recapHtml(s)}</div>
     <div class="modal-foot"><button type="button" class="btn" data-close>Annuler</button>
       <button class="btn danger" type="button" id="rv-go" ${s.blocked ? "disabled" : ""}>${icon("x")}Révoquer l'invitation</button></div>`);
