@@ -18,7 +18,8 @@ La barre latérale regroupe les pages en quatre univers :
 
 En haut de page, le **périmètre** (tout le réseau ou un magasin) suit la navigation d'une page à l'autre. Le mode
 **Simple** montre l'essentiel en phrases ; le mode **Expert** ajoute les détails techniques. Le thème clair ou
-sombre se règle dans Mon compte › Préférences.
+sombre se règle dans Mon compte › Préférences. Au clavier, la première tabulation propose « Aller au contenu »
+pour passer la navigation.
 
 ## 2. Lire un chiffre
 
@@ -26,6 +27,11 @@ sombre se règle dans Mon compte › Préférences.
 - Une fourchette (80 %) n'apparaît que si elle a été mesurée pour ce périmètre. Sinon, la page dit pourquoi.
 - « — » veut dire « inconnu » ou « non mesuré », jamais zéro.
 - Les quantités d'unités différentes (pièces, kilos) ne sont jamais additionnées.
+- Les montants de devises différentes ne sont jamais additionnés ni convertis : un montant par devise. Une devise
+  absente des données est écrite « devise non précisée », jamais remplacée par l'euro.
+- Les hausses et baisses des analyses sont des écarts arithmétiques : elles ne disent pas pourquoi les ventes ont
+  changé (« sans cause établie »).
+- La prévision affichée est une valeur ponctuelle ; ce n'est pas le milieu de la fourchette.
 - Un niveau A, B ou C décrit la confiance dans le calcul d'une proposition de stock. Ce n'est pas une validation
   commerciale. **Horizon ne passe aucune commande.**
 

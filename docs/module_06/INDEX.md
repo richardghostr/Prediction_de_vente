@@ -1,0 +1,54 @@
+# Module 06 (UX/UI) — index des documents
+
+État au 01/01/2027 : lots L00 à L10 livrés sur la branche `feature/module-06-ux-ui` (PR brouillon #32) et ses
+branches de lot ; L10 sur `feature/m06-l10` (PR brouillon #35). **L11 non commencé**, soumis à l'autorisation du
+propriétaire. Point d'entrée conseillé : `RAPPORT_L10.md`, puis `MATRICE_RECETTE_GLOBALE.md` et
+`REGISTRE_DEFAUTS_UX.md`.
+
+## État et décisions
+
+| Document | Rôle |
+|---|---|
+| `RAPPORT_L10.md` | Dernier rapport : recette globale, verdicts, défauts ouverts, avis sur L11 |
+| `MATRICE_RECETTE_GLOBALE.md` | Recettes, suites et audits rattachés au SHA candidat |
+| `REGISTRE_DEFAUTS_UX.md` | Tous les défauts UX-01 … UX-114, statut et preuve |
+| `DECISIONS_ARCHITECTURE.md` | Décisions D-M06-… |
+| `PLAN_IMPLEMENTATION.md`, `PLAN_VALIDATION.md` | Plan des lots et critères de validation (V-…) |
+| `DECISION_CAPACITES_ABSENTES_L09.md` | Capacités absentes, déclarées comme telles |
+
+## Rapports de lot
+
+`RAPPORT_L00.md` (audit) · `RAPPORT_L01.md` · `RAPPORT_L02.md` (coque, navigation) · `RAPPORT_L03.md` (design
+system, Synthèse) · `RAPPORT_L04.md` (accessibilité, responsive) · `RAPPORT_L05.md` (Approvisionner) ·
+`RAPPORT_L06.md` (analyses des ventes) · `RAPPORT_L07.md` (Prévoir) · `RAPPORT_L08.md` (données, imports) ·
+`RAPPORT_L09.md` (compte, administration) · `RAPPORT_L09_SEC.md` (corrections M02 ciblées) · `RAPPORT_L09_BIS.md`
+(référentiel produits) · `RAPPORT_L10.md`.
+
+## Audit final L10
+
+| Document | Sous-lot |
+|---|---|
+| `AUDIT_PRODUIT_FINAL.md` | L10-A matrice des fonctionnalités, L10-B revue des pages, L10-C esthétique |
+| `MATRICE_PARCOURS_METIER.md` | L10-D entreprises A-H et personas (simulations) |
+| `MATRICE_COHERENCE_DONNEES.md` | L10-G cohérence des chiffres et graphiques |
+| `MATRICE_DROITS_ET_ISOLATION.md` | droits, isolation, sécurité |
+| `PROTOCOLE_PERFORMANCE_L10.md`, `RESULTATS_PERFORMANCE_L10.md` | L10-H protocole gelé puis résultats |
+| `BILAN_ACCESSIBILITE_L10.md` | L10-I audits automatiques, procédure lecteur d'écran |
+| `PROTOCOLE_TEST_UTILISATEURS.md` | L10-N protocole préparé, non exécuté |
+| `revue_finale/` (`index.html`, `GALERIE_OUVERTURE.md`) | L10-M galerie hors ligne, 128 captures |
+
+## Contrats
+
+`CONTRAT_INTERFACE_PREVISIONS.md` · `CONTRAT_INTERFACE_DONNEES.md` · `CONTRAT_INTERFACE_ADMINISTRATION.md` ·
+`CONTRAT_ANALYSES_COMMERCIALES.md` · `CONTRAT_CLASSIFICATIONS_COMMERCIALES.md` · `CONTRAT_REFERENTIEL_PRODUITS.md`.
+
+## Conception et guides
+
+`DESIGN_SYSTEM.md` (appliqué) · `DESIGN_SYSTEM_PROPOSE.md` (L00) · `ARCHITECTURE_FRONTEND_CIBLE.md` ·
+`ARCHITECTURE_INFORMATION.md` · `PARCOURS_UTILISATEURS.md` · `GUIDE_UTILISATEUR.md` · `GUIDE_REFERENTIEL_PRODUITS.md`.
+
+## Mesures, matrices et notes antérieures
+
+`MATRICE_ACCESSIBILITE.md` (L04) · `MATRICE_TESTS_REFERENTIEL.md` · `PROTOCOLE_PERF_L09_BIS.md` ·
+`RESULTATS_PERF_L09_BIS.md` · `SCENARIOS_L08_A_E.md` · `INVENTAIRE_FRONTEND.md` · `INVENTAIRE_ECRITURES_M02.md` ·
+`MIGRATION_IDENTITE_V2.md` · `NOTE_L09_BIS.md` · `NOTE_PASSWORD_RESET.md` · `AUDIT_UX_UI.md` (L00).
