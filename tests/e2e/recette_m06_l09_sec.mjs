@@ -118,7 +118,10 @@ try {
     /Trop d'essais/.test(last) && /Réessayez dans \d+ minutes?/.test(last) && still === 200, last);
   // C7 retour arrière du navigateur dans l'administration
   await ta.view(base, S, "admin", "?tab=membres"); await ta.waitFor(READY, 20000);
-  await ta.view(base, S, "admin", "?tab=espaces"); await ta.waitFor(READY, 20000);
+  // M06-L10 (UX-111) : l'onglet Espaces est ouvert DANS l'application (changement d'adresse interne, comme un clic),
+  // pas par un nouveau chargement de page : au chargement d'un document, le focus reste au début (lien d'évitement).
+  await ta.eval(`(location.hash = ${JSON.stringify(`#/${S}/admin?tab=espaces`)}, true)`); await ta.waitFor(READY, 20000);
+  await sleep(400);
   await ta.history(-1); await ta.waitFor("!!document.querySelector('#iv-list')", 15000); await sleep(600);
   const back = { hash: await ta.hash(), focus: await ta.eval("document.activeElement && document.activeElement !== document.body") };
   await ta.history(1); await sleep(800);
