@@ -129,3 +129,24 @@ quelques règles isolées sur les jetons existants.
 - **Graphiques** (L10-G) : un total n'est affiché que si toutes ses valeurs sont connues (`fc_logic.sumKnown`) ; une
   validation absente n'affiche plus de barre (UX-102, UX-103). Une sélection de produits n'a pas de fourchette :
   les fourchettes de produits ne s'additionnent pas.
+
+## 9. Finitions L10-BIS (01/01/2027)
+
+Aucune couleur, aucune police, aucun rayon n'a changé. Règles ajoutées ou précisées :
+
+- **Nombres.** Séparateur de milliers = espace insécable `U+00A0` (l'espace fine `U+202F` disparaissait dans
+  certaines polices et lecteurs d'écran) : `formatNumber`, `formatMoney`, `ui.num`, `ui.moneyParts`.
+- **Quantités prévues** (`formatForecastQty`) : entier à partir de 100, une décimale en dessous (79,8 kg ; 461
+  pièces), partout où une prévision moyenne est affichée. C'est une règle d'affichage : le chiffre source n'est pas
+  modifié, et une prévision n'est jamais arrondie en quantité à commander (la quantité à commander vient du moteur M05).
+- **Dates.** Format français partout ; une date ISO reçue dans un texte du serveur est rendue en français dans un
+  élément `<time datetime>` (`isoDatesFr`), sans modifier le texte source.
+- **Vocabulaire simple.** Le mode simple n'affiche aucun code interne (« longue absence de vente » au lieu de Z1) ;
+  le mode expert garde les codes.
+- **File de travail** : une situation principale par ligne ; les alertes suivantes derrière un bouton « +N »
+  (`aria-expanded`) ; libellés courts, texte complet en infobulle et pour les lecteurs d'écran ; lignes de 60 px ;
+  colonnes secondaires masquées sous 1 340 px ; blocs par référence sous 820 px.
+- **Bandeaux d'état** : le bandeau complet des recommandations reste sur « Situation des stocks » ; les autres
+  sous-onglets en montrent une version d'une ligne avec le lien « Détail et limites ».
+- **Filtres de classification** : panneau repliable `<details>` « Classification » avec le nombre de filtres actifs ;
+  ouvert par défaut à partir de 821 px.
