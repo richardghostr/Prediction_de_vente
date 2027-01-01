@@ -66,17 +66,16 @@
   border: 1px solid var(--nav-line); color: var(--nav-ink); text-decoration: none; }
 .sidebar .model-chip:hover { background: rgba(255, 255, 255, .08); }
 .sidebar .model-chip .t { color: var(--nav-ink-2); font-size: 10px; letter-spacing: .08em; }
-.sidebar .model-chip .xs { color: var(--nav-ink-2); }
 /* fraîcheur du modèle conservée (D-M06-21) ; mise en page resserrée pour laisser voir le périmètre */
 .sidebar .model-chip .row { margin-top: 2px !important; flex-wrap: nowrap; gap: 6px; }
 .sidebar .model-chip .strong { font-size: 13px; white-space: nowrap; }
-.sidebar .model-chip .xs { margin-top: 2px !important; font-size: 11px; line-height: 1.35; }
+.sidebar .model-chip .xs { color: var(--nav-ink-2); margin-top: 2px !important; font-size: 11px; line-height: 1.35; }
 .ident { display: flex; align-items: center; gap: 10px; padding: 4px 2px; }
 .monogram { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%;
   background: #1d4b57; color: var(--nav-active-ink); font-weight: 650; font-size: 11.5px; }
 .ident-meta { min-width: 0; flex: 1; line-height: 1.3; }
 .ident-name { font-weight: 600; font-size: 13px; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ident-meta small { display: block; font-size: 11.5px; color: var(--nav-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ident-meta small { display: block; font-size: 11.5px; color: var(--nav-ink-2); white-space: normal; overflow-wrap: anywhere; }   /* M06-L04 : lisible en entier */
 .ident-out { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--r-sm);
   background: none; color: var(--nav-ink-2); cursor: pointer; }
 .ident-out:hover { background: var(--nav-hover); color: #ffffff; }
@@ -208,7 +207,6 @@
   .unibar, .scopebar .scope-btn, .scope-pop, .skip-link { display: none !important; }
 }
 
-/* M06-L04 : rôle et organisation lisibles en entier (plus de troncature) ; logo compact ≥ 24 px */
-.ident-meta small { white-space: normal; overflow-wrap: anywhere; }
+/* M06-L04 : logo compact ≥ 24 px */
 /* M06-L08 : même point de rupture que l'affichage du logo compact (1 080 px) ; à 1 024 px il mesurait 23 px (audit CI) */
 @media (max-width: 1080px) { .brand-compact { min-width: 24px; min-height: 24px; align-items: center; } }
