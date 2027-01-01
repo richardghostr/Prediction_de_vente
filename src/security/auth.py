@@ -37,7 +37,8 @@ AUTH_IP_MAX_FAILURES = 100
 # M06-L09-SEC (SEC-B) : échecs de vérification du mot de passe ACTUEL lors d'un changement, par compte authentifié,
 # sur la même fenêtre glissante que la connexion. Plus bas que AUTH_MAX_FAILURES : l'appelant détient déjà une session.
 PASSWORD_CHANGE_MAX_FAILURES = 5
-DB_SCHEMA_VERSION = 1
+# v2 (M06-L09-SEC, SEC-C) : table additive `invitation_revocations` ; aucune table existante modifiée.
+DB_SCHEMA_VERSION = 2
 ROLES = ("viewer", "analyst", "org_admin")
 ROLE_RANK = {"viewer": 1, "analyst": 2, "org_admin": 3}
 ACTION_ROLES = {
@@ -87,6 +88,14 @@ class WorkspaceNotVisible(SecurityError):
 
 class AuditUnavailable(SecurityError):
     """The audit event of a state change could not be written; the change was rolled back."""
+
+
+class InvitationNotPending(SecurityError):
+    """The invitation can no longer be revoked: it was accepted, has expired, or is already revoked."""
+
+    def __init__(self, state: str):
+        super().__init__(f"Invitation is {state}")
+        self.state = state
 
 
 class PermissionDenied(SecurityError):
@@ -264,6 +273,15 @@ def initialize_database() -> None:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS training_context_workspace ON training_contexts(workspace_slug)")
+            # v2 : révocation d'invitation. Table séparée : le format des invitations existantes n'est pas modifié ;
+            # une invitation sans ligne ici n'est pas révoquée (compatibilité des invitations historiques).
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS invitation_revocations (
+                    token_hash TEXT PRIMARY KEY REFERENCES invitations(token_hash) ON DELETE RESTRICT,
+                    revoked_at REAL NOT NULL,
+                    revoked_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+                )
+            """)
             db.execute(f"PRAGMA user_version={DB_SCHEMA_VERSION}")
             db.commit()
         except BaseException:
@@ -802,12 +820,13 @@ def accept_invitation(token: str, display_name: str, password: Optional[str],
     now = time.time()
     with connection() as db:
         invitation = db.execute("""
-            SELECT i.organization_id,i.email,i.role,i.expires_at,i.accepted_at,o.status AS organization_status
+            SELECT i.organization_id,i.email,i.role,i.expires_at,i.accepted_at,o.status AS organization_status,
+                   EXISTS(SELECT 1 FROM invitation_revocations r WHERE r.token_hash=i.token_hash) AS revoked
             FROM invitations i JOIN organizations o ON o.id=i.organization_id
             WHERE i.token_hash=?
         """, (_digest(token),)).fetchone()
         if not invitation or invitation["accepted_at"] is not None or invitation["expires_at"] <= now \
-                or invitation["organization_status"] != "active":
+                or invitation["organization_status"] != "active" or invitation["revoked"]:
             raise InvalidInvitation("Invitation is invalid or expired")
         existing = db.execute("SELECT id,status FROM users WHERE email=? COLLATE NOCASE",
                               (invitation["email"],)).fetchone()
@@ -824,10 +843,14 @@ def accept_invitation(token: str, display_name: str, password: Optional[str],
         name = _clean_label(display_name)
         user_id = str(uuid.uuid4())
     with connection(write=True) as db:
+        # Même transaction d'écriture (BEGIN IMMEDIATE) que la révocation : l'une des deux l'emporte, jamais les deux.
         current = db.execute("""
-            SELECT accepted_at,expires_at FROM invitations WHERE token_hash=?
+            SELECT i.accepted_at,i.expires_at,
+                   EXISTS(SELECT 1 FROM invitation_revocations r WHERE r.token_hash=i.token_hash) AS revoked
+            FROM invitations i WHERE i.token_hash=?
         """, (_digest(token),)).fetchone()
-        if not current or current["accepted_at"] is not None or current["expires_at"] <= time.time():
+        if not current or current["accepted_at"] is not None or current["expires_at"] <= time.time() \
+                or current["revoked"]:
             raise InvalidInvitation("Invitation is invalid or expired")
         org = db.execute("SELECT status FROM organizations WHERE id=?", (invitation["organization_id"],)).fetchone()
         if not org or org["status"] != "active":
@@ -846,6 +869,56 @@ def accept_invitation(token: str, display_name: str, password: Optional[str],
                    (now, user_id, _digest(token)))
         user = db.execute("SELECT id,email,display_name FROM users WHERE id=?", (user_id,)).fetchone()
     return {"user": dict(user), "organization_id": invitation["organization_id"]}
+
+
+def invitation_public_id(token_hash: str) -> str:
+    """Identifiant d'affichage d'une invitation : dérivé à sens unique de l'empreinte, qui n'est jamais exposée.
+    Calculable pour les invitations historiques, sans colonne ajoutée."""
+    return _digest("invitation-id:" + token_hash)[:24]
+
+
+def invitation_state(row: Any, now: float) -> str:
+    if row["accepted_at"] is not None:
+        return "accepted"
+    if row["revoked_at"] is not None:
+        return "revoked"
+    return "expired" if row["expires_at"] <= now else "pending"
+
+
+def revoke_invitation(principal: Principal, organization_id: str, invitation_id: str, *,
+                      request_id: Optional[str] = None) -> dict[str, Any]:
+    """Révoque une invitation encore valable et non utilisée (M06-L09-SEC, SEC-C).
+
+    Droits : administrateur de l'organisation (ou de la plateforme). Invitation inconnue ou d'une autre organisation :
+    `WorkspaceNotVisible` (404, rien n'est révélé). Acceptée, expirée ou déjà révoquée : `InvitationNotPending`.
+    La révocation, son audit et la vérification de l'état sont faits dans une seule transaction d'écriture, sérialisée
+    avec l'acceptation : l'état final est unique. L'invitation est conservée (historique) ; aucun compte ni accès
+    existant n'est touché."""
+    require_organization_admin(principal, organization_id)
+    if not isinstance(invitation_id, str) or not re.fullmatch(r"[0-9a-f]{24}", invitation_id):
+        raise WorkspaceNotVisible("Invitation not found")
+    now = time.time()
+    with connection(write=True) as db:
+        rows = db.execute("""
+            SELECT i.token_hash,i.email,i.role,i.expires_at,i.accepted_at,r.revoked_at
+            FROM invitations i LEFT JOIN invitation_revocations r ON r.token_hash=i.token_hash
+            WHERE i.organization_id=?
+        """, (organization_id,)).fetchall()
+        row = next((r for r in rows if invitation_public_id(r["token_hash"]) == invitation_id), None)
+        if row is None:
+            raise WorkspaceNotVisible("Invitation not found")
+        state = invitation_state(row, now)
+        if state != "pending":
+            raise InvitationNotPending(state)
+        db.execute("INSERT INTO invitation_revocations(token_hash,revoked_at,revoked_by) VALUES(?,?,?)",
+                   (row["token_hash"], now, principal.id))
+        try:
+            _insert_audit(db, actor_id=principal.id, action="membership.invitation_revoke", result="success",
+                          request_id=request_id, organization_id=organization_id, resource_type="invitation",
+                          resource_id=invitation_id, details={"role": row["role"], "state": "revoked"})
+        except sqlite3.Error as exc:
+            raise AuditUnavailable("Audit event could not be recorded; nothing was applied") from exc
+    return {"id": invitation_id, "email": row["email"], "role": row["role"], "status": "revoked", "revoked_at": now}
 
 
 def organization_members(principal: Principal, organization_id: str) -> list[dict[str, Any]]:

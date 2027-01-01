@@ -242,6 +242,32 @@ def create_invitation(organization_id: str, body: InvitationPayload, request: Re
     return {"invitation_token": token, "expires_at": expires_at, "delivery": "manual"}
 
 
+@admin_router.post("/organizations/{organization_id}/invitations/{invitation_id}/revoke")
+def revoke_invitation(organization_id: str, invitation_id: str, request: Request):
+    """Révocation d'une invitation en attente (SEC-C). 200 = révoquée et tracée ; 404 = inconnue ou étrangère ;
+    409 = déjà acceptée, expirée ou révoquée (état renvoyé) ; 503 = rien n'a été appliqué (audit indisponible).
+    Ne retire jamais un accès existant : le retrait d'un membre reste `DELETE .../members/{user_id}`."""
+    principal = principal_from_request(request)
+    try:
+        revoked = auth.revoke_invitation(principal, organization_id, invitation_id,
+                                         request_id=getattr(request.state, "request_id", None))
+    except auth.InvitationNotPending as exc:
+        messages = {
+            "accepted": "Cette invitation a déjà été acceptée : elle ne peut plus être révoquée. Pour retirer l'accès, "
+                        "retirez le membre.",
+            "expired": "Cette invitation a expiré : elle est déjà inutilisable.",
+            "revoked": "Cette invitation est déjà révoquée.",
+        }
+        raise HTTPException(409, {"code": "invitation_not_pending", "state": exc.state,
+                                  "message": messages.get(exc.state, "Cette invitation n'est plus en attente.")}) from exc
+    except auth.AuditUnavailable as exc:
+        raise HTTPException(503, "Journal d'audit indisponible : aucune modification n'a été appliquée. "
+                                 "Réessayez plus tard.") from exc
+    except (auth.SecurityError, ValueError) as exc:
+        raise _map_security_error(exc) from exc
+    return {"status": "revoked", "invitation": {"id": revoked["id"], "email": revoked["email"], "role": revoked["role"]}}
+
+
 @admin_router.patch("/organizations/{organization_id}/members/{user_id}")
 def update_membership(organization_id: str, user_id: str, body: MembershipPayload, request: Request):
     principal = principal_from_request(request)

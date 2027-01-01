@@ -66,6 +66,7 @@ FUNCTIONS: List[Dict[str, Any]] = [
     {"id": "members", "group": "Administration", "label": "Gérer les membres et les invitations", "action": ORG_ADMIN,
      "routes": [("GET", "/api/security/organizations/{organization_id}/members"),
                 ("POST", "/api/security/organizations/{organization_id}/invitations"),
+                ("POST", "/api/security/organizations/{organization_id}/invitations/{invitation_id}/revoke"),
                 ("PATCH", "/api/security/organizations/{organization_id}/members/{user_id}"),
                 ("DELETE", "/api/security/organizations/{organization_id}/members/{user_id}")]},
     {"id": "activity", "group": "Administration", "label": "Consulter l'activité administrative", "action": ORG_ADMIN,

@@ -264,7 +264,9 @@ def test_invitations_statuses_without_token(world):
     assert by_email[expired] == ["expired"]
     assert "accepted" in by_email[world["viewer"]["email"]]
     assert token not in json.dumps(doc) and not FORBIDDEN_KEYS.search(json.dumps(doc))
-    assert set(doc["known_statuses"]) == {"pending", "accepted", "expired"}        # aucun statut « révoquée » inventé
+    # M06-L09-SEC : « révoquée » est un état réel du serveur (table invitation_revocations), plus une invention
+    assert doc["known_statuses"] == ["pending", "accepted", "expired", "revoked"]
+    assert doc["counts"]["revoked"] == 0 and all(i["revocable"] == (i["status"] == "pending") for i in doc["invitations"])
 
 
 def test_role_change_is_audited_translated_and_closes_target_sessions(world):

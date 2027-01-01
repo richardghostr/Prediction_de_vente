@@ -186,7 +186,9 @@ export const api = {
   permissions: () => request("GET", "/account/permissions"),
   adminOverview: (org) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/overview`),
   adminSpaces: (org, page = 1, size = 25) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/spaces` + q({ page, size })),
-  adminInvitations: (org) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/invitations`),
+  adminInvitations: (org, opts = {}) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/invitations` + q(opts)),
+  /** SEC-C : révoque une invitation en attente (le lien devient inutilisable) ; ne retire aucun accès existant. */
+  revokeInvitation: (org, id) => request("POST", `/security/organizations/${encodeURIComponent(org)}/invitations/${encodeURIComponent(id)}/revoke`),
   adminActivity: (org, limit = 50) => request("GET", `/admin/organizations/${encodeURIComponent(org)}/activity` + q({ limit })),
   spaces: () => request("GET", "/spaces"),
   createSpace: (name, organizationId) => request("POST", "/spaces", { name, organization_id: organizationId }),

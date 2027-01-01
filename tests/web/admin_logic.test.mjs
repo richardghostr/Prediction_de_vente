@@ -65,7 +65,17 @@ test("retrait : compte conservé, sessions fermées, nombre d'espaces", () => {
 test("statuts d'invitation : seulement ceux que le serveur connaît", () => {
   assert.equal(A.invitationStatus("pending").label, "En attente");
   assert.equal(A.invitationStatus("expired").label, "Expirée");
-  assert.equal(A.invitationStatus("revoked").label, "statut inconnu");
+  assert.equal(A.invitationStatus("revoked").label, "Révoquée");                 // état réel du serveur (SEC-C)
+  const fmt = (x) => x;
+  assert.equal(A.invitationDeadline({ status: "revoked", revoked_at: "R", revoked_by: "Ana" }, fmt), "révoquée le R par Ana");
+  assert.equal(A.invitationDeadline({ status: "accepted", accepted_at: "A", membership_active: false }, fmt), "acceptée le A ; accès retiré depuis");
+  assert.equal(A.invitationDeadline({ status: "accepted", accepted_at: "A", membership_active: true }, fmt), "acceptée le A ; accès actif");
+  assert.equal(A.invitationDeadline({ status: "pending", expires_at: "E" }, fmt), "expire le E");
+  const rs = A.revocationSummary({ invitation: { email: "x@example.invalid", role: "viewer", status: "pending" }, organization: "Org" });
+  assert.ok(rs.lines.some((l) => l.includes("x@example.invalid")) && rs.lines.some((l) => l.includes("« Org »")));
+  assert.ok(rs.consequences.some((c) => /Aucun compte ni aucun accès existant/.test(c)) && rs.blocked === null);
+  assert.match(A.revocationSummary({ invitation: { email: "x", role: "viewer", status: "accepted" }, organization: "O" }).blocked, /en attente/);
+  assert.match(A.adminError({ status: 409, code: "invitation_not_pending", message: "Cette invitation est déjà révoquée." }), /déjà révoquée/);
   assert.equal(A.invitationStatus("sent").label, "statut inconnu");
 });
 
