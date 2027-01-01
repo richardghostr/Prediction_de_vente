@@ -815,7 +815,7 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .wq-head p { margin: 4px 0 12px; }
 .wq-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
 .wq-q { flex: 1 1 240px; max-width: 360px; }
-.wq-more-box { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
+.wq-more-box { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; min-width: 0; }   /* M06-L10-BIS : une option longue ne fait plus déborder la page à 320 px */
 .wq-more-box[hidden] { display: none; }
 .wq-more-box .input, .wq-more-box .select { max-width: 220px; }
 .wq-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
@@ -1200,7 +1200,7 @@ a.ident-name:hover { text-decoration: underline; }
 .cat-hist li { flex-direction: column; gap: 2px; }
 .cat-links { display: inline-flex; gap: 12px; }
 /* cibles d'au moins 24 px (audit bloquant) : codes de la liste, liens de la fiche */
-button.cat-code { min-height: 24px; display: inline-flex; align-items: center; }
+button.cat-code { min-height: 24px; min-width: 24px; display: inline-flex; align-items: center; }   /* M06-L10-BIS : un code court (3 caractères) reste une cible de 24 px */
 .cat-links a, .cat-sec p > a { display: inline-flex; align-items: center; min-height: 24px; }
 .cat-import .drop { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 14px 0; }
 .cat-example { margin-top: 18px; }
