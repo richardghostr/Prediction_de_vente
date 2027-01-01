@@ -55,7 +55,14 @@ def main():
          {"membres": ov.json()["members"]["total"], "espaces": ov.json()["spaces"]["total"]})
     r = a.post("/api/spaces", json={"name": f"Recette L09 espace {TAG}", "organization_id": org_a})
     sid = r.json().get("id")
-    rows = a.get(f"/api/admin/organizations/{org_a}/spaces", params={"size": 50}).json()["rows"]
+    # M06-L10 : la liste est paginée (50 par page) ; une organisation QA réutilisée peut dépasser une page
+    rows, page = [], 1
+    while True:
+        lp = a.get(f"/api/admin/organizations/{org_a}/spaces", params={"size": 50, "page": page}).json()
+        rows += lp["rows"]
+        if not lp["rows"] or page * lp["size"] >= lp["total"]:
+            break
+        page += 1
     step(3, "création d'un espace de test (état « vide » lu sans calcul)", r.status_code == 201 and any(x["id"] == sid and x["state"] == "empty" for x in rows), sid)
     email = f"l09-{TAG}-{secrets.token_hex(3)}@example.invalid"
     pw = secrets.token_urlsafe(18)                          # synthétique, jamais écrit dans le rapport
