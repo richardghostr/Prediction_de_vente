@@ -5,7 +5,7 @@ import { trainWithConsent } from "./consent.js";
 import { evalState } from "../fc_logic.js";
 import { columns, lines, trackingChart } from "../charts.js";
 import {
-  $, $$, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, plural, profileBadge, reliaBadge, spct, toast, toastError,
+  $, $$, date, dateTime, dateWeek, duration, empty, errorCard, esc, icon, jobProgress, num, pct, plainStep, plural, profileBadge, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -30,11 +30,12 @@ export async function render(el, c, alive) {
   // M06-L07 : deux destinations sur la même vue : « Fiabilité des modèles » (lecture) et « Préparer les prévisions »
   // (entraînement en un seul parcours, onglet `preparer`). Aucune route serveur ajoutée pour l'écriture.
   const prep = c.params.tab === "preparer";
-  let perf = null, xp = null, ov = null, iss = null;
+  let perf = null, xp = null, ov = null, iss = null, perfErr = null;
   if (s.run) {
     el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:160px"></div></div>`;
     [perf, xp, ov, iss] = await Promise.all([
-      prep ? null : api.performance(c.space, c.params.run).catch(() => null),
+      // M06-L10 (UX-112) : un modèle existe ; une lecture en échec est une erreur, jamais « Pas encore de prévisions »
+      prep ? null : api.performance(c.space, c.params.run).catch((e) => { perfErr = e; return null; }),
       prep ? null : api.explain(c.space, c.params.run).catch(() => null),       // M04-L10 : fiche explicative (artefacts du run)
       api.forecastOverview(c.space, 7).catch(() => null),                        // état du modèle, horizons mesurés
       prep ? null : api.forecastIssued(c.space).catch(() => null)]);             // journal des prévisions émises
@@ -73,6 +74,7 @@ export async function render(el, c, alive) {
     ${xp ? explainCard(xp, ex) : ""}
     ${perf ? (ex ? perfBody(perf, s) + (xp ? explainExpert(xp) : "") : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
+      : perfErr ? errorCard(perfErr, "lire la fiabilité du modèle")
       : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
       text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}.`,
       action: c.can?.train ? `<a class="btn primary" href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a>` : "" })}</div>` : ""}`;

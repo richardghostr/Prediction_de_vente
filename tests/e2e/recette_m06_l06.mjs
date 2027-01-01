@@ -74,10 +74,16 @@ try {
   check("R-05 retours publiés à part en ventes brutes", kpi(a0, "returns").available && kpi(a0, "returns").current.value >= 1,
     JSON.stringify(kpi(a0, "returns")));
   const c0 = a0.contributions;
+  // Contrat 1.1 (M06-L07) : hausses, baisses et « autres » portent sur le périmètre COMPARABLE ; les effets de
+  // périmètre (nouvelles, absentes, non comparables) sont publiés à part (by_class_points). La réconciliation
+  // exigée est donc : comparables (classés + autres) = points comparables, et comparables + périmètre = total.
   const pts = [...c0.positive, ...c0.negative].reduce((s, x) => s + x.points, 0) + c0.others_points;
-  check("R-06 contributions réconciliées ; somme des points = variation totale en %",
-    c0.reconciled && Math.abs(pts - c0.total_points) < 1e-9 && Math.abs(c0.total_points - kpi(a0, "quantity").variation.pct) < 1e-9,
-    JSON.stringify({ pts, tp: c0.total_points, pct: kpi(a0, "quantity").variation.pct }));
+  const bcp = c0.by_class_points || {};
+  const perim = (bcp.nouvelle ?? NaN) + (bcp.absente ?? NaN) + (bcp.non_comparable ?? NaN);
+  check("R-06 contributions réconciliées ; points comparables + effets de périmètre = variation totale en %",
+    c0.reconciled && Math.abs(pts - bcp.comparable) < 1e-9 && Math.abs(pts + perim - c0.total_points) < 1e-9
+    && Math.abs(c0.total_points - kpi(a0, "quantity").variation.pct) < 1e-9,
+    JSON.stringify({ pts, perim, tp: c0.total_points, pct: kpi(a0, "quantity").variation.pct }));
   check("R-07 prix-volume réconcilié (CA EUR) ; nouvelles et absentes séparées", eur.price_volume.reconciled,
     JSON.stringify(eur.price_volume.series));
   // grille périodes × comparaisons : 200, JSON strict, aucune valeur NaN / Infinity
@@ -235,7 +241,9 @@ try {
   await t.view(base, S, "sales", "?measure=revenue");
   await t.waitFor("!!document.querySelector('.sa-kpi')", 20000); await sleep(800);
   check("B-21 thème sombre + mode expert : contrat et version de données visibles dans la méthode",
-    /Contrat 1\.0/.test(await ev("document.querySelector('.sa-method')?.textContent || ''")), "");
+    await (async () => { const m = await ev("document.querySelector('.sa-method')?.textContent || ''");
+      return !!eur.contract && m.includes(`Contrat ${eur.contract}`) && m.includes(`version de données ${eur.dataset_version_id}`); })(),
+    `contrat API ${eur.contract}`);
   await shot("l06_sombre_expert");
   await t.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await t.view(base, S, "sales"); await t.waitFor("!!document.querySelector('.sa-kpi')", 20000); await sleep(600);

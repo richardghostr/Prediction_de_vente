@@ -132,8 +132,17 @@ try {
   // la liste ne peut pas être lue hors ligne : un message d'erreur explicite doit la remplacer (jamais un tableau vide
   // présenté comme « aucun produit »)
   const alertTxt = await t.eval("[...document.querySelectorAll('#view [role=alert], .toast')].map((x) => x.innerText).join(' | ')");
-  check("J2-hors-ligne", off.trim().length > 0 && alertTxt.trim().length > 0 && !/TypeError|Failed to fetch|NetworkError|Traceback|undefined/.test(off + alertTxt),
-    `message : ${alertTxt.replace(/\s+/g, " ").slice(0, 200) || "AUCUN"} | page : ${off.replace(/\s+/g, " ").slice(0, 300)}`);
+  // UX-112 : aucune liste présentée comme vide parce que sa lecture a échoué
+  const falseEmpty = /Aucune session d'import enregistrée|Aucun lot de stock publié/.test(off);
+  check("J2-hors-ligne", off.trim().length > 0 && alertTxt.trim().length > 0 && !falseEmpty && !/TypeError|Failed to fetch|NetworkError|Traceback|undefined/.test(off + alertTxt),
+    `message : ${alertTxt.replace(/\s+/g, " ").slice(0, 200) || "AUCUN"} | faux vide : ${falseEmpty} | page : ${off.replace(/\s+/g, " ").slice(0, 300)}`);
+  // J2b (UX-112) : un modèle existe ; hors ligne, la fiabilité n'est jamais présentée comme « Pas encore de prévisions »
+  await t.eval(`(location.hash = ${JSON.stringify(`#/${S}/models`)}, true)`);
+  await sleep(4000);
+  const offM = await t.text();
+  const alertM = await t.eval("[...document.querySelectorAll('#view [role=alert], .toast')].map((x) => x.innerText).join(' | ')");
+  check("J2b-hors-ligne-modeles", alertM.trim().length > 0 && !/Pas encore de prévisions/.test(offM) && !/TypeError|Failed to fetch|NetworkError|Traceback|undefined/.test(offM + alertM),
+    `message : ${alertM.replace(/\s+/g, " ").slice(0, 200) || "AUCUN"} | page : ${offM.replace(/\s+/g, " ").slice(0, 300)}`);
   await t.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   // J3 : session perdue (cookie retiré) : retour à la connexion, aucune donnée affichée
   await t.view(base, S, "forecasts");

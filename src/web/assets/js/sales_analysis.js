@@ -232,7 +232,7 @@ export function analysisSummary(a, { q = String, d = String, label = (x) => x.la
     const parts = [];
     if (up) parts.push(`hausse ${label(up)} (${sign(up.delta)}${q(Math.abs(up.delta))})`);
     if (down) parts.push(`baisse ${label(down)} (${sign(down.delta)}${q(Math.abs(down.delta))})`);
-    if (parts.length) out.push(`Plus forte ${parts.join(", plus forte ")}, à périmètre comparable.`);
+    if (parts.length) out.push(`Plus forte ${parts.join(", plus forte ")}, à périmètre comparable, sans cause établie.`);   // contrat §13 (UX-110) : absence de cause toujours dite
   }
   const p = a.perimeter;
   if (p && a.reference) {

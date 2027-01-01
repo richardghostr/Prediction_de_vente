@@ -51,7 +51,7 @@ export const state = {
   session: window.horizonSession || null,
   spaces: [], space: null, summary: null, view: "dashboard", params: {},
   horizon: store.get("horizon", 7), seriesIndex: null, poll: null, renderId: 0,
-  notice: "", scopeQuery: "", viewSignal: null,
+  notice: "", scopeQuery: "", viewSignal: null, hasRendered: false,
 };
 
 // ---------------------------------------------------------------- Routage
@@ -271,6 +271,10 @@ export async function reloadSummary() {
 
 async function renderView() {
   const id = ++state.renderId;
+  // M06-L10 (UX-111) : au premier rendu après le chargement de la page, le focus reste au début du document pour que
+  // la première tabulation atteigne « Aller au contenu » (UX-14) ; UX-74 ne s'applique qu'aux navigations internes.
+  const inApp = state.hasRendered === true;
+  state.hasRendered = true;
   const v = VIEWS[state.view];
   const el = $("#view");
   state.viewSignal = abortView();        // lectures et écouteurs de la vue précédente : annulés / retirés
@@ -283,7 +287,7 @@ async function renderView() {
     await v.mod.render(el, ctx(), () => id === state.renderId);
     // M06-L09 (UX-74) : le lien activé dans la barre latérale est reconstruit ; le focus, perdu (body), va au contenu
     // principal au lieu de repartir du haut du document. Un focus encore placé (onglet, champ, fenêtre) n'est pas déplacé.
-    if (id === state.renderId && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
+    if (inApp && id === state.renderId && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
     if (id === state.renderId) prefetch();
   } catch (e) {
     if (id !== state.renderId || e?.aborted) return;
