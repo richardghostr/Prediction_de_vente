@@ -15,7 +15,8 @@ Branche `feature/module-06-ux-ui`, PR brouillon #32. Base : L07 validé au SHA `
 | `8e74b47` | centre de données (`donnees-interface/1`), catalogue d'import, qualité, historique, modèles de fichiers, navigation |
 | `d088c78` | qualité orientée résolution, conséquences après publication, onglets, contraste de légende, recettes |
 | `1429689` | scénarios L08-A E fixés **avant** exécution |
-| (final) | recettes HTTP, transversale et G, mesures, audit complet, documents |
+| `8e5ab1a` | recettes HTTP, transversale et G, mesures, audit complet, documents (CI : 6/7, `ui-a11y` en échec, UX-73) |
+| (final) | UX-73 : point de rupture du logo compact ; version des feuilles de style |
 
 CI du SHA final : voir la description de la PR #32 (le lot n'est déclaré livré qu'une fois cette CI lue).
 
@@ -144,7 +145,7 @@ réalisé (NVDA absent du poste, non installé).
 
 ## 14. Défauts et réserves
 
-Résolus : UX-60, UX-66 à UX-72 (registre). Ouverts ou réservés : UX-59 (inchangé) ; catégories (D-M06-90, décision
+Résolus : UX-60, UX-66 à UX-73 (registre). Ouverts ou réservés : UX-59 (inchangé) ; catégories (D-M06-90, décision
 M03) ; E1 et E2 non observés sur entraînement réel (aucun modèle lisant les promotions ni abstention sur ces jeux ;
 rien n'a été forcé) ; E3 : fourchette d'agrégat non publiée sur ces jeux (effectif d'étalonnage) ; mémoire du worker
 d'import non mesurée séparément ; lecteur d'écran réel ; recette graphique manuelle non réalisée. Réserves héritées

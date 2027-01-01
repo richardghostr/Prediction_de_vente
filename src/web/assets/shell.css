@@ -210,4 +210,5 @@
 
 /* M06-L04 : rôle et organisation lisibles en entier (plus de troncature) ; logo compact ≥ 24 px */
 .ident-meta small { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 1023px) { .brand-compact { min-width: 24px; min-height: 24px; align-items: center; } }
+/* M06-L08 : même point de rupture que l'affichage du logo compact (1 080 px) ; à 1 024 px il mesurait 23 px (audit CI) */
+@media (max-width: 1080px) { .brand-compact { min-width: 24px; min-height: 24px; align-items: center; } }

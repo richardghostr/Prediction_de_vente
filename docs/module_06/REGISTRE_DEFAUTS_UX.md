@@ -231,6 +231,7 @@ entraînement réel (le moteur a retenu ETS sur le jeu L07) ; essai avec un lect
 | UX-69 | Formulaire de préparation des stocks avec des noms de champs techniques (réserve L06) | **résolu** (D-M06-83), captures 11-12 |
 | UX-70 | Ancienneté des ventes calculée à la date du navigateur dans la vue d'ensemble (« il y a 16 mois » contre « il y a 3 jours » dans la barre) | **résolu** avant livraison (date de référence du serveur) ; trouvé à la relecture des captures |
 | UX-71 | Légende « Même période l'an dernier » désactivée à 2,15:1 (ECharts, opacité 50 %) | **résolu** (ink3 plein) ; défaut L07 révélé par l'audit L08 sur un espace ayant une comparaison annuelle |
+| UX-73 | Logo compact de la coque à 23 px entre 1 024 et 1 080 px (hauteur minimale de 24 px appliquée seulement sous 1 023 px), trop près d'une cible voisine | **résolu** : même point de rupture que l'affichage (1 080 px) ; défaut L04 révélé par la CI de `8e5ab1a` (`ui-a11y`, 2 constats « cible »), lanceur CI rejoué en local : 24/24, 0 constat |
 | UX-72 | Comparaison de versions : « ajoutés : ventes.csv · retirés : ventes.csv » pour un même nom au contenu différent | **résolu** (« nouveau contenu sous le même nom ») |
 
 Ouverts : UX-59 (réserve, inchangé) ; catégories (D-M06-90, décision M03) ; essai avec un lecteur d'écran réel.
