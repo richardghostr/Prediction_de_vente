@@ -18,7 +18,8 @@ Réservation : M06-L10-BIS, lot I (01/01/2027), avant tout usage.
 | 60601 | Rejeu fonctionnel de `recette_m05_l10.py` puis `browser_recette_m05_l10.mjs` (assertions M05-L10 pertinentes pour M06) | réservée |
 | 60602 | Rejeu unique si 60601 est invalide pour une raison technique (serveur, délai), déclarée dans le rapport | réservée |
 | 60603 | Génération des ventes du scénario commercial de démonstration (`tests/e2e/scenario_commercial_m06.py`, lot J) | réservée |
-| 60604-60610 | Non attribuées | libres |
+| 60604 | Rejeu fonctionnel de `recette_m05_l09.py` puis `browser_recette_m05_l09.mjs` | réservée |
+| 60605-60610 | Non attribuées | libres |
 
 ## Règles
 
