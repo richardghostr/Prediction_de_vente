@@ -10,7 +10,8 @@ parcours d'import. Les observations affichées viennent des services ; aucune n'
 Générateur : graine 60603 (`docs/module_06/GRAINES_RECETTE_M06.md`, usage de démonstration seulement).
 
 Prérequis : serveur QA isolé lancé avec `HORIZON_ENV=development`, `HORIZON_TODAY=2025-08-23` (lendemain des ventes)
-et les MÊMES `WORKSPACES_DIR` / `HORIZON_SECURITY_DB` que ce processus (préparation en processus, comme L09).
+et les MÊMES `WORKSPACES_DIR` / `HORIZON_SECURITY_DB` que ce processus (préparation en processus, comme L09 :
+ce processus seul est lancé avec `HORIZON_PERSISTENT_QUEUE=0` et `HORIZON_ENFORCE_TRAINING_CONTEXT=0`).
 
     python -X utf8 tests/e2e/scenario_commercial_m06.py PORT CREDS_SORTIE.json RESULTAT.json
 """
@@ -93,8 +94,24 @@ def frame(rng, rows_spec, days):
 
 
 def prepare_space(c, org, name, df):
-    """`L9.prepare_space` avec les libellés magasin et produit associés à l'import (même préparation M03/M04)."""
+    """`L9.prepare_space` avec les libellés magasin et produit associés à l'import (même préparation M03/M04).
+    Reprise : si l'espace existe déjà dans l'organisation (préparation interrompue), son entraînement de préparation
+    est terminé tel quel, sans réimport."""
     from src.workspace import ingest as I
+    from src.workspace.jobs import job_status, run_job
+    from src.workspace.store import get_workspace
+    lst = c.get("/api/spaces").json()
+    lst = lst.get("spaces", lst) if isinstance(lst, dict) else lst
+    old = next((s for s in lst if s.get("organization_id") == org and s.get("name") == name), None)
+    if old:
+        ws = get_workspace(old["id"])
+        cp = Path(ws.config_path)
+        t0 = time.time()
+        if (job_status(cp) or {}).get("state") != "done":
+            run_job(cp, "recette")
+        st = job_status(cp)
+        return old["id"], ws, {"etat": st.get("state"), "erreur": st.get("error"), "duree_s": round(time.time() - t0, 1),
+                               "reprise": True}
     orig = I.suggest_mapping
 
     def with_labels(cols):
@@ -117,6 +134,8 @@ def login(port, email, password):
 
 
 def accounts(creds_out: Path):
+    if creds_out.exists():                          # reprise : mêmes comptes fictifs, même organisation
+        return json.loads(creds_out.read_text(encoding="utf-8"))
     from src.security import auth
     auth.initialize_database()
     out = {}
