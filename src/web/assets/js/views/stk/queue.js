@@ -10,6 +10,7 @@ import { PAGE_SIZE, activeFilters, latest, neighbors, parseRef, queueParams, que
 import { isNum, qty } from "./common.js";
 import { renderItem } from "./item.js";
 import { decorate } from "../../catalog_label.js";
+import { CLASS_DIMS, valueText } from "../../class_filter.js";
 
 const SORT_LABEL = { attention: "Priorité (règle fixe)", produit: "Produit", magasin: "Magasin", couverture: "Couverture", niveau: "Niveau" };
 const STATE_LABEL = { a_traiter: "À traiter", declaree: "Décision déclarée", sans_decision: "Aucune décision figée" };
@@ -30,7 +31,7 @@ export async function render(el, c, alive) {
     </div>`;
   let d;
   try {
-    d = await api.inv.items(c.space, queueQuery(st));
+    d = await api.inv.items(c.space, { ...queueQuery(st), facets: 1 });
   } catch (e) {
     if (!alive() || !loadSeq.is(t)) return;
     $("#wq-list", el).innerHTML = empty({ ic: "critical", title: "File indisponible", text: esc(e.message) });
@@ -46,11 +47,20 @@ export async function render(el, c, alive) {
   select(c);
 }
 
+// M06-L10-F : classification du référentiel actif ; entre parenthèses, nombre de PRODUITS (pas de références)
+function classSelects(d, st) {
+  const dims = Object.entries(d.classification_facets?.dimensions || {});
+  return dims.map(([k, f]) => `<select class="select" name="${k}" aria-label="${esc(f.label)} (référentiel produits)">${opt("", `${f.label} : tous`, st[k])}
+    ${st[k] && !f.values.some((v) => v.value === st[k]) ? opt(st[k], `${valueText(st[k])} (absent de la version active)`, st[k]) : ""}
+    ${f.values.map((v) => opt(v.value, `${valueText(v.value)} (${num(v.count, 0)} produit${v.count >= 2 ? "s" : ""})`, st[k])).join("")}</select>`).join("");
+}
+
 function opt(v, l, cur) { return `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`; }
 
 function labels(d) {
   return { flag: Object.fromEntries(Object.keys(FLAGS).map((k) => [k, FLAGS[k]])), level: { A: LEVELS.A.label, B: LEVELS.B.label, C: LEVELS.C.label, aucun: "Non calculé" },
-    state: STATE_LABEL, fresh: STOCK_FRESH, seen: SEEN_LABEL, store: (v) => storeName(v), q: (v) => `« ${v} »` };
+    state: STATE_LABEL, fresh: STOCK_FRESH, seen: SEEN_LABEL, store: (v) => storeName(v), q: (v) => `« ${v} »`,
+    ...Object.fromEntries(CLASS_DIMS.map((k) => [k, valueText])) };
 }
 
 function listHtml(c, st, d) {
@@ -76,6 +86,7 @@ function listHtml(c, st, d) {
         <select class="select" name="state" aria-label="État du suivi">${opt("", "Tout état de suivi", st.state)}${d.states.map((x) => opt(x, STATE_LABEL[x] || x, st.state)).join("")}</select>
         <select class="select" name="fresh" aria-label="Fraîcheur du relevé">${opt("", "Tout relevé", st.fresh)}${d.fresh.map((x) => opt(x, STOCK_FRESH[x] || x, st.fresh)).join("")}</select>
         <select class="select" name="seen" aria-label="Consultation">${opt("", "Consultées ou non", st.seen)}${opt("oui", SEEN_LABEL.oui, st.seen)}${opt("non", SEEN_LABEL.non, st.seen)}</select>
+        ${classSelects(d, st)}
       </div>
       <select class="select" name="sort" aria-label="Trier par">${d.sorts.map((x) => opt(x, `Tri : ${SORT_LABEL[x] || x}`, st.sort)).join("")}</select>
       <button class="btn sm" type="submit">${icon("search")}Appliquer</button>

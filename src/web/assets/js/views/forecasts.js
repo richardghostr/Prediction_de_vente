@@ -11,6 +11,7 @@ import {
 } from "../ui.js";
 import { formatQty, unitKey, unitLabel } from "../format.js";
 import { chartAlt, NA } from "../charts.js";
+import { barHtml as clsBar, readCls, wireBar as wireCls } from "../class_filter.js";
 import { signatureChart } from "../charts_fc.js";
 import {
   decisionSummary, freshnessNote, measuredThrough, horizonChoices, mainMethod, METHOD, METHOD_FILTER_LABEL, methodFilterValues,
@@ -50,11 +51,12 @@ export async function render(el, c, alive) {
   }
   const H = pageHorizon(c);
   const store = c.params.store || "";
+  const cls = readCls(c.params);                  // M06-L10-F : filtre descriptif (population complète, serveur)
   el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:34px;width:60%"></div>
     <div class="skel" style="height:60px;margin-top:12px"></div><div class="skel" style="height:280px;margin-top:12px"></div></div>`;
   let o, d;
   try {
-    [o, d] = await Promise.all([api.forecastOverview(c.space, H, store), api.forecasts(c.space, H)]);
+    [o, d] = await Promise.all([api.forecastOverview(c.space, H, store, undefined, cls), api.forecasts(c.space, H, undefined, cls, true)]);
   } catch (e) {
     if (!alive()) return;
     el.innerHTML = errorCard(e, "charger les prévisions");
@@ -67,18 +69,26 @@ export async function render(el, c, alive) {
   const q = (v, u) => (unitKey(u) ? `${num(v)} ${unitLabel(u, v)}` : num(v));
   const dd = (x) => dateWeek(x);
 
+  // M06-L10-F : périmètre du filtre (séries retenues / population ; le magasin reste le périmètre de la coque)
+  const clsApplied = o.context.classification ? { ...o.context.classification, kept: o.context.classification.kept_series,
+    population: o.context.classification.population_series } : null;
+  const emptySel = clsApplied && !clsApplied.kept;
   el.innerHTML = `
     ${contextHtml(c, o, H)}
+    ${clsBar(d.classification_facets, cls, clsApplied, { unit: "séries", id: "fc-cls", fmt: { esc, num, plural } })}
+    ${emptySel ? `<div class="card">${`<div class="empty"><h2>Aucune série pour ce filtre</h2><p>Aucun produit de ce périmètre ne correspond à la classification choisie : aucune prévision n'est affichée (ce n'est pas une prévision nulle).</p></div>`}</div>` : `
     ${summaryHtml(o, q, dd)}
     ${kpisHtml(c, o)}
     ${chartZoneHtml(o)}
     ${reviewHtml(o)}
     <section aria-labelledby="fc-t-h" class="fc-zone">
       <div class="row between wrap" style="margin:24px 0 8px"><h2 id="fc-t-h" class="h2">Toutes les prévisions</h2>
-        <div class="row wrap">${exportButton(c, api.csvUrl(c.space, H), `previsions-${c.space}.csv`)}</div></div>
+        <div class="row wrap">${exportButton(c, api.csvUrl(c.space, H, cls), `previsions-${c.space}${Object.keys(cls).length ? "-filtre" : ""}.csv`)}</div></div>
       <p class="small muted" style="margin:0 0 10px">Remplir votre propre liste de produits avec ces prévisions : <a href="${c.href("fill", store ? { store } : {})}">Données et modèles › Compléter un fichier</a>.</p>
       <div class="card" id="fc-table-card"></div>
-    </section>`;
+    </section>`}`;
+  wireCls(el, c);
+  if (emptySel) return;
 
   // horizons : paramètre d'URL (historique conservé)
   $("#fc-hz", el)?.addEventListener("click", (e) => {

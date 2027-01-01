@@ -206,11 +206,12 @@ export const api = {
   activateVersion: (id, vid, expected) => request("POST", sp(id) + "/versions/" + encodeURIComponent(vid) + "/activate",
     { expected_current: expected, confirm: true }),
   dashboard: (id, horizon, opt) => request("GET", sp(id) + "/dashboard" + q({ horizon }), undefined, opt),
-  forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),
-  csvUrl: (id, horizon) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon }),
+  // M06-L10-F : `cls` = filtres descriptifs par classification ({ family: "…" }) ; `facets` = valeurs proposées
+  forecasts: (id, horizon, opt, cls = {}, facets = false) => request("GET", sp(id) + "/forecasts" + q({ horizon, ...cls, facets: facets ? 1 : undefined }), undefined, opt),
+  csvUrl: (id, horizon, cls = {}) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon, ...cls }),
   series: (id, store, product, horizon) => request("GET", sp(id) + "/series" + q({ store, product, horizon })),
   // M06-L07 : lectures de présentation de l'univers Prévoir (aucun calcul scientifique nouveau)
-  forecastOverview: (id, horizon, store, opt) => request("GET", sp(id) + "/forecasts/overview" + q({ horizon, store: store || undefined }), undefined, opt),
+  forecastOverview: (id, horizon, store, opt, cls = {}) => request("GET", sp(id) + "/forecasts/overview" + q({ horizon, store: store || undefined, ...cls }), undefined, opt),
   forecastCard: (id, store, product, horizon, opt) => request("GET", sp(id) + "/forecasts/card" + q({ store, product, horizon }), undefined, opt),
   forecastIssued: (id, opt) => request("GET", sp(id) + "/forecasts/issued", undefined, opt),
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),

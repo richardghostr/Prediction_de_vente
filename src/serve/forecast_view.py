@@ -202,16 +202,22 @@ def context(ctx: S.Ctx, H: int, info: Dict[str, Any], last) -> Dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------------------------- vue d'ensemble
-def overview(ctx: S.Ctx, horizon: int = 7, store: Optional[str] = None) -> Dict[str, Any]:
-    return S._cached(("fc_overview", ctx.id, S._state(ctx), S._plan_stamp(ctx), int(horizon), store or ""),
-                     lambda: _overview(ctx, int(horizon), store or None))
+def overview(ctx: S.Ctx, horizon: int = 7, store: Optional[str] = None, classes=None) -> Dict[str, Any]:
+    """`classes` (M06-L10-F) : (filtres, description, keep) du référentiel ACTIF ; la clé de cache porte l'empreinte
+    de la version du référentiel (un changement de version ne ressert jamais un ancien filtre)."""
+    ck = ()
+    if classes:
+        f, info, _ = classes
+        ck = (tuple(sorted(f.items())), info.get("catalog_fingerprint"))
+    return S._cached(("fc_overview", ctx.id, S._state(ctx), S._plan_stamp(ctx), int(horizon), store or "", ck),
+                     lambda: _overview(ctx, int(horizon), store or None, classes))
 
 
 def _unit_col(per: pd.DataFrame) -> pd.Series:
     return per["unit"].fillna("inconnue").astype(str) if "unit" in per else pd.Series("inconnue", index=per.index)
 
 
-def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]:
+def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None, classes=None) -> Dict[str, Any]:
     cfg = ctx.cfg
     D = cfg.data
     h = S.history(ctx)
@@ -233,6 +239,23 @@ def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]
         info = {**info, "abstained_series": ab_all,
                 "totals": {"partial": bool(ab_all), "series_excluded": len(ab_all)}}
     ctxt["store"] = str(store) if store is not None else None
+    keep_product = None
+    if classes:
+        # M06-L10-F : filtre descriptif par classification (produits de la version active du référentiel). Même
+        # règle que le magasin : séries restreintes, total bottom-up des prévisions ponctuelles, AUCUNE fourchette
+        # d'agrégat (elles ne sont étalonnées qu'au niveau de l'entreprise ; les quantiles ne s'additionnent pas).
+        f, cinfo, keep = classes
+        pc = D.series_cols[-1]
+        population = int(per["series_key"].nunique())
+        per = per[keep(per[pc].to_numpy())]
+        h = h[keep(h[pc].to_numpy())]
+        kept_keys = set(per["series_key"])
+        ab_all = [k for k in ab_all if k in kept_keys or
+                  bool(keep([str(k).split(" / ", 1)[-1]])[0])]
+        info = {**info, "abstained_series": ab_all,
+                "totals": {"partial": bool(ab_all), "series_excluded": len(ab_all)}}
+        keep_product = keep
+        ctxt["classification"] = {**cinfo, "population_series": population, "kept_series": len(kept_keys)}
 
     per = per.assign(_unit=_unit_col(per))
     hk = S._key(h, cfg)
@@ -296,11 +319,14 @@ def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]
         hu = h[hk.isin(keys).to_numpy()]
         ch = S._total_chart(ctx, hu, g.drop(columns="_unit"), info, last)
         ch["unit"] = None if u == "inconnue" else u
-        if store is not None:
+        if store is not None or classes:
             ch["forecast"] = [[d, y, None, None] for d, y, *_ in ch["forecast"]]
             ch["band_source"] = None
-            ch["band_motif"] = ("fourchette publiée au niveau de l'entreprise seulement : aucune fourchette pour un "
-                                "magasin (les fourchettes de produits ne s'additionnent pas)")
+            ch["band_motif"] = ("fourchette publiée au niveau de l'entreprise seulement : aucune fourchette pour "
+                                + ("un magasin" if store is not None and not classes else
+                                   "une sélection de produits" if store is None else
+                                   "un magasin et une sélection de produits")
+                                + " (les fourchettes de produits ne s'additionnent pas)")
         if ly_ok:
             hd = hu.assign(_d=pd.to_datetime(hu[D.date_col]))
             s = hd.groupby("_d")[D.target].sum(min_count=1)
@@ -315,7 +341,7 @@ def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]
             p = w[w["on_promo"].fillna(0) > 0].groupby("date").size()
             events = [{"date": _date(d), "promo_series": int(n)} for d, n in p.items()]
     closed = per[per["fallback_method"] == "fermeture"].groupby(D.date_col)["series_key"].nunique()
-    review = _review(ctx, per, methods, ab, H, store)
+    review = _review(ctx, per, methods, ab, H, store, keep_product)
     return S.clean({
         "contract": CONTRACT, "context": ctxt, "kpis": kpis, "charts": charts,
         "events": events, "closed_days": [{"date": _date(d), "series": int(n)} for d, n in closed.items()],
@@ -326,10 +352,13 @@ def _overview(ctx: S.Ctx, H: int, store: Optional[str] = None) -> Dict[str, Any]
 
 
 def _review(ctx: S.Ctx, per: pd.DataFrame, methods: pd.Series, ab: List[str], H: int,
-            store: Optional[str] = None) -> Dict[str, Any]:
+            store: Optional[str] = None, keep=None) -> Dict[str, Any]:
     """Produits à examiner : groupes NOMMÉS par motif, chacun dans un ordre déclaré ; aucun score de risque."""
     tab = S.forecast_table(ctx, H)
     trows = [r for r in tab["rows"] if store is None or str(r["store"]) == str(store)]
+    if keep is not None:
+        m = keep([r["product"] for r in trows])
+        trows = [r for r, k in zip(trows, m) if k]
     rows = {r["key"]: r for r in trows}
 
     def item(k, **extra):

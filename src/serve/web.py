@@ -1681,17 +1681,48 @@ def dashboard(space: str, horizon: int = H):
     return _json_response(svc.dashboard(ctx_or_404(space, need_run=True), horizon))
 
 
+def _class_filters(request: Request, c) -> Tuple[Dict[str, str], Optional[Dict[str, Any]], Any]:
+    """M06-L10-F : filtres descriptifs par classification (`department`, `aisle`, `family`, `category`, `brand` ;
+    `__non_classe__` = non classé), lus sur la version ACTIVE du référentiel. Filtre d'affichage seulement."""
+    from src.catalog import contract as CC
+    from src.catalog import query as CQ
+    raw = {d: request.query_params.get(d) for d in CQ.FILTER_DIMENSIONS if d in request.query_params}
+    try:
+        f = CQ.parse_filters(raw)
+    except CC.CatalogError as e:
+        raise HTTPException(422, str(e))
+    if not f:
+        return {}, None, None
+    if c.ws is None:
+        raise HTTPException(422, "Le référentiel produits n'est pas disponible dans l'espace de démonstration.")
+    info, keep = CQ.selector(c.ws, f)
+    return f, info, keep
+
+
 @router.get("/spaces/{space}/forecasts", dependencies=[Depends(_require_workspace_read)])
-def forecasts(space: str, horizon: int = H):
-    return _json_response(svc.forecast_table(ctx_or_404(space, need_run=True), horizon))
+def forecasts(space: str, request: Request, horizon: int = H):
+    c = ctx_or_404(space, need_run=True)
+    tab = svc.forecast_table(c, horizon)
+    f, info, keep = _class_filters(request, c)
+    if c.ws is not None and request.query_params.get("facets") == "1":
+        from src.catalog import query as CQ
+        tab = {**tab, "classification_facets": CQ.facet_values(c.ws, [r["product"] for r in tab["rows"]])}
+    if f:
+        rows = tab["rows"]
+        m = keep([r["product"] for r in rows])
+        tab = {**tab, "rows": [r for r, k in zip(rows, m) if k],
+               "classification": {**info, "population": len(rows), "kept": int(m.sum())}}
+    return _json_response(tab)
 
 
 @router.get("/spaces/{space}/forecasts.csv", dependencies=[Depends(_require_workspace_export)])
-def forecasts_csv(space: str, horizon: int = H):
+def forecasts_csv(space: str, request: Request, horizon: int = H):
     c = ctx_or_404(space, need_run=True)
-    data = "\ufeff" + svc.export_csv(c, horizon)
+    f, _, keep = _class_filters(request, c)
+    data = "\ufeff" + svc.export_csv(c, horizon, keep=keep)
+    name = f"previsions_{space}_{horizon}j{'_filtre' if f else ''}.csv"
     return Response(data, media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="previsions_{space}_{horizon}j.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/spaces/{space}/series", dependencies=[Depends(_require_workspace_read)])
@@ -1704,10 +1735,14 @@ def series(space: str, store: str, product: str, horizon: int = H):
 
 # M06-L07 : lectures de présentation de l'univers Prévoir (aucun calcul scientifique nouveau, aucun entraînement)
 @router.get("/spaces/{space}/forecasts/overview", dependencies=[Depends(_require_workspace_read)])
-def forecasts_overview(space: str, horizon: int = H, store: Optional[str] = Query(None, max_length=200)):
+def forecasts_overview(space: str, request: Request, horizon: int = H,
+                       store: Optional[str] = Query(None, max_length=200)):
     from src.serve import forecast_view
+    c = ctx_or_404(space, need_run=True)
+    f, info, keep = _class_filters(request, c)
     try:
-        return _json_response(forecast_view.overview(ctx_or_404(space, need_run=True), horizon, store or None))
+        return _json_response(forecast_view.overview(c, horizon, store or None,
+                                                     classes=(f, info, keep) if f else None))
     except KeyError:
         raise HTTPException(404, "Magasin inconnu dans cet espace.")
 

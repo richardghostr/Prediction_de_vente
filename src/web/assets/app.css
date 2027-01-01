@@ -1099,11 +1099,13 @@ a.ident-name:hover { text-decoration: underline; }
 .imp-more summary { cursor: pointer; min-height: 24px; padding: 2px 0; }
 
 /* M06-L09-BIS : référentiel produits (Données) et chemin des classifications (Analyses des ventes) */
-.cat-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 4px; }
+.cat-tools, .cls-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 4px; }
 .cat-tools .search { min-width: min(220px, 100%); flex: 1 1 240px; }
 .cat-tools .seg { flex-wrap: wrap; max-width: 100%; }
-.cat-tools label { display: flex; flex-direction: column; gap: 4px; }
-.cat-tools .select { max-width: 220px; }
+.cat-tools label, .cls-bar label { display: flex; flex-direction: column; gap: 4px; }
+.cat-tools .select, .cls-bar .select { max-width: 220px; }
+.cls-bar { margin: 4px 0 2px; }
+.cls-scope { margin: 4px 0 12px; }
 .cat-warn { display: flex; gap: 6px; align-items: baseline; margin: 0 0 10px; }
 .cat-table .cat-label { overflow-wrap: anywhere; min-width: 16ch; }
 .cat-table td, .cat-table th { vertical-align: top; }

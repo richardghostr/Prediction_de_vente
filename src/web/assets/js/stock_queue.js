@@ -3,7 +3,8 @@
 // ou le bouton « précédent » du navigateur restaurent exactement la même file. Aucune règle de décision ici :
 // filtres et ordre sont appliqués par le serveur (`/inventory/items`).
 
-export const FILTER_KEYS = ["q", "store", "supplier", "level", "flag", "state", "fresh", "seen"];
+// M06-L10-F : classification du référentiel (filtre descriptif, appliqué par le serveur à toute la file)
+export const FILTER_KEYS = ["q", "store", "supplier", "level", "flag", "state", "fresh", "seen", "department", "aisle", "family", "category", "brand"];
 export const DEFAULT_SORT = "attention";
 export const PAGE_SIZE = 50;
 
@@ -32,7 +33,8 @@ export const queueQuery = (st, size = PAGE_SIZE) => ({ ...queueParams(st), sort:
  */
 export function activeFilters(st, labels = {}) {
   const NAMES = { q: "Recherche", store: "Magasin", supplier: "Fournisseur", level: "Niveau", flag: "Situation",
-    state: "Suivi", fresh: "Relevé", seen: "Consultation" };
+    state: "Suivi", fresh: "Relevé", seen: "Consultation", department: "Univers", aisle: "Rayon", family: "Famille",
+    category: "Catégorie", brand: "Marque" };
   return FILTER_KEYS.filter((k) => st[k]).map((k) => {
     const l = labels[k];
     const text = typeof l === "function" ? l(st[k]) : (l && l[st[k]]) || st[k];
