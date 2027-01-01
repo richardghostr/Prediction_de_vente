@@ -116,6 +116,12 @@ def validate_params(p: Any) -> Dict[str, Any]:
             out[k] = _text(v, 120, k)
         elif k in ("unit", "currency", "store", "product"):
             out[k] = _text(v, 120, k)
+        elif k == "catalog_version":                     # M06-L09-BIS : version du référentiel figée dans la vue
+            out[k] = _text(v, 80, k)
+        elif k.startswith("cat_") and k[4:] in A.CAT_DIMENSIONS:
+            if not isinstance(v, list) or len(v) > A.MAX_CAT_VALUES:
+                raise ViewsError("parametre_invalide", f"Liste « {k} » invalide.")
+            out[k] = [_text(x, 120, k) for x in v]
         else:
             raise ViewsError("parametre_inconnu", f"Paramètre inconnu : « {k} ».")
     if out.get("period") == "custom" and not (out.get("start") and out.get("end")):

@@ -26,14 +26,19 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-CONTRACT_VERSION = "1.1"
+CONTRACT_VERSION = "1.2"
 OBS_STATUSES = ("observed", "explicit_zero", "stockout")
 UNKNOWN_STATUSES = ("unknown", "imputed", "invalid")
 PERIODS = ("last7", "last28", "last30", "mtd", "prev_month", "qtd", "ytd", "custom")
 COMPARES = ("previous", "yoy", "shift364", "custom", "none")
 GRAINS = ("day", "week", "month")
 MEASURES = ("quantity", "revenue")
-DIMENSIONS = ("store", "product", "series")
+BASE_DIMENSIONS = ("store", "product", "series")
+# M06-L09-BIS (contrat 1.2) : classifications commerciales lues dans le référentiel produits de l'espace
+CAT_DIMENSIONS = ("department", "aisle", "family", "subfamily", "category", "brand")
+DIMENSIONS = BASE_DIMENSIONS + CAT_DIMENSIONS
+UNCLASSIFIED = "__non_classe__"          # code absent du référentiel ou niveau non renseigné
+MAX_CAT_VALUES = 200                     # valeurs sélectionnées par dimension de classification
 SORTS = ("ventes", "hausse", "baisse", "contribution", "nouvelles", "ventes_nulles", "code")
 MAX_PERIOD_DAYS = 1100                   # ≈ 3 ans : borne de calcul d'une période personnalisée
 MAX_LIST = 200                           # magasins ou produits sélectionnés explicitement
@@ -42,6 +47,7 @@ NO_CURRENCY = "__aucune__"
 _CACHE_MAX = 2
 _cache: "OrderedDict[Tuple[str, str, str], Data]" = OrderedDict()
 _agg_cache: "OrderedDict[Tuple, Dict[str, np.ndarray]]" = OrderedDict()
+_cat_cache: Dict[Tuple, np.ndarray] = {}
 _lock = threading.Lock()
 _load_lock = threading.Lock()
 
@@ -158,6 +164,37 @@ def invalidate() -> None:
     with _lock:
         _cache.clear()
         _agg_cache.clear()
+        _cat_cache.clear()
+
+
+def classification(ws, version: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Référentiel produits de l'espace pour les analyses : version demandée (active par défaut) ; la MÊME version est
+    appliquée aux deux périodes comparées. None si aucun référentiel n'est publié."""
+    if getattr(ws, "path", None) is None:
+        return None
+    from src.catalog import contract as CC
+    from src.catalog import query as CQ
+    try:
+        info, maps, dims = CQ.group_map(ws, version)
+    except CC.CatalogError as exc:
+        raise AnalyticsError(exc.code, str(exc), exc.status)
+    if info is None:
+        return None
+    labels = info.pop("labels")
+    return {"info": info, "maps": maps, "dims": dims, "labels": labels}
+
+
+def _cat_json(cat: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    if cat is None:
+        return {"categories": None, "categories_reason": "Aucun référentiel produits publié : analyse par rayon, "
+                                                         "famille, catégorie ou marque indisponible. Importez-le dans "
+                                                         "Données.",
+                "classification": None}
+    if not cat["dims"]:
+        return {"categories": [], "categories_reason": "Le référentiel produits publié ne renseigne aucun niveau de "
+                                                       "classification (code et libellé seulement).",
+                "classification": cat["info"]}
+    return {"categories": list(cat["dims"]), "categories_reason": None, "classification": cat["info"]}
 
 
 def _prepare(key, vid: str, df: pd.DataFrame, labels: Dict[str, Any], meta: Dict[str, Any]) -> Data:
@@ -365,7 +402,8 @@ class Selection:
 
 
 def select(D: Data, stores: Optional[List[str]] = None, products: Optional[List[str]] = None,
-           q: Optional[str] = None, unit: Optional[str] = None, currency: Optional[str] = None) -> Selection:
+           q: Optional[str] = None, unit: Optional[str] = None, currency: Optional[str] = None,
+           cat: Optional[Dict[str, Any]] = None, cat_filters: Optional[Dict[str, List[str]]] = None) -> Selection:
     """Population : séries des magasins / produits choisis (et de la recherche), sur TOUTE la population."""
     S = D.series
     m = np.ones(len(S), dtype=bool)
@@ -385,6 +423,19 @@ def select(D: Data, stores: Optional[List[str]] = None, products: Optional[List[
         hay = (S["product_id"].astype(str) + "\x1f" + S["product_label"].fillna("").astype(str) + "\x1f"
                + S["store_id"].astype(str) + "\x1f" + S["store_label"].fillna("").astype(str)).str.casefold()
         m &= hay.str.contains(needle, regex=False).to_numpy()
+    cat_applied: Dict[str, List[str]] = {}
+    for dim, values in (cat_filters or {}).items():
+        if not values:
+            continue
+        if dim not in CAT_DIMENSIONS:
+            raise AnalyticsError("dimension_inconnue", f"Dimension inconnue : {dim}.")
+        if len(values) > MAX_CAT_VALUES:
+            raise AnalyticsError("filtre_trop_long", f"{MAX_CAT_VALUES} valeurs au plus par classification.")
+        if cat is None or dim not in cat["dims"]:
+            raise AnalyticsError("classification_indisponible", "Cette classification n'est pas renseignée dans le "
+                                                                "référentiel produits de l'espace.", 409)
+        m &= np.isin(_cat_keys(D, cat, dim), list(values))
+        cat_applied[dim] = list(values)
     units_present = sorted(S.loc[m, "unit"].unique().tolist())
     cur_present = sorted(S.loc[m, "currency"].unique().tolist())
     if unit is not None and unit not in D.units:
@@ -403,7 +454,7 @@ def select(D: Data, stores: Optional[List[str]] = None, products: Optional[List[
     c = currency if currency is not None else pick("currency", cur_present, NO_CURRENCY)
     return Selection(mask=m, unit=u, currency=c, units_present=units_present, currencies_present=cur_present,
                      filters={"stores": stores or [], "products": products or [], "q": q or "",
-                              "unknown_stores": unknown_filters})
+                              "unknown_stores": unknown_filters, "classifications": cat_applied})
 
 
 def _measure_mask(D: Data, sel: Selection, measure: str) -> np.ndarray:
@@ -475,7 +526,8 @@ def analyze(ws, *, period: str = "last28", start: Optional[str] = None, end: Opt
             stores: Optional[List[str]] = None, products: Optional[List[str]] = None, q: Optional[str] = None,
             unit: Optional[str] = None, currency: Optional[str] = None, measure: str = "quantity",
             grain: str = "day", dimension: str = "product", sort: str = "contribution", page: int = 1,
-            size: int = 50, table_q: Optional[str] = None) -> Dict[str, Any]:
+            size: int = 50, table_q: Optional[str] = None, catalog_version: Optional[str] = None,
+            cat_filters: Optional[Dict[str, List[str]]] = None) -> Dict[str, Any]:
     if measure not in MEASURES:
         raise AnalyticsError("mesure_inconnue", f"Mesure inconnue : {measure}.")
     if grain not in GRAINS:
@@ -487,7 +539,9 @@ def analyze(ws, *, period: str = "last28", start: Optional[str] = None, end: Opt
     D = load(ws)
     P = resolve_period(D.end, period, start, end)
     R = resolve_compare(P, compare, cstart, cend)
-    sel = select(D, stores, products, q, unit, currency)
+    cat = classification(ws, catalog_version)
+    _check_dimension(cat, dimension)
+    sel = select(D, stores, products, q, unit, currency, cat, cat_filters)
     if measure == "revenue" and not D.has_price:
         raise AnalyticsError("ca_indisponible", "Chiffre d'affaires indisponible : aucun prix dans vos données.", 409)
     ac = per_series(D, P["start"], P["end"])
@@ -542,16 +596,14 @@ def analyze(ws, *, period: str = "last28", start: Optional[str] = None, end: Opt
                      "reason": "Ventes nettes : les retours sont déjà soustraits et ne peuvent pas être isolés."
                      if D.target == "quantity_net" else "Aucun retour dans vos données."})
     perim = _perimeter(D, ac, ar, mm, cls, measure)
-    contrib = _contributions(D, ac, ar, mm, cls, measure, dimension) if ar is not None else None
+    contrib = _contributions(D, ac, ar, mm, cls, measure, dimension, cat) if ar is not None else None
     pv = _price_volume(D, ac, ar, mr, cls) if (ar is not None and D.has_price) else None
     series_ts = timeseries(D, P, R, mm, measure, grain)
-    table = breakdown(D, ac, ar, mm, cls, measure, dimension, sort, page, size, table_q)
+    table = breakdown(D, ac, ar, mm, cls, measure, dimension, sort, page, size, table_q, cat=cat)
     return {
         "contract": CONTRACT_VERSION, "dataset_version_id": D.version_id,
         "data": {"start": D.start.isoformat(), "end": D.end.isoformat(), "target": D.target,
-                 "has_returns": D.has_returns, "has_price": D.has_price, "categories": None,
-                 "categories_reason": "Aucune catégorie ni rayon n'est publié par l'import : analyse par catégorie "
-                                      "indisponible."},
+                 "has_returns": D.has_returns, "has_price": D.has_price, **_cat_json(cat)},
         "period": _per_json(P, period), "reference": _per_json(R, compare) if R else None,
         "measure": measure, "grain": grain, "dimension": dimension,
         "filters": {**sel.filters, "unit": sel.unit, "currency": sel.currency, "units_present": sel.units_present,
@@ -565,7 +617,19 @@ def analyze(ws, *, period: str = "last28", start: Optional[str] = None, end: Opt
     }
 
 
-def _label(D: Data, kind: str, key: str) -> Optional[str]:
+def _check_dimension(cat: Optional[Dict[str, Any]], dimension: str) -> None:
+    if dimension in CAT_DIMENSIONS and (cat is None or dimension not in cat["dims"]):
+        raise AnalyticsError("classification_indisponible", "Cette classification n'est pas renseignée dans le "
+                                                            "référentiel produits de l'espace.", 409)
+
+
+def _label(D: Data, kind: str, key: str, cat: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    if kind in CAT_DIMENSIONS:
+        return "Non classé" if key == UNCLASSIFIED else key
+    if kind == "product" and cat is not None:
+        lab = cat["labels"].get(key)
+        if lab:
+            return lab
     return (D.labels.get(kind) or {}).get(key)
 
 
@@ -597,7 +661,25 @@ def _perimeter(D, ac, ar, mask, cls, measure) -> Dict[str, Any]:
     return out
 
 
-def _group_keys(D: Data, dimension: str) -> np.ndarray:
+def _cat_keys(D: Data, cat: Dict[str, Any], dimension: str) -> np.ndarray:
+    """Valeur de classification de chaque série (par son code produit, à l'identique) ; code absent du référentiel ou
+    niveau non renseigné : `UNCLASSIFIED`. Aucun rapprochement par libellé."""
+    ck = (D.key, cat["info"]["id"], cat["info"]["fingerprint"], dimension)
+    hit = _cat_cache.get(ck)
+    if hit is not None:
+        return hit
+    mp = cat["maps"].get(dimension) or {}
+    out = D.series["product_id"].map(mp).fillna(UNCLASSIFIED).to_numpy(dtype=object)
+    with _lock:
+        _cat_cache[ck] = out
+        while len(_cat_cache) > 24:
+            _cat_cache.pop(next(iter(_cat_cache)))
+    return out
+
+
+def _group_keys(D: Data, dimension: str, cat: Optional[Dict[str, Any]] = None) -> np.ndarray:
+    if dimension in CAT_DIMENSIONS:
+        return _cat_keys(D, cat, dimension)
     S = D.series
     if dimension == "store":
         return S["store_id"].to_numpy(dtype=object)
@@ -606,7 +688,7 @@ def _group_keys(D: Data, dimension: str) -> np.ndarray:
     return (S["store_id"] + " / " + S["product_id"]).to_numpy(dtype=object)
 
 
-def _contributions(D, ac, ar, mask, cls, measure, dimension) -> Dict[str, Any]:
+def _contributions(D, ac, ar, mask, cls, measure, dimension, cat=None) -> Dict[str, Any]:
     vc = ac["q"] if measure == "quantity" else ac["rev"]
     vr = ar["q"] if measure == "quantity" else ar["rev"]
     delta = vc - vr
@@ -622,7 +704,7 @@ def _contributions(D, ac, ar, mask, cls, measure, dimension) -> Dict[str, Any]:
     comp = mask & (cls == "comparable")
     # M06-L07 : classements de hausses et de baisses sur les SEULES séries comparables ; un groupe (produit vendu
     # dans plusieurs magasins) dont une partie du périmètre n'est pas comparable est signalé (`non_comparable_series`)
-    keys = _group_keys(D, dimension)
+    keys = _group_keys(D, dimension, cat)
     g = pd.DataFrame({"key": keys[comp], "delta": delta[comp]})
     if g.empty:
         groups = pd.DataFrame(columns=["key", "delta"])
@@ -638,7 +720,7 @@ def _contributions(D, ac, ar, mask, cls, measure, dimension) -> Dict[str, Any]:
         return (float(v) / ref_total * 100.0) if points_ok else None
 
     def item(r):
-        return {"key": r["key"], "label": _label(D, dimension, r["key"]) if dimension != "series" else None,
+        return {"key": r["key"], "label": _label(D, dimension, r["key"], cat) if dimension != "series" else None,
                 "delta": float(r["delta"]), "points": pts(r["delta"]),
                 "non_comparable_series": int(outside.get(r["key"], 0))}
     return {"total_delta": total, "by_class": part, "reconciled": abs(recon - total) <= 1e-9 * max(1.0, abs(total)),
@@ -770,10 +852,10 @@ def timeseries(D: Data, P, R, mask, measure: str, grain: str) -> Dict[str, Any]:
 
 # ------------------------------------------------------------------------------------------------ tableau
 def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, table_q=None,
-              all_rows: bool = False) -> Dict[str, Any]:
+              all_rows: bool = False, cat=None) -> Dict[str, Any]:
     vc = ac["q"] if measure == "quantity" else ac["rev"]
     vr = ar["q"] if ar is not None and measure == "quantity" else (ar["rev"] if ar is not None else None)
-    g = pd.DataFrame({"key": _group_keys(D, dimension), "cur": vc, "obs_c": ac["obs"], "unk_c": ac["unknown"],
+    g = pd.DataFrame({"key": _group_keys(D, dimension, cat), "cur": vc, "obs_c": ac["obs"], "unk_c": ac["unknown"],
                       "zero_c": ac["zero"], "stockout_c": ac["stockout"], "runk_c": ac["rev_unknown"],
                       "est_c": ac["rev_est"]})
     if vr is not None:
@@ -816,7 +898,7 @@ def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, 
                      "comparable_reference": float(r["ref_comp"]) if n_comp else None}
         partial = (r["unk_c"] > 0 or (measure == "revenue" and r["runk_c"] > 0)
                    or (vr is not None and (r["unk_r"] > 0 or (measure == "revenue" and r["runk_r"] > 0))))
-        rows.append({"key": r["key"], "label": _label(D, dimension, r["key"]) if dimension != "series" else None,
+        rows.append({"key": r["key"], "label": _label(D, dimension, r["key"], cat) if dimension != "series" else None,
                      "series": int(r["n"]), "current": cur, "reference": ref,
                      "variation": var, "status": status, **extra,
                      "partial": bool(partial), "observed_days": int(r["obs_c"]), "unknown_days": int(r["unk_c"]),
@@ -868,20 +950,23 @@ def export_csv(ws, **params) -> Tuple[str, str]:
     measure = params.get("measure", "quantity")
     dimension = params.get("dimension", "product")
     sort = params.get("sort", "contribution")
+    if measure not in MEASURES or dimension not in DIMENSIONS or sort not in SORTS:
+        raise AnalyticsError("parametre_invalide", "Paramètre d'export invalide.")
     D = load(ws)
     P = resolve_period(D.end, params.get("period", "last28"), params.get("start"), params.get("end"))
     R = resolve_compare(P, params.get("compare", "previous"), params.get("cstart"), params.get("cend"))
+    cat = classification(ws, params.get("catalog_version"))
+    _check_dimension(cat, dimension)
     sel = select(D, params.get("stores"), params.get("products"), params.get("q"), params.get("unit"),
-                 params.get("currency"))
-    if measure not in MEASURES or dimension not in DIMENSIONS or sort not in SORTS:
-        raise AnalyticsError("parametre_invalide", "Paramètre d'export invalide.")
+                 params.get("currency"), cat, params.get("cat_filters"))
     if measure == "revenue" and not D.has_price:
         raise AnalyticsError("ca_indisponible", "Chiffre d'affaires indisponible : aucun prix dans vos données.", 409)
     ac = per_series(D, P["start"], P["end"])
     ar = per_series(D, R["start"], R["end"]) if R else None
     mm = _measure_mask(D, sel, measure)
     cls = _series_class(ac, ar)
-    tb = breakdown(D, ac, ar, mm, cls, measure, dimension, sort, 1, 200, params.get("table_q"), all_rows=True)
+    tb = breakdown(D, ac, ar, mm, cls, measure, dimension, sort, 1, 200, params.get("table_q"), all_rows=True,
+                   cat=cat)
     what = (f"{'quantité' if measure == 'quantity' else 'chiffre d affaires'} en "
             f"{(sel.unit if measure == 'quantity' else sel.currency) or 'non déclaré'}")
     head = ["cle", "libelle", "references", "periode", "valeur_periode", "reference", "valeur_reference",
@@ -909,6 +994,11 @@ def export_csv(ws, **params) -> Tuple[str, str]:
                                   "seulement : aucune prévision ni imputation. Écart calculé à périmètre comparable "
                                   "(références observées dans les deux périodes) ; vide si aucune référence "
                                   "comparable.")) + "\n")
+    if cat is not None:
+        flt = "; ".join(f"{k} = {', '.join(v)}" for k, v in sel.filters["classifications"].items())
+        buf.write(_csv_cell(safe_cell(f"Classification : référentiel produits version {cat['info']['id']} (publiée le "
+                                      f"{cat['info']['published_at']}), appliquée aux deux périodes ; version des "
+                                      f"ventes {D.version_id}." + (f" Filtres : {flt}." if flt else ""))) + "\n")
     name = f"analyse_ventes_{dimension}_{P['start'].isoformat()}_{P['end'].isoformat()}.csv"
     return buf.getvalue(), name
 

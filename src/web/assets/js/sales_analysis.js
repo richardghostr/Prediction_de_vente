@@ -6,9 +6,13 @@ export const PERIODS = ["last7", "last28", "last30", "mtd", "prev_month", "qtd",
 export const COMPARES = ["previous", "yoy", "shift364", "custom", "none"];
 export const GRAINS = ["day", "week", "month"];
 export const MEASURES = ["quantity", "revenue"];
-export const DIMENSIONS = ["store", "product", "series"];
+// M06-L09-BIS (contrat 1.2) : classifications du référentiel produits (ordre de navigation de l'agrégé vers le détail)
+export const CAT_DIMENSIONS = ["department", "aisle", "family", "subfamily", "category", "brand"];
+export const HIERARCHY = ["department", "aisle", "family", "subfamily", "category"];
+export const UNCLASSIFIED = "__non_classe__";
+export const DIMENSIONS = ["store", "product", "series", ...CAT_DIMENSIONS];
 export const SORTS = ["contribution", "ventes", "hausse", "baisse", "nouvelles", "ventes_nulles", "code"];
-export const TABS = ["general", "store", "product", "views"];
+export const TABS = ["general", "store", "product", "classif", "views"];
 
 export const PERIOD_LABEL = {
   last7: "7 derniers jours de données", last28: "28 derniers jours de données", last30: "30 derniers jours de données",
@@ -22,7 +26,9 @@ export const COMPARE_LABEL = {
 };
 export const GRAIN_LABEL = { day: "Jour", week: "Semaine", month: "Mois" };
 export const MEASURE_LABEL = { quantity: "Quantités vendues", revenue: "Chiffre d'affaires" };
-export const DIM_LABEL = { store: "Magasin", product: "Produit", series: "Produit dans un magasin" };
+export const DIM_LABEL = { store: "Magasin", product: "Produit", series: "Produit dans un magasin",
+  department: "Département", aisle: "Rayon", family: "Famille", subfamily: "Sous-famille", category: "Catégorie",
+  brand: "Marque" };
 export const SORT_LABEL = {
   contribution: "Plus fortes contributions", ventes: "Plus fortes ventes", hausse: "Plus fortes hausses",
   baisse: "Plus fortes baisses", nouvelles: "Nouvelles références d'abord", ventes_nulles: "Ventes nulles observées d'abord",
@@ -59,7 +65,7 @@ const DEFAULTS = { tab: "general", period: "last28", compare: "previous", grain:
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Date AAAA-MM-JJ réelle (le 30 février ou le mois 13 sont refusés). */
 const ISO = { test: (s) => { if (!ISO_RE.test(s)) return false; const t = Date.parse(`${s}T00:00:00Z`); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s; } };
-const DIM_OF_TAB = { general: "product", store: "store", product: "product", views: "product" };
+const DIM_OF_TAB = { general: "product", store: "store", product: "product", classif: null, views: "product" };
 
 const list = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200);
 
@@ -76,6 +82,9 @@ export function analysisState(p = {}) {
     unit: String(p.unit || "").slice(0, 120), currency: String(p.currency || "").slice(0, 120),
     page: Math.max(1, Math.min(100000, parseInt(p.page, 10) || 1)),
     dim: DIMENSIONS.includes(p.dim) ? p.dim : null,
+    // filtres de classification : un chemin (une valeur par niveau), `c_<niveau>` dans l'URL ; `cv` = version figée
+    cats: Object.fromEntries(CAT_DIMENSIONS.filter((d) => p["c_" + d]).map((d) => [d, String(p["c_" + d]).slice(0, 120)])),
+    cv: /^[A-Za-z0-9_-]{1,80}$/.test(p.cv || "") ? p.cv : "",
   };
   if (st.period === "custom" && !(st.start && st.end)) st.period = DEFAULTS.period;
   if (st.compare === "custom" && !(st.cstart && st.cend)) st.compare = DEFAULTS.compare;
@@ -94,9 +103,27 @@ export function stateParams(st) {
   if (st.products?.length) out.products = st.products.join(",");
   for (const k of ["q", "tq", "unit", "currency"]) if (st[k]) out[k] = st[k];
   if (st.dim && st.dim !== DIM_OF_TAB[st.tab]) out.dim = st.dim;
+  for (const [d, v] of Object.entries(st.cats || {})) if (v) out["c_" + d] = v;
+  if (st.cv) out.cv = st.cv;
   if (st.page > 1) out.page = String(st.page);
   return out;
 }
+
+/** Niveau suivant de la navigation (agrégé → détail) : prochain niveau renseigné de la hiérarchie, sinon le produit. */
+export function nextLevel(dim, available = []) {
+  if (dim === "brand") return "product";
+  const i = HIERARCHY.indexOf(dim);
+  if (i < 0) return "product";
+  return HIERARCHY.slice(i + 1).find((d) => available.includes(d)) || "product";
+}
+
+/** Niveau affiché par défaut dans « Par classification » : le plus haut niveau renseigné, sinon la marque. */
+export function firstLevel(available = []) {
+  return HIERARCHY.find((d) => available.includes(d)) || (available.includes("brand") ? "brand" : null);
+}
+
+/** Libellé d'une valeur de classification (« Non classé » pour les codes absents du référentiel). */
+export const catValue = (v) => (v === UNCLASSIFIED ? "Non classé" : String(v ?? ""));
 
 /** Requête serveur (magasins et produits répétés), sans valeur vide. */
 export function apiQuery(st, { size = 50 } = {}) {
@@ -109,10 +136,19 @@ export function apiQuery(st, { size = 50 } = {}) {
   for (const s of st.stores || []) add("store", s);
   for (const p of st.products || []) add("product", p);
   add("q", st.q); add("tq", st.tq); add("unit", st.unit); add("currency", st.currency);
+  for (const [d, v] of Object.entries(st.cats || {})) add("cat_" + d, v);
+  add("catalog_version", st.cv);
   return q;
 }
 
 /** Paramètres enregistrables d'une vue (période relative conservée relative). */
+/** Vue enregistrée qui utilise une classification (onglet, niveau ou filtre) : la version du référentiel APPLIQUÉE est
+ *  figée (`cv`), pour que la vue reste reproductible après une nouvelle publication. Sans classification : inchangé. */
+export function pinClassification(st, info) {
+  const uses = st.tab === "classif" || CAT_DIMENSIONS.includes(st.dimension) || Object.values(st.cats || {}).some(Boolean);
+  return uses && !st.cv && info?.id && /^[A-Za-z0-9_-]{1,80}$/.test(info.id) ? { ...st, cv: info.id } : st;
+}
+
 export function viewParams(st) {
   const p = { view: st.tab === "views" ? "general" : st.tab, period: st.period, compare: st.compare, grain: st.grain,
     measure: st.measure, dimension: st.dimension, sort: st.sort };
@@ -121,14 +157,17 @@ export function viewParams(st) {
   if (st.stores?.length) p.stores = st.stores;
   if (st.products?.length) p.products = st.products;
   for (const k of ["q", "unit", "currency"]) if (st[k]) p[k] = st[k];
+  for (const [d, v] of Object.entries(st.cats || {})) if (v) p["cat_" + d] = [v];
+  if (st.cv) p.catalog_version = st.cv;
   return p;
 }
 
 /** Paramètres d'URL d'une vue enregistrée (inverse de `viewParams`). */
 export function paramsOfView(p = {}) {
   const tab = TABS.includes(p.view) && p.view !== "views" ? p.view : "general";
-  return stateParams(analysisState({ ...p, tab, stores: (p.stores || []).join(","), products: (p.products || []).join(","),
-    dim: p.dimension }));
+  const cats = Object.fromEntries(CAT_DIMENSIONS.filter((d) => (p["cat_" + d] || []).length).map((d) => ["c_" + d, p["cat_" + d][0]]));
+  return stateParams(analysisState({ ...p, ...cats, tab, stores: (p.stores || []).join(","), products: (p.products || []).join(","),
+    dim: p.dimension, cv: p.catalog_version || "" }));
 }
 
 /** Filtres actifs (résumé lisible, chacun retirable). */
@@ -139,12 +178,15 @@ export function activeFilters(st, { storeName = (s) => s } = {}) {
   if (st.q) out.push({ key: "q", name: "Recherche", text: `« ${st.q} »` });
   if (st.unit) out.push({ key: "unit", name: "Unité", text: st.unit });
   if (st.currency) out.push({ key: "currency", name: "Devise", text: st.currency });
+  for (const [d, v] of Object.entries(st.cats || {})) out.push({ key: "c_" + d, name: DIM_LABEL[d], text: catValue(v) });
   return out;
 }
 
 export function without(st, key) {
   const n = { ...st, page: 1 };
-  if (key === "stores" || key === "products") n[key] = []; else n[key] = "";
+  if (key === "stores" || key === "products") n[key] = [];
+  else if (key.startsWith("c_")) { n.cats = { ...st.cats }; delete n.cats[key.slice(2)]; }
+  else n[key] = "";
   return n;
 }
 
