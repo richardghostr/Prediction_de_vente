@@ -62,6 +62,10 @@ try {
       parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.length ? stat(v) : null])) };
     res.equivalence = equiv;
     // continuité L09-BIS : sondage 100 ms depuis Node (biais de quantification jusqu'à ~100 ms + aller-retour CDP)
+    // même point de départ que L09-BIS : liste initiale non filtrée
+    await t.goto(`${base}/#/${encodeURIComponent(SPACE)}/data`); await t.settled();
+    await t.eval(`(location.hash = ${JSON.stringify(`#/${SPACE}/catalog`)}, true)`);
+    await t.waitFor("document.querySelectorAll('.cat-table tbody tr button.cat-code').length > 0", 20000);
     const polled = [];
     for (let i = 0; i < 20; i++) {
       const before = await t.eval("document.querySelector('[data-cat-count]')?.innerText");
@@ -74,23 +78,36 @@ try {
     res.search_polled_l09bis_method = { ...stat(polled), objective_p95_ms: 300, ok: rank(polled, 0.95) < 300 };
   }
   if (!ONLY || ONLY === "heap") {
+    // tas après ramasse-miettes (Runtime.getHeapUsage, comme L05 et L09-BIS), TOUJOURS mesuré sur la synthèse ;
+    // référence prise après un premier tour des six vues (modules chargés à la demande), puis 50 et 100 navigations
     const views = ["dashboard", "forecasts", "stocks", "catalog", "sales", "data"];
-    await t.send("HeapProfiler.enable");
-    const heap = async () => { await t.send("HeapProfiler.collectGarbage"); await sleep(300); return t.eval("performance.memory ? performance.memory.usedJSHeapSize : 0"); };
+    const heap = async () => { await t.send("HeapProfiler.collectGarbage"); await sleep(300); return (await t.send("Runtime.getHeapUsage")).usedSize; };
+    const go = async (i, v) => {
+      await t.eval(`(location.hash = ${JSON.stringify(`#/${SPACE}/`)} + ${JSON.stringify(v)}, true)`);
+      try { await t.settled(20000); } catch (e) {
+        const skel = await t.eval("[...document.querySelectorAll('#view .skel')].map((x) => x.closest('[id],section')?.id || x.parentElement?.className).join(',')");
+        throw new Error(`navigation ${i} (${v}) non prête : squelette ${skel}`);
+      }
+    };
+    // page complète : nombre de nœuds stable sur 3 lectures espacées de 500 ms (rendus asynchrones terminés)
+    const stable = async () => { let prev = -1, same = 0; for (let k = 0; k < 40 && same < 2; k++) { await sleep(500); const n = await t.eval("document.getElementsByTagName('*').length"); same = n === prev ? same + 1 : 0; prev = n; } if (same < 2) throw new Error("synthèse jamais stable"); };
+    const at = async () => { await go(-1, "dashboard"); await stable(); const h = await heap(); return { mib: +(h / 1048576).toFixed(2), nodes: await t.eval("document.getElementsByTagName('*').length"),
+      view_nodes: await t.eval("document.querySelectorAll('#view *').length"),
+      outside: await t.eval("[...document.body.children].filter((e) => !e.contains(document.getElementById('view'))).map((e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''}:${e.getElementsByTagName('*').length}`).join(' ')") }; };
     await t.goto(`${base}/#/${encodeURIComponent(SPACE)}/dashboard`); await t.settled();
-    const h0 = await heap();
-    const out = { start_mib: +(h0 / 1048576).toFixed(1) };
+    for (const v of views) await go(0, v);
+    const h0 = await at();
+    const out = { reference: h0 };
     for (let i = 1; i <= 100; i++) {
-      await t.eval(`(location.hash = ${JSON.stringify(`#/${SPACE}/${views[i % views.length]}`)}, true)`);
-      await t.settled(20000);
+      await go(i, views[i % views.length]);
+      if (i % 10 === 0 && i !== 50 && i !== 100) { (out.trace ||= []).push({ nav: i, ...(await at()) }); continue; }
       if (i === 50 || i === 100) {
-        const h = await heap();
-        out[`after_${i}_mib`] = +(h / 1048576).toFixed(1);
-        out[`after_${i}_delta_pct`] = +((h - h0) / h0 * 100).toFixed(1);
-        out[`after_${i}_nodes`] = await t.eval("document.getElementsByTagName('*').length");
+        const h = await at();
+        out[`after_${i}`] = { ...h, delta_pct: +((h.mib - h0.mib) / h0.mib * 100).toFixed(1) };
       }
     }
-    out.ok = Math.abs(out.after_50_delta_pct) <= 10 && Math.abs(out.after_100_delta_pct) <= 10;
+    out.ok = Math.abs(out.after_50.delta_pct) <= 10 && Math.abs(out.after_100.delta_pct) <= 10;
+    out.rule = "± 10 % (V-PERF-01c) par rapport à la référence après un tour des six vues, mesuré sur la synthèse";
     res.heap = out;
   }
 } catch (e) {

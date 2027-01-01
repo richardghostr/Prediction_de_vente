@@ -290,3 +290,12 @@ Rappel : UX-60 résolu en L08 (`b4afe56`), rien de plus dans M03. UX-59 inchang�
 | SEC-L09-C | Invitation impossible à révoquer (72 h de validité sans recours) | **résolu** (SEC-C) |
 | SEC-L09-D | `change_membership` et `create_invitation` vérifiaient le rôle de l'auteur avant la transaction d'écriture | **résolu** (`1e97f7f` : droit revérifié dans la transaction ; caractérisation 20 échecs avant, 22/22 après) |
 | SEC-L09-E | Audit écrit après validation pour les écritures M02 (invitation, rôle, retrait, organisation, désactivation, acceptation, mot de passe) | **résolu** (`1e97f7f` : audit dans la même transaction, 503 si impossible ; inventaire `INVENTAIRE_ECRITURES_M02.md` ; connexion / déconnexion et trace de route restent après coup, documentées) |
+
+### M06-L10 (01/01/2027)
+
+| ID | Défaut | Statut |
+|---|---|---|
+| UX-92 | (suite) Recherche dans le référentiel à 50 000 références | **résolu en L10** (protocole gelé `ac9f5a3`, addendum `60d2f24`) : le filtre de recherche était recalculé pour la liste et pour chaque facette ; masques calculés une fois (`query._masks`), équivalence exacte vérifiée (test génératif + 10 requêtes affichées identiques avant/après). p95 dans la page 293-331 → 183-191 ms ; par sondage 343 → 179-180 ms (`RESULTATS_PERFORMANCE_L10.md`) |
+| UX-99 | **P1** — Page figée sur un squelette après des navigations rapides : un module de vue chargé à la demande arrivait après le départ de l'utilisateur et écrivait dans `#view` par-dessus la page affichée (puis `dashboard.js` levait une erreur) ; trouvé par la mesure du tas L10 | **résolu en L10** (`lazyView` ne rend plus une vue quittée ; garde dans la synthèse ; contrôle E1 de `recette_m06_l10.mjs`) |
+| UX-100 | P3 — Cache des lectures de l'interface : entrées expirées jamais retirées (une entrée par fiche ou URL consultée, toute la session) | **résolu en L10** (expirées purgées, 120 entrées au plus) |
+| UX-101 | P2 — Tas JS après navigations : +61 % après 50 et +69 % après 100 navigations (référence après un tour des six vues, synthèse identique à chaque point, 505 nœuds), au-delà de ± 10 % (V-PERF-01c) ; croissance qui ralentit (+0,05 Mio par 10 navigations à la fin) ; cause non établie | **ouvert** (diagnostic partiel ; aucun seuil modifié) |

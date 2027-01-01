@@ -60,8 +60,9 @@ export async function render(el, c, alive) {
 
   // Stocks (M05) : lecture du résumé DÉJÀ calculé, après l'affichage principal (jamais bloquante, jamais recalculée)
   api.inv.summary(c.space).then((inv) => {
-    if (!alive() || !document.body.contains(el)) return;
-    $("#prio-body", el).innerHTML = priorities(c, d, k, inv);
+    const pb = $("#prio-body", el);
+    if (!alive() || !document.body.contains(el) || !pb) return;      // contenu remplacé entre-temps : rien à compléter
+    pb.innerHTML = priorities(c, d, k, inv);
     stockStatus(el, c, inv);
     $$("#prio-body [data-series]", el).forEach((n) => n.addEventListener("click", (e) => {
       e.preventDefault();
@@ -69,8 +70,9 @@ export async function render(el, c, alive) {
       c.openSeries(st, pr);
     }));
   }, (e) => {
-    if (!alive() || e?.name === "AbortError" || !document.body.contains(el)) return;
-    $("#prio-body", el).innerHTML = priorities(c, d, k, { error: e?.status === 403 ? "forbidden" : "unavailable" });
+    const pb = $("#prio-body", el);
+    if (!alive() || e?.name === "AbortError" || !document.body.contains(el) || !pb) return;
+    pb.innerHTML = priorities(c, d, k, { error: e?.status === 403 ? "forbidden" : "unavailable" });
     stockStatus(el, c, { error: e?.status === 403 ? "forbidden" : "unavailable" });
   });
 }

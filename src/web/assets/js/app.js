@@ -23,7 +23,10 @@ import { openMemberManager } from "./security.js";
 // M06-L06 (UX-21) : la rubrique « Analyses des ventes » est chargée à la demande (aucun poids au premier affichage)
 const lazyView = (load) => { let m = null; const get = async () => (m ||= await load());
   // `select` (sélection seule, sans nouveau rendu) n'est appelée qu'après un premier rendu : module déjà chargé
-  return { render: async (...a) => (await get()).render(...a), select: (...a) => m?.select?.(...a) }; };
+  // M06-L10 (UX-99) : si l'utilisateur est déjà ailleurs quand le module arrive, la vue n'est PAS rendue (sinon elle
+  // écrit dans #view par-dessus la page affichée : page figée sur un squelette)
+  return { render: async (el, c, alive) => { const mod = await get(); if (alive && !alive()) return; return mod.render(el, c, alive); },
+    select: (...a) => m?.select?.(...a) }; };
 const VIEWS = {
   dashboard: { mod: dashboard, horizon: true },
   sales: { mod: lazyView(() => import("./views/sales.js")) },
