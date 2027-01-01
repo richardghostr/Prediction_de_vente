@@ -30,7 +30,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 import recette_m05_l09 as L9  # noqa: E402
 from http_recette import client  # noqa: E402
 
-SEED = 50599
+SEED = L9.recipe_seed(50599)          # 50599 consommée ; rejeu M06 : HORIZON_M06_RECETTE_SEED (60601-60610)
 START = L9.START
 DAYS_MAIN = 600
 END = START + pd.Timedelta(days=DAYS_MAIN - 1)
