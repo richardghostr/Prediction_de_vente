@@ -4,9 +4,10 @@
 // ni recommandation, ni ordre des lignes. Référentiel absent ou illisible : aucune mention (le code reste affiché).
 import { api } from "./api.js";
 import { esc } from "./ui.js";
+import { makeLabelCache } from "./label_cache.js";
 
-const TTL_MS = 60_000;
-const cache = new Map();             // `${espace}|${code}` → { t, item|null }
+// `${espace}|${code}` → description ; 60 s, entrées expirées retirées, taille bornée (UX-118)
+const cache = makeLabelCache();
 
 const SHOWN = ["aisle", "family", "brand"];
 
@@ -33,17 +34,17 @@ export async function decorate(root, space, { rowSel, codeOf, cellOf, render }) 
   const rows = [...root.querySelectorAll(rowSel)].filter((tr) => !tr.dataset.catDone);
   if (!rows.length) return;
   const now = Date.now();
+  cache.prune(now);
   const codes = [...new Set(rows.map(codeOf).filter(Boolean))];
-  const missing = codes.filter((c) => { const h = cache.get(`${space}|${c}`); return !h || now - h.t > TTL_MS; }).slice(0, 500);
+  const missing = codes.filter((c) => !cache.fresh(`${space}|${c}`, now)).slice(0, 500);
   if (missing.length) {
     try {
       const r = await api.catalog.lookup(space, missing);
-      if (!r?.version) { for (const c of missing) cache.set(`${space}|${c}`, { t: now, item: null }); }
-      else for (const c of missing) cache.set(`${space}|${c}`, { t: now, item: r.items?.[c] || null });
+      for (const c of missing) cache.set(`${space}|${c}`, r?.version ? (r.items?.[c] || null) : null, now);
     } catch { return; }                // description facultative : le tableau reste intact
   }
   for (const tr of rows) {
-    const item = cache.get(`${space}|${codeOf(tr)}`)?.item;
+    const item = cache.item(`${space}|${codeOf(tr)}`);
     tr.dataset.catDone = "1";
     if (render) { if (item) render(tr, item); continue; }     // M06-L10-BIS : présentation propre à l'appelant
     const text = describe(item);
