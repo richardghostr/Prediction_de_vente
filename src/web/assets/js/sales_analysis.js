@@ -196,7 +196,7 @@ const sign = (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "");
 export function variationText(v, fmt = String, pct = (x) => `${x.toFixed(1).replace(".", ",")}\u00a0%`) {
   if (!v) return "";
   // M06-L07 : un seul mot, sans répétition ; le motif est porté par la colonne « Statut »
-  if (v.abs == null) return v.pct_reason === "non_comparable" ? "non comparable" : "non calculable";
+  if (v.abs == null) return v.pct_reason === "non_comparable" ? "non comparable" : v.pct_reason === "prix_inconnu" ? "non calculable (prix inconnu)" : "non calculable";
   const a = `${sign(v.abs)}${fmt(Math.abs(v.abs))}`;
   if (v.pct != null) return `${a} (${sign(v.pct)}${pct(Math.abs(v.pct))})`;
   const why = v.pct_reason === "reference_nulle" ? "référence nulle" : v.pct_reason === "reference_negative" ? "référence négative" : "indisponible";

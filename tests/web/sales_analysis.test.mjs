@@ -49,6 +49,7 @@ test("variations : règles du contrat (aucun epsilon)", () => {
   const f = (v) => String(v);
   assert.equal(variationText({ abs: 20, pct: 20 }, f), "+20 (+20,0\u00a0%)");
   assert.equal(variationText({ abs: 50, pct: null, pct_reason: "reference_nulle" }, f), "+50 (en % : indisponible, référence nulle)");
+  assert.equal(variationText({ abs: null, pct: null, pct_reason: "prix_inconnu" }, f), "non calculable (prix inconnu)");   // M06-L11 UX-133
   assert.equal(variationText({ abs: 0, pct: null, pct_reason: "reference_nulle" }, f), "0 (en % : indisponible, référence nulle)");
   assert.equal(variationText({ abs: null, pct: null }, f), "non calculable");
   assert.equal(variationText({ abs: null, pct: null, pct_reason: "non_comparable" }, f), "non comparable");
