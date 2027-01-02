@@ -64,7 +64,9 @@ Une condition manque : **pas de fusion**.
 
 1. Premier démarrage : `horizon-start.bat -Light`. La base d'identité passe de v1 à v2 **au démarrage**, dans une
    transaction (`auth.initialize_database`, migration additive : une seule table, `invitation_revocations`, aucune
-   table, colonne ni ligne existante modifiée, `MIGRATION_IDENTITE_V2.md`). Une interruption laisse la v1 intacte ; le démarrage suivant recommence.
+   table, colonne ni ligne existante modifiée, `MIGRATION_IDENTITE_V2.md`). Une interruption laisse la v1 intacte ; le démarrage suivant recommence. Toute commande qui ouvre la base d'identité avec le
+   nouveau code (`python -m src.security.cli …`, tests lancés sur l'installation) la migre aussi : aucune avant la
+   sauvegarde du §3.
 2. `horizon-status.bat` : API `live` et `ready`, worker prêt, file vide.
 3. Contrôles fonctionnels (navigateur, compte administrateur) :
    - connexion, liste des espaces identique à avant ;

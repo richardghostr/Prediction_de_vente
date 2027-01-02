@@ -35,6 +35,25 @@ pour passer la navigation.
 - Un niveau A, B ou C décrit la confiance dans le calcul d'une proposition de stock. Ce n'est pas une validation
   commerciale. **Horizon ne passe aucune commande.**
 
+### Chiffre d'affaires
+
+Horizon calcule un chiffre d'affaires seulement à partir des prix présents dans vos données. Il ne calcule **aucune
+marge** (aucun coût n'est importé).
+
+| Vous lisez | Ce que cela veut dire |
+|---|---|
+| Un montant seul | Chaque vente du périmètre a un prix connu ce jour-là : c'est le CA **observé** |
+| « estimé » ou « dont N jours valorisés à un prix reporté » | Un jour sans prix a été valorisé au dernier prix connu du même produit dans le même magasin |
+| « partiel » | Une partie des ventes n'a aucun prix connu (ou des jours sont inconnus) : le montant affiché est un minimum, pas le total |
+| « non disponible » / « non calculable (prix inconnu) » | Aucune vente de la ligne n'a de prix : le CA est inconnu, **jamais 0** ; aucune hausse ni baisse n'est calculée |
+| « Chiffre d'affaires prévu » | Quantité prévue × dernier prix connu. Sans prix, pas de montant : la page dit combien de jours-séries sont sans prix et donne le montant partiel connu à part |
+
+### Recommandations de stock périmées
+
+Une proposition calculée sur des données ou un relevé dépassés reste visible, **barrée**, avec la date du calcul et
+« Recalcul nécessaire » (ou « Consultation seule » pour un lecteur). Elle ne doit pas servir à commander. L'export
+l'indique sur chaque ligne (colonne « État du jeu »). Recalculez depuis Situation des stocks.
+
 ## 3. Filtrer par rayon, famille ou marque
 
 Dans **Prévisions** et **Produits à suivre**, choisissez un univers, un rayon, une famille, une catégorie ou une
