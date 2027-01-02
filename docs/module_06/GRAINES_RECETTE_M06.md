@@ -19,7 +19,8 @@ Réservation : M06-L10-BIS, lot I (01/01/2027), avant tout usage.
 | 60602 | Rejeu unique si 60601 est invalide pour une raison technique (serveur, délai), déclarée dans le rapport | réservée |
 | 60603 | Génération des ventes du scénario commercial de démonstration (`tests/e2e/scenario_commercial_m06.py`, lot J) | réservée |
 | 60604 | Rejeu fonctionnel de `recette_m05_l09.py` puis `browser_recette_m05_l09.mjs` | réservée |
-| 60605-60610 | Non attribuées | libres |
+| 60605 | Génération des ventes, prix et stocks du scénario commercial chiffré (`tests/e2e/scenario_commercial_prix_m06.py`, M06-L11 §3), réservée le 02/01/2027 avant usage | réservée |
+| 60606-60610 | Non attribuées | libres |
 
 ## Règles
 
