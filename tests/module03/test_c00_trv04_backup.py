@@ -396,3 +396,19 @@ def test_cold_backup_says_when_the_settings_describe_another_installation(site, 
     monkeypatch.setenv("WORKSPACES_DIR", str(source / "espaces"))        # dans l'installation, mais jamais copié
     with pytest.raises(CB.BackupError, match="WORKSPACES_DIR"):
         CB.backup(source, site["tmp"] / "froid2")
+
+
+def test_unreadable_identity_database_is_never_taken_for_an_empty_one(site, monkeypatch):
+    db = site["root"] / ".horizon-security.sqlite"
+    assert len(B._bindings(db)) == 2 and B._bindings(site["tmp"] / "absente.sqlite") == []
+
+    class Busy:
+        def execute(self, *_):
+            raise sqlite3.OperationalError("database is locked")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(B.sqlite3, "connect", lambda *_a, **_k: Busy())
+    with pytest.raises(sqlite3.OperationalError):
+        B._bindings(db)

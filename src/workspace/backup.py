@@ -164,8 +164,10 @@ def _bindings(db: Path) -> List[Tuple]:
     try:
         return con.execute("SELECT workspace_slug,organization_id,assigned_at FROM workspace_bindings "
                            "ORDER BY workspace_slug").fetchall()
-    except sqlite3.OperationalError:
-        return []                                   # base sans cette table
+    except sqlite3.OperationalError as exc:
+        if "no such table" not in str(exc):
+            raise
+        return []
     finally:
         con.close()
 
