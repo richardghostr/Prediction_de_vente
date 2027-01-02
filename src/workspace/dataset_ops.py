@@ -220,16 +220,21 @@ def activate(ws, vid: str, *, actor: str = "", expected_current: Optional[str] =
 
 def model_status(ws_path: Path) -> Dict[str, Any]:
     """Modèle en service et version de données sur laquelle il a été entraîné, comparée à la version active."""
+    from src.models.published import PublishedRunUnreadable, published_run
     info = versions.lineage(ws_path)
-    runs = [r for r in versions._runs(ws_path) if r["production"]]
-    if not runs:
+    try:
+        found = published_run(Path(ws_path) / "runs")
+    except PublishedRunUnreadable:
+        return {"state": "unreadable", "dataset_version_id": info.get("dataset_version_id")}
+    if not found:
         return {"state": "no_model", "dataset_version_id": info.get("dataset_version_id")}
-    run = runs[-1]
-    if not run["dataset_version_id"]:
+    run_dir, run = found
+    trained_on = run.get("dataset_version_id")
+    if not trained_on:
         state = "unknown"
-    elif run["dataset_version_id"] == info.get("dataset_version_id"):
+    elif trained_on == info.get("dataset_version_id"):
         state = "aligned"
     else:
         state = "different"
-    return {"state": state, "run_id": run["run_id"], "model_dataset_version_id": run["dataset_version_id"],
+    return {"state": state, "run_id": run_dir.name, "model_dataset_version_id": trained_on,
             "dataset_version_id": info.get("dataset_version_id")}

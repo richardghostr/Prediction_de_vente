@@ -355,6 +355,7 @@ const MODEL_STATE = {
   no_model: "Aucun modèle entraîné pour l'instant.",
   aligned: "Le modèle en service a été entraîné sur la version active.",
   different: "Le modèle en service a été entraîné sur une autre version : relancez la préparation pour l'aligner.",
+  unreadable: "Le modèle en service est illisible : relancez la préparation des prévisions.",
   unknown: "Le modèle en service est antérieur au suivi des versions : sa version de données est inconnue.",
 };
 
@@ -559,6 +560,7 @@ function consequences(c, r, needConsent) {
   const items = [
     [`Analyses des ventes : elles lisent déjà cette version.`, c.href("sales"), "Voir les analyses"],
     [ms.state === "no_model" || !ms.state ? "Prévisions : aucune prévision n'est encore préparée."
+      : ms.state === "unreadable" ? `Prévisions : ${MODEL_STATE.unreadable}`
       : "Prévisions : celles en service sont inchangées ; elles ne tiendront compte de ces ventes qu'après une nouvelle préparation, que vous lancez vous-même.",
       c.href("forecasts"), "Voir les prévisions"],
     ["Stocks : les recommandations ne sont pas recalculées d'office ; elles restent datées et peuvent être signalées périmées jusqu'au prochain calcul que vous demandez.", c.href("stocks", { tab: "apercu" }), "Voir les stocks"],

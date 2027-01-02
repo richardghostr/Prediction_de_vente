@@ -28,7 +28,7 @@ from __future__ import annotations
 import copy
 import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import yaml
 
@@ -142,19 +142,24 @@ def write(ws, values: Dict[str, Any], actor: str = "") -> None:
         atomic_write_text(ws.config_path, yaml.safe_dump(apply(raw, merged), allow_unicode=True, sort_keys=False))
 
 
-def reconcile(ws) -> bool:
-    """Configuration effective réalignée sur `settings.yaml` (sous le verrou d'opération). Vrai si corrigée."""
-    from src.workspace.store import atomic_write_text
-    path = ws.path / SETTINGS
-    if not path.is_file() or not ws.config_path.exists():
-        return False
+def pending(ws) -> Optional[Dict[str, Any]]:
+    """Configuration attendue si `settings.yaml` n'est pas encore appliqué à `pipeline.yaml`, sinon None."""
+    if not (ws.path / SETTINGS).is_file() or not ws.config_path.exists():
+        return None
     values = read(ws.path)
     raw = _load_yaml(ws.config_path)
     if not isinstance(raw, dict):
         raise SettingsUnreadable()
     wanted = apply(copy.deepcopy(raw), {**{k: values.get(k) or [] for k in FIELDS}, MODEL: values.get(MODEL),
                                         CALENDAR: values.get(CALENDAR)})
-    if wanted == raw:
+    return None if wanted == raw else wanted
+
+
+def reconcile(ws) -> bool:
+    """Configuration effective réalignée sur `settings.yaml` (sous le verrou d'opération). Vrai si corrigée."""
+    from src.workspace.store import atomic_write_text
+    wanted = pending(ws)
+    if wanted is None:
         return False
     atomic_write_text(ws.config_path, yaml.safe_dump(wanted, allow_unicode=True, sort_keys=False))
     return True

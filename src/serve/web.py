@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import shutil
+import sqlite3
 import threading
 import time
 import uuid
@@ -26,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
@@ -36,6 +37,7 @@ from src.ingestion import imports as import_sessions
 from src.ingestion import service as ingestion
 from src.ingestion.service import (CONFIRM_VALUES, FIELD_CONCEPT, MAX_PARTS, MEMORY_FILE,  # noqa: F401 (compat.)
                                    CorrectionScope, IdentityLinks, ImportBody, IngestionError)
+from src.models.published import PublishedRunUnreadable, missing_text
 from src.serve import service as svc
 from src.workspace import fill as fills
 from src.workspace import plan as plans
@@ -46,7 +48,7 @@ from src.workspace.import_limits import (
 )
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
-from src.workspace.store import create_workspace, delete_workspace
+from src.workspace.store import create_workspace, delete_workspace, discard_new_workspace
 from src.workspace import config_migrations, dataset_ops
 from src.workspace import settings as user_settings
 from src.workspace import training_consent
@@ -103,7 +105,7 @@ def ctx_or_404(space: str, need_data: bool = True, need_run: bool = False) -> sv
     if need_data and c.cfg is None:
         raise HTTPException(409, "Aucune donnée importée dans cet espace.")
     if need_run and not svc.get_run(c):
-        raise HTTPException(409, "Aucun modèle entraîné dans cet espace.")
+        raise HTTPException(409, missing_text(c.cfg.runs_dir))
     return c
 
 
@@ -148,6 +150,15 @@ def spaces(request: Request):
     return auth.accessible_spaces(request.state.principal)
 
 
+def _discard(ws) -> None:
+    """Création refusée : dossier retiré, sauf s'il a été rattaché entre-temps. Base indisponible : il reste, sans
+    accès pour personne, et `src.security.orphans` le signale."""
+    try:
+        auth.if_unbound(ws.slug, lambda: discard_new_workspace(ws))
+    except sqlite3.Error:
+        logging.getLogger("horizon.spaces").warning("création refusée : dossier conservé (base indisponible)")
+
+
 @router.post("/spaces", status_code=201)
 def new_space(body: NewSpace, request: Request):
     principal = request.state.principal
@@ -167,15 +178,20 @@ def new_space(body: NewSpace, request: Request):
     name = body.name.strip()
     if not name:
         raise HTTPException(422, "Le nom de l'espace est obligatoire.")
-    ws = create_workspace(name)
+    ws = create_workspace(name, reserved=auth.workspace_slug_known)
     try:
         auth.create_workspace_binding(ws.slug, organization_id, principal.id,
                                       request_id=getattr(request.state, "request_id", None))
     except auth.AuditUnavailable as exc:
+        _discard(ws)
         raise HTTPException(503, "Journal d'audit indisponible : l'espace n'a pas été associé à l'organisation. "
                                  "Réessayez plus tard.") from exc
     except auth.SecurityError as exc:
+        _discard(ws)
         raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
+    except BaseException:
+        _discard(ws)
+        raise
     request.state.workspace_slug = ws.slug
     return {"id": ws.slug, "name": ws.name, "organization_id": organization_id}
 
@@ -185,7 +201,7 @@ class DeleteSpace(BaseModel):
 
 
 @router.delete("/spaces/{space}", dependencies=[Depends(_require_workspace_delete), Depends(_require_training_idle)])
-def delete_space(space: str, body: DeleteSpace):
+def delete_space(space: str, body: DeleteSpace, request: Request):
     """Efface l'espace et toutes ses données (irréversible). `confirm` : nom exact de l'entreprise,
     tapé par l'utilisateur. Refusé pour la démo et pendant un entraînement."""
     c = ctx_or_404(space, need_data=False)
@@ -199,15 +215,27 @@ def delete_space(space: str, body: DeleteSpace):
     if (queued and queued["state"] in ("queued", "claimed", "running", "cancelling")) or (st and st.get("state") in ("queued", "running")):
         raise HTTPException(409, "Un entraînement est en cours pour cette entreprise : attendez sa fin "
                                  "avant de supprimer l'espace.")
+    from src.inventory import compute_job
+    computing = compute_job.lock_for(space)
+    if not computing.acquire(blocking=False):             # il écrirait dans un dossier disparu
+        raise HTTPException(409, "Un calcul de recommandations est en cours pour cette entreprise : attendez sa fin "
+                                 "avant de supprimer l'espace.")
     svc.invalidate(space)
     try:
-        out = delete_workspace(space)
-    except FileNotFoundError:
+        out = delete_workspace(space, release=lambda: auth.release_workspace_binding(
+            space, request.state.organization_id, request.state.principal.id,
+            request_id=getattr(request.state, "request_id", None)))
+    except (FileNotFoundError, auth.WorkspaceNotVisible):
         raise HTTPException(404, "Espace introuvable.")
+    except auth.PermissionDenied as exc:
+        raise HTTPException(403, "Action non autorisée.") from exc
+    except (auth.AuditUnavailable, sqlite3.Error) as exc:
+        raise HTTPException(503, "Journal d'audit indisponible : rien n'a été supprimé. Réessayez plus tard.") from exc
     except OSError as e:                                  # renommage refusé : rien n'a été effacé
         raise HTTPException(409, f"Suppression impossible, rien n'a été effacé : un fichier de l'espace est "
                                  f"ouvert dans un autre programme ({e.strerror or e}). Fermez-le et réessayez.")
     finally:
+        computing.release()
         svc.invalidate(space)
     return out
 
@@ -1791,7 +1819,7 @@ def simulate(space: str, body: Simulation):
 @router.get("/spaces/{space}/performance", dependencies=[Depends(_require_workspace_read)])
 def performance(space: str, run: Optional[str] = None):
     try:
-        return _json_response(svc.performance(ctx_or_404(space, need_run=True), run))
+        return _json_response(svc.performance(ctx_or_404(space, need_run=not run), run))
     except KeyError as e:
         raise HTTPException(404, str(e))
 
@@ -1800,7 +1828,7 @@ def performance(space: str, run: Optional[str] = None):
 def explain_model(space: str, run: Optional[str] = Query(None, max_length=40, pattern=r"^[0-9A-Za-z_-]+$")):
     """M04-L10 : fiche explicative du modèle (lecture métier et lecture experte), lue dans les artefacts du run."""
     try:
-        return _json_response(svc.explain(ctx_or_404(space, need_run=True), run))
+        return _json_response(svc.explain(ctx_or_404(space, need_run=not run), run))
     except KeyError:
         raise HTTPException(404, "Aucun modèle entraîné pour cet espace.")
 
@@ -2015,6 +2043,10 @@ def mount_ui(app) -> None:
     @app.get("/favicon.svg", include_in_schema=False)
     def favicon():
         return FileResponse(WEB_DIR / "favicon.svg")
+
+    @app.exception_handler(PublishedRunUnreadable)
+    def _unreadable_model(_, exc: Any):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(KeyError)
     def _keyerror(_, exc: Any):  # pragma: no cover

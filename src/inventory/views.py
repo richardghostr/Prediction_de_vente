@@ -692,10 +692,10 @@ def readiness(ws, organization_id: str) -> Dict[str, Any]:
     checks.append({"key": "reglages", "ok": bool(settings), "text": DS.describe(settings)["text"]})
     try:
         R._active_run(ws)
-        run_ok = True
-    except R.RecommendationError:
-        run_ok = False
-    checks.append({"key": "modele", "ok": run_ok, "text": "Modèle de prévision entraîné" if run_ok else
+        run_ok, why = True, None
+    except R.RecommendationError as exc:
+        run_ok, why = False, str(exc) if exc.code == "modele_illisible" else None
+    checks.append({"key": "modele", "ok": run_ok, "text": "Modèle de prévision entraîné" if run_ok else why or
                    "Aucun modèle de prévision : entraînez d'abord un modèle (rubrique Modèles)."})
     m = ST.manifest(ws.path)
     tables = sorted({b["table"] for b in m.get("batches", [])})

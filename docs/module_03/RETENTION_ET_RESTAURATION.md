@@ -46,7 +46,14 @@ Contenu : pour chaque espace, `raw/`, `imports/`, `datasets/` (pointeur et audit
 (modèles), `jobs/` ; à la racine, les bases `.horizon-security.sqlite`,
 `.horizon-mapping-memory.sqlite`, `.training-queue.sqlite`.
 
-Garanties testées (`tests/module03/test_m03_l06_versioning.py`) :
+**Depuis C00 (TRV-04, format `horizon.backup/1.1`)** : les vues d'analyse enregistrées sont copiées ; ce qui reste à la
+racine sans être copié est nommé dans `not_copied`. Les verrous utilisés sont ceux du serveur, même depuis un autre
+programme. La sauvegarde est refusée si un dossier est illisible, ou si un espace est créé, supprimé ou change
+d'organisation pendant la copie. Une sauvegarde 1.0 reste restaurable et annonce l'absence des vues (`not_included`).
+Inventaire indispensable / reconstructible / exclu : `docs/consolidation_c00/DECISIONS_C00.md` (D-C00-04). Une
+sauvegarde partielle (`slugs`) contient quand même les bases et les vues de **toutes** les organisations.
+
+Garanties testées (`tests/module03/test_m03_l06_versioning.py`, `tests/module03/test_c00_trv04_backup.py`) :
 
 - bases copiées par l'API de sauvegarde en ligne de SQLite (jamais par copie brute en WAL), même avec un
   lecteur ouvert ; `PRAGMA integrity_check` sur la copie et après restauration ;

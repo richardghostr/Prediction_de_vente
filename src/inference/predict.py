@@ -110,7 +110,8 @@ def predict_path(model, history: pd.DataFrame, future: pd.DataFrame, H: int):
 def load_forecaster(cfg: Optional[Config] = None, run_id: Optional[str] = None):
     """Renvoie (modèle, métadonnées du run, chemin du modèle)."""
     cfg = cfg or load_config()
-    run_dir = get_run(cfg, run_id)
+    # sans run demandé : le modèle en service, jamais un candidat (C00, TRV-02)
+    run_dir = get_run(cfg, run_id, require_production=not run_id)
     run = load_json(run_dir / "run.json")
     path = run_dir / "model_production.pkl"
     if not path.exists():

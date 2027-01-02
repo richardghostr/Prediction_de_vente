@@ -38,6 +38,7 @@ from src.features.build import FeatureSpec
 from src.forecasting.availability import carried_columns, planned_columns
 from src.models import uncertainty
 from src.serve import bands as band_state
+from src.models.published import PublishedRunUnreadable, published_run
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
 from src.workspace.jobs import latest_job_status
@@ -63,6 +64,7 @@ class Ctx:
     kind: str                      # "demo" | "workspace"
     cfg: Optional[Config]
     ws: Optional[Workspace]
+    run: Optional[Tuple[Path, Dict[str, Any]]] = None      # modèle en service, fixé à sa première lecture (`get_run`)
 
     @property
     def config_path(self) -> Optional[Path]:
@@ -166,8 +168,8 @@ def _job_stamp(ctx: Ctx) -> Tuple:
 def _state(ctx: Ctx) -> Tuple:
     """Empreinte complète de ce qu'affichent les pages : données, plan, modèle en service et
     ses rapports, suivi, tâche en cours, date du jour. Toute modification la change."""
-    r = get_run(ctx)
-    run_part: Tuple = ()
+    r, error = _run_or_error(ctx)
+    run_part: Tuple = (error,)
     if r:
         d, run = r
         run_part = (run["run_id"],) + tuple(_mt(x) for x in (
@@ -192,23 +194,49 @@ def runs(ctx: Ctx) -> List[Path]:
 
 
 def get_run(ctx: Ctx, run_id: Optional[str] = None) -> Optional[Tuple[Path, Dict[str, Any]]]:
+    """Modèle en service (règle unique `published_run`) ; `run_id` : consultation historique explicite.
+    Fixé pour toute l'opération (`Ctx` = une requête) : un modèle publié entre-temps ne s'y mélange jamais."""
+    if not run_id:
+        if ctx.run is None and ctx.cfg:
+            ctx.run = published_run(ctx.cfg.runs_dir)
+        return ctx.run
+    rs = [r for r in runs(ctx) if r.name == run_id]
+    return (rs[0], _json(rs[0] / "run.json")) if rs else None
+
+
+def _run_or_error(ctx: Ctx) -> Tuple[Optional[Tuple[Path, Dict[str, Any]]], Optional[str]]:
+    """Pour le résumé : un modèle illisible n'empêche ni de lire l'espace ni d'en préparer un autre."""
+    try:
+        return get_run(ctx), None
+    except PublishedRunUnreadable as exc:
+        return None, str(exc)
+
+
+def latest_run(ctx: Ctx) -> Optional[Dict[str, Any]]:
+    """Dernier entraînement, publié ou non (information seulement) ; étape None si son document est illisible."""
     rs = runs(ctx)
-    if run_id:
-        rs = [r for r in rs if r.name == run_id]
-    else:
-        # modèle en service = dernier run passé en production (un run en cours ou
-        # interrompu, seulement validé, ne remplace pas le modèle en service)
-        rs = [r for r in rs if (r / "model_production.pkl").exists()] or rs
     if not rs:
         return None
-    return rs[-1], _json(rs[-1] / "run.json")
+    try:
+        stage = _json(rs[-1] / "run.json").get("stage")
+    except (OSError, ValueError):
+        stage = None
+    return {"id": rs[-1].name, "stage": stage}
 
 
 def _model(run_dir: Path, run: Dict[str, Any]):
     path = run_dir / "model_production.pkl"
     if not path.exists():
         path = run_dir / "candidates" / f"{run['selected']}.pkl"
-    return _cached(("model", str(path), path.stat().st_mtime_ns), lambda: load_model(path))
+
+    def load():
+        try:
+            return load_model(path)
+        except MemoryError:
+            raise
+        except Exception as exc:                        # fichier altéré : refus motivé, jamais un autre modèle
+            raise PublishedRunUnreadable(run_dir.name) from exc
+    return _cached(("model", str(path), _mt(path)), load)
 
 
 def run_dir_id(ctx: Ctx) -> str:
@@ -433,7 +461,8 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
     run_dir, run = get_run(ctx)
     cfg = ctx.cfg
     H = int(horizon)
-    key = ("base", ctx.id, _stamp(ctx), _plan_stamp(ctx), run["run_id"])
+    inputs = (_stamp(ctx), _plan_stamp(ctx))
+    key = ("base", ctx.id, *inputs, run["run_id"])
     if H < LONGEST:
         # La prévision avance par blocs de l'horizon évalué : les H premiers jours d'une prévision à
         # 28 jours sont exactement la prévision à H jours (vérifié à l'identique sur les espaces réels,
@@ -471,13 +500,13 @@ def base_forecast(ctx: Ctx, horizon: int = 7) -> Tuple[pd.DataFrame, Dict[str, A
         for c in cfg.data.series_cols:
             per[c] = per[c].astype(str)
         per["series_key"] = _key(per, cfg)
-        info = {**res.model_info, "journal": _journal_record(ctx, run_dir, run, per, res.model_info, H)}
+        info = {**res.model_info, "journal": _journal_record(ctx, run_dir, run, per, res.model_info, H, inputs)}
         return per, info, res.warnings
     return _cached(key + (H,), compute)
 
 
 def _journal_record(ctx: Ctx, run_dir: Path, run: Dict[str, Any], per: pd.DataFrame, info: Dict[str, Any],
-                    H: int) -> Dict[str, Any]:
+                    H: int, inputs: Tuple) -> Dict[str, Any]:
     """M04-L13 (ML-50) : conserve la prévision ÉMISE (jamais réécrite). L'espace Démo de référence n'est pas
     journalisé (ses runs sont des artefacts du dépôt). Un échec d'écriture ne bloque jamais la prévision : il
     est journalisé dans le log et publié avec son motif."""
@@ -486,6 +515,8 @@ def _journal_record(ctx: Ctx, run_dir: Path, run: Dict[str, Any], per: pd.DataFr
         return {"status": "non journalisé", "motif": "espace de démonstration de référence"}
     try:
         version, vstatus = dataset_pointer(ctx)
+        if (_stamp(ctx), _plan_stamp(ctx)) != inputs:       # une émission fausse ne pourrait plus être corrigée
+            return {"status": "non journalisé", "motif": "ventes, réglages ou plan modifiés pendant le calcul"}
         pl = plan_frame(ctx)
         scenario = journal.SANS_PLAN if pl is None or not len(pl) else f"plan:{_plan_stamp(ctx)}"
         q = day_quantiles(ctx, per["pred"].to_numpy(float), per["h"].to_numpy(float), closed_of(per))
@@ -617,7 +648,7 @@ def _summary_compute(ctx: Ctx) -> Dict[str, Any]:
         out["n_stores"], out["stores"] = len(codes), codes[:STORES_MAX]
     else:
         out["n_stores"], out["stores"] = 0, []
-    r = get_run(ctx)
+    r, out["model_error"] = _run_or_error(ctx)
     if r:
         run_dir, run = r
         val = _json(run_dir / "validation_metrics.json").get(run["selected"])
@@ -1388,9 +1419,8 @@ def _explain(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
         raise KeyError("Aucun run")
     run_dir, run = r
     active = get_run(ctx)
-    active_id = active[1].get("run_id") if active and (active[0] / "model_production.pkl").exists() else None
-    rs = runs(ctx)
-    latest = {"id": rs[-1].name, "stage": _json(rs[-1] / "run.json").get("stage")} if rs else None
+    active_id = active[1].get("run_id") if active else None
+    latest = latest_run(ctx)
     cur, status = dataset_pointer(ctx)
     try:
         ukf = uses_known_future(_model(run_dir, run))
@@ -1470,7 +1500,7 @@ def warm(space_id: str, horizon: int = 7) -> None:
     if ctx.ws is not None and (ctx.ws.path / ".import-journal.json").exists():
         return                           # publication en cours : on préparera l'état final au tour suivant
     summary(ctx)
-    if ctx.cfg is None or not get_run(ctx):
+    if ctx.cfg is None or not _run_or_error(ctx)[0]:
         return
     steps = [lambda: dashboard(ctx, horizon), lambda: forecast_table(ctx, horizon),
              lambda: plan_summary(ctx), lambda: performance(ctx), lambda: tracking(ctx),

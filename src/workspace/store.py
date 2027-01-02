@@ -25,9 +25,10 @@ import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from src.config import ROOT, Config, load_config
+from src.workspace.publish import _retry, publication_lock
 
 
 def workspaces_dir() -> Path:
@@ -43,7 +44,7 @@ def atomic_write_text(path: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        _retry(os.replace, temporary, path)          # Windows : refusé tant qu'un lecteur tient le fichier
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -88,13 +89,21 @@ class Workspace:
         return load_config(self.config_path)
 
 
-def create_workspace(name: str) -> Workspace:
+def create_workspace(name: str, reserved: Optional[Callable[[str], bool]] = None) -> Workspace:
+    """`reserved` : identifiants à ne jamais redonner (espaces supprimés, rattachements existants)."""
     root = workspaces_dir()
     root.mkdir(parents=True, exist_ok=True)
     base = slugify(name)
     slug, i = base, 2
-    while (root / slug).exists():
-        slug, i = f"{base}-{i}", i + 1
+    while True:
+        if not (reserved and reserved(slug)):
+            try:
+                (root / slug).mkdir()                # exclusif : deux créations simultanées ne partagent rien
+                break
+            except FileExistsError:
+                pass
+        suffix = f"-{i}"                             # 40 caractères au plus, suffixe compris (règle de l'identité)
+        slug, i = base[:40 - len(suffix)].rstrip("-") + suffix, i + 1
     ws = Workspace(slug, root / slug)
     for sub in ("upload", "data/original", "data/sources", "runs", "reports", "jobs"):
         (ws.path / sub).mkdir(parents=True, exist_ok=True)
@@ -109,7 +118,7 @@ def list_workspaces() -> List[Workspace]:
     root = workspaces_dir()
     if not root.exists():
         return []
-    # « .suppression-… » : espace en cours d'effacement, plus jamais proposé
+    # « .retrait-… », « .suppression-… » : espace en cours d'effacement, plus jamais proposé
     return [Workspace(p.name, p) for p in sorted(root.iterdir())
             if not p.name.startswith(".") and (p / "workspace.json").exists()]
 
@@ -129,13 +138,42 @@ def get_workspace(slug: str) -> Workspace:
     return ws
 
 
-def delete_workspace(slug: str) -> Dict[str, Any]:
+def _erase(folder: Path) -> None:
+    """Efface un dossier, fichiers en lecture seule compris ; un fichier bloqué reste, sans erreur."""
+    def _unlock(func, p, _exc):                   # fichier en lecture seule : on lève la protection
+        try:
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+    # Python 3.12+ : `onexc` ; 3.11 : `onerror` (même signature d'appel ici)
+    shutil.rmtree(folder, **({"onexc": _unlock} if sys.version_info >= (3, 12) else {"onerror": _unlock}))
+
+
+def discard_new_workspace(ws: Workspace) -> None:
+    """Retire le dossier d'un espace dont l'association vient d'échouer (jamais un espace déjà utilisé). À appeler
+    par `auth.if_unbound` : un administrateur a pu le rattacher entre-temps."""
+    if ws.path.resolve().parent == workspaces_dir().resolve() and not ws.has_data:
+        shutil.rmtree(ws.path, ignore_errors=True)
+
+
+def _put_back(hidden: Path, home: Path) -> None:
+    """Annule un retrait. Un dépôt déjà autorisé a pu recréer le dossier entre-temps : ces restes sont mis de côté
+    (« .conflit-… »), jamais effacés ni mélangés à l'espace."""
+    if home.exists() and not (home / "workspace.json").exists():
+        home.rename(home.with_name(f".conflit-{home.name}~{os.urandom(4).hex()}"))
+    _retry(hidden.rename, home)
+
+
+def delete_workspace(slug: str, release: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
     """Efface un espace et TOUTES ses données : fichiers déposés, ventes importées, modèles,
     prévisions, plans, fichiers complétés. Irréversible.
 
-    Le dossier est d'abord renommé (« .suppression-<slug>-<horodatage> ») : l'espace disparaît en
-    une opération, jamais à moitié. Puis il est effacé ; un fichier bloqué par un autre programme
-    (Windows) est signalé, pas ignoré. Renvoie {"name", "files", "bytes", "left": [chemins restants]}."""
+    Le dossier est d'abord renommé (« .retrait-<slug>~<horodatage> ») : l'espace disparaît en une
+    opération, jamais à moitié. `release` retire ensuite le rattachement et écrit l'audit (une
+    transaction) : c'est le point de décision ; s'il échoue, le dossier reprend son nom et rien n'est
+    perdu. Puis le dossier est effacé ; un fichier bloqué par un autre programme (Windows) est
+    signalé, pas ignoré. Arrêt brutal entre deux étapes : voir `purge_leftovers`. Renvoie {"name", "files", "bytes", "left": [chemins restants]}."""
     ws = get_workspace(slug)
     root = workspaces_dir().resolve()
     path = ws.path.resolve()
@@ -145,28 +183,53 @@ def delete_workspace(slug: str) -> Dict[str, Any]:
     files = [p for p in path.rglob("*") if p.is_file()]
     size = sum(p.stat().st_size for p in files)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    trash = root / f".suppression-{slug}-{stamp}"
-    path.rename(trash)
+    trash = root / f".retrait-{slug}~{stamp}"
+    with publication_lock(path):                     # aucune publication ne commence ni ne finit pendant le retrait
+        path.rename(trash)
+        if release is not None:
+            try:
+                release()
+            except BaseException:
+                _put_back(trash, path)
+                raise
 
-    def _retry(func, p, _exc):                   # fichier en lecture seule : on lève la protection
-        try:
-            os.chmod(p, 0o700)
-            func(p)
-        except OSError:
-            pass
-    # Python 3.12+ : `onexc` ; 3.11 : `onerror` (même signature d'appel ici)
-    shutil.rmtree(trash, **({"onexc": _retry} if sys.version_info >= (3, 12) else {"onerror": _retry}))
+    _erase(trash)
     left = [str(p) for p in trash.rglob("*")] if trash.exists() else []
     if trash.exists() and not left:
         trash.rmdir()
     return {"name": name, "files": len(files), "bytes": size, "left": left[:20]}
 
 
-def purge_leftovers() -> int:
-    """Termine les effacements interrompus (fichiers qui étaient bloqués). Nombre de dossiers vidés."""
+def purge_leftovers(deletion_recorded: Optional[Callable[[str], bool]] = None) -> int:
+    """Termine les effacements interrompus (fichiers qui étaient bloqués). Nombre de dossiers vidés.
+
+    Un dossier « .retrait-… » n'est effacé que si l'audit prouve la suppression ; sinon l'arrêt a eu lieu avant la
+    décision et l'espace est restauré. Une suppression en cours dans un autre processus (verrou tenu) est ignorée."""
     root = workspaces_dir()
     n = 0
     for p in root.glob(".suppression-*") if root.exists() else []:
-        shutil.rmtree(p, ignore_errors=True)
+        _erase(p)
         n += not p.exists()
+    if deletion_recorded is None or not root.exists():
+        return n
+    from src.workspace.jobs import WorkspaceOperationBusy, workspace_operation_lock
+    for p in root.glob(".retrait-*~*"):
+        slug = p.name[len(".retrait-"):].rpartition("~")[0]
+        home = root / slug
+        if not slug or p.is_symlink():
+            continue
+        try:
+            with workspace_operation_lock(home / "pipeline.yaml", blocking=False):
+                if deletion_recorded(slug):
+                    _erase(p)
+                    n += not p.exists()
+                elif not (home / "workspace.json").exists():
+                    _put_back(p, home)
+        except (WorkspaceOperationBusy, OSError):
+            continue                                 # occupé ou bloqué : au prochain démarrage
+    for p in root.iterdir():                         # dépôt arrivé après la suppression, prouvée par l'audit
+        if p.is_dir() and not p.name.startswith(".") and not p.is_symlink() \
+                and not (p / "workspace.json").exists() and deletion_recorded(p.name):
+            _erase(p)
+            n += not p.exists()
     return n

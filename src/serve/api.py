@@ -29,6 +29,7 @@ from src.security.middleware import RequestBodyLimitMiddleware, SecurityHeadersM
 from src.config import load_config
 from src.data.load import DataValidationError
 from src.inference.predict import forecast, load_forecaster
+from src.models.published import PublishedRunUnreadable
 from src.models.registry import get_run, load_json
 from src.serve.schemas import ForecastRequest, ForecastResponse
 from src.utils.logging import get_logger
@@ -46,7 +47,7 @@ async def _lifespan(_app):
         from src.workspace.jobs import persistent_queue
         persistent_queue()
     from src.workspace.store import purge_leftovers
-    purge_leftovers()
+    purge_leftovers(auth.workspace_deletion_recorded)
     if os.environ.get("HORIZON_WARMUP", "1") != "0":
         from src.serve import service
         service.start_keeper()
@@ -64,8 +65,8 @@ def _loaded():
     """Charge (ou recharge si un nouveau run est apparu) le modèle courant."""
     cfg = load_config()
     try:
-        run_dir = get_run(cfg)
-    except FileNotFoundError as e:
+        run_dir = get_run(cfg, require_production=True)
+    except (FileNotFoundError, PublishedRunUnreadable) as e:
         raise HTTPException(503, str(e))
     with _lock:
         if _cache.get("run_dir") != run_dir:

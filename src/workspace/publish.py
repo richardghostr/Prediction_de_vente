@@ -214,11 +214,12 @@ def needs_recovery(workspace: Path) -> bool:
         or (workspace / BACKUP_DIR).exists()
 
 
-def _publication_lock_path(workspace: Path) -> Path:
+def _publication_lock_path(workspace: Path, root: Optional[Path] = None) -> Path:
+    """`root` : dossier des espaces explicite (programme sans le WORKSPACES_DIR du serveur)."""
     workspace = Path(workspace).resolve()
     try:
         from src.workspace.store import workspaces_dir
-        root = workspaces_dir().resolve()
+        root = Path(root).resolve() if root is not None else workspaces_dir().resolve()
         if workspace.parent == root:
             return root / ".operation-locks" / f"{workspace.name}.publish.lock"
     except OSError:
@@ -227,12 +228,12 @@ def _publication_lock_path(workspace: Path) -> Path:
 
 
 @contextmanager
-def publication_lock(workspace: Path, blocking: bool = True):
+def publication_lock(workspace: Path, blocking: bool = True, root: Optional[Path] = None):
     """Verrou de publication PAR ESPACE (M03-L06) : une seule transaction (préparation, bascule, remise en
     état) à la fois dans un espace, même si l'appelant ne tient pas le verrou d'opération (programme, CLI,
     tests). Distinct du verrou d'opération, qu'une route tient déjà : pas de réentrance. Rend True/False."""
     from src.workspace.jobs import _process_lock
-    with _process_lock(_publication_lock_path(workspace), blocking=blocking) as acquired:
+    with _process_lock(_publication_lock_path(workspace, root), blocking=blocking) as acquired:
         yield acquired
 
 
@@ -280,6 +281,8 @@ class ImportTransaction:
         # transaction en cours dans le même espace : verrou de publication tenu jusqu'à la sortie.
         self._locks.enter_context(publication_lock(self.workspace, blocking=True))
         try:
+            if not self.workspace.is_dir():         # supprimé pendant l'attente du verrou : jamais recréé
+                raise FileNotFoundError(f"Espace inconnu : {self.workspace.name}")
             recover(self.workspace)
             self.root.mkdir(parents=True)
         except BaseException:

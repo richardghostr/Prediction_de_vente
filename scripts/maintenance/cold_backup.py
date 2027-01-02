@@ -34,6 +34,7 @@ SCHEMA = "horizon.cold-backup/1"
 ROOTS = ["workspaces", "models", "reports", "archive", "data", "configs", "notebooks", ".env"]
 EXCLUDED_DIRS = [".ipynb_checkpoints", "__pycache__"]
 SENSITIVE = [".env"]
+STATE_VARIABLES = ("HORIZON_SECURITY_DB", "HORIZON_PREFS_DIR", "HORIZON_MAPPING_MEMORY_DB")
 SQLITE_SUFFIXES = (".sqlite", ".sqlite3", ".db")
 LIVE_SUFFIXES = ("-wal", "-shm", "-journal")
 
@@ -92,6 +93,25 @@ def _manifest_digest(entries) -> str:
     return h.hexdigest()
 
 
+def _other_installation(source: Path) -> bool:
+    """La configuration du processus place les espaces hors de `source` : elle décrit une autre installation."""
+    spaces = os.environ.get("WORKSPACES_DIR")
+    return bool(spaces) and source not in Path(spaces).resolve().parents
+
+
+def _state_elsewhere(source: Path, roots=ROOTS) -> list[str]:
+    """Variables qui placent les espaces, une base ou les vues là où cette sauvegarde ne copie rien (C00, TRV-04).
+    Limite : seules les variables du processus courant sont connues."""
+    if _other_installation(source):
+        return []
+
+    def copied(path: Path) -> bool:
+        return any(source / r == path or source / r in path.parents for r in roots) \
+            and not set(EXCLUDED_DIRS).intersection(path.parts)
+    return [v for v in ("WORKSPACES_DIR", *STATE_VARIABLES) if os.environ.get(v)
+            and not copied(Path(os.environ[v]).resolve())]
+
+
 def backup(source: Path, dest: Path, git_sha: str | None = None, roots=ROOTS) -> dict:
     source, dest = Path(source).resolve(), Path(dest).resolve()
     if dest.exists():
@@ -101,6 +121,10 @@ def backup(source: Path, dest: Path, git_sha: str | None = None, roots=ROOTS) ->
     live = live_files(source, roots)
     if live:
         raise BackupError(f"base SQLite ouverte (fichiers {len(live)} -wal/-shm/-journal) : arrêter Horizon d'abord")
+    outside = _state_elsewhere(source, roots)
+    if outside:
+        raise BackupError(f"des données durables sont placées hors des dossiers copiés par {', '.join(outside)} : "
+                          "la sauvegarde serait incomplète")
     files_dir = dest / "files"
     files_dir.mkdir(parents=True)
     entries, problems, integrity = [], [], {}
@@ -127,6 +151,7 @@ def backup(source: Path, dest: Path, git_sha: str | None = None, roots=ROOTS) ->
     manifest = {
         "schema": SCHEMA, "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "source_git_sha": git_sha, "roots": list(roots), "excluded_dirs": EXCLUDED_DIRS,
+        "espaces_configures_ailleurs": _other_installation(source),
         "sensitive_files": [s for s in SENSITIVE if (source / s).exists()],
         "files": len(entries), "bytes": total, "manifest_digest": _manifest_digest(entries),
         "sqlite_integrity": integrity, "verification": "ok" if not problems else "echec",

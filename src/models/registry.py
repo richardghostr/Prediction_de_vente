@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import platform
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -29,6 +30,9 @@ from src.models.baselines import (ETSForecaster, NaiveForecaster, SeasonalNaiveF
 from src.models.ensemble import EnsembleForecaster
 from src.models.gbm import XGBoostForecaster
 from src.models.global_gbm import GlobalGBMForecaster
+from src.models.published import is_published, published_run
+from src.workspace.publish import _retry
+from src.workspace.store import atomic_write_text
 
 # `lightgbm` : modèle global « à l'origine » (src/models/global_gbm.py). L'ancien modèle
 # (src/models/gbm.py, ventes <= t - 7) reste importable pour relire les anciens runs ; `xgboost`
@@ -99,7 +103,7 @@ def new_run_dir(cfg: Config) -> Path:
 
 def save_json(path: Path, obj: Any) -> None:
     from src.utils.jsonsafe import dumps_strict     # M04-L01 : null, jamais NaN ni Infinity
-    path.write_text(dumps_strict(obj, indent=2), encoding="utf-8")
+    atomic_write_text(path, dumps_strict(obj, indent=2))
 
 
 def load_json(path: Path) -> Any:
@@ -115,9 +119,10 @@ def list_runs(cfg: Config) -> list:
 def get_run(cfg: Config, run_id: Optional[str] = None, require_production: bool = False) -> Path:
     runs = list_runs(cfg)
     if run_id:
-        runs = [p for p in runs if p.name == run_id]
-    if require_production:
-        runs = [p for p in runs if (p / "model_production.pkl").exists()]
+        runs = [p for p in runs if p.name == run_id and (not require_production or is_published(p, load_json(p / "run.json")))]
+    elif require_production:
+        found = published_run(cfg.runs_dir)
+        runs = [found[0]] if found else []
     if not runs:
         what = "avec modèle de production " if require_production else ""
         raise FileNotFoundError(
@@ -127,7 +132,14 @@ def get_run(cfg: Config, run_id: Optional[str] = None, require_production: bool 
 
 
 def save_model(model: Forecaster, path: Path) -> None:
-    joblib.dump(model, path)
+    """Écrit à côté puis renommé : un arrêt ne laisse jamais un modèle tronqué sous son nom définitif."""
+    path = Path(path)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        joblib.dump(model, temporary)
+        _retry(os.replace, temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load_model(path: Path) -> Forecaster:

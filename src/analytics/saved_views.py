@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.analytics import sales as A
+from src.workspace.publish import _retry
 
 SCHEMA = 1
 MAX_VIEWS = 50                     # par utilisateur et par espace
@@ -68,8 +69,11 @@ def _read(path: Path) -> Dict[str, Any]:
 def _write(path: Path, doc: Dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    tmp.write_text(json.dumps(doc, ensure_ascii=False, sort_keys=True), encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(json.dumps(doc, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        _retry(os.replace, tmp, path)          # Windows : refusé tant qu'une sauvegarde lit le fichier
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _name(v: Any) -> str:

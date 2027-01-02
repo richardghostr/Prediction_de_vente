@@ -16,7 +16,10 @@ Schéma `horizon.inventory.recommendations` (`src/inventory/recommend.py`). Un *
 ## 2. Péremption
 
 Un jeu est **périmé** dès qu'une de ses entrées change : nouvelle version des ventes, nouveau modèle actif,
-nouvelles données de stock (empreinte du manifeste), réglages modifiés. Il reste lisible, mais
+nouvelles données de stock (empreinte du manifeste), réglages modifiés, et depuis C00 (TRV-01) **configuration de
+prévision modifiée** : calendrier d'activité, exclusions, périodes non fiables, règle Z1, réglages du modèle, colonnes et
+cible. Cette empreinte (`configuration`) entre aussi dans `fingerprint` et `set_id`. Un jeu sans elle (antérieur à C00)
+est annoncé périmé. Champs et valeurs par défaut : `docs/consolidation_c00/DECISIONS_C00.md`. Il reste lisible, mais
 `POST …/recommendations/verify` répond **409 `recommandation_perimee`** (liste des changements). Une empreinte de
 recommandation différente de celle publiée répond 409 `empreinte_differente`.
 

@@ -133,10 +133,10 @@ def horizon_states(run: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 def _model_state(ctx: S.Ctx, run_dir: Path, run: Dict[str, Any]) -> Dict[str, Any]:
     from src.serve import explain as ex
-    rs = S.runs(ctx)
-    latest = rs[-1].name if rs else None
-    latest_stage = S._json(rs[-1] / "run.json").get("stage") if rs else None
-    active = (run_dir / "model_production.pkl").exists()
+    from src.models.published import is_published
+    last = S.latest_run(ctx) or {}
+    latest, latest_stage = last.get("id"), last.get("stage")
+    active = is_published(run_dir, run)
     return {"selected": run.get("selected"), "label": ex.label(run.get("selected")), "run_id": run.get("run_id"),
             "created_at": run.get("created_at"), "stage": run.get("stage"), "active": active,
             "trained_through": run.get("production_trained_through"),
