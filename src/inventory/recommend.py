@@ -30,9 +30,11 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+import yaml
 
 from src.inventory import contract as C
 from src.inventory import decision_settings as DS
+from src.inventory import effective_config as EC
 from src.inventory import recon_cache as RC
 from src.inventory import eligibility as E
 from src.inventory import forecast_contract as FC
@@ -42,6 +44,7 @@ from src.inventory import store as ST
 from src.inventory import temporal as T
 from src.inventory.policies import base as BS
 from src.inventory.policies import rules as RU
+from src.workspace.publish import _retry
 
 SCHEMA = "horizon.inventory.recommendations/2"   # /2 (L10) : quantités et délai publiés à plat, jamais un objet
 ENGINE_VERSION = 2
@@ -97,7 +100,7 @@ def _atomic_write(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
-        os.replace(tmp, path)
+        _retry(os.replace, tmp, path)          # Windows : refusé tant qu'une page lit `current.json`
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -151,6 +154,72 @@ def _active_run(ws) -> Tuple[str, Path, Dict[str, Any]]:
     if not found:
         raise RecommendationError("aucun_modele", missing_text(runs) + " Sans prévision, aucune recommandation.")
     return found[0].name, found[0], found[1]
+
+
+# ---- état des entrées (C00, TRV-01) : lu avant le calcul, contrôlé avant publication, comparé à l'affichage
+CHANGE_TEXT = {"dataset_version_id": "nouvelle version des ventes", "run_id": "nouveau modèle de prévision",
+               "promotion_version": "plan promotionnel modifié",
+               "inventory_version_excluding_promotions": "nouvelles données de stock",
+               "settings_revision": "réglages de stock modifiés"}
+
+
+def _input_state(ws) -> Dict[str, Any]:
+    """Versions courantes de toutes les entrées du calcul. Une entrée illisible vaut None (jamais « inchangée »)."""
+    from src.workspace import versions as V
+    try:
+        rid = _active_run(ws)[0]
+    except RecommendationError:
+        rid = None
+    try:
+        revision = (DS.read(ws.path) or {}).get("revision")
+    except DS.SettingsError:
+        revision = None
+    try:
+        conf, unapplied = EC.current(ws.path)
+    except EC.ConfigurationUnreadable:
+        conf, unapplied = None, False
+    return {"dataset_version_id": (V.read_current(ws.path) or {}).get("dataset_version_id"), "run_id": rid,
+            "promotion_version": inventory_digest(ws.path, "promotion"),
+            "inventory_version_excluding_promotions": inventory_digest(ws.path, exclude="promotion"),
+            "settings_revision": revision, "configuration": conf, "unapplied": unapplied}
+
+
+def _input_changes(old: Mapping[str, Any], new: Mapping[str, Any]) -> List[str]:
+    """Ce qui a changé entre l'état d'un jeu (ou du début du calcul) et l'état courant, en clair."""
+    out = [text for k, text in CHANGE_TEXT.items() if old.get(k) != new[k]]
+    was, now = old.get("configuration"), new["configuration"]
+    if now is None:
+        out.append("réglages de prévision illisibles")
+    elif not was or was.get("version") != now["version"]:
+        out.append("réglages de prévision non enregistrés avec ce jeu (cohérence non vérifiable)")
+    elif was.get("digest") != now["digest"]:
+        out += [f"{label} : réglage modifié" for label in EC.differences(was, now)]
+    if new["unapplied"]:
+        out.append("réglages enregistrés mais pas encore appliqués aux prévisions")
+    return out
+
+
+def _require_unchanged(ws, state: Mapping[str, Any]) -> None:
+    changes = _input_changes(state, _input_state(ws))
+    if changes:
+        raise RecommendationError("entrees_modifiees", "Des informations ont changé pendant le calcul ("
+                                  + ", ".join(changes) + ") : aucun jeu n'a été publié, le jeu précédent reste "
+                                  "consultable. Relancez le calcul.", 409)
+
+
+def _apply_saved_settings(ws) -> None:
+    """Un arrêt entre `settings.yaml` et `pipeline.yaml` laisserait le calcul lire d'anciens réglages."""
+    from src.workspace import settings as US
+    from src.workspace.jobs import WorkspaceOperationBusy, workspace_operation_lock
+    try:
+        if US.pending(ws) is not None:
+            with workspace_operation_lock(ws.config_path, blocking=False):
+                US.reconcile(ws)
+    except WorkspaceOperationBusy as exc:
+        raise RecommendationError("reglages_en_cours", "Des réglages sont en cours d'application dans cet espace : "
+                                                       "réessayez dans un instant.") from exc
+    except US.SettingsUnreadable as exc:
+        raise RecommendationError("configuration_illisible", str(exc)) from exc
 
 
 Hist = Tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]
@@ -443,16 +512,27 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     if not settings:
         raise RecommendationError("reglages_absents", "Déclarez d'abord comment vous passez vos commandes "
                                                       "(réglages de stock) : aucun réglage n'est supposé.")
+    _apply_saved_settings(ws)
+    raw_files = (Path(ws.config_path), Path(ws.path) / "settings.yaml")
+    raw_digests = [RC._file_digest(p) for p in raw_files]
     try:
         cfg = ws.config()
+        # empreinte de la configuration CHARGÉE, jamais d'une relecture du fichier
+        conf = EC.fingerprint(cfg)
     except (FileNotFoundError, OSError) as exc:          # espace sans ventes publiées : aucune configuration
         raise RecommendationError("aucune_vente", "Aucune vente publiée dans cet espace : importez d'abord vos "
                                                   "ventes, puis entraînez un modèle.") from exc
+    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+        raise RecommendationError("configuration_illisible", "La configuration de l'espace est illisible : aucun "
+                                                             "calcul, le jeu précédent reste consultable.") from exc
     if list(cfg.data.series_cols) != ["store_id", "product_id"]:
         raise RecommendationError("series_non_prises_en_charge", "Les recommandations exigent des séries magasin × "
                                                                  "produit.")
     run_id, rd, run = _active_run(ws)
     dsv = (V.read_current(ws.path) or {}).get("dataset_version_id")
+    state = {**_input_state(ws), "dataset_version_id": dsv, "run_id": run_id, "configuration": conf,
+             "settings_revision": settings["revision"]}
+    inventory_version = inventory_digest(ws.path)
     panel = load_sales(cfg).df
     lap("lecture_ventes")
     date_col = cfg.data.date_col
@@ -484,6 +564,7 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     after_detail = [{"table": k, "label": C.TABLES[k]["label"], "rows": n,
                      "latest_known_at": _utc(frames_all[k].loc[frames_all[k]["known_at"] > t, "known_at"].max())}
                     for k, n in sorted(after_t.items())]
+    _require_unchanged(ws, state)                # ventes, réglages et inventaire lus dans un même état
     lap("lecture_inventaire")
     keyfmt = lambda s, p: f"{s} / {p}"                                       # noqa: E731
     selected = run.get("selected")
@@ -499,7 +580,9 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
                   run=run, config_path=Path(ws.config_path), settings_path=Path(ws.path) / "settings.yaml",
                   procedure=proc.as_dict(), origin=origin, h_cal=D.H_CAL, engine_version=ENGINE_VERSION,
                   backcast_version=BC.VERSION, panel=sub)
-    hit, why = RC.load(ws.path, rkey)
+    # fichiers réécrits depuis leur lecture : la clé ne décrirait pas la configuration chargée, cache inutilisé
+    keyed = raw_digests == [rkey["config_sha256"], rkey["settings_sha256"]]
+    hit, why = RC.load(ws.path, rkey) if keyed else (None, "configuration_reecrite")
     disk = {"statut": "reutilise" if hit else "calcule", "motif": None if hit else why,
             "composantes_modifiees": RC.changed_components(ws.path, rkey) if why == "cle_differente" else []}
     if hit:
@@ -517,7 +600,8 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
             sel = {k: v for k, v in (sel or {}).items() if k in ("model", "selection", "origin")}
             binfo = {k: v for k, v in (binfo or {}).items()
                      if k in ("cache", "origines_calculees", "reentrainements", "refus_entrainement")}
-            disk["enregistre"] = RC.save(ws.path, rkey, rows, em, sel, binfo)
+            _require_unchanged(ws, state)        # jamais une reconstitution sous la clé d'un autre état
+            disk["enregistre"] = keyed and RC.save(ws.path, rkey, rows, em, sel, binfo)
         except BC.ModeleAvecEtat as exc:
             refusal = {"code": "etalonnage_historique_indisponible", "detail": str(exc)}
             rows, em, binfo, sel = pd.DataFrame(), pd.DataFrame(), {}, {}
@@ -624,9 +708,10 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         "latest_stock_date": _latest_stock_date(frames.get("stock_snapshot"), t),
         "dataset_version_id": dsv, "run_id": run_id, "run_dataset_version_id": run.get("dataset_version_id"),
         "active_model": selected, "procedure": proc.as_dict(), "procedure_refusal": refusal,
-        "inventory_version": inventory_digest(ws.path), "settings_revision": settings["revision"],
-        "promotion_version": inventory_digest(ws.path, "promotion"),
-        "inventory_version_excluding_promotions": inventory_digest(ws.path, exclude="promotion"),
+        "inventory_version": inventory_version, "settings_revision": settings["revision"],
+        "promotion_version": state["promotion_version"],
+        "inventory_version_excluding_promotions": state["inventory_version_excluding_promotions"],
+        "configuration": conf,
         "forecast_scenario": FORECAST_SCENARIO,
         "settings": DS.describe(settings), "policy": policy, "service_level": DS.QUALIFIED_LEVEL,
         "series": len(results), "reconstitution": {k: v for k, v in (binfo or {}).items()
@@ -647,18 +732,29 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         "rows": after_t, "total": sum(after_t.values()), "tables": after_detail,
         "decision_moment": DECISION_MOMENT, "note": (KNOWN_AFTER_NOTE if after_t else None)}
     inputs = {k: meta[k] for k in ("organization_id", "workspace", "decision_date", "dataset_version_id", "run_id",
-                                   "procedure", "inventory_version", "settings_revision", "engine_version")}
+                                   "procedure", "inventory_version", "settings_revision", "engine_version",
+                                   "configuration")}
+    if limit_series:
+        inputs["limit_series"] = limit_series
     meta["fingerprint"] = _digest(inputs)
     meta["set_id"] = f"rec-{str(t.date()).replace('-', '')}-{meta['fingerprint'][:12]}"
     lap("entete")
     meta["etapes_s"] = steps
     meta["duration_s"] = round(time.time() - t0, 1)
     doc = _clean({**meta, "recommendations": [results[k] for k in sorted(results)]})
-    path = Path(ws.path) / DIR / f"{meta['set_id']}.json"
-    if not path.exists():                              # immuable : même empreinte = même jeu, jamais réécrit
+    _require_unchanged(ws, state)
+    path = Path(ws.path) / DIR / f"{doc['set_id']}.json"
+    if path.exists():                                  # immuable : même empreinte = même jeu, jamais réécrit
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        if stored.get("recommendations") == json.loads(json.dumps(doc["recommendations"])):
+            doc = stored
+        else:                                          # une entrée non suivie a changé le résultat : jamais confondus
+            doc["set_id"] += f"-{_digest(doc['recommendations'])[:8]}"
+            path = path.with_name(f"{doc['set_id']}.json")
+    if not path.exists():
         _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))
 
-    _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": meta["set_id"], "at": _now()}))
+    _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": doc["set_id"], "at": _now()}))
     return {k: v for k, v in doc.items() if k != "recommendations"}
 
 
@@ -960,7 +1056,7 @@ def _entry(key, ids, ch, rec, contract, supplier_cands, unit, src, t) -> Dict[st
 # ------------------------------------------------------------------------------------------------ lecture
 def current_id(workspace: Path) -> Optional[str]:
     p = Path(workspace) / CURRENT
-    return json.loads(p.read_text(encoding="utf-8")).get("set_id") if p.exists() else None
+    return json.loads(_retry(p.read_text, "utf-8")).get("set_id") if p.exists() else None
 
 
 def load(workspace: Path, set_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -1003,29 +1099,9 @@ def staleness(ws, doc: Mapping[str, Any]) -> Dict[str, Any]:
     décision actuelle. L10-A : la fraîcheur est publiée séparément (`freshness`) : cohérence des versions, date des
     dernières ventes, date du dernier relevé, date de décision, date du calcul, écart à aujourd'hui. Un jeu cohérent
     dont la date de décision est ancienne est une **consultation historique**, jamais une décision actuelle."""
-    from src.workspace import versions as V
-    changes = []
-    if doc.get("schema") != SCHEMA:
-        changes.append("format de recommandation antérieur")
-    if (V.read_current(ws.path) or {}).get("dataset_version_id") != doc.get("dataset_version_id"):
-        changes.append("nouvelle version des ventes")
-    try:
-        rid, _, _ = _active_run(ws)
-    except RecommendationError:
-        rid = None
-    if rid != doc.get("run_id"):
-        changes.append("nouveau modèle de prévision")
-    if inventory_digest(ws.path, "promotion") != doc.get("promotion_version"):
-        changes.append("plan promotionnel modifié")
+    changes = ["format de recommandation antérieur"] if doc.get("schema") != SCHEMA else []
     previous = doc.get("inventory_version_excluding_promotions", doc.get("inventory_version"))
-    if inventory_digest(ws.path, exclude="promotion") != previous:
-        changes.append("nouvelles données de stock")
-    try:
-        s = DS.read(ws.path)
-    except DS.SettingsError:
-        s = None
-    if (s or {}).get("revision") != doc.get("settings_revision"):
-        changes.append("réglages de stock modifiés")
+    changes += _input_changes({**doc, "inventory_version_excluding_promotions": previous}, _input_state(ws))
     today = _today()
     decision = pd.Timestamp(doc["decision_date"]).date() if doc.get("decision_date") else None
     lag = (today - decision).days if decision else None
