@@ -97,7 +97,18 @@ def status(ws) -> Optional[Dict[str, Any]]:
     if st.get("state") == RUNNING:
         th = _threads.get(st.get("job_id") or "")
         dead = th is None or (th.ident is not None and not th.is_alive())   # créé mais pas encore démarré = vivant
-        if st.get("pid") != os.getpid() or dead:
+        if dead and st.get("pid") == os.getpid():
+            # M06-L10-K : le fil a pu écrire son état final puis se terminer entre la lecture
+            # ci-dessus et ce contrôle. Relire avant de conclure, sinon un calcul terminé
+            # serait écrasé par « interrompu ».
+            try:
+                st = _read(p)
+            except (OSError, ValueError):
+                return {"state": INTERRUPTED, "state_text": "État du calcul illisible : relancez-le.",
+                        "job_id": None}
+            th = _threads.get(st.get("job_id") or "")
+            dead = th is None or (th.ident is not None and not th.is_alive())
+        if st.get("state") == RUNNING and (st.get("pid") != os.getpid() or dead):
             st.update(state=INTERRUPTED, finished_at=R._now())
             _write(ws, st)
     st["state_text"] = STATE_TEXT.get(st.get("state"), st.get("state"))

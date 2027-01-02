@@ -14,7 +14,7 @@ import {
   $, $$, exportButton, clock, date, dateShort, dateWeek, duration, empty, esc, icon, jobProgress, money, moneyParts, num, pct, plainStep,
   plural, PROFILE, profileBadge, skeleton, spct, toast, toastError, storeName, seriesLabel,
 } from "../ui.js";
-import { formatNumber, formatQty, unitKey, unitLabel } from "../format.js";
+import { formatForecastQty, formatNumber, formatQty, unitKey, unitLabel } from "../format.js";
 import { totalBandInfo } from "../bands.js";
 import { bandMotif } from "../motifs.js";
 import { describeJobError } from "../errors.js";
@@ -60,8 +60,9 @@ export async function render(el, c, alive) {
 
   // Stocks (M05) : lecture du résumé DÉJÀ calculé, après l'affichage principal (jamais bloquante, jamais recalculée)
   api.inv.summary(c.space).then((inv) => {
-    if (!alive() || !document.body.contains(el)) return;
-    $("#prio-body", el).innerHTML = priorities(c, d, k, inv);
+    const pb = $("#prio-body", el);
+    if (!alive() || !document.body.contains(el) || !pb) return;      // contenu remplacé entre-temps : rien à compléter
+    pb.innerHTML = priorities(c, d, k, inv);
     stockStatus(el, c, inv);
     $$("#prio-body [data-series]", el).forEach((n) => n.addEventListener("click", (e) => {
       e.preventDefault();
@@ -69,8 +70,9 @@ export async function render(el, c, alive) {
       c.openSeries(st, pr);
     }));
   }, (e) => {
-    if (!alive() || e?.name === "AbortError" || !document.body.contains(el)) return;
-    $("#prio-body", el).innerHTML = priorities(c, d, k, { error: e?.status === 403 ? "forbidden" : "unavailable" });
+    const pb = $("#prio-body", el);
+    if (!alive() || e?.name === "AbortError" || !document.body.contains(el) || !pb) return;
+    pb.innerHTML = priorities(c, d, k, { error: e?.status === 403 ? "forbidden" : "unavailable" });
     stockStatus(el, c, { error: e?.status === 403 ? "forbidden" : "unavailable" });
   });
 }
@@ -90,7 +92,7 @@ function stockStatus(el, c, inv) {
     const old = fresh && fresh !== "actuelle";
     if (n) {
       attn = true;
-      html = `${icon("warning")}<span>${esc(plural(n, "produit nécessite", "produits nécessitent"))} une vérification de stock${old ? " (selon des recommandations qui ne décrivent pas aujourd'hui)" : ""}.
+      html = `${icon("warning")}<span>Stocks : ${esc(plural(n, "référence magasin × produit à vérifier", "références magasin × produit à vérifier"))}${old ? " (selon des recommandations qui ne décrivent pas aujourd'hui)" : ""}.
         <a href="${c.href("stocks", { tab: "produits" })}">Ouvrir la file de travail</a></span>`;
     } else if (!r) html = `${icon("info")}<span>Stocks : recommandations non calculées ; aucune vérification de stock n'est évaluée.</span>`;
     else if (old) { attn = true; html = `${icon("warning")}<span>Stocks : les recommandations ne décrivent pas la situation d'aujourd'hui.</span>`; }
@@ -99,7 +101,7 @@ function stockStatus(el, c, inv) {
   box.innerHTML = html;
   box.hidden = !html;
   const sec = box.closest(".sy-status");
-  if (sec && attn) { sec.classList.remove("calm"); sec.classList.add("attn"); }
+  if (sec && attn) sec.classList.add("attn");          // M06-L10-BIS : reste compacte (ligne des stocks sous la première)
 }
 
 // ---------------------------------------------------------------- Zone 1 : contexte
@@ -110,12 +112,16 @@ const FRESH = {
   sans_donnees: { cls: "info", ic: "info", text: "aucune" },
 };
 
+// M06-L10-BIS (lot A) : contexte sur une ligne (libellé et valeur côte à côte) ; le périmètre distingue produits
+// distincts, magasins et références magasin × produit (une « série » = une référence) ; fraîcheur en premier regard.
 function head(c, s, k, fr) {
   const ref = fr.reference_date;
   const past = ref && k.end < ref;                      // toute la période prévue est antérieure à la date du serveur
   const started = ref && !past && k.start < ref;
-  const nS = s.stats?.n_stores, nP = s.stats?.n_products;
-  const scope = nS > 1 ? `${plural(nP, "produit", "produits")} dans ${plural(nS, "magasin", "magasins")}` : plural(s.n_series, "produit", "produits");
+  const nS = s.stats?.n_stores, nP = s.stats?.n_products, nR = s.n_series;
+  const scope = [nP != null ? plural(nP, "produit distinct", "produits distincts") : null,
+    nS != null ? plural(nS, "magasin", "magasins") : null,
+    nR != null ? plural(nR, "référence magasin × produit", "références magasin × produit") : null].filter(Boolean).join(", ");
   const f = FRESH[fr.status] || FRESH.sans_donnees;
   const age = fr.age_days == null ? "" : fr.age_days <= 0 ? "dernier jour connu = veille ou jour même" : `il y a ${plural(fr.age_days, "jour", "jours")}`;
   return `<header class="sy-head">
@@ -125,12 +131,12 @@ function head(c, s, k, fr) {
       <a class="btn primary" href="${c.href("forecasts")}">${icon("table")}Toutes les prévisions</a>
     </div>
       <dl class="sy-facts">
-        <div><dt>Période prévue</dt><dd>${esc(dateWeek(k.start))} – ${esc(dateWeek(k.end))} <span class="muted">(${k.horizon} jours)</span>
-          ${past ? '<span class="tag serious">période passée</span>' : started ? '<span class="tag warning">déjà commencée</span>' : ""}</dd></div>
-        <div><dt>Périmètre</dt><dd>Tout le réseau <span class="muted">· ${esc(scope)}</span></dd></div>
         <div><dt>Dernières ventes</dt><dd>${esc(date(fr.data_end || s.data_end))} <span class="tag ${f.cls}">${icon(f.ic)}${esc(f.text)}</span>
           ${age ? `<span class="muted nowrap">${esc(age)}</span>` : ""}</dd></div>
+        <div><dt>Période prévue</dt><dd>${esc(dateWeek(k.start))} – ${esc(dateWeek(k.end))} <span class="muted">(${k.horizon} jours)</span>
+          ${past ? '<span class="tag serious">période passée</span>' : started ? '<span class="tag warning">déjà commencée</span>' : ""}</dd></div>
         <div><dt>Date de référence</dt><dd>${esc(date(ref))} <span class="muted">(serveur)</span></dd></div>
+        <div class="sy-scope"><dt>Périmètre</dt><dd>Tout le réseau${scope ? ` <span class="muted">· ${esc(scope)}</span>` : ""}</dd></div>
       </dl>
   </header>`;
 }
@@ -194,18 +200,18 @@ function kpis(c, s, k, t, run) {
 
   // Ventes prévues : une valeur par unité, jamais additionnées
   if (k.units_by_unit) {
-    const lines = Object.entries(k.units_by_unit).map(([u, v]) => `<span class="kc-line"><b>${esc(formatQty(v.forecast, u, { explicit: true }))}</b>
+    const lines = Object.entries(k.units_by_unit).map(([u, v]) => `<span class="kc-line"><b>${esc(formatForecastQty(v.forecast, u, { explicit: true }))}</b>
       ${variation(v.previous ? (v.forecast - v.previous) / v.previous : null, { sense: "up", label: `vs ${k.horizon} jours précédents` })}</span>`).join("");
     cells.push(kpiCell({ id: "ventes", label: "Ventes prévues", value: `<span class="kc-multi">${lines}</span>`, state: partial ? "partial" : "",
       meta: ["un total par unité, jamais additionnés", partialMeta, c.expert ? prov : ""] }));
   } else if (k.units != null) {
     const u = (k.units_info?.status === "unique" && k.units_info.units?.[0]) || null;
     const lab = unitLabel(u, k.units);
-    const foot = [k.units_prev ? variation((k.units - k.units_prev) / k.units_prev, { sense: "up", label: `vs ${k.horizon} jours précédents (${formatNumber(k.units_prev)})` }) : "",
+    const foot = [k.units_prev ? variation((k.units - k.units_prev) / k.units_prev, { sense: "up", label: `vs ${k.horizon} jours précédents (${formatNumber(k.units_prev, { max: k.units_prev >= 100 ? 0 : 1 })})` }) : "",
       k.units_ly ? variation((k.units - k.units_ly) / k.units_ly, { sense: "up", label: "vs même période l'an dernier" }) : ""].filter(Boolean)
       .map((x) => `<div>${x}</div>`).join("");
     cells.push(kpiCell({ id: "ventes", label: "Ventes prévues", state: partial ? "partial" : "",
-      value: `${esc(formatNumber(k.units))}${lab ? `<span class="kc-u">${esc(lab)}</span>` : '<span class="kc-u">(unité non précisée)</span>'}`,
+      value: `${esc(formatNumber(k.units, { max: k.units >= 100 ? 0 : 1 }))}${lab ? `<span class="kc-u">${esc(lab)}</span>` : '<span class="kc-u">(unité non précisée)</span>'}`,
       meta: [partialMeta, c.expert ? prov : ""], foot }));
   }
 
@@ -216,7 +222,9 @@ function kpis(c, s, k, t, run) {
       meta: ["prix connus à l'origine"],
       foot: k.revenue_prev ? variation((k.revenue - k.revenue_prev) / k.revenue_prev, { sense: "up", label: `vs ${k.horizon} jours précédents` }) : "" }));
   } else if (k.revenue_by_currency) {
-    const lines = Object.entries(k.revenue_by_currency).map(([cur, v]) => `<span class="kc-line"><b>${v == null ? "non calculable" : esc(money(v, v > 1e6, cur))}</b></span>`).join("");
+    // M06-L10 (UX-113) : chaque ligne nomme sa devise ; une devise inconnue n'est jamais supposée ni laissée muette
+    const curName = (cur) => (cur === "inconnue" || !cur ? "devise non précisée" : cur);
+    const lines = Object.entries(k.revenue_by_currency).map(([cur, v]) => `<span class="kc-line"><b>${v == null ? `${esc(curName(cur))} : non calculable` : esc(money(v, v > 1e6, cur))}</b></span>`).join("");
     cells.push(kpiCell({ id: "ca", label: "Chiffre d'affaires prévu", value: `<span class="kc-multi">${lines}</span>`,
       meta: ["un montant par devise, jamais additionnés"] }));
   } else if (k.revenue_rows_without_price) {
@@ -225,14 +233,14 @@ function kpis(c, s, k, t, run) {
       action: fill }));
   } else {
     cells.push(kpiAction({ id: "ca", label: "Chiffre d'affaires prévu",
-      reason: k.revenue_motif || "Les prix de vente sont absents des données importées : le chiffre d'affaires ne peut pas être estimé.",
+      reason: k.revenue_motif || "Non estimé : aucun prix de vente dans les données importées.",
       action: fill }));
   }
 
   // Écart moyen mesuré (WAPE) : granularité toujours écrite, jamais présenté comme une précision ou une probabilité
   if (t.weekly_WAPE != null || t.WAPE != null) {
     cells.push(kpiCell({ id: "ecart", label: "Écart moyen mesuré",
-      value: `${t.weekly_WAPE != null ? `${esc(pct(t.weekly_WAPE, 0))}<span class="kc-u">par semaine</span>` : ""}${t.WAPE != null ? `<span class="kc-sec">${esc(pct(t.WAPE, 0))} par jour</span>` : ""}`,
+      value: `${t.weekly_WAPE != null ? `${esc(pct(t.weekly_WAPE, 0))}<span class="kc-u">par semaine</span>` : ""}${t.WAPE != null ? `<span class="kc-sec kc-inl">${t.weekly_WAPE != null ? "· " : ""}${esc(pct(t.WAPE, 0))} par jour</span>` : ""}`,
       meta: ["mesuré sur des mois jamais vus par le modèle", c.expert ? `WAPE test, modèle ${run.selected}` : ""],
       foot: `<a class="kc-link" href="${c.href("models")}">Détail de la fiabilité</a>` }));
   } else {
@@ -290,7 +298,7 @@ function drawTotal(el, c, d, k) {
     const uh = unitLabel(u, 2);
     table.innerHTML = nothing ? `<p class="small muted" style="padding:12px 0">Aucune valeur à afficher pour cette unité.</p>`
       : `<table class="t"><caption class="sr-only">Ventes observées et prévues${uh ? `, en ${esc(uh)}` : ""}</caption>
-      <thead><tr><th scope="col">Jour</th><th scope="col" class="r">Observé${uh ? ` (${esc(uh)})` : ""}</th><th scope="col" class="r">Prévision</th>
+      <thead><tr><th scope="col">Jour</th><th scope="col" class="r">Observé${uh ? ` (${esc(uh)})` : ""}</th><th scope="col" class="r" title="Prévision ponctuelle du modèle (ce n'est pas la médiane de la fourchette)">Prévision</th>
       <th scope="col" class="r" title="Fourchette étalonnée directement sur le total ; « non disponible » sinon (jamais une somme de fourchettes)">Fourchette (80 % nominal)</th></tr></thead><tbody>
       ${[...hist.slice(-14).map((r) => `<tr><td>${esc(dateWeek(r.date))}</td><td class="r">${esc(formatNumber(r.y))}</td><td></td><td></td></tr>`),
         ...fc.map((r) => `<tr><td>${esc(dateWeek(r.date))}</td><td></td><td class="r strong">${esc(formatNumber(r.y))}</td><td class="r muted">${r.lo == null || r.hi == null ? "non disponible" : `${esc(formatNumber(r.lo))} – ${esc(formatNumber(r.hi))}`}</td></tr>`)].join("")}</tbody></table>`;
@@ -339,12 +347,12 @@ function priorities(c, d, k, inv) {
       for (const cat of cats) {
         const names = cat.items.slice(0, 3).map((it) => `${storeName(it.store_id)} / ${it.product_id}`);
         rows.push({ kind: "stock", what: names.join(", ") + (cat.count > names.length ? `, et ${cat.count - names.length} autre${cat.count - names.length > 1 ? "s" : ""}` : ""),
-          issue: `${cat.title} (${cat.count})`, when: inv.reference_date ? `au ${date(inv.reference_date)}` : "date inconnue", why: cat.rule,
+          issue: cat.title, count: cat.count, when: "", why: cat.rule,
           href: c.href("stocks", { tab: "produits", flag: cat.key }) });
       }
       const qual = inv.recommendations?.qualification_simple;
       // M06-L04 : le décompte reste visible ; la réserve de qualification (M05, D-M05-116) est dans un repliable natif
-      stockNote = `<p class="xs muted">Stocks : ${plural(q.total, "produit suivi", "produits suivis")}, ${num(q.stock_connu, 0)} avec un relevé${q.recommandation_calculee ? `, ${num(q.recommandation_calculee, 0)} avec une recommandation calculée` : ", aucune recommandation calculée"}.
+      stockNote = `<p class="xs muted">Stocks${inv.reference_date ? ` au ${esc(date(inv.reference_date))}` : " (date inconnue)"} : ${plural(q.total, "référence suivie", "références suivies")}, ${num(q.stock_connu, 0)} avec un relevé${q.recommandation_calculee ? `, ${num(q.recommandation_calculee, 0)} avec une recommandation calculée` : ", aucune recommandation calculée"}.
         ${!cats.length ? "Aucune situation de stock à traiter selon les règles publiées." : ""} Horizon ne passe aucune commande.</p>
         <details class="sy-limits"><summary>Limites des recommandations de stock</summary><p>${qual ? esc(qual) : "Une proposition de commande n'est pas une validation commerciale."}</p></details>`;
     }
@@ -355,15 +363,15 @@ function priorities(c, d, k, inv) {
   for (const { r, up } of mv) {
     rows.push({ kind: "var", what: seriesLabel(r.series), series: r.series, issue: up ? "Hausse attendue" : "Baisse attendue",
       when: `${k.horizon} prochains jours vs ${k.horizon} précédents`,
-      why: `${formatNumber(r.previous)} → ${formatQty(r.forecast, r.unit, { explicit: true })}`, pct: r.delta_pct, up });
+      why: `${formatNumber(r.previous)} → ${formatForecastQty(r.forecast, r.unit, { explicit: true })}`, pct: r.delta_pct, up });
   }
   if (!rows.length) {
     return `${stockNote}<p class="small muted">Aucune priorité selon les règles publiées (stocks et variations attendues).</p>`;
   }
   return `<ul class="prio-list">${rows.map((x) => `<li class="prio-it is-${x.kind}">
-      <div class="prio-head"><span class="prio-issue is-${x.kind}">${esc(x.issue)}</span>${x.kind === "var" ? variation(x.pct, { sense: null }) : ""}</div>
+      <div class="prio-head"><span class="prio-issue is-${x.kind}">${esc(x.issue)}</span>${x.count != null ? `<span class="prio-n">${esc(plural(x.count, "référence", "références"))}</span>` : ""}${x.kind === "var" ? variation(x.pct, { sense: null }) : ""}</div>
       <div class="prio-what">${esc(x.what)}</div>
-      <div class="prio-why"><span>${esc(x.why)}</span><span class="muted"> · ${esc(x.when)}</span></div>
+      <div class="prio-why"><span>${esc(x.why)}</span>${x.when ? `<span class="muted"> · ${esc(x.when)}</span>` : ""}</div>
       ${x.kind === "stock" ? `<a class="prio-a" href="${esc(x.href)}">Voir les produits<span class="sr-only"> : ${esc(x.issue)}</span></a>`
         : `<a class="prio-a" href="#" data-series="${esc(x.series)}">Voir la série<span class="sr-only"> ${esc(x.what)}</span></a>`}
     </li>`).join("")}</ul>${stockNote}`;

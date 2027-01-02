@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { measuredThrough, decisionSummary, evalState, freshnessNote, horizonChoices, mainMethod, methodFilterValues, modelState,
-  planReading, rowMatchesMethod, signatureModel, signatureRows, trendOf } from "../../src/web/assets/js/fc_logic.js";
+  planReading, rowMatchesMethod, signatureModel, signatureRows, sumKnown, trendOf } from "../../src/web/assets/js/fc_logic.js";
 
 const ctx = (over = {}) => ({
   horizon: 7, start: "2025-08-23", end: "2025-08-29", evaluated_horizon: 7, qualification: { status: "évalué" },
@@ -115,4 +115,12 @@ test("période précédente : jours calendaires, jours inconnus jamais comptés 
   assert.equal(compareToPrevious(5, previousWindow([], 7, "2025-08-22")).kind, "indisponible");
   assert.equal(compareToPrevious(5, { sum: 0, observed: 7, expected: 7, complete: true }).kind, "indisponible");
   assert.equal(nOf(1, "jour", "jours"), "1\u00a0jour"); assert.equal(nOf(3, "jour", "jours"), "3\u00a0jours"); assert.equal(nOf(0, "jour", "jours"), "0\u00a0jour");
+});
+
+test("M06-L10-G : un total de quantités avec un jour inconnu est inconnu, jamais compté pour 0", () => {
+  assert.equal(sumKnown([1, 2, 3.5]), 6.5);
+  assert.equal(sumKnown([1, null, 3]), null);
+  assert.equal(sumKnown([1, NaN]), null);
+  assert.equal(sumKnown([]), null);
+  assert.equal(sumKnown([0, 0]), 0);                  // un zéro observé reste un zéro
 });

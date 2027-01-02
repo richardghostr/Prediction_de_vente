@@ -223,7 +223,9 @@ par organisation, permissions objet, CSRF par le middleware sur les écritures, 
 
 - Trois phrases au plus, produites de façon déterministe par `analysisSummary` (`sales_analysis.js`) : total
   et variation, plus forte hausse, plus forte baisse.
-- La formule « contributions arithmétiques, sans cause établie » est toujours présente.
+- La mention « sans cause établie » est toujours présente dans la phrase des hausses et baisses (retirée par erreur
+  en M06-L07, rétablie en M06-L10, UX-110) ; la carte des contributions précise « Écarts arithmétiques : aucune
+  cause n'est établie ».
 - Statut partiel ou inconnu : la synthèse le dit.
 
 ## 14. Limites connues

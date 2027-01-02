@@ -76,7 +76,7 @@ export const num = (v, d) => {
   if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) v = Number(v);
   if (typeof v !== "number" || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
-  return (d != null ? nf(d) : a >= 100 ? NF0 : NF1).format(v);
+  return (d != null ? nf(d) : a >= 100 ? NF0 : NF1).format(v).replace(/\u202f/g, "\u00a0");   // M06-L10-BIS : milliers lisibles
 };
 export const compact = (v) => v == null ? "—" :
   new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
@@ -90,10 +90,10 @@ export const moneyParts = (v, compactForm = false, cur = null) => {
   const opts = { maximumFractionDigits: compactForm ? 1 : 0, notation: compactForm ? "compact" : "standard" };
   const c = cur == null ? "" : String(cur).trim();
   if (/^[A-Za-z]{3}$/.test(c)) {
-    // D-M06-40 : espace insécable normale avant le symbole (l'espace fine reste entre les milliers)
-    try { return { value: new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v).replace(/\u202f(?=\D)/g, "\u00a0"), note: "" }; } catch { /* code non reconnu */ }
+    // D-M06-40 : espace insécable normale avant le symbole ; M06-L10-BIS : et entre les milliers
+    try { return { value: new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v).replace(/\u202f/g, "\u00a0"), note: "" }; } catch { /* code non reconnu */ }
   }
-  const n = new Intl.NumberFormat("fr-FR", opts).format(v);
+  const n = new Intl.NumberFormat("fr-FR", opts).format(v).replace(/\u202f/g, "\u00a0");
   return c ? { value: `${n}\u00a0${c}`, note: "" } : { value: n, note: "devise non précisée" };
 };
 export const money = (v, compactForm = false, cur = null) => {

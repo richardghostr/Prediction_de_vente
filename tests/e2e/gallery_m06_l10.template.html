@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon — revue finale M06-L10 (__SHA__)</title>
+<style>
+@font-face { font-family: "Inter"; src: url("../../../src/web/assets/fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --nav: #0f2231; --nav-ink: #dbe6ee; --nav-2: #93a9b8; --bg: #f4f6f8; --surface: #fff; --ink: #14222e; --ink-2: #4a5b68;
+  --line: #dfe5ea; --accent: #047a66; --accent-soft: #e3f2ef; --r: 6px; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0c1821; --surface: #13232f; --ink: #e6edf2; --ink-2: #a4b4c0; --line: #233746; --accent: #4fd1b5; --accent-soft: #173a36; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); display: grid; grid-template-columns: 260px minmax(0, 1fr); min-height: 100vh; }
+aside { background: var(--nav); color: var(--nav-ink); padding: 24px 20px; position: sticky; top: 0; height: 100vh; overflow: auto; }
+aside h1 { font-size: 17px; margin: 0 0 4px; } aside p { color: var(--nav-2); font-size: 12.5px; margin: 0 0 16px; }
+aside nav a { display: block; color: var(--nav-ink); text-decoration: none; padding: 6px 10px; border-radius: var(--r); font-size: 13.5px; }
+aside nav a:hover, aside nav a:focus-visible { background: rgba(255,255,255,.08); }
+aside h2 { font-size: 11.5px; color: var(--nav-2); font-weight: 600; margin: 20px 0 6px; }
+main { padding: 28px 32px 64px; max-width: 1500px; }
+.lead { color: var(--ink-2); max-width: 78ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin: 16px 0 24px; }
+label { font-size: 12.5px; color: var(--ink-2); display: grid; gap: 4px; }
+select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); min-height: 32px; }
+section > h2 { font-size: 17px; margin: 32px 0 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.grid.mobile { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+figure button { all: unset; cursor: zoom-in; display: block; width: 100%; }
+figure button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+figure img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); background: var(--bg); }
+figcaption { padding: 10px 12px; font-size: 12.5px; color: var(--ink-2); }
+figcaption b { color: var(--ink); font-size: 13.5px; display: block; }
+.tag { display: inline-block; font-size: 11.5px; padding: 0 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-top: 4px; }
+dialog { width: min(96vw, 1500px); max-height: 94vh; border: 1px solid var(--line); border-radius: 8px; padding: 0; background: var(--surface); color: var(--ink); }
+dialog::backdrop { background: rgba(8, 16, 22, .72); }
+.dh { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); }
+.dh h3 { margin: 0; font-size: 15px; }
+.btn { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: var(--r); border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 32px; }
+.btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.db { padding: 16px; overflow: auto; } .db img { display: block; max-width: 100%; margin: 0 auto; }
+.db p { color: var(--ink-2); font-size: 12.5px; }
+.seq { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.seq h3 { margin: 0 0 4px; font-size: 15px; } .seq .step { color: var(--ink-2); font-size: 12.5px; margin: 8px 0; }
+.seq img { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; }
+.limits li { margin: 4px 0; } code { font-size: 12.5px; }
+@media (max-width: 800px) { body { grid-template-columns: 1fr; } aside { position: static; height: auto; } main { padding: 20px 16px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Horizon · revue finale</h1>
+  <p>Module 06, lot L10. Captures réelles du SHA <code>__SHA__</code>, données synthétiques.</p>
+  <nav aria-label="Sections">
+    <a href="#vues">Vues par univers</a>
+    <a href="#sequences">Trois parcours en captures</a>
+    <a href="#avant-apres">Avant / après</a>
+    <a href="#limites">Limites</a>
+  </nav>
+  <h2>Univers</h2>
+  <nav aria-label="Univers" id="uninav"></nav>
+</aside>
+<main>
+  <h1 style="font-size:22px;margin:0 0 6px">Revue finale de l'interface</h1>
+  <p class="lead" id="meta"></p>
+  <div class="controls" role="group" aria-label="Variante affichée">
+    <label>Appareil<select id="dev"><option value="ordinateur">Ordinateur (1366 × 900)</option><option value="mobile">Mobile (390 × 844)</option></select></label>
+    <label>Thème<select id="thm"><option value="clair">Clair</option><option value="sombre">Sombre</option></select></label>
+  </div>
+  <div id="vues"></div>
+  <section id="sequences" aria-labelledby="sq-h"><h2 id="sq-h">Trois parcours en captures</h2>
+    <p class="lead">Séquences d'images fixes, à faire défiler : ce ne sont pas des vidéos. Chaque image est une capture réelle du SHA indiqué ; aucun temps n'y est mesuré.</p>
+    <div id="seqs"></div></section>
+  <section id="avant-apres" aria-labelledby="aa-h"><h2 id="aa-h">Avant / après</h2>
+    <p class="lead">« Avant » : captures de l'audit M06-L00 (PNG, largeur d'origine). « Après » : L10, ordinateur clair. Ouvrez une vue pour basculer entre les deux.</p>
+    <div class="grid" id="aa"></div></section>
+  <section id="limites" aria-labelledby="li-h"><h2 id="li-h">Limites</h2>
+    <ul class="limits">
+      <li>Données synthétiques seulement ; aucune donnée personnelle, aucun jeton, aucun lien d'invitation.</li>
+      <li>Une machine, Edge sans tête (Chromium). Pas de lecteur d'écran ; aucune revendication WCAG.</li>
+      <li>Les captures « avant » ne couvrent que les vues existantes en L00 ; les vues nouvelles (référentiel, filtres, administration) n'ont pas d'« avant ».</li>
+      <li>Liste des 32 vues reconstituée pour L10 à partir de la navigation ; voir <code>RAPPORT_L10.md</code>.</li>
+      <li>Ouverture : <code>GALERIE_OUVERTURE.md</code>.</li>
+    </ul></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-t">
+  <div class="dh"><h3 id="dlg-t"></h3>
+    <div role="group" aria-label="Version" id="dlg-ver"></div>
+    <button class="btn" id="dlg-x" type="button">Fermer</button></div>
+  <div class="db"><p id="dlg-c"></p><img id="dlg-i" alt=""></div>
+</dialog>
+<script>
+const D = __DATA__;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const file = (v, dev, thm) => `captures/${v.id}-${dev}-${thm}.webp`;
+$("#meta").textContent = `${D.views.length} vues × 4 variantes · SHA ${D.sha} · ${D.date} · ${D.browser} · ${D.server}.`;
+const groups = [...new Set(D.views.map((v) => v.group))];
+$("#uninav").innerHTML = groups.map((g, i) => `<a href="#g${i}">${esc(g)}</a>`).join("");
+function renderViews() {
+  const dev = $("#dev").value, thm = $("#thm").value;
+  $("#vues").innerHTML = groups.map((g, i) => `<section aria-labelledby="g${i}h" id="g${i}"><h2 id="g${i}h">${esc(g)}</h2>
+    <div class="grid ${dev}">${D.views.filter((v) => v.group === g).map((v) => `<figure><button type="button" data-open="${v.id}" aria-label="Agrandir ${esc(v.id)} ${esc(v.title)}">
+      <img loading="lazy" src="${file(v, dev, thm)}" alt="${esc(v.title)}, ${dev}, thème ${thm}"></button>
+      <figcaption><b>${esc(v.id)} · ${esc(v.title)}</b>${esc(v.caption)}${v.before ? '<br><span class="tag">avant / après</span>' : ""}</figcaption></figure>`).join("")}</div></section>`).join("");
+}
+let cur = null, mode = "apres";
+function openView(id, m = "apres") {
+  cur = D.views.find((v) => v.id === id); mode = m;
+  const dev = $("#dev").value, thm = $("#thm").value, va = cur.variants[`${dev}-${thm}`] || {};
+  $("#dlg-t").textContent = `${cur.id} · ${cur.title}`;
+  $("#dlg-ver").innerHTML = cur.before ? `<button class="btn" type="button" data-m="avant" aria-pressed="${mode === "avant"}">Avant (L00)</button> <button class="btn" type="button" data-m="apres" aria-pressed="${mode === "apres"}">Après (L10)</button>` : "";
+  const img = $("#dlg-i");
+  if (mode === "avant") { img.src = `../captures/avant/${cur.before}`; img.alt = `${cur.title}, avant (audit L00)`; $("#dlg-c").textContent = "Avant : capture de l'audit M06-L00."; }
+  else { img.src = file(cur, dev, thm); img.alt = `${cur.title}, ${dev}, thème ${thm}`;
+    $("#dlg-c").textContent = `${cur.caption} · ${dev} ${va.w || ""} × ${va.h || ""}, thème ${thm} · adresse ${cur.url || "—"} · SHA ${D.sha}${va.js === 0 ? " · 0 erreur JS" : ""}.`; }
+  if (!$("#dlg").open) $("#dlg").showModal();
+}
+document.addEventListener("click", (e) => {
+  const o = e.target.closest("[data-open]"); if (o) openView(o.dataset.open, o.dataset.mode || "apres");
+  const m = e.target.closest("[data-m]"); if (m && cur) openView(cur.id, m.dataset.m);
+});
+$("#dlg-x").addEventListener("click", () => $("#dlg").close());
+$("#dev").addEventListener("change", () => { renderViews(); renderSeq(); });
+$("#thm").addEventListener("change", () => { renderViews(); renderSeq(); });
+const pos = D.seq.map(() => 0);
+function renderSeq() {
+  const dev = $("#dev").value, thm = $("#thm").value;
+  $("#seqs").innerHTML = D.seq.map((s, k) => { const v = D.views.find((x) => x.id === s.ids[pos[k]]);
+    return `<div class="seq" role="group" aria-labelledby="sq${k}"><h3 id="sq${k}">${esc(s.name)}</h3><p class="step">${esc(s.text)}</p>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><button class="btn" type="button" data-sq="${k}" data-d="-1" ${pos[k] === 0 ? "disabled" : ""}>Image précédente</button>
+      <button class="btn" type="button" data-sq="${k}" data-d="1" ${pos[k] === s.ids.length - 1 ? "disabled" : ""}>Image suivante</button>
+      <span class="step" aria-live="polite">Étape ${pos[k] + 1} sur ${s.ids.length} : ${esc(v.title)}</span></div>
+      <img loading="lazy" src="${file(v, dev, thm)}" alt="${esc(s.name)}, étape ${pos[k] + 1} : ${esc(v.title)}"></div>`; }).join("");
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-sq]"); if (!b) return;
+  const k = +b.dataset.sq; pos[k] = Math.max(0, Math.min(D.seq[k].ids.length - 1, pos[k] + +b.dataset.d)); renderSeq();
+  document.querySelector(`[data-sq="${k}"][data-d="${b.dataset.d}"]`)?.focus(); });
+$("#aa").innerHTML = D.views.filter((v) => v.before).map((v) => `<figure><button type="button" data-open="${v.id}" data-mode="avant" aria-label="Comparer ${esc(v.title)} avant et après">
+  <img loading="lazy" src="../captures/avant/${v.before}" alt="${esc(v.title)}, avant (L00)"></button><figcaption><b>${esc(v.id)} · ${esc(v.title)}</b>Avant (L00) ; ouvrir pour comparer avec L10.</figcaption></figure>`).join("");
+renderViews(); renderSeq();
+</script>
+</body>
+</html>

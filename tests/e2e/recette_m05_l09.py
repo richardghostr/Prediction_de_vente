@@ -30,7 +30,23 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1]))
 from http_recette import client  # noqa: E402
 
-SEED = 50597
+# M06-L10-BIS (lot I) : rejeu FONCTIONNEL sur une graine neuve réservée à M06 (`docs/module_06/GRAINES_RECETTE_M06.md`),
+# jamais pour sélectionner un modèle, adopter une politique ni requalifier M04 / M05. Toute autre valeur est refusée.
+M06_RECETTE_SEEDS = range(60601, 60611)
+
+
+def recipe_seed(default: int) -> int:
+    import os
+    v = os.environ.get("HORIZON_M06_RECETTE_SEED", "").strip()
+    if not v:
+        return default
+    s = int(v)
+    if s not in M06_RECETTE_SEEDS:
+        raise SystemExit(f"graine {s} refusée : seules 60601 à 60610 sont réservées aux recettes fonctionnelles M06")
+    return s
+
+
+SEED = recipe_seed(50597)
 H = 42
 START = pd.Timestamp("2024-01-01")
 results = []

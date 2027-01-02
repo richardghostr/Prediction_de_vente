@@ -481,6 +481,8 @@ def _total(D: Data, agg: Dict[str, np.ndarray], mask: np.ndarray, measure: str, 
                 "out_of_history_days": out_days, "estimated_days": 0, "unpriced_sale_days": 0}
     if obs == 0 and unk > 0:
         value, status = None, "inconnu"
+    elif measure == "revenue" and sales > 0 and rev_unk == sales:
+        value, status = None, "inconnu"                 # M06-L11 (UX-133) : aucune vente valorisée → CA inconnu, jamais 0
     else:
         value = float(vals[mask].sum())
         status = "partiel" if (unk > 0 or out_days > 0 or rev_unk > 0) else "complet"
@@ -857,9 +859,10 @@ def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, 
     vr = ar["q"] if ar is not None and measure == "quantity" else (ar["rev"] if ar is not None else None)
     g = pd.DataFrame({"key": _group_keys(D, dimension, cat), "cur": vc, "obs_c": ac["obs"], "unk_c": ac["unknown"],
                       "zero_c": ac["zero"], "stockout_c": ac["stockout"], "runk_c": ac["rev_unknown"],
-                      "est_c": ac["rev_est"]})
+                      "est_c": ac["rev_est"], "sales_c": ac["sales"]})
     if vr is not None:
         g["ref"], g["obs_r"], g["unk_r"], g["runk_r"] = vr, ar["obs"], ar["unknown"], ar["rev_unknown"]
+        g["sales_r"] = ar["sales"]
         comp = (cls == "comparable")
         # M06-L07 : écart à périmètre comparable (séries observées dans les deux périodes) ; nombre de séries par classe
         g["n_comp"], g["cur_comp"], g["ref_comp"] = comp.astype(int), np.where(comp, vc, 0.0), np.where(comp, vr, 0.0)
@@ -871,14 +874,16 @@ def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, 
     t = g.groupby("key", sort=True).agg(agg).reset_index() if not g.empty else g.assign(n=0)
     rows = []
     for r in t.to_dict("records"):
-        cur_known = not (r["obs_c"] == 0 and r["unk_c"] > 0)
+        # M06-L11 (UX-133) : en CA, un groupe dont toutes les ventes sont sans prix n'a pas de CA connu (jamais 0)
+        unpriced = (lambda sales, runk: measure == "revenue" and sales > 0 and runk == sales)
+        cur_known = not (r["obs_c"] == 0 and r["unk_c"] > 0) and not unpriced(r["sales_c"], r["runk_c"])
         cur = float(r["cur"]) if cur_known else None
         ref = None
         status = "courante" if r["obs_c"] > 0 else ("inconnue" if r["unk_c"] > 0 else "sans_ligne")
         var = None
         extra: Dict[str, Any] = {}
         if vr is not None:
-            ref_known = not (r["obs_r"] == 0 and r["unk_r"] > 0)
+            ref_known = not (r["obs_r"] == 0 and r["unk_r"] > 0) and not unpriced(r["sales_r"], r["runk_r"])
             ref = float(r["ref"]) if ref_known else None
             n_comp = int(r["n_comp"])
             counts = {k: int(r["n_" + k]) for k in ("nouvelle", "absente", "actuelle_inconnue", "reference_inconnue")}
@@ -892,6 +897,8 @@ def breakdown(D: Data, ac, ar, mask, cls, measure, dimension, sort, page, size, 
             # écart publié : à périmètre comparable seulement ; sans série comparable, non calculable (motif)
             var = variation(float(r["cur_comp"]), float(r["ref_comp"])) if n_comp else \
                 {**variation(None, None), "pct_reason": "non_comparable", "reason": status}
+            if measure == "revenue" and (cur is None or ref is None) and n_comp:
+                var = {**variation(None, None), "pct_reason": "prix_inconnu", "reason": "prix_inconnu"}
             extra = {"comparable_series": n_comp, "class_counts": counts,
                      "variation_scope": "comparable" if n_comp else None,
                      "comparable_current": float(r["cur_comp"]) if n_comp else None,

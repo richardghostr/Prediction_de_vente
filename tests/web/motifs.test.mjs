@@ -54,3 +54,12 @@ test("statuts de commande et mesures de stock en mots ; code inconnu sans tiret 
   for (const s of ["ouverte", "partiellement_recue", "recue", "annulee"]) assert.doesNotMatch(M.orderStatus(s), /_/);
   for (const m of ["physique", "disponible", "reserve", "initial", "final", "en_transit", "attente_clients"]) assert.doesNotMatch(M.measureLabel(m), /_/);
 });
+
+// M06-L10-BIS (lot B) : libellé court des tableaux denses, jamais un autre sens que le libellé complet
+test("flagShort : libellé court cohérent avec le libellé complet", () => {
+  const { flagShort, flagLabel, FLAG_ORDER } = M;
+  assert.equal(flagShort("rupture_avant_livraison"), "Rupture projetée");
+  assert.ok(flagLabel("rupture_avant_livraison").startsWith(flagShort("rupture_avant_livraison")));
+  for (const f of FLAG_ORDER.filter((x) => x !== "rupture_avant_livraison")) assert.equal(flagShort(f), flagLabel(f));
+  assert.equal(flagShort("code_inconnu"), flagLabel("code_inconnu"));
+});

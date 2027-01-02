@@ -11,6 +11,15 @@ import {
 } from "../ui.js";
 import { formatQty, unitKey, unitLabel } from "../format.js";
 import { chartAlt, NA } from "../charts.js";
+import { barHtml as clsBar, readCls, wireBar as wireCls } from "../class_filter.js";
+
+// M06-L10-BIS (lot E) : panneau de classification ouvert sur grand écran, replié sur téléphone ; le choix de la personne
+// (ouvert ou replié) est conservé pendant la session.
+const CLS_KEY = "horizon.cls-open";
+function clsOpen() {
+  try { const v = sessionStorage.getItem(CLS_KEY); if (v != null) return v === "1"; } catch { /* */ }
+  return matchMedia("(min-width: 821px)").matches;
+}
 import { signatureChart } from "../charts_fc.js";
 import {
   decisionSummary, freshnessNote, measuredThrough, horizonChoices, mainMethod, METHOD, METHOD_FILTER_LABEL, methodFilterValues,
@@ -45,16 +54,18 @@ export async function render(el, c, alive) {
   if (!s.has_data || !s.run) {
     el.innerHTML = `<div class="card"><div class="empty"><div class="ill">${icon("forecast", "xl")}</div><h1>Pas encore de prévisions</h1>
       <p>${!s.has_data ? "Importez d'abord l'historique des ventes." : "Préparez les prévisions : un premier entraînement est nécessaire."}</p>
-      <a class="btn primary" href="${!s.has_data ? c.href("data") : c.href("models", { tab: "preparer" })}">${!s.has_data ? "Importer les données" : "Préparer les prévisions"}</a></div></div>`;
+      ${(!s.has_data ? c.can?.write : c.can?.train) ? `<a class="btn primary" href="${!s.has_data ? c.href("data") : c.href("models", { tab: "preparer" })}">${!s.has_data ? "Importer les données" : "Préparer les prévisions"}</a>`
+        : `<p class="small muted">${icon("shield")} Un analyste ou un administrateur de l'organisation doit ${!s.has_data ? "importer l'historique des ventes" : "préparer les prévisions"}. Votre rôle permet la consultation.</p>`}</div></div>`;
     return;
   }
   const H = pageHorizon(c);
   const store = c.params.store || "";
+  const cls = readCls(c.params);                  // M06-L10-F : filtre descriptif (population complète, serveur)
   el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:34px;width:60%"></div>
     <div class="skel" style="height:60px;margin-top:12px"></div><div class="skel" style="height:280px;margin-top:12px"></div></div>`;
   let o, d;
   try {
-    [o, d] = await Promise.all([api.forecastOverview(c.space, H, store), api.forecasts(c.space, H)]);
+    [o, d] = await Promise.all([api.forecastOverview(c.space, H, store, undefined, cls), api.forecasts(c.space, H, undefined, cls, true)]);
   } catch (e) {
     if (!alive()) return;
     el.innerHTML = errorCard(e, "charger les prévisions");
@@ -67,18 +78,27 @@ export async function render(el, c, alive) {
   const q = (v, u) => (unitKey(u) ? `${num(v)} ${unitLabel(u, v)}` : num(v));
   const dd = (x) => dateWeek(x);
 
+  // M06-L10-F : périmètre du filtre (séries retenues / population ; le magasin reste le périmètre de la coque)
+  const clsApplied = o.context.classification ? { ...o.context.classification, kept: o.context.classification.kept_series,
+    population: o.context.classification.population_series } : null;
+  const emptySel = clsApplied && !clsApplied.kept;
   el.innerHTML = `
     ${contextHtml(c, o, H)}
+    ${clsBar(d.classification_facets, cls, clsApplied, { unit: "séries", id: "fc-cls", fmt: { esc, num, plural }, open: clsOpen() })}
+    ${emptySel ? `<div class="card">${`<div class="empty"><h2>Aucune série pour ce filtre</h2><p>Aucun produit de ce périmètre ne correspond à la classification choisie : aucune prévision n'est affichée (ce n'est pas une prévision nulle).</p></div>`}</div>` : `
     ${summaryHtml(o, q, dd)}
     ${kpisHtml(c, o)}
     ${chartZoneHtml(o)}
     ${reviewHtml(o)}
     <section aria-labelledby="fc-t-h" class="fc-zone">
       <div class="row between wrap" style="margin:24px 0 8px"><h2 id="fc-t-h" class="h2">Toutes les prévisions</h2>
-        <div class="row wrap">${exportButton(c, api.csvUrl(c.space, H), `previsions-${c.space}.csv`)}</div></div>
+        <div class="row wrap">${exportButton(c, api.csvUrl(c.space, H, cls), `previsions-${c.space}${Object.keys(cls).length ? "-filtre" : ""}.csv`)}</div></div>
       <p class="small muted" style="margin:0 0 10px">Remplir votre propre liste de produits avec ces prévisions : <a href="${c.href("fill", store ? { store } : {})}">Données et modèles › Compléter un fichier</a>.</p>
       <div class="card" id="fc-table-card"></div>
-    </section>`;
+    </section>`}`;
+  wireCls(el, c);
+  el.querySelector("[data-cls-panel]")?.addEventListener("toggle", (e) => { try { sessionStorage.setItem(CLS_KEY, e.target.open ? "1" : "0"); } catch { /* */ } });
+  if (emptySel) return;
 
   // horizons : paramètre d'URL (historique conservé)
   $("#fc-hz", el)?.addEventListener("click", (e) => {
@@ -174,7 +194,7 @@ function kpisHtml(c, o) {
   const sr = k.series || {};
   cards.push(`<div class="card kpi"><div class="label">Séries prévues</div>
     <div class="value num">${esc(num(sr.forecast, 0))}</div>
-    <div class="foot">${sr.abstained ? `<span class="badge critical">${sr.abstained} sans prévision</span>` : ""}${sr.fallback ? `<span class="badge warning">${sr.fallback} en repli</span>` : ""}${sr.zero_rule ? `<span class="badge info">${plural(sr.zero_rule, "nulle (Z1)", "nulles (Z1)")}</span>` : ""}${!sr.abstained && !sr.fallback && !sr.zero_rule ? "toutes prévues par le modèle" : ""}</div></div>`);
+    <div class="foot">${sr.abstained ? `<span class="badge critical">${sr.abstained} sans prévision</span>` : ""}${sr.fallback ? `<span class="badge warning">${sr.fallback} en repli</span>` : ""}${sr.zero_rule ? `<span class="badge info">${c.expert ? plural(sr.zero_rule, "nulle (Z1)", "nulles (Z1)") : plural(sr.zero_rule, "nulle : longue absence de vente", "nulles : longue absence de vente")}</span>` : ""}${!sr.abstained && !sr.fallback && !sr.zero_rule ? "toutes prévues par le modèle" : ""}</div></div>`);
   const er = k.error;
   if (er) {
     cards.push(`<div class="card kpi"><div class="label">Erreur mesurée (semaine)</div>
@@ -253,12 +273,15 @@ function tableZone(box, c, d, o, H) {
   box.innerHTML = `
       <div class="toolbar">
         <div class="search grow" style="max-width:320px">${icon("search")}<input class="input" id="f-q" placeholder="Rechercher magasin ou produit…" value="${esc(st.q)}" aria-label="Rechercher"></div>
+        <button class="btn ghost sm fc-more-btn" type="button" id="f-morebtn" aria-controls="f-more" aria-expanded="false">${icon("plus")}Filtres<span id="f-nact"></span></button>
+        <div class="fc-more" id="f-more">
         <select class="select" id="f-product" aria-label="Produit"><option value="">Tous les produits</option>${products.map((x) => `<option ${x === st.product ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
         ${meths.length > 1 ? sel("f-meth", "Méthode", st.meth, meths.map((m) => [m, METHOD_FILTER_LABEL[m]])) : ""}
         ${sel("f-trend", "Variation", st.trend, [["hausse", "En hausse (> +5 %)"], ["baisse", "En baisse (< −5 %)"], ["stable", "Stable (±5 %)"], ["inconnue", "Non calculable"]])}
         ${units.length > 1 ? sel("f-unit", "Unité", st.unit, units.map((u) => [u, unitKey(u) ? unitLabel(u, 2) : "non précisée"])) : ""}
         ${curs.length > 1 ? sel("f-cur", "Devise", st.cur, curs.map((x) => [x, x || "non précisée"])) : ""}
         ${profiles.length > 1 ? `<select class="select" id="f-prof" aria-label="Type de ventes"><option value="">Tous les types de ventes</option>${profiles.map((x) => `<option value="${x}" ${x === st.prof ? "selected" : ""}>${PROFILE[x].label}</option>`).join("")}</select>` : ""}
+        </div>
         <div class="chips" id="f-rel" role="group" aria-label="Fiabilité"></div>
         <button class="btn ghost sm" id="f-clear">${icon("x")}Effacer</button>
       </div>
@@ -290,6 +313,8 @@ function tableZone(box, c, d, o, H) {
       (!st.trend || (r.abstained ? false : (trendOf(r) ?? "inconnue") === st.trend)) && rowMatchesMethod(r, st.meth) &&
       words.every((w) => r.key.toLowerCase().includes(w)));
     const counts = Object.fromEntries(Object.keys(RELIA).map((k) => [k, base.filter((r) => r.rel_shown === k).length]));
+    const nSec = ["product", "prof", "unit", "cur", "trend", "meth"].filter((k) => st[k]).length;   // M06-L11 (UX-132) : une restriction repliée reste comptée
+    $("#f-nact", box).textContent = nSec ? ` (${nSec} actif${nSec > 1 ? "s" : ""})` : "";
     $("#f-rel", box).innerHTML = [["", "Toutes", base.length], ...Object.entries(RELIA).filter(([k]) => counts[k]).map(([k, v]) => [k, v.label, counts[k]])]
       .map(([k, l, n]) => `<button class="chip ${st.rel === k ? "on" : ""}" data-rel="${k}" aria-pressed="${st.rel === k}">${l} <span class="n">${num(n, 0)}</span></button>`).join("");
     filtered = base.filter((r) => !st.rel || r.rel_shown === st.rel);
@@ -353,6 +378,10 @@ function tableZone(box, c, d, o, H) {
   for (const [id, k] of [["f-prof", "prof"], ["f-product", "product"], ["f-unit", "unit"], ["f-cur", "cur"], ["f-trend", "trend"], ["f-meth", "meth"]]) {
     $(`#${id}`, box)?.addEventListener("change", (e) => { st[k] = e.target.value; st.page = 0; apply(); });
   }
+  const more = $("#f-more", box), moreBtn = $("#f-morebtn", box);
+  const setMore = (open) => { more.classList.toggle("open", open); moreBtn.setAttribute("aria-expanded", String(open)); };
+  setMore(["product", "prof", "unit", "cur", "trend", "meth"].some((k) => st[k]));
+  moreBtn.addEventListener("click", () => setMore(!more.classList.contains("open")));
   $("#f-rel", box).addEventListener("click", (e) => { const b = e.target.closest("[data-rel]"); if (b) { st.rel = b.dataset.rel; st.page = 0; apply(); } });
   $("#f-clear", box).addEventListener("click", () => {
     Object.assign(st, { q: "", product: "", rel: "", prof: "", unit: "", cur: "", trend: "", meth: "", page: 0 });   // le magasin appartient au périmètre (coque)

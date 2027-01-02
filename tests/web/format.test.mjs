@@ -83,3 +83,30 @@ test("tri : l'unité d'abord, jamais un classement global entre unités", () => 
   rows.sort(F.byUnitThen((a, b) => b.v - a.v));
   assert.deepEqual(rows.map((r) => `${r.unit}:${r.v}`), ["kg:9", "kg:5", "piece:100", "piece:50"]);
 });
+
+// M06-L10-BIS (UX-109) : une même prévision agrégée a la même présentation dans la Synthèse et dans Prévisions
+test("formatForecastQty : entier à partir de 100, une décimale en dessous ; valeur non modifiée", () => {
+  const { formatForecastQty, formatOrderQty } = F;
+  assert.equal(formatForecastQty(79.75, "kg"), "79,8\u00a0kg");
+  assert.equal(formatForecastQty(460.5, "pièce"), "461\u00a0pièces");
+  assert.equal(formatForecastQty(0.04, "kg"), "0\u00a0kg");
+  assert.equal(formatForecastQty(null, "kg"), "—");
+  assert.equal(formatForecastQty(12.5, null, { explicit: true }), "12,5 (unité non précisée)");
+  assert.equal(formatOrderQty(460.5, "pièce"), "460,5\u00a0pièces");   // une quantité commandable n'est jamais arrondie
+});
+
+// M06-L10-BIS (lot F) : séparateur de milliers lisible (espace insécable normale, jamais l'espace fine)
+test("milliers : espace insécable normale dans les nombres, quantités et montants", () => {
+  assert.equal(F.formatNumber(1842), "1\u00a0842");
+  assert.equal(F.formatQty(12345.5, "kg"), "12\u00a0345,5\u00a0kg");
+  assert.ok(!/\u202f/.test(F.formatMoney(1234567.5, "EUR")));
+  assert.equal(F.formatNumber(-1842), "\u22121\u00a0842");
+});
+
+// M06-L10-BIS (UX-114) : dates ISO d'un texte serveur présentées en français, valeur d'origine conservée
+test("isoDatesFr : date française, valeur technique en attribut, non-dates intactes", () => {
+  const out = F.isoDatesFr("reprise de la mémoire de correspondance dans cet espace le 2027-01-01");
+  assert.match(out, /<time datetime="2027-01-01" title="2027-01-01">1 janv\. 2027<\/time>/);
+  assert.equal(F.isoDatesFr("code 2027-13-45 inchangé"), "code 2027-13-45 inchangé");
+  assert.equal(F.isoDatesFr("aucune date"), "aucune date");
+});

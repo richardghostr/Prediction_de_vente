@@ -42,7 +42,9 @@ const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 /** Nombre au format français ; « — » si absent. `max` décimales au plus (2 par défaut), sans zéros inutiles. */
 export function formatNumber(v, { max = 2, min = 0 } = {}) {
   if (!isNum(v)) return "—";
-  const s = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: max, minimumFractionDigits: min }).format(Math.abs(v));
+  // M06-L10-BIS (lot F) : séparateur de milliers = espace insécable normale (l'espace fine d'Intl, ~1,5 px avec
+  // Inter, faisait lire « 1842 » dans une phrase et « 1 842 » dans l'indicateur voisin)
+  const s = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: max, minimumFractionDigits: min }).format(Math.abs(v)).replace(/\u202f/g, NBSP);
   // -0,001 arrondi à 0 reste 0 (pas de « −0 »)
   return v < 0 && /[1-9]/.test(s) ? MINUS + s : s;
 }
@@ -55,6 +57,17 @@ export function formatQty(v, unit, { max = 2, explicit = false } = {}) {
   const lab = unitLabel(unit, Math.abs(v));
   if (lab == null) return explicit ? `${n} (unité non précisée)` : n;
   return `${n}${NBSP}${lab}`;
+}
+
+/** M06-L10-BIS (UX-109) : précision de PRÉSENTATION d'une quantité PRÉVUE (moyenne du modèle, agrégée ou non) —
+ *  entier à partir de 100, une décimale en dessous (même règle que `ui.num`, partout où une prévision est affichée).
+ *  La valeur calculée n'est pas modifiée (tableaux et exports gardent la précision du serveur) ; ce n'est jamais un
+ *  arrondi au pas de commande (voir `formatOrderQty`). */
+export function forecastDigits(v) {
+  return isNum(v) && Math.abs(v) >= 100 ? 0 : 1;
+}
+export function formatForecastQty(v, unit, { explicit = false } = {}) {
+  return formatQty(v, unit, { max: forecastDigits(v), explicit });
 }
 
 /** Quantité commandable : AUCUN arrondi d'affichage (jusqu'à 6 décimales, la valeur exacte du serveur). */
@@ -71,7 +84,7 @@ export function formatMoney(v, currency, { max = 2 } = {}) {
   if (code && ISO.test(code)) {
     try {
       const s = new Intl.NumberFormat(LOCALE, { style: "currency", currency: code, maximumFractionDigits: max })
-        .format(Math.abs(v)).replace(/\u202f(?=\D)/g, NBSP);       // D-M06-40
+        .format(Math.abs(v)).replace(/\u202f/g, NBSP);       // D-M06-40 ; M06-L10-BIS : milliers compris
       return v < 0 ? MINUS + s : s;
     } catch { /* code refusé par le navigateur : traité comme inconnu */ }
   }
@@ -103,4 +116,16 @@ export function byUnitThen(cmp, unit = (r) => r.unit) {
 /** M06-L07 : « Motif.; Autre motif. » → « Motif ; Autre motif. » (motifs joints par le serveur après un point). */
 export function tidyJoin(s) {
   return String(s ?? "").replace(/\.\s*;\s*/g, " ; ");
+}
+
+/** M06-L10-BIS (UX-114) : dans un texte DÉJÀ échappé venant du serveur, une date ISO « 2027-01-01 » est présentée en
+ *  français (« 1 janv. 2027 ») ; la valeur technique d'origine reste dans `datetime` et l'info-bulle. Le texte source
+ *  (moteur de correspondance M03) n'est pas modifié. Une chaîne qui n'est pas une date valide reste telle quelle. */
+const DF_FR = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export function isoDatesFr(escaped) {
+  return String(escaped ?? "").replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => {
+    const t = Date.UTC(+y, +mo - 1, +d);
+    const ok = +mo >= 1 && +mo <= 12 && new Date(t).getUTCDate() === +d;
+    return ok ? `<time datetime="${m}" title="${m}">${DF_FR.format(t)}</time>` : m;
+  });
 }

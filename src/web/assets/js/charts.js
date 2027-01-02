@@ -268,6 +268,11 @@ export function projectionChart(el, { days, unit = "", decisionDate = null, firs
   // valeurs toutes entières (pièces…) : graduations entières ; tout à 0 : axe 0 → 1 sans décimales inventées
   const vals = days.flatMap((d) => [d.obs, d.proj, d.scen]).filter((x) => typeof x === "number");
   const ints = vals.length > 0 && vals.every(Number.isInteger) && (minimum == null || Number.isInteger(minimum));
+  // M06-L11 (§2.3) : un texte n'est écrit dans une zone que si elle est seule de son espèce ; répétées (semaines coupées
+  // par les jours fermés), elles sont nommées une fois par la légende. La première rupture est nommée et datée.
+  const closed = ranges((d) => d.open === "ferme"), unknown = ranges((d) => d.inProj && d.proj == null);
+  const zoneLabel = (list, color) => ({ show: list.length === 1, color, fontSize: 10, position: "insideTop" });
+  const riskOnDecision = firstRisk && firstRisk === decisionDate;
   return mount(el, (t) => ({
     ...base(t),
     grid: { left: 8, right: 16, top: 26, bottom: 8, containLabel: true },
@@ -294,18 +299,18 @@ export function projectionChart(el, { days, unit = "", decisionDate = null, firs
         markPoint: current ? { silent: true, symbol: "circle", symbolSize: 14, itemStyle: { color: t.s1, borderColor: t.surface, borderWidth: 3 },
           label: { show: false }, data: [{ coord: [current.date, current.y] }] } : undefined,
         markArea: { silent: true, data: [
-          ...ranges((d) => d.open === "ferme").map(([a, b]) => [{ name: "Fermé", xAxis: dates[a], itemStyle: { color: alpha(t.ink3, 0.12) },
-            label: { color: t.ink3, fontSize: 10, position: "insideTop" } }, { xAxis: dates[b] }]),
-          ...ranges((d) => d.inProj && d.proj == null).map(([a, b]) => [{ name: "Projection inconnue", xAxis: dates[a],
-            itemStyle: { color: alpha(na, 0.14) }, label: { color: t.ink3, fontSize: 10, position: "insideTop" } }, { xAxis: dates[b] }]),
+          ...closed.map(([a, b]) => [{ name: "Fermé", xAxis: dates[a], itemStyle: { color: alpha(t.ink3, 0.24), borderColor: alpha(t.ink3, 0.45), borderWidth: 1, borderType: "dashed" },
+            label: zoneLabel(closed, t.ink3) }, { xAxis: dates[b] }]),
+          ...unknown.map(([a, b]) => [{ name: "Projection inconnue", xAxis: dates[a],
+            itemStyle: { color: alpha(na, 0.14) }, label: zoneLabel(unknown, t.ink3) }, { xAxis: dates[b] }]),
         ] },
         markLine: { silent: true, symbol: "none", label: { color: t.ink3, fontSize: 11, formatter: (p) => p.name },
           data: [
             // étiquettes horizontales au-dessus du tracé ; la rupture projetée (pointillés) est nommée dans la légende
-            ...(decisionDate && dates.includes(decisionDate) ? [{ name: "Décision", xAxis: decisionDate, lineStyle: { color: t.ink3, type: "solid", width: 1 }, label: { position: "end", rotate: 0 } }] : []),
+            ...(decisionDate && dates.includes(decisionDate) ? [{ name: riskOnDecision ? "Décision · rupture projetée" : "Décision", xAxis: decisionDate, lineStyle: { color: riskOnDecision ? crit : t.ink3, type: riskOnDecision ? "dotted" : "solid", width: riskOnDecision ? 2 : 1 }, label: { position: "end", rotate: 0 } }] : []),
             ...days.filter((d) => d.rc > 0).map((d) => ({ name: "Réception", xAxis: d.date, lineStyle: { color: t.ink2, type: "solid", width: 1 }, label: { show: false } })),
             ...days.filter((d) => d.rp > 0 && !(d.rc > 0)).map((d) => ({ name: "Réception prévue", xAxis: d.date, lineStyle: { color: t.ink3, type: "dashed", width: 1 }, label: { show: false } })),
-            ...(firstRisk && dates.includes(firstRisk) ? [{ name: "Rupture projetée", xAxis: firstRisk, lineStyle: { type: "dotted", color: crit, width: 2 }, label: { show: false } }] : []),
+            ...(firstRisk && dates.includes(firstRisk) && !riskOnDecision ? [{ name: `1re rupture · ${dateShort(firstRisk)}`, xAxis: firstRisk, lineStyle: { type: "dotted", color: crit, width: 2 }, label: { position: "end", rotate: 0, color: t.ink, fontWeight: 600 } }] : []),   // texte en encre (UX-134) ; la ligne porte la couleur critique
             { name: "0", yAxis: 0, lineStyle: { color: t.ink3, width: 1 }, label: { show: false } },
             ...(minimum != null ? [{ name: "Stock minimal (hypothèse)", yAxis: minimum, lineStyle: { type: "dashed", color: t.ink3 }, label: { position: "insideEndTop" } }] : []),
           ] } },
@@ -313,7 +318,7 @@ export function projectionChart(el, { days, unit = "", decisionDate = null, firs
         lineStyle: { width: 2, type: "dashed", color: t.s2 }, itemStyle: { color: t.s2 }, emphasis: { disabled: true },
         markArea: { silent: true, data: ranges((d) => d.short > 0).map(([a, b]) => [{ name: shortName, xAxis: dates[a],
           itemStyle: { color: alpha(crit, 0.13), borderColor: alpha(crit, 0.5), borderWidth: 1 },
-          label: { color: t.ink, fontSize: 10.5, position: "insideTop" } }, { xAxis: dates[b] }]) } },
+          label: { show: false } }, { xAxis: dates[b] }]) } },
       ...(hasScen ? [{ name: "Scénario", type: "line", data: days.map((d) => d.scen), showSymbol: false, symbolSize: 8,
         lineStyle: { width: 2, color: t.s3 }, itemStyle: { color: t.s3 }, emphasis: { disabled: true } }] : []),
     ],

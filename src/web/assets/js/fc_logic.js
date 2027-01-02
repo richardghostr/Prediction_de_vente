@@ -9,7 +9,7 @@ export const METHOD = {
   modele: { short: "Modèle", tone: "" },
   historique_serie: { short: "Repli : niveau récent", tone: "warning" },
   meme_produit_autres_magasins: { short: "Repli : autres magasins", tone: "warning" },
-  zero_observe: { short: "Nulle (règle Z1)", tone: "info" },
+  zero_observe: { short: "Nulle (longue absence de vente)", tone: "info" },   // M06-L10-BIS : « Z1 » réservé au mode expert
   fermeture: { short: "Jour fermé", tone: "" },
   non_declare: { short: "Non déclarée", tone: "" },
   abstention: { short: "Indisponible", tone: "critical" },
@@ -19,7 +19,7 @@ export const FALLBACK = ["historique_serie", "meme_produit_autres_magasins"];
 export const REVIEW = {
   abstention: { title: "Prévision indisponible", text: "Aucune prévision : ni historique observé ni référence comparable. Ce n'est pas un zéro." },
   repli: { title: "Prévision de repli", text: "Le modèle ne pouvait pas prévoir ces séries : un niveau récent les remplace (méthode déclarée)." },
-  z1: { title: "Prévision nulle (règle Z1)", text: "Aucune vente observée sur 56 jours. Une longue absence de vente ne prouve pas l'arrêt du produit." },
+  z1: { title: "Prévision nulle : longue absence de vente", text: "Aucune vente observée sur 56 jours. Une longue absence de vente ne prouve pas l'arrêt du produit." },
   evolution: { title: "Forte évolution attendue", text: "Écart d'au moins ±50 % avec la même durée juste avant (seuil d'affichage, pas un niveau de risque)." },
   promotion: { title: "Promotion déclarée", text: "Une promotion de votre plan tombe dans la période." },
 };
@@ -68,7 +68,7 @@ export function methodFilterValues(rows, abstained = []) {
   if (abstained.length) set.add("abstention");
   return ["modele", "repli", "zero_observe", "fermeture", "non_declare", "abstention"].filter((k) => set.has(k));
 }
-export const METHOD_FILTER_LABEL = { modele: "Prévision du modèle", repli: "Prévision de repli", zero_observe: "Nulle (règle Z1)",
+export const METHOD_FILTER_LABEL = { modele: "Prévision du modèle", repli: "Prévision de repli", zero_observe: "Nulle (longue absence de vente)",
   fermeture: "Jours fermés", non_declare: "Méthode non déclarée", abstention: "Prévision indisponible" };
 export function rowMatchesMethod(r, f) {
   if (!f) return true;
@@ -198,6 +198,13 @@ export function previousWindow(hist, H, end) {
 /** Comparaison prévision / période précédente : `comparable` (période complète, base > 0), `partielle` (des jours
  *  manquent : l'écart arithmétique sur les valeurs disponibles est donné À PART, jamais comme une évolution),
  *  `indisponible` (aucune vente connue, ou base nulle). */
+/** M06-L10-G : somme de quantités connues ; un seul jour inconnu rend le total inconnu (jamais compté pour 0). */
+export function sumKnown(values) {
+  let s = 0;
+  for (const v of values) { if (typeof v !== "number" || !Number.isFinite(v)) return null; s += v; }
+  return values.length ? s : null;
+}
+
 export function compareToPrevious(total, pw) {
   if (total == null || !pw || !pw.observed) return { kind: "indisponible", pct: null, arith: null };
   const arith = pw.sum > 0 ? (total - pw.sum) / pw.sum : null;

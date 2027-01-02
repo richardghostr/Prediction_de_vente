@@ -1,0 +1,6072 @@
+{
+ "protocole": "docs/module_06/PROTOCOLE_MEMOIRE_L10_BIS.md",
+ "genere": "2027-01-01T22:30:02.177Z",
+ "executions": [
+  {
+   "file": "mem_run1.json",
+   "valid": true,
+   "free_ram_mib_start": 1780,
+   "heap": {
+    "froid": 4.332,
+    "point0": 5.995,
+    "med_100_150": 7.862,
+    "med_450_500": 8.2285,
+    "G": 0.0466
+   },
+   "C2": {
+    "nodes_100_150": 1732,
+    "nodes_450_500": 1732,
+    "ok": true
+   },
+   "C3": {
+    "max_documents": 2,
+    "max_charts": 1,
+    "ok": false
+   },
+   "C4": {
+    "listeners_100_150": 53,
+    "listeners_450_500": 53,
+    "ok": true
+   },
+   "C6": {
+    "nav_ms_100_150": 63,
+    "nav_ms_450_500": 63,
+    "ok": true
+   },
+   "renderer_mib": {
+    "point0": 260.7,
+    "n500": 148
+   }
+  },
+  {
+   "file": "mem_run2.json",
+   "valid": true,
+   "free_ram_mib_start": 1437,
+   "heap": {
+    "froid": 4.328,
+    "point0": 5.973,
+    "med_100_150": 7.866,
+    "med_450_500": 8.225999999999999,
+    "G": 0.0458
+   },
+   "C2": {
+    "nodes_100_150": 1732,
+    "nodes_450_500": 1732,
+    "ok": true
+   },
+   "C3": {
+    "max_documents": 2,
+    "max_charts": 1,
+    "ok": false
+   },
+   "C4": {
+    "listeners_100_150": 53,
+    "listeners_450_500": 53,
+    "ok": true
+   },
+   "C6": {
+    "nav_ms_100_150": 74,
+    "nav_ms_450_500": 62,
+    "ok": true
+   },
+   "renderer_mib": {
+    "point0": 253.4,
+    "n500": 153.4
+   }
+  },
+  {
+   "file": "mem_run3.json",
+   "valid": true,
+   "free_ram_mib_start": 1377,
+   "heap": {
+    "froid": 4.332,
+    "point0": 5.973,
+    "med_100_150": 7.864,
+    "med_450_500": 8.34,
+    "G": 0.0605
+   },
+   "C2": {
+    "nodes_100_150": 1732,
+    "nodes_450_500": 1732,
+    "ok": true
+   },
+   "C3": {
+    "max_documents": 2,
+    "max_charts": 1,
+    "ok": false
+   },
+   "C4": {
+    "listeners_100_150": 53,
+    "listeners_450_500": 53,
+    "ok": true
+   },
+   "C6": {
+    "nav_ms_100_150": 75,
+    "nav_ms_450_500": 72,
+    "ok": true
+   },
+   "renderer_mib": {
+    "point0": 250.2,
+    "n500": 153.8
+   }
+  }
+ ],
+ "C1": {
+  "G_mediane": 0.0466,
+  "ok": true
+ },
+ "C2": {
+  "ok": true
+ },
+ "C3": {
+  "ok": false
+ },
+ "C4": {
+  "ok": true
+ },
+ "C6": {
+  "ok": true
+ },
+ "diagnostic": {
+  "valide": true,
+  "tas_100_mib": {
+   "synthetic": 0,
+   "native": 7.565,
+   "string": 0.444,
+   "object shape": 0.699,
+   "code": 5.079,
+   "array": 0.409,
+   "number": 0.027,
+   "symbol": 0,
+   "closure": 0.288,
+   "object": 0.254,
+   "concatenated string": 0.059,
+   "regexp": 0.001
+  },
+  "tas_500_mib": {
+   "synthetic": 0,
+   "native": 7.933,
+   "string": 0.444,
+   "object shape": 0.695,
+   "code": 5.581,
+   "array": 0.409,
+   "number": 0.027,
+   "symbol": 0,
+   "closure": 0.288,
+   "object": 0.253,
+   "concatenated string": 0.059,
+   "regexp": 0.001
+  },
+  "croissance_par_categorie_mib": {
+   "synthetic": 0,
+   "native": 0.368,
+   "string": 0,
+   "object shape": -0.004,
+   "code": 0.502,
+   "array": 0,
+   "number": 0,
+   "symbol": 0,
+   "closure": 0,
+   "object": -0.001,
+   "concatenated string": 0,
+   "regexp": 0
+  },
+  "detaches": {
+   "n100": 0,
+   "n500": 0
+  },
+  "minuteries_observateurs": {
+   "n100": {
+    "timeouts": 0,
+    "intervals": 0,
+    "observers_alive": 1,
+    "window_document_listeners": 14
+   },
+   "n500": {
+    "timeouts": 0,
+    "intervals": 0,
+    "observers_alive": 1,
+    "window_document_listeners": 14
+   }
+  },
+  "C3_detaches_ok": true,
+  "C4_minuteries_ok": true,
+  "espace_quitte": {
+   "PIECE-RARE": 2,
+   "FROM-KG": 2,
+   "recette-l10-supermarche-2": 9
+  }
+ },
+ "C5_chemins": {
+  "snapshot": "run4_apres_changement_espace.heapsnapshot (instantané non versionné)",
+  "markers": {
+   "PIECE-RARE": {
+    "strings": 2,
+    "samples": [
+     {
+      "value": "recette-l10-supermarche-2|PIECE-RARE",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|PIECE-RARE ←[internal:29]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|PIECE-RARE ←[internal:29]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "Article PIECE-RARE — yaourts (l10f)",
+      "paths": [
+       [
+        "string:Article PIECE-RARE — yaourts (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:30]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[internal:extension]",
+        "object:system / Context / scope @56599 ←[internal:context]",
+        "closure:render ←[internal:value]",
+        "native:system / Cell"
+       ],
+       [
+        "string:Article PIECE-RARE — yaourts (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:30]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[internal:extension]",
+        "object:system / Context / scope @56599 ←[internal:context]",
+        "closure:pageHorizon ←[internal:value]",
+        "native:system / Cell"
+       ],
+       [
+        "string:Article PIECE-RARE — yaourts (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:30]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[hidden[0]]",
+        "object shape:system / PrototypeInfo ←[internal:prototype_info]",
+        "object shape:system / Map"
+       ],
+       [
+        "string:Article PIECE-RARE — yaourts (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:30]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:get"
+       ]
+      ]
+     }
+    ]
+   },
+   "FROM-KG": {
+    "strings": 2,
+    "samples": [
+     {
+      "value": "recette-l10-supermarche-2|FROM-KG",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|FROM-KG ←[internal:11]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|FROM-KG ←[internal:11]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "Article FROM-KG — bœuf (l10f)",
+      "paths": [
+       [
+        "string:Article FROM-KG — bœuf (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:12]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[internal:extension]",
+        "object:system / Context / scope @56599 ←[internal:context]",
+        "closure:render ←[internal:value]",
+        "native:system / Cell"
+       ],
+       [
+        "string:Article FROM-KG — bœuf (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:12]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[internal:extension]",
+        "object:system / Context / scope @56599 ←[internal:context]",
+        "closure:pageHorizon ←[internal:value]",
+        "native:system / Cell"
+       ],
+       [
+        "string:Article FROM-KG — bœuf (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:12]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[hidden[0]]",
+        "object shape:system / PrototypeInfo ←[internal:prototype_info]",
+        "object shape:system / Map"
+       ],
+       [
+        "string:Article FROM-KG — bœuf (l10f) ←[property:label]",
+        "object:Object ←[property:item]",
+        "object:Object ←[internal:12]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:get"
+       ]
+      ]
+     }
+    ]
+   },
+   "recette-l10-supermarche-2": {
+    "strings": 9,
+    "samples": [
+     {
+      "value": "recette-l10-supermarche-2|YAOURT",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|YAOURT ←[internal:17]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|YAOURT ←[internal:17]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "recette-l10-supermarche-2|007",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|007 ←[internal:20]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|007 ←[internal:20]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "recette-l10-supermarche-2|BEURRE",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|BEURRE ←[internal:23]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|BEURRE ←[internal:23]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "recette-l10-supermarche-2|FROM-KG",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|FROM-KG ←[internal:11]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|FROM-KG ←[internal:11]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "recette-l10-supermarche-2|PROMO-1",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|PROMO-1 ←[internal:26]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|PROMO-1 ←[internal:26]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     },
+     {
+      "value": "recette-l10-supermarche-2|PIECE-RARE",
+      "paths": [
+       [
+        "string:recette-l10-supermarche-2|PIECE-RARE ←[internal:29]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:decorate ←[internal:value]",
+        "native:system / Cell ←[internal:1]",
+        "array: ←[hidden[6]]",
+        "native:system / SourceTextModule ←[internal:1]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ],
+       [
+        "string:recette-l10-supermarche-2|PIECE-RARE ←[internal:29]",
+        "array: ←[internal:table]",
+        "object:Map ←[context:cache]",
+        "object:system / Context / scope @63111 ←[internal:context]",
+        "closure:classPath ←[internal:value]",
+        "native:system / Cell ←[internal:11]",
+        "array: ←[hidden[7]]",
+        "native:system / SourceTextModule ←[internal:4]",
+        "array: ←[hidden[8]]",
+        "native:system / SourceTextModule ←[hidden[0]]",
+        "object:Module ←[context:m]",
+        "object:system / Context / scope @56713 ←[internal:context]",
+        "closure:select ←[property:select]",
+        "object:Object ←[property:mod]",
+        "object:Object"
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "campagne_longue": {
+  "protocol": "PROTOCOLE_MEMOIRE_L10_BIS.md",
+  "run": "5",
+  "mode": "mesure",
+  "navs": 1000,
+  "space": "recette-l10-supermarche-2",
+  "space2": "boulangerie-les-delices-de-letang-zoe-sn",
+  "started": "2027-01-01T22:14:20.832Z",
+  "points": [
+   {
+    "point": "froid",
+    "t": "2027-01-01T22:14:25.136Z",
+    "heap_no_gc_mib": 5.733,
+    "heap_gc_mib": 4.356,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 245.1
+   },
+   {
+    "point": "0",
+    "t": "2027-01-01T22:14:29.475Z",
+    "heap_no_gc_mib": 7.614,
+    "heap_gc_mib": 5.998,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 250.9
+   },
+   {
+    "point": "10",
+    "t": "2027-01-01T22:14:34.141Z",
+    "heap_no_gc_mib": 8.742,
+    "heap_gc_mib": 6.705,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 261.8
+   },
+   {
+    "point": "25",
+    "t": "2027-01-01T22:14:39.056Z",
+    "heap_no_gc_mib": 12.289,
+    "heap_gc_mib": 7.165,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 187.8
+   },
+   {
+    "point": "50",
+    "t": "2027-01-01T22:14:45.212Z",
+    "heap_no_gc_mib": 9.809,
+    "heap_gc_mib": 7.659,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 195.4
+   },
+   {
+    "point": "100",
+    "t": "2027-01-01T22:14:53.808Z",
+    "heap_no_gc_mib": 15.74,
+    "heap_gc_mib": 7.847,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 139.7
+   },
+   {
+    "point": "110",
+    "t": "2027-01-01T22:14:58.167Z",
+    "heap_no_gc_mib": 11.204,
+    "heap_gc_mib": 7.882,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 136.1
+   },
+   {
+    "point": "120",
+    "t": "2027-01-01T22:15:02.291Z",
+    "heap_no_gc_mib": 9.512,
+    "heap_gc_mib": 7.9,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 136.4
+   },
+   {
+    "point": "130",
+    "t": "2027-01-01T22:15:06.683Z",
+    "heap_no_gc_mib": 12.455,
+    "heap_gc_mib": 7.921,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 136.7
+   },
+   {
+    "point": "140",
+    "t": "2027-01-01T22:15:11.029Z",
+    "heap_no_gc_mib": 9.813,
+    "heap_gc_mib": 7.952,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 136.2
+   },
+   {
+    "point": "150",
+    "t": "2027-01-01T22:15:15.229Z",
+    "heap_no_gc_mib": 9.626,
+    "heap_gc_mib": 7.968,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 136.6
+   },
+   {
+    "point": "200",
+    "t": "2027-01-01T22:15:24.324Z",
+    "heap_no_gc_mib": 12.552,
+    "heap_gc_mib": 8.106,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 142.2
+   },
+   {
+    "point": "300",
+    "t": "2027-01-01T22:15:38.427Z",
+    "heap_no_gc_mib": 13.278,
+    "heap_gc_mib": 8.108,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 148.3
+   },
+   {
+    "point": "450",
+    "t": "2027-01-01T22:15:58.134Z",
+    "heap_no_gc_mib": 12.786,
+    "heap_gc_mib": 8.247,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 152.8
+   },
+   {
+    "point": "460",
+    "t": "2027-01-01T22:16:02.631Z",
+    "heap_no_gc_mib": 12.706,
+    "heap_gc_mib": 8.263,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 152.2
+   },
+   {
+    "point": "470",
+    "t": "2027-01-01T22:16:06.942Z",
+    "heap_no_gc_mib": 10.197,
+    "heap_gc_mib": 8.288,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 151.5
+   },
+   {
+    "point": "480",
+    "t": "2027-01-01T22:16:11.184Z",
+    "heap_no_gc_mib": 9.874,
+    "heap_gc_mib": 8.294,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 151.9
+   },
+   {
+    "point": "490",
+    "t": "2027-01-01T22:16:15.426Z",
+    "heap_no_gc_mib": 12.687,
+    "heap_gc_mib": 8.329,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 153.7
+   },
+   {
+    "point": "500",
+    "t": "2027-01-01T22:16:19.905Z",
+    "heap_no_gc_mib": 10.383,
+    "heap_gc_mib": 8.45,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 152.8
+   },
+   {
+    "point": "1000",
+    "t": "2027-01-01T22:17:16.602Z",
+    "heap_no_gc_mib": 23.741,
+    "heap_gc_mib": 8.677,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 175.2
+   },
+   {
+    "point": "inactif",
+    "t": "2027-01-01T22:19:19.762Z",
+    "heap_no_gc_mib": 8.682,
+    "heap_gc_mib": 8.677,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 174.3
+   },
+   {
+    "point": "retour",
+    "t": "2027-01-01T22:20:30.591Z",
+    "heap_no_gc_mib": 10.183,
+    "heap_gc_mib": 8.521,
+    "documents": 2,
+    "nodes": 1777,
+    "js_listeners": 53,
+    "elements": 761,
+    "charts_attached": 1,
+    "renderer_private_mib": 172.3
+   },
+   {
+    "point": "deconnexion",
+    "t": "2027-01-01T22:20:35.192Z",
+    "heap_no_gc_mib": 8.882,
+    "heap_gc_mib": 8.781,
+    "documents": 3,
+    "nodes": 1906,
+    "js_listeners": 64,
+    "elements": 57,
+    "charts_attached": 0,
+    "renderer_private_mib": 159.5
+   }
+  ],
+  "nav_ms": [
+   [
+    1,
+    "forecasts",
+    74
+   ],
+   [
+    2,
+    "stocks",
+    297
+   ],
+   [
+    3,
+    "catalog",
+    74
+   ],
+   [
+    4,
+    "sales",
+    96
+   ],
+   [
+    5,
+    "data",
+    69
+   ],
+   [
+    6,
+    "dashboard",
+    72
+   ],
+   [
+    7,
+    "forecasts",
+    61
+   ],
+   [
+    8,
+    "stocks",
+    267
+   ],
+   [
+    9,
+    "catalog",
+    64
+   ],
+   [
+    10,
+    "sales",
+    101
+   ],
+   [
+    11,
+    "data",
+    69
+   ],
+   [
+    12,
+    "dashboard",
+    65
+   ],
+   [
+    13,
+    "forecasts",
+    65
+   ],
+   [
+    14,
+    "stocks",
+    281
+   ],
+   [
+    15,
+    "catalog",
+    69
+   ],
+   [
+    16,
+    "sales",
+    182
+   ],
+   [
+    17,
+    "data",
+    59
+   ],
+   [
+    18,
+    "dashboard",
+    75
+   ],
+   [
+    19,
+    "forecasts",
+    74
+   ],
+   [
+    20,
+    "stocks",
+    277
+   ],
+   [
+    21,
+    "catalog",
+    63
+   ],
+   [
+    22,
+    "sales",
+    169
+   ],
+   [
+    23,
+    "data",
+    59
+   ],
+   [
+    24,
+    "dashboard",
+    64
+   ],
+   [
+    25,
+    "forecasts",
+    77
+   ],
+   [
+    26,
+    "stocks",
+    277
+   ],
+   [
+    27,
+    "catalog",
+    73
+   ],
+   [
+    28,
+    "sales",
+    98
+   ],
+   [
+    29,
+    "data",
+    66
+   ],
+   [
+    30,
+    "dashboard",
+    60
+   ],
+   [
+    31,
+    "forecasts",
+    73
+   ],
+   [
+    32,
+    "stocks",
+    288
+   ],
+   [
+    33,
+    "catalog",
+    62
+   ],
+   [
+    34,
+    "sales",
+    95
+   ],
+   [
+    35,
+    "data",
+    69
+   ],
+   [
+    36,
+    "dashboard",
+    60
+   ],
+   [
+    37,
+    "forecasts",
+    61
+   ],
+   [
+    38,
+    "stocks",
+    270
+   ],
+   [
+    39,
+    "catalog",
+    70
+   ],
+   [
+    40,
+    "sales",
+    167
+   ],
+   [
+    41,
+    "data",
+    62
+   ],
+   [
+    42,
+    "dashboard",
+    77
+   ],
+   [
+    43,
+    "forecasts",
+    61
+   ],
+   [
+    44,
+    "stocks",
+    277
+   ],
+   [
+    45,
+    "catalog",
+    68
+   ],
+   [
+    46,
+    "sales",
+    97
+   ],
+   [
+    47,
+    "data",
+    71
+   ],
+   [
+    48,
+    "dashboard",
+    62
+   ],
+   [
+    49,
+    "forecasts",
+    60
+   ],
+   [
+    50,
+    "stocks",
+    275
+   ],
+   [
+    51,
+    "catalog",
+    69
+   ],
+   [
+    52,
+    "sales",
+    103
+   ],
+   [
+    53,
+    "data",
+    68
+   ],
+   [
+    54,
+    "dashboard",
+    61
+   ],
+   [
+    55,
+    "forecasts",
+    61
+   ],
+   [
+    56,
+    "stocks",
+    289
+   ],
+   [
+    57,
+    "catalog",
+    72
+   ],
+   [
+    58,
+    "sales",
+    91
+   ],
+   [
+    59,
+    "data",
+    75
+   ],
+   [
+    60,
+    "dashboard",
+    68
+   ],
+   [
+    61,
+    "forecasts",
+    69
+   ],
+   [
+    62,
+    "stocks",
+    284
+   ],
+   [
+    63,
+    "catalog",
+    62
+   ],
+   [
+    64,
+    "sales",
+    86
+   ],
+   [
+    65,
+    "data",
+    75
+   ],
+   [
+    66,
+    "dashboard",
+    68
+   ],
+   [
+    67,
+    "forecasts",
+    73
+   ],
+   [
+    68,
+    "stocks",
+    269
+   ],
+   [
+    69,
+    "catalog",
+    76
+   ],
+   [
+    70,
+    "sales",
+    88
+   ],
+   [
+    71,
+    "data",
+    81
+   ],
+   [
+    72,
+    "dashboard",
+    62
+   ],
+   [
+    73,
+    "forecasts",
+    62
+   ],
+   [
+    74,
+    "stocks",
+    284
+   ],
+   [
+    75,
+    "catalog",
+    62
+   ],
+   [
+    76,
+    "sales",
+    88
+   ],
+   [
+    77,
+    "data",
+    64
+   ],
+   [
+    78,
+    "dashboard",
+    71
+   ],
+   [
+    79,
+    "forecasts",
+    71
+   ],
+   [
+    80,
+    "stocks",
+    284
+   ],
+   [
+    81,
+    "catalog",
+    62
+   ],
+   [
+    82,
+    "sales",
+    83
+   ],
+   [
+    83,
+    "data",
+    71
+   ],
+   [
+    84,
+    "dashboard",
+    65
+   ],
+   [
+    85,
+    "forecasts",
+    63
+   ],
+   [
+    86,
+    "stocks",
+    283
+   ],
+   [
+    87,
+    "catalog",
+    68
+   ],
+   [
+    88,
+    "sales",
+    92
+   ],
+   [
+    89,
+    "data",
+    70
+   ],
+   [
+    90,
+    "dashboard",
+    61
+   ],
+   [
+    91,
+    "forecasts",
+    61
+   ],
+   [
+    92,
+    "stocks",
+    271
+   ],
+   [
+    93,
+    "catalog",
+    59
+   ],
+   [
+    94,
+    "sales",
+    92
+   ],
+   [
+    95,
+    "data",
+    71
+   ],
+   [
+    96,
+    "dashboard",
+    63
+   ],
+   [
+    97,
+    "forecasts",
+    60
+   ],
+   [
+    98,
+    "stocks",
+    280
+   ],
+   [
+    99,
+    "catalog",
+    61
+   ],
+   [
+    100,
+    "sales",
+    165
+   ],
+   [
+    101,
+    "data",
+    73
+   ],
+   [
+    102,
+    "dashboard",
+    74
+   ],
+   [
+    103,
+    "forecasts",
+    62
+   ],
+   [
+    104,
+    "stocks",
+    278
+   ],
+   [
+    105,
+    "catalog",
+    70
+   ],
+   [
+    106,
+    "sales",
+    91
+   ],
+   [
+    107,
+    "data",
+    68
+   ],
+   [
+    108,
+    "dashboard",
+    61
+   ],
+   [
+    109,
+    "forecasts",
+    62
+   ],
+   [
+    110,
+    "stocks",
+    276
+   ],
+   [
+    111,
+    "catalog",
+    71
+   ],
+   [
+    112,
+    "sales",
+    97
+   ],
+   [
+    113,
+    "data",
+    77
+   ],
+   [
+    114,
+    "dashboard",
+    71
+   ],
+   [
+    115,
+    "forecasts",
+    61
+   ],
+   [
+    116,
+    "stocks",
+    271
+   ],
+   [
+    117,
+    "catalog",
+    72
+   ],
+   [
+    118,
+    "sales",
+    90
+   ],
+   [
+    119,
+    "data",
+    68
+   ],
+   [
+    120,
+    "dashboard",
+    59
+   ],
+   [
+    121,
+    "forecasts",
+    72
+   ],
+   [
+    122,
+    "stocks",
+    273
+   ],
+   [
+    123,
+    "catalog",
+    73
+   ],
+   [
+    124,
+    "sales",
+    100
+   ],
+   [
+    125,
+    "data",
+    70
+   ],
+   [
+    126,
+    "dashboard",
+    70
+   ],
+   [
+    127,
+    "forecasts",
+    64
+   ],
+   [
+    128,
+    "stocks",
+    286
+   ],
+   [
+    129,
+    "catalog",
+    61
+   ],
+   [
+    130,
+    "sales",
+    88
+   ],
+   [
+    131,
+    "data",
+    60
+   ],
+   [
+    132,
+    "dashboard",
+    63
+   ],
+   [
+    133,
+    "forecasts",
+    64
+   ],
+   [
+    134,
+    "stocks",
+    277
+   ],
+   [
+    135,
+    "catalog",
+    61
+   ],
+   [
+    136,
+    "sales",
+    94
+   ],
+   [
+    137,
+    "data",
+    74
+   ],
+   [
+    138,
+    "dashboard",
+    62
+   ],
+   [
+    139,
+    "forecasts",
+    62
+   ],
+   [
+    140,
+    "stocks",
+    273
+   ],
+   [
+    141,
+    "catalog",
+    61
+   ],
+   [
+    142,
+    "sales",
+    98
+   ],
+   [
+    143,
+    "data",
+    67
+   ],
+   [
+    144,
+    "dashboard",
+    77
+   ],
+   [
+    145,
+    "forecasts",
+    71
+   ],
+   [
+    146,
+    "stocks",
+    273
+   ],
+   [
+    147,
+    "catalog",
+    69
+   ],
+   [
+    148,
+    "sales",
+    93
+   ],
+   [
+    149,
+    "data",
+    68
+   ],
+   [
+    150,
+    "dashboard",
+    68
+   ],
+   [
+    151,
+    "forecasts",
+    70
+   ],
+   [
+    152,
+    "stocks",
+    281
+   ],
+   [
+    153,
+    "catalog",
+    65
+   ],
+   [
+    154,
+    "sales",
+    98
+   ],
+   [
+    155,
+    "data",
+    69
+   ],
+   [
+    156,
+    "dashboard",
+    60
+   ],
+   [
+    157,
+    "forecasts",
+    69
+   ],
+   [
+    158,
+    "stocks",
+    276
+   ],
+   [
+    159,
+    "catalog",
+    70
+   ],
+   [
+    160,
+    "sales",
+    93
+   ],
+   [
+    161,
+    "data",
+    65
+   ],
+   [
+    162,
+    "dashboard",
+    63
+   ],
+   [
+    163,
+    "forecasts",
+    71
+   ],
+   [
+    164,
+    "stocks",
+    278
+   ],
+   [
+    165,
+    "catalog",
+    63
+   ],
+   [
+    166,
+    "sales",
+    97
+   ],
+   [
+    167,
+    "data",
+    74
+   ],
+   [
+    168,
+    "dashboard",
+    62
+   ],
+   [
+    169,
+    "forecasts",
+    77
+   ],
+   [
+    170,
+    "stocks",
+    286
+   ],
+   [
+    171,
+    "catalog",
+    62
+   ],
+   [
+    172,
+    "sales",
+    93
+   ],
+   [
+    173,
+    "data",
+    68
+   ],
+   [
+    174,
+    "dashboard",
+    61
+   ],
+   [
+    175,
+    "forecasts",
+    77
+   ],
+   [
+    176,
+    "stocks",
+    280
+   ],
+   [
+    177,
+    "catalog",
+    58
+   ],
+   [
+    178,
+    "sales",
+    88
+   ],
+   [
+    179,
+    "data",
+    67
+   ],
+   [
+    180,
+    "dashboard",
+    61
+   ],
+   [
+    181,
+    "forecasts",
+    67
+   ],
+   [
+    182,
+    "stocks",
+    273
+   ],
+   [
+    183,
+    "catalog",
+    75
+   ],
+   [
+    184,
+    "sales",
+    182
+   ],
+   [
+    185,
+    "data",
+    68
+   ],
+   [
+    186,
+    "dashboard",
+    61
+   ],
+   [
+    187,
+    "forecasts",
+    79
+   ],
+   [
+    188,
+    "stocks",
+    303
+   ],
+   [
+    189,
+    "catalog",
+    72
+   ],
+   [
+    190,
+    "sales",
+    174
+   ],
+   [
+    191,
+    "data",
+    64
+   ],
+   [
+    192,
+    "dashboard",
+    73
+   ],
+   [
+    193,
+    "forecasts",
+    70
+   ],
+   [
+    194,
+    "stocks",
+    281
+   ],
+   [
+    195,
+    "catalog",
+    60
+   ],
+   [
+    196,
+    "sales",
+    90
+   ],
+   [
+    197,
+    "data",
+    79
+   ],
+   [
+    198,
+    "dashboard",
+    66
+   ],
+   [
+    199,
+    "forecasts",
+    77
+   ],
+   [
+    200,
+    "stocks",
+    275
+   ],
+   [
+    201,
+    "catalog",
+    69
+   ],
+   [
+    202,
+    "sales",
+    99
+   ],
+   [
+    203,
+    "data",
+    196
+   ],
+   [
+    204,
+    "dashboard",
+    174
+   ],
+   [
+    205,
+    "forecasts",
+    67
+   ],
+   [
+    206,
+    "stocks",
+    280
+   ],
+   [
+    207,
+    "catalog",
+    63
+   ],
+   [
+    208,
+    "sales",
+    96
+   ],
+   [
+    209,
+    "data",
+    66
+   ],
+   [
+    210,
+    "dashboard",
+    71
+   ],
+   [
+    211,
+    "forecasts",
+    199
+   ],
+   [
+    212,
+    "stocks",
+    172
+   ],
+   [
+    213,
+    "catalog",
+    77
+   ],
+   [
+    214,
+    "sales",
+    85
+   ],
+   [
+    215,
+    "data",
+    68
+   ],
+   [
+    216,
+    "dashboard",
+    62
+   ],
+   [
+    217,
+    "forecasts",
+    65
+   ],
+   [
+    218,
+    "stocks",
+    292
+   ],
+   [
+    219,
+    "catalog",
+    72
+   ],
+   [
+    220,
+    "sales",
+    89
+   ],
+   [
+    221,
+    "data",
+    73
+   ],
+   [
+    222,
+    "dashboard",
+    59
+   ],
+   [
+    223,
+    "forecasts",
+    68
+   ],
+   [
+    224,
+    "stocks",
+    284
+   ],
+   [
+    225,
+    "catalog",
+    63
+   ],
+   [
+    226,
+    "sales",
+    92
+   ],
+   [
+    227,
+    "data",
+    77
+   ],
+   [
+    228,
+    "dashboard",
+    62
+   ],
+   [
+    229,
+    "forecasts",
+    62
+   ],
+   [
+    230,
+    "stocks",
+    285
+   ],
+   [
+    231,
+    "catalog",
+    61
+   ],
+   [
+    232,
+    "sales",
+    89
+   ],
+   [
+    233,
+    "data",
+    73
+   ],
+   [
+    234,
+    "dashboard",
+    63
+   ],
+   [
+    235,
+    "forecasts",
+    61
+   ],
+   [
+    236,
+    "stocks",
+    273
+   ],
+   [
+    237,
+    "catalog",
+    59
+   ],
+   [
+    238,
+    "sales",
+    98
+   ],
+   [
+    239,
+    "data",
+    69
+   ],
+   [
+    240,
+    "dashboard",
+    75
+   ],
+   [
+    241,
+    "forecasts",
+    61
+   ],
+   [
+    242,
+    "stocks",
+    276
+   ],
+   [
+    243,
+    "catalog",
+    61
+   ],
+   [
+    244,
+    "sales",
+    93
+   ],
+   [
+    245,
+    "data",
+    73
+   ],
+   [
+    246,
+    "dashboard",
+    71
+   ],
+   [
+    247,
+    "forecasts",
+    71
+   ],
+   [
+    248,
+    "stocks",
+    277
+   ],
+   [
+    249,
+    "catalog",
+    69
+   ],
+   [
+    250,
+    "sales",
+    79
+   ],
+   [
+    251,
+    "data",
+    74
+   ],
+   [
+    252,
+    "dashboard",
+    77
+   ],
+   [
+    253,
+    "forecasts",
+    60
+   ],
+   [
+    254,
+    "stocks",
+    284
+   ],
+   [
+    255,
+    "catalog",
+    69
+   ],
+   [
+    256,
+    "sales",
+    87
+   ],
+   [
+    257,
+    "data",
+    69
+   ],
+   [
+    258,
+    "dashboard",
+    71
+   ],
+   [
+    259,
+    "forecasts",
+    73
+   ],
+   [
+    260,
+    "stocks",
+    278
+   ],
+   [
+    261,
+    "catalog",
+    69
+   ],
+   [
+    262,
+    "sales",
+    91
+   ],
+   [
+    263,
+    "data",
+    69
+   ],
+   [
+    264,
+    "dashboard",
+    64
+   ],
+   [
+    265,
+    "forecasts",
+    77
+   ],
+   [
+    266,
+    "stocks",
+    284
+   ],
+   [
+    267,
+    "catalog",
+    60
+   ],
+   [
+    268,
+    "sales",
+    97
+   ],
+   [
+    269,
+    "data",
+    83
+   ],
+   [
+    270,
+    "dashboard",
+    61
+   ],
+   [
+    271,
+    "forecasts",
+    67
+   ],
+   [
+    272,
+    "stocks",
+    284
+   ],
+   [
+    273,
+    "catalog",
+    75
+   ],
+   [
+    274,
+    "sales",
+    101
+   ],
+   [
+    275,
+    "data",
+    69
+   ],
+   [
+    276,
+    "dashboard",
+    73
+   ],
+   [
+    277,
+    "forecasts",
+    76
+   ],
+   [
+    278,
+    "stocks",
+    278
+   ],
+   [
+    279,
+    "catalog",
+    62
+   ],
+   [
+    280,
+    "sales",
+    89
+   ],
+   [
+    281,
+    "data",
+    79
+   ],
+   [
+    282,
+    "dashboard",
+    62
+   ],
+   [
+    283,
+    "forecasts",
+    61
+   ],
+   [
+    284,
+    "stocks",
+    279
+   ],
+   [
+    285,
+    "catalog",
+    67
+   ],
+   [
+    286,
+    "sales",
+    92
+   ],
+   [
+    287,
+    "data",
+    71
+   ],
+   [
+    288,
+    "dashboard",
+    60
+   ],
+   [
+    289,
+    "forecasts",
+    73
+   ],
+   [
+    290,
+    "stocks",
+    281
+   ],
+   [
+    291,
+    "catalog",
+    73
+   ],
+   [
+    292,
+    "sales",
+    90
+   ],
+   [
+    293,
+    "data",
+    76
+   ],
+   [
+    294,
+    "dashboard",
+    69
+   ],
+   [
+    295,
+    "forecasts",
+    61
+   ],
+   [
+    296,
+    "stocks",
+    280
+   ],
+   [
+    297,
+    "catalog",
+    61
+   ],
+   [
+    298,
+    "sales",
+    89
+   ],
+   [
+    299,
+    "data",
+    67
+   ],
+   [
+    300,
+    "dashboard",
+    61
+   ],
+   [
+    301,
+    "forecasts",
+    64
+   ],
+   [
+    302,
+    "stocks",
+    275
+   ],
+   [
+    303,
+    "catalog",
+    64
+   ],
+   [
+    304,
+    "sales",
+    93
+   ],
+   [
+    305,
+    "data",
+    81
+   ],
+   [
+    306,
+    "dashboard",
+    60
+   ],
+   [
+    307,
+    "forecasts",
+    62
+   ],
+   [
+    308,
+    "stocks",
+    281
+   ],
+   [
+    309,
+    "catalog",
+    62
+   ],
+   [
+    310,
+    "sales",
+    88
+   ],
+   [
+    311,
+    "data",
+    82
+   ],
+   [
+    312,
+    "dashboard",
+    76
+   ],
+   [
+    313,
+    "forecasts",
+    61
+   ],
+   [
+    314,
+    "stocks",
+    284
+   ],
+   [
+    315,
+    "catalog",
+    71
+   ],
+   [
+    316,
+    "sales",
+    93
+   ],
+   [
+    317,
+    "data",
+    68
+   ],
+   [
+    318,
+    "dashboard",
+    74
+   ],
+   [
+    319,
+    "forecasts",
+    69
+   ],
+   [
+    320,
+    "stocks",
+    277
+   ],
+   [
+    321,
+    "catalog",
+    63
+   ],
+   [
+    322,
+    "sales",
+    92
+   ],
+   [
+    323,
+    "data",
+    67
+   ],
+   [
+    324,
+    "dashboard",
+    66
+   ],
+   [
+    325,
+    "forecasts",
+    60
+   ],
+   [
+    326,
+    "stocks",
+    285
+   ],
+   [
+    327,
+    "catalog",
+    67
+   ],
+   [
+    328,
+    "sales",
+    86
+   ],
+   [
+    329,
+    "data",
+    82
+   ],
+   [
+    330,
+    "dashboard",
+    63
+   ],
+   [
+    331,
+    "forecasts",
+    77
+   ],
+   [
+    332,
+    "stocks",
+    277
+   ],
+   [
+    333,
+    "catalog",
+    62
+   ],
+   [
+    334,
+    "sales",
+    89
+   ],
+   [
+    335,
+    "data",
+    71
+   ],
+   [
+    336,
+    "dashboard",
+    63
+   ],
+   [
+    337,
+    "forecasts",
+    66
+   ],
+   [
+    338,
+    "stocks",
+    290
+   ],
+   [
+    339,
+    "catalog",
+    62
+   ],
+   [
+    340,
+    "sales",
+    100
+   ],
+   [
+    341,
+    "data",
+    75
+   ],
+   [
+    342,
+    "dashboard",
+    77
+   ],
+   [
+    343,
+    "forecasts",
+    63
+   ],
+   [
+    344,
+    "stocks",
+    282
+   ],
+   [
+    345,
+    "catalog",
+    62
+   ],
+   [
+    346,
+    "sales",
+    177
+   ],
+   [
+    347,
+    "data",
+    69
+   ],
+   [
+    348,
+    "dashboard",
+    74
+   ],
+   [
+    349,
+    "forecasts",
+    72
+   ],
+   [
+    350,
+    "stocks",
+    277
+   ],
+   [
+    351,
+    "catalog",
+    69
+   ],
+   [
+    352,
+    "sales",
+    168
+   ],
+   [
+    353,
+    "data",
+    63
+   ],
+   [
+    354,
+    "dashboard",
+    68
+   ],
+   [
+    355,
+    "forecasts",
+    60
+   ],
+   [
+    356,
+    "stocks",
+    274
+   ],
+   [
+    357,
+    "catalog",
+    62
+   ],
+   [
+    358,
+    "sales",
+    94
+   ],
+   [
+    359,
+    "data",
+    68
+   ],
+   [
+    360,
+    "dashboard",
+    71
+   ],
+   [
+    361,
+    "forecasts",
+    77
+   ],
+   [
+    362,
+    "stocks",
+    292
+   ],
+   [
+    363,
+    "catalog",
+    74
+   ],
+   [
+    364,
+    "sales",
+    102
+   ],
+   [
+    365,
+    "data",
+    77
+   ],
+   [
+    366,
+    "dashboard",
+    61
+   ],
+   [
+    367,
+    "forecasts",
+    66
+   ],
+   [
+    368,
+    "stocks",
+    281
+   ],
+   [
+    369,
+    "catalog",
+    73
+   ],
+   [
+    370,
+    "sales",
+    90
+   ],
+   [
+    371,
+    "data",
+    70
+   ],
+   [
+    372,
+    "dashboard",
+    62
+   ],
+   [
+    373,
+    "forecasts",
+    64
+   ],
+   [
+    374,
+    "stocks",
+    281
+   ],
+   [
+    375,
+    "catalog",
+    73
+   ],
+   [
+    376,
+    "sales",
+    79
+   ],
+   [
+    377,
+    "data",
+    69
+   ],
+   [
+    378,
+    "dashboard",
+    61
+   ],
+   [
+    379,
+    "forecasts",
+    69
+   ],
+   [
+    380,
+    "stocks",
+    277
+   ],
+   [
+    381,
+    "catalog",
+    66
+   ],
+   [
+    382,
+    "sales",
+    93
+   ],
+   [
+    383,
+    "data",
+    86
+   ],
+   [
+    384,
+    "dashboard",
+    68
+   ],
+   [
+    385,
+    "forecasts",
+    70
+   ],
+   [
+    386,
+    "stocks",
+    284
+   ],
+   [
+    387,
+    "catalog",
+    64
+   ],
+   [
+    388,
+    "sales",
+    92
+   ],
+   [
+    389,
+    "data",
+    75
+   ],
+   [
+    390,
+    "dashboard",
+    62
+   ],
+   [
+    391,
+    "forecasts",
+    69
+   ],
+   [
+    392,
+    "stocks",
+    271
+   ],
+   [
+    393,
+    "catalog",
+    71
+   ],
+   [
+    394,
+    "sales",
+    91
+   ],
+   [
+    395,
+    "data",
+    68
+   ],
+   [
+    396,
+    "dashboard",
+    77
+   ],
+   [
+    397,
+    "forecasts",
+    75
+   ],
+   [
+    398,
+    "stocks",
+    271
+   ],
+   [
+    399,
+    "catalog",
+    67
+   ],
+   [
+    400,
+    "sales",
+    107
+   ],
+   [
+    401,
+    "data",
+    69
+   ],
+   [
+    402,
+    "dashboard",
+    61
+   ],
+   [
+    403,
+    "forecasts",
+    62
+   ],
+   [
+    404,
+    "stocks",
+    281
+   ],
+   [
+    405,
+    "catalog",
+    73
+   ],
+   [
+    406,
+    "sales",
+    100
+   ],
+   [
+    407,
+    "data",
+    72
+   ],
+   [
+    408,
+    "dashboard",
+    62
+   ],
+   [
+    409,
+    "forecasts",
+    62
+   ],
+   [
+    410,
+    "stocks",
+    285
+   ],
+   [
+    411,
+    "catalog",
+    62
+   ],
+   [
+    412,
+    "sales",
+    90
+   ],
+   [
+    413,
+    "data",
+    77
+   ],
+   [
+    414,
+    "dashboard",
+    60
+   ],
+   [
+    415,
+    "forecasts",
+    70
+   ],
+   [
+    416,
+    "stocks",
+    277
+   ],
+   [
+    417,
+    "catalog",
+    73
+   ],
+   [
+    418,
+    "sales",
+    99
+   ],
+   [
+    419,
+    "data",
+    68
+   ],
+   [
+    420,
+    "dashboard",
+    76
+   ],
+   [
+    421,
+    "forecasts",
+    61
+   ],
+   [
+    422,
+    "stocks",
+    274
+   ],
+   [
+    423,
+    "catalog",
+    70
+   ],
+   [
+    424,
+    "sales",
+    82
+   ],
+   [
+    425,
+    "data",
+    77
+   ],
+   [
+    426,
+    "dashboard",
+    68
+   ],
+   [
+    427,
+    "forecasts",
+    63
+   ],
+   [
+    428,
+    "stocks",
+    271
+   ],
+   [
+    429,
+    "catalog",
+    72
+   ],
+   [
+    430,
+    "sales",
+    92
+   ],
+   [
+    431,
+    "data",
+    80
+   ],
+   [
+    432,
+    "dashboard",
+    61
+   ],
+   [
+    433,
+    "forecasts",
+    62
+   ],
+   [
+    434,
+    "stocks",
+    272
+   ],
+   [
+    435,
+    "catalog",
+    70
+   ],
+   [
+    436,
+    "sales",
+    86
+   ],
+   [
+    437,
+    "data",
+    71
+   ],
+   [
+    438,
+    "dashboard",
+    67
+   ],
+   [
+    439,
+    "forecasts",
+    68
+   ],
+   [
+    440,
+    "stocks",
+    270
+   ],
+   [
+    441,
+    "catalog",
+    63
+   ],
+   [
+    442,
+    "sales",
+    82
+   ],
+   [
+    443,
+    "data",
+    73
+   ],
+   [
+    444,
+    "dashboard",
+    67
+   ],
+   [
+    445,
+    "forecasts",
+    71
+   ],
+   [
+    446,
+    "stocks",
+    277
+   ],
+   [
+    447,
+    "catalog",
+    71
+   ],
+   [
+    448,
+    "sales",
+    93
+   ],
+   [
+    449,
+    "data",
+    68
+   ],
+   [
+    450,
+    "dashboard",
+    72
+   ],
+   [
+    451,
+    "forecasts",
+    71
+   ],
+   [
+    452,
+    "stocks",
+    273
+   ],
+   [
+    453,
+    "catalog",
+    65
+   ],
+   [
+    454,
+    "sales",
+    98
+   ],
+   [
+    455,
+    "data",
+    81
+   ],
+   [
+    456,
+    "dashboard",
+    63
+   ],
+   [
+    457,
+    "forecasts",
+    62
+   ],
+   [
+    458,
+    "stocks",
+    285
+   ],
+   [
+    459,
+    "catalog",
+    62
+   ],
+   [
+    460,
+    "sales",
+    95
+   ],
+   [
+    461,
+    "data",
+    61
+   ],
+   [
+    462,
+    "dashboard",
+    61
+   ],
+   [
+    463,
+    "forecasts",
+    70
+   ],
+   [
+    464,
+    "stocks",
+    277
+   ],
+   [
+    465,
+    "catalog",
+    63
+   ],
+   [
+    466,
+    "sales",
+    100
+   ],
+   [
+    467,
+    "data",
+    69
+   ],
+   [
+    468,
+    "dashboard",
+    67
+   ],
+   [
+    469,
+    "forecasts",
+    63
+   ],
+   [
+    470,
+    "stocks",
+    271
+   ],
+   [
+    471,
+    "catalog",
+    68
+   ],
+   [
+    472,
+    "sales",
+    97
+   ],
+   [
+    473,
+    "data",
+    71
+   ],
+   [
+    474,
+    "dashboard",
+    63
+   ],
+   [
+    475,
+    "forecasts",
+    70
+   ],
+   [
+    476,
+    "stocks",
+    276
+   ],
+   [
+    477,
+    "catalog",
+    62
+   ],
+   [
+    478,
+    "sales",
+    98
+   ],
+   [
+    479,
+    "data",
+    65
+   ],
+   [
+    480,
+    "dashboard",
+    67
+   ],
+   [
+    481,
+    "forecasts",
+    69
+   ],
+   [
+    482,
+    "stocks",
+    168
+   ],
+   [
+    483,
+    "catalog",
+    66
+   ],
+   [
+    484,
+    "sales",
+    94
+   ],
+   [
+    485,
+    "data",
+    70
+   ],
+   [
+    486,
+    "dashboard",
+    63
+   ],
+   [
+    487,
+    "forecasts",
+    62
+   ],
+   [
+    488,
+    "stocks",
+    272
+   ],
+   [
+    489,
+    "catalog",
+    63
+   ],
+   [
+    490,
+    "sales",
+    82
+   ],
+   [
+    491,
+    "data",
+    70
+   ],
+   [
+    492,
+    "dashboard",
+    63
+   ],
+   [
+    493,
+    "forecasts",
+    63
+   ],
+   [
+    494,
+    "stocks",
+    284
+   ],
+   [
+    495,
+    "catalog",
+    69
+   ],
+   [
+    496,
+    "sales",
+    101
+   ],
+   [
+    497,
+    "data",
+    76
+   ],
+   [
+    498,
+    "dashboard",
+    70
+   ],
+   [
+    499,
+    "forecasts",
+    71
+   ],
+   [
+    500,
+    "stocks",
+    300
+   ],
+   [
+    501,
+    "catalog",
+    62
+   ],
+   [
+    502,
+    "sales",
+    88
+   ],
+   [
+    503,
+    "data",
+    80
+   ],
+   [
+    504,
+    "dashboard",
+    70
+   ],
+   [
+    505,
+    "forecasts",
+    61
+   ],
+   [
+    506,
+    "stocks",
+    278
+   ],
+   [
+    507,
+    "catalog",
+    61
+   ],
+   [
+    508,
+    "sales",
+    93
+   ],
+   [
+    509,
+    "data",
+    78
+   ],
+   [
+    510,
+    "dashboard",
+    60
+   ],
+   [
+    511,
+    "forecasts",
+    62
+   ],
+   [
+    512,
+    "stocks",
+    285
+   ],
+   [
+    513,
+    "catalog",
+    63
+   ],
+   [
+    514,
+    "sales",
+    175
+   ],
+   [
+    515,
+    "data",
+    63
+   ],
+   [
+    516,
+    "dashboard",
+    61
+   ],
+   [
+    517,
+    "forecasts",
+    78
+   ],
+   [
+    518,
+    "stocks",
+    275
+   ],
+   [
+    519,
+    "catalog",
+    73
+   ],
+   [
+    520,
+    "sales",
+    166
+   ],
+   [
+    521,
+    "data",
+    69
+   ],
+   [
+    522,
+    "dashboard",
+    63
+   ],
+   [
+    523,
+    "forecasts",
+    64
+   ],
+   [
+    524,
+    "stocks",
+    284
+   ],
+   [
+    525,
+    "catalog",
+    62
+   ],
+   [
+    526,
+    "sales",
+    174
+   ],
+   [
+    527,
+    "data",
+    69
+   ],
+   [
+    528,
+    "dashboard",
+    68
+   ],
+   [
+    529,
+    "forecasts",
+    71
+   ],
+   [
+    530,
+    "stocks",
+    277
+   ],
+   [
+    531,
+    "catalog",
+    63
+   ],
+   [
+    532,
+    "sales",
+    96
+   ],
+   [
+    533,
+    "data",
+    67
+   ],
+   [
+    534,
+    "dashboard",
+    66
+   ],
+   [
+    535,
+    "forecasts",
+    77
+   ],
+   [
+    536,
+    "stocks",
+    286
+   ],
+   [
+    537,
+    "catalog",
+    68
+   ],
+   [
+    538,
+    "sales",
+    118
+   ],
+   [
+    539,
+    "data",
+    71
+   ],
+   [
+    540,
+    "dashboard",
+    64
+   ],
+   [
+    541,
+    "forecasts",
+    62
+   ],
+   [
+    542,
+    "stocks",
+    271
+   ],
+   [
+    543,
+    "catalog",
+    68
+   ],
+   [
+    544,
+    "sales",
+    93
+   ],
+   [
+    545,
+    "data",
+    71
+   ],
+   [
+    546,
+    "dashboard",
+    189
+   ],
+   [
+    547,
+    "forecasts",
+    64
+   ],
+   [
+    548,
+    "stocks",
+    276
+   ],
+   [
+    549,
+    "catalog",
+    61
+   ],
+   [
+    550,
+    "sales",
+    91
+   ],
+   [
+    551,
+    "data",
+    72
+   ],
+   [
+    552,
+    "dashboard",
+    61
+   ],
+   [
+    553,
+    "forecasts",
+    282
+   ],
+   [
+    554,
+    "stocks",
+    284
+   ],
+   [
+    555,
+    "catalog",
+    65
+   ],
+   [
+    556,
+    "sales",
+    172
+   ],
+   [
+    557,
+    "data",
+    69
+   ],
+   [
+    558,
+    "dashboard",
+    61
+   ],
+   [
+    559,
+    "forecasts",
+    61
+   ],
+   [
+    560,
+    "stocks",
+    282
+   ],
+   [
+    561,
+    "catalog",
+    71
+   ],
+   [
+    562,
+    "sales",
+    166
+   ],
+   [
+    563,
+    "data",
+    60
+   ],
+   [
+    564,
+    "dashboard",
+    77
+   ],
+   [
+    565,
+    "forecasts",
+    60
+   ],
+   [
+    566,
+    "stocks",
+    278
+   ],
+   [
+    567,
+    "catalog",
+    70
+   ],
+   [
+    568,
+    "sales",
+    87
+   ],
+   [
+    569,
+    "data",
+    69
+   ],
+   [
+    570,
+    "dashboard",
+    69
+   ],
+   [
+    571,
+    "forecasts",
+    63
+   ],
+   [
+    572,
+    "stocks",
+    286
+   ],
+   [
+    573,
+    "catalog",
+    63
+   ],
+   [
+    574,
+    "sales",
+    94
+   ],
+   [
+    575,
+    "data",
+    65
+   ],
+   [
+    576,
+    "dashboard",
+    67
+   ],
+   [
+    577,
+    "forecasts",
+    62
+   ],
+   [
+    578,
+    "stocks",
+    273
+   ],
+   [
+    579,
+    "catalog",
+    71
+   ],
+   [
+    580,
+    "sales",
+    96
+   ],
+   [
+    581,
+    "data",
+    73
+   ],
+   [
+    582,
+    "dashboard",
+    61
+   ],
+   [
+    583,
+    "forecasts",
+    61
+   ],
+   [
+    584,
+    "stocks",
+    271
+   ],
+   [
+    585,
+    "catalog",
+    62
+   ],
+   [
+    586,
+    "sales",
+    89
+   ],
+   [
+    587,
+    "data",
+    66
+   ],
+   [
+    588,
+    "dashboard",
+    69
+   ],
+   [
+    589,
+    "forecasts",
+    62
+   ],
+   [
+    590,
+    "stocks",
+    270
+   ],
+   [
+    591,
+    "catalog",
+    73
+   ],
+   [
+    592,
+    "sales",
+    93
+   ],
+   [
+    593,
+    "data",
+    77
+   ],
+   [
+    594,
+    "dashboard",
+    62
+   ],
+   [
+    595,
+    "forecasts",
+    68
+   ],
+   [
+    596,
+    "stocks",
+    297
+   ],
+   [
+    597,
+    "catalog",
+    72
+   ],
+   [
+    598,
+    "sales",
+    83
+   ],
+   [
+    599,
+    "data",
+    89
+   ],
+   [
+    600,
+    "dashboard",
+    69
+   ],
+   [
+    601,
+    "forecasts",
+    61
+   ],
+   [
+    602,
+    "stocks",
+    270
+   ],
+   [
+    603,
+    "catalog",
+    58
+   ],
+   [
+    604,
+    "sales",
+    96
+   ],
+   [
+    605,
+    "data",
+    71
+   ],
+   [
+    606,
+    "dashboard",
+    68
+   ],
+   [
+    607,
+    "forecasts",
+    62
+   ],
+   [
+    608,
+    "stocks",
+    271
+   ],
+   [
+    609,
+    "catalog",
+    67
+   ],
+   [
+    610,
+    "sales",
+    94
+   ],
+   [
+    611,
+    "data",
+    71
+   ],
+   [
+    612,
+    "dashboard",
+    67
+   ],
+   [
+    613,
+    "forecasts",
+    62
+   ],
+   [
+    614,
+    "stocks",
+    272
+   ],
+   [
+    615,
+    "catalog",
+    62
+   ],
+   [
+    616,
+    "sales",
+    90
+   ],
+   [
+    617,
+    "data",
+    67
+   ],
+   [
+    618,
+    "dashboard",
+    68
+   ],
+   [
+    619,
+    "forecasts",
+    61
+   ],
+   [
+    620,
+    "stocks",
+    271
+   ],
+   [
+    621,
+    "catalog",
+    63
+   ],
+   [
+    622,
+    "sales",
+    84
+   ],
+   [
+    623,
+    "data",
+    82
+   ],
+   [
+    624,
+    "dashboard",
+    62
+   ],
+   [
+    625,
+    "forecasts",
+    63
+   ],
+   [
+    626,
+    "stocks",
+    271
+   ],
+   [
+    627,
+    "catalog",
+    62
+   ],
+   [
+    628,
+    "sales",
+    85
+   ],
+   [
+    629,
+    "data",
+    65
+   ],
+   [
+    630,
+    "dashboard",
+    65
+   ],
+   [
+    631,
+    "forecasts",
+    64
+   ],
+   [
+    632,
+    "stocks",
+    264
+   ],
+   [
+    633,
+    "catalog",
+    65
+   ],
+   [
+    634,
+    "sales",
+    93
+   ],
+   [
+    635,
+    "data",
+    63
+   ],
+   [
+    636,
+    "dashboard",
+    64
+   ],
+   [
+    637,
+    "forecasts",
+    63
+   ],
+   [
+    638,
+    "stocks",
+    270
+   ],
+   [
+    639,
+    "catalog",
+    60
+   ],
+   [
+    640,
+    "sales",
+    87
+   ],
+   [
+    641,
+    "data",
+    67
+   ],
+   [
+    642,
+    "dashboard",
+    65
+   ],
+   [
+    643,
+    "forecasts",
+    64
+   ],
+   [
+    644,
+    "stocks",
+    269
+   ],
+   [
+    645,
+    "catalog",
+    62
+   ],
+   [
+    646,
+    "sales",
+    86
+   ],
+   [
+    647,
+    "data",
+    69
+   ],
+   [
+    648,
+    "dashboard",
+    62
+   ],
+   [
+    649,
+    "forecasts",
+    62
+   ],
+   [
+    650,
+    "stocks",
+    271
+   ],
+   [
+    651,
+    "catalog",
+    63
+   ],
+   [
+    652,
+    "sales",
+    95
+   ],
+   [
+    653,
+    "data",
+    66
+   ],
+   [
+    654,
+    "dashboard",
+    63
+   ],
+   [
+    655,
+    "forecasts",
+    61
+   ],
+   [
+    656,
+    "stocks",
+    271
+   ],
+   [
+    657,
+    "catalog",
+    62
+   ],
+   [
+    658,
+    "sales",
+    91
+   ],
+   [
+    659,
+    "data",
+    69
+   ],
+   [
+    660,
+    "dashboard",
+    64
+   ],
+   [
+    661,
+    "forecasts",
+    62
+   ],
+   [
+    662,
+    "stocks",
+    271
+   ],
+   [
+    663,
+    "catalog",
+    64
+   ],
+   [
+    664,
+    "sales",
+    87
+   ],
+   [
+    665,
+    "data",
+    73
+   ],
+   [
+    666,
+    "dashboard",
+    62
+   ],
+   [
+    667,
+    "forecasts",
+    70
+   ],
+   [
+    668,
+    "stocks",
+    270
+   ],
+   [
+    669,
+    "catalog",
+    62
+   ],
+   [
+    670,
+    "sales",
+    90
+   ],
+   [
+    671,
+    "data",
+    68
+   ],
+   [
+    672,
+    "dashboard",
+    59
+   ],
+   [
+    673,
+    "forecasts",
+    67
+   ],
+   [
+    674,
+    "stocks",
+    272
+   ],
+   [
+    675,
+    "catalog",
+    63
+   ],
+   [
+    676,
+    "sales",
+    89
+   ],
+   [
+    677,
+    "data",
+    77
+   ],
+   [
+    678,
+    "dashboard",
+    71
+   ],
+   [
+    679,
+    "forecasts",
+    62
+   ],
+   [
+    680,
+    "stocks",
+    277
+   ],
+   [
+    681,
+    "catalog",
+    65
+   ],
+   [
+    682,
+    "sales",
+    81
+   ],
+   [
+    683,
+    "data",
+    68
+   ],
+   [
+    684,
+    "dashboard",
+    72
+   ],
+   [
+    685,
+    "forecasts",
+    62
+   ],
+   [
+    686,
+    "stocks",
+    272
+   ],
+   [
+    687,
+    "catalog",
+    68
+   ],
+   [
+    688,
+    "sales",
+    92
+   ],
+   [
+    689,
+    "data",
+    76
+   ],
+   [
+    690,
+    "dashboard",
+    71
+   ],
+   [
+    691,
+    "forecasts",
+    71
+   ],
+   [
+    692,
+    "stocks",
+    268
+   ],
+   [
+    693,
+    "catalog",
+    72
+   ],
+   [
+    694,
+    "sales",
+    91
+   ],
+   [
+    695,
+    "data",
+    68
+   ],
+   [
+    696,
+    "dashboard",
+    61
+   ],
+   [
+    697,
+    "forecasts",
+    65
+   ],
+   [
+    698,
+    "stocks",
+    268
+   ],
+   [
+    699,
+    "catalog",
+    63
+   ],
+   [
+    700,
+    "sales",
+    88
+   ],
+   [
+    701,
+    "data",
+    74
+   ],
+   [
+    702,
+    "dashboard",
+    76
+   ],
+   [
+    703,
+    "forecasts",
+    63
+   ],
+   [
+    704,
+    "stocks",
+    170
+   ],
+   [
+    705,
+    "catalog",
+    65
+   ],
+   [
+    706,
+    "sales",
+    80
+   ],
+   [
+    707,
+    "data",
+    66
+   ],
+   [
+    708,
+    "dashboard",
+    62
+   ],
+   [
+    709,
+    "forecasts",
+    77
+   ],
+   [
+    710,
+    "stocks",
+    271
+   ],
+   [
+    711,
+    "catalog",
+    61
+   ],
+   [
+    712,
+    "sales",
+    81
+   ],
+   [
+    713,
+    "data",
+    64
+   ],
+   [
+    714,
+    "dashboard",
+    59
+   ],
+   [
+    715,
+    "forecasts",
+    62
+   ],
+   [
+    716,
+    "stocks",
+    272
+   ],
+   [
+    717,
+    "catalog",
+    69
+   ],
+   [
+    718,
+    "sales",
+    85
+   ],
+   [
+    719,
+    "data",
+    79
+   ],
+   [
+    720,
+    "dashboard",
+    66
+   ],
+   [
+    721,
+    "forecasts",
+    69
+   ],
+   [
+    722,
+    "stocks",
+    293
+   ],
+   [
+    723,
+    "catalog",
+    61
+   ],
+   [
+    724,
+    "sales",
+    92
+   ],
+   [
+    725,
+    "data",
+    72
+   ],
+   [
+    726,
+    "dashboard",
+    65
+   ],
+   [
+    727,
+    "forecasts",
+    66
+   ],
+   [
+    728,
+    "stocks",
+    276
+   ],
+   [
+    729,
+    "catalog",
+    66
+   ],
+   [
+    730,
+    "sales",
+    94
+   ],
+   [
+    731,
+    "data",
+    64
+   ],
+   [
+    732,
+    "dashboard",
+    60
+   ],
+   [
+    733,
+    "forecasts",
+    74
+   ],
+   [
+    734,
+    "stocks",
+    281
+   ],
+   [
+    735,
+    "catalog",
+    64
+   ],
+   [
+    736,
+    "sales",
+    101
+   ],
+   [
+    737,
+    "data",
+    63
+   ],
+   [
+    738,
+    "dashboard",
+    64
+   ],
+   [
+    739,
+    "forecasts",
+    64
+   ],
+   [
+    740,
+    "stocks",
+    270
+   ],
+   [
+    741,
+    "catalog",
+    63
+   ],
+   [
+    742,
+    "sales",
+    79
+   ],
+   [
+    743,
+    "data",
+    81
+   ],
+   [
+    744,
+    "dashboard",
+    69
+   ],
+   [
+    745,
+    "forecasts",
+    72
+   ],
+   [
+    746,
+    "stocks",
+    276
+   ],
+   [
+    747,
+    "catalog",
+    66
+   ],
+   [
+    748,
+    "sales",
+    93
+   ],
+   [
+    749,
+    "data",
+    65
+   ],
+   [
+    750,
+    "dashboard",
+    71
+   ],
+   [
+    751,
+    "forecasts",
+    63
+   ],
+   [
+    752,
+    "stocks",
+    274
+   ],
+   [
+    753,
+    "catalog",
+    70
+   ],
+   [
+    754,
+    "sales",
+    176
+   ],
+   [
+    755,
+    "data",
+    62
+   ],
+   [
+    756,
+    "dashboard",
+    61
+   ],
+   [
+    757,
+    "forecasts",
+    64
+   ],
+   [
+    758,
+    "stocks",
+    277
+   ],
+   [
+    759,
+    "catalog",
+    59
+   ],
+   [
+    760,
+    "sales",
+    96
+   ],
+   [
+    761,
+    "data",
+    69
+   ],
+   [
+    762,
+    "dashboard",
+    61
+   ],
+   [
+    763,
+    "forecasts",
+    63
+   ],
+   [
+    764,
+    "stocks",
+    280
+   ],
+   [
+    765,
+    "catalog",
+    60
+   ],
+   [
+    766,
+    "sales",
+    81
+   ],
+   [
+    767,
+    "data",
+    79
+   ],
+   [
+    768,
+    "dashboard",
+    63
+   ],
+   [
+    769,
+    "forecasts",
+    62
+   ],
+   [
+    770,
+    "stocks",
+    282
+   ],
+   [
+    771,
+    "catalog",
+    69
+   ],
+   [
+    772,
+    "sales",
+    91
+   ],
+   [
+    773,
+    "data",
+    72
+   ],
+   [
+    774,
+    "dashboard",
+    67
+   ],
+   [
+    775,
+    "forecasts",
+    75
+   ],
+   [
+    776,
+    "stocks",
+    276
+   ],
+   [
+    777,
+    "catalog",
+    67
+   ],
+   [
+    778,
+    "sales",
+    91
+   ],
+   [
+    779,
+    "data",
+    72
+   ],
+   [
+    780,
+    "dashboard",
+    70
+   ],
+   [
+    781,
+    "forecasts",
+    62
+   ],
+   [
+    782,
+    "stocks",
+    270
+   ],
+   [
+    783,
+    "catalog",
+    70
+   ],
+   [
+    784,
+    "sales",
+    96
+   ],
+   [
+    785,
+    "data",
+    71
+   ],
+   [
+    786,
+    "dashboard",
+    62
+   ],
+   [
+    787,
+    "forecasts",
+    60
+   ],
+   [
+    788,
+    "stocks",
+    273
+   ],
+   [
+    789,
+    "catalog",
+    64
+   ],
+   [
+    790,
+    "sales",
+    93
+   ],
+   [
+    791,
+    "data",
+    68
+   ],
+   [
+    792,
+    "dashboard",
+    62
+   ],
+   [
+    793,
+    "forecasts",
+    69
+   ],
+   [
+    794,
+    "stocks",
+    292
+   ],
+   [
+    795,
+    "catalog",
+    66
+   ],
+   [
+    796,
+    "sales",
+    93
+   ],
+   [
+    797,
+    "data",
+    71
+   ],
+   [
+    798,
+    "dashboard",
+    61
+   ],
+   [
+    799,
+    "forecasts",
+    67
+   ],
+   [
+    800,
+    "stocks",
+    268
+   ],
+   [
+    801,
+    "catalog",
+    71
+   ],
+   [
+    802,
+    "sales",
+    90
+   ],
+   [
+    803,
+    "data",
+    70
+   ],
+   [
+    804,
+    "dashboard",
+    61
+   ],
+   [
+    805,
+    "forecasts",
+    71
+   ],
+   [
+    806,
+    "stocks",
+    282
+   ],
+   [
+    807,
+    "catalog",
+    70
+   ],
+   [
+    808,
+    "sales",
+    85
+   ],
+   [
+    809,
+    "data",
+    67
+   ],
+   [
+    810,
+    "dashboard",
+    58
+   ],
+   [
+    811,
+    "forecasts",
+    70
+   ],
+   [
+    812,
+    "stocks",
+    270
+   ],
+   [
+    813,
+    "catalog",
+    68
+   ],
+   [
+    814,
+    "sales",
+    85
+   ],
+   [
+    815,
+    "data",
+    66
+   ],
+   [
+    816,
+    "dashboard",
+    69
+   ],
+   [
+    817,
+    "forecasts",
+    62
+   ],
+   [
+    818,
+    "stocks",
+    275
+   ],
+   [
+    819,
+    "catalog",
+    62
+   ],
+   [
+    820,
+    "sales",
+    85
+   ],
+   [
+    821,
+    "data",
+    78
+   ],
+   [
+    822,
+    "dashboard",
+    67
+   ],
+   [
+    823,
+    "forecasts",
+    71
+   ],
+   [
+    824,
+    "stocks",
+    271
+   ],
+   [
+    825,
+    "catalog",
+    71
+   ],
+   [
+    826,
+    "sales",
+    81
+   ],
+   [
+    827,
+    "data",
+    77
+   ],
+   [
+    828,
+    "dashboard",
+    63
+   ],
+   [
+    829,
+    "forecasts",
+    62
+   ],
+   [
+    830,
+    "stocks",
+    278
+   ],
+   [
+    831,
+    "catalog",
+    63
+   ],
+   [
+    832,
+    "sales",
+    87
+   ],
+   [
+    833,
+    "data",
+    72
+   ],
+   [
+    834,
+    "dashboard",
+    72
+   ],
+   [
+    835,
+    "forecasts",
+    69
+   ],
+   [
+    836,
+    "stocks",
+    269
+   ],
+   [
+    837,
+    "catalog",
+    72
+   ],
+   [
+    838,
+    "sales",
+    82
+   ],
+   [
+    839,
+    "data",
+    73
+   ],
+   [
+    840,
+    "dashboard",
+    67
+   ],
+   [
+    841,
+    "forecasts",
+    68
+   ],
+   [
+    842,
+    "stocks",
+    271
+   ],
+   [
+    843,
+    "catalog",
+    69
+   ],
+   [
+    844,
+    "sales",
+    81
+   ],
+   [
+    845,
+    "data",
+    65
+   ],
+   [
+    846,
+    "dashboard",
+    62
+   ],
+   [
+    847,
+    "forecasts",
+    69
+   ],
+   [
+    848,
+    "stocks",
+    280
+   ],
+   [
+    849,
+    "catalog",
+    72
+   ],
+   [
+    850,
+    "sales",
+    88
+   ],
+   [
+    851,
+    "data",
+    74
+   ],
+   [
+    852,
+    "dashboard",
+    61
+   ],
+   [
+    853,
+    "forecasts",
+    61
+   ],
+   [
+    854,
+    "stocks",
+    269
+   ],
+   [
+    855,
+    "catalog",
+    73
+   ],
+   [
+    856,
+    "sales",
+    81
+   ],
+   [
+    857,
+    "data",
+    66
+   ],
+   [
+    858,
+    "dashboard",
+    68
+   ],
+   [
+    859,
+    "forecasts",
+    62
+   ],
+   [
+    860,
+    "stocks",
+    271
+   ],
+   [
+    861,
+    "catalog",
+    68
+   ],
+   [
+    862,
+    "sales",
+    90
+   ],
+   [
+    863,
+    "data",
+    75
+   ],
+   [
+    864,
+    "dashboard",
+    72
+   ],
+   [
+    865,
+    "forecasts",
+    66
+   ],
+   [
+    866,
+    "stocks",
+    274
+   ],
+   [
+    867,
+    "catalog",
+    72
+   ],
+   [
+    868,
+    "sales",
+    166
+   ],
+   [
+    869,
+    "data",
+    71
+   ],
+   [
+    870,
+    "dashboard",
+    60
+   ],
+   [
+    871,
+    "forecasts",
+    69
+   ],
+   [
+    872,
+    "stocks",
+    271
+   ],
+   [
+    873,
+    "catalog",
+    62
+   ],
+   [
+    874,
+    "sales",
+    82
+   ],
+   [
+    875,
+    "data",
+    69
+   ],
+   [
+    876,
+    "dashboard",
+    66
+   ],
+   [
+    877,
+    "forecasts",
+    61
+   ],
+   [
+    878,
+    "stocks",
+    278
+   ],
+   [
+    879,
+    "catalog",
+    71
+   ],
+   [
+    880,
+    "sales",
+    84
+   ],
+   [
+    881,
+    "data",
+    68
+   ],
+   [
+    882,
+    "dashboard",
+    70
+   ],
+   [
+    883,
+    "forecasts",
+    69
+   ],
+   [
+    884,
+    "stocks",
+    276
+   ],
+   [
+    885,
+    "catalog",
+    64
+   ],
+   [
+    886,
+    "sales",
+    88
+   ],
+   [
+    887,
+    "data",
+    68
+   ],
+   [
+    888,
+    "dashboard",
+    64
+   ],
+   [
+    889,
+    "forecasts",
+    72
+   ],
+   [
+    890,
+    "stocks",
+    286
+   ],
+   [
+    891,
+    "catalog",
+    70
+   ],
+   [
+    892,
+    "sales",
+    97
+   ],
+   [
+    893,
+    "data",
+    68
+   ],
+   [
+    894,
+    "dashboard",
+    61
+   ],
+   [
+    895,
+    "forecasts",
+    65
+   ],
+   [
+    896,
+    "stocks",
+    286
+   ],
+   [
+    897,
+    "catalog",
+    61
+   ],
+   [
+    898,
+    "sales",
+    90
+   ],
+   [
+    899,
+    "data",
+    67
+   ],
+   [
+    900,
+    "dashboard",
+    60
+   ],
+   [
+    901,
+    "forecasts",
+    62
+   ],
+   [
+    902,
+    "stocks",
+    286
+   ],
+   [
+    903,
+    "catalog",
+    61
+   ],
+   [
+    904,
+    "sales",
+    84
+   ],
+   [
+    905,
+    "data",
+    71
+   ],
+   [
+    906,
+    "dashboard",
+    58
+   ],
+   [
+    907,
+    "forecasts",
+    77
+   ],
+   [
+    908,
+    "stocks",
+    288
+   ],
+   [
+    909,
+    "catalog",
+    61
+   ],
+   [
+    910,
+    "sales",
+    91
+   ],
+   [
+    911,
+    "data",
+    69
+   ],
+   [
+    912,
+    "dashboard",
+    69
+   ],
+   [
+    913,
+    "forecasts",
+    68
+   ],
+   [
+    914,
+    "stocks",
+    281
+   ],
+   [
+    915,
+    "catalog",
+    62
+   ],
+   [
+    916,
+    "sales",
+    88
+   ],
+   [
+    917,
+    "data",
+    77
+   ],
+   [
+    918,
+    "dashboard",
+    65
+   ],
+   [
+    919,
+    "forecasts",
+    61
+   ],
+   [
+    920,
+    "stocks",
+    273
+   ],
+   [
+    921,
+    "catalog",
+    62
+   ],
+   [
+    922,
+    "sales",
+    86
+   ],
+   [
+    923,
+    "data",
+    69
+   ],
+   [
+    924,
+    "dashboard",
+    60
+   ],
+   [
+    925,
+    "forecasts",
+    61
+   ],
+   [
+    926,
+    "stocks",
+    274
+   ],
+   [
+    927,
+    "catalog",
+    62
+   ],
+   [
+    928,
+    "sales",
+    101
+   ],
+   [
+    929,
+    "data",
+    75
+   ],
+   [
+    930,
+    "dashboard",
+    66
+   ],
+   [
+    931,
+    "forecasts",
+    62
+   ],
+   [
+    932,
+    "stocks",
+    275
+   ],
+   [
+    933,
+    "catalog",
+    63
+   ],
+   [
+    934,
+    "sales",
+    93
+   ],
+   [
+    935,
+    "data",
+    79
+   ],
+   [
+    936,
+    "dashboard",
+    72
+   ],
+   [
+    937,
+    "forecasts",
+    68
+   ],
+   [
+    938,
+    "stocks",
+    277
+   ],
+   [
+    939,
+    "catalog",
+    64
+   ],
+   [
+    940,
+    "sales",
+    83
+   ],
+   [
+    941,
+    "data",
+    68
+   ],
+   [
+    942,
+    "dashboard",
+    70
+   ],
+   [
+    943,
+    "forecasts",
+    71
+   ],
+   [
+    944,
+    "stocks",
+    270
+   ],
+   [
+    945,
+    "catalog",
+    62
+   ],
+   [
+    946,
+    "sales",
+    80
+   ],
+   [
+    947,
+    "data",
+    68
+   ],
+   [
+    948,
+    "dashboard",
+    61
+   ],
+   [
+    949,
+    "forecasts",
+    71
+   ],
+   [
+    950,
+    "stocks",
+    277
+   ],
+   [
+    951,
+    "catalog",
+    71
+   ],
+   [
+    952,
+    "sales",
+    92
+   ],
+   [
+    953,
+    "data",
+    72
+   ],
+   [
+    954,
+    "dashboard",
+    64
+   ],
+   [
+    955,
+    "forecasts",
+    63
+   ],
+   [
+    956,
+    "stocks",
+    277
+   ],
+   [
+    957,
+    "catalog",
+    70
+   ],
+   [
+    958,
+    "sales",
+    78
+   ],
+   [
+    959,
+    "data",
+    75
+   ],
+   [
+    960,
+    "dashboard",
+    62
+   ],
+   [
+    961,
+    "forecasts",
+    62
+   ],
+   [
+    962,
+    "stocks",
+    274
+   ],
+   [
+    963,
+    "catalog",
+    61
+   ],
+   [
+    964,
+    "sales",
+    88
+   ],
+   [
+    965,
+    "data",
+    68
+   ],
+   [
+    966,
+    "dashboard",
+    60
+   ],
+   [
+    967,
+    "forecasts",
+    64
+   ],
+   [
+    968,
+    "stocks",
+    276
+   ],
+   [
+    969,
+    "catalog",
+    63
+   ],
+   [
+    970,
+    "sales",
+    96
+   ],
+   [
+    971,
+    "data",
+    72
+   ],
+   [
+    972,
+    "dashboard",
+    61
+   ],
+   [
+    973,
+    "forecasts",
+    63
+   ],
+   [
+    974,
+    "stocks",
+    271
+   ],
+   [
+    975,
+    "catalog",
+    61
+   ],
+   [
+    976,
+    "sales",
+    96
+   ],
+   [
+    977,
+    "data",
+    74
+   ],
+   [
+    978,
+    "dashboard",
+    62
+   ],
+   [
+    979,
+    "forecasts",
+    63
+   ],
+   [
+    980,
+    "stocks",
+    278
+   ],
+   [
+    981,
+    "catalog",
+    59
+   ],
+   [
+    982,
+    "sales",
+    86
+   ],
+   [
+    983,
+    "data",
+    70
+   ],
+   [
+    984,
+    "dashboard",
+    62
+   ],
+   [
+    985,
+    "forecasts",
+    71
+   ],
+   [
+    986,
+    "stocks",
+    276
+   ],
+   [
+    987,
+    "catalog",
+    65
+   ],
+   [
+    988,
+    "sales",
+    84
+   ],
+   [
+    989,
+    "data",
+    70
+   ],
+   [
+    990,
+    "dashboard",
+    65
+   ],
+   [
+    991,
+    "forecasts",
+    72
+   ],
+   [
+    992,
+    "stocks",
+    270
+   ],
+   [
+    993,
+    "catalog",
+    74
+   ],
+   [
+    994,
+    "sales",
+    89
+   ],
+   [
+    995,
+    "data",
+    67
+   ],
+   [
+    996,
+    "dashboard",
+    72
+   ],
+   [
+    997,
+    "forecasts",
+    61
+   ],
+   [
+    998,
+    "stocks",
+    270
+   ],
+   [
+    999,
+    "catalog",
+    72
+   ],
+   [
+    1000,
+    "sales",
+    91
+   ]
+  ],
+  "js_errors": [],
+  "free_ram_mib_start": 1825,
+  "snapshots": [],
+  "valid": true,
+  "ended": "2027-01-01T22:20:36.805Z"
+ },
+ "code_mesure": {
+  "executions_1_3_diag_longue": "8298978 (outil 71a3a3a)",
+  "diagnostic_apres": "f3a0e9d (correction UX-118)"
+ },
+ "diagnostic_apres_UX118": {
+  "valide": true,
+  "espace_quitte": {
+   "PIECE-RARE": 0,
+   "FROM-KG": 0,
+   "recette-l10-supermarche-2": 2
+  },
+  "chemins": [
+   {
+    "valeur": "recette-l10-supermarche-2",
+    "chemin": [
+     "string:recette-l10-supermarche-2 ←[property:id]",
+     "object:Object ←[element[49]]",
+     "object:Array ←[property:spaces]",
+     "object:Object ←[internal:value]"
+    ]
+   },
+   {
+    "valeur": "recette-l10-supermarche-2",
+    "chemin": [
+     "string:recette-l10-supermarche-2 ←[property:id]",
+     "object:Object ←[element[49]]",
+     "object:Array ←[property:spaces]",
+     "object:Object ←[internal:value]"
+    ]
+   }
+  ]
+ },
+ "C3_origine_second_document": {
+  "cache_arriere_actif": [
+   {
+    "page": "connexion",
+    "documents": 1,
+    "nodes": 129,
+    "jsEventListeners": 11
+   },
+   {
+    "page": "page JSON (aucun code applicatif)",
+    "documents": 2,
+    "nodes": 143,
+    "jsEventListeners": 11
+   },
+   {
+    "page": "connexion (retour)",
+    "documents": 3,
+    "nodes": 272,
+    "jsEventListeners": 22
+   }
+  ],
+  "cache_arriere_desactive": [
+   {
+    "page": "connexion",
+    "documents": 1,
+    "nodes": 129,
+    "jsEventListeners": 11
+   },
+   {
+    "page": "page JSON (aucun code applicatif)",
+    "documents": 1,
+    "nodes": 14,
+    "jsEventListeners": 0
+   },
+   {
+    "page": "connexion (retour)",
+    "documents": 1,
+    "nodes": 129,
+    "jsEventListeners": 11
+   }
+  ]
+ },
+ "C3_analyse": "2 documents à chaque point dès « froid », constants sur 500 et 1 000 navigations ; 1 document quand le cache arrière/avant d’Edge est désactivé, y compris sur une page sans code applicatif : page de connexion conservée par le navigateur. Seuil « ≤ 1 » non modifié : C3 non atteint tel qu’écrit.",
+ "V_PERF_01c_rejoue": {
+  "outil": "perf_m06_l10.mjs --only heap (inchangé)",
+  "reference_mib": 4.59,
+  "apres_50": {
+   "mib": 7.42,
+   "nodes": 761,
+   "view_nodes": 505,
+   "outside": "div#toasts.toasts:0 div#busy-bar.busy-bar:1 div#busy-pop.busy-pop:4",
+   "delta_pct": 61.7
+  },
+  "apres_100": {
+   "mib": 7.84,
+   "nodes": 761,
+   "view_nodes": 505,
+   "outside": "div#toasts.toasts:0 div#busy-bar.busy-bar:1 div#busy-pop.busy-pop:4",
+   "delta_pct": 70.8
+  },
+  "atteint": false
+ },
+ "croissance_native_detail": {
+  "NetworkResourcesData": "tampon réseau du protocole de débogage (Network.enable de l’outil), +492 objets, artefact de mesure",
+  "LayoutShift_PerformanceTiming": "tampons bornés du navigateur (LayoutShift plafonné à 150)",
+  "MediaQuery": "+200 objets blink::MediaQuery retenus par le StyleEngine du document (≈ 27 Kio / 400 navigations), corrélés aux champs texte affichés ; non reproduits par matchMedia ni par la création d’un champ ; cause non établie (UX-117)"
+ },
+ "decision_protocole": "§7 : C1, C2, C4, C6 atteints ; C3 non atteint tel qu’écrit (origine navigateur démontrée) ; C5 : chaînes retenues par le cache autorisé du référentiel mais au-delà de son TTL (UX-118, corrigé, vérifié après). Conditions de la règle 2 non réunies ⇒ règle 3 : réserve UX-101 conservée telle quelle ; V-PERF-01c non atteint."
+}

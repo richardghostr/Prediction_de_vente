@@ -3,13 +3,14 @@
 // L'URL porte filtres, tri, page et référence ouverte : le retour restaure la même file, le défilement et le focus.
 // Ordre « Priorité » = règle fixe publiée par le serveur (aucun score statistique). Une référence = une ligne.
 import { api } from "../../api.js";
-import { $, $$, date, empty, esc, icon, num, singleKeys, skeleton, storeName } from "../../ui.js";
-import { FLAGS, FLAG_ORDER, FOLLOW_SHORT, LEVELS, STOCK_FRESH, flagLabel, flagTone } from "../../motifs.js";
-import { PAGE_SIZE, activeFilters, latest, neighbors, parseRef, queueParams, queueQuery, queueState, rank, refKey,
+import { $, $$, date, dateShort, empty, esc, icon, num, singleKeys, skeleton, storeName } from "../../ui.js";
+import { FLAGS, FLAG_ORDER, FOLLOW_SHORT, LEVELS, STOCK_FRESH, flagLabel, flagShort, flagTone } from "../../motifs.js";
+import { PAGE_SIZE, activeFilters, proposalState, latest, neighbors, parseRef, queueParams, queueQuery, queueState, rank, refKey,
   scrollKey, without } from "../../stock_queue.js";
-import { isNum, qty } from "./common.js";
+import { qty } from "./common.js";
 import { renderItem } from "./item.js";
-import { decorate } from "../../catalog_label.js";
+import { classPath, decorate } from "../../catalog_label.js";
+import { CLASS_DIMS, valueText } from "../../class_filter.js";
 
 const SORT_LABEL = { attention: "Priorité (règle fixe)", produit: "Produit", magasin: "Magasin", couverture: "Couverture", niveau: "Niveau" };
 const STATE_LABEL = { a_traiter: "À traiter", declaree: "Décision déclarée", sans_decision: "Aucune décision figée" };
@@ -30,7 +31,7 @@ export async function render(el, c, alive) {
     </div>`;
   let d;
   try {
-    d = await api.inv.items(c.space, queueQuery(st));
+    d = await api.inv.items(c.space, { ...queueQuery(st), facets: 1 });
   } catch (e) {
     if (!alive() || !loadSeq.is(t)) return;
     $("#wq-list", el).innerHTML = empty({ ic: "critical", title: "File indisponible", text: esc(e.message) });
@@ -40,17 +41,26 @@ export async function render(el, c, alive) {
   page = { c, st, d, el };
   $("#wq-list", el).innerHTML = listHtml(c, st, d);
   // M06-L09-BIS : libellé et classification du référentiel (description seulement ; rien d'autre ne change)
-  decorate($("#wq-list", el), c.space, { rowSel: "tr[data-product]", codeOf: (tr) => tr.dataset.product, cellOf: (tr) => tr.querySelector("th") });
+  decorate($("#wq-list", el), c.space, { rowSel: "tr[data-product]", codeOf: (tr) => tr.dataset.product, cellOf: (tr) => tr.querySelector("th"), render: labelRow });
   wireList(el, c, st, d);
   wireKeys(c);
   select(c);
+}
+
+// M06-L10-F : classification du référentiel actif ; entre parenthèses, nombre de PRODUITS (pas de références)
+function classSelects(d, st) {
+  const dims = Object.entries(d.classification_facets?.dimensions || {});
+  return dims.map(([k, f]) => `<select class="select" name="${k}" aria-label="${esc(f.label)} (référentiel produits)">${opt("", `${f.label} : tous`, st[k])}
+    ${st[k] && !f.values.some((v) => v.value === st[k]) ? opt(st[k], `${valueText(st[k])} (absent de la version active)`, st[k]) : ""}
+    ${f.values.map((v) => opt(v.value, `${valueText(v.value)} (${num(v.count, 0)} produit${v.count >= 2 ? "s" : ""})`, st[k])).join("")}</select>`).join("");
 }
 
 function opt(v, l, cur) { return `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`; }
 
 function labels(d) {
   return { flag: Object.fromEntries(Object.keys(FLAGS).map((k) => [k, FLAGS[k]])), level: { A: LEVELS.A.label, B: LEVELS.B.label, C: LEVELS.C.label, aucun: "Non calculé" },
-    state: STATE_LABEL, fresh: STOCK_FRESH, seen: SEEN_LABEL, store: (v) => storeName(v), q: (v) => `« ${v} »` };
+    state: STATE_LABEL, fresh: STOCK_FRESH, seen: SEEN_LABEL, store: (v) => storeName(v), q: (v) => `« ${v} »`,
+    ...Object.fromEntries(CLASS_DIMS.map((k) => [k, valueText])) };
 }
 
 function listHtml(c, st, d) {
@@ -69,13 +79,15 @@ function listHtml(c, st, d) {
     <form class="wq-filters" id="wq-f" role="search" aria-label="Filtrer la file">
       <div class="search wq-q">${icon("search")}<input class="input" name="q" value="${esc(st.q)}" placeholder="Produit ou magasin…" aria-label="Rechercher un produit ou un magasin"></div>
       <select class="select" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${FLAG_ORDER.map((x) => opt(x, FLAGS[x], st.flag)).join("")}</select>
-      <button class="btn ghost sm wq-more" type="button" data-more aria-expanded="${active.some((a) => !["q", "flag"].includes(a.key))}" aria-controls="wq-more">${icon("plus")}Plus de filtres</button>
+      <button class="btn ghost sm wq-more" type="button" data-more aria-expanded="${active.some((a) => !["q", "flag"].includes(a.key))}" aria-controls="wq-more">${icon("plus")}Plus de filtres${(n => n ? ` (${n} actif${n > 1 ? "s" : ""})` : "")(active.filter((a) => !["q", "flag"].includes(a.key)).length)}</button>
       <div class="wq-more-box" id="wq-more" ${active.some((a) => !["q", "flag"].includes(a.key)) ? "" : "hidden"}>
-        ${stores}${sups}
+        <fieldset class="wq-grp"><legend class="xs muted">Suivi</legend>${stores}${sups}
         <select class="select" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVELS[x].label, st.level)).join("")}${opt("aucun", "Non calculé", st.level)}</select>
         <select class="select" name="state" aria-label="État du suivi">${opt("", "Tout état de suivi", st.state)}${d.states.map((x) => opt(x, STATE_LABEL[x] || x, st.state)).join("")}</select>
         <select class="select" name="fresh" aria-label="Fraîcheur du relevé">${opt("", "Tout relevé", st.fresh)}${d.fresh.map((x) => opt(x, STOCK_FRESH[x] || x, st.fresh)).join("")}</select>
         <select class="select" name="seen" aria-label="Consultation">${opt("", "Consultées ou non", st.seen)}${opt("oui", SEEN_LABEL.oui, st.seen)}${opt("non", SEEN_LABEL.non, st.seen)}</select>
+        </fieldset>
+        ${(cs => cs ? `<fieldset class="wq-grp"><legend class="xs muted">Référentiel produits</legend>${cs}</fieldset>` : "")(classSelects(d, st))}
       </div>
       <select class="select" name="sort" aria-label="Trier par">${d.sorts.map((x) => opt(x, `Tri : ${SORT_LABEL[x] || x}`, st.sort)).join("")}</select>
       <button class="btn sm" type="submit">${icon("search")}Appliquer</button>
@@ -94,38 +106,66 @@ function listHtml(c, st, d) {
     <p class="xs muted wq-note">${esc(d.order_note || "")} Aucune quantité n'est additionnée entre références (unités différentes).</p>`;
 }
 
-function situationCell(r) {
+// M06-L10-BIS (lot B) : la situation PRINCIPALE (premier motif dans l'ordre de priorité publié) tient sur une ligne ;
+// les autres restent accessibles par un bouton explicite (clavier et tactile), jamais par un survol seul.
+function situationCell(r, i) {
   const f = FLAG_ORDER.filter((x) => (r.flags || []).includes(x) && x !== "proposition");
   if (!f.length) return '<span class="muted">—</span>';
-  const n = matchMedia("(max-width: 600px)").matches ? 1 : 2;           // petit écran : la situation principale seule
-  const head = f.slice(0, n).map((x) => `<span class="tag ${flagTone(x)}">${esc(flagLabel(x))}</span>`).join(" ");
-  const rest = f.slice(n).map(flagLabel).join(", ");
-  return head + (f.length > n ? ` <span class="xs muted" title="${esc(rest)}">+${f.length - n}<span class="sr-only"> : ${esc(rest)}</span></span>` : "");
+  const full = flagLabel(f[0]), short = flagShort(f[0]);
+  const head = short === full ? `<span class="tag ${flagTone(f[0])}">${esc(full)}</span>`
+    : `<span class="tag ${flagTone(f[0])}" title="${esc(full)}"><span aria-hidden="true">${esc(short)}</span><span class="sr-only">${esc(full)}</span></span>`;
+  if (f.length === 1) return head;
+  const rest = f.slice(1);
+  return `${head} <button type="button" class="wq-plus" data-flags aria-expanded="false" aria-controls="wq-fl-${i}"
+      aria-label="${rest.length} autre${rest.length >= 2 ? "s" : ""} situation${rest.length >= 2 ? "s" : ""} : ${esc(rest.map(flagLabel).join(", "))}">+${rest.length}</button>
+    <span class="wq-flags" id="wq-fl-${i}" hidden>${rest.map((x) => `<span class="tag ${flagTone(x)}">${esc(flagLabel(x))}</span>`).join("")}</span>`;
 }
+
 
 function tableHtml(c, st, d) {
   const ex = c.expert;
   return `<div class="table-wrap wq-wrap"><table class="t wq-table" id="wq-table"><caption class="sr-only">File de travail : une ligne par référence magasin × produit, ordre ${esc(SORT_LABEL[st.sort] || st.sort)}</caption>
-    <thead><tr><th scope="col">Produit</th><th scope="col" class="wq-m-opt">Magasin</th><th scope="col">Situation</th><th scope="col" class="r">Disponible</th>
-      <th scope="col" class="wq-opt">Prochain risque</th><th scope="col" class="wq-opt">Réception</th><th scope="col" class="r wq-m-opt">Proposé</th>
-      <th scope="col" class="wq-opt">Décision humaine</th><th scope="col" class="wq-m-opt">Suivi</th>
+    <thead><tr><th scope="col">Produit</th><th scope="col" class="wq-store">Magasin</th><th scope="col">Situation</th><th scope="col" class="r">Disponible</th>
+      <th scope="col" class="wq-opt">Prochain risque</th><th scope="col" class="wq-opt">Réception</th><th scope="col" class="r wq-prop">Proposé</th>
+      <th scope="col" class="wq-human">Décision humaine</th><th scope="col" class="wq-follow">Suivi</th>
       ${ex ? '<th scope="col">Niveau</th><th scope="col" class="r">Couverture</th><th scope="col" class="r">Réservé</th><th scope="col">Relevé</th>' : ""}</tr></thead>
-    <tbody>${d.rows.map((r) => {
+    <tbody>${d.rows.map((r, i) => {
+      const dd = (x) => shortDate(x, d.reference_date);
       const key = refKey(r.store_id, r.product_id);
-      const human = r.level === "B" ? "oui : quantité à confirmer" : r.level === "C" ? "oui : quantité à décider" : r.level === "A" ? "vérifier" : "oui";
+      const ps = proposalState(r, d.stale?.freshness);       // état du jeu, le même que la fiche (M06-L11)
       return `<tr data-ref="${esc(key)}" data-product="${esc(r.product_id)}" class="${r.seen ? "is-seen" : ""}">
-        <th scope="row" class="strong"><a class="wq-open" href="${c.href("stocks", { tab: "produits", ...queueParams(st), p: key })}">${esc(r.product_id)}<span class="wq-m">${icon("right")}</span></a><span class="wq-m xs muted">${esc(storeName(r.store_id))}</span>${r.seen ? '<span class="sr-only"> (déjà consultée)</span>' : ""}</th>
-        <td class="wq-m-opt">${esc(storeName(r.store_id))}</td>
-        <td>${situationCell(r)}</td>
-        <td class="r">${qty(r.available, r.unit)}${r.stock_freshness === "ancien" ? '<div class="xs muted">relevé ancien</div>' : ""}</td>
-        <td class="wq-opt">${r.first_risk_date ? date(r.first_risk_date) : '<span class="muted">—</span>'}</td>
-        <td class="wq-opt">${r.next_receipt ? date(r.next_receipt) : r.late_orders ? '<span class="tag serious">en retard</span>' : r.open_orders ? '<span class="muted">date inconnue</span>' : '<span class="muted">aucune</span>'}</td>
-        <td class="r wq-m-opt">${isNum(r.proposal) ? qty(r.proposal, r.unit) : '<span class="muted">—</span>'}</td>
-        <td class="wq-opt small">${esc(human)}</td>
-        <td class="small wq-m-opt" data-follow="${esc(r.follow)}">${esc(FOLLOW_SHORT[r.follow] || r.follow)}</td>
+        <th scope="row" class="wq-prod"><a class="wq-open" href="${c.href("stocks", { tab: "produits", ...queueParams(st), p: key })}"><span class="wq-name">${esc(r.product_id)}</span><span class="wq-chev" aria-hidden="true">${icon("right")}</span></a><span class="wq-sub"><span class="wq-m-store"><span class="sr-only">Magasin </span>${esc(storeName(r.store_id))}</span></span>${r.seen ? '<span class="sr-only"> (déjà consultée)</span>' : ""}</th>
+        <td class="wq-store">${esc(storeName(r.store_id))}</td>
+        <td class="wq-sit" data-label="Situation">${situationCell(r, i)}</td>
+        <td class="r wq-avail" data-label="Disponible">${qty(r.available, r.unit)}${r.stock_freshness === "ancien" ? '<div class="xs muted">relevé ancien</div>' : ""}</td>
+        <td class="wq-opt wq-nw">${r.first_risk_date ? dd(r.first_risk_date) : '<span class="muted">—</span>'}</td>
+        <td class="wq-opt wq-nw">${r.next_receipt ? dd(r.next_receipt) : r.late_orders ? '<span class="tag serious">en retard</span>' : r.open_orders ? '<span class="muted">date inconnue</span>' : '<span class="muted">aucune</span>'}</td>
+        <td class="r wq-prop" data-label="Proposé">${ps.value == null ? '<span class="muted">—</span>' : ps.usable ? qty(ps.value, r.unit) : `<span class="wq-old"><span class="sr-only">Quantité non utilisable : </span>${qty(ps.value, r.unit)}</span><span class="xs muted wq-old-note">${esc(ps.note)}</span>`}</td>
+        <td class="wq-human wq-nw" data-label="Décision humaine">${esc(ps.human)}</td>
+        <td class="wq-follow wq-nw" data-label="Suivi" data-follow="${esc(r.follow)}">${esc(FOLLOW_SHORT[r.follow] || r.follow)}</td>
         ${ex ? `<td>${r.level ? `<span class="badge ${LEVELS[r.level].cls}">${r.level}</span>` : "—"}</td><td class="r">${r.coverage_days == null ? "—" : `${num(r.coverage_days, 0)}\u00a0j`}</td><td class="r">${qty(r.reserved, r.unit)}</td><td class="small">${esc(STOCK_FRESH[r.stock_freshness] || "")}</td>` : ""}
       </tr>`;
     }).join("")}</tbody></table></div>`;
+}
+
+/** Date de la même année que la situation : « 23 août » (l'année est dans l'en-tête) ; sinon la date complète. */
+function shortDate(x, ref) {
+  return ref && String(x).slice(0, 4) === String(ref).slice(0, 4)
+    ? `<span title="${esc(date(x))}">${esc(dateShort(x))}</span>` : esc(date(x));
+}
+
+/** Libellé commercial prioritaire (référentiel actif) ; code et classification sur UNE ligne sous le libellé. */
+function labelRow(tr, item) {
+  const th = tr.querySelector("th");
+  const sub = th?.querySelector(".wq-sub");
+  if (!sub) return;
+  const code = tr.dataset.product;
+  if (item.label) {
+    const name = th.querySelector(".wq-name");
+    if (name) { name.textContent = item.label; name.title = item.label; }
+  }
+  const meta = [item.label ? code : "", classPath(item)].filter(Boolean).join(" · ");
+  if (meta) sub.insertAdjacentHTML("beforeend", `<span class="wq-meta cat-desc" title="${esc(meta)}">${item.label ? '<span class="sr-only">Code </span>' : ""}${esc(meta)}</span>`);
 }
 
 function wireList(el, c, st, d) {
@@ -146,6 +186,14 @@ function wireList(el, c, st, d) {
   $$("select", f).forEach((s) => s.addEventListener("change", () => f.requestSubmit()));
   $$("[data-unfilter]", el).forEach((b) => b.addEventListener("click", () => c.go("stocks", { tab: "produits", ...queueParams(without(st, b.dataset.unfilter)) })));
   $("[data-reset]", el)?.addEventListener("click", () => c.go("stocks", { tab: "produits", ...(st.sort !== "attention" ? { sort: st.sort } : {}) }));
+  // situations supplémentaires : dépliées sur demande, sans ouvrir la fiche
+  $$("[data-flags]", el).forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const box = document.getElementById(b.getAttribute("aria-controls"));
+    if (!box) return;
+    box.hidden = !box.hidden;
+    b.setAttribute("aria-expanded", String(!box.hidden));
+  }));
   $$("a.wq-open", el).forEach((a) => a.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;      // nouvel onglet : comportement natif
     e.preventDefault();

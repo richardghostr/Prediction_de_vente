@@ -76,6 +76,9 @@ export const RECON = {
 /** Libellé d'un code inconnu : repris tel quel (jamais masqué), sans tiret bas. */
 export const plainCode = (code) => String(code ?? "").replace(/_/g, " ");
 export const flagLabel = (f) => FLAGS[f] || plainCode(f);
+/** M06-L10-BIS : libellé court des tableaux denses (le libellé complet reste en info-bulle, lu et dans la fiche). */
+const FLAGS_SHORT = { rupture_avant_livraison: "Rupture projetée" };
+export const flagShort = (f) => FLAGS_SHORT[f] || flagLabel(f);
 
 /** M06-L05 : statuts de commande et mesures de stock du contrat M05, en mots (le code reste en lecture experte). */
 export const ORDER_STATUS = { ouverte: "ouverte", partiellement_recue: "partiellement reçue", recue: "reçue", annulee: "annulée" };

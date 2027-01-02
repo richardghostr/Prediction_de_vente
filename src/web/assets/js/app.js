@@ -23,7 +23,10 @@ import { openMemberManager } from "./security.js";
 // M06-L06 (UX-21) : la rubrique « Analyses des ventes » est chargée à la demande (aucun poids au premier affichage)
 const lazyView = (load) => { let m = null; const get = async () => (m ||= await load());
   // `select` (sélection seule, sans nouveau rendu) n'est appelée qu'après un premier rendu : module déjà chargé
-  return { render: async (...a) => (await get()).render(...a), select: (...a) => m?.select?.(...a) }; };
+  // M06-L10 (UX-99) : si l'utilisateur est déjà ailleurs quand le module arrive, la vue n'est PAS rendue (sinon elle
+  // écrit dans #view par-dessus la page affichée : page figée sur un squelette)
+  return { render: async (el, c, alive) => { const mod = await get(); if (alive && !alive()) return; return mod.render(el, c, alive); },
+    select: (...a) => m?.select?.(...a) }; };
 const VIEWS = {
   dashboard: { mod: dashboard, horizon: true },
   sales: { mod: lazyView(() => import("./views/sales.js")) },
@@ -48,7 +51,7 @@ export const state = {
   session: window.horizonSession || null,
   spaces: [], space: null, summary: null, view: "dashboard", params: {},
   horizon: store.get("horizon", 7), seriesIndex: null, poll: null, renderId: 0,
-  notice: "", scopeQuery: "", viewSignal: null,
+  notice: "", scopeQuery: "", viewSignal: null, hasRendered: false,
 };
 
 // ---------------------------------------------------------------- Routage
@@ -268,6 +271,10 @@ export async function reloadSummary() {
 
 async function renderView() {
   const id = ++state.renderId;
+  // M06-L10 (UX-111) : au premier rendu après le chargement de la page, le focus reste au début du document pour que
+  // la première tabulation atteigne « Aller au contenu » (UX-14) ; UX-74 ne s'applique qu'aux navigations internes.
+  const inApp = state.hasRendered === true;
+  state.hasRendered = true;
   const v = VIEWS[state.view];
   const el = $("#view");
   state.viewSignal = abortView();        // lectures et écouteurs de la vue précédente : annulés / retirés
@@ -280,10 +287,13 @@ async function renderView() {
     await v.mod.render(el, ctx(), () => id === state.renderId);
     // M06-L09 (UX-74) : le lien activé dans la barre latérale est reconstruit ; le focus, perdu (body), va au contenu
     // principal au lieu de repartir du haut du document. Un focus encore placé (onglet, champ, fenêtre) n'est pas déplacé.
-    if (id === state.renderId && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
+    if (inApp && id === state.renderId && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
     if (id === state.renderId) prefetch();
   } catch (e) {
     if (id !== state.renderId || e?.aborted) return;
+    // M06-L10-BIS (UX-125) : session expirée pendant un rendu (401) : déjà prise en charge par « session perdue »
+    // (page purgée, écran de connexion) ; ni journal d'erreur ni carte d'erreur par-dessus
+    if (e?.status === 401) return;
     console.error(e);
     // M06-L01 (UX-07) : erreur présentée (titre, explication, conséquence, action), détail nettoyé en expert
     const x = describeError(e, { what: "afficher cette vue", expert: isExpert() });

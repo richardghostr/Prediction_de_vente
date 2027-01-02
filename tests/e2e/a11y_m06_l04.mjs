@@ -19,7 +19,7 @@ const QUICK = argv.includes("--rapide");
 const WARN_RULES = new Set(["tronque"]);                   // signalés, non bloquants
 const INTERACTIVE = new Set(["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
   "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "spinbutton", "slider", "listbox", "option", "treeitem"]);
-const WIDTHS = QUICK ? [320, 390, 768, 1366, 1920] : [320, 360, 375, 390, 412, 768, 1024, 1280, 1366, 1440, 1920];
+const WIDTHS = QUICK ? [320, 390, 768, 1366, 1920] : [320, 360, 375, 390, 412, 414, 768, 1024, 1280, 1366, 1440, 1920];   // 414 : M06-L10
 
 const findings = [];
 const seen = new Set();
@@ -164,7 +164,9 @@ async function app(port, credsPath, space, reportPath) {
       ["admin", "?tab=activite"],
       // M06-L09-BIS : référentiel produits (liste, non classés, fiche, import, historique) et analyses par classification
       ["catalog", ""], ["catalog", "?st=unclassified"], ["catalog", "?code=LAIT-001"], ["catalog", "?tab=importer"],
-      ["catalog", "?tab=historique"], ["sales", "?tab=classif"], ["sales", "?tab=classif&dim=family"]];
+      ["catalog", "?tab=historique"], ["sales", "?tab=classif"], ["sales", "?tab=classif&dim=family"],
+      // M06-L10-F : filtres par classification (« Non classé » existe dans tout espace)
+      ["forecasts", "?family=__non_classe__"], ["stocks", "?tab=produits&family=__non_classe__"]];
     const MODES = [["light", "simple", 1366], ["dark", "expert", 1366]];
     for (const [theme, mode, w] of MODES) {
       await t.size(w, 768);

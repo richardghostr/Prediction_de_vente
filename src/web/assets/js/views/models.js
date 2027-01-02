@@ -5,7 +5,7 @@ import { trainWithConsent } from "./consent.js";
 import { evalState } from "../fc_logic.js";
 import { columns, lines, trackingChart } from "../charts.js";
 import {
-  $, $$, date, dateTime, dateWeek, duration, empty, esc, icon, jobProgress, num, pct, plainStep, plural, profileBadge, reliaBadge, spct, toast, toastError,
+  $, $$, date, dateTime, dateWeek, duration, empty, errorCard, esc, icon, jobProgress, num, pct, plainStep, plural, profileBadge, reliaBadge, spct, toast, toastError,
 } from "../ui.js";
 
 const NAMES = {
@@ -24,17 +24,18 @@ export async function render(el, c, alive) {
   if (s.error) throw new Error(s.error);
   if (!s.has_data) {
     el.innerHTML = `<div class="card">${empty({ ic: "models", title: "Pas encore de données", level: 1, text: "Importez l'historique des ventes avant d'entraîner un modèle.",
-      action: `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` })}</div>`;
+      action: c.can?.write ? `<a class="btn primary" href="${c.href("data")}">${icon("upload")}Importer</a>` : "" })}</div>`;   // M06-L10-D (UX-107)
     return;
   }
   // M06-L07 : deux destinations sur la même vue : « Fiabilité des modèles » (lecture) et « Préparer les prévisions »
   // (entraînement en un seul parcours, onglet `preparer`). Aucune route serveur ajoutée pour l'écriture.
   const prep = c.params.tab === "preparer";
-  let perf = null, xp = null, ov = null, iss = null;
+  let perf = null, xp = null, ov = null, iss = null, perfErr = null;
   if (s.run) {
     el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:160px"></div></div>`;
     [perf, xp, ov, iss] = await Promise.all([
-      prep ? null : api.performance(c.space, c.params.run).catch(() => null),
+      // M06-L10 (UX-112) : un modèle existe ; une lecture en échec est une erreur, jamais « Pas encore de prévisions »
+      prep ? null : api.performance(c.space, c.params.run).catch((e) => { perfErr = e; return null; }),
       prep ? null : api.explain(c.space, c.params.run).catch(() => null),       // M04-L10 : fiche explicative (artefacts du run)
       api.forecastOverview(c.space, 7).catch(() => null),                        // état du modèle, horizons mesurés
       prep ? null : api.forecastIssued(c.space).catch(() => null)]);             // journal des prévisions émises
@@ -63,7 +64,7 @@ export async function render(el, c, alive) {
         : "Peut-on se fier aux prévisions ? Nous l'avons vérifié sur vos derniers mois de ventes, que les prévisions n'avaient jamais vus."}</p></div>
       <div class="row wrap">
         ${ex && perf && perf.runs.length > 1 ? `<select class="select" id="run-sel" aria-label="Entraînement affiché">${perf.runs.map((r) => `<option value="${esc(r)}" ${r === perf.run.id ? "selected" : ""}>Entraînement du ${esc(fmtRun(r))}</option>`).join("")}</select>` : ""}
-        <a class="btn" href="${c.href("models", { tab: "preparer" })}">${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : "Préparer les prévisions"}</a>
+        ${c.can?.train || running ? `<a class="btn" href="${c.href("models", { tab: "preparer" })}">${icon(running ? "clock" : "play")}${running ? "Préparation en cours" : "Préparer les prévisions"}</a>` : ""}
       </div>
     </div>
     <div id="job-card">${job && (ex || job.state !== "done") ? jobCard(job, ex, c.space) : ""}</div>
@@ -73,9 +74,10 @@ export async function render(el, c, alive) {
     ${xp ? explainCard(xp, ex) : ""}
     ${perf ? (ex ? perfBody(perf, s) + (xp ? explainExpert(xp) : "") : simpleBody(perf, s) + `<details class="card" id="tech" style="padding:14px 18px;margin-top:16px"><summary class="strong" style="cursor:pointer">Détails techniques
         <span class="muted small" style="font-weight:400">— méthodes comparées, métriques, analyse détaillée</span></summary><div id="tech-body" style="margin-top:16px"></div></details>`)
+      : perfErr ? errorCard(perfErr, "lire la fiabilité du modèle")
       : !running ? `<div class="card">${empty({ ic: "models", title: "Pas encore de prévisions",
       text: `${num(s.n_series, 0)} produits prêts, du ${date(s.data_start)} au ${date(s.data_end)}.`,
-      action: `<a class="btn primary" href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a>` })}</div>` : ""}`;
+      action: c.can?.train ? `<a class="btn primary" href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a>` : "" })}</div>` : ""}`;
   }
 
   $("#train", el)?.addEventListener("click", async (e) => {
@@ -348,7 +350,7 @@ function perfBody(p, s) {
         <tbody>${[...p.leaderboard].sort((a, b) => (a.validation?.[km] ?? 9) - (b.validation?.[km] ?? 9)).map((r) => `<tr class="${r.selected ? "sel" : ""}">
           <td><div class="strong">${esc(label(r.model))}</div><div class="xs muted mono">${esc(r.model)}</div></td>
           <td class="r strong">${pct(r.validation?.[km])}</td>
-          <td class="bar-cell"><div class="minibar"><span style="width:${((r.validation?.[km] || 0) / best) * 100}%;${r.selected ? "" : "opacity:.45"}"></span></div></td>
+          <td class="bar-cell">${r.validation?.[km] == null ? "" : `<div class="minibar"><span style="width:${(r.validation[km] / best) * 100}%;${r.selected ? "" : "opacity:.45"}"></span></div>`}</td>
           <td class="r">${pct(r.test?.WAPE)}</td><td class="r">${pct(r.test?.weekly_WAPE)}</td><td class="r">${spct(r.test?.bias_pct)}</td>
           <td class="r">${r.test?.MASE == null ? "—" : num(r.test.MASE, 2)}</td><td class="r muted">${duration(r.seconds)}</td>
           <td>${r.selected ? `<span class="badge accent">${icon("check")}Retenu</span>` : r.model === sel.best_score_model ? `<span class="badge info">Meilleur score</span>` : ""}</td></tr>`).join("")}

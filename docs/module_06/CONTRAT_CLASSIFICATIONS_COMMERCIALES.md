@@ -48,7 +48,27 @@ référentiel. Aucune fourchette de catégorie n'est construite en additionnant 
 
 Implémenté en L09-BIS : la description (libellé, rayon › famille, marque) des lignes de la liste des prévisions et de
 la file « Approvisionner » (`catalog_label.js`, lecture par lots de 500 codes au plus, version active), et les liens
-de la fiche produit vers la prévision et la situation de stock déjà publiées. **Non implémenté, reporté** : filtrer
-la file des stocks ou la liste des prévisions par rayon ou famille ; s'il est ajouté, ce filtre ne devra restreindre
-que l'affichage de lignes déjà calculées. Un changement de classification ne
+de la fiche produit vers la prévision et la situation de stock déjà publiées. Reporté en L09-BIS, puis **implémenté
+en L10** pour les Prévisions et « Produits à suivre » (§6) : le filtre ne restreint que l'affichage de lignes déjà
+calculées. Un changement de classification ne
 déclenche aucun réentraînement ni recalcul.
+
+## 6. Filtres descriptifs par classification (M06-L10-F)
+
+Paramètres d'URL et d'API : `department` (univers), `aisle` (rayon), `family`, `category`, `brand` ; une valeur par
+dimension, plusieurs dimensions = intersection ; `__non_classe__` = code absent de la version ACTIVE du référentiel
+ou niveau non renseigné (un produit retiré du référentiel devient « Non classé », il n'est jamais perdu). Sans
+référentiel publié, tout est « Non classé ». Sélecteur unique : `src/catalog/query.selector`.
+
+| Surface | Filtre | Agrégats | Export |
+|---|---|---|---|
+| Prévisions (`/forecasts`, `/forecasts/overview`) | population complète, avant pagination | total bottom-up des prévisions ponctuelles retenues ; **aucune fourchette d'agrégat** (motif publié : les quantiles ne s'additionnent pas) ; « à examiner » restreint ; combinable avec le magasin | `forecasts.csv` avec les mêmes paramètres, nom suffixé `_filtre` |
+| Produits à suivre (`/inventory/items`) | population complète (mêmes filtres et même tri que le moteur M05, non modifié), puis pagination | aucun agrégat de quantités (inchangé) ; compteur « N sur population » | — (la file n'a pas d'export) |
+| Situation des stocks | **non filtrée** | ses agrégats sont calculés dans `src/inventory/views.py` (moteur M05, lecture seule en M06) : ils ne peuvent pas respecter le filtre sans modifier ce module | — |
+
+Valeurs proposées : comptées en **produits** sur toute la population de la page (`facets=1`), « Non classé » en
+dernier. Une valeur présente dans l'URL mais absente de la version active reste affichée, marquée « absent de la
+version active » (résultat vide, jamais une autre valeur). La clé de cache de la vue d'ensemble porte l'empreinte
+de la version du référentiel. Aucune prévision, aucun seuil, aucun niveau A/B/C, aucune recommandation ni politique
+n'est modifié. Tests : `tests/unit/test_m06_l10_class_filters.py`,
+`tests/integration/test_m06_l10_forecast_class_filter.py`, `tests/web/class_filter.test.mjs`.

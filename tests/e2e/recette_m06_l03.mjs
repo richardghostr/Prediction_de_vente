@@ -80,7 +80,7 @@ try {
   await shot("02-synthese-simple-1366-complete", true);
   check("6 : répartitions dessinées à l'ouverture, une par unité", await t.eval("document.querySelectorAll('[id^=bd-] svg').length >= 2"));
   metrics.priorities_rows = await t.eval("document.querySelectorAll('.prio-list > li').length"); // M06-L04 : liste, plus un tableau
-  check("priorités : liste compacte (≤ 8 lignes), stocks lus sans recalcul", metrics.priorities_rows <= 8 && /Stocks :/.test(await t.text("#prio-body")), metrics.priorities_rows);
+  check("priorités : liste compacte (≤ 8 lignes), stocks lus sans recalcul", metrics.priorities_rows <= 8 && /Stocks(?: au [^:<]+| \(date inconnue\))? :/.test(await t.text("#prio-body")), metrics.priorities_rows);
 
   // modes et thèmes
   await t.eval("localStorage.setItem('horizon.mode', JSON.stringify('expert')), true");

@@ -2,7 +2,7 @@
 // historique et versions. Lectures seules (`donnees-interface/1`) ; toute écriture passe par les parcours existants
 // (assistant d'import M03, imports et saisie M05, plan M04, retour arrière M03 confirmé). Aucun score global.
 import { api } from "../api.js";
-import { $, date, empty, esc, icon, num, plural, skeleton, toast, toastError } from "../ui.js";
+import { $, date, empty, errorCard, esc, icon, num, plural, skeleton, toast, toastError } from "../ui.js";
 import { ageText, ANOMALY_STATE, domainState, firstUseSteps, qualityGroups, STEP_STATE } from "../data_logic.js";
 import { fieldLabel } from "../inv_fields.js";
 
@@ -160,8 +160,10 @@ export async function importHub(el, c, alive) {
 // =================================================================================================== historique et versions
 export async function historyPage(el, c, alive, { versionsCard }) {
   el.innerHTML = skeleton(3);
-  const [v, imp, inv] = await Promise.all([api.versions(c.space).catch((e) => ({ error: e.message })), api.imports(c.space).catch(() => null),
-    api.inv.imports(c.space).catch(() => null)]);
+  // M06-L10 (UX-112) : une lecture en échec reste une erreur (carte role=alert), jamais une liste vide ni une note grise.
+  const fail = (e) => ({ failed: e });
+  const [v, imp, inv] = await Promise.all([api.versions(c.space).catch(fail), api.imports(c.space).catch(fail),
+    api.inv.imports(c.space).catch(fail)]);
   if (!alive()) return;
   const viewer = c.readOnly || c.canWrite === false;
   const running = c.summary?.job && ["running", "queued", "claimed", "cancelling"].includes(c.summary.job.state);
@@ -179,15 +181,15 @@ export async function historyPage(el, c, alive, { versionsCard }) {
         <label class="small">Nouvelle version<select class="select" name="b">${opt(0)}</select></label>
         <button class="btn sm" type="submit">${icon("check")}Comparer</button></form><div id="cmp-out" role="status" aria-live="polite"></div></div></section>` : ""}
     <section class="card" style="margin-bottom:16px" aria-labelledby="ses-h"><div class="card-head"><div><h2 id="ses-h">Imports de ventes</h2><div class="sub">États des sessions d'import (les fichiers d'origine ne sont jamais modifiés)</div></div></div>
-      ${sessions.length ? `<div class="table-wrap"><table class="t"><caption class="sr-only">Sessions d'import de ventes</caption><thead><tr><th scope="col">Commencé le</th><th scope="col">Fichier</th><th scope="col">État</th><th scope="col" class="r">Lignes</th></tr></thead>
+      ${imp?.failed ? `<div class="card-body">${errorCard(imp.failed, "lire les imports de ventes")}</div>` : sessions.length ? `<div class="table-wrap"><table class="t"><caption class="sr-only">Sessions d'import de ventes</caption><thead><tr><th scope="col">Commencé le</th><th scope="col">Fichier</th><th scope="col">État</th><th scope="col" class="r">Lignes</th></tr></thead>
         <tbody>${sessions.map((s) => `<tr><td class="small">${esc(fmtDay(s.created_at))}</td><td class="small dc-name">${esc(s.filename || "—")}</td><td><span class="badge ${s.state === "published" ? "good" : s.state === "rejected" ? "serious" : ["abandoned", "superseded", "unchanged"].includes(s.state) ? "" : "info"}">${esc(s.label || s.state)}</span></td>
           <td class="r">${s.rows != null ? num(s.rows, 0) : "—"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card-body small muted">Aucune session d'import enregistrée (les imports antérieurs au parcours guidé figurent dans les versions).</div>`}</section>
     <section class="card" aria-labelledby="lot-h"><div class="card-head"><div><h2 id="lot-h">Lots de stock et d'approvisionnement</h2><div class="sub">Chaque lot est immuable ; une correction est un nouveau lot, connu plus tard.</div></div></div>
-      ${batches.length ? `<div class="table-wrap"><table class="t"><caption class="sr-only">Lots d'inventaire publiés</caption><thead><tr><th scope="col">Publié le</th><th scope="col">Information</th><th scope="col">Origine</th><th scope="col" class="r">Lignes</th><th scope="col" class="r">Rejetées</th></tr></thead>
+      ${inv?.failed ? `<div class="card-body">${errorCard(inv.failed, "lire les lots de stock")}</div>` : batches.length ? `<div class="table-wrap"><table class="t"><caption class="sr-only">Lots d'inventaire publiés</caption><thead><tr><th scope="col">Publié le</th><th scope="col">Information</th><th scope="col">Origine</th><th scope="col" class="r">Lignes</th><th scope="col" class="r">Rejetées</th></tr></thead>
         <tbody>${batches.map((b) => `<tr><td class="small">${esc(fmtDay(b.imported_at))}</td><td>${esc(INV_LABEL[b.table] || b.table)}</td><td class="small">${esc(b.source === "saisie" ? "saisie" : "fichier")}</td>
           <td class="r">${num(b.rows, 0)}</td><td class="r">${b.rejected ? num(b.rejected, 0) : "0"}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card-body small muted">Aucun lot de stock publié.</div>`}</section>
     <p class="small muted" style="margin-top:12px">Les modèles entraînés et leurs versions de données : <a href="${c.href("models")}">Fiabilité des modèles</a>. Les anciens entraînements ne sont jamais recalculés.</p>`;
-  if (v.error) $("#hist-versions", el).innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Versions indisponibles : ${esc(v.error)}</div></div>`;
+  if (v.failed) $("#hist-versions", el).innerHTML = errorCard(v.failed, "lire l'historique des versions");
   else versionsCard($("#hist-versions", el), c, viewer, running);
   const f = $("#cmp-f", el);
   f?.addEventListener("submit", async (e) => {

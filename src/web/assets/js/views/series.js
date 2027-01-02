@@ -7,7 +7,8 @@
 import { api } from "../api.js";
 import { bandInfo, bandTexts } from "../bands.js";
 import { unitLabel } from "../format.js";
-import { METHOD, compareToPrevious, measuredThrough, nOf, previousWindow } from "../fc_logic.js";
+import { identity } from "../catalog_logic.js";
+import { METHOD, compareToPrevious, measuredThrough, nOf, previousWindow, sumKnown } from "../fc_logic.js";
 import { chartAlt, forecastChart, NA, sweep } from "../charts.js";
 import {
   $, $$, dateWeek, delta, esc, icon, money, moneyParts, num, openDrawer, pct, PROFILE, PROFILE_EXPERT, profileBadge, reliaBadge,
@@ -19,7 +20,7 @@ export async function openSeries(c, storeId, product) {
   const panel = existing && existing.dataset.key === `${storeId}|${product}` ? existing : openDrawer(`
     <div class="drawer-head">
       <div class="space-avatar">${icon("box")}</div>
-      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted">${storeId === "__single__" ? "" : `Magasin ${esc(storeId)}`}</div></div>
+      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted" id="sd-sub">${storeId === "__single__" ? "" : `Magasin ${esc(storeId)}`}</div></div>
       <span id="sd-badge"></span>
       <button class="btn ghost icon" data-close aria-label="Fermer">${icon("x")}</button>
     </div>
@@ -30,15 +31,21 @@ export async function openSeries(c, storeId, product) {
   panel.dataset.key = `${storeId}|${product}`;
   if (existing === panel) return;
 
-  let card;
+  let card, cat;
   const H = [7, 14, 28, 56].includes(+c.params.h) ? +c.params.h : c.horizon;
   try {
-    card = await api.forecastCard(c.space, storeId, product, H);
+    [card, cat] = await Promise.all([api.forecastCard(c.space, storeId, product, H),
+      api.catalog.lookup(c.space, [product]).catch(() => null)]);        // référentiel absent : libellé du fichier, sinon le code
   } catch (e) {
     $("#sd-body", panel).innerHTML = `<div class="empty"><div class="ill">${icon("critical", "xl")}</div><h2>Série indisponible</h2><p>${esc(e.message)}</p></div>`;
     return;
   }
   if (panel.dataset.key !== `${storeId}|${product}` || !document.body.contains(panel)) return;   // autre fiche ouverte entre-temps
+  // M06-L11 : libellé commercial en titre, code exact conservé (copiable) avec le magasin
+  const id = identity({ code: product, store: storeId, catalog: cat?.items?.[product], labels: card.labels });
+  $("#sd-title", panel).textContent = id.title;
+  $("#sd-sub", panel).innerHTML = [id.codeShown ? `<span class="fi-code" translate="no" title="Code exact de la référence">${esc(id.code)}</span>` : "",
+    storeId === "__single__" ? "" : esc(id.store)].filter(Boolean).join(" · ");
   if (!card.detail) { renderAbsent(panel, c, card); return; }
   render(panel, c, card.detail, card);
 }
@@ -63,7 +70,7 @@ function factsHtml(c, card, { U = () => "" } = {}) {
   return [
     qLine("Depuis quand ?", `Ventes du ${esc(dateWeek(h.first_date))} au ${esc(dateWeek(h.last_date))}${h.last_sale ? ` ; dernière vente le ${esc(dateWeek(h.last_sale))}` : " ; aucune vente enregistrée"}.${h.ends_before_data_end ? ` <span class="badge warning">s'arrête avant le ${esc(dateWeek(h.data_end))}</span>` : ""}`),
     qLine("Sur quelles observations ?", esc(qual) + (ql.missing_days || ql.unknown ? " Une absence d'observation n'est pas une vente nulle." : "")),
-    card.zero_rule?.applied ? qLine("Pourquoi une prévision nulle ?", `Règle Z1 : aucune vente observée sur une longue période. ${esc(card.zero_rule.note)}`) : "",
+    card.zero_rule?.applied ? qLine("Pourquoi une prévision nulle ?", `${c.expert ? "Règle Z1 : aucune" : "Aucune"} vente observée sur une longue période. ${esc(card.zero_rule.note)}`) : "",
     qLine("Et pour le stock ?", esc(card.not_an_order)),
   ].join("");
 }
@@ -92,7 +99,7 @@ function renderAbsent(panel, c, card) {
 
 function render(panel, c, d, card = {}) {
   const H = d.forecast.length;
-  const total = d.forecast.reduce((a, r) => a + (r.y || 0), 0);
+  const total = sumKnown(d.forecast.map((r) => r.y));            // M06-L10-G : un jour inconnu n'est pas un 0
   const hist = d.history;
   // M06-L08 (D-M06-81) : les H jours CALENDAIRES qui finissent à la fin des données ; un jour inconnu n'est pas un 0
   const pw = previousWindow(hist, H, card.history?.data_end), prevH = pw.sum;
@@ -283,7 +290,7 @@ function render(panel, c, d, card = {}) {
     try {
       const r = await api.simulate(c.space, { store: d.store, product: d.product, horizon: H, plan });
       scenario = r.forecast;
-      const st = scenario.reduce((a, x) => a + (x.y || 0), 0);
+      const st = sumKnown(scenario.map((x) => x.y));
       $$(".sc", panel).forEach((x) => x.classList.remove("hidden"));
       $("#sd-leg-sc", panel).classList.remove("hidden");
       rows.forEach((tr, i) => {

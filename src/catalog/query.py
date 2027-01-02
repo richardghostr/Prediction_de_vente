@@ -7,7 +7,7 @@ figure « non classé » (c'est ce que le filtre « Produits non classés » mon
 from __future__ import annotations
 
 import threading
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -91,6 +91,7 @@ def joined(ws, version: Optional[str] = None) -> Tuple[pd.DataFrame, Optional[Di
 def invalidate() -> None:
     with _lock:
         _joined.clear()
+        _class_maps_cache.clear()
     S.invalidate()
 
 
@@ -100,19 +101,13 @@ def available_dimensions(df: Optional[pd.DataFrame]) -> List[str]:
     return [d for d in C.DIMENSIONS if d in df and df[d].notna().any()]
 
 
-def _filter(t: pd.DataFrame, q: Optional[str], filters: Dict[str, List[str]], status: str) -> pd.DataFrame:
+def _masks(t: pd.DataFrame, q: Optional[str], filters: Dict[str, List[str]], status: str
+           ) -> Tuple[np.ndarray, Dict[str, np.ndarray]]:
+    """Masques booléens : (recherche ∧ état, {dimension: masque de son filtre}). M06-L10-H (UX-92) : chaque masque est
+    calculé UNE fois par requête, puis combiné pour la liste et pour chaque facette (résultats identiques)."""
     m = np.ones(len(t), dtype=bool)
     if q:
         m &= t["_hay"].str.contains(str(q).strip().casefold(), regex=False).to_numpy()
-    for dim, values in (filters or {}).items():
-        if dim not in C.DIMENSIONS or not values:
-            continue
-        want = set(values)
-        col = t[dim]
-        hit = col.isin(want - {C.UNCLASSIFIED}).to_numpy()
-        if C.UNCLASSIFIED in want:
-            hit |= col.isna().to_numpy()
-        m &= hit
     if status == "unclassified":                   # vendu, absent du référentiel
         m &= (t["sold"] & ~t["in_catalog"]).to_numpy()
     elif status == "incomplete":                   # au référentiel, au moins un niveau utilisé non renseigné
@@ -124,7 +119,25 @@ def _filter(t: pd.DataFrame, q: Optional[str], filters: Dict[str, List[str]], st
         m &= t["in_catalog"].to_numpy()
     elif status != "all":
         raise C.CatalogError("filtre_inconnu", "Filtre d'état inconnu.")
-    return t[m]
+    per_dim = {}
+    for dim, values in (filters or {}).items():
+        if dim not in C.DIMENSIONS or not values:
+            continue
+        want = set(values)
+        col = t[dim]
+        hit = col.isin(want - {C.UNCLASSIFIED}).to_numpy()
+        if C.UNCLASSIFIED in want:
+            hit |= col.isna().to_numpy()
+        per_dim[dim] = hit
+    return m, per_dim
+
+
+def _combine(base: np.ndarray, per_dim: Dict[str, np.ndarray], skip: Optional[str] = None) -> np.ndarray:
+    m = base.copy()
+    for d, hit in per_dim.items():
+        if d != skip:
+            m &= hit
+    return m
 
 
 def _row(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -138,7 +151,8 @@ def listing(ws, *, version: Optional[str] = None, q: Optional[str] = None,
             size: int = 50, sort: str = "code") -> Dict[str, Any]:
     t, e, man, D = joined(ws, version)
     dims = available_dimensions(t[t["in_catalog"]])
-    f = _filter(t, q, filters or {}, status)
+    base, per_dim = _masks(t, q, filters or {}, status)
+    f = t[_combine(base, per_dim)]
     if sort == "label":
         f = f.assign(_k=f["label"].fillna(f["sales_label"]).fillna("").str.casefold()).sort_values(
             ["_k", "product_id"], kind="stable")
@@ -155,8 +169,7 @@ def listing(ws, *, version: Optional[str] = None, q: Optional[str] = None,
     for d in dims:
         # facette d'une dimension : calculée SANS son propre filtre (on peut passer d'une famille à une autre), avec
         # les autres filtres, la recherche et l'état
-        base = _filter(t, q, {k: v for k, v in (filters or {}).items() if k != d}, status)
-        vc = base[d].fillna(C.UNCLASSIFIED).value_counts()
+        vc = t[d][_combine(base, per_dim, skip=d)].fillna(C.UNCLASSIFIED).value_counts()
         vals = sorted(vc.items(), key=lambda kv: (kv[0] == C.UNCLASSIFIED, str(kv[0]).casefold()))
         facets[d] = {"values": [{"value": v, "count": int(n)} for v, n in vals[:MAX_FACET]],
                      "total": int(len(vc))}
@@ -280,6 +293,93 @@ def group_map(ws, version: Optional[str] = None) -> Tuple[Optional[Dict[str, Any
     labels = {k: v for k, v in zip(df["product_id"], df["label"]) if v is not None
               and not (isinstance(v, float) and v != v)}
     return {**version_info(e, man), "fingerprint": e["fingerprint"], "labels": labels}, maps, dims
+
+
+FILTER_DIMENSIONS: Tuple[str, ...] = ("department", "aisle", "family", "category", "brand")
+_class_maps_cache: "OrderedDict[Tuple, Dict[str, Dict[str, str]]]" = OrderedDict()
+
+
+def _class_maps(ws_path, e: Optional[Dict[str, Any]], df: Optional[pd.DataFrame]) -> Dict[str, Dict[str, str]]:
+    """{dimension: {code: valeur}} des niveaux RENSEIGNÉS d'une version (M06-L10-H) ; mis en cache par (espace,
+    version, empreinte), comme l'instantané lui-même : une version est immuable, l'empreinte change sinon."""
+    if e is None or df is None:
+        return {}
+    key = (str(ws_path), e["id"], e["fingerprint"])
+    with _lock:
+        hit = _class_maps_cache.get(key)
+        if hit is not None:
+            _class_maps_cache.move_to_end(key)
+            return hit
+    out = {}
+    for d in FILTER_DIMENSIONS:
+        if d in df:
+            sub = df[["product_id", d]]
+            sub = sub[sub[d].notna()]
+            out[d] = dict(zip(sub["product_id"].astype(str), sub[d].astype(str)))
+    with _lock:
+        _class_maps_cache[key] = out
+        while len(_class_maps_cache) > 6:
+            _class_maps_cache.popitem(last=False)
+    return out
+
+
+def parse_filters(raw: Dict[str, Optional[str]]) -> Dict[str, str]:
+    """M06-L10-F : filtres descriptifs `{dimension: valeur}` (une valeur par dimension ; `UNCLASSIFIED` = non classé).
+    Dimension inconnue ou valeur vide → ignorée par l'appelant HTTP (paramètre absent), jamais devinée."""
+    out = {}
+    for d, v in raw.items():
+        if d not in FILTER_DIMENSIONS:
+            raise C.CatalogError("dimension_inconnue", f"Dimension de classification inconnue : {d}.")
+        if v is None or str(v).strip() == "":
+            continue
+        if len(str(v)) > 200:
+            raise C.CatalogError("valeur_trop_longue", "Valeur de classification trop longue.")
+        out[d] = str(v)
+    return out
+
+
+def selector(ws, filters: Dict[str, str]) -> Tuple[Dict[str, Any], Any]:
+    """M06-L10-F : restreint une population de produits par classification, sur la version ACTIVE du référentiel.
+
+    Renvoie (description, `keep(codes) -> masque booléen`). Un code absent du référentiel, ou dont le niveau n'est pas
+    renseigné, est « non classé » : il n'est retenu que par la valeur `UNCLASSIFIED`. Sans référentiel publié, tout
+    est non classé. Aucune modification de prévision, de seuil ni de recommandation : c'est un filtre d'affichage."""
+    e, df, man = resolve_version(ws.path, None)
+    dims = available_dimensions(df)
+    known = _class_maps(ws.path, e, df)
+    maps = {d: known.get(d, {}) for d in filters}
+
+    def keep(codes) -> np.ndarray:
+        # accès direct au dictionnaire : coût proportionnel aux codes demandés, pas à la taille du référentiel
+        s = [str(c) for c in codes]
+        m = np.ones(len(s), dtype=bool)
+        for d, v in filters.items():
+            mp, u = maps[d], C.UNCLASSIFIED
+            m &= np.fromiter((mp.get(c, u) == v for c in s), dtype=bool, count=len(s))
+        return m
+
+    info = {"filters": [{"dimension": d, "label": C.LABELS[d], "value": v,
+                         "value_text": "Non classé" if v == C.UNCLASSIFIED else v} for d, v in filters.items()],
+            "catalog_version": version_info(e, man), "catalog_fingerprint": e["fingerprint"] if e else None,
+            "dimensions_available": dims}
+    return info, keep
+
+
+def facet_values(ws, codes, dims: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Valeurs proposées pour chaque dimension, comptées sur la population `codes` (produits de la page), non classés
+    compris. Version active du référentiel."""
+    e, df, man = resolve_version(ws.path, None)
+    have = available_dimensions(df)
+    s = sorted(set(map(str, codes)))
+    out = {}
+    for d in (dims or [x for x in FILTER_DIMENSIONS if x in have]):
+        if d not in have:
+            continue
+        mp = _class_maps(ws.path, e, df).get(d, {})
+        vc = Counter(mp.get(c, C.UNCLASSIFIED) for c in s)
+        vals = [{"value": k, "count": int(n)} for k, n in sorted(vc.items(), key=lambda kv: (kv[0] == C.UNCLASSIFIED, kv[0]))]
+        out[d] = {"label": C.LABELS[d], "values": vals[:MAX_FACET], "truncated": len(vals) > MAX_FACET}
+    return {"catalog_version": version_info(e, man), "dimensions": out}
 
 
 def lookup(ws, codes: List[str]) -> Dict[str, Any]:

@@ -8,7 +8,7 @@ import { LEVELS } from "../../motifs.js";
 import { plur } from "./common.js";
 
 // ---------------------------------------------------------------- bandeau des recommandations
-export function recBanner(s, c) {
+export function recBanner(s, c, compact = false) {
   const r = s.recommendations;
   const btn = c.canWrite ? `<button class="btn primary sm" data-act="compute">${icon("refresh")}${r ? "Recalculer" : "Calculer les recommandations"}</button>` : "";
   const job = `<div id="stk-job" role="status" aria-live="polite"></div>`;
@@ -29,6 +29,13 @@ export function recBanner(s, c) {
     : esc(f.message || "Ces recommandations ne peuvent pas servir de décision actuelle.");
   // M06-L05 (UX-10) : bandeau court — état, une phrase, dates ; le détail (lignes connues après la décision, limites)
   // reste publié dans des repliables natifs, son résumé toujours visible.
+  // M06-L10-BIS (UX-115) : hors « Situation », bandeau d'UNE ligne (état, phrase, date de calcul, lien vers le détail) ;
+  // le détail complet (dates, lignes connues après la décision, limites) reste sur « Situation des stocks ».
+  if (compact) {
+    return `<div class="banner ${kind} stk-banner compact" data-freshness="${st}">${icon(kind === "info" ? "info" : "warning")}<div class="grow">
+      <b>${title}</b> <span class="small">${what}</span> <span class="xs muted">Calculé le ${dateTime(r.computed_at)}.</span>
+      <a class="small" href="${c.href("stocks", { tab: "apercu" })}">Détail et limites</a>${job}</div>${btn}</div>`;
+  }
   const ka = r.known_after_decision;
   return `<div class="banner ${kind} stk-banner" data-freshness="${st}">${icon(kind === "info" ? "info" : "warning", "lg")}<div class="grow">
       <b>${title}</b> <span class="small">${what}</span>
@@ -134,7 +141,7 @@ export function situation(body, c, s) {
 }
 
 /** En-tête commun : titre, exports, bandeau du calcul (fraîcheur, recalcul selon les droits). */
-export function headHtml(c, s, title) {
+export function headHtml(c, s, title, compact = false) {
   return `<div class="page-head">
       <div><h1>${esc(title)}</h1></div>
       <div class="row wrap">
@@ -142,7 +149,7 @@ export function headHtml(c, s, title) {
         ${s.recommendations && c.can?.export ? exportButton(c, api.inv.exportUrl(c.space, "recommandations"), `recommandations-${c.space}.csv`, "Exporter les recommandations") : ""}
       </div>
     </div>
-    ${recBanner(s, c)}`;
+    ${recBanner(s, c, compact)}`;
 }
 
 

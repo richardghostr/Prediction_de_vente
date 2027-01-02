@@ -49,6 +49,7 @@ test("variations : règles du contrat (aucun epsilon)", () => {
   const f = (v) => String(v);
   assert.equal(variationText({ abs: 20, pct: 20 }, f), "+20 (+20,0\u00a0%)");
   assert.equal(variationText({ abs: 50, pct: null, pct_reason: "reference_nulle" }, f), "+50 (en % : indisponible, référence nulle)");
+  assert.equal(variationText({ abs: null, pct: null, pct_reason: "prix_inconnu" }, f), "non calculable (prix inconnu)");   // M06-L11 UX-133
   assert.equal(variationText({ abs: 0, pct: null, pct_reason: "reference_nulle" }, f), "0 (en % : indisponible, référence nulle)");
   assert.equal(variationText({ abs: null, pct: null }, f), "non calculable");
   assert.equal(variationText({ abs: null, pct: null, pct_reason: "non_comparable" }, f), "non comparable");
@@ -66,7 +67,7 @@ test("synthèse déterministe : chiffres du serveur, partiel signalé, aucune ca
   assert.match(s[0], /^Ventes : 120, \+20 \(\+20,0/);
   assert.match(s[0], /total partiel/);
   for (const x of s) assert.equal(x.split(/[.!?](?:\s+(?=[A-ZÀ-Ý])|\s*$)/).filter((y) => y.trim()).length, 1, x);   // une phrase par élément
-  assert.equal(s[1], "Plus forte hausse 007 (+30), plus forte baisse A2 (\u221210), à périmètre comparable.");
+  assert.equal(s[1], "Plus forte hausse 007 (+30), plus forte baisse A2 (\u221210), à périmètre comparable, sans cause établie.");
   assert.equal(s[2], "Hors comparaison : 1 nouvellement observée.");
   for (const x of s) assert.ok(x.length <= 110, x);                                         // synthèse courte
   assert.deepEqual(analysisSummary(a, { q: String, d: (x) => x }), s);                     // reproductible
@@ -84,6 +85,6 @@ test("M06-L07 : 42 → inconnu n'est jamais « la plus forte baisse » ; non com
     perimeter: { comparable: 1, nouvelle: 0, absente: 0, actuelle_inconnue: 1, reference_inconnue: 0 } };
   const s = analysisSummary(a, { q: String, d: (x) => x });
   assert.ok(!s.some((x) => /baisse/.test(x)), s.join(" | "));
-  assert.equal(s[1], "Plus forte hausse A (+14), à périmètre comparable.");
+  assert.equal(s[1], "Plus forte hausse A (+14), à périmètre comparable, sans cause établie.");
   assert.equal(s[2], "Hors comparaison : 1 non comparable (jours sans observation).");
 });

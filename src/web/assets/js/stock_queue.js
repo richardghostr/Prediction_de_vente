@@ -3,7 +3,8 @@
 // ou le bouton « précédent » du navigateur restaurent exactement la même file. Aucune règle de décision ici :
 // filtres et ordre sont appliqués par le serveur (`/inventory/items`).
 
-export const FILTER_KEYS = ["q", "store", "supplier", "level", "flag", "state", "fresh", "seen"];
+// M06-L10-F : classification du référentiel (filtre descriptif, appliqué par le serveur à toute la file)
+export const FILTER_KEYS = ["q", "store", "supplier", "level", "flag", "state", "fresh", "seen", "department", "aisle", "family", "category", "brand"];
 export const DEFAULT_SORT = "attention";
 export const PAGE_SIZE = 50;
 
@@ -32,7 +33,8 @@ export const queueQuery = (st, size = PAGE_SIZE) => ({ ...queueParams(st), sort:
  */
 export function activeFilters(st, labels = {}) {
   const NAMES = { q: "Recherche", store: "Magasin", supplier: "Fournisseur", level: "Niveau", flag: "Situation",
-    state: "Suivi", fresh: "Relevé", seen: "Consultation" };
+    state: "Suivi", fresh: "Relevé", seen: "Consultation", department: "Univers", aisle: "Rayon", family: "Famille",
+    category: "Catégorie", brand: "Marque" };
   return FILTER_KEYS.filter((k) => st[k]).map((k) => {
     const l = labels[k];
     const text = typeof l === "function" ? l(st[k]) : (l && l[st[k]]) || st[k];
@@ -165,4 +167,20 @@ export function simulationSummary(base, scen, { q = String, d = String } = {}) {
   }
   if (scen.unknown_days > 0) out.push(`${scen.unknown_days} jour${scen.unknown_days >= 2 ? "s" : ""} sans prévision : le manque n'y est pas évalué.`);
   return out;
+}
+
+const HUMAN = { A: "À vérifier", B: "Quantité à confirmer", C: "Quantité à décider" };
+
+/** M06-L11 : état d'une proposition dans la file, lu sur l'état du JEU publié par le serveur (`items.stale.freshness`,
+ *  le même que la fiche). Jeu non actuel (périmé, historique ou état absent) : la valeur reste affichée pour la
+ *  traçabilité, jamais comme une proposition actuelle. */
+export function proposalState(row, fresh) {
+  const value = typeof row?.proposal === "number" && Number.isFinite(row.proposal) ? row.proposal : null;
+  const human = HUMAN[row?.level] || "Oui";
+  if (fresh?.actionable === true) return { usable: true, value, human, note: "" };
+  if (value == null) return { usable: false, value, human, note: "" };       // rien à barrer : décision humaine
+  const st = fresh?.status;
+  return { usable: false, value,
+    human: st === "historique" ? "Consultation seule" : "Recalcul nécessaire",
+    note: st === "historique" ? "calcul historique" : st === "perimee" ? "calcul périmé" : "état du calcul inconnu" };
 }

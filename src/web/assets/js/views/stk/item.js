@@ -5,9 +5,10 @@
 // tracé comme une CONSULTATION par le serveur, jamais comme un traitement.
 import { api } from "../../api.js";
 import { tidyJoin } from "../../format.js";
-import { $, date, dateTime, empty, esc, icon, num, skeleton, storeName } from "../../ui.js";
+import { $, date, dateTime, empty, esc, icon, num, skeleton } from "../../ui.js";
 import { FLAG_ORDER, FOLLOW, LEVELS, STOCK_FRESH, flagLabel, flagTone, measureLabel, orderStatus } from "../../motifs.js";
 import { latest, refKey } from "../../stock_queue.js";
+import { identity } from "../../catalog_logic.js";
 import { admissibleHtml, isNum, leadText, plur, promoHtml, qty, qtyWhy, reasonHtml, unitWord } from "./common.js";
 import { drawProjection, projectionHtml } from "./projection.js";
 import { simulatorHtml, wireSimulator } from "./simulator.js";
@@ -36,8 +37,11 @@ export async function renderItem(box, c, ref, { nav = null, follow = null, setId
   wireNav(box, nav);
   let d, j;
   try {
-    [d, j] = await Promise.all([api.inv.item(c.space, ref.store, ref.product),
-      api.inv.journalItem(c.space, ref.store, ref.product).catch((e) => ({ error: e }))]);
+    let cat;
+    [d, j, cat] = await Promise.all([api.inv.item(c.space, ref.store, ref.product),
+      api.inv.journalItem(c.space, ref.store, ref.product).catch((e) => ({ error: e })),
+      api.catalog.lookup(c.space, [ref.product]).catch(() => null)]);     // référentiel absent : libellé du fichier, sinon le code
+    d.catalog_item = cat?.items?.[ref.product] || null;
   } catch (e) {
     if (!seq.is(t) || e?.aborted) return;
     box.removeAttribute("aria-busy");
@@ -55,12 +59,13 @@ export async function renderItem(box, c, ref, { nav = null, follow = null, setId
   box.removeAttribute("aria-busy");
   const H = `h${(nav?.level === 1 ? 1 : 2) + 1}`;          // titres des sections : un niveau sous celui de la fiche
   box.innerHTML = `${headHtml(c, ref, d, nav)}
-    ${freshBanner(d)}
+    ${decisionStateHtml(c, d)}
+    ${kpiStripHtml(d)}
     <section class="fi-sec" aria-labelledby="fi-why"><${H} id="fi-why">Pourquoi cette référence</${H}>${whyHtml(c, d, follow)}</section>
     <section class="fi-sec" aria-labelledby="fi-risk"><${H} id="fi-risk">Quel risque</${H}>${riskHtml(d)}${projectionHtml(d)}</section>
     <section class="fi-sec" aria-labelledby="fi-info"><${H} id="fi-info">Ce qui est connu</${H}>${infoHtml(c, d)}</section>
     <section class="fi-sec" aria-labelledby="fi-prop"><${H} id="fi-prop">Ce que propose Horizon</${H}>${proposalHtml(c, d)}</section>
-    <section class="fi-sec" aria-labelledby="fi-sim"><${H} id="fi-sim">Simuler une hypothèse</${H}>${simulatorHtml(c, r)}</section>
+    <section class="fi-sec" aria-labelledby="fi-sim"><${H} id="fi-sim">Simuler une hypothèse</${H}>${decisionState(d, false).usable || !r ? "" : '<p class="small fi-sim-old">Simulation à partir d\'un calcul qui ne décrit pas aujourd\'hui : elle illustre une hypothèse, pas la situation actuelle.</p>'}${simulatorHtml(c, r)}</section>
     <section class="fi-sec" aria-labelledby="fi-dec"><${H} id="fi-dec">Votre décision et son suivi</${H}>${dec.html}
       <p class="xs muted">Suivi attendu : votre déclaration est rapprochée des commandes et réceptions importées ensuite ; les relevés de stock montrent ce qui s'est réellement passé. Une déclaration n'est pas une preuve de commande.</p></section>
     ${c.expert ? expertHtml(d) : ""}`;
@@ -83,6 +88,12 @@ export async function renderItem(box, c, ref, { nav = null, follow = null, setId
       out.innerHTML = `<span class="badge serious">Refusée</span> ${esc(e.message)}`;
     } finally { vb.disabled = false; }
   });
+  $("[data-goto-dec]", box)?.addEventListener("click", (e) => {
+    e.preventDefault();
+    const sec = $("[aria-labelledby=fi-dec]", box);
+    sec?.scrollIntoView({ block: "start" });
+    const h = $("#fi-dec", box); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  });
   $("[data-entry-link]", box)?.addEventListener("click", () => {
     try { sessionStorage.setItem("horizon.stkReturn", JSON.stringify({ from: refKey(ref.store, ref.product), hash: location.hash })); } catch { /* */ }
   });
@@ -93,6 +104,7 @@ function headHtml(c, ref, d, nav) {
   const it = d?.item || {};
   const r = d?.recommendation;
   const fresh = d?.stale?.freshness;
+  const id = identity({ code: ref.product, store: ref.store, catalog: d?.catalog_item, labels: d?.labels });   // M06-L11
   const navHtml = nav ? `<nav class="fi-nav" aria-label="Parcourir la file">
       ${nav.onBack ? `<button class="btn ghost sm fi-back" type="button" data-fi-back>${icon("left")}${esc(nav.backLabel || "Retour à la file")}</button>` : ""}
       ${nav.onPrev || nav.onNext ? `<span class="fi-step">
@@ -101,13 +113,13 @@ function headHtml(c, ref, d, nav) {
         <button class="btn ghost sm icon" type="button" data-fi-next ${nav.onNext ? "" : "disabled"} aria-label="Référence suivante" title="Référence suivante (J)">${icon("right")}</button></span>` : ""}
     </nav>` : "";
   return `${navHtml}<header class="fi-head">
-    <h${nav?.level === 1 ? 1 : 2} id="fi-title" tabindex="-1">${esc(ref.product)}</h${nav?.level === 1 ? 1 : 2}>
-    <p class="fi-sub">${esc(storeName(ref.store))}${it.unit ? ` · unité : ${esc(unitWord(1, it.unit))}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
+    <h${nav?.level === 1 ? 1 : 2} id="fi-title" tabindex="-1">${esc(id.title)}</h${nav?.level === 1 ? 1 : 2}>
+    <p class="fi-sub">${id.codeShown ? `<span class="fi-code" translate="no" title="Code exact de la référence">${esc(id.code)}</span> · ` : ""}${esc(id.store)}${it.unit ? ` · unité : ${esc(unitWord(1, it.unit))}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
     ${d ? `<dl class="fi-facts">
       <div><dt>Décision au</dt><dd>${d.reference_date ? date(d.reference_date) : "—"}</dd></div>
       <div><dt>Dernier relevé</dt><dd>${it.snapshot_date ? `${date(it.snapshot_date)}${it.snapshot_age_days != null ? ` <span class="muted">(${plur(it.snapshot_age_days, "jour")} avant)</span>` : ""}` : '<span class="muted">aucun</span>'}</dd></div>
       <div><dt>Recommandation</dt><dd>${fresh ? `<span class="tag ${fresh.status === "actuelle" ? "good" : "warning"}">${esc({ actuelle: "du jour", historique: "historique", perimee: "périmée" }[fresh.status] || fresh.status)}</span>` : r ? "" : '<span class="muted">non calculée</span>'}</dd></div>
-      <div><dt>Niveau</dt><dd>${r ? `<span class="badge ${LEVELS[r.level]?.cls || "info"}">${esc(r.level)}</span> ${esc(LEVELS[r.level]?.name || r.level_text || "")}` : '<span class="muted">—</span>'}</dd></div>
+      <div><dt>Niveau${fresh && fresh.status !== "actuelle" ? " au moment du calcul" : ""}</dt><dd>${r ? `<span class="badge ${fresh && fresh.status !== "actuelle" ? "info" : LEVELS[r.level]?.cls || "info"}">${esc(r.level)}</span> ${esc(LEVELS[r.level]?.name || r.level_text || "")}` : '<span class="muted">—</span>'}</dd></div>
     </dl>` : ""}
   </header>`;
 }
@@ -119,20 +131,66 @@ function wireNav(box, nav) {
   $("[data-fi-next]", box)?.addEventListener("click", () => nav.onNext?.());
 }
 
-function freshBanner(d) {
-  const f = d.stale?.freshness;
-  if (!d.stale || !f || f.status === "actuelle") return "";
-  return `<div class="banner warning fi-fresh">${icon("warning")}<div><b>${d.stale.stale ? "Recommandation périmée" : "Consultation historique"}</b>
-    <div class="small">${esc(f.message || (d.stale.changes || []).join(", "))}</div></div></div>`;
+// ---------------------------------------------------------------- niveau 1 : situation décisionnelle
+// M06-L10-BIS (lot C) : avant toute quantité, la fiche dit si la proposition décrit aujourd'hui, si une décision peut
+// s'appuyer dessus, l'action suivante autorisée et la raison principale. Une proposition périmée ou historique n'est
+// jamais présentée comme exécutable (son niveau A éventuel est daté « au moment du calcul ») ; rien n'est commandé.
+export function decisionState(d, canWrite) {
+  const r = d.recommendation, f = d.stale?.freshness, st = f?.status || (d.stale?.stale ? "perimee" : r ? "actuelle" : null);
+  const reason = r?.primary_reason?.text || "";       // jamais le niveau d'un calcul périmé présenté comme une raison
+  if (!r) return { tone: "info", title: "Aucune recommandation calculée : la décision reste entièrement humaine", usable: false,
+    text: "Aucune quantité n'est proposée pour cette référence.", action: canWrite ? "prep" : null, reason: "" };
+  if (st === "perimee") return { tone: "warning", title: "Proposition périmée : elle ne peut plus servir de décision aujourd'hui", usable: false,
+    text: f?.message || (d.stale?.changes || []).join(", "), action: canWrite ? "recalc" : null, reason };
+  if (st === "historique") return { tone: "warning", title: `Consultation historique : situation au ${date(d.reference_date)}, pas celle d'aujourd'hui`, usable: false,
+    text: f?.message || "", action: null, reason };
+  const L = { A: "Quantité proposée à vérifier avant toute commande", B: "Quantité indicative, à confirmer par une personne",
+    C: "Décision humaine : aucune quantité proposée" }[r.level] || "Proposition du jour";
+  return { tone: r.level === "A" ? "good" : r.level === "B" ? "warning" : "serious", title: L, usable: true, text: "", action: canWrite ? "decide" : "read", reason };
+}
+
+function decisionStateHtml(c, d) {
+  const s = decisionState(d, c.canWrite);
+  const act = { recalc: `<a class="btn sm" href="${c.href("stocks", { tab: "apercu" })}">${icon("refresh")}Recalculer depuis la situation des stocks</a>`,
+    prep: `<a class="btn sm" href="${c.href("stocks", { tab: "preparation" })}">Voir ce qui manque pour calculer</a>`,
+    decide: '<button type="button" class="btn sm primary" data-goto-dec>Vérifier puis déclarer votre décision</button>',
+    read: '<span class="small muted">Consultation seule : votre rôle ne permet pas d\'enregistrer une décision.</span>' }[s.action] || "";
+  return `<section class="fi-state ${s.tone}${s.usable ? "" : " unusable"}" aria-label="Situation décisionnelle" data-decision-state="${s.usable ? "utilisable" : "non-utilisable"}">
+    ${icon(s.usable ? (s.tone === "good" ? "check" : "info") : "warning")}
+    <div class="fi-state-b"><b>${esc(s.title)}</b>${s.text ? `<div class="small">${esc(s.text)}</div>` : ""}
+      ${s.reason ? `<div class="small"><span class="muted">${s.usable ? "Raison principale" : "Raison principale au moment du calcul"} :</span> ${esc(s.reason)}</div>` : ""}
+      ${act ? `<div class="fi-state-a">${act}</div>` : ""}</div></section>`;
+}
+
+// ---------------------------------------------------------------- niveau 2 : indicateurs opérationnels
+function kpiStripHtml(d) {
+  const it = d.item, r = d.recommendation, unit = it.unit;
+  const phys = (it.stock || {}).final || (it.stock || {}).physique;
+  const risk = r?.risk_before_receipt;
+  const usable = decisionState(d, false).usable;
+  const qn = r?.quantities;
+  const prop = r && r.level === "A" && r.situation === "proposition_calculee" ? qn?.proposal : null;
+  const cells = [
+    ["Disponible", isNum(it.available) ? qty(it.available, unit) : '<span class="muted">inconnu</span>'],
+    ["Stock physique", phys ? qty(phys.quantity, phys.unit || unit) : '<span class="muted">inconnu</span>'],
+    ["Réservé", isNum(it.reserved) ? qty(it.reserved, unit) : '<span class="muted">inconnu</span>'],
+    ["Prochaine réception", it.next_receipt ? date(it.next_receipt) : it.late_orders ? '<span class="tag serious">en retard</span>' : it.open_orders ? '<span class="muted">date inconnue</span>' : '<span class="muted">aucune</span>'],
+    ["Manque projeté", risk?.measured ? (risk.projected_shortfall ? qty(risk.projected_shortfall, unit) : "aucun") : '<span class="muted">non mesuré</span>'],
+    ["Première rupture", it.first_risk_date ? date(it.first_risk_date) : r?.projection_days ? "aucune projetée" : '<span class="muted">non évaluée</span>'],
+    // UX-137 : sans proposition (B, C), l'indicateur ne s'appelle jamais « Quantité proposée »
+    [prop == null ? "Quantité" : usable ? "Quantité proposée" : "Quantité (calcul non utilisable)", prop != null ? (usable ? `<b>${qty(prop, unit)}</b>` : `<span class="fi-old">${qty(prop, unit)}</span>`) : '<span class="muted">aucune proposée</span>'],
+  ];
+  return `<dl class="fi-kpis" aria-label="Indicateurs de la référence">${cells.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
 
 // ---------------------------------------------------------------- 2. pourquoi
 function whyHtml(c, d, follow) {
   const it = d.item, r = d.recommendation;
+  const then = decisionState(d, false).usable ? "" : '<span class="muted">Au moment du calcul : </span>';
   const flags = FLAG_ORDER.filter((f) => (it.flags || []).includes(f));
   const L = r ? LEVELS[r.level] : null;
   return `<ul class="fi-flags">${flags.length ? flags.map((f) => `<li class="tag ${flagTone(f)}">${esc(flagLabel(f))}</li>`).join("") : '<li class="muted small">Aucune situation signalée par les règles publiées.</li>'}</ul>
-    ${r ? `<p class="small"><b>${esc(r.situation_text || "")}</b>${L ? ` — ${esc(L.text)}` : ""}</p>` : `<p class="small">Recommandation non calculée pour cette référence.</p>`}
+    ${r ? `<p class="small">${then}<b>${esc(r.situation_text || "")}</b>${L ? ` — ${esc(L.text)}` : ""}</p>` : `<p class="small">Recommandation non calculée pour cette référence.</p>`}
     ${r?.primary_reason ? `<p class="small">Motif principal : ${esc(r.primary_reason.text)}</p>` : ""}
     ${follow ? `<p class="xs muted" data-follow="${esc(follow)}">Suivi : ${esc(FOLLOW[follow] || follow)}. Ouvrir cette fiche ne la marque pas comme traitée.</p>` : ""}`;
 }

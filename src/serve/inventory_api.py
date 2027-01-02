@@ -84,10 +84,35 @@ def inventory_items(space: str, request: Request,
                     seen: Optional[str] = Query(None, pattern="^(oui|non)$"),
                     fresh: Optional[str] = Query(None, max_length=20)):
     ws = _ws(space)
+    from src.catalog import contract as CC
+    from src.catalog import query as CQ
+    raw = {d: request.query_params.get(d) for d in CQ.FILTER_DIMENSIONS if d in request.query_params}
     try:
-        return W._json_response(V.items(ws, W._organization(request), q=q, store=store, supplier=supplier,
-                                        level=level, flag=flag, sort=sort, page=page, size=size, state=state,
-                                        seen=seen, fresh=fresh, actor=W._actor(request)))
+        cls = CQ.parse_filters(raw)
+    except CC.CatalogError as exc:
+        raise HTTPException(422, str(exc))
+    kw = dict(q=q, store=store, supplier=supplier, level=level, flag=flag, sort=sort, state=state, seen=seen,
+              fresh=fresh, actor=W._actor(request))
+    try:
+        if not cls:
+            out = V.items(ws, W._organization(request), page=page, size=size, **kw)
+        else:
+            # M06-L10-F : filtre descriptif par classification appliqué à la population COMPLÈTE (mêmes filtres et
+            # même tri que le moteur M05, non modifié), puis pagination. Aucune recommandation ni niveau ne change.
+            full = V.items(ws, W._organization(request), page=1, size=10 ** 9, **kw)
+            info, keep = CQ.selector(ws, cls)
+            before = full["rows"]
+            m = keep([r["product_id"] for r in before])
+            rows = [r for r, k in zip(before, m) if k]
+            start = (page - 1) * size
+            out = {**full, "total": len(rows), "page": page, "size": size, "pages": max(1, -(-len(rows) // size)),
+                   "rows": rows[start:start + size],
+                   "classification": {**info, "population": len(before), "kept": len(rows)}}
+        if request.query_params.get("facets") == "1":
+            # valeurs proposées : comptées sur toute la file (références), indépendamment des autres filtres
+            ix = V.items(ws, W._organization(request), page=1, size=10 ** 9, sort="produit")
+            out = {**out, "classification_facets": CQ.facet_values(ws, [r["product_id"] for r in ix["rows"]])}
+        return W._json_response(out)
     except (V.ViewError, R.RecommendationError) as exc:
         raise _err(exc)
 

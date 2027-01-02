@@ -104,3 +104,24 @@ test("synthèse de simulation : écarts tirés des indicateurs serveur, résolut
   assert.deepEqual(Q.simulationSummary(null, scen), []);
   assert.deepEqual(Q.simulationSummary({ shortfall: null }, { shortfall: null }), []);
 });
+
+// M06-L11 (§2.1) : une proposition d'un jeu périmé ou historique n'est jamais lue comme actuelle dans la file
+test("proposition de la file : jeu actuel, périmé, historique, inconnu", () => {
+  const rowA = { level: "A", proposal: 138 };
+  const cur = Q.proposalState(rowA, { status: "actuelle", actionable: true });
+  assert.equal(cur.usable, true);
+  assert.equal(cur.human, "À vérifier");
+  for (const status of ["perimee", "historique"]) {
+    const s = Q.proposalState(rowA, { status, actionable: false });
+    assert.equal(s.usable, false, status);
+    assert.equal(s.value, 138, "valeur historique conservée");
+    assert.match(s.note, status === "perimee" ? /périmé/ : /historique/);
+    assert.doesNotMatch(s.human, /À vérifier/);
+  }
+  // fraîcheur absente (réponse ancienne) : jamais présentée comme actuelle
+  assert.equal(Q.proposalState(rowA, null).usable, false);
+  // sans quantité : rien à barrer, décision humaine
+  const c = Q.proposalState({ level: "C", proposal: null }, { status: "perimee", actionable: false });
+  assert.equal(c.value, null);
+  assert.equal(Q.proposalState({ level: null, proposal: null }, null).value, null);
+});

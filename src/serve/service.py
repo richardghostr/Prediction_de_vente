@@ -1133,10 +1133,13 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "stock_90_meaning": STOCK_90_MEANING}
 
 
-def export_csv(ctx: Ctx, horizon: int = 7) -> str:
+def export_csv(ctx: Ctx, horizon: int = 7, keep=None) -> str:
+    """`keep` (M06-L10-F) : filtre descriptif par classification sur le code produit ; aucune prévision modifiée."""
     per, info, _ = base_forecast(ctx, horizon)
     D = ctx.cfg.data
     out = per.copy()
+    if keep is not None:
+        out = out[keep(out[D.series_cols[-1]].to_numpy())]
     # M04-L09 : intervalles étalonnés (vides si non étalonnés : jamais 0, jamais tirés du test) ; médiane à côté
     # de la prévision ponctuelle ; unité de la série
     q = day_quantiles(ctx, out["pred"].to_numpy(float), out["h"].to_numpy(float), closed_of(out))

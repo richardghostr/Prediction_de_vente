@@ -31,7 +31,15 @@ const busy = (d) => {
 const TTL_MS = 60_000;
 const CACHEABLE = /^\/spaces\/[^/?]+(\/(dashboard|forecasts|forecasts\/overview|forecasts\/card|performance|plan|quality|series))?(\?|$)/;
 const cache = new Map();
+const MAX_ENTRIES = 120;                  // M06-L10 (UX-100) : borne (ordre d'insertion = plus ancien d'abord)
 export function clearCache() { cache.clear(); }
+function remember(path, entry) {
+  const now = Date.now();
+  for (const [k, v] of cache) if (now - v.t >= TTL_MS && !v.pending) cache.delete(k);   // expirées : jamais relues
+  cache.delete(path);
+  cache.set(path, entry);
+  while (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value);
+}
 
 // ---------------------------------------------------------------- Annulation (M06-L02)
 // Deux portées : la vue affichée (annulée à chaque nouveau rendu) et l'espace (annulée au changement d'espace,
@@ -67,7 +75,7 @@ async function request(method, path, body, { quiet = false, scope = "view" } = {
     const entry = { t: Date.now(), pending: true };
     entry.p = send(method, path, body, quiet, signal);
     entry.p.then(() => { entry.pending = false; }, () => cache.delete(path));
-    cache.set(path, entry);
+    remember(path, entry);
     return entry.p.then((d) => structuredClone(d));
   }
   return send(method, path, body, quiet, signal);
@@ -206,11 +214,12 @@ export const api = {
   activateVersion: (id, vid, expected) => request("POST", sp(id) + "/versions/" + encodeURIComponent(vid) + "/activate",
     { expected_current: expected, confirm: true }),
   dashboard: (id, horizon, opt) => request("GET", sp(id) + "/dashboard" + q({ horizon }), undefined, opt),
-  forecasts: (id, horizon, opt) => request("GET", sp(id) + "/forecasts" + q({ horizon }), undefined, opt),
-  csvUrl: (id, horizon) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon }),
+  // M06-L10-F : `cls` = filtres descriptifs par classification ({ family: "…" }) ; `facets` = valeurs proposées
+  forecasts: (id, horizon, opt, cls = {}, facets = false) => request("GET", sp(id) + "/forecasts" + q({ horizon, ...cls, facets: facets ? 1 : undefined }), undefined, opt),
+  csvUrl: (id, horizon, cls = {}) => "/api" + sp(id) + "/forecasts.csv" + q({ horizon, ...cls }),
   series: (id, store, product, horizon) => request("GET", sp(id) + "/series" + q({ store, product, horizon })),
   // M06-L07 : lectures de présentation de l'univers Prévoir (aucun calcul scientifique nouveau)
-  forecastOverview: (id, horizon, store, opt) => request("GET", sp(id) + "/forecasts/overview" + q({ horizon, store: store || undefined }), undefined, opt),
+  forecastOverview: (id, horizon, store, opt, cls = {}) => request("GET", sp(id) + "/forecasts/overview" + q({ horizon, store: store || undefined, ...cls }), undefined, opt),
   forecastCard: (id, store, product, horizon, opt) => request("GET", sp(id) + "/forecasts/card" + q({ store, product, horizon }), undefined, opt),
   forecastIssued: (id, opt) => request("GET", sp(id) + "/forecasts/issued", undefined, opt),
   simulate: (id, body) => request("POST", sp(id) + "/simulate", body),

@@ -1,0 +1,118 @@
+{
+ "banc": "tests/performance/perf_m06_l10_bis_ux59.py",
+ "graine": 20261229,
+ "paliers": [
+  {
+   "references": 1000,
+   "rows": 400000,
+   "days": 400,
+   "gz_mio": 1.52,
+   "reps": 3,
+   "phases_ms": {
+    "gunzip": {
+     "valeurs": [
+      26,
+      19,
+      20
+     ],
+     "mediane": 20
+    },
+    "read_table": {
+     "valeurs": [
+      830,
+      735,
+      903
+     ],
+     "mediane": 830
+    },
+    "prepare": {
+     "valeurs": [
+      189,
+      173,
+      242
+     ],
+     "mediane": 189
+    },
+    "total": {
+     "valeurs": [
+      1045,
+      927,
+      1165
+     ],
+     "mediane": 1045
+    },
+    "analyse_froid": {
+     "valeurs": [
+      38,
+      41,
+      47
+     ],
+     "mediane": 41
+    }
+   },
+   "pic_memoire_mio": 256
+  },
+  {
+   "references": 10000,
+   "refus": "RAM libre 1.12 Gio < 1.4 Gio"
+  },
+  {
+   "references": 5000,
+   "rows": 900000,
+   "days": 180,
+   "gz_mio": 3.44,
+   "reps": 3,
+   "phases_ms": {
+    "gunzip": {
+     "valeurs": [
+      48,
+      42,
+      42
+     ],
+     "mediane": 42
+    },
+    "read_table": {
+     "valeurs": [
+      1665,
+      1390,
+      1661
+     ],
+     "mediane": 1661
+    },
+    "prepare": {
+     "valeurs": [
+      459,
+      378,
+      464
+     ],
+     "mediane": 459
+    },
+    "total": {
+     "valeurs": [
+      2172,
+      1810,
+      2167
+     ],
+     "mediane": 2167
+    },
+    "analyse_froid": {
+     "valeurs": [
+      106,
+      89,
+      114
+     ],
+     "mediane": 106
+    }
+   },
+   "pic_memoire_mio": 488
+  }
+ ],
+ "palier_10000": "refusé par le garde-fou mémoire (1,12 puis 1,25 Gio libres < 1,4 Gio), non contourné",
+ "variante_categories": {
+  "references": 1000,
+  "actuel_ms": 801,
+  "categories_ms": 764,
+  "equivalence_exacte": true,
+  "retenue": false
+ }
+}
