@@ -273,12 +273,15 @@ function tableZone(box, c, d, o, H) {
   box.innerHTML = `
       <div class="toolbar">
         <div class="search grow" style="max-width:320px">${icon("search")}<input class="input" id="f-q" placeholder="Rechercher magasin ou produit…" value="${esc(st.q)}" aria-label="Rechercher"></div>
+        <button class="btn ghost sm fc-more-btn" type="button" id="f-morebtn" aria-controls="f-more" aria-expanded="false">${icon("plus")}Filtres<span id="f-nact"></span></button>
+        <div class="fc-more" id="f-more">
         <select class="select" id="f-product" aria-label="Produit"><option value="">Tous les produits</option>${products.map((x) => `<option ${x === st.product ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
         ${meths.length > 1 ? sel("f-meth", "Méthode", st.meth, meths.map((m) => [m, METHOD_FILTER_LABEL[m]])) : ""}
         ${sel("f-trend", "Variation", st.trend, [["hausse", "En hausse (> +5 %)"], ["baisse", "En baisse (< −5 %)"], ["stable", "Stable (±5 %)"], ["inconnue", "Non calculable"]])}
         ${units.length > 1 ? sel("f-unit", "Unité", st.unit, units.map((u) => [u, unitKey(u) ? unitLabel(u, 2) : "non précisée"])) : ""}
         ${curs.length > 1 ? sel("f-cur", "Devise", st.cur, curs.map((x) => [x, x || "non précisée"])) : ""}
         ${profiles.length > 1 ? `<select class="select" id="f-prof" aria-label="Type de ventes"><option value="">Tous les types de ventes</option>${profiles.map((x) => `<option value="${x}" ${x === st.prof ? "selected" : ""}>${PROFILE[x].label}</option>`).join("")}</select>` : ""}
+        </div>
         <div class="chips" id="f-rel" role="group" aria-label="Fiabilité"></div>
         <button class="btn ghost sm" id="f-clear">${icon("x")}Effacer</button>
       </div>
@@ -310,6 +313,8 @@ function tableZone(box, c, d, o, H) {
       (!st.trend || (r.abstained ? false : (trendOf(r) ?? "inconnue") === st.trend)) && rowMatchesMethod(r, st.meth) &&
       words.every((w) => r.key.toLowerCase().includes(w)));
     const counts = Object.fromEntries(Object.keys(RELIA).map((k) => [k, base.filter((r) => r.rel_shown === k).length]));
+    const nSec = ["product", "prof", "unit", "cur", "trend", "meth"].filter((k) => st[k]).length;   // M06-L11 (UX-132) : une restriction repliée reste comptée
+    $("#f-nact", box).textContent = nSec ? ` (${nSec} actif${nSec > 1 ? "s" : ""})` : "";
     $("#f-rel", box).innerHTML = [["", "Toutes", base.length], ...Object.entries(RELIA).filter(([k]) => counts[k]).map(([k, v]) => [k, v.label, counts[k]])]
       .map(([k, l, n]) => `<button class="chip ${st.rel === k ? "on" : ""}" data-rel="${k}" aria-pressed="${st.rel === k}">${l} <span class="n">${num(n, 0)}</span></button>`).join("");
     filtered = base.filter((r) => !st.rel || r.rel_shown === st.rel);
@@ -373,6 +378,10 @@ function tableZone(box, c, d, o, H) {
   for (const [id, k] of [["f-prof", "prof"], ["f-product", "product"], ["f-unit", "unit"], ["f-cur", "cur"], ["f-trend", "trend"], ["f-meth", "meth"]]) {
     $(`#${id}`, box)?.addEventListener("change", (e) => { st[k] = e.target.value; st.page = 0; apply(); });
   }
+  const more = $("#f-more", box), moreBtn = $("#f-morebtn", box);
+  const setMore = (open) => { more.classList.toggle("open", open); moreBtn.setAttribute("aria-expanded", String(open)); };
+  setMore(["product", "prof", "unit", "cur", "trend", "meth"].some((k) => st[k]));
+  moreBtn.addEventListener("click", () => setMore(!more.classList.contains("open")));
   $("#f-rel", box).addEventListener("click", (e) => { const b = e.target.closest("[data-rel]"); if (b) { st.rel = b.dataset.rel; st.page = 0; apply(); } });
   $("#f-clear", box).addEventListener("click", () => {
     Object.assign(st, { q: "", product: "", rel: "", prof: "", unit: "", cur: "", trend: "", meth: "", page: 0 });   // le magasin appartient au périmètre (coque)

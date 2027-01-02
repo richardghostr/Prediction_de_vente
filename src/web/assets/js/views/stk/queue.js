@@ -79,7 +79,7 @@ function listHtml(c, st, d) {
     <form class="wq-filters" id="wq-f" role="search" aria-label="Filtrer la file">
       <div class="search wq-q">${icon("search")}<input class="input" name="q" value="${esc(st.q)}" placeholder="Produit ou magasin…" aria-label="Rechercher un produit ou un magasin"></div>
       <select class="select" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${FLAG_ORDER.map((x) => opt(x, FLAGS[x], st.flag)).join("")}</select>
-      <button class="btn ghost sm wq-more" type="button" data-more aria-expanded="${active.some((a) => !["q", "flag"].includes(a.key))}" aria-controls="wq-more">${icon("plus")}Plus de filtres</button>
+      <button class="btn ghost sm wq-more" type="button" data-more aria-expanded="${active.some((a) => !["q", "flag"].includes(a.key))}" aria-controls="wq-more">${icon("plus")}Plus de filtres${(n => n ? ` (${n} actif${n > 1 ? "s" : ""})` : "")(active.filter((a) => !["q", "flag"].includes(a.key)).length)}</button>
       <div class="wq-more-box" id="wq-more" ${active.some((a) => !["q", "flag"].includes(a.key)) ? "" : "hidden"}>
         ${stores}${sups}
         <select class="select" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVELS[x].label, st.level)).join("")}${opt("aucun", "Non calculé", st.level)}</select>

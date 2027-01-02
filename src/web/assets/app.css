@@ -818,6 +818,14 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .wq-q { flex: 1 1 240px; max-width: 360px; }
 .wq-more-box { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; min-width: 0; }   /* M06-L10-BIS : une option longue ne fait plus déborder la page à 320 px */
 .wq-more-box[hidden] { display: none; }
+.fc-more { display: contents; }   /* M06-L11 (UX-132) : filtres secondaires des prévisions, repliables sur mobile */
+.fc-more-btn { display: none; }
+@media (max-width: 640px) {
+  .fc-more-btn { display: inline-flex; }
+  .fc-more { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; min-width: 0; }
+  .fc-more:not(.open) { display: none; }
+  .fc-more .select { flex: 1 1 100%; max-width: 100%; }
+}
 .wq-more-box .input, .wq-more-box .select { max-width: 220px; }
 .wq-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
 .wq-chips .chip svg { width: 12px; height: 12px; }
