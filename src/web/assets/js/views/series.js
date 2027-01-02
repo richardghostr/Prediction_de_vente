@@ -7,6 +7,7 @@
 import { api } from "../api.js";
 import { bandInfo, bandTexts } from "../bands.js";
 import { unitLabel } from "../format.js";
+import { identity } from "../catalog_logic.js";
 import { METHOD, compareToPrevious, measuredThrough, nOf, previousWindow, sumKnown } from "../fc_logic.js";
 import { chartAlt, forecastChart, NA, sweep } from "../charts.js";
 import {
@@ -19,7 +20,7 @@ export async function openSeries(c, storeId, product) {
   const panel = existing && existing.dataset.key === `${storeId}|${product}` ? existing : openDrawer(`
     <div class="drawer-head">
       <div class="space-avatar">${icon("box")}</div>
-      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted">${storeId === "__single__" ? "" : `Magasin ${esc(storeId)}`}</div></div>
+      <div class="grow"><h2 id="sd-title">${esc(product)}</h2><div class="small muted" id="sd-sub">${storeId === "__single__" ? "" : `Magasin ${esc(storeId)}`}</div></div>
       <span id="sd-badge"></span>
       <button class="btn ghost icon" data-close aria-label="Fermer">${icon("x")}</button>
     </div>
@@ -30,15 +31,21 @@ export async function openSeries(c, storeId, product) {
   panel.dataset.key = `${storeId}|${product}`;
   if (existing === panel) return;
 
-  let card;
+  let card, cat;
   const H = [7, 14, 28, 56].includes(+c.params.h) ? +c.params.h : c.horizon;
   try {
-    card = await api.forecastCard(c.space, storeId, product, H);
+    [card, cat] = await Promise.all([api.forecastCard(c.space, storeId, product, H),
+      api.catalog.lookup(c.space, [product]).catch(() => null)]);        // référentiel absent : libellé du fichier, sinon le code
   } catch (e) {
     $("#sd-body", panel).innerHTML = `<div class="empty"><div class="ill">${icon("critical", "xl")}</div><h2>Série indisponible</h2><p>${esc(e.message)}</p></div>`;
     return;
   }
   if (panel.dataset.key !== `${storeId}|${product}` || !document.body.contains(panel)) return;   // autre fiche ouverte entre-temps
+  // M06-L11 : libellé commercial en titre, code exact conservé (copiable) avec le magasin
+  const id = identity({ code: product, store: storeId, catalog: cat?.items?.[product], labels: card.labels });
+  $("#sd-title", panel).textContent = id.title;
+  $("#sd-sub", panel).innerHTML = [id.codeShown ? `<span class="fi-code" translate="no" title="Code exact de la référence">${esc(id.code)}</span>` : "",
+    storeId === "__single__" ? "" : esc(id.store)].filter(Boolean).join(" · ");
   if (!card.detail) { renderAbsent(panel, c, card); return; }
   render(panel, c, card.detail, card);
 }

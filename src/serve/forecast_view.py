@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from src.serve import service as S
+from src.workspace.display_labels import display_labels
 
 CONTRACT = "previsions-interface/1"
 # Accès rapides de l'interface ; le service accepte 1 à 56 jours (route `H`). 90 jours : non servi (motif publié).
@@ -431,6 +432,7 @@ def _series_card(ctx: S.Ctx, store: str, product: str, H: int) -> Dict[str, Any]
     hist_days = int((last - pd.Timestamp(s[D.date_col].min())).days) + 1
     out = {
         "contract": CONTRACT, "key": key, "store": store, "product": product, "horizon": H,
+        "labels": display_labels(ctx.ws.path, store, product) if ctx.ws is not None else None,   # M06-L11
         "detail": detail,
         "abstained": abstained,
         "absence_motif": (ABSTENTION_MOTIF if abstained else

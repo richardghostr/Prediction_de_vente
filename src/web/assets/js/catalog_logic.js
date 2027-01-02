@@ -94,3 +94,20 @@ export function issueGroups(issues = []) {
   return [["bloquant", "À corriger avant de publier", by("bloquant")], ["avertissement", "À vérifier", by("avertissement")],
     ["information", "Pour information", by("information")]];
 }
+
+const txt = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** M06-L11 : identification d'une référence dans une fiche. Titre = libellé du référentiel produits, sinon le nom du
+ *  produit du fichier de ventes, sinon le code ; le code exact reste affiché dès qu'un libellé le remplace. Magasin :
+ *  nom du fichier de ventes s'il est propre à ce magasin, « Nom (CODE) » s'il est partagé, sinon le code. Rien n'est
+ *  inventé ni rapproché. */
+export function identity({ code, store, catalog, labels }) {
+  const c = String(code ?? ""), s = String(store ?? "");
+  const cat = txt(catalog?.label), file = txt(labels?.product_label), sl = txt(labels?.store_label);
+  const title = cat || file || c;
+  return {
+    title, code: c, codeShown: title !== c,
+    store: s === "__single__" ? "Votre magasin" : sl ? (labels.store_label_unique === false ? `${sl} (${s})` : sl) : s,
+    titleSource: cat ? "référentiel" : file ? "fichier de ventes" : "code",
+  };
+}

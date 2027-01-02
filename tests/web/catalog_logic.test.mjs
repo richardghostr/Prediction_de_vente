@@ -63,3 +63,16 @@ test("vue enregistrée : la version du référentiel appliquée est figée dès 
   assert.equal(SA.pinClassification({ ...base, tab: "classif" }, { id: "../x" }).cv || "", "");
   assert.equal(SA.viewParams(SA.pinClassification({ ...base, tab: "classif" }, info)).catalog_version, info.id);
 });
+
+// M06-L11 §2.2 : identification commerciale — libellé du référentiel, puis du fichier de ventes, sinon le code seul
+test("identité d'une référence : libellé prioritaire, code exact conservé, magasin homonyme avec son code", () => {
+  const id = CL.identity({ code: "007", store: "LIL", catalog: { label: "Café moulu pur arabica 250 g" },
+    labels: { product_label: "CAFE 250", store_label: "Lille Centre", store_label_unique: true } });
+  assert.deepEqual(id, { title: "Café moulu pur arabica 250 g", code: "007", codeShown: true, store: "Lille Centre", titleSource: "référentiel" });
+  const f = CL.identity({ code: "007", store: "LIL", catalog: null, labels: { product_label: "CAFE 250", store_label: "Centre", store_label_unique: false } });
+  assert.equal(f.title, "CAFE 250"); assert.equal(f.titleSource, "fichier de ventes");
+  assert.equal(f.store, "Centre (LIL)");                              // homonyme : le code lève l'ambiguïté
+  const none = CL.identity({ code: "007", store: "__single__", catalog: null, labels: null });
+  assert.deepEqual(none, { title: "007", code: "007", codeShown: false, store: "Votre magasin", titleSource: "code" });
+  assert.equal(CL.identity({ code: "X", store: "S", catalog: { label: "  " }, labels: null }).title, "X");   // vide = absent
+});

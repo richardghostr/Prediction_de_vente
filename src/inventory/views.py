@@ -31,6 +31,7 @@ from src.inventory import position as P
 from src.inventory import recommend as R
 from src.inventory import store as ST
 from src.inventory import temporal as T
+from src.workspace.display_labels import display_labels
 
 PERISHABLE_SOON_DAYS = 7            # paramètre d'affichage publié (« proche de la péremption ») ; aucun seuil caché
 LEAD_MIN_N = 5                      # effectif minimal pour décrire la variabilité d'un délai observé
@@ -597,6 +598,8 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
             "sales_recent": sales, "recommendation": r, "missing": missing, "opening": opening,
             "stock_mode": stock_mode,
             "stale": R.staleness(ws, rec) if rec else None,
+            # M06-L11 : libellés d'affichage du fichier de ventes (jamais inventés) ; le code reste la clé
+            "labels": display_labels(ws.path, store, product),
             "chart_note": "Observations : relevés de stock réels seulement (aucun historique reconstitué). "
                           "Projection : stock projeté à partir de la prévision, distinct des observations."}
 

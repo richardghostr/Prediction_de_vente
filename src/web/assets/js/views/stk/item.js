@@ -5,9 +5,10 @@
 // tracé comme une CONSULTATION par le serveur, jamais comme un traitement.
 import { api } from "../../api.js";
 import { tidyJoin } from "../../format.js";
-import { $, date, dateTime, empty, esc, icon, num, skeleton, storeName } from "../../ui.js";
+import { $, date, dateTime, empty, esc, icon, num, skeleton } from "../../ui.js";
 import { FLAG_ORDER, FOLLOW, LEVELS, STOCK_FRESH, flagLabel, flagTone, measureLabel, orderStatus } from "../../motifs.js";
 import { latest, refKey } from "../../stock_queue.js";
+import { identity } from "../../catalog_logic.js";
 import { admissibleHtml, isNum, leadText, plur, promoHtml, qty, qtyWhy, reasonHtml, unitWord } from "./common.js";
 import { drawProjection, projectionHtml } from "./projection.js";
 import { simulatorHtml, wireSimulator } from "./simulator.js";
@@ -36,8 +37,11 @@ export async function renderItem(box, c, ref, { nav = null, follow = null, setId
   wireNav(box, nav);
   let d, j;
   try {
-    [d, j] = await Promise.all([api.inv.item(c.space, ref.store, ref.product),
-      api.inv.journalItem(c.space, ref.store, ref.product).catch((e) => ({ error: e }))]);
+    let cat;
+    [d, j, cat] = await Promise.all([api.inv.item(c.space, ref.store, ref.product),
+      api.inv.journalItem(c.space, ref.store, ref.product).catch((e) => ({ error: e })),
+      api.catalog.lookup(c.space, [ref.product]).catch(() => null)]);     // référentiel absent : libellé du fichier, sinon le code
+    d.catalog_item = cat?.items?.[ref.product] || null;
   } catch (e) {
     if (!seq.is(t) || e?.aborted) return;
     box.removeAttribute("aria-busy");
@@ -100,6 +104,7 @@ function headHtml(c, ref, d, nav) {
   const it = d?.item || {};
   const r = d?.recommendation;
   const fresh = d?.stale?.freshness;
+  const id = identity({ code: ref.product, store: ref.store, catalog: d?.catalog_item, labels: d?.labels });   // M06-L11
   const navHtml = nav ? `<nav class="fi-nav" aria-label="Parcourir la file">
       ${nav.onBack ? `<button class="btn ghost sm fi-back" type="button" data-fi-back>${icon("left")}${esc(nav.backLabel || "Retour à la file")}</button>` : ""}
       ${nav.onPrev || nav.onNext ? `<span class="fi-step">
@@ -108,8 +113,8 @@ function headHtml(c, ref, d, nav) {
         <button class="btn ghost sm icon" type="button" data-fi-next ${nav.onNext ? "" : "disabled"} aria-label="Référence suivante" title="Référence suivante (J)">${icon("right")}</button></span>` : ""}
     </nav>` : "";
   return `${navHtml}<header class="fi-head">
-    <h${nav?.level === 1 ? 1 : 2} id="fi-title" tabindex="-1">${esc(ref.product)}</h${nav?.level === 1 ? 1 : 2}>
-    <p class="fi-sub">${esc(storeName(ref.store))}${it.unit ? ` · unité : ${esc(unitWord(1, it.unit))}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
+    <h${nav?.level === 1 ? 1 : 2} id="fi-title" tabindex="-1">${esc(id.title)}</h${nav?.level === 1 ? 1 : 2}>
+    <p class="fi-sub">${id.codeShown ? `<span class="fi-code" translate="no" title="Code exact de la référence">${esc(id.code)}</span> · ` : ""}${esc(id.store)}${it.unit ? ` · unité : ${esc(unitWord(1, it.unit))}` : d ? " · unité inconnue" : ""}${r?.supplier_id ? ` · fournisseur ${esc(r.supplier_id)}` : d ? " · fournisseur non déterminé" : ""}</p>
     ${d ? `<dl class="fi-facts">
       <div><dt>Décision au</dt><dd>${d.reference_date ? date(d.reference_date) : "—"}</dd></div>
       <div><dt>Dernier relevé</dt><dd>${it.snapshot_date ? `${date(it.snapshot_date)}${it.snapshot_age_days != null ? ` <span class="muted">(${plur(it.snapshot_age_days, "jour")} avant)</span>` : ""}` : '<span class="muted">aucun</span>'}</dd></div>

@@ -896,6 +896,8 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 #fi-title { margin: 0; font-size: 20px; }
 #fi-title:focus { outline: none; }
 #fi-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#fi-title, #sd-title { overflow-wrap: anywhere; }   /* M06-L11 : libellé commercial long */
+.fi-code { font-variant-numeric: tabular-nums; user-select: all; }   /* code exact : un clic le sélectionne pour le copier */
 .fi-sub { margin: 2px 0 8px; color: var(--ink-2); }
 .fi-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 16px; margin: 0 0 12px; }
 .fi-facts dt { font-size: 12px; color: var(--ink-3); }
