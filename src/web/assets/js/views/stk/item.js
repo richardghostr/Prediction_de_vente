@@ -177,7 +177,8 @@ function kpiStripHtml(d) {
     ["Prochaine réception", it.next_receipt ? date(it.next_receipt) : it.late_orders ? '<span class="tag serious">en retard</span>' : it.open_orders ? '<span class="muted">date inconnue</span>' : '<span class="muted">aucune</span>'],
     ["Manque projeté", risk?.measured ? (risk.projected_shortfall ? qty(risk.projected_shortfall, unit) : "aucun") : '<span class="muted">non mesuré</span>'],
     ["Première rupture", it.first_risk_date ? date(it.first_risk_date) : r?.projection_days ? "aucune projetée" : '<span class="muted">non évaluée</span>'],
-    [usable ? "Quantité proposée" : "Quantité (calcul non utilisable)", prop != null ? (usable ? `<b>${qty(prop, unit)}</b>` : `<span class="fi-old">${qty(prop, unit)}</span>`) : '<span class="muted">aucune</span>'],
+    // UX-137 : sans proposition (B, C), l'indicateur ne s'appelle jamais « Quantité proposée »
+    [prop == null ? "Quantité" : usable ? "Quantité proposée" : "Quantité (calcul non utilisable)", prop != null ? (usable ? `<b>${qty(prop, unit)}</b>` : `<span class="fi-old">${qty(prop, unit)}</span>`) : '<span class="muted">aucune proposée</span>'],
   ];
   return `<dl class="fi-kpis" aria-label="Indicateurs de la référence">${cells.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
