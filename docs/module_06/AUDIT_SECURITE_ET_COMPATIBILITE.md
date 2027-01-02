@@ -34,7 +34,9 @@ Lecture du code [L] et contrôle HTTP [T] (`tests/e2e/recette_m06_l11_isolation.
 ## 3. Isolation des organisations et des rôles (§6.1)
 
 `recette_m06_l11_isolation.py` (comptes ajoutés à la base QA synthétique : administrateur ordinaire de A, analyste de
-A, lecteur de A existant, administrateur de B existant, plateforme sans appartenance) : **928/928** [T][O].
+A, lecteur de A existant, administrateur de B existant, plateforme sans appartenance) : **928/928** [T][O]. La commande
+`release` rétrograde ensuite l'administrateur ajouté en lecteur : laissé actif, il faisait échouer les recettes L09
+qui exigent un seul administrateur actif (B11, C8), constaté sur `8d9d308` et corrigé avant le rejeu sur `7888ae2`.
 
 | Contrôle | Résultat |
 |---|---|
@@ -121,10 +123,16 @@ Fichiers des modules précédents modifiés depuis `e77fe93`, avec justification
 Aucun fichier de `src/forecasting`, `src/models`, `src/features`, `src/evaluation`, `src/data`, `src/inference` ni
 `src/pipeline.py` n'a changé depuis `e77fe93` [L] (`git diff --stat e77fe93..HEAD`).
 
-Contrôles par module (ensembles ciblés exécutés en L11, voir `RAPPORT_L11.md` §12) : M03 (versions, précision des
-quantités, inconnus, publication atomique, identifiants) par `tests/module03` ; M04 par `tests/module04` ; M05 (niveaux,
-décisions, politiques, contraintes, délais, commandes, unités, devises, journal, indicateurs, recommandations périmées)
-par `tests/module05` et les tests L11 (`test_m06_l11_stale_surfaces.py`, `test_m06_l11_stock_cases.py`).
+Contrôles par module, exécutés en L11 sur `45c9356` (`PYTHONDONTWRITEBYTECODE=1`, `pytest -o addopts="" -q -rs`) [T] :
+
+| Ensemble | Résultat |
+|---|---|
+| `tests/module03` (versions, précision des quantités, inconnus, publication atomique, identifiants) | 1 005 réussis |
+| `tests/module04` | 551 réussis |
+| `tests/module05` (niveaux, décisions, politiques, contraintes, délais, unités, devises, journal, recommandations) | premier passage 531 réussis, **2 échecs** (`test_m05_l11_bis_runner.py` : incident scientifique, campagne concurrente ; sous-processus sous charge) ; les deux seuls : réussis ; fichier : 17/17 ; second passage complet : **533 réussis**. Qualifiés intermittents, non corrigés (fichier et lanceur inchangés depuis `e77fe93`) |
+| tests M06 (`tests/unit/test_m06*`, `tests/integration/test_m06*`, dont `test_m06_l11_stale_surfaces.py`, `test_m06_l11_stock_cases.py`) | 258 réussis |
+| Recettes M03 (HTTP, navigateur), M04 (HTTP, navigateur), M05 (HTTP, navigateur, graine 60601) | 144/144, 60/60 ; 81/81, 35/35 ; 46/46, 86/86 |
+| CI sur `45c9356` (Linux 3.11, Windows 3.11 / 3.14, `ui-a11y`) | 6/6 (run 53247373119) |
 
 Verdicts scientifiques **conservés** : M04 L11 NO GO ; M05 transfert non démontré ; aucune recommandation globale ;
 aucune validation commerciale ; aucun ordre automatique. Aucune validation scientifique relancée, aucune graine

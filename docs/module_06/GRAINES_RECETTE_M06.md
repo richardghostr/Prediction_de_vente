@@ -15,11 +15,11 @@ Réservation : M06-L10-BIS, lot I (01/01/2027), avant tout usage.
 
 | Graine | Usage | État |
 |---|---|---|
-| 60601 | Rejeu fonctionnel de `recette_m05_l10.py` puis `browser_recette_m05_l10.mjs` (assertions M05-L10 pertinentes pour M06) | réservée |
+| 60601 | Rejeu fonctionnel de `recette_m05_l10.py` puis `browser_recette_m05_l10.mjs` (assertions M05-L10 pertinentes pour M06) | utilisée en L10-BIS (46/46, 86/86) et rejouée en L11 sur `45c9356` (46/46, 86/86 ; un premier lancement arrêté à la préparation, avant tout contrôle, par le mode de file persistant hérité, déclaré dans `RAPPORT_L11.md`) |
 | 60602 | Rejeu unique si 60601 est invalide pour une raison technique (serveur, délai), déclarée dans le rapport | réservée |
 | 60603 | Génération des ventes du scénario commercial de démonstration (`tests/e2e/scenario_commercial_m06.py`, lot J) | réservée |
 | 60604 | Rejeu fonctionnel de `recette_m05_l09.py` puis `browser_recette_m05_l09.mjs` | réservée |
-| 60605 | Génération des ventes, prix et stocks du scénario commercial chiffré (`tests/e2e/scenario_commercial_prix_m06.py`, M06-L11 §3), réservée le 02/01/2027 avant usage | réservée |
+| 60605 | Génération des ventes, prix et stocks du scénario commercial chiffré (`tests/e2e/scenario_commercial_prix_m06.py`, M06-L11 §3), réservée le 02/01/2027 avant usage | utilisée en L11 (scénario chiffré, contrôle du CA 27/27) |
 | 60606-60610 | Non attribuées | libres |
 
 ## Règles

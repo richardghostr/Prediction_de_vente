@@ -1,18 +1,22 @@
 # Module 06 (UX/UI) — index des documents
 
 État au 02/01/2027 : lots L00 à L10 livrés sur la branche `feature/module-06-ux-ui` (PR brouillon #32) et ses
-branches de lot ; L10 puis L10-BIS sur `feature/m06-l10` (PR brouillon #35). **L11 non commencé**, soumis à
-l'autorisation du propriétaire. Point d'entrée conseillé : `RAPPORT_L10_BIS.md`, puis `RAPPORT_L10.md`,
-`MATRICE_RECETTE_GLOBALE.md` et `REGISTRE_DEFAUTS_UX.md`.
+branches de lot ; L10, L10-BIS et L11 (dernier lot) sur `feature/m06-l10` (PR brouillon #35), SHA applicatif
+final `45c9356`. Clôture conditionnelle proposée, décision d'intégration au propriétaire. Point d'entrée conseillé :
+`RAPPORT_CLOTURE_MODULE_06.md`, puis `RAPPORT_L11.md`, `MATRICE_VALIDATION_MODULE_06.md` et `MATRICE_CLOTURE_UX.md`.
 
 ## État et décisions
 
 | Document | Rôle |
 |---|---|
-| `RAPPORT_L10_BIS.md` | Dernier rapport : finitions L10-BIS, mémoire, UX-59, recettes rejouées, conditions de L11 |
+| `RAPPORT_CLOTURE_MODULE_06.md` | Clôture du module : livrables, validation, réserves, intégration |
+| `RAPPORT_L11.md` | Dernier rapport de lot : finitions, audit final, recettes, verdicts séparés (20 points) |
+| `MATRICE_VALIDATION_MODULE_06.md` | Critères V-* du plan au SHA final, limites de la validation |
+| `MATRICE_CLOTURE_UX.md` | Statut final de UX-01 à UX-139 (générée depuis le registre) |
+| `RAPPORT_L10_BIS.md` | Finitions L10-BIS, mémoire, UX-59, recettes rejouées, conditions de L11 |
 | `RAPPORT_L10.md` | Recette globale L10, verdicts, défauts ouverts, avis sur L11 |
 | `MATRICE_RECETTE_GLOBALE.md` | Recettes, suites et audits rattachés au SHA candidat |
-| `REGISTRE_DEFAUTS_UX.md` | Tous les défauts UX-01 … UX-128, statut et preuve |
+| `REGISTRE_DEFAUTS_UX.md` | Tous les défauts UX-01 … UX-139, statut et preuve |
 | `DECISIONS_ARCHITECTURE.md` | Décisions D-M06-… |
 | `PLAN_IMPLEMENTATION.md`, `PLAN_VALIDATION.md` | Plan des lots et critères de validation (V-…) |
 | `DECISION_CAPACITES_ABSENTES_L09.md` | Capacités absentes, déclarées comme telles |
@@ -23,7 +27,7 @@ l'autorisation du propriétaire. Point d'entrée conseillé : `RAPPORT_L10_BIS.m
 system, Synthèse) · `RAPPORT_L04.md` (accessibilité, responsive) · `RAPPORT_L05.md` (Approvisionner) ·
 `RAPPORT_L06.md` (analyses des ventes) · `RAPPORT_L07.md` (Prévoir) · `RAPPORT_L08.md` (données, imports) ·
 `RAPPORT_L09.md` (compte, administration) · `RAPPORT_L09_SEC.md` (corrections M02 ciblées) · `RAPPORT_L09_BIS.md`
-(référentiel produits) · `RAPPORT_L10.md` · `RAPPORT_L10_BIS.md`.
+(référentiel produits) · `RAPPORT_L10.md` · `RAPPORT_L10_BIS.md` · `RAPPORT_L11.md`.
 
 ## Audit final L10
 
@@ -64,3 +68,15 @@ system, Synthèse) · `RAPPORT_L04.md` (accessibilité, responsive) · `RAPPORT_
 | `GRAINES_RECETTE_M06.md` | I — graines de recette 60601-60610 réservées avant usage |
 | `DEMONSTRATION_AUTONOME.md` | I, J — démonstration sur le scénario commercial synthétique |
 | `revue_l10_bis/index.html` | K — galerie avant / après et scénario commercial, hors ligne |
+
+## Audit final et intégration L11
+
+| Document | Rôle |
+|---|---|
+| `AUDIT_SECURITE_ET_COMPATIBILITE.md` | Protections M02, routes ajoutées, isolation, sessions, non-régression M03-M05 |
+| `BILAN_PERFORMANCES_MODULE_06.md` | Critères V-PERF, dernières mesures |
+| `PROCEDURE_INTEGRATION_ET_RESTAURATION.md` | Fusion future de #32, sauvegarde à froid, migration v2, retour arrière, répétition |
+| `NOTE_OPTIMISATION_M03_UX59.md` | UX-59 proposé au module 03, sans gain annoncé |
+| `GUIDE_UTILISATEUR.md`, `GUIDE_ADMINISTRATEUR.md` | Guides à jour (CA, recommandations périmées, rôles, sauvegardes) |
+| `REGISTRE_RISQUES.md`, `TRANSMISSION_MODULE_07.md` | Risques R-M06-1 à 10 ; transmission au module 07 |
+| `revue_l11/index.html` | Galerie finale sur `45c9356` (148 captures, trois parcours sans son), `LISEZ-MOI.txt` |
