@@ -470,9 +470,9 @@ async function onboarding(el, c, stage) {
   const je = failed ? describeJobError(job, { expert: c.expert }) : null;
   const can = c.can?.train && !c.readOnly;
   el.innerHTML = `<div class="card sy-empty">${empty({ ic: failed ? "critical" : "models", level: 1,
-    title: failed ? je.title : "Données importées, prévisions non préparées",
+    title: failed ? je.title : s.model_error ? "Prévisions indisponibles : modèle illisible" : "Données importées, prévisions non préparées",
     text: failed ? `${esc(je.explain)} ${esc(je.consequence)}</p><p class="err-next">${esc(je.action)}${je.expert ? `</p><p class="mono xs muted">${esc(je.expert)}` : ""}`
-      : `${esc(plural(s.n_series, "série", "séries"))} du ${esc(date(s.data_start))} au ${esc(date(s.data_end))}. La préparation compare plusieurs méthodes sur votre historique et retient celle dont l'écart mesuré est le plus faible.${can ? "" : " Votre rôle ne permet pas de la lancer."}`,
+      : s.model_error ? esc(s.model_error) : `${esc(plural(s.n_series, "série", "séries"))} du ${esc(date(s.data_start))} au ${esc(date(s.data_end))}. La préparation compare plusieurs méthodes sur votre historique et retient celle dont l'écart mesuré est le plus faible.${can ? "" : " Votre rôle ne permet pas de la lancer."}`,
     action: can ? `<button class="btn primary" id="ob-train">${icon("play")}${failed ? "Relancer la préparation" : "Préparer les prévisions"}</button>` : "" })}</div>`;
   $("#ob-train", el)?.addEventListener("click", async (e) => {
     const b = e.currentTarget;

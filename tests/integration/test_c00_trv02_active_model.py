@@ -272,3 +272,52 @@ def test_a_published_training_is_immutable(space, monkeypatch):
     monkeypatch.setattr(T, "save_model", lambda *a: pytest.fail("modèle publié réécrit"))
     assert T.fit_production(load_config(_root(space) / "pipeline.yaml"), space["run"]) == run
     assert {n: (run / n).read_bytes() for n in before} == before
+
+
+@pytest.mark.parametrize("name", [n for n in DAMAGED if n != "modele_illisible"])
+def test_damaged_model_still_lets_the_user_prepare_again(space, name):
+    """Le message conseille de relancer la préparation : l'espace doit donc rester lisible."""
+    c, sid = space["client"], space["sid"]
+    DAMAGED[name](_clone(space, NEWER, stage="production", pkl=True))
+    S.invalidate(sid)
+    r = c.get(f"/api/spaces/{sid}")
+    assert r.status_code == 200, r.text
+    assert r.json()["run"] is None and "illisible" in r.json()["model_error"]
+    o = c.get(f"/api/spaces/{sid}/data/overview")
+    assert o.status_code == 200 and o.json()["version"]["model"]["state"] == "unreadable", o.text
+    assert c.get(f"/api/spaces/{sid}/forecasts/overview").status_code == 409      # aucune prévision pour autant
+    shutil.rmtree(_root(space) / "runs" / NEWER)
+    assert c.get(f"/api/spaces/{sid}").json()["model_error"] is None              # réparé : vu immédiatement
+
+
+def test_issued_forecast_keeps_one_model_even_if_another_is_published_meanwhile(space, monkeypatch):
+    """Le journal des prévisions émises n'est jamais réécrit : quantités et fourchettes viennent du même modèle."""
+    real, used = S.day_quantiles, []
+
+    def publish_then_read(ctx, *a, **k):
+        if not (_root(space) / "runs" / NEWER).exists():
+            _clone(space, NEWER, stage="production", pkl=True)
+        used.append(S.run_dir_id(ctx))
+        return real(ctx, *a, **k)
+
+    monkeypatch.setattr(S, "day_quantiles", publish_then_read)
+    S.invalidate(space["sid"])
+    ctx = S.get_ctx(space["sid"])
+    S.base_forecast(ctx, 5)
+    assert used == [space["run"]]
+    assert S.run_dir_id(ctx) == space["run"] and S.run_dir_id(S.get_ctx(space["sid"])) == NEWER
+
+
+def test_forecast_is_not_journalled_if_the_sales_changed_meanwhile(space, monkeypatch):
+    real = S.forecast
+
+    def touch(*a, **k):
+        import os
+        out = real(*a, **k)
+        os.utime(_root(space) / "workspace.json", ns=(1, 1))
+        return out
+
+    monkeypatch.setattr(S, "forecast", touch)
+    S.invalidate(space["sid"])
+    _, info, _ = S.base_forecast(S.get_ctx(space["sid"]), 4)
+    assert info["journal"]["status"] == "non journalisé" and "pendant le calcul" in info["journal"]["motif"]

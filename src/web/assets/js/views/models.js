@@ -517,7 +517,7 @@ const MODEL_TEXT = {
 function prepareBody(s, cx, job) {
   const m = cx?.model;
   const st = !s.run ? "none" : m && !m.active ? "inactive" : m?.latest_differs ? "newer" : "active";
-  const [tone, title, text] = MODEL_TEXT[st];
+  const [tone, title, text] = s.model_error ? ["warning", "Modèle illisible", s.model_error] : MODEL_TEXT[st];
   const ds = cx?.dataset || {};
   const steps = [
     ["Données", `${plural(s.n_series, "série", "séries")}, ventes du ${date(s.data_start)} au ${date(s.data_end)}.`],
