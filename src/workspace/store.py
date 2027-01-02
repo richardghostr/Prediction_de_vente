@@ -25,7 +25,7 @@ import sys
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from src.config import ROOT, Config, load_config
 from src.workspace.publish import _retry
@@ -89,12 +89,19 @@ class Workspace:
         return load_config(self.config_path)
 
 
-def create_workspace(name: str) -> Workspace:
+def create_workspace(name: str, reserved: Optional[Callable[[str], bool]] = None) -> Workspace:
+    """`reserved` : identifiants à ne jamais redonner (espaces supprimés, rattachements existants)."""
     root = workspaces_dir()
     root.mkdir(parents=True, exist_ok=True)
     base = slugify(name)
     slug, i = base, 2
-    while (root / slug).exists():
+    while True:
+        if not (reserved and reserved(slug)):
+            try:
+                (root / slug).mkdir()                # exclusif : deux créations simultanées ne partagent rien
+                break
+            except FileExistsError:
+                pass
         slug, i = f"{base}-{i}", i + 1
     ws = Workspace(slug, root / slug)
     for sub in ("upload", "data/original", "data/sources", "runs", "reports", "jobs"):
@@ -110,7 +117,7 @@ def list_workspaces() -> List[Workspace]:
     root = workspaces_dir()
     if not root.exists():
         return []
-    # « .suppression-… » : espace en cours d'effacement, plus jamais proposé
+    # « .retrait-… », « .suppression-… » : espace en cours d'effacement, plus jamais proposé
     return [Workspace(p.name, p) for p in sorted(root.iterdir())
             if not p.name.startswith(".") and (p / "workspace.json").exists()]
 
@@ -130,13 +137,21 @@ def get_workspace(slug: str) -> Workspace:
     return ws
 
 
-def delete_workspace(slug: str) -> Dict[str, Any]:
+def discard_new_workspace(ws: Workspace) -> None:
+    """Retire le dossier d'un espace dont l'association vient d'échouer (jamais un espace déjà utilisé)."""
+    if ws.path.resolve().parent == workspaces_dir().resolve() and not ws.has_data:
+        shutil.rmtree(ws.path, ignore_errors=True)
+
+
+def delete_workspace(slug: str, release: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
     """Efface un espace et TOUTES ses données : fichiers déposés, ventes importées, modèles,
     prévisions, plans, fichiers complétés. Irréversible.
 
-    Le dossier est d'abord renommé (« .suppression-<slug>-<horodatage> ») : l'espace disparaît en
-    une opération, jamais à moitié. Puis il est effacé ; un fichier bloqué par un autre programme
-    (Windows) est signalé, pas ignoré. Renvoie {"name", "files", "bytes", "left": [chemins restants]}."""
+    Le dossier est d'abord renommé (« .retrait-<slug>~<horodatage> ») : l'espace disparaît en une
+    opération, jamais à moitié. `release` retire ensuite le rattachement et écrit l'audit (une
+    transaction) : c'est le point de décision ; s'il échoue, le dossier reprend son nom et rien n'est
+    perdu. Puis le dossier est effacé ; un fichier bloqué par un autre programme (Windows) est
+    signalé, pas ignoré. Arrêt brutal entre deux étapes : voir `purge_leftovers`. Renvoie {"name", "files", "bytes", "left": [chemins restants]}."""
     ws = get_workspace(slug)
     root = workspaces_dir().resolve()
     path = ws.path.resolve()
@@ -146,28 +161,54 @@ def delete_workspace(slug: str) -> Dict[str, Any]:
     files = [p for p in path.rglob("*") if p.is_file()]
     size = sum(p.stat().st_size for p in files)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    trash = root / f".suppression-{slug}-{stamp}"
+    trash = root / f".retrait-{slug}~{stamp}"
     path.rename(trash)
+    if release is not None:
+        try:
+            release()
+        except BaseException:
+            _retry(trash.rename, path)
+            raise
 
-    def _retry(func, p, _exc):                   # fichier en lecture seule : on lève la protection
+    def _unlock(func, p, _exc):                   # fichier en lecture seule : on lève la protection
         try:
             os.chmod(p, 0o700)
             func(p)
         except OSError:
             pass
     # Python 3.12+ : `onexc` ; 3.11 : `onerror` (même signature d'appel ici)
-    shutil.rmtree(trash, **({"onexc": _retry} if sys.version_info >= (3, 12) else {"onerror": _retry}))
+    shutil.rmtree(trash, **({"onexc": _unlock} if sys.version_info >= (3, 12) else {"onerror": _unlock}))
     left = [str(p) for p in trash.rglob("*")] if trash.exists() else []
     if trash.exists() and not left:
         trash.rmdir()
     return {"name": name, "files": len(files), "bytes": size, "left": left[:20]}
 
 
-def purge_leftovers() -> int:
-    """Termine les effacements interrompus (fichiers qui étaient bloqués). Nombre de dossiers vidés."""
+def purge_leftovers(deletion_recorded: Optional[Callable[[str], bool]] = None) -> int:
+    """Termine les effacements interrompus (fichiers qui étaient bloqués). Nombre de dossiers vidés.
+
+    Un dossier « .retrait-… » n'est effacé que si l'audit prouve la suppression ; sinon l'arrêt a eu lieu avant la
+    décision et l'espace est restauré. Une suppression en cours dans un autre processus (verrou tenu) est ignorée."""
     root = workspaces_dir()
     n = 0
     for p in root.glob(".suppression-*") if root.exists() else []:
         shutil.rmtree(p, ignore_errors=True)
         n += not p.exists()
+    if deletion_recorded is None or not root.exists():
+        return n
+    from src.workspace.jobs import WorkspaceOperationBusy, workspace_operation_lock
+    for p in root.glob(".retrait-*~*"):
+        slug = p.name[len(".retrait-"):].rpartition("~")[0]
+        home = root / slug
+        if not slug or p.is_symlink():
+            continue
+        try:
+            with workspace_operation_lock(home / "pipeline.yaml", blocking=False):
+                if deletion_recorded(slug):
+                    shutil.rmtree(p, ignore_errors=True)
+                    n += not p.exists()
+                elif not home.exists():
+                    p.rename(home)
+        except (WorkspaceOperationBusy, OSError):
+            continue                                 # occupé ou bloqué : au prochain démarrage
     return n

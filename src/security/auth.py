@@ -835,6 +835,45 @@ def create_workspace_binding(slug: str, organization_id: str, actor_id: str, *,
                   resource_id=slug, details={"state": "created"})
 
 
+def workspace_slug_known(slug: str) -> bool:
+    """Identifiant déjà utilisé, même par un espace supprimé : audit, files et vues y restent attachés, il n'est donc
+    jamais redonné (C00, TRV-03). `demo` est réservé à l'espace de démonstration."""
+    with connection() as db:
+        return slug == "demo" or db.execute(
+            "SELECT 1 FROM workspace_bindings WHERE workspace_slug=? UNION ALL "
+            "SELECT 1 FROM audit_events WHERE workspace_slug=? LIMIT 1", (slug, slug)).fetchone() is not None
+
+
+def release_workspace_binding(slug: str, organization_id: str, actor_id: str, *,
+                              request_id: Optional[str] = None) -> None:
+    """Retire le rattachement d'un espace supprimé et l'inscrit à l'audit, dans une seule transaction. Refusé si
+    l'espace a changé d'organisation ou si l'auteur n'en est plus administrateur depuis l'autorisation."""
+    with connection(write=True) as db:
+        row = db.execute("""
+            SELECT m.role FROM workspace_bindings b
+            JOIN memberships m ON m.organization_id=b.organization_id AND m.user_id=?
+            JOIN organizations o ON o.id=b.organization_id JOIN users u ON u.id=m.user_id
+            WHERE b.workspace_slug=? AND b.organization_id=? AND o.status='active' AND u.status='active'
+        """, (actor_id, slug, organization_id)).fetchone()
+        if row is None:
+            raise WorkspaceNotVisible("Workspace not visible")
+        if row["role"] not in ACTION_ROLES["delete"]:
+            raise PermissionDenied("Workspace action is not permitted")
+        db.execute("DELETE FROM workspace_bindings WHERE workspace_slug=?", (slug,))
+        _audit_tx(db, actor_id=actor_id, action="workspace.delete", request_id=request_id,
+                  organization_id=organization_id, workspace_slug=slug, resource_type="workspace",
+                  resource_id=slug, details={"state": "deleted"})
+
+
+def workspace_deletion_recorded(slug: str) -> bool:
+    """La suppression est-elle prouvée par l'audit (et le rattachement retiré) ?"""
+    with connection() as db:
+        return db.execute("""
+            SELECT 1 FROM audit_events WHERE workspace_slug=? AND action='workspace.delete' AND result='success'
+            AND NOT EXISTS (SELECT 1 FROM workspace_bindings WHERE workspace_slug=?) LIMIT 1
+        """, (slug, slug)).fetchone() is not None
+
+
 def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign: bool = False,
                      request_id: Optional[str] = None) -> dict[str, Any]:
     """Rattache un espace à une organisation ; l'audit est écrit dans la MÊME transaction (M06-L09-SEC, SEC-A).

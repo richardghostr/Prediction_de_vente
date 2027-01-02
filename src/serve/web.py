@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import shutil
+import sqlite3
 import threading
 import time
 import uuid
@@ -47,7 +48,7 @@ from src.workspace.import_limits import (
 )
 from src.workspace.jobs import (WorkerCapacityFull, WorkspaceOperationBusy, latest_job_status,
                                 persistent_queue, start_job, workspace_operation_lock)
-from src.workspace.store import create_workspace, delete_workspace
+from src.workspace.store import create_workspace, delete_workspace, discard_new_workspace
 from src.workspace import config_migrations, dataset_ops
 from src.workspace import settings as user_settings
 from src.workspace import training_consent
@@ -168,15 +169,20 @@ def new_space(body: NewSpace, request: Request):
     name = body.name.strip()
     if not name:
         raise HTTPException(422, "Le nom de l'espace est obligatoire.")
-    ws = create_workspace(name)
+    ws = create_workspace(name, reserved=auth.workspace_slug_known)
     try:
         auth.create_workspace_binding(ws.slug, organization_id, principal.id,
                                       request_id=getattr(request.state, "request_id", None))
     except auth.AuditUnavailable as exc:
+        discard_new_workspace(ws)
         raise HTTPException(503, "Journal d'audit indisponible : l'espace n'a pas été associé à l'organisation. "
                                  "Réessayez plus tard.") from exc
     except auth.SecurityError as exc:
+        discard_new_workspace(ws)
         raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
+    except BaseException:
+        discard_new_workspace(ws)
+        raise
     request.state.workspace_slug = ws.slug
     return {"id": ws.slug, "name": ws.name, "organization_id": organization_id}
 
@@ -186,7 +192,7 @@ class DeleteSpace(BaseModel):
 
 
 @router.delete("/spaces/{space}", dependencies=[Depends(_require_workspace_delete), Depends(_require_training_idle)])
-def delete_space(space: str, body: DeleteSpace):
+def delete_space(space: str, body: DeleteSpace, request: Request):
     """Efface l'espace et toutes ses données (irréversible). `confirm` : nom exact de l'entreprise,
     tapé par l'utilisateur. Refusé pour la démo et pendant un entraînement."""
     c = ctx_or_404(space, need_data=False)
@@ -200,15 +206,27 @@ def delete_space(space: str, body: DeleteSpace):
     if (queued and queued["state"] in ("queued", "claimed", "running", "cancelling")) or (st and st.get("state") in ("queued", "running")):
         raise HTTPException(409, "Un entraînement est en cours pour cette entreprise : attendez sa fin "
                                  "avant de supprimer l'espace.")
+    from src.inventory import compute_job
+    computing = compute_job.lock_for(space)
+    if not computing.acquire(blocking=False):             # il écrirait dans un dossier disparu
+        raise HTTPException(409, "Un calcul de recommandations est en cours pour cette entreprise : attendez sa fin "
+                                 "avant de supprimer l'espace.")
     svc.invalidate(space)
     try:
-        out = delete_workspace(space)
-    except FileNotFoundError:
+        out = delete_workspace(space, release=lambda: auth.release_workspace_binding(
+            space, request.state.organization_id, request.state.principal.id,
+            request_id=getattr(request.state, "request_id", None)))
+    except (FileNotFoundError, auth.WorkspaceNotVisible):
         raise HTTPException(404, "Espace introuvable.")
+    except auth.PermissionDenied as exc:
+        raise HTTPException(403, "Action non autorisée.") from exc
+    except (auth.AuditUnavailable, sqlite3.Error) as exc:
+        raise HTTPException(503, "Journal d'audit indisponible : rien n'a été supprimé. Réessayez plus tard.") from exc
     except OSError as e:                                  # renommage refusé : rien n'a été effacé
         raise HTTPException(409, f"Suppression impossible, rien n'a été effacé : un fichier de l'espace est "
                                  f"ouvert dans un autre programme ({e.strerror or e}). Fermez-le et réessayez.")
     finally:
+        computing.release()
         svc.invalidate(space)
     return out
 

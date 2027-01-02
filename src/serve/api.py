@@ -47,7 +47,7 @@ async def _lifespan(_app):
         from src.workspace.jobs import persistent_queue
         persistent_queue()
     from src.workspace.store import purge_leftovers
-    purge_leftovers()
+    purge_leftovers(auth.workspace_deletion_recorded)
     if os.environ.get("HORIZON_WARMUP", "1") != "0":
         from src.serve import service
         service.start_keeper()
