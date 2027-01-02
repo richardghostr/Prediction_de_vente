@@ -256,3 +256,143 @@ def test_cold_backup_refuses_to_look_complete_when_state_is_elsewhere(site, monk
         C.backup(inst, site["tmp"] / "froid2")
     assert "HORIZON_PREFS_DIR" in str(exc.value) and str(site["tmp"]) not in str(exc.value)
     assert not (site["tmp"] / "froid2").exists()
+
+
+@pytest.mark.parametrize("held", ["operation", "publication"])
+def test_backup_from_another_program_uses_the_server_locks(site, monkeypatch, held):
+    """Programme sans WORKSPACES_DIR du serveur : il attend quand même les verrous que tient le serveur."""
+    from src.workspace.jobs import workspace_operation_lock
+    from src.workspace.publish import publication_lock
+    ws, done = site["spaces"]["a"], []
+    lock = workspace_operation_lock(ws.config_path) if held == "operation" else publication_lock(ws.path)
+    with lock:
+        monkeypatch.setenv("WORKSPACES_DIR", str(site["tmp"] / "ailleurs"))
+        t = threading.Thread(target=lambda: done.append(B.create_backup(site["root"], site["tmp"] / "bk")), daemon=True)
+        t.start()
+        t.join(1.5)
+        waiting = t.is_alive()
+    t.join(30)
+    assert waiting and done and B.verify_backup(site["tmp"] / "bk") == []
+
+
+def test_lock_files_are_never_copied(site):
+    """Un verrou tenu est illisible sous Windows, et n'a aucun sens dans une copie."""
+    lock = site["spaces"]["a"].path / "jobs" / ".publish.lock"
+    lock.parent.mkdir(exist_ok=True)
+    lock.write_bytes(b"\0")
+    B.create_backup(site["root"], site["tmp"] / "bk")
+    assert not [p for p in (site["tmp"] / "bk").rglob("*.lock")]
+
+
+@pytest.mark.parametrize("change", ["suppression", "creation"])
+def test_space_created_or_deleted_during_the_backup_is_refused(site, monkeypatch, change):
+    """La base d'identité et les dossiers copiés doivent décrire les mêmes espaces."""
+    from src.workspace.store import create_workspace, delete_workspace
+    real, done = B._backup_sqlite, []
+    auth.add_membership(site["admin"], site["orgs"]["b"], "org_admin")
+
+    def after_databases(src, dst):
+        real(src, dst)
+        if dst.name == ".horizon-security.sqlite" and not done:
+            done.append(1)
+            if change == "suppression":
+                slug = site["spaces"]["b"].slug
+                delete_workspace(slug, release=lambda: auth.release_workspace_binding(
+                    slug, site["orgs"]["b"], site["admin"]))
+            else:
+                auth.create_workspace_binding(create_workspace("Nouveau").slug, site["orgs"]["a"], site["admin"])
+
+    monkeypatch.setattr(B, "_backup_sqlite", after_databases)
+    with pytest.raises(B.BackupError) as exc:
+        B.create_backup(site["root"], site["tmp"] / "bk")
+    assert exc.value.code == "spaces_changed" and not (site["tmp"] / "bk" / B.MANIFEST).exists()
+    B.create_backup(site["root"], site["tmp"] / "bk2")                       # une seconde tentative réussit
+    assert B.verify_backup(site["tmp"] / "bk2") == []
+
+
+@pytest.mark.parametrize("target", ["inventory", ".horizon-preferences"])
+def test_unreadable_folder_stops_the_backup(site, monkeypatch, target):
+    import os
+    real = os.scandir
+
+    def refuse(path="."):
+        if Path(os.fspath(path)).name == target:
+            raise PermissionError(13, "Accès refusé", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", refuse)
+    with pytest.raises(B.BackupError) as exc:
+        B.create_backup(site["root"], site["tmp"] / "bk")
+    assert exc.value.code == "file_unreadable" and not (site["tmp"] / "bk" / B.MANIFEST).exists()
+
+
+def test_file_removed_during_its_own_copy_leaves_nothing_behind(site, monkeypatch):
+    marker = site["spaces"]["a"].path / "jobs" / "job.cancel"
+    marker.parent.mkdir(exist_ok=True)
+    marker.write_text("x", encoding="utf-8")
+    real = shutil.copystat
+
+    def vanish(src, dst, **kw):
+        if Path(src).name == "job.cancel":
+            Path(src).unlink()
+        return real(src, dst, **kw)
+
+    monkeypatch.setattr(B.shutil, "copystat", vanish)
+    B.create_backup(site["root"], site["tmp"] / "bk")
+    assert B.verify_backup(site["tmp"] / "bk") == []
+
+
+def test_cold_backup_refuses_state_inside_the_installation_but_not_copied(site, monkeypatch):
+    from scripts.maintenance import cold_backup as CB
+    source = site["tmp"] / "installation"
+    (source / "workspaces").mkdir(parents=True)
+    monkeypatch.setenv("WORKSPACES_DIR", str(source / "workspaces"))
+    monkeypatch.setenv("HORIZON_PREFS_DIR", str(source / "state" / "views"))
+    with pytest.raises(CB.BackupError, match="HORIZON_PREFS_DIR"):
+        CB.backup(source, site["tmp"] / "froid")
+    monkeypatch.setenv("HORIZON_PREFS_DIR", str(source / "workspaces" / "vues"))
+    CB.backup(source, site["tmp"] / "froid")
+
+
+def test_space_moved_to_another_organization_during_the_backup_is_refused(site, monkeypatch):
+    """Sinon les données importées par B seraient restaurées sous les droits de A."""
+    real, done = B._backup_sqlite, []
+
+    def after_databases(src, dst):
+        real(src, dst)
+        if dst.name == ".horizon-security.sqlite" and not done:
+            done.append(1)
+            auth.assign_workspace(site["spaces"]["a"].slug, site["orgs"]["b"], site["admin"], reassign=True)
+
+    monkeypatch.setattr(B, "_backup_sqlite", after_databases)
+    with pytest.raises(B.BackupError) as exc:
+        B.create_backup(site["root"], site["tmp"] / "bk")
+    assert exc.value.code == "spaces_changed"
+
+
+@pytest.mark.parametrize("damage", ["preferences", "databases", "extra_database"])
+def test_manifest_that_no_longer_matches_is_refused(site, damage):
+    bk = site["tmp"] / "bk"
+    B.create_backup(site["root"], bk)
+    m = json.loads((bk / B.MANIFEST).read_text(encoding="utf-8"))
+    if damage == "preferences":                                         # vues retirées du dossier ET de la liste
+        m["files"] = {k: v for k, v in m["files"].items() if not k.startswith("preferences/")}
+        shutil.rmtree(bk / "preferences")
+    elif damage == "databases":
+        del m["databases"]
+    else:
+        del m["databases"][".horizon-security.sqlite"]
+    (bk / B.MANIFEST).write_text(json.dumps(m), encoding="utf-8")
+    assert B.verify_backup(bk)
+    with pytest.raises(B.BackupError):
+        B.restore_backup(bk, site["tmp"] / "restaure")
+
+
+def test_cold_backup_says_when_the_settings_describe_another_installation(site, monkeypatch):
+    from scripts.maintenance import cold_backup as CB
+    source = site["tmp"] / "installation"
+    (source / "workspaces").mkdir(parents=True)
+    assert CB.backup(source, site["tmp"] / "froid")["espaces_configures_ailleurs"] is True
+    monkeypatch.setenv("WORKSPACES_DIR", str(source / "espaces"))        # dans l'installation, mais jamais copié
+    with pytest.raises(CB.BackupError, match="WORKSPACES_DIR"):
+        CB.backup(source, site["tmp"] / "froid2")

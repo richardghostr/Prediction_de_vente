@@ -3,7 +3,7 @@
 Contenu : pour chaque espace, stockage brut (raw/), manifestes d'import (imports/), versions de données
 (datasets/, pointeur et journal d'audit compris), réglages (settings.yaml), configuration, rapports, modèles
 (runs/), état des tâches (jobs/), inventaire, décisions et journaux (inventory/), référentiel produits (catalog/) :
-TOUT le dossier de l'espace, sauf les préparations non publiées et les fichiers temporaires ; à la racine, les bases
+TOUT le dossier de l'espace, sauf les préparations non publiées, les fichiers temporaires et les verrous ; à la racine, les bases
 SQLite (sécurité, mémoire des correspondances de colonnes, file d'entraînement) et les vues d'analyse enregistrées
 (C00, TRV-04), même si la configuration les place hors de la racine. Ce qui n'est pas copié à la racine (verrous,
 tickets d'import en cours, dossiers inconnus) est nommé dans le manifeste (`not_copied`), jamais omis en silence.
@@ -12,10 +12,12 @@ Une sauvegarde partielle (`slugs`) contient quand même les bases et les vues de
 Garanties :
 * une base SQLite est copiée par l'API de sauvegarde en ligne de SQLite (`Connection.backup`), jamais par
   copie brute de fichiers en mode WAL ; la copie est contrôlée par `PRAGMA integrity_check` ;
-* chaque espace est copié sous son verrou d'opération (aucune publication, aucun entraînement ne le modifie
+* chaque espace est copié sous ses verrous d'opération et de publication, ceux du serveur de `root` même si la
+  commande est lancée depuis un autre environnement (aucune publication, aucun entraînement ne le modifie
   pendant la copie) ; une publication interrompue est d'abord achevée ou défaite (ING-05) ;
 * les fichiers écrits sans ce verrou (journal des décisions, recommandations, vues) sont recopiés jusqu'à ce que
   la copie corresponde à un état réel ; sinon la sauvegarde est refusée ;
+* un espace créé, supprimé ou changé d'organisation pendant la copie fait refuser la sauvegarde ;
 * le manifeste est écrit en dernier : une sauvegarde interrompue n'est jamais vérifiable ni restaurable ;
 * un manifeste liste l'empreinte SHA-256 de chaque fichier ; la restauration vérifie tout AVANT d'écrire,
   n'écrit que dans un répertoire neuf (jamais par-dessus des données existantes, jamais sur la source),
@@ -33,6 +35,7 @@ import json
 import os
 import shutil
 import sqlite3
+import stat
 import sys
 import time
 import uuid
@@ -123,22 +126,48 @@ def _workspace_dirs(root: Path, slugs: Optional[Iterable[str]]) -> List[Path]:
 
 
 def _scan(folder: Path) -> Dict[str, Tuple[int, int]]:
-    """Fichiers durables du dossier : chemin relatif → (taille, date)."""
+    """Fichiers durables du dossier : chemin relatif → (taille, date). Un dossier illisible arrête la sauvegarde
+    (`Path.rglob` le rendrait vide en silence)."""
+    def refused(exc: OSError) -> None:
+        if not isinstance(exc, FileNotFoundError):  # retiré entre-temps : la passe suivante le constate
+            raise _unreadable(f"{folder.name}/{Path(exc.filename or folder).name}") from exc
+
     out = {}
-    for path in sorted(folder.rglob("*")):
-        rel = path.relative_to(folder)
-        if rel.parts[0] in SKIP_TOP or SKIP_PARTS.intersection(rel.parts) or path.name.startswith(".tmp-") \
-                or path.name.endswith(".tmp"):
-            continue
-        if _is_link(path):
-            raise BackupError("link_refused", "Lien symbolique ou jonction refusé dans un espace.")
-        try:
-            if path.is_file():
+    for top, dirs, names in os.walk(folder, onerror=refused):
+        base = Path(top)
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_PARTS and not d.startswith(".tmp-")
+                         and not (base == folder and d in SKIP_TOP))
+        for path in [base / n for n in (*dirs, *sorted(names))]:
+            if path.name.startswith(".tmp-") or path.name.endswith((".tmp", ".lock")) and path.name not in dirs:
+                continue                            # verrou : sans contenu, illisible s'il est tenu
+            if _is_link(path):
+                raise BackupError("link_refused", "Lien symbolique ou jonction refusé dans un espace.")
+            try:
                 st = path.stat()
-                out[rel.as_posix()] = (st.st_size, st.st_mtime_ns)
-        except FileNotFoundError:
-            continue                                # retiré entre-temps : la passe suivante le constate
+            except OSError as exc:
+                refused(exc)
+                continue
+            if stat.S_ISREG(st.st_mode):
+                out[path.relative_to(folder).as_posix()] = (st.st_size, st.st_mtime_ns)
     return out
+
+
+def _unreadable(rel: str) -> BackupError:
+    return BackupError("file_unreadable", f"Fichier illisible, sauvegarde abandonnée : {rel}", {"path": rel})
+
+
+def _bindings(db: Path) -> List[Tuple]:
+    """Rattachements espace → organisation, avec leur date : un aller-retour se voit aussi."""
+    if not db.is_file():
+        return []
+    con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=30)
+    try:
+        return con.execute("SELECT workspace_slug,organization_id,assigned_at FROM workspace_bindings "
+                           "ORDER BY workspace_slug").fetchall()
+    except sqlite3.OperationalError:
+        return []                                   # base sans cette table
+    finally:
+        con.close()
 
 
 def _copy_folder(folder: Path, dest: Path, files: Dict[str, Dict[str, Any]], prefix: str) -> int:
@@ -162,11 +191,11 @@ def _copy_folder(folder: Path, dest: Path, files: Dict[str, Dict[str, Any]], pre
             try:
                 _retry(_copy_file, folder / rel, dest / prefix / rel)
                 copied[rel] = stamp
-            except FileNotFoundError:
+            except FileNotFoundError:               # retiré pendant sa propre copie : rien n'en reste
                 copied.pop(rel, None)
+                (dest / prefix / rel).unlink(missing_ok=True)
             except PermissionError as exc:
-                raise BackupError("file_unreadable", f"Fichier illisible, sauvegarde abandonnée : {prefix}/{rel}",
-                                  {"path": f"{prefix}/{rel}"}) from exc
+                raise _unreadable(f"{prefix}/{rel}") from exc
     raise BackupError("changing_files", "Des fichiers changent sans cesse pendant la copie : attendez la fin des "
                                         "calculs en cours, puis relancez la sauvegarde.", {"folder": prefix})
 
@@ -206,6 +235,7 @@ def create_backup(root: Path, dest: Path, *, slugs: Optional[Iterable[str]] = No
     files: Dict[str, Dict[str, Any]] = {}
     databases = {}
     sources, views = _sources(root)
+    bound = _bindings(sources[".horizon-security.sqlite"])
     folders = _workspace_dirs(root, slugs)
     _require_space(dest, sum(size for f in [*folders, views] if f.is_dir() for size, _ in _scan(f).values())
                    + sum(p.stat().st_size for p in sources.values() if p.is_file()))
@@ -215,8 +245,8 @@ def create_backup(root: Path, dest: Path, *, slugs: Optional[Iterable[str]] = No
             databases[name] = {"sha256": _sha(dest / "databases" / name), "integrity": "ok"}
     spaces = []
     for ws in folders:
-        with workspace_operation_lock(ws / "pipeline.yaml", blocking=True), \
-                publication_lock(ws, blocking=True):
+        with workspace_operation_lock(ws / "pipeline.yaml", blocking=True, root=root), \
+                publication_lock(ws, blocking=True, root=root):
             if not ws.is_dir():
                 continue                        # supprimé par son propriétaire depuis l'inventaire
             if needs_recovery(ws):
@@ -225,6 +255,10 @@ def create_backup(root: Path, dest: Path, *, slugs: Optional[Iterable[str]] = No
             _copy_folder(ws, dest, files, f"workspaces/{ws.name}")
         spaces.append({"slug": ws.name, "dataset_version_id": info.get("dataset_version_id"),
                        "status": info["status"], "versions": versions.version_ids(ws)})
+    if _bindings(sources[".horizon-security.sqlite"]) != bound:
+        # la base copiée décrirait d'autres espaces, ou rendrait les données d'une organisation à une autre
+        raise BackupError("spaces_changed", "Un espace a été créé, supprimé ou changé d'organisation pendant la "
+                                            "sauvegarde : elle est abandonnée, relancez-la.")
     if _is_link(views):
         raise BackupError("link_refused", "Lien symbolique ou jonction refusé pour les vues enregistrées.")
     preferences = _copy_folder(views, dest, files, "preferences") if views.is_dir() else 0
@@ -249,6 +283,10 @@ def verify_backup(src: Path) -> List[Dict[str, str]]:
         return [{"code": "manifest_unreadable", "path": MANIFEST}]
     if manifest.get("schema") not in (SCHEMA, WITHOUT_VIEWS):
         return [{"code": "manifest_schema", "path": MANIFEST}]
+    if not all(isinstance(manifest.get(k), dict) for k in ("files", "databases")) or (
+            manifest["schema"] == SCHEMA and manifest.get("preferences") != sum(
+                rel.startswith("preferences/") for rel in manifest["files"])):
+        return [{"code": "manifest_incoherent", "path": MANIFEST}]
     for rel, entry in manifest["files"].items():
         path = src / rel
         if ".." in Path(rel).parts or Path(rel).parts[0] not in ("workspaces", "preferences") or _is_link(path) or not path.is_file():
@@ -259,7 +297,10 @@ def verify_backup(src: Path) -> List[Dict[str, str]]:
                for p in (src / d).rglob("*") if p.is_file()}
     for rel in sorted(present - set(manifest["files"])):
         problems.append({"code": "file_unexpected", "path": rel})
-    for name, entry in manifest.get("databases", {}).items():
+    stored = {p.name for p in (src / "databases").iterdir()} if (src / "databases").is_dir() else set()
+    for name in sorted(stored - set(manifest["databases"])):
+        problems.append({"code": "file_unexpected", "path": f"databases/{name}"})
+    for name, entry in manifest["databases"].items():
         db = src / "databases" / name
         if not db.is_file() or _sha(db) != entry["sha256"]:
             problems.append({"code": "database_altered", "path": name})
