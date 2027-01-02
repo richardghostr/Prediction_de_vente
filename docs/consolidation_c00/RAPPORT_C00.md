@@ -32,14 +32,15 @@ Fusionnée dans `main` (`02f81fd`), branche `docs/bilan-m01-m06` conservée, CI 
 
 ## 4. Tests en échec avant correction
 
-| Id | Échecs avant correction | Dont trouvés par la relecture ou la recette |
-|---|---|---|
-| TRV-01 | 22 | 5 tests ajoutés ensuite, en échec puis corrigés |
-| TRV-02 | 14 | idem |
-| TRV-03 | 13 | idem |
-| TRV-04 | 12 | idem, plus 3 issus de la recette |
+| Id | Échecs avant la première correction |
+|---|---|
+| TRV-01 | 22 |
+| TRV-02 | 14 |
+| TRV-03 | 13 |
+| TRV-04 | 12 |
 
-Après la première passe de Codex : 13 tests en échec. Après la deuxième : 20. Tous passent aujourd'hui.
+Ensuite, chaque défaut découvert a eu son test en échec avant sa correction : 13 après la première passe de Codex, 20 après
+les deuxième et troisième, 3 après la recette, 1 après la relecture du diff. Tous passent aujourd'hui.
 
 ## 5. Corrections
 
@@ -64,8 +65,8 @@ Choix et conséquences : [DECISIONS_C00.md](DECISIONS_C00.md). Correspondance d�
 
 ## 7. Revue Codex
 
-Trois passes ont abouti (18 constats distincts, tous retenus), deux tentatives ont échoué. **Les correctifs de la dernière passe n'ont pas été
-relus par Codex** : sa limite d'usage a été atteinte. Détail : [REVUE_CODEX_C00.md](REVUE_CODEX_C00.md).
+Trois passes ont abouti (18 constats distincts, tous retenus) et deux tentatives n'ont rien rendu. **Les correctifs des
+deux dernières passes n'ont pas été relus par Codex** : sa limite d'usage a été atteinte. Détail : [REVUE_CODEX_C00.md](REVUE_CODEX_C00.md).
 
 ## 8. Concurrence et interruption
 
