@@ -38,6 +38,7 @@ from src.features.build import FeatureSpec
 from src.forecasting.availability import carried_columns, planned_columns
 from src.models import uncertainty
 from src.serve import bands as band_state
+from src.models.published import PublishedRunUnreadable, published_run
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
 from src.workspace.jobs import latest_job_status
@@ -192,23 +193,38 @@ def runs(ctx: Ctx) -> List[Path]:
 
 
 def get_run(ctx: Ctx, run_id: Optional[str] = None) -> Optional[Tuple[Path, Dict[str, Any]]]:
+    """Modèle en service (règle unique `published_run`) ; `run_id` : consultation historique explicite."""
+    if not run_id:
+        return published_run(ctx.cfg.runs_dir) if ctx.cfg else None
+    rs = [r for r in runs(ctx) if r.name == run_id]
+    return (rs[0], _json(rs[0] / "run.json")) if rs else None
+
+
+def latest_run(ctx: Ctx) -> Optional[Dict[str, Any]]:
+    """Dernier entraînement, publié ou non (information seulement) ; étape None si son document est illisible."""
     rs = runs(ctx)
-    if run_id:
-        rs = [r for r in rs if r.name == run_id]
-    else:
-        # modèle en service = dernier run passé en production (un run en cours ou
-        # interrompu, seulement validé, ne remplace pas le modèle en service)
-        rs = [r for r in rs if (r / "model_production.pkl").exists()] or rs
     if not rs:
         return None
-    return rs[-1], _json(rs[-1] / "run.json")
+    try:
+        stage = _json(rs[-1] / "run.json").get("stage")
+    except (OSError, ValueError):
+        stage = None
+    return {"id": rs[-1].name, "stage": stage}
 
 
 def _model(run_dir: Path, run: Dict[str, Any]):
     path = run_dir / "model_production.pkl"
     if not path.exists():
         path = run_dir / "candidates" / f"{run['selected']}.pkl"
-    return _cached(("model", str(path), path.stat().st_mtime_ns), lambda: load_model(path))
+
+    def load():
+        try:
+            return load_model(path)
+        except MemoryError:
+            raise
+        except Exception as exc:                        # fichier altéré : refus motivé, jamais un autre modèle
+            raise PublishedRunUnreadable(run_dir.name) from exc
+    return _cached(("model", str(path), _mt(path)), load)
 
 
 def run_dir_id(ctx: Ctx) -> str:
@@ -1388,9 +1404,8 @@ def _explain(ctx: Ctx, run_id: Optional[str] = None) -> Dict[str, Any]:
         raise KeyError("Aucun run")
     run_dir, run = r
     active = get_run(ctx)
-    active_id = active[1].get("run_id") if active and (active[0] / "model_production.pkl").exists() else None
-    rs = runs(ctx)
-    latest = {"id": rs[-1].name, "stage": _json(rs[-1] / "run.json").get("stage")} if rs else None
+    active_id = active[1].get("run_id") if active else None
+    latest = latest_run(ctx)
     cur, status = dataset_pointer(ctx)
     try:
         ukf = uses_known_future(_model(run_dir, run))

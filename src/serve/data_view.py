@@ -162,6 +162,8 @@ def _next_actions(sales: Dict[str, Any], version: Dict[str, Any], consent: Dict[
         acts.append({"id": "preparer", "text": "Préparer les prévisions : aucun modèle n'a encore été entraîné."})
     elif ms == "different":
         acts.append({"id": "preparer", "text": "Le modèle actif a été entraîné sur une version antérieure de vos données ; préparez à nouveau les prévisions pour en tenir compte."})
+    elif ms == "unreadable":
+        acts.append({"id": "preparer", "text": "Le modèle en service est illisible : préparez à nouveau les prévisions."})
     if sales.get("price") == "absent":
         acts.append({"id": "prix", "text": "Ajouter les prix (facultatif) : ils permettent de valoriser les ventes."})
     if not any(d["status"] == "present" for d in inventory if d["id"] == "stock_snapshot"):

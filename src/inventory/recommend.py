@@ -141,17 +141,16 @@ def inventory_digest(workspace: Path, table: Optional[str] = None, exclude: Opti
 
 
 def _active_run(ws) -> Tuple[str, Path, Dict[str, Any]]:
-    from src.workspace.jobs import job_status
+    """Modèle en service : même règle que les prévisions affichées (C00, TRV-02)."""
+    from src.models.published import PublishedRunUnreadable, missing_text, published_run
     runs = Path(ws.path) / "runs"
-    st = job_status(ws.config_path) or {}
-    rid = st.get("run_id") if st.get("state") == "done" else None
-    cands = [rid] if rid and (runs / rid / "run.json").exists() else sorted(
-        (p.name for p in runs.glob("*") if (p / "run.json").exists()), reverse=True)
-    if not cands:
-        raise RecommendationError("aucun_modele", "Aucun modèle entraîné : aucune prévision, donc aucune "
-                                                  "recommandation.")
-    rd = runs / cands[0]
-    return cands[0], rd, json.loads((rd / "run.json").read_text(encoding="utf-8"))
+    try:
+        found = published_run(runs)
+    except PublishedRunUnreadable as exc:
+        raise RecommendationError("modele_illisible", str(exc)) from exc
+    if not found:
+        raise RecommendationError("aucun_modele", missing_text(runs) + " Sans prévision, aucune recommandation.")
+    return found[0].name, found[0], found[1]
 
 
 Hist = Tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]

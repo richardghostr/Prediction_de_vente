@@ -576,6 +576,7 @@ def require_run_version(config_path: Path, run: Dict[str, Any]) -> None:
 
 # --------------------------------------------------------------------------- consultation
 def _runs(ws_path: Path) -> List[Dict[str, Any]]:
+    from src.models.published import is_published
     out = []
     runs_dir = Path(ws_path) / "runs"
     if not runs_dir.is_dir():
@@ -588,7 +589,7 @@ def _runs(ws_path: Path) -> List[Dict[str, Any]]:
         out.append({"run_id": run.name, "dataset_version_id": doc.get("dataset_version_id"),
                     "lineage": "versioned" if doc.get("dataset_version_id") else "historical",
                     "stage": doc.get("stage"), "selected": doc.get("selected"),
-                    "production": (run / "model_production.pkl").exists(), "created_at": doc.get("created_at")})
+                    "production": is_published(run, doc), "created_at": doc.get("created_at")})
     return out
 
 

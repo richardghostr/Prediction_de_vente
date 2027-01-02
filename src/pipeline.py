@@ -19,7 +19,8 @@ from src.workspace.queue import PUBLICATION_STEP
 from src.config import load_config
 from src.data.load import import_sources
 from src.evaluation.report import evaluate_test
-from src.models.registry import get_run, list_runs
+from src.models.published import published_run
+from src.models.registry import get_run
 from src.models.train import fit_production, run_training
 from src.utils.logging import get_logger
 
@@ -66,7 +67,7 @@ def main(argv=None) -> int:
                    help="Ne rien faire si un modèle de production existe déjà")
     args = p.parse_args(argv)
     cfg = load_config()
-    if args.if_missing and any((r / "model_production.pkl").exists() for r in list_runs(cfg)):
+    if args.if_missing and published_run(cfg.runs_dir):
         logger.info("modèle de production présent : rien à faire")
         return 0
     run_pipeline(cfg)

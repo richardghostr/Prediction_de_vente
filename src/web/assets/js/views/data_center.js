@@ -52,7 +52,7 @@ export async function overviewPage(el, c, alive) {
       <section class="card" aria-labelledby="dc-model"><div class="card-head"><div><h2 id="dc-model">Prévisions et autorisation</h2><div class="sub">L'entraînement reste dans Prévoir ; une nouvelle version n'autorise jamais un entraînement d'elle-même.</div></div></div>
         <div class="card-body"><dl class="dl">
           <dt>Modèle actif</dt><dd>${ov.model.present ? `entraîné le ${esc(fmtDay(ov.model.created_at))}, ventes apprises jusqu'au ${esc(fmtDay(ov.model.trained_through))}` : "aucun"}</dd>
-          <dt>Version utilisée</dt><dd>${esc({ aligned: "la version active", different: "une version antérieure : les nouvelles données ne sont pas encore prises en compte", unknown: "inconnue (modèle antérieur au suivi des versions)", no_model: "—" }[v.model?.state] || "—")}</dd>
+          <dt>Version utilisée</dt><dd>${esc({ aligned: "la version active", different: "une version antérieure : les nouvelles données ne sont pas encore prises en compte", unknown: "inconnue (modèle antérieur au suivi des versions)", no_model: "—", unreadable: "modèle illisible : relancez la préparation des prévisions" }[v.model?.state] || "—")}</dd>
           <dt>Autorisation d'entraînement</dt><dd>${ov.consent.granted ? '<span class="badge good">donnée pour la version active</span>' : '<span class="badge warning">non donnée pour la version active</span>'}</dd>
         </dl><p class="small" style="margin:10px 0 0"><a href="${c.href("models", { tab: "preparer" })}">${icon("play")}Préparer les prévisions</a></p></div></section>
     </div>

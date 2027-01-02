@@ -92,6 +92,7 @@ def _plan(service, payload: dict[str, Any]) -> dict[str, Any]:
 
 def _fill(service, payload: dict[str, Any]) -> dict[str, Any]:
     from src.serve import service as forecasting          # calcul des prévisions (pas de transport HTTP)
+    from src.models.published import missing_text
     from src.workspace import fill as fills
     try:
         context = forecasting.get_ctx(payload["workspace_slug"])
@@ -100,7 +101,7 @@ def _fill(service, payload: dict[str, Any]) -> dict[str, Any]:
     if context.cfg is None:
         raise service.IngestionError(409, "Aucune donnée importée dans cet espace.")
     if not forecasting.get_run(context):
-        raise service.IngestionError(409, "Aucun modèle entraîné dans cet espace.")
+        raise service.IngestionError(409, missing_text(context.cfg.runs_dir))
     if context.ws is None:
         raise service.IngestionError(403, "L'espace de démonstration est en lecture seule.")
     context_data = forecasting.fill_context(context)

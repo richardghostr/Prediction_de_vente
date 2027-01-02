@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from src.config import ROOT, Config, load_config
+from src.workspace.publish import _retry
 
 
 def workspaces_dir() -> Path:
@@ -43,7 +44,7 @@ def atomic_write_text(path: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        _retry(os.replace, temporary, path)          # Windows : refusé tant qu'un lecteur tient le fichier
     finally:
         temporary.unlink(missing_ok=True)
 

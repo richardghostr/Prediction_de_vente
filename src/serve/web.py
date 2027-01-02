@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from src.data.load import DataValidationError
@@ -36,6 +36,7 @@ from src.ingestion import imports as import_sessions
 from src.ingestion import service as ingestion
 from src.ingestion.service import (CONFIRM_VALUES, FIELD_CONCEPT, MAX_PARTS, MEMORY_FILE,  # noqa: F401 (compat.)
                                    CorrectionScope, IdentityLinks, ImportBody, IngestionError)
+from src.models.published import PublishedRunUnreadable, missing_text
 from src.serve import service as svc
 from src.workspace import fill as fills
 from src.workspace import plan as plans
@@ -103,7 +104,7 @@ def ctx_or_404(space: str, need_data: bool = True, need_run: bool = False) -> sv
     if need_data and c.cfg is None:
         raise HTTPException(409, "Aucune donnée importée dans cet espace.")
     if need_run and not svc.get_run(c):
-        raise HTTPException(409, "Aucun modèle entraîné dans cet espace.")
+        raise HTTPException(409, missing_text(c.cfg.runs_dir))
     return c
 
 
@@ -1791,7 +1792,7 @@ def simulate(space: str, body: Simulation):
 @router.get("/spaces/{space}/performance", dependencies=[Depends(_require_workspace_read)])
 def performance(space: str, run: Optional[str] = None):
     try:
-        return _json_response(svc.performance(ctx_or_404(space, need_run=True), run))
+        return _json_response(svc.performance(ctx_or_404(space, need_run=not run), run))
     except KeyError as e:
         raise HTTPException(404, str(e))
 
@@ -1800,7 +1801,7 @@ def performance(space: str, run: Optional[str] = None):
 def explain_model(space: str, run: Optional[str] = Query(None, max_length=40, pattern=r"^[0-9A-Za-z_-]+$")):
     """M04-L10 : fiche explicative du modèle (lecture métier et lecture experte), lue dans les artefacts du run."""
     try:
-        return _json_response(svc.explain(ctx_or_404(space, need_run=True), run))
+        return _json_response(svc.explain(ctx_or_404(space, need_run=not run), run))
     except KeyError:
         raise HTTPException(404, "Aucun modèle entraîné pour cet espace.")
 
@@ -2015,6 +2016,10 @@ def mount_ui(app) -> None:
     @app.get("/favicon.svg", include_in_schema=False)
     def favicon():
         return FileResponse(WEB_DIR / "favicon.svg")
+
+    @app.exception_handler(PublishedRunUnreadable)
+    def _unreadable_model(_, exc: Any):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(KeyError)
     def _keyerror(_, exc: Any):  # pragma: no cover
