@@ -5,9 +5,9 @@
 import { api } from "../../api.js";
 import { $, $$, date, dateShort, empty, esc, icon, num, singleKeys, skeleton, storeName } from "../../ui.js";
 import { FLAGS, FLAG_ORDER, FOLLOW_SHORT, LEVELS, STOCK_FRESH, flagLabel, flagShort, flagTone } from "../../motifs.js";
-import { PAGE_SIZE, activeFilters, latest, neighbors, parseRef, queueParams, queueQuery, queueState, rank, refKey,
+import { PAGE_SIZE, activeFilters, proposalState, latest, neighbors, parseRef, queueParams, queueQuery, queueState, rank, refKey,
   scrollKey, without } from "../../stock_queue.js";
-import { isNum, qty } from "./common.js";
+import { qty } from "./common.js";
 import { renderItem } from "./item.js";
 import { classPath, decorate } from "../../catalog_label.js";
 import { CLASS_DIMS, valueText } from "../../class_filter.js";
@@ -120,8 +120,6 @@ function situationCell(r, i) {
     <span class="wq-flags" id="wq-fl-${i}" hidden>${rest.map((x) => `<span class="tag ${flagTone(x)}">${esc(flagLabel(x))}</span>`).join("")}</span>`;
 }
 
-// Décision humaine : texte court, une ligne (le niveau détaillé reste dans la fiche et, en mode expert, en colonne)
-const HUMAN = { A: "À vérifier", B: "Quantité à confirmer", C: "Quantité à décider" };
 
 function tableHtml(c, st, d) {
   const ex = c.expert;
@@ -133,7 +131,7 @@ function tableHtml(c, st, d) {
     <tbody>${d.rows.map((r, i) => {
       const dd = (x) => shortDate(x, d.reference_date);
       const key = refKey(r.store_id, r.product_id);
-      const human = HUMAN[r.level] || "Oui";
+      const ps = proposalState(r, d.stale?.freshness);       // état du jeu, le même que la fiche (M06-L11)
       return `<tr data-ref="${esc(key)}" data-product="${esc(r.product_id)}" class="${r.seen ? "is-seen" : ""}">
         <th scope="row" class="wq-prod"><a class="wq-open" href="${c.href("stocks", { tab: "produits", ...queueParams(st), p: key })}"><span class="wq-name">${esc(r.product_id)}</span><span class="wq-chev" aria-hidden="true">${icon("right")}</span></a><span class="wq-sub"><span class="wq-m-store"><span class="sr-only">Magasin </span>${esc(storeName(r.store_id))}</span></span>${r.seen ? '<span class="sr-only"> (déjà consultée)</span>' : ""}</th>
         <td class="wq-store">${esc(storeName(r.store_id))}</td>
@@ -141,8 +139,8 @@ function tableHtml(c, st, d) {
         <td class="r wq-avail" data-label="Disponible">${qty(r.available, r.unit)}${r.stock_freshness === "ancien" ? '<div class="xs muted">relevé ancien</div>' : ""}</td>
         <td class="wq-opt wq-nw">${r.first_risk_date ? dd(r.first_risk_date) : '<span class="muted">—</span>'}</td>
         <td class="wq-opt wq-nw">${r.next_receipt ? dd(r.next_receipt) : r.late_orders ? '<span class="tag serious">en retard</span>' : r.open_orders ? '<span class="muted">date inconnue</span>' : '<span class="muted">aucune</span>'}</td>
-        <td class="r wq-prop" data-label="Proposé">${isNum(r.proposal) ? qty(r.proposal, r.unit) : '<span class="muted">—</span>'}</td>
-        <td class="wq-human wq-nw" data-label="Décision humaine">${esc(human)}</td>
+        <td class="r wq-prop" data-label="Proposé">${ps.value == null ? '<span class="muted">—</span>' : ps.usable ? qty(ps.value, r.unit) : `<span class="wq-old"><span class="sr-only">Quantité non utilisable : </span>${qty(ps.value, r.unit)}</span><span class="xs muted wq-old-note">${esc(ps.note)}</span>`}</td>
+        <td class="wq-human wq-nw" data-label="Décision humaine">${esc(ps.human)}</td>
         <td class="wq-follow wq-nw" data-label="Suivi" data-follow="${esc(r.follow)}">${esc(FOLLOW_SHORT[r.follow] || r.follow)}</td>
         ${ex ? `<td>${r.level ? `<span class="badge ${LEVELS[r.level].cls}">${r.level}</span>` : "—"}</td><td class="r">${r.coverage_days == null ? "—" : `${num(r.coverage_days, 0)}\u00a0j`}</td><td class="r">${qty(r.reserved, r.unit)}</td><td class="small">${esc(STOCK_FRESH[r.stock_freshness] || "")}</td>` : ""}
       </tr>`;

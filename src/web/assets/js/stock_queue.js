@@ -168,3 +168,19 @@ export function simulationSummary(base, scen, { q = String, d = String } = {}) {
   if (scen.unknown_days > 0) out.push(`${scen.unknown_days} jour${scen.unknown_days >= 2 ? "s" : ""} sans prévision : le manque n'y est pas évalué.`);
   return out;
 }
+
+const HUMAN = { A: "À vérifier", B: "Quantité à confirmer", C: "Quantité à décider" };
+
+/** M06-L11 : état d'une proposition dans la file, lu sur l'état du JEU publié par le serveur (`items.stale.freshness`,
+ *  le même que la fiche). Jeu non actuel (périmé, historique ou état absent) : la valeur reste affichée pour la
+ *  traçabilité, jamais comme une proposition actuelle. */
+export function proposalState(row, fresh) {
+  const value = typeof row?.proposal === "number" && Number.isFinite(row.proposal) ? row.proposal : null;
+  const human = HUMAN[row?.level] || "Oui";
+  if (fresh?.actionable === true) return { usable: true, value, human, note: "" };
+  if (value == null) return { usable: false, value, human, note: "" };       // rien à barrer : décision humaine
+  const st = fresh?.status;
+  return { usable: false, value,
+    human: st === "historique" ? "Consultation seule" : "Recalcul nécessaire",
+    note: st === "historique" ? "calcul historique" : st === "perimee" ? "calcul périmé" : "état du calcul inconnu" };
+}

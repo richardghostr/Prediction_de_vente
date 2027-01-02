@@ -530,6 +530,8 @@ def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=
             "pages": max(1, -(-total // size)), "rows": rows[start:start + size], "facets": facets,
             "flags": list(FLAGS), "sorts": list(SORTS), "states": list(FOLLOW_STATES), "fresh": list(FRESH_STATES),
             "set_id": (ix["rec"] or {}).get("set_id"), "reference_date": ix["reference_date"],
+            # M06-L11 : même état que la fiche et le résumé ; une proposition d'un jeu non actuel n'est jamais actuelle
+            "stale": R.staleness(ws, ix["rec"]) if ix["rec"] else None,
             "order_note": "Ordre « Priorité » : ruptures et ruptures projetées d'abord, puis retards, péremption et "
                           "propositions (règle fixe publiée, aucun score statistique) ; à égalité, produit puis magasin."}
 
@@ -959,6 +961,9 @@ def simulate(ws, organization_id: str, body: Mapping[str, Any]) -> Dict[str, Any
 
 
 # ------------------------------------------------------------------------------------------------ export
+STATUS_LABEL = {"perimee": "périmé", "historique": "historique", "actuelle": "actuel"}
+
+
 def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
     """CSV protégé contre les formules. Une proposition non qualifiée ne remplit jamais une colonne de quantité ;
     l'export porte la mention « aide à la décision, pas un bon de commande »."""
@@ -969,9 +974,14 @@ def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
         if doc is None or doc.get("organization_id") != organization_id:
             raise ViewError("aucune_recommandation", "Aucune recommandation calculée.", 409)
         st = R.staleness(ws, doc)
-        head = ["Magasin", "Produit", "Unité", "Niveau", "Situation", "Besoin théorique",
-                "Quantité proposée (niveau A seulement)", "Motif principal", "Date de décision", "Jeu",
-                "Empreinte"]
+        status = st["freshness"]["status"]
+        # M06-L11 : l'état du jeu est porté par l'en-tête de la quantité ET par chaque ligne (un tri ou un filtre
+        # dans un tableur ne le fait pas disparaître) ; la valeur historique reste exportée
+        qty_head = ("Quantité proposée (niveau A seulement)" if st["freshness"]["actionable"] else
+                    f"Quantité calculée le {doc['decision_date']} (jeu {STATUS_LABEL.get(status, status)} : "
+                    "non utilisable comme décision actuelle)")
+        head = ["Magasin", "Produit", "Unité", "Niveau", "Situation", "Besoin théorique", qty_head,
+                "Motif principal", "Date de décision", "Jeu", "Empreinte", "État du jeu"]
         buf.write(";".join(head) + "\n")
         for r in doc["recommendations"]:
             qn = (r.get("quantities") or {})
@@ -979,7 +989,7 @@ def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
             cells = [r["store_id"], r["product_id"], r.get("unit") or "inconnue", r["level"], r["situation_text"],
                      "" if qn.get("theoretical_need") is None else qn.get("theoretical_need"),
                      "" if prop is None else prop, (r.get("primary_reason") or {}).get("text") or "",
-                     doc["decision_date"], doc["set_id"], r.get("digest") or ""]
+                     doc["decision_date"], doc["set_id"], r.get("digest") or "", status]
             buf.write(";".join(safe_cell(c).replace(";", ",") for c in cells) + "\n")
         buf.write(safe_cell("Aide à la décision : ce document n'est pas un bon de commande. "
                             + ("JEU PÉRIMÉ : " + ", ".join(st["changes"]) if st["stale"] else

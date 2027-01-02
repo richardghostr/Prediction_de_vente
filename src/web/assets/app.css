@@ -917,6 +917,8 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .fi-kpis dt { font-size: var(--fs-xs); color: var(--ink-3); }
 .fi-kpis dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fi-kpis .fi-old { text-decoration: line-through; color: var(--ink-3); font-weight: 500; }
+.wq-table .wq-old { text-decoration: line-through; color: var(--ink-3); }   /* M06-L11 : proposition d'un jeu non actuel (valeur historique, jamais actuelle) */
+.wq-table .wq-old-note { display: block; }
 .fi-sec { padding: 12px 0; border-top: 1px solid var(--border); }
 .fi-sec > :is(h2, h3) { font-size: 14.5px; margin: 0 0 8px; }
 .fi-flags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; }
