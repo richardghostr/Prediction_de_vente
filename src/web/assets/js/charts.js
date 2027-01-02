@@ -310,7 +310,7 @@ export function projectionChart(el, { days, unit = "", decisionDate = null, firs
             ...(decisionDate && dates.includes(decisionDate) ? [{ name: riskOnDecision ? "Décision · rupture projetée" : "Décision", xAxis: decisionDate, lineStyle: { color: riskOnDecision ? crit : t.ink3, type: riskOnDecision ? "dotted" : "solid", width: riskOnDecision ? 2 : 1 }, label: { position: "end", rotate: 0 } }] : []),
             ...days.filter((d) => d.rc > 0).map((d) => ({ name: "Réception", xAxis: d.date, lineStyle: { color: t.ink2, type: "solid", width: 1 }, label: { show: false } })),
             ...days.filter((d) => d.rp > 0 && !(d.rc > 0)).map((d) => ({ name: "Réception prévue", xAxis: d.date, lineStyle: { color: t.ink3, type: "dashed", width: 1 }, label: { show: false } })),
-            ...(firstRisk && dates.includes(firstRisk) && !riskOnDecision ? [{ name: `1re rupture · ${dateShort(firstRisk)}`, xAxis: firstRisk, lineStyle: { type: "dotted", color: crit, width: 2 }, label: { position: "end", rotate: 0, color: crit, fontWeight: 600 } }] : []),
+            ...(firstRisk && dates.includes(firstRisk) && !riskOnDecision ? [{ name: `1re rupture · ${dateShort(firstRisk)}`, xAxis: firstRisk, lineStyle: { type: "dotted", color: crit, width: 2 }, label: { position: "end", rotate: 0, color: t.ink, fontWeight: 600 } }] : []),   // texte en encre (UX-134) ; la ligne porte la couleur critique
             { name: "0", yAxis: 0, lineStyle: { color: t.ink3, width: 1 }, label: { show: false } },
             ...(minimum != null ? [{ name: "Stock minimal (hypothèse)", yAxis: minimum, lineStyle: { type: "dashed", color: t.ink3 }, label: { position: "insideEndTop" } }] : []),
           ] } },
