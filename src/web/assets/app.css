@@ -773,7 +773,7 @@ input[type=file].input { max-width: 100%; min-width: 0; }
 #stk-up label { max-width: 100%; min-width: 0; }
 @media (max-width: 599px) {
   /* les boutons des cartes Stocks (L10-BIS, hauteur libre) gardent 44 px au doigt pour l'action principale */
-  #stk-body .card .btn.primary:not(.icon), #stk-item .btn.primary:not(.icon) { min-height: 44px; }
+  #stk-body .card .btn.primary:not(.icon), #stk-item .btn.primary:not(.icon), #stk-detail .btn.primary:not(.icon) { min-height: 44px; }
 }
 
 /* ---------------------------------------------------------------- M06-L05 : Approvisionner */

@@ -173,5 +173,5 @@ Régénération : `python -X utf8 tests/validation/matrice_cloture_ux_m06.py doc
 | UX-135 | Suite d'UX-133, trouvée par le scénario dirigeant (étape 3) : la ligne « Tomates » (aucune vente valorisée) af… | P3 | L11 | voir lot | recette du lot | registre § L11 | **résolu** | — | — |
 | UX-136 | Régression L11 (UX-130) : fiche prévisionnelle à 320 px, avec un titre commercial ou un code long, le bouton «… | P2 | L11 | 1e26e41, e77fe93 | recette du lot | registre § L11 | **résolu** | — | — |
 | UX-137 | Régression L10-BIS (UX-121, `5641a33`) : la fiche de stock d'une référence sans proposition (niveau B ou C) af… | P2 | L11 | 5641a33, 6c75320 | `recette_m06_l05.mjs` | registre § L11 | **résolu** | — | — |
-| UX-138 | Fiche d'une référence dans l'onglet Produits des stocks (`#stk-detail`), proposition périmée, 320 px : le bout… | P2 | L11 | 8d9d308 | recette du lot | registre § L11 | **résolu** | — | — |
+| UX-138 | Fiche d'une référence dans l'onglet Produits des stocks (`#stk-detail`), proposition périmée, 320 px : le bout… | P2 | L11 | 8d9d308, 7888ae2 | recette du lot | registre § L11 | **résolu** | — | — |
 | UX-139 | Régression L10-BIS (lot D, `4af52e7`) : la mention de version des classifications des analyses disait « référe… | P3 | L11 | 4af52e7, 8d9d308 | `recette_m06_l09_bis.mjs` | registre § L11 | **résolu** | — | — |
