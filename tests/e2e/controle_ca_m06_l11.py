@@ -66,7 +66,8 @@ def run(port: int, creds: Path, sales_csv: Path, out: Path) -> int:
         assert r.status_code == 200, r.text[:300]
         return r.json()
 
-    for label, (a, b) in {"juillet 2025": ("2025-07-01", "2025-07-31"), "juin 2025": ("2025-05-31", "2025-06-30"),
+    for label, (a, b) in {"juillet 2025": ("2025-07-01", "2025-07-31"), "juin 2025": ("2025-06-01", "2025-06-30"),
+                          "31 mai - 30 juin 2025 (référence par défaut de juillet, 31 jours)": ("2025-05-31", "2025-06-30"),
                           "janvier-février 2024 (jus sans prix)": ("2024-01-01", "2024-02-29")}.items():
         d = api(a, b, "store")
         k = next(x for x in d["kpis"] if x["id"] == "revenue")["current"]
