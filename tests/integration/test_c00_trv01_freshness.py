@@ -350,3 +350,31 @@ def test_inputs_are_read_while_no_publication_can_move_them(space, monkeypatch):
     assert free and not any(free)
     probe()
     assert free[-1]                                                     # verrou rendu
+
+
+def test_settings_cannot_change_between_the_last_check_and_the_switch(space, monkeypatch):
+    """Le contrôle final et la bascule forment une seule opération pour les réglages et l'inventaire."""
+    real, seen = R._atomic_write, []
+
+    def write(path, text):
+        if Path(path).name == "current.json":
+            seen.append(space["client"].put(f"/api/spaces/{space['sid']}/inventory/settings",
+                                            json={**SETTINGS, "refit_every_days": 14}).status_code)
+        return real(path, text)
+
+    monkeypatch.setattr(R, "_atomic_write", write)
+    head = _compute(space)
+    assert seen == [409] and not _stale(space, head)["stale"]
+
+
+def test_fallback_identifier_returns_the_stored_set(space):
+    head = _compute(space)
+    p = _file(space, head)
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    doc["recommendations"][0]["explanation"] = ["contenu différent"]
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    first = _compute(space)
+    second = R.compute(_ws(space), organization_id=space["org"], actor="autre")
+    assert second["set_id"] == first["set_id"] != head["set_id"]
+    assert (second["computed_by"], second["computed_at"]) == (first["computed_by"], first["computed_at"])
+    p.unlink()

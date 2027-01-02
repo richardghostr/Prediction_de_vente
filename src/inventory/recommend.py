@@ -746,20 +746,24 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
     meta["etapes_s"] = steps
     meta["duration_s"] = round(time.time() - t0, 1)
     doc = _clean({**meta, "recommendations": [results[k] for k in sorted(results)]})
-    _require_unchanged(ws, state)
     path = Path(ws.path) / DIR / f"{doc['set_id']}.json"
-    if path.exists():                                  # immuable : même empreinte = même jeu, jamais réécrit
-        stored = json.loads(path.read_text(encoding="utf-8"))
-        if stored.get("recommendations") == json.loads(json.dumps(doc["recommendations"])):
-            doc = stored
-        else:                                          # une entrée non suivie a changé le résultat : jamais confondus
-            other = _digest([doc["fingerprint"], doc["recommendations"]])[:12]
-            doc["set_id"] = doc["set_id"].rpartition("-")[0] + f"-{other}"
-            path = path.with_name(f"{doc['set_id']}.json")
-    if not path.exists():
-        _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))
-
-    _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": doc["set_id"], "at": _now()}))
+    # contrôle et bascule indivisibles pour les ventes, l'inventaire et les réglages de stock (même verrou) ; un
+    # calendrier ou un modèle publié dans cet intervalle rend le jeu périmé dès sa première lecture
+    with publication_lock(ws.path):
+        _require_unchanged(ws, state)
+        if path.exists():                              # immuable : même empreinte = même jeu, jamais réécrit
+            stored = json.loads(path.read_text(encoding="utf-8"))
+            if stored.get("recommendations") == json.loads(json.dumps(doc["recommendations"])):
+                doc = stored
+            else:                                      # une entrée non suivie a changé le résultat : jamais confondus
+                other = _digest([doc["fingerprint"], doc["recommendations"]])[:12]
+                doc["set_id"] = doc["set_id"].rpartition("-")[0] + f"-{other}"
+                path = path.with_name(f"{doc['set_id']}.json")
+                if path.exists():
+                    doc = json.loads(path.read_text(encoding="utf-8"))
+        if not path.exists():
+            _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))
+        _atomic_write(Path(ws.path) / CURRENT, json.dumps({"set_id": doc["set_id"], "at": _now()}))
     return {k: v for k, v in doc.items() if k != "recommendations"}
 
 
