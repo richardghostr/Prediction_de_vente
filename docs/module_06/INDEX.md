@@ -1,5 +1,8 @@
 # Module 06 (UX/UI) — index des documents
 
+> **Mise à jour du 02/01/2027.** Les PR #32 et #35 sont fusionnées ; le module est dans `main` (`fc2ec51`). Suite :
+> [audit transversal des modules 01 à 06](../audit_transversal/BILAN_MODULES_01_06.md).
+
 État au 02/01/2027 : lots L00 à L10 livrés sur la branche `feature/module-06-ux-ui` (PR brouillon #32) et ses
 branches de lot ; L10, L10-BIS et L11 (dernier lot) sur `feature/m06-l10` (PR brouillon #35), SHA applicatif
 final `45c9356`. Clôture conditionnelle proposée, décision d'intégration au propriétaire. Point d'entrée conseillé :

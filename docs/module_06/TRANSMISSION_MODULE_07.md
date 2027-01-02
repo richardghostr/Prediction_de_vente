@@ -1,5 +1,8 @@
 # Transmission du module 06 (interface) au module 07 (MLOps et industrialisation)
 
+> **Mise à jour du 02/01/2027.** Le module 06 est dans `main` (`fc2ec51`). Plan M07 proposé, non autorisé :
+> [PREPARATION_MODULE_07.md](../audit_transversal/PREPARATION_MODULE_07.md).
+
 Date : 02/01/2027. **Le module 07 n'est pas commencé** et aucun de ses travaux n'est autorisé par ce document. Son
 périmètre est celui écrit dans `README_REFONTE.md` §9 et §10 G (registre versionné, supervision, PostgreSQL et stockage
 objet à évaluer, déploiement reproductible, environnements, secrets, observabilité, CI/CD, incidents). Ce document ne

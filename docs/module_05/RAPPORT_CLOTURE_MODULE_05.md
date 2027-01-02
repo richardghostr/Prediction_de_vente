@@ -1,5 +1,8 @@
 # Rapport de clôture du module 05 — Gestion des stocks et aide au réapprovisionnement
 
+> **Mise à jour du 02/01/2027.** La PR #31 a été fusionnée dans `main` le 28/12/2026 (`e77fe93`). Verdicts inchangés. Deux défauts
+> trouvés ensuite, TRV-01 et TRV-02, sont décrits dans l'[audit transversal](../audit_transversal/BILAN_MODULES_01_06.md).
+
 Date : 28/12/2026. Branche `feature/module-05-inventory-optimization`, PR brouillon #31 (base `main` `64ca303`).
 SHA scientifique de la dernière campagne : `192518c` ; SHA de publication des résultats : `5236f72` (CI
 52313994827, 6/6). Décisions D-M05-116 à 118.

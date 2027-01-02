@@ -1,5 +1,8 @@
 # Rapport de clôture — module 06 (UX/UI)
 
+> **Mise à jour du 02/01/2027.** Clôture conditionnelle retenue et module intégré dans `main` : PR #32, fusion `fc2ec51`, CI 6/6
+> (run 53259429650). Réserves inchangées. Le texte ci-dessous garde son état d'avant la fusion.
+
 Date : 02/01/2027. Verdict proposé : **clôture conditionnelle en développement local**, décision au propriétaire.
 SHA applicatif final `45c9356` (branche `feature/m06-l10`, PR #35 → `feature/module-06-ux-ui`, PR #32 → `main`, non
 fusionnée). Le détail du dernier lot est dans `RAPPORT_L11.md` ; ce document ne le répète pas.

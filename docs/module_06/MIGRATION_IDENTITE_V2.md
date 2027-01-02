@@ -1,5 +1,9 @@
 # Schéma d'identité v2 — migration, reprise et restauration (M06-L09-SEC, 01/01/2027)
 
+> **Mise à jour du 02/01/2027.** Le propriétaire a ensuite autorisé l'intégration. Son installation a été migrée de v1 à v2 le
+> 02/01/2027, après une sauvegarde à froid vérifiée : une table vide ajoutée, nombre de comptes, d'organisations, de rôles
+> et d'invitations identique, intégrité « ok ». Le texte ci-dessous garde son état du 01/01/2027.
+
 Accepté par le propriétaire pour le développement et les tests synthétiques (01/01/2027). **Aucune migration de
 l'installation personnelle n'a été faite ni n'est autorisée.**
 
