@@ -106,3 +106,11 @@ L11-TRANSFERT « transfert non démontré » ; aucune validation commerciale ni 
 Références : `docs/module_05/RAPPORT_CLOTURE_MODULE_05.md`, `SYNTHESE_VALIDATION.md`, `MATRICE_CLOTURE_STK.md`,
 `REGISTRE_RISQUES.md`, `PROCEDURES_INTEGRATION_ET_RETOUR_ARRIERE.md`, `TRANSMISSION_MODULE_06.md`. Le module 06
 (UX/UI, §8 et §10 F) n'est pas commencé.
+
+### Addendum — clôture et intégration du module 06 (02/01/2027)
+
+Module 06 (UX/UI) **clos sous conditions et intégré dans `main`, pour le développement local** (PR #32, fusion
+`fc2ec51`, CI 6/6). Le module 05 est aussi dans `main` (PR #31, fusion `e77fe93`). Réserves : aucun utilisateur ni
+lecteur d'écran réel, UX-59 reporté, UX-101 et UX-117 acceptés, SEC-06 et SEC-07 ouverts. Références :
+`docs/module_06/RAPPORT_CLOTURE_MODULE_06.md` et l'audit `docs/audit_transversal/BILAN_MODULES_01_06.md`. Le module 07
+(§9 et §10 G) n'est pas commencé.

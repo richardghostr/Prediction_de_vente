@@ -1,5 +1,8 @@
 # Architecture
 
+> **Mise à jour du 02/01/2027.** Document historique, antérieur à la sécurité et à la file d'entraînement. Vue actuelle :
+> [ARCHITECTURE_ACTUELLE.md](audit_transversal/ARCHITECTURE_ACTUELLE.md).
+
 ## Arborescence
 
 ```

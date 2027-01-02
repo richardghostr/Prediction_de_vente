@@ -1,5 +1,8 @@
 # M06 — Bilan des performances de l'interface (clôture, 02/01/2027)
 
+> **Mise à jour du 02/01/2027.** Le SHA applicatif final du module est `45c9356`, et non `8d9d308` comme écrit plus bas. Deux commits les
+> séparent (UX-138, UX-139) ; les mesures de page n'ont pas été refaites sur `45c9356`.
+
 Synthèse des mesures du module 06. Détail et méthodes : `PROTOCOLE_PERFORMANCE_L10.md` (gelé avant optimisation),
 `RESULTATS_PERFORMANCE_L10.md`, `RESULTATS_PERF_L09_BIS.md`, `PROTOCOLE_MEMOIRE_L10_BIS.md`,
 `RESULTATS_MEMOIRE_L10_BIS.json`, `ETUDE_UX59_L10_BIS.md`. **Aucun seuil n'a été modifié.**

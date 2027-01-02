@@ -1,5 +1,8 @@
 # Module 04 — Rapport de clôture : Data Science et moteur de prévision
 
+> **Mise à jour du 02/01/2027.** Le module est intégré dans `main` depuis le 26/12/2026, par la PR #29, qui contient #28
+> (`RAPPORT_INTEGRATION_MAIN.md`). Verdicts scientifiques inchangés. Le texte ci-dessous garde son état d'origine.
+
 | | |
 |---|---|
 | Branche | `feature/module-04-data-science`, PR brouillon #28 vers `main` (**non fusionnée**) |

@@ -1,6 +1,13 @@
 # CI/CD du projet Horizon
 
-## État courant (19 décembre 2026)
+## Mise à jour du 2 janvier 2027
+
+- Un job s'ajoute à `ci.yml` depuis M06-L04 : `ui-a11y` (audit automatique d'accessibilité). La CI compte six contrôles,
+  tous verts sur `main` `fc2ec51` (run 53259429650).
+- Les modules 01 à 06 sont dans `main`. Limites de la chaîne et protection de `main` proposée :
+  [audit transversal](audit_transversal/PREPARATION_MODULE_07.md).
+
+## État au 19 décembre 2026
 
 - `ci.yml` (push et PR) : `test` (Linux, Python 3.11, suite complète et lint bloquant
   `flake8 --select=E9,F63,F7,F82`), `windows-training`, `windows-qa-script` (PowerShell 5.1 et 7),
