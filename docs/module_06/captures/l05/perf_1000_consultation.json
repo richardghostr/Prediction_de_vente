@@ -1,0 +1,66 @@
+{
+ "espace": "qa-perf-l10-1000",
+ "synthetique": 10000,
+ "navigateur": "Edge headless (CDP)",
+ "fenetre": "1366 × 768",
+ "references": 10000,
+ "erreurs_js": [],
+ "etapes": [
+  {
+   "etape": "ouverture de l'espace Stocks",
+   "ms": 228,
+   "requetes": 2,
+   "ttfb_max_ms": 207,
+   "ttfb_total_ms": 226,
+   "octets": 3643,
+   "appels": [
+    "/inventory/summary",
+    "/inventory/recommendations/job"
+   ]
+  },
+  {
+   "etape": "affichage de la file",
+   "ms": 43,
+   "requetes": 1,
+   "ttfb_max_ms": 30,
+   "ttfb_total_ms": 30,
+   "octets": 60686,
+   "appels": [
+    "/inventory/items"
+   ]
+  },
+  {
+   "etape": "recherche « P0003 »",
+   "ms": 46,
+   "requetes": 1,
+   "ttfb_max_ms": 33,
+   "ttfb_total_ms": 33,
+   "octets": 60668,
+   "appels": [
+    "/inventory/items"
+   ]
+  },
+  {
+   "etape": "filtre « rupture projetée »",
+   "ms": 54,
+   "requetes": 1,
+   "ttfb_max_ms": 37,
+   "ttfb_total_ms": 37,
+   "octets": 60686,
+   "appels": [
+    "/inventory/items"
+   ]
+  },
+  {
+   "etape": "dernière page de la file",
+   "ms": 39,
+   "requetes": 1,
+   "ttfb_max_ms": 26,
+   "ttfb_total_ms": 26,
+   "octets": 60318,
+   "appels": [
+    "/inventory/items"
+   ]
+  }
+ ]
+}

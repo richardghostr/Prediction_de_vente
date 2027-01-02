@@ -11,7 +11,10 @@ from tests.module05.test_m05_l09_api import EFF, env, stocked  # noqa: F401  (fi
 
 pytestmark = pytest.mark.filterwarnings("ignore::FutureWarning")
 ROOT = Path(__file__).resolve().parents[2]
-JS = (ROOT / "src" / "web" / "assets" / "js" / "views" / "stocks.js").read_text(encoding="utf-8")
+# M06-L05 : l'espace Approvisionner est réparti entre views/stocks.js (routeur) et views/stk/*.js ; ces gardes
+# statiques lisent l'ensemble, sans changer ce qu'elles vérifient.
+JS = "\n".join(f.read_text(encoding="utf-8") for f in [ROOT / "src/web/assets/js/views/stocks.js",
+                                                         *sorted((ROOT / "src/web/assets/js/views/stk").glob("*.js"))])
 CSS = (ROOT / "src" / "web" / "assets" / "app.css").read_text(encoding="utf-8")
 
 

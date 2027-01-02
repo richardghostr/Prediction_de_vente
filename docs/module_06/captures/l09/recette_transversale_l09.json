@@ -1,0 +1,188 @@
+{
+  "tag": "t3",
+  "etapes": [
+    {
+      "etape": 1,
+      "label": "connexion de l'administrateur",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 2,
+      "label": "consultation de l'organisation",
+      "ok": true,
+      "detail": {
+        "membres": 3,
+        "espaces": 44
+      }
+    },
+    {
+      "etape": 3,
+      "label": "création d'un espace de test (état « vide » lu sans calcul)",
+      "ok": true,
+      "detail": "recette-l09-espace-t3"
+    },
+    {
+      "etape": 4,
+      "label": "invitation d'un membre synthétique (lien à usage unique, aucun envoi)",
+      "ok": true,
+      "detail": {
+        "statut": "pending"
+      }
+    },
+    {
+      "etape": 5,
+      "label": "acceptation par le lien ; second usage refusé",
+      "ok": true,
+      "detail": {
+        "acceptation": 200,
+        "second_usage": 400
+      }
+    },
+    {
+      "etape": 6,
+      "label": "connexion du nouveau membre",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 7,
+      "label": "droits effectifs = matrice (analyste : écriture autorisée, corps invalide refusé en 422)",
+      "ok": true,
+      "detail": "422"
+    },
+    {
+      "etape": 8,
+      "label": "analyse autorisée consultée ; vue personnelle enregistrée",
+      "ok": true,
+      "detail": {
+        "analyse": 200,
+        "vue": 201
+      }
+    },
+    {
+      "etape": 9,
+      "label": "actions interdites au rôle analyste refusées (403)",
+      "ok": true,
+      "detail": {
+        "administration": 403,
+        "membres": 403,
+        "suppression": 403
+      }
+    },
+    {
+      "etape": 10,
+      "label": "l'administrateur passe le membre au rôle Lecteur",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 11,
+      "label": "la session existante du membre est fermée (401)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 12,
+      "label": "nouvelle connexion",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "etape": 13,
+      "label": "nouvelles permissions (lecteur : lecture oui, export et écriture 403)",
+      "ok": true,
+      "detail": {
+        "export": 403,
+        "ecriture": 403,
+        "lecture": 200
+      }
+    },
+    {
+      "etape": 14,
+      "label": "retrait d'accès",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "etape": 15,
+      "label": "aucune donnée résiduelle (session fermée, aucun espace, vues inaccessibles)",
+      "ok": true,
+      "detail": {
+        "session": 401,
+        "espaces": [],
+        "appartenances": [],
+        "espace": 404,
+        "vues": 404
+      }
+    },
+    {
+      "etape": 16,
+      "label": "isolation de la deuxième organisation",
+      "ok": true,
+      "detail": {
+        "b_admin_de_A": 404,
+        "b_espace_de_A": 404,
+        "e_admin_de_A": 404,
+        "b_voit_vue_A": 404
+      }
+    },
+    {
+      "etape": 17,
+      "label": "déconnexion ; la session ne sert plus",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "securite": [
+    {
+      "controle": "sans session : 401 sur toutes les lectures d'administration",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "lecteur : 403 sur l'administration, la matrice reste lisible",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "écriture sans jeton CSRF refusée",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "rôle inexistant refusé (422)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "adresse déjà membre refusée (409)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "dernier administrateur : modification de son propre rôle refusée (409)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "controle": "modification simultanée : le serveur sérialise, un seul état final (dernière écriture)",
+      "ok": true,
+      "detail": "{'codes': [200, 200], 'final': 'org_admin'}"
+    },
+    {
+      "controle": "activité : invitation, acceptation, rôle, retrait et espace tracés, sans secret",
+      "ok": true,
+      "detail": "['Accès retiré', 'Entraînement autorisé sur une version', 'Entraînement demandé', 'Espace créé', 'Invitation acceptée', 'Invitation créée', 'Jours de fermeture modifiés', 'Réglages de commande modifiés', 'Rôle modifié', 'Version de données publiée', 'Version de données réactivée']"
+    },
+    {
+      "controle": "réponses d'administration non mises en cache",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "mesures": {
+    "liste_espaces_ms_moyenne": 234.9
+  },
+  "resultat": "17/17 étapes, 9/9 contrôles"
+}

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon — Direction B, Operational Intelligence (prototype)</title>
+<link rel="stylesheet" href="../shared/charts.css">
+<link rel="stylesheet" href="b.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<div class="app">
+  <nav class="rail" aria-label="Navigation principale">
+    <a class="logo" href="#file" aria-label="Horizon, file de travail"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="9" width="16" height="2" rx="1" fill="currentColor"/><path d="M4 8a6 6 0 0 1 12 0" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
+    <a href="#file" data-r="file" title="File de travail (g f)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9"/></svg><span>File</span></a>
+    <a href="#ventes" data-r="ventes" title="Ventes (g v)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M9 16V4M14 16v-5"/></svg><span>Ventes</span></a>
+    <a href="#previsions" data-r="previsions" title="Prévisions (g p)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14l5-5 3 3 3-4" /><path d="M13 8l5-3" stroke-dasharray="2 2"/></svg><span>Prévisions</span></a>
+    <a href="#stocks" data-r="stocks" title="Stocks (g s)"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="5"/><rect x="3" y="11" width="14" height="5"/></svg><span>Stocks</span></a>
+    <span class="off" title="Données : hors périmètre du prototype"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="5" rx="6" ry="2"/><path d="M4 5v10c0 1 3 2 6 2s6-1 6-2V5"/></svg><span>Données</span></span>
+    <span class="off" title="Modèles : hors périmètre du prototype"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M10 6v4l3 2"/></svg><span>Modèles</span></span>
+    <button class="theme" id="theme" type="button" aria-label="Thème sombre" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 12A6 6 0 0 1 8 5a6 6 0 1 0 7 7z"/></svg></button>
+  </nav>
+  <div class="work">
+    <header class="cmd">
+      <span class="space">Épicerie Durand <em>démo</em></span>
+      <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/></svg>
+        <input id="q" type="search" placeholder="Rechercher un produit, un magasin…  ( / )" aria-label="Rechercher un produit ou un magasin" autocomplete="off"></label>
+      <div class="ctx" id="ctx" aria-label="Filtres partagés"></div>
+      <span class="synth" role="note">Données synthétiques</span>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<p class="synth-full" role="note">Données synthétiques — prototype de conception, aucune donnée ni décision réelle. Raccourcis : j / k pour parcourir la file, Entrée pour ouvrir, / pour rechercher.</p>
+<script src="../shared/data.js"></script>
+<script src="../shared/core.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="b.js"></script>
+</body>
+</html>

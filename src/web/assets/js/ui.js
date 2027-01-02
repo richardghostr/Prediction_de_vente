@@ -1,5 +1,7 @@
 // Utilitaires d'interface : échappement, icônes, formats français, toasts,
 // tiroir, fenêtre modale, mini-courbes, badges d'état.
+import { describeError, sanitize } from "./errors.js";
+import { unavailableText } from "./capabilities.js";
 
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -54,9 +56,15 @@ const P = {
   chart: '<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="5"/><rect x="12" y="8" width="3" height="9"/><rect x="17" y="5" width="3" height="12"/>',
   keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   logout: '<path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
   logo: '<path d="M4 17l5-5 4 3 7-7"/><path d="M15 8h5v5"/>',
 };
+/** Symbole Horizon (M06-L02, direction « Pilotage ») : décoratif, le nom est toujours écrit à côté. */
+export const brandMark = (cls = "") => `<svg class="brand-symbol ${cls}" viewBox="0 0 52 48" aria-hidden="true" focusable="false">
+  <path fill="#18aa97" d="M2 32V13L14 6V25Z"/><path fill="#70ddc9" d="M2 36L25 22L37 29L14 43Z"/>
+  <path fill="#117e77" d="M14 43V29L25 22L37 29Z"/><path fill="#18aa97" d="M38 43V24L50 17V36Z"/>
+  <path fill="#70ddc9" d="M15 19L38 5L50 12L27 26Z"/><path fill="#31bbab" d="M15 19L38 5V19L27 26Z"/></svg>`;
 export const icon = (name, cls = "") =>
   `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] || ""}</svg>`;
 
@@ -68,22 +76,33 @@ export const num = (v, d) => {
   if (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v))) v = Number(v);
   if (typeof v !== "number" || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
-  return (d != null ? nf(d) : a >= 100 ? NF0 : NF1).format(v);
+  return (d != null ? nf(d) : a >= 100 ? NF0 : NF1).format(v).replace(/\u202f/g, "\u00a0");   // M06-L10-BIS : milliers lisibles
 };
 export const compact = (v) => v == null ? "—" :
   new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
-// M04-L10 (ML-38) : la devise vient des données ; inconnue → « ¤ » (signe monétaire générique), jamais l'euro supposé.
-export const money = (v, compactForm = false, cur = null) => {
-  if (v == null) return "—";
+// M04-L10 (ML-38) : la devise vient des données, jamais l'euro supposé. M06-L08 (D-M06-79) : une devise absente est
+// ANNONCÉE en toutes lettres (« devise non précisée »), plus par le signe générique « ¤ » qui passait pour une devise.
+/** Montant en deux parties : `value` (nombre, avec symbole si la devise est un code ISO reconnu), `note` (texte à
+ *  afficher à côté quand la devise est absente ; vide sinon). Une devise écrite autrement qu'en code ISO reste écrite
+ *  telle quelle, jamais convertie. */
+export const moneyParts = (v, compactForm = false, cur = null) => {
+  if (v == null) return { value: "—", note: "" };
   const opts = { maximumFractionDigits: compactForm ? 1 : 0, notation: compactForm ? "compact" : "standard" };
   const c = cur == null ? "" : String(cur).trim();
   if (/^[A-Za-z]{3}$/.test(c)) {
-    try { return new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v); } catch { /* code non reconnu */ }
+    // D-M06-40 : espace insécable normale avant le symbole ; M06-L10-BIS : et entre les milliers
+    try { return { value: new Intl.NumberFormat("fr-FR", { ...opts, style: "currency", currency: c.toUpperCase() }).format(v).replace(/\u202f/g, "\u00a0"), note: "" }; } catch { /* code non reconnu */ }
   }
-  return `${new Intl.NumberFormat("fr-FR", opts).format(v)}\u00a0${c || "¤"}`;
+  const n = new Intl.NumberFormat("fr-FR", opts).format(v).replace(/\u202f/g, "\u00a0");
+  return c ? { value: `${n}\u00a0${c}`, note: "" } : { value: n, note: "devise non précisée" };
 };
+export const money = (v, compactForm = false, cur = null) => {
+  const p = moneyParts(v, compactForm, cur);
+  return p.note ? `${p.value} (${p.note})` : p.value;
+};
+// D-M06-40 : espace insécable normale avant « % » (l'espace fine d'Intl disparaît en gras avec Inter)
 export const pct = (v, d = 1) => v == null ? "—" :
-  new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v);
+  new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: d, minimumFractionDigits: 0 }).format(v).replace("\u202f%", "\u00a0%");
 export const spct = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + pct(Math.abs(v), d);
 const DF = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric" });
 const DFS = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" });
@@ -158,8 +177,9 @@ export const alertItem = (a) => `
     <div class="d">${esc(a.detail)}</div>${a.expert && isExpert() ? `<div class="mono xs muted" style="margin-top:2px">${esc(a.expert)}</div>` : ""}</div>
   </div>`;
 
-export const empty = ({ ic = "info", title, text = "", action = "" }) => `
-  <div class="empty"><div class="ill">${icon(ic, "xl")}</div><h2>${esc(title)}</h2>
+// `level` : 1 quand l'état vide est le contenu principal de la vue (erreur, échec) — M06-L01, UX-07
+export const empty = ({ ic = "info", title, text = "", action = "", level = 2 }) => `
+  <div class="empty"><div class="ill">${icon(ic, "xl")}</div><h${level}>${esc(title)}</h${level}>
   ${text ? `<p>${text}</p>` : ""}${action}</div>`;
 
 export const skeleton = (rows = 3) => `
@@ -205,39 +225,34 @@ export function toast(title, detail = "", ms = 4200, kind = "info") {
 }
 
 // ---------------------------------------------------------------- Erreurs
-const HTTP = { 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 413: "Content Too Large",
-  422: "Unprocessable Content", 500: "Internal Server Error", 502: "Bad Gateway", 503: "Service Unavailable" };
 
 /** Une erreur expliquée selon le mode : `{title, text, todo, tech}`.
  *  Simple : ce qui s'est passé et quoi faire, sans jargon. Expert : statut HTTP, code, message brut du serveur.
  *  `what` : l'action en cours, à l'infinitif (« déposer vos fichiers »). */
 export function explainError(e, what = "faire cette opération", expert = isExpert()) {
-  const st = e?.status ?? -1, code = e?.code, msg = e?.message || String(e ?? "");
-  const tech = st >= 0
-    ? `${e.path ? `/api…${e.path} → ` : ""}${st === 0 ? "pas de réponse du serveur" : `HTTP ${st}${HTTP[st] ? " " + HTTP[st] : ""}`}${code ? ` · code « ${code} »` : ""}`
-    : `${e?.name || "Error"} (navigateur)`;
-  if (expert) return { title: `Échec : ${what}`, text: msg, todo: "", tech };
-  let r;
-  if (st === 0) {
-    r = { title: "Le serveur ne répond pas", text: "La connexion a été coupée avant la fin.",
-      todo: "Vérifiez que l'application est toujours lancée et votre connexion active, puis réessayez." };
-  } else if (code === "no_sales") {
-    r = { title: "Nous n'avons pas trouvé vos ventes dans ces fichiers",
+  // M06-L01 (UX-07) : présentation centralisée (errors.js) ; seuls les cas propres à l'import restent ici
+  const st = e?.status ?? -1, code = e?.code;
+  const x = describeError(e, { what, expert });
+  if (expert) return { title: `Échec : ${what}`, text: sanitize(e?.message ?? e), todo: "", tech: x.detail };
+  if (code === "no_sales") {
+    return { title: "Nous n'avons pas trouvé vos ventes dans ces fichiers",
       text: "Pour prévoir, il faut au moins un fichier où chaque ligne donne une date, un produit et une quantité vendue. Aucun de ceux-ci ne ressemble à cela.",
-      todo: "Si l'un d'eux contient bien vos ventes, indiquez-le ci-dessous (« Ce que c'est » → « Ventes »). Sinon, déposez les exports de ventes de votre caisse." };
-  } else if (st === 413) {
-    r = { title: "Vos fichiers sont trop volumineux", text: msg, todo: "Rassemblez-les dans une archive ZIP, ou déposez-les en plusieurs fois." };
-  } else if (st === 404) {
-    r = { title: "Ce dépôt a expiré", text: "Les fichiers déposés ne sont gardés que 24 heures tant qu'ils ne sont pas importés.", todo: "Déposez vos fichiers à nouveau." };
-  } else if (st === 422 || st === 400) {
-    r = { title: `Impossible de ${what}`, text: msg, todo: "Corrigez le point indiqué, puis réessayez." };
-  } else if (st >= 500) {
-    r = { title: "Un problème est survenu de notre côté", text: "Vos fichiers et vos données n'ont pas été modifiés.",
-      todo: "Réessayez dans un instant. Si cela recommence, passez en mode Expert pour voir le détail technique à transmettre." };
-  } else {
-    r = { title: `Impossible de ${what}`, text: msg, todo: "Réessayez ; si cela recommence, passez en mode Expert pour voir le détail." };
+      todo: "Si l'un d'eux contient bien vos ventes, indiquez-le ci-dessous (« Ce que c'est » → « Ventes »). Sinon, déposez les exports de ventes de votre caisse.", tech: "" };
   }
-  return { ...r, tech: "" };
+  if (st === 404 && /\/(uploads?|imports?)(\/|\?|$)/.test(e?.path || "")) {
+    return { title: "Ce dépôt a expiré", text: "Les fichiers déposés ne sont gardés que 24 heures tant qu'ils ne sont pas importés.",
+      todo: "Déposez vos fichiers à nouveau.", tech: "" };
+  }
+  return { title: x.title, text: [x.explain, x.consequence].filter(Boolean).join(" "), todo: x.action, tech: "" };
+}
+
+/** Bouton d'export proposé seulement si le rôle le permet (`c.can`, capabilities.js) ; sinon, l'explication.
+ *  Le serveur reste seul juge (403) : masquer un bouton n'est pas une protection (M06-L01, UX-02). */
+export function exportButton(c, url, name, label = "Exporter CSV") {
+  if (c.can?.export) {
+    return `<button type="button" class="btn" data-action="export" data-url="${esc(url)}" data-name="${esc(name)}">${icon("download")}${esc(label)}</button>`;
+  }
+  return `<span class="small muted export-off" style="max-width:300px">${icon("shield")} ${esc(unavailableText("export", c.can))}</span>`;
 }
 
 /** Carte d'erreur persistante (reste affichée jusqu'à la prochaine action), rédigée selon le mode. */
@@ -256,6 +271,7 @@ export function errorCard(e, what, { extra = "", expert = isExpert() } = {}) {
 
 /** Toast d'erreur rédigé selon le mode. */
 export function toastError(e, what) {
+  if (e?.aborted) return;          // M06-L02 : lecture annulée par un changement de page, jamais une panne
   const x = explainError(e, what);
   toast(x.title, [x.text, x.todo, x.tech].filter(Boolean).join(" "), 10000, "critical");
 }
@@ -295,8 +311,18 @@ function openLayer(cls, html, onClose) {
     if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
   });
+  // M06-L04 (UX-12) : nom de la fenêtre = son titre ; focus placé dans la fenêtre si l'appelant ne l'a pas fait
+  const title = panel.querySelector("h1, h2, h3");
+  if (title && !panel.hasAttribute("aria-label") && !panel.hasAttribute("aria-labelledby")) {
+    title.id ||= `layer-t-${Date.now()}`;
+    panel.setAttribute("aria-labelledby", title.id);
+  }
+  panel.tabIndex = -1;
   layer = { ov, panel, onClose, prevFocus: document.activeElement };
-  requestAnimationFrame(() => { ov.classList.add("open"); panel.classList.add("open"); });
+  requestAnimationFrame(() => {
+    ov.classList.add("open"); panel.classList.add("open");
+    if (layer?.panel === panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+  });
   return panel;
 }
 export const openDrawer = (html, onClose) => openLayer("drawer", html, onClose);
@@ -309,6 +335,9 @@ export const store = {
   get(k, d = null) { try { const v = localStorage.getItem("horizon." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("horizon." + k, JSON.stringify(v)); } catch { /* navigation privée */ } },
 };
+// M06-L05 (UX-45, WCAG 2.1.4) : les raccourcis à une touche (1-4, /, ?, t, h, j, k) se désactivent ; préférence
+// persistante du navigateur. Ctrl/Cmd+K et Échap restent actifs (combinaison ou fermeture, hors critère).
+export const singleKeys = { enabled: () => store.get("single_keys", true) !== false, set: (on) => store.set("single_keys", !!on) };
 
 // ---------------------------------------------------------------- Préparation des prévisions (tâche)
 const STEP_RE = [

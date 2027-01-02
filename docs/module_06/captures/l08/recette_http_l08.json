@@ -1,0 +1,321 @@
+{
+ "ok": 42,
+ "total": 42,
+ "results": [
+  {
+   "id": "S01",
+   "label": "espace vide : seule action proposée = importer les ventes, aucun modèle, aucune autorisation",
+   "ok": true,
+   "detail": "['importer_ventes']"
+  },
+  {
+   "id": "S02",
+   "label": "catalogue : limites effectives (256 / 64 Mio), ZIP ventes seulement, saisie limitée aux tables M05",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S03",
+   "label": "modèles de fichiers servis en CSV avec les en-têtes de sécurité (CSP, nosniff)",
+   "ok": true,
+   "detail": "{'date': 'Fri, 01 Jan 2027 00:02:41 GMT', 'server': 'uvicorn', 'content-type': 'text/csv; charset=utf-8', 'accept-ranges': 'bytes', 'content-length': '750', 'last-modified': 'Thu, 31 Dec 2026 23:25:43 GMT', 'etag': '\"486c0832c301b23d9eae2c7c176e070b\"', 'x-content-type-options': 'nosniff', 'referrer-"
+  },
+  {
+   "id": "S04",
+   "label": "dépôt : session créée à l'état « profiled », correspondance proposée",
+   "ok": true,
+   "detail": "profiled"
+  },
+  {
+   "id": "S05",
+   "label": "étape sautée (publication directe) refusée côté serveur",
+   "ok": true,
+   "detail": "409"
+  },
+  {
+   "id": "S06",
+   "label": "import en cours visible pour la reprise (open)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S07",
+   "label": "double soumission / onglet périmé : révision dépassée refusée (409 import_changed)",
+   "ok": true,
+   "detail": "409"
+  },
+  {
+   "id": "S08",
+   "label": "reprise après rechargement : l'état serveur est relu (mapped)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S09",
+   "label": "contrôle : prêt, rapport de qualité compté",
+   "ok": true,
+   "detail": "ready"
+  },
+  {
+   "id": "S10",
+   "label": "publication sans confirmation refusée (aucune publication automatique)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S11",
+   "label": "publication confirmée : version créée",
+   "ok": true,
+   "detail": "{\"import\":{\"id\":\"fe02c18631d749979cfa286792b3ea5c\",\"state\":\"published\",\"label\":\"Publié\",\"revision\":6,\"kind\":\"file\",\"filename\":\"ventes.csv\",\"rows\":1280,\"created_at\":\"2027-01-01T00:02:42+00:00\",\"updated"
+  },
+  {
+   "id": "S12",
+   "label": "vue d'ensemble après publication : ventes présentes, autorisation NON donnée d'office, aucun modèle",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S13",
+   "label": "zéros initiaux et accents conservés (0042, Café crème)",
+   "ok": true,
+   "detail": "4"
+  },
+  {
+   "id": "S14",
+   "label": "réimport identique : aucune nouvelle version",
+   "ok": true,
+   "detail": "(200, 'unchanged')"
+  },
+  {
+   "id": "S15",
+   "label": "nouvelle version après ajout de jours et d'un produit",
+   "ok": true,
+   "detail": "[200, 2]"
+  },
+  {
+   "id": "S16",
+   "label": "comparaison descriptive : jours ajoutés, nouveau produit, aucune réécriture",
+   "ok": true,
+   "detail": "{'added': 100, 'identical': 1280, 'changed': 0, 'parent_only': 0}"
+  },
+  {
+   "id": "S17",
+   "label": "comparaison d'une version avec elle-même : tout identique",
+   "ok": true,
+   "detail": "{'added': 0, 'identical': 1380, 'changed': 0, 'parent_only': 0}"
+  },
+  {
+   "id": "S18",
+   "label": "version inconnue → 404",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S19",
+   "label": "autorisation jamais transférée à la nouvelle version",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S20",
+   "label": "abandon : session close, aucune publication",
+   "ok": true,
+   "detail": "(200, 'abandoned')"
+  },
+  {
+   "id": "S21",
+   "label": "aucun import ouvert après abandon",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S22a",
+   "label": "décision de qualité demandée puis donnée explicitement avant publication",
+   "ok": true,
+   "detail": "{'returns.net_only:0f402383c8': 'net'}"
+  },
+  {
+   "id": "S22",
+   "label": "rapport de qualité publié et lisible (problème, population, conséquence, action)",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "id": "S23",
+   "label": "quarantaine téléchargeable, protégée contre les formules (préfixe apostrophe)",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "id": "S24",
+   "label": "quarantaine refusée au lecteur ou à l'autre organisation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S25",
+   "label": "inventaire : table inconnue refusée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S26",
+   "label": "inventaire : ZIP refusé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S27",
+   "label": "inventaire : un seul fichier par table",
+   "ok": true,
+   "detail": "422"
+  },
+  {
+   "id": "S28",
+   "label": "inventaire : aperçu puis publication confirmée, lot listé",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"stock_snapshot\",\"rows\":4,\"rejected\":0,\"issues\":[],\"accepted\":4,\"status\":\"importe\",\"batch\":\"9f27733bd0d1ebfd42b43e7c5bc6b07b\"}"
+  },
+  {
+   "id": "S29",
+   "label": "inventaire : republier le même fichier ne duplique pas le lot (idempotent)",
+   "ok": true,
+   "detail": "(1, 1)"
+  },
+  {
+   "id": "S30",
+   "label": "vue d'ensemble : relevés de stock fournis, coûts « non fournis (facultatif) », jamais manquants",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S31",
+   "label": "lecteur : lectures autorisées",
+   "ok": true,
+   "detail": "lecteur sans accès à cet espace : contrôle porté par les tests unitaires"
+  },
+  {
+   "id": "S32",
+   "label": "autre organisation : aucune lecture",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S33",
+   "label": "sans session : 401",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S34",
+   "label": "autre organisation : dépôt d'import refusé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S35",
+   "label": "écriture sans jeton CSRF refusée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S36",
+   "label": "Compléter un fichier : la colonne « Qté à commander » n'est jamais remplie (STK-09)",
+   "ok": true,
+   "detail": "(200, ['Qté à commander'])"
+  },
+  {
+   "id": "S37",
+   "label": "modèle de fichier à compléter téléchargeable",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "S38",
+   "label": "retour à une version : refusé sans confirmation explicite",
+   "ok": true,
+   "detail": "422"
+  },
+  {
+   "id": "S39",
+   "label": "lectures du centre de données sous 2 s (médiane)",
+   "ok": true,
+   "detail": "{'qualite': {'depot_precontrole_ms': 1567.7, 'controle_ms': 877.3, 'decisions': {'returns.net_only:0f402383c8': 'net'}, 'publication_ms': 1380.6}, 'inventaire_apercu_ms': [32.8], 'inventaire_publication_ms': [60.6], 'vue_ensemble_ms': [42.9, 43.7, 43.6], 'catalogue_ms': [15.1, 14.3, 15.1], 'qualite_"
+  },
+  {
+   "id": "S40-10000",
+   "label": "charge 10000 lignes : dépôt, contrôle et publication sans erreur",
+   "ok": true,
+   "detail": "{'depot_precontrole_ms': 1658.5, 'controle_ms': 1112.4, 'publication_ms': 1837.8, 'lignes': 10000}"
+  },
+  {
+   "id": "S40-100000",
+   "label": "charge 100000 lignes : dépôt, contrôle et publication sans erreur",
+   "ok": true,
+   "detail": "{'depot_precontrole_ms': 1954.2, 'controle_ms': 2499.2, 'publication_ms': 4454.5, 'lignes': 100000}"
+  }
+ ],
+ "timings": {
+  "qualite": {
+   "depot_precontrole_ms": 1567.7,
+   "controle_ms": 877.3,
+   "decisions": {
+    "returns.net_only:0f402383c8": "net"
+   },
+   "publication_ms": 1380.6
+  },
+  "inventaire_apercu_ms": [
+   32.8
+  ],
+  "inventaire_publication_ms": [
+   60.6
+  ],
+  "vue_ensemble_ms": [
+   42.9,
+   43.7,
+   43.6
+  ],
+  "catalogue_ms": [
+   15.1,
+   14.3,
+   15.1
+  ],
+  "qualite_ms": [
+   14.7,
+   15.3,
+   14.6
+  ],
+  "versions_ms": [
+   36.5,
+   38.0,
+   37.6
+  ],
+  "sessions_ms": [
+   31.2,
+   31.2,
+   30.2
+  ],
+  "lots_ms": [
+   15.5,
+   15.1,
+   14.4
+  ],
+  "comparaison_ms": [
+   86.1,
+   85.2,
+   90.6
+  ],
+  "charge_10000": {
+   "depot_precontrole_ms": 1658.5,
+   "controle_ms": 1112.4,
+   "publication_ms": 1837.8,
+   "lignes": 10000
+  },
+  "charge_100000": {
+   "depot_precontrole_ms": 1954.2,
+   "controle_ms": 2499.2,
+   "publication_ms": 4454.5,
+   "lignes": 100000
+  }
+ }
+}

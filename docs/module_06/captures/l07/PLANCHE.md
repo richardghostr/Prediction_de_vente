@@ -1,0 +1,36 @@
+# Planche M06-L07 : univers Prévoir
+
+Conditions :
+- instance QA isolée (port 8061, `HORIZON_TODAY=2025-08-23`), Edge sans interface, après les derniers correctifs du lot ;
+- données synthétiques uniquement :
+  - « Recette L07 promotions et replis » (`tests/e2e/setup_m06_l07.py`, graine d'interface 6407) : entraînement **réel** par la file M01 ; le moteur M04 inchangé a retenu ETS, produit 2 replis, aucune abstention ;
+  - espaces QA antérieurs réutilisés : réseau de 40 magasins (LightGBM), intermittents (Z1, J+7 non qualifié), deux devises (modèle sur version antérieure).
+
+Captures produites par `node tests/e2e/captures_m06_l07.mjs`, sans erreur JavaScript, et relues une à une. Fenêtre 1 366 × 900 sauf mention ; les captures mobiles et 768 px sont des pages entières.
+
+| # | Vue | Fichier (lien GitHub) | À observer |
+|---|---|---|---|
+| 1 | Prévisions, réseau de 40 magasins (LightGBM) | [01-previsions-reseau.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/01-previsions-reseau.png) | six zones ; synthèse alignée sur les indicateurs (+0,6 %) ; horizons 7/14 évalués, 28/56 marqués « · » ; aucune fourchette (motif écrit) |
+| 2 | Horizon 28 j, ventes intermittentes | [02-horizon-non-evalue-des-j7.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/02-horizon-non-evalue-des-j7.png) | J+7 lui-même non qualifié (84 lignes < 200) : badge « non évalué », zone grisée dès l'origine, indicateur d'erreur marqué « indicatif » |
+| 3 | Graphique signature (ETS, promotions déclarées) | [03-signature-promotions-non-evalue.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/03-signature-promotions-non-evalue.png) | observé plein, prévision en tirets, « dernière donnée », zone non évaluée après J+7, repères verts des promotions déclarées, note « le modèle actif n'utilise pas les promotions » |
+| 4 | Même page, thème sombre | [04-signature-sombre.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/04-signature-sombre.png) | jetons sombres sélectionnés, contrastes conservés |
+| 5 | Produits à examiner | [05-produits-a-examiner.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/05-produits-a-examiner.png) | groupes nommés (repli, forte évolution, promotion), ordre déclaré, aucun score de risque |
+| 6 | Tableau filtré « Prévision de repli » | [06-tableau-filtre-repli.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/06-tableau-filtre-repli.png) | colonne Méthode, filtre limité aux valeurs présentes, contexte dans l'URL (`meth=repli`) |
+| 7 | Fiche produit, prévision du modèle | [07-fiche-modele.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/07-fiche-modele.png) | dix questions, liens Analyses (et Stocks si inventaire), simulation conservée |
+| 8 | Fiche produit en repli (historique de 10 jours) | [08-fiche-repli.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/08-fiche-repli.png) | « Repli : niveau récent », 10 jours observés sur 56, « une absence d'observation n'est pas une vente nulle » |
+| 9 | Fiche produit, prévision nulle Z1 | [09-fiche-z1.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/09-fiche-z1.png) | « Pourquoi une prévision nulle ? » : règle Z1 et « ne prouve pas l'arrêt du produit » |
+| 10 | Fiche à 390 px (page entière) | [10-fiche-mobile.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/10-fiche-mobile.png) | réponses empilées, aucun débordement |
+| 11 | Deux devises, modèle entraîné sur une version antérieure | [11-deux-devises-version-anterieure.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/11-deux-devises-version-anterieure.png) | CA par devise jamais additionné ; bandeau « version antérieure de vos données » ; fraîcheur |
+| 12 | Périmètre d'un magasin | [12-un-magasin-sans-fourchette-entreprise.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/12-un-magasin-sans-fourchette-entreprise.png) | fourchette d'entreprise jamais reprise pour un magasin, motif écrit |
+| 13 | Événements à venir (ETS) | [13-evenements-promotions-ignorees.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/13-evenements-promotions-ignorees.png) | « Promotions ignorées par le modèle actif », statut de chaque jour déclaré, capacités par modèle |
+| 14 | Événements à venir, historique sans promotion | [14-evenements-sans-promotion-apprise.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/14-evenements-sans-promotion-apprise.png) | « Aucune promotion dans l'historique » (défaut corrigé : affichait « prises en compte ») |
+| 15 | Fiabilité des modèles, horizons mesurés | [15-fiabilite-horizons-mesures.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/15-fiabilite-horizons-mesures.png) | statut et motif de chaque horizon lus dans le run, 90 j « non proposé », journal des prévisions émises |
+| 16 | Fiabilité, mode expert, sombre | [16-fiabilite-expert-sombre.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/16-fiabilite-expert-sombre.png) | lecture experte complète, mêmes statuts d'horizon |
+| 17 | Préparer les prévisions | [17-preparer-les-previsions.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/17-preparer-les-previsions.png) | état du modèle, « données plus récentes que le modèle », étapes réelles sans pourcentage |
+| 18 | Prévisions à 320 px (page entière) | [18-previsions-320.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/18-previsions-320.png) | aucun débordement ; légende défilante ; filtres empilés |
+| 19 | Prévisions à 768 px (page entière) | [19-previsions-768.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/19-previsions-768.png) | grille d'indicateurs et groupes en deux colonnes |
+| 20 | Prévisions à 1 920 px | [20-previsions-1920.png](https://github.com/richardghostr/Prediction_de_vente/blob/feature/module-06-ux-ui/docs/module_06/captures/l07/20-previsions-1920.png) | largeur maximale, lignes de texte ≤ 92 caractères |
+
+Mesures jointes : `perf_navigateur_l07.json` (JS initial, fiche, 50 navigations), `perf_ux59_10000.json` (UX-59), `audit_l07_rapide.json` et `audit_l07_complet.json` (accessibilité).
+
+Non réalisé : séquence vidéo commentée (aucun outil d'enregistrement sans dépendance nouvelle) ; validation esthétique finale (réservée au propriétaire).

@@ -1,0 +1,460 @@
+{
+ "name": "recette_m06_l05",
+ "space": "recette-l10-supermarche-2",
+ "ok": 75,
+ "total": 75,
+ "reel": "47/47",
+ "fixture": "28/28",
+ "checks": [
+  {
+   "id": "préalable : espace, organisation et analyste « n » identifiés",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"org\":true,\"nRole0\":\"analyst\"}"
+  },
+  {
+   "id": "préalable : fiches réelles de niveau C (PIECE-RARE) et B (FROM-KG) présentes",
+   "ok": true,
+   "nature": "réel",
+   "detail": "C B"
+  },
+  {
+   "id": "Situation : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-11 : la situation sépare catégories exclusives et indicateurs qui se recouvrent",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-11 : « Ouvrir la file de travail » mène à la file",
+   "ok": true,
+   "nature": "réel",
+   "detail": "#/recette-l10-supermarche-2/stocks?tab=produits"
+  },
+  {
+   "id": "P-11 : trois références successives par « suivante », dans l'ordre de la file, rang affiché",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"seen\":[\"M1|YAOURT\",\"M2|LAIT-001\",\"M1|007\"],\"keys\":[\"M1|YAOURT\",\"M2|LAIT-001\",\"M1|007\"],\"rank\":\"3 sur 6\"}"
+  },
+  {
+   "id": "P-11 : le filtre reste dans l'adresse pendant la navigation",
+   "ok": true,
+   "nature": "réel",
+   "detail": "#/recette-l10-supermarche-2/stocks?tab=produits&flag=rupture_avant_livraison&p=M1%7C007"
+  },
+  {
+   "id": "P-11 : retour à la file filtrée, focus sur la dernière référence consultée",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"h\":\"#/recette-l10-supermarche-2/stocks?tab=produits&flag=rupture_avant_livraison\",\"row\":\"M1|007\"}"
+  },
+  {
+   "id": "P-11 : consulter ≠ traiter (la référence consultée est « déjà consultée » mais reste « à traiter » si aucune décision)",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"follow\":\"refusee\",\"n\":8}"
+  },
+  {
+   "id": "P-12 : file et fiche côte à côte à 1 920 px",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "Fiche A : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-A : niveau A expliqué sans promesse (éligibilité technique, pas une garantie)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-12 : réception initiale puis testée 2 et 4 jours plus tard (trois dates distinctes, hypothèses visibles)",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"lead\":\"3\",\"arr\":[\"2025-08-26\",\"2025-08-28\",\"2025-08-30\"]}"
+  },
+  {
+   "id": "Résultat de simulation : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-12 : comparaison Référence / Scénario / Différence et « aucune donnée modifiée »",
+   "ok": true,
+   "nature": "réel",
+   "detail": "Hypothèses : commande hypothétique de 60 le 2025-08-23 reçue le 2025-08-30 (délai 3 j + retard 4 j).\n\nRéférence, scénario simulé et différences\n\tRéférence (calcul)\tScénario\tDifférence\nStock minimal pr"
+  },
+  {
+   "id": "P-12 : une réponse ancienne ne remplace jamais la plus récente (deux envois, résultat du second)",
+   "ok": true,
+   "nature": "réel",
+   "detail": "Hypothèses : commande hypothétique de 60 le 2025-08-23 reçue le 2025-08-30 (délai 3 j + retard 4 j).\n\nRéférence, scénario simulé et différences\n\tRéférence (calc"
+  },
+  {
+   "id": "P-12 : « Rétablir l'initial » vide le scénario (champs, résultat, courbe simulée retirée)",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"vals\":\"\",\"out\":\"Scénario effacé : la projection de référence est affichée seule.\",\"leg\":false,\"state\":\"disponible\"}"
+  },
+  {
+   "id": "P-13 : décision « modifiée » enregistrée depuis la fiche, puis référence suivante",
+   "ok": true,
+   "nature": "réel",
+   "detail": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M1%7CFROM-KG"
+  },
+  {
+   "id": "Suivi des décisions : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-13 : la décision est retrouvée depuis le suivi, dans l'historique réel de la fiche",
+   "ok": true,
+   "nature": "réel",
+   "detail": "Votre décision et son suivi\nProposé (calcul du 23 août 2025)\n108 pièces\nDéclaré (votre retour)\nModifiée · 54 pièces (9 correction(s), historique conservé)\nCommandé (commandes importées)\nAucune commande rapprochée\nVotre décision\nSuivie : je retiens la quantité "
+  },
+  {
+   "id": "S-06 stock inconnu : disponible « inconnue », jamais 0 ; motif et action affichés",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-14 : « Saisir un relevé » ouvre la saisie pré-remplie (magasin, produit) avec un lien de retour",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"h\":\"#/recette-l10-supermarche-2/stocks?tab=preparation&form=stock_snapshot&from=M2|BEURRE\",\"store\":\"M2\",\"product\":\"BEURRE\",\"back\":\"Revenir à sa fiche sans enregistrer\"}"
+  },
+  {
+   "id": "P-14 : retour à la fiche de départ",
+   "ok": true,
+   "nature": "réel",
+   "detail": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M2|BEURRE"
+  },
+  {
+   "id": "Fiche C : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "P-15 : niveau C en mots (décision humaine), motif principal, action suivante, aucune quantité proposée",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-09 Z1 : longue absence de vente expliquée, revue humaine",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-11 intermittent : profil de ventes rares signalé",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-01 rupture actuelle : signalée (« En rupture »), disponible nul affiché",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-13 périssable : péremption proche signalée",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-02 rupture projetée avant livraison : date de première rupture projetée",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-19 promotion tardive : annoncée après le début du jour, signalée « non lue »",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-19 promotion connue : publiée, « non prise en compte » (aucun effet chiffré)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-03 réception en retard : signalée, motif « sans nouvelle date » et action",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-B : niveau B « hypothèses à confirmer », unité kg conservée",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-17 plusieurs magasins : filtre magasin appliqué côté serveur (M2 seulement)",
+   "ok": true,
+   "nature": "réel",
+   "detail": "M2|LAIT-001,M2|BEURRE"
+  },
+  {
+   "id": "S-18 plusieurs unités : quantités affichées avec leur unité (pièces, kg), jamais additionnées",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "Fournisseurs : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-I fournisseurs : délais déclarés ≠ observés, aucune note ni classement",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "mobile : la fiche remplace la liste (pile), titre focalisé",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "mode sombre appliqué à la fiche",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  },
+  {
+   "id": "S-22 double soumission : trois envois, bouton désactivé, un seul événement ajouté au journal",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"dbl\":\"bouton désactivé\",\"before\":11,\"after\":12}"
+  },
+  {
+   "id": "S-05 réception incertaine : motif du catalogue affiché, action suivante, niveau B",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"B\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-05 réception incertaine : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-07 stock ancien : motif du catalogue affiché, action suivante, niveau B",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"B\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-07 stock ancien : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-08 disponible négatif : motif du catalogue affiché, action suivante, niveau B, valeur négative telle quelle",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"B\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-08 disponible négatif : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-10 reprise d'activité : motif du catalogue affiché, action suivante, niveau C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"C\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-10 reprise d'activité : aucune quantité proposée en C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-10 reprise d'activité : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-12 historique court : motif du catalogue affiché, action suivante, niveau C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"C\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-12 historique court : aucune quantité proposée en C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-12 historique court : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-14 contraintes incompatibles : motif du catalogue affiché, action suivante, niveau C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"C\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-14 contraintes incompatibles : aucune quantité proposée en C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-14 contraintes incompatibles : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-15 fournisseur variable : motif du catalogue affiché, action suivante, niveau B, plusieurs délais affichés",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"B\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-15 fournisseur variable : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-16 plusieurs fournisseurs : motif du catalogue affiché, action suivante, niveau C, fournisseur non déterminé",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"C\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-16 plusieurs fournisseurs : aucune quantité proposée en C",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-16 plusieurs fournisseurs : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-18 devise inconnue : motif du catalogue affiché, action suivante, niveau B",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"B\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-18 devise inconnue : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-20 quantité fractionnaire sans pas : motif du catalogue affiché, action suivante, niveau B, 2,5 non arrondi",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"lv\":\"B\",\"has\":true,\"extra\":true}"
+  },
+  {
+   "id": "S-20 quantité fractionnaire sans pas : aucune valeur technique ni code interne affiché (mode simple)",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-04 réception partielle : « partiellement reçue », commandé, reçu et reste distincts, reste à recevoir chiffré",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-21 recommandation obsolète : bandeau « périmée », la déclaration reste possible mais ne vaut pas décision du jour",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-25 calcul en erreur : message visible, bouton « Réessayer » réactivé, rien d'affiché comme calculé",
+   "ok": true,
+   "nature": "fixture",
+   "detail": "{\"btn\":\"Réessayer\",\"disabled\":false,\"toast\":\"Erreur inattendue du serveur : impossible de calculer les recommandations\\nLe serveur a rencontré un problème qu'il n'a pas pu qualifier. Vos données n'ont pas été modifiées par cette demande. Réessayez dans un instant ; si cela recommence, transmettez le détail technique (mode expert).\"}"
+  },
+  {
+   "id": "S-28 aucun produit à traiter : message explicite, sans promettre l'absence de risque",
+   "ok": true,
+   "nature": "fixture",
+   "detail": ""
+  },
+  {
+   "id": "S-24 changement de rôle en cours de consultation : envoi refusé par le serveur, message clair, rien d'enregistré",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"hadForm\":true,\"chg\":200,\"out\":\"\",\"login\":true,\"body\":\"Horizon\\n\\nPrévision des ventes et aide à la décision d’approvisionnement, par organisation et par espace.\\n\\nChaque personne ne voit que les espaces que son administrateur lui a ouverts.\\n\\nLes sessions sont privées et expirent automatiquement.\\n\\nMode sombre\\nConnexion\\n\\nConnectez-vous avec l’adresse e-mail\",\"tlBefore\":"
+  },
+  {
+   "id": "S-24 : rôle d'analyste de « n » rétabli",
+   "ok": true,
+   "nature": "réel",
+   "detail": "200"
+  },
+  {
+   "id": "S-23 lecteur : consultation seule (aucun formulaire, simulation non autorisée), serveur 403 sur décision et simulation",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"form\":false,\"ro\":true,\"sim\":403,\"fb\":403}"
+  },
+  {
+   "id": "S-26 autre organisation : espace introuvable (404) par l'API et par l'interface, aucune donnée affichée",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"items\":404,\"item\":404,\"leak\":false}"
+  },
+  {
+   "id": "S-27 session expirée : retour à la connexion avec un message, aucune décision enregistrée",
+   "ok": true,
+   "nature": "réel",
+   "detail": "{\"relog\":true,\"tl0\":6,\"tl1\":6,\"msg\":\"Horizon\\n\\nPrévision des ventes et aide à la décision d’approvisionnement, par organisation et par espace.\\n\\nChaque personn\"}"
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "nature": "réel",
+   "detail": ""
+  }
+ ]
+}

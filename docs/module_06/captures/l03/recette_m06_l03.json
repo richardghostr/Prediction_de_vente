@@ -1,0 +1,247 @@
+{
+ "name": "recette_m06_l03",
+ "ok": 45,
+ "total": 45,
+ "checks": [
+  {
+   "id": "connexion : ECharts non téléchargé (UX-29)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "connexion : champs pour gestionnaires de mots de passe",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "connexion : focus initial sur l'adresse",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "connexion : champ vide signalé sans appel serveur",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "connexion : erreur claire, sans détail technique",
+   "ok": true,
+   "detail": "Adresse e-mail ou mot de passe incorrect."
+  },
+  {
+   "id": "connexion : afficher le mot de passe",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "connexion : thème choisi posé avant le premier rendu (aucun flash)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "connexion 390 : aucun débordement",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "5 : Synthèse complète (contexte, situation, indicateurs, graphique, priorités)",
+   "ok": true,
+   "detail": "Synthèse\nExporter CSV\nToutes les prévisions\nPériode prévue\nsam. 23 août – ven. 29 août (7 jours)\nPérimètre\nTout le réseau · 7 produits dans 2 magasins\nDernières ventes\n22 août 2025 \nà jour il y a 1 jo"
+  },
+  {
+   "id": "5 : aucune valeur technique affichée (NaN, undefined)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "5 : jamais « saine », « Tout est en ordre » ni « précision »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "5 : écart moyen avec sa granularité (UX-06)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "1366×768 : périmètre, fraîcheur, situation et indicateurs visibles sans défiler",
+   "ok": true,
+   "detail": "{\"facts\":true,\"status\":true,\"kpis\":true,\"scope\":true}"
+  },
+  {
+   "id": "6 : plusieurs unités, un total par unité, jamais additionnés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "6 : tableau équivalent dans l'unité consultée",
+   "ok": true,
+   "detail": "Ventes observées et prévues, en pièces\nJour\tObservé (pièces)\tPrévision\tFourchette (80 % nominal)\nsam. 9 août\t75\t\t\ndim. 1"
+  },
+  {
+   "id": "7 : sans prix, action utile au lieu d'un « — »",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "11 : fourchette absente dite absente",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "6 : répartitions dessinées à l'ouverture, une par unité",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "priorités : liste compacte (≤ 8 lignes), stocks lus sans recalcul",
+   "ok": true,
+   "detail": "6"
+  },
+  {
+   "id": "expert : modèle et WAPE nommés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "thème : bascule sans rechargement",
+   "ok": true,
+   "detail": "15 ms"
+  },
+  {
+   "id": "largeurs 320 à 1920 : aucun débordement horizontal",
+   "ok": true,
+   "detail": "{\"320\":true,\"390\":true,\"768\":true,\"1024\":true,\"1366\":true,\"1440\":true,\"1920\":true}"
+  },
+  {
+   "id": "mobile 320 : quatre univers visibles en entier (point B)",
+   "ok": true,
+   "detail": "{\"n\":4,\"inside\":true,\"labels\":[\"Piloter\",\"Prévoir\",\"Approvisionner\",\"Données\"]}"
+  },
+  {
+   "id": "zoom 200 % et 400 % : aucun débordement horizontal",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "2 : espace vide, action d'import (administrateur), sans message de bienvenue",
+   "ok": true,
+   "detail": "Aucune vente importée dans cet espace\n\nImportez l'historique des ventes (export de caisse ou fichier CSV) : chaque étape"
+  },
+  {
+   "id": "3 : importé sans entraînement, préparation proposée",
+   "ok": true,
+   "detail": "Données importées, prévisions non préparées\n\n4 séries du 1 mars 2025 au 17 août 2025. La préparation compare plusieurs méthodes sur votre historique et retient "
+  },
+  {
+   "id": "4 : historique trop court (refusé au contrôle d'import) : aucun chiffre inventé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "4 : espace court sans données publiées",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "8 : un montant par devise, jamais additionnés",
+   "ok": true,
+   "detail": "Chiffre d'affaires prévu\n234 €\n247 F CFA\n21 août – 27 août\nun montant par devise, jamais additionnés"
+  },
+  {
+   "id": "10 : modèle obsolète signalé, action de mise à jour",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "10 : jours non vus par le modèle (barre latérale)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "12 : ventes intermittentes, Synthèse sans valeur technique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "12 : lecture par type de ventes (intermittent / rare)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "14 : nom d'espace Unicode affiché tel quel, sans HTML interprété",
+   "ok": true,
+   "detail": "Boulangerie « Les Délices de l’Étang » — Zoé & Søn, Ærø, 東京店 <b>test</b>"
+  },
+  {
+   "id": "14 : aucun script injecté exécuté (aucune boîte de dialogue, aucun élément script)",
+   "ok": true,
+   "detail": "dialogues 0"
+  },
+  {
+   "id": "14 : aucun débordement à 1366 ni à 390",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "14 : aucun débordement à 390",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "15 : chargement lent, squelette visible (aucun graphique vide)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "15 : erreur serveur expliquée, nouvel essai proposé",
+   "ok": true,
+   "detail": "Erreur inattendue du serveur : impossible d’afficher cette vue\n\nLe serveur a rencontré un problème qu'il n'a pas pu qualifier. Vos données n'ont pas été modifié"
+  },
+  {
+   "id": "13 : lecteur, aucune action d'écriture proposée",
+   "ok": true,
+   "detail": "Synthèse\n L'export est réservé aux rôles analyste ou administrateur (votre rôle : lecteur).\nToutes les prévisions\nPériode prévue\nsam. 23 août – ven. 29 août (7 "
+  },
+  {
+   "id": "13 : lecteur, préparation non proposée et motif dit",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "9 : données anciennes, période passée, âge calculé par le serveur",
+   "ok": true,
+   "detail": "Synthèse\nExporter CSV\nToutes les prévisions\nPériode prévue\nlun. 29 juil. – dim. 4 août (7 jours) période passée\nPérimètre\nTout le réseau · 1 produit\nDernières ventes\n28 juil. 2024 \nanciennes il y a 39"
+  },
+  {
+   "id": "1 : organisation sans espace, état expliqué, aucune donnée d'une autre organisation",
+   "ok": true,
+   "detail": "Aucun espace disponible\n\nVotre compte est actif, mais aucun espace de travail ne vous est accessible pour le moment.\n\nCréez un espace pour commencer.\n\nCréer un espace entreprise Gérer les membres Déco"
+  },
+  {
+   "id": "16 : entraînement en cours signalé, chiffres du modèle en service conservés",
+   "ok": true,
+   "detail": "202 running"
+  },
+  {
+   "id": "aucune erreur JavaScript pendant la recette",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "metrics": {
+  "priorities_rows": 6,
+  "theme_switch_ms": 15,
+  "overflow": {
+   "320": true,
+   "390": true,
+   "768": true,
+   "1024": true,
+   "1366": true,
+   "1440": true,
+   "1920": true,
+   "zoom200": true,
+   "zoom400": true
+  }
+ }
+}

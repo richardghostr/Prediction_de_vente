@@ -34,7 +34,11 @@ INVITATION_TTL_SECONDS = 72 * 60 * 60
 AUTH_WINDOW_SECONDS = 15 * 60
 AUTH_MAX_FAILURES = 10
 AUTH_IP_MAX_FAILURES = 100
-DB_SCHEMA_VERSION = 1
+# M06-L09-SEC (SEC-B) : échecs de vérification du mot de passe ACTUEL lors d'un changement, par compte authentifié,
+# sur la même fenêtre glissante que la connexion. Plus bas que AUTH_MAX_FAILURES : l'appelant détient déjà une session.
+PASSWORD_CHANGE_MAX_FAILURES = 5
+# v2 (M06-L09-SEC, SEC-C) : table additive `invitation_revocations` ; aucune table existante modifiée.
+DB_SCHEMA_VERSION = 2
 ROLES = ("viewer", "analyst", "org_admin")
 ROLE_RANK = {"viewer": 1, "analyst": 2, "org_admin": 3}
 ACTION_ROLES = {
@@ -80,6 +84,18 @@ class InvitationRequiresSignIn(SecurityError):
 
 class WorkspaceNotVisible(SecurityError):
     pass
+
+
+class AuditUnavailable(SecurityError):
+    """The audit event of a state change could not be written; the change was rolled back."""
+
+
+class InvitationNotPending(SecurityError):
+    """The invitation can no longer be revoked: it was accepted, has expired, or is already revoked."""
+
+    def __init__(self, state: str):
+        super().__init__(f"Invitation is {state}")
+        self.state = state
 
 
 class PermissionDenied(SecurityError):
@@ -257,6 +273,15 @@ def initialize_database() -> None:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS training_context_workspace ON training_contexts(workspace_slug)")
+            # v2 : révocation d'invitation. Table séparée : le format des invitations existantes n'est pas modifié ;
+            # une invitation sans ligne ici n'est pas révoquée (compatibilité des invitations historiques).
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS invitation_revocations (
+                    token_hash TEXT PRIMARY KEY REFERENCES invitations(token_hash) ON DELETE RESTRICT,
+                    revoked_at REAL NOT NULL,
+                    revoked_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT
+                )
+            """)
             db.execute(f"PRAGMA user_version={DB_SCHEMA_VERSION}")
             db.commit()
         except BaseException:
@@ -351,13 +376,22 @@ def create_initial_platform_admin(email: str, display_name: str, password: str) 
     return user_id
 
 
-def create_organization(name: str) -> str:
+def create_organization(name: str, *, actor_id: Optional[str] = None, request_id: Optional[str] = None) -> str:
+    """Crée une organisation. Avec `actor_id` (route HTTP) : rôle d'administrateur de plateforme revérifié et audit
+    `organization.create` écrit DANS la transaction (M06-L09-SEC, SEC-L09-E) ; sans `actor_id` (console locale,
+    fixtures), comportement M02 inchangé."""
     organization_id = str(uuid.uuid4())
+    label = _clean_label(name)
     with connection(write=True) as db:
+        if actor_id is not None:
+            _require_platform_admin_tx(db, actor_id)
         db.execute(
             "INSERT INTO organizations(id,name,status,created_at) VALUES(?,?,?,?)",
-            (organization_id, _clean_label(name), "active", time.time()),
+            (organization_id, label, "active", time.time()),
         )
+        if actor_id is not None:
+            _audit_tx(db, actor_id=actor_id, action="organization.create", request_id=request_id,
+                      organization_id=organization_id, resource_type="identity", resource_id=organization_id)
     return organization_id
 
 
@@ -525,21 +559,59 @@ def authenticate_credentials(email: str, password: str, remote_address: str) -> 
     }
 
 
-def change_password(user_id: str, current_password: str, new_password: str) -> tuple[str, str]:
-    encoded_new = hash_password(new_password)
-    with connection() as db:
-        row = db.execute("SELECT password_hash,status FROM users WHERE id=?", (user_id,)).fetchone()
-    if not row or row["status"] != "active" or not verify_password(current_password, row["password_hash"]):
-        raise InvalidCredentials("Current password is incorrect")
+def _password_change_bucket(user_id: str) -> str:
+    return _digest("password-change:" + user_id)
+
+
+def change_password(user_id: str, current_password: str, new_password: str, *,
+                    request_id: Optional[str] = None) -> tuple[str, str]:
+    """Change le mot de passe d'un compte authentifié (M02), avec limitation des échecs (M06-L09-SEC, SEC-B).
+
+    Limitation par compte (jamais par adresse réseau, jamais partagée avec la connexion) : au plus
+    `PASSWORD_CHANGE_MAX_FAILURES` échecs de vérification du mot de passe actuel sur `AUTH_WINDOW_SECONDS` glissantes,
+    puis `RateLimitExceeded(retry_after)` jusqu'à ce que l'échec le plus ancien sorte de la fenêtre (aucun blocage
+    permanent). Une place est réservée AVANT la vérification Argon2 (même mécanisme que la connexion), ce qui tient
+    la limite entre sessions, fils et processus partageant la base. Une réussite efface le compteur du compte.
+    Le contrat M02 est inchangé : toutes les sessions du compte sont supprimées, une nouvelle session est émise."""
+    bucket = _password_change_bucket(user_id)
     now = time.time()
     with connection(write=True) as db:
-        changed = db.execute(
-            "UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND status='active'",
-            (encoded_new, now, user_id),
-        ).rowcount
-        if changed != 1:
-            raise InvalidCredentials("Current password is incorrect")
-        db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+        db.execute("DELETE FROM auth_attempts WHERE ABS(attempted_at)<?", (now - 24 * 60 * 60,))
+        retry_after = _bucket_retry_after(db, bucket, now, PASSWORD_CHANGE_MAX_FAILURES)
+        if retry_after:
+            raise RateLimitExceeded(retry_after)
+        row = db.execute("SELECT password_hash,status FROM users WHERE id=?", (user_id,)).fetchone()
+        cursor = db.execute("INSERT INTO auth_attempts(bucket_hash,attempted_at) VALUES(?,?)", (bucket, -now))
+        reservation = [(int(cursor.lastrowid), bucket)]
+    try:
+        with _LOGIN_HASH_LIMIT:
+            valid = bool(row and row["status"] == "active"
+                         and verify_password(current_password, row["password_hash"]))
+            encoded_new = hash_password(new_password) if valid else None
+    except BaseException:
+        _finish_login_attempt(reservation, None, now, "abandoned")
+        raise
+    if not valid:
+        _finish_login_attempt(reservation, None, now, "failed")
+        raise InvalidCredentials("Current password is incorrect")
+    try:
+        with connection(write=True) as db:
+            changed = db.execute(
+                "UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND status='active'",
+                (encoded_new, time.time(), user_id),
+            ).rowcount
+            if changed == 1:
+                db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+                _audit_tx(db, actor_id=user_id, action="auth.password_change", request_id=request_id,
+                          resource_type="identity")
+    except BaseException:
+        # Rien n'a été appliqué (audit indisponible, base occupée) : la tentative n'est pas comptée comme un échec.
+        _finish_login_attempt(reservation, None, now, "abandoned")
+        raise
+    if changed != 1:
+        _finish_login_attempt(reservation, None, now, "abandoned")
+        raise InvalidCredentials("Current password is incorrect")
+    _finish_login_attempt(reservation, bucket, now, "success")
     return create_session(user_id)
 
 
@@ -553,6 +625,8 @@ def reset_user_password(email: str, password: str) -> str:
             raise WorkspaceNotVisible("User not found")
         db.execute("UPDATE users SET password_hash=?,updated_at=? WHERE id=?", (encoded, now, row["id"]))
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (row["id"],))
+        _audit_tx(db, actor_id=None, action="auth.password_reset_console", resource_type="user",
+                  resource_id=row["id"])
     return row["id"]
 
 
@@ -576,24 +650,39 @@ def manageable_organizations(principal: Principal) -> list[dict[str, str]]:
     return [membership for membership in memberships_for(principal.id) if membership["role"] == "org_admin"]
 
 
-def _workspace_path(slug: str) -> Optional[Path]:
+def _workspace_meta(slug: str, root: Optional[Path] = None) -> Optional[tuple[Path, dict[str, Any]]]:
+    """Dossier et métadonnées d'un espace, avec les contrôles de `_workspace_path` (une seule lecture du fichier).
+
+    Contrôles : identifiant valide ; ni le dossier ni `workspace.json` ne sont des liens ; le dossier résolu est un
+    enfant direct de la racine résolue, le fichier un enfant direct du dossier résolu ; le fichier déclare ce même
+    identifiant. `root` (racine déjà résolue) évite de la résoudre à chaque espace d'une liste ; le dossier n'est
+    résolu qu'une fois (SEC-D)."""
     if not isinstance(slug, str) or not _WORKSPACE_SLUG.fullmatch(slug):
         return None
-    from src.workspace.store import workspaces_dir
-    root = workspaces_dir().resolve()
+    if root is None:
+        from src.workspace.store import workspaces_dir
+        root = workspaces_dir().resolve()
     candidate = root / slug
     try:
-        if candidate.is_symlink() or candidate.resolve().parent != root:
+        if candidate.is_symlink():
+            return None
+        resolved = candidate.resolve()
+        if resolved.parent != root:
             return None
         marker = candidate / "workspace.json"
-        if marker.is_symlink() or marker.resolve().parent != candidate.resolve() or not marker.is_file():
+        if marker.is_symlink() or marker.resolve().parent != resolved or not marker.is_file():
             return None
         metadata = json.loads(marker.read_text(encoding="utf-8"))
         if metadata.get("slug") != slug:
             return None
     except (OSError, ValueError, TypeError):
         return None
-    return candidate.resolve()
+    return resolved, metadata
+
+
+def _workspace_path(slug: str) -> Optional[Path]:
+    found = _workspace_meta(slug)
+    return found[0] if found else None
 
 
 def authorize_workspace(principal: Principal, slug: str, action: str = "read") -> dict[str, Any]:
@@ -623,32 +712,39 @@ def authorize_workspace(principal: Principal, slug: str, action: str = "read") -
 
 
 def accessible_spaces(principal: Principal) -> list[dict[str, Any]]:
-    from src.workspace.store import list_workspaces
+    """Espaces visibles : rattachés à une organisation active dont l'utilisateur actif est membre, et présents sur le
+    disque avec des métadonnées valides (`_workspace_meta`, mêmes contrôles que l'autorisation).
+
+    M06-L09-SEC (SEC-D, UX-76) : une seule requête SQL (le rôle vient de la jointure d'appartenance, au lieu d'une
+    connexion par espace), une seule lecture de `workspace.json` par espace rattaché, aucun parcours des espaces non
+    rattachés. Règles d'accès inchangées ; équivalence vérifiée contre l'ancienne implémentation
+    (`tests/unit/test_m06_l09_sec_spaces.py`)."""
     with connection() as db:
         rows = db.execute("""
-            SELECT b.workspace_slug,b.organization_id,o.name AS organization_name
+            SELECT b.workspace_slug,b.organization_id,o.name AS organization_name,m.role
             FROM workspace_bindings b
             JOIN memberships m ON m.organization_id=b.organization_id AND m.user_id=?
             JOIN organizations o ON o.id=b.organization_id
             JOIN users u ON u.id=m.user_id
             WHERE o.status='active' AND u.status='active'
         """, (principal.id,)).fetchall()
-        bindings = {row["workspace_slug"]: dict(row) for row in rows}
-    existing = {workspace.slug: workspace for workspace in list_workspaces()}
+    from src.workspace.store import workspaces_dir
+    root = workspaces_dir().resolve()
     visible = []
-    for slug, binding in bindings.items():
-        workspace = existing.get(slug)
-        if workspace is None or _workspace_path(slug) is None:
+    for row in rows:
+        slug = row["workspace_slug"]
+        found = _workspace_meta(slug, root)
+        if found is None:
             continue
+        path, metadata = found
         visible.append({
             "id": slug,
-            "name": workspace.name,
+            "name": metadata["name"],
             "kind": "workspace",
-            "has_data": workspace.has_data,
-            "organization_id": binding["organization_id"],
-            "organization_name": binding["organization_name"],
-            "role": next((m["role"] for m in memberships_for(principal.id)
-                          if m["organization_id"] == binding["organization_id"]), "viewer"),
+            "has_data": (path / "pipeline.yaml").exists(),
+            "organization_id": row["organization_id"],
+            "organization_name": row["organization_name"],
+            "role": row["role"],
         })
     visible.sort(key=lambda item: (item["organization_name"].casefold(), item["name"].casefold()))
     if principal.is_platform_admin:
@@ -675,7 +771,49 @@ def require_organization_admin(principal: Principal, organization_id: str) -> st
     return row["role"]
 
 
-def create_workspace_binding(slug: str, organization_id: str, actor_id: str) -> None:
+def _require_organization_admin_tx(db: sqlite3.Connection, principal: Principal, organization_id: str) -> str:
+    """Revérifie, DANS la transaction d'écriture `db` (BEGIN IMMEDIATE), que l'auteur peut administrer l'organisation
+    (M06-L09-SEC, SEC-L09-D). Les écritures d'identité étant sérialisées par SQLite, un droit retiré et validé avant
+    cette lecture est vu ; un droit retiré après attend la fin de cette transaction. Le rôle d'administrateur de
+    plateforme est relu en base (jamais tiré de la session seule)."""
+    org = db.execute("SELECT status FROM organizations WHERE id=?", (organization_id,)).fetchone()
+    actor = db.execute("""
+        SELECT u.status, EXISTS(SELECT 1 FROM platform_admins p WHERE p.user_id=u.id) AS platform_admin
+        FROM users u WHERE u.id=?
+    """, (principal.id,)).fetchone()
+    if not actor or actor["status"] != "active":
+        raise PermissionDenied("Organization administration is not permitted")
+    if not org or org["status"] != "active":
+        raise WorkspaceNotVisible("Organization not visible")
+    if actor["platform_admin"]:
+        return "platform_admin"
+    row = db.execute("SELECT role FROM memberships WHERE user_id=? AND organization_id=?",
+                     (principal.id, organization_id)).fetchone()
+    if not row:
+        raise WorkspaceNotVisible("Organization not visible")
+    if row["role"] != "org_admin":
+        raise PermissionDenied("Organization administration is not permitted")
+    return row["role"]
+
+
+def _require_platform_admin_tx(db: sqlite3.Connection, actor_id: str) -> None:
+    row = db.execute("""
+        SELECT 1 FROM platform_admins p JOIN users u ON u.id=p.user_id WHERE p.user_id=? AND u.status='active'
+    """, (actor_id,)).fetchone()
+    if row is None:
+        raise PermissionDenied("Platform administrator role required")
+
+
+def _audit_tx(db: sqlite3.Connection, **event: Any) -> None:
+    """Audit d'une écriture administrative réussie, dans SA transaction : en cas d'échec, tout est annulé."""
+    try:
+        _insert_audit(db, result="success", **event)
+    except sqlite3.Error as exc:
+        raise AuditUnavailable("Audit event could not be recorded; nothing was applied") from exc
+
+
+def create_workspace_binding(slug: str, organization_id: str, actor_id: str, *,
+                             request_id: Optional[str] = None) -> None:
     if _workspace_path(slug) is None:
         raise WorkspaceNotVisible("Workspace not visible")
     now = time.time()
@@ -692,9 +830,19 @@ def create_workspace_binding(slug: str, organization_id: str, actor_id: str) -> 
             "INSERT INTO workspace_bindings(workspace_slug,organization_id,assigned_by,assigned_at) VALUES(?,?,?,?)",
             (slug, organization_id, actor_id, now),
         )
+        _audit_tx(db, actor_id=actor_id, action="workspace.assign", request_id=request_id,
+                  organization_id=organization_id, workspace_slug=slug, resource_type="workspace",
+                  resource_id=slug, details={"state": "created"})
 
 
-def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign: bool = False) -> None:
+def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign: bool = False,
+                     request_id: Optional[str] = None) -> dict[str, Any]:
+    """Rattache un espace à une organisation ; l'audit est écrit dans la MÊME transaction (M06-L09-SEC, SEC-A).
+
+    Retourne `{"outcome": "created" | "reassigned" | "unchanged", "previous_organization_id": ...}`. Si
+    l'événement d'audit ne peut pas être écrit, la transaction est annulée et `AuditUnavailable` est levée :
+    aucun rattachement n'est appliqué sans sa trace. En cas de réaffectation, l'organisation de départ reçoit son
+    propre événement (`transferred_out`), sans l'identifiant de l'organisation d'arrivée."""
     if _workspace_path(slug) is None:
         raise WorkspaceNotVisible("Workspace not visible")
     now = time.time()
@@ -703,27 +851,44 @@ def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign
         if not organization or organization["status"] != "active":
             raise WorkspaceNotVisible("Organization not visible")
         current = db.execute("SELECT organization_id FROM workspace_bindings WHERE workspace_slug=?", (slug,)).fetchone()
-        if current and current["organization_id"] != organization_id and not reassign:
+        previous = current["organization_id"] if current else None
+        if previous is not None and previous != organization_id and not reassign:
             raise SecurityError("Reassignment requires explicit confirmation")
-        db.execute("""
-            INSERT INTO workspace_bindings(workspace_slug,organization_id,assigned_by,assigned_at)
-            VALUES(?,?,?,?)
-            ON CONFLICT(workspace_slug) DO UPDATE SET
-                organization_id=excluded.organization_id,
-                assigned_by=excluded.assigned_by,
-                assigned_at=excluded.assigned_at
-        """, (slug, organization_id, actor_id, now))
+        outcome = "unchanged" if previous == organization_id else "reassigned" if previous else "created"
+        if outcome != "unchanged":
+            db.execute("""
+                INSERT INTO workspace_bindings(workspace_slug,organization_id,assigned_by,assigned_at)
+                VALUES(?,?,?,?)
+                ON CONFLICT(workspace_slug) DO UPDATE SET
+                    organization_id=excluded.organization_id,
+                    assigned_by=excluded.assigned_by,
+                    assigned_at=excluded.assigned_at
+            """, (slug, organization_id, actor_id, now))
+        try:
+            _insert_audit(db, actor_id=actor_id, action="workspace.assign", result="success", request_id=request_id,
+                          organization_id=organization_id, workspace_slug=slug, resource_type="workspace",
+                          resource_id=slug, details={"state": outcome})
+            if outcome == "reassigned":
+                _insert_audit(db, actor_id=actor_id, action="workspace.assign", result="success",
+                              request_id=request_id, organization_id=previous, workspace_slug=slug,
+                              resource_type="workspace", resource_id=slug, details={"state": "transferred_out"})
+        except sqlite3.Error as exc:
+            raise AuditUnavailable("Audit event could not be recorded; nothing was applied") from exc
+    return {"outcome": outcome, "previous_organization_id": previous}
 
 
-def create_invitation(principal: Principal, organization_id: str, email: str, role: str) -> tuple[str, float]:
+def create_invitation(principal: Principal, organization_id: str, email: str, role: str, *,
+                      request_id: Optional[str] = None) -> tuple[str, float]:
+    """Crée une invitation. Droit contrôlé avant (réponse rapide) PUIS revérifié dans la transaction d'écriture
+    (SEC-L09-D) ; audit `membership.invitation_create` dans la même transaction (SEC-L09-E), identifié par
+    l'identifiant public de l'invitation (jamais le jeton ni son empreinte)."""
     role = _role(role)
     normalized = normalize_email(email)
     require_organization_admin(principal, organization_id)
     now = time.time()
     token = secrets.token_urlsafe(32)
     with connection(write=True) as db:
-        if db.execute("SELECT 1 FROM organizations WHERE id=? AND status='active'", (organization_id,)).fetchone() is None:
-            raise WorkspaceNotVisible("Organization not visible")
+        _require_organization_admin_tx(db, principal, organization_id)
         user = db.execute("SELECT id FROM users WHERE email=? COLLATE NOCASE", (normalized,)).fetchone()
         if user and db.execute(
             "SELECT 1 FROM memberships WHERE user_id=? AND organization_id=?", (user["id"], organization_id)
@@ -734,22 +899,26 @@ def create_invitation(principal: Principal, organization_id: str, email: str, ro
             VALUES(?,?,?,?,?,?,?)
         """, (_digest(token), organization_id, normalized, role, principal.id, now,
               now + INVITATION_TTL_SECONDS))
+        _audit_tx(db, actor_id=principal.id, action="membership.invitation_create", request_id=request_id,
+                  organization_id=organization_id, resource_type="invitation",
+                  resource_id=invitation_public_id(_digest(token)), details={"role": role})
     return token, now + INVITATION_TTL_SECONDS
 
 
 def accept_invitation(token: str, display_name: str, password: Optional[str],
-                      principal: Optional[Principal] = None) -> dict[str, Any]:
+                      principal: Optional[Principal] = None, *, request_id: Optional[str] = None) -> dict[str, Any]:
     if not isinstance(token, str) or not _TOKEN.fullmatch(token):
         raise InvalidInvitation("Invitation is invalid or expired")
     now = time.time()
     with connection() as db:
         invitation = db.execute("""
-            SELECT i.organization_id,i.email,i.role,i.expires_at,i.accepted_at,o.status AS organization_status
+            SELECT i.organization_id,i.email,i.role,i.expires_at,i.accepted_at,o.status AS organization_status,
+                   EXISTS(SELECT 1 FROM invitation_revocations r WHERE r.token_hash=i.token_hash) AS revoked
             FROM invitations i JOIN organizations o ON o.id=i.organization_id
             WHERE i.token_hash=?
         """, (_digest(token),)).fetchone()
         if not invitation or invitation["accepted_at"] is not None or invitation["expires_at"] <= now \
-                or invitation["organization_status"] != "active":
+                or invitation["organization_status"] != "active" or invitation["revoked"]:
             raise InvalidInvitation("Invitation is invalid or expired")
         existing = db.execute("SELECT id,status FROM users WHERE email=? COLLATE NOCASE",
                               (invitation["email"],)).fetchone()
@@ -766,10 +935,14 @@ def accept_invitation(token: str, display_name: str, password: Optional[str],
         name = _clean_label(display_name)
         user_id = str(uuid.uuid4())
     with connection(write=True) as db:
+        # Même transaction d'écriture (BEGIN IMMEDIATE) que la révocation : l'une des deux l'emporte, jamais les deux.
         current = db.execute("""
-            SELECT accepted_at,expires_at FROM invitations WHERE token_hash=?
+            SELECT i.accepted_at,i.expires_at,
+                   EXISTS(SELECT 1 FROM invitation_revocations r WHERE r.token_hash=i.token_hash) AS revoked
+            FROM invitations i WHERE i.token_hash=?
         """, (_digest(token),)).fetchone()
-        if not current or current["accepted_at"] is not None or current["expires_at"] <= time.time():
+        if not current or current["accepted_at"] is not None or current["expires_at"] <= time.time() \
+                or current["revoked"]:
             raise InvalidInvitation("Invitation is invalid or expired")
         org = db.execute("SELECT status FROM organizations WHERE id=?", (invitation["organization_id"],)).fetchone()
         if not org or org["status"] != "active":
@@ -786,8 +959,63 @@ def accept_invitation(token: str, display_name: str, password: Optional[str],
                    (user_id, invitation["organization_id"], invitation["role"], now))
         db.execute("UPDATE invitations SET accepted_at=?,accepted_user_id=? WHERE token_hash=?",
                    (now, user_id, _digest(token)))
+        _audit_tx(db, actor_id=user_id, action="auth.invitation_accept", request_id=request_id,
+                  organization_id=invitation["organization_id"], resource_type="invitation",
+                  resource_id=invitation_public_id(_digest(token)), details={"role": invitation["role"]})
         user = db.execute("SELECT id,email,display_name FROM users WHERE id=?", (user_id,)).fetchone()
     return {"user": dict(user), "organization_id": invitation["organization_id"]}
+
+
+def invitation_public_id(token_hash: str) -> str:
+    """Identifiant d'affichage d'une invitation : dérivé à sens unique de l'empreinte, qui n'est jamais exposée.
+    Calculable pour les invitations historiques, sans colonne ajoutée."""
+    return _digest("invitation-id:" + token_hash)[:24]
+
+
+def invitation_state(row: Any, now: float) -> str:
+    if row["accepted_at"] is not None:
+        return "accepted"
+    if row["revoked_at"] is not None:
+        return "revoked"
+    return "expired" if row["expires_at"] <= now else "pending"
+
+
+def revoke_invitation(principal: Principal, organization_id: str, invitation_id: str, *,
+                      request_id: Optional[str] = None) -> dict[str, Any]:
+    """Révoque une invitation encore valable et non utilisée (M06-L09-SEC, SEC-C).
+
+    Droits : administrateur de l'organisation (ou de la plateforme). Invitation inconnue ou d'une autre organisation :
+    `WorkspaceNotVisible` (404, rien n'est révélé). Acceptée, expirée ou déjà révoquée : `InvitationNotPending`.
+    La révocation, son audit et la vérification de l'état sont faits dans une seule transaction d'écriture, sérialisée
+    avec l'acceptation : l'état final est unique. L'invitation est conservée (historique) ; aucun compte ni accès
+    existant n'est touché."""
+    require_organization_admin(principal, organization_id)
+    if not isinstance(invitation_id, str) or not re.fullmatch(r"[0-9a-f]{24}", invitation_id):
+        raise WorkspaceNotVisible("Invitation not found")
+    now = time.time()
+    with connection(write=True) as db:
+        # Rôle revérifié DANS la transaction d'écriture : un rôle retiré pendant l'action est refusé.
+        _require_organization_admin_tx(db, principal, organization_id)
+        rows = db.execute("""
+            SELECT i.token_hash,i.email,i.role,i.expires_at,i.accepted_at,r.revoked_at
+            FROM invitations i LEFT JOIN invitation_revocations r ON r.token_hash=i.token_hash
+            WHERE i.organization_id=?
+        """, (organization_id,)).fetchall()
+        row = next((r for r in rows if invitation_public_id(r["token_hash"]) == invitation_id), None)
+        if row is None:
+            raise WorkspaceNotVisible("Invitation not found")
+        state = invitation_state(row, now)
+        if state != "pending":
+            raise InvitationNotPending(state)
+        db.execute("INSERT INTO invitation_revocations(token_hash,revoked_at,revoked_by) VALUES(?,?,?)",
+                   (row["token_hash"], now, principal.id))
+        try:
+            _insert_audit(db, actor_id=principal.id, action="membership.invitation_revoke", result="success",
+                          request_id=request_id, organization_id=organization_id, resource_type="invitation",
+                          resource_id=invitation_id, details={"role": row["role"], "state": "revoked"})
+        except sqlite3.Error as exc:
+            raise AuditUnavailable("Audit event could not be recorded; nothing was applied") from exc
+    return {"id": invitation_id, "email": row["email"], "role": row["role"], "status": "revoked", "revoked_at": now}
 
 
 def organization_members(principal: Principal, organization_id: str) -> list[dict[str, Any]]:
@@ -802,7 +1030,11 @@ def organization_members(principal: Principal, organization_id: str) -> list[dic
 
 
 def change_membership(principal: Principal, organization_id: str, user_id: str,
-                      role: Optional[str] = None, *, remove: bool = False) -> None:
+                      role: Optional[str] = None, *, remove: bool = False,
+                      request_id: Optional[str] = None) -> None:
+    """Change le rôle d'un membre ou retire son accès. Droit de l'auteur contrôlé avant puis revérifié dans la
+    transaction d'écriture (SEC-L09-D), règle du dernier administrateur dans la même transaction (M02), audit
+    `membership.role_change` / `membership.revoke` dans la même transaction (SEC-L09-E)."""
     require_organization_admin(principal, organization_id)
     if not remove and role is None:
         raise ValueError("A role is required")
@@ -811,6 +1043,7 @@ def change_membership(principal: Principal, organization_id: str, user_id: str,
         if ROLE_RANK[role] > ROLE_RANK["org_admin"]:
             raise PermissionDenied("Cannot grant a role above your own")
     with connection(write=True) as db:
+        _require_organization_admin_tx(db, principal, organization_id)
         target = db.execute("""
             SELECT m.role,u.status FROM memberships m JOIN users u ON u.id=m.user_id
             WHERE m.organization_id=? AND m.user_id=?
@@ -832,15 +1065,48 @@ def change_membership(principal: Principal, organization_id: str, user_id: str,
             db.execute("UPDATE memberships SET role=? WHERE organization_id=? AND user_id=?",
                        (next_role, organization_id, user_id))
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+        if remove:
+            _audit_tx(db, actor_id=principal.id, action="membership.revoke", request_id=request_id,
+                      organization_id=organization_id, resource_type="membership", resource_id=user_id)
+        else:
+            _audit_tx(db, actor_id=principal.id, action="membership.role_change", request_id=request_id,
+                      organization_id=organization_id, resource_type="membership", resource_id=user_id,
+                      details={"role": next_role})
 
 
-def disable_user(user_id: str) -> None:
+def disable_user(user_id: str, *, actor_id: Optional[str] = None, request_id: Optional[str] = None) -> None:
+    """Désactive un compte et ferme ses sessions. Avec `actor_id` (route HTTP) : rôle d'administrateur de plateforme
+    revérifié et audit `user.disable` dans la même transaction (SEC-L09-E)."""
     now = time.time()
     with connection(write=True) as db:
+        if actor_id is not None:
+            _require_platform_admin_tx(db, actor_id)
         changed = db.execute("UPDATE users SET status='disabled',updated_at=? WHERE id=?", (now, user_id)).rowcount
         if not changed:
             raise WorkspaceNotVisible("User not found")
         db.execute("DELETE FROM auth_sessions WHERE user_id=?", (user_id,))
+        if actor_id is not None:
+            _audit_tx(db, actor_id=actor_id, action="user.disable", request_id=request_id,
+                      resource_type="user", resource_id=user_id)
+
+
+def _insert_audit(db: sqlite3.Connection, *, actor_id: Optional[str], action: str, result: str,
+                  request_id: Optional[str] = None, organization_id: Optional[str] = None,
+                  workspace_slug: Optional[str] = None, resource_type: str = "http",
+                  resource_id: Optional[str] = None, reason_code: Optional[str] = None,
+                  details: Optional[dict[str, Any]] = None) -> None:
+    """Écrit un événement d'audit dans la transaction `db` de l'appelant (atomicité avec l'action tracée)."""
+    allowed_details = {k: str(v)[:80] for k, v in (details or {}).items()
+                       if k in {"role", "state", "status"} and v is not None}
+    db.execute("""
+        INSERT INTO audit_events(
+            event_id,occurred_at,request_id,actor_id,organization_id,workspace_slug,
+            action,resource_type,resource_id,result,reason_code,details_json
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+    """, (str(uuid.uuid4()), time.time(), request_id, actor_id, organization_id,
+          workspace_slug, action[:200], resource_type[:80], resource_id[:100] if resource_id else None,
+          result, reason_code[:80] if reason_code else None,
+          json.dumps(allowed_details, sort_keys=True, separators=(",", ":"))))
 
 
 def audit_event(*, actor_id: Optional[str], action: str, result: str,
@@ -848,18 +1114,11 @@ def audit_event(*, actor_id: Optional[str], action: str, result: str,
                 workspace_slug: Optional[str] = None, resource_type: str = "http",
                 resource_id: Optional[str] = None, reason_code: Optional[str] = None,
                 details: Optional[dict[str, Any]] = None) -> None:
-    allowed_details = {k: str(v)[:80] for k, v in (details or {}).items()
-                       if k in {"role", "state", "status"} and v is not None}
     with connection(write=True) as db:
-        db.execute("""
-            INSERT INTO audit_events(
-                event_id,occurred_at,request_id,actor_id,organization_id,workspace_slug,
-                action,resource_type,resource_id,result,reason_code,details_json
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (str(uuid.uuid4()), time.time(), request_id, actor_id, organization_id,
-              workspace_slug, action[:200], resource_type[:80], resource_id[:100] if resource_id else None,
-              result, reason_code[:80] if reason_code else None,
-              json.dumps(allowed_details, sort_keys=True, separators=(",", ":"))))
+        _insert_audit(db, actor_id=actor_id, action=action, result=result, request_id=request_id,
+                      organization_id=organization_id, workspace_slug=workspace_slug,
+                      resource_type=resource_type, resource_id=resource_id, reason_code=reason_code,
+                      details=details)
 
 
 def audit_events(principal: Principal, organization_id: str, *, limit: int = 100) -> list[dict[str, Any]]:

@@ -1,0 +1,112 @@
+{
+ "date": "2027-01-01T00:03:56.074Z",
+ "espace": "recette-l08-centre-de-donnees",
+ "js_ouverture": {
+  "modules": 17,
+  "brut_kio": 226.2,
+  "gzip_kio": 77.5,
+  "sous_150_kio": true
+ },
+ "premier_affichage_ms": {
+  "apercu": {
+   "mediane": 124,
+   "toutes": [
+    144,
+    124,
+    123
+   ]
+  },
+  "importer": {
+   "mediane": 124,
+   "toutes": [
+    124,
+    125,
+    124
+   ]
+  },
+  "qualite": {
+   "mediane": 129,
+   "toutes": [
+    133,
+    125,
+    129
+   ]
+  },
+  "historique": {
+   "mediane": 124,
+   "toutes": [
+    124,
+    124,
+    124
+   ]
+  }
+ },
+ "js_apres_donnees": {
+  "modules": 21,
+  "brut_kio": 378.6,
+  "gzip_kio": 124,
+  "ajoutes": [
+   "/assets/js/views/data.js",
+   "/assets/js/views/data_center.js",
+   "/assets/js/data_logic.js",
+   "/assets/js/inv_fields.js"
+  ]
+ },
+ "serveur_vu_du_navigateur_ms": {
+  "data/overview": [
+   71,
+   62,
+   71
+  ],
+  "data/imports": [
+   22,
+   22,
+   21
+  ],
+  "data-quality": [
+   22,
+   21,
+   36
+  ],
+  "versions": [
+   64,
+   38,
+   62,
+   39,
+   65,
+   40
+  ]
+ },
+ "navigations": [
+  {
+   "navigation": 1,
+   "tas_mio": 1.9,
+   "noeuds": 1162,
+   "ecouteurs": 28
+  },
+  {
+   "navigation": 10,
+   "tas_mio": 2.1,
+   "noeuds": 721,
+   "ecouteurs": 28
+  },
+  {
+   "navigation": 25,
+   "tas_mio": 2.2,
+   "noeuds": 1162,
+   "ecouteurs": 28
+  },
+  {
+   "navigation": 40,
+   "tas_mio": 2.2,
+   "noeuds": 721,
+   "ecouteurs": 28
+  }
+ ],
+ "derive_10_40": {
+  "tas_mio": 0.1,
+  "noeuds": 0,
+  "ecouteurs": 0
+ },
+ "erreurs_js": []
+}

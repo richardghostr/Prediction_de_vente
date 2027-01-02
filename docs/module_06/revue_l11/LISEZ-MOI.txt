@@ -1,0 +1,10 @@
+Horizon - revue graphique M06-L11 (SHA applicatif 45c9356, 02/01/2027)
+
+1. Decompresser l'archive dans un dossier.
+2. Ouvrir index.html dans un navigateur (double-clic). Aucun serveur, aucune connexion reseau.
+3. "Comment lire cette revue" explique les tailles (320 a 1920 px), les themes clair et sombre
+   et les trois parcours sans son : pilotage, approvisionnement, import.
+
+Donnees 100 % synthetiques (espaces QA, graines de recette M06). Aucun compte reel,
+aucun secret, aucune base de donnees. Les libelles suffixes "(l11d)" sont ceux des recettes
+automatiques. Captures automatiques d'Edge sans interface : ce n'est pas un test utilisateur.

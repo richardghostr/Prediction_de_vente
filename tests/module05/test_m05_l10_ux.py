@@ -16,7 +16,10 @@ from tests.module05.test_m05_l09_api import computed, env, stocked  # noqa: F401
 
 pytestmark = pytest.mark.filterwarnings("ignore::FutureWarning")
 ROOT = Path(__file__).resolve().parents[2]
-JS = (ROOT / "src/web/assets/js/views/stocks.js").read_text(encoding="utf-8")
+# M06-L05 : l'espace Approvisionner est réparti entre views/stocks.js (routeur) et views/stk/*.js ; ces gardes
+# statiques lisent l'ensemble, sans changer ce qu'elles vérifient.
+JS = "\n".join(f.read_text(encoding="utf-8") for f in [ROOT / "src/web/assets/js/views/stocks.js",
+                                                         *sorted((ROOT / "src/web/assets/js/views/stk").glob("*.js"))])
 CSS = (ROOT / "src/web/assets/app.css").read_text(encoding="utf-8")
 # jamais en mode simple : identifiants de lots, de défauts ou de décisions, règles internes, chemins de documents
 INTERNAL = re.compile(r"\b(H_F\d|L\d{2}(-[A-Z]+)?|STK-\d+|ML-\d+|REEL-[A-Z0-9]+|ING-\d+|SEC-\d+|D-M0\d-\d+|Z1|C5-D)\b"
@@ -86,9 +89,11 @@ def test_quantities_in_french_with_units_and_plurals():
 
 
 def test_chart_legend_without_color_and_text_alternative():
-    assert "Relevé réel (points)" in JS and "Stock projeté (tirets" in JS
-    assert "Voir les données du graphique" in JS and "jamais 0" in JS
+    # M06-L05 : légende en mots (relevé réel ≠ projection) et tableau équivalent complet « Voir en tableau »
+    # (charts.chartAlt) ; un relevé négatif ou une case absente n'est jamais remplacé par 0
+    assert "Relevé réel" in JS and "Stock projeté (prévision, pas une observation)" in JS
     charts = (ROOT / "src/web/assets/js/charts.js").read_text(encoding="utf-8")
+    assert "chartAlt(el, {" in JS and "Voir en tableau" in charts and "jamais remplacé par 0" in JS
     assert 'label: { show: false }' in charts and '"Rupture projetée"' in charts       # repères non superposés
     # recette L10-F (320 px) : étiquettes des repères verticaux à droite du trait, jamais sur les graduations
     for name in ('"Décision"', '"Rupture projetée"', '"Réception"'):

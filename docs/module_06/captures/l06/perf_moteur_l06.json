@@ -1,0 +1,225 @@
+{
+ "seed": 20261229,
+ "date": "2026-12-31T20:22:14",
+ "paliers": [
+  {
+   "references": 100,
+   "rows": 40000,
+   "days": 400,
+   "csv_mio": 2.1,
+   "premiere_ouverture_ms": 106,
+   "analyse_froid": {
+    "premier_ms": 11,
+    "mediane_ms": 11,
+    "max_ms": 11
+   },
+   "analyse_chaud": {
+    "premier_ms": 8,
+    "mediane_ms": 9,
+    "max_ms": 9
+   },
+   "comparaison_n1": {
+    "premier_ms": 10,
+    "mediane_ms": 9,
+    "max_ms": 9
+   },
+   "filtre_magasin": {
+    "premier_ms": 8,
+    "mediane_ms": 9,
+    "max_ms": 10
+   },
+   "filtre_recherche": {
+    "premier_ms": 6,
+    "mediane_ms": 6,
+    "max_ms": 6
+   },
+   "filtre_tableau": {
+    "premier_ms": 9,
+    "mediane_ms": 9,
+    "max_ms": 9
+   },
+   "tri_baisse": {
+    "premier_ms": 8,
+    "mediane_ms": 8,
+    "max_ms": 10
+   },
+   "dimension_serie": {
+    "premier_ms": 11,
+    "mediane_ms": 10,
+    "max_ms": 10
+   },
+   "chiffre_affaires": {
+    "premier_ms": 9,
+    "mediane_ms": 12,
+    "max_ms": 12
+   },
+   "annee_par_mois": {
+    "premier_ms": 16,
+    "mediane_ms": 11,
+    "max_ms": 13
+   },
+   "export_series_ms": {
+    "premier_ms": 17,
+    "mediane_ms": 8
+   },
+   "export_lignes": 90,
+   "json_ko": 15.4,
+   "json_ms": 0,
+   "pic_memoire_mio": 89,
+   "cible_analyse_2s": {
+    "pire_ms": 13,
+    "tenue": true
+   },
+   "cible_filtre_500ms": {
+    "pire_ms": 10,
+    "tenue": true
+   }
+  },
+  {
+   "references": 1000,
+   "rows": 400000,
+   "days": 400,
+   "csv_mio": 20.7,
+   "premiere_ouverture_ms": 838,
+   "analyse_froid": {
+    "premier_ms": 30,
+    "mediane_ms": 30,
+    "max_ms": 30
+   },
+   "analyse_chaud": {
+    "premier_ms": 17,
+    "mediane_ms": 17,
+    "max_ms": 18
+   },
+   "comparaison_n1": {
+    "premier_ms": 23,
+    "mediane_ms": 16,
+    "max_ms": 19
+   },
+   "filtre_magasin": {
+    "premier_ms": 12,
+    "mediane_ms": 12,
+    "max_ms": 14
+   },
+   "filtre_recherche": {
+    "premier_ms": 14,
+    "mediane_ms": 14,
+    "max_ms": 16
+   },
+   "filtre_tableau": {
+    "premier_ms": 14,
+    "mediane_ms": 14,
+    "max_ms": 17
+   },
+   "tri_baisse": {
+    "premier_ms": 14,
+    "mediane_ms": 15,
+    "max_ms": 16
+   },
+   "dimension_serie": {
+    "premier_ms": 22,
+    "mediane_ms": 23,
+    "max_ms": 27
+   },
+   "chiffre_affaires": {
+    "premier_ms": 16,
+    "mediane_ms": 15,
+    "max_ms": 17
+   },
+   "annee_par_mois": {
+    "premier_ms": 69,
+    "mediane_ms": 24,
+    "max_ms": 25
+   },
+   "export_series_ms": {
+    "premier_ms": 26,
+    "mediane_ms": 22
+   },
+   "export_lignes": 900,
+   "json_ko": 28.6,
+   "json_ms": 0,
+   "pic_memoire_mio": 256,
+   "cible_analyse_2s": {
+    "pire_ms": 30,
+    "tenue": true
+   },
+   "cible_filtre_500ms": {
+    "pire_ms": 17,
+    "tenue": true
+   }
+  },
+  {
+   "references": 10000,
+   "rows": 1800000,
+   "days": 180,
+   "csv_mio": 93.1,
+   "premiere_ouverture_ms": 3958,
+   "analyse_froid": {
+    "premier_ms": 132,
+    "mediane_ms": 132,
+    "max_ms": 132
+   },
+   "analyse_chaud": {
+    "premier_ms": 57,
+    "mediane_ms": 54,
+    "max_ms": 58
+   },
+   "comparaison_n1": {
+    "premier_ms": 59,
+    "mediane_ms": 60,
+    "max_ms": 64
+   },
+   "filtre_magasin": {
+    "premier_ms": 38,
+    "mediane_ms": 35,
+    "max_ms": 39
+   },
+   "filtre_recherche": {
+    "premier_ms": 33,
+    "mediane_ms": 31,
+    "max_ms": 35
+   },
+   "filtre_tableau": {
+    "premier_ms": 53,
+    "mediane_ms": 59,
+    "max_ms": 63
+   },
+   "tri_baisse": {
+    "premier_ms": 54,
+    "mediane_ms": 53,
+    "max_ms": 59
+   },
+   "dimension_serie": {
+    "premier_ms": 113,
+    "mediane_ms": 146,
+    "max_ms": 159
+   },
+   "chiffre_affaires": {
+    "premier_ms": 65,
+    "mediane_ms": 61,
+    "max_ms": 65
+   },
+   "annee_par_mois": {
+    "premier_ms": 293,
+    "mediane_ms": 84,
+    "max_ms": 90
+   },
+   "export_series_ms": {
+    "premier_ms": 198,
+    "mediane_ms": 193
+   },
+   "export_lignes": 9000,
+   "json_ko": 28.9,
+   "json_ms": 0,
+   "pic_memoire_mio": 908,
+   "cible_analyse_2s": {
+    "pire_ms": 159,
+    "tenue": true
+   },
+   "cible_filtre_500ms": {
+    "pire_ms": 63,
+    "tenue": true
+   }
+  }
+ ]
+}

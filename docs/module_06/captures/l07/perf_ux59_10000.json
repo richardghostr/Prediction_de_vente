@@ -1,0 +1,80 @@
+{
+ "seed": 20261229,
+ "date": "2026-12-31T22:13:41",
+ "paliers": [
+  {
+   "references": 10000,
+   "rows": 1800000,
+   "days": 180,
+   "csv_mio": 93.1,
+   "premiere_ouverture_lecteur_m03_ms": 6248,
+   "premiere_ouverture_ms": 4799,
+   "analyse_froid": {
+    "premier_ms": 213,
+    "mediane_ms": 213,
+    "max_ms": 213
+   },
+   "analyse_chaud": {
+    "premier_ms": 98,
+    "mediane_ms": 97,
+    "max_ms": 105
+   },
+   "comparaison_n1": {
+    "premier_ms": 100,
+    "mediane_ms": 99,
+    "max_ms": 102
+   },
+   "filtre_magasin": {
+    "premier_ms": 81,
+    "mediane_ms": 71,
+    "max_ms": 82
+   },
+   "filtre_recherche": {
+    "premier_ms": 66,
+    "mediane_ms": 85,
+    "max_ms": 86
+   },
+   "filtre_tableau": {
+    "premier_ms": 129,
+    "mediane_ms": 122,
+    "max_ms": 129
+   },
+   "tri_baisse": {
+    "premier_ms": 99,
+    "mediane_ms": 100,
+    "max_ms": 103
+   },
+   "dimension_serie": {
+    "premier_ms": 256,
+    "mediane_ms": 238,
+    "max_ms": 249
+   },
+   "chiffre_affaires": {
+    "premier_ms": 151,
+    "mediane_ms": 130,
+    "max_ms": 176
+   },
+   "annee_par_mois": {
+    "premier_ms": 470,
+    "mediane_ms": 168,
+    "max_ms": 174
+   },
+   "export_series_ms": {
+    "premier_ms": 557,
+    "mediane_ms": 536
+   },
+   "export_lignes": 9000,
+   "json_ko": 40.5,
+   "json_ms": 1,
+   "pic_memoire_mio": 908,
+   "cible_analyse_2s": {
+    "pire_ms": 249,
+    "tenue": true
+   },
+   "cible_filtre_500ms": {
+    "pire_ms": 129,
+    "tenue": true
+   }
+  }
+ ]
+}

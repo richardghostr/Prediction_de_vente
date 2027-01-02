@@ -23,6 +23,36 @@ jobs:
       - name: Tests (données synthétiques, sans les données réelles)
         run: python tests/run_pytest_redacted.py -q
 
+  # M06-L04 : audit automatique d'accessibilité et de responsive sur l'application réelle (serveur isolé, données
+  # synthétiques, Chrome sans interface par CDP, sans dépendance npm) ; contrôles négatifs d'abord.
+  ui-a11y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r requirements.lock
+      - name: Tests de l'interface (Node, sans navigateur)
+        run: node --test tests/web/*.test.mjs
+      - name: Audit accessibilité et responsive (contrôles négatifs, puis 180 configurations)
+        env:
+          HORIZON_BROWSER_NO_SANDBOX: "1"
+        run: python tests/e2e/run_ui_audit.py --out ui-a11y.json
+      - name: Rapport d'audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-a11y
+          path: ui-a11y.json
+          if-no-files-found: ignore
+
   windows-training:
     runs-on: windows-latest
     env:

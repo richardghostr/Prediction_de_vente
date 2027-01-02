@@ -1,0 +1,201 @@
+{
+ "tag": "b5",
+ "espace": "recette-l10-supermarche-2",
+ "etapes": [
+  {
+   "etape": 1,
+   "label": "liste initiale : codes vendus lus (pagination serveur, 200 par page)",
+   "ok": true,
+   "detail": {
+    "codes_vendus": 7,
+    "version": {
+     "id": "cv-20270101T135758761389Z-e9bf29",
+     "published_at": "2027-01-01T13:57:58Z",
+     "active": true,
+     "intent": "reactivate",
+     "references": 9
+    }
+   }
+  },
+  {
+   "etape": 2,
+   "label": "lectures M03/M04/M05/journal/analyses stables entre deux lectures",
+   "ok": true,
+   "detail": {
+    "m03_version": "040e209c1b3aa142",
+    "m04_previsions": "200:5b5656f5c16ddc5c",
+    "m05_recommandations": "200:14fde19d9a64c944",
+    "m05_journal": "200:d5f78f10bd276c08",
+    "analyses": "96cc70b6ad784a67",
+    "dataset_version_id": "dsv-ee5ebf1a88d9c61c9df19edc"
+   }
+  },
+  {
+   "etape": 3,
+   "label": "1. dépôt : colonnes proposées en mots, jamais appliquées d'office",
+   "ok": true,
+   "detail": {
+    "product_id": "Code article",
+    "label": "Désignation",
+    "department": "Univers",
+    "aisle": "Rayon",
+    "family": "Famille",
+    "brand": "Marque"
+   }
+  },
+  {
+   "etape": 4,
+   "label": "2-4. vérification et aperçu recalculés par le serveur",
+   "ok": true,
+   "detail": {
+    "matched_sales": 6,
+    "not_in_sales": 2,
+    "sold_unclassified_after": 0,
+    "added": 0
+   }
+  },
+  {
+   "etape": 5,
+   "label": "5. publication explicite : version créée",
+   "ok": true,
+   "detail": "cv-20270101T140257864198Z-7759ea"
+  },
+  {
+   "etape": 6,
+   "label": "PARITÉ : ventes M03, prévisions M04, recommandations et journal M05, nombres des analyses inchangés",
+   "ok": true,
+   "detail": {
+    "avant": {
+     "m03_version": "040e209c1b3aa142",
+     "m04_previsions": "200:5b5656f5c16ddc5c",
+     "m05_recommandations": "200:14fde19d9a64c944",
+     "m05_journal": "200:d5f78f10bd276c08",
+     "analyses": "96cc70b6ad784a67",
+     "dataset_version_id": "dsv-ee5ebf1a88d9c61c9df19edc"
+    },
+    "apres": {
+     "m03_version": "040e209c1b3aa142",
+     "m04_previsions": "200:5b5656f5c16ddc5c",
+     "m05_recommandations": "200:14fde19d9a64c944",
+     "m05_journal": "200:d5f78f10bd276c08",
+     "analyses": "96cc70b6ad784a67",
+     "dataset_version_id": "dsv-ee5ebf1a88d9c61c9df19edc"
+    }
+   }
+  },
+  {
+   "etape": 7,
+   "label": "analyses : chaque classification partitionne le total (non classés compris), version nommée",
+   "ok": true,
+   "detail": {
+    "total": 1842.0,
+    "par_dimension": {
+     "department": [
+      1842.0,
+      3,
+      true
+     ],
+     "aisle": [
+      1842.0,
+      2,
+      true
+     ],
+     "family": [
+      1842.0,
+      5,
+      true
+     ],
+     "brand": [
+      1842.0,
+      4,
+      true
+     ]
+    }
+   }
+  },
+  {
+   "etape": 8,
+   "label": "navigation agrégé → détail : rayon → familles (somme = rayon)",
+   "ok": true,
+   "detail": {
+    "rayon": "Crèmerie",
+    "valeur": 1212.0,
+    "familles": 3
+   }
+  },
+  {
+   "etape": 9,
+   "label": "reclassification A → B : l'écart du produit passe de A à B, aucune variation créée ; ancienne version relisible à l'identique",
+   "ok": true,
+   "detail": {
+    "produit": "BEURRE",
+    "de": "Fromages",
+    "vers": "Cafés",
+    "ecart_produit": -32.0
+   }
+  },
+  {
+   "etape": 10,
+   "label": "rôles : lecteur lit, n'exporte pas, n'importe pas, ne réactive pas ; autre organisation : 404",
+   "ok": true,
+   "detail": {
+    "lecteur": [
+     200,
+     403,
+     403,
+     403
+    ],
+    "autre_organisation": [
+     404,
+     404,
+     404
+    ]
+   }
+  },
+  {
+   "etape": 11,
+   "label": "CSRF exigé sur une écriture du référentiel",
+   "ok": true,
+   "detail": "403"
+  },
+  {
+   "etape": 12,
+   "label": "export : reproductible octet pour octet, formules neutralisées, codes tels quels",
+   "ok": true,
+   "detail": {
+    "octets": 902
+   }
+  },
+  {
+   "etape": 13,
+   "label": "export d'analyse : version du référentiel nommée",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "etape": 14,
+   "label": "fiche produit : identité, classification, magasins, historique (ancienne famille → Cafés), liens sans calcul",
+   "ok": true,
+   "detail": {
+    "magasins": 1,
+    "historique": 7
+   }
+  },
+  {
+   "etape": 15,
+   "label": "réactivation = nouvelle version (contenu de v1) ; aperçu antérieur refusé (409 aperçu périmé) ; historique complet",
+   "ok": true,
+   "detail": {
+    "versions": 10
+   }
+  },
+  {
+   "etape": 16,
+   "label": "PARITÉ finale M03/M04/M05/journal/analyses",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "ok": 16,
+ "total": 16
+}

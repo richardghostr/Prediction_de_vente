@@ -35,7 +35,10 @@ rien pour M06.
 
 ## 3. Dette UX transmise (constatée, non corrigée en M05)
 
-- **L10-10** : à 320 px, un bouton de la vue d'ensemble dépasse légèrement de sa carte.
+- ~~**L10-10**~~ : **résolu en L10-BIS** (`RAPPORT_L10_BIS.md` §6 : règle CSS de repli des boutons de carte, de
+  fiche et de dialogue, `src/web/assets/app.css` « L10-BIS (L10-10) » ; contrôle `componentOverflow()`, recette
+  navigateur 86/86). Correctif revérifié dans le code courant en M06-L01 ; la mention initiale « constatée, non
+  corrigée » était antérieure à L10-BIS (rectification documentaire du 28/12/2026, aucun résultat modifié).
 - **R-L10-9** : la règle Z1 reste visible dans l'onglet Prévisions (M04).
 - **Ancien `stock_90`** : il reste en mode expert sous un libellé explicite (STK-02, 03 et 08 sont confinés). Son
   retrait ou sa migration revient à M06, avec une décision explicite.

@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import io
 import json
+import os
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -30,6 +31,7 @@ from src.inventory import position as P
 from src.inventory import recommend as R
 from src.inventory import store as ST
 from src.inventory import temporal as T
+from src.workspace.display_labels import display_labels
 
 PERISHABLE_SOON_DAYS = 7            # paramètre d'affichage publié (« proche de la péremption ») ; aucun seuil caché
 LEAD_MIN_N = 5                      # effectif minimal pour décrire la variabilité d'un délai observé
@@ -38,6 +40,17 @@ FLAGS = ("rupture", "rupture_avant_livraison", "surstock", "retard", "donnees_ma
 SORTS = ("attention", "produit", "magasin", "couverture", "niveau")
 _cache: "OrderedDict[Tuple, Dict[str, Any]]" = OrderedDict()
 _lock = threading.Lock()
+# Ventes récentes par référence (fenêtre de la fiche) : lecture des ventes une fois par version de données, de
+# configuration et de date d'observation, au lieu d'une lecture complète à chaque fiche (M06-L05 §14). Copie fidèle
+# des lignes lues par `load_sales`, sans calcul ; quatre entrées au plus.
+_sales_cache: "OrderedDict[Tuple, Dict[Tuple[str, str], List[Dict[str, Any]]]]" = OrderedDict()
+SALES_WINDOW_DAYS = 56
+_sales_load = threading.Lock()                          # une seule lecture des ventes à la fois (jamais deux en double)
+# M06-L06-A (UX-52) : tables d'inventaire lues une fois par état du manifeste. Les lots publiés sont immuables
+# (`store.import_table` n'écrit jamais dans un lot existant) : l'empreinte du manifeste (liste et empreintes des lots)
+# identifie exactement le contenu. Chaque appel reçoit des COPIES : un appelant ne peut pas altérer le cache.
+_frames_cache: "OrderedDict[Tuple[str, str], Dict[str, Optional[pd.DataFrame]]]" = OrderedDict()
+FRAMES_CACHE_MAX = 4
 
 
 class ViewError(ValueError):
@@ -50,6 +63,67 @@ def invalidate(slug: str) -> None:
     with _lock:
         for k in [k for k in _cache if k[1] == slug]:
             _cache.pop(k, None)
+        for k in [k for k in _sales_cache if k[0] == slug]:
+            _sales_cache.pop(k, None)
+        _frames_cache.clear()                           # clé = chemin + manifeste : vider tout reste exact et simple
+
+
+def _config_digest(ws) -> str:
+    """Empreinte des fichiers qui gouvernent `load_sales` (configuration, réglages) : toute modification change la clé."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in ("pipeline.yaml", "settings.yaml"):
+        f = Path(ws.path) / name
+        h.update(name.encode())
+        h.update(f.read_bytes() if f.exists() else b"-")
+    return h.hexdigest()
+
+
+def _recent_sales(ws, t: Optional[pd.Timestamp]) -> Dict[Tuple[str, str], List[Dict[str, Any]]]:
+    """Ventes des `SALES_WINDOW_DAYS` jours qui précèdent `t` (toutes les ventes connues si `t` est inconnu), par
+    référence, telles que `load_sales` les publie."""
+    key = (ws.slug, _dsv(ws), _config_digest(ws), str(t))
+    with _lock:
+        hit = _sales_cache.get(key)
+        if hit is not None:
+            _sales_cache.move_to_end(key)
+            return hit
+    with _sales_load:
+        with _lock:
+            hit = _sales_cache.get(key)
+        return hit if hit is not None else _load_recent_sales(ws, t, key)
+
+
+def _load_recent_sales(ws, t, key) -> Dict[Tuple[str, str], List[Dict[str, Any]]]:
+    from src.data.load import load_sales
+    cfg = ws.config()
+    df = load_sales(cfg).df
+    d, y = cfg.data.date_col, cfg.data.target
+    if t is not None:
+        df = df[(df[d] < t) & (df[d] >= t - pd.Timedelta(days=SALES_WINDOW_DAYS))]
+    out: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for s, p, day, v in zip(df["store_id"].astype(str), df["product_id"].astype(str), df[d], df[y]):
+        out.setdefault((s, p), []).append({"date": str(day.date()), "quantity": _num(v)})
+    with _lock:
+        _sales_cache[key] = out
+        while len(_sales_cache) > 4:
+            _sales_cache.popitem(last=False)
+    return out
+
+
+def _prefetch_sales(ws, t) -> None:
+    """Prépare en tâche de fond les ventes récentes de la file affichée, pour que la première fiche ouverte ne
+    paie pas la lecture complète des ventes. Une erreur ici n'a aucun effet : la fiche relira elle-même.
+    `HORIZON_INVENTORY_PREFETCH=0` la désactive (tests)."""
+    if os.environ.get("HORIZON_INVENTORY_PREFETCH", "1") == "0":
+        return
+
+    def run():
+        try:
+            _recent_sales(ws, t)
+        except Exception:
+            pass
+    threading.Thread(target=run, name="horizon-inv-sales", daemon=True).start()
 
 
 def _now() -> str:
@@ -71,12 +145,30 @@ def _dsv(ws) -> Optional[str]:
     return (V.read_current(ws.path) or {}).get("dataset_version_id")
 
 
+def _manifest_digest(ws) -> str:
+    import hashlib
+    f = Path(ws.path) / ST.MANIFEST
+    return hashlib.sha256(f.read_bytes() if f.exists() else b"-").hexdigest()
+
+
 def _frames(ws) -> Dict[str, Optional[pd.DataFrame]]:
-    out = {}
-    for k in C.TABLES:
-        f = ST.read(ws.path, k)
-        out[k] = f if f is not None and not f.empty else None
-    return out
+    key = (str(Path(ws.path).resolve()), _manifest_digest(ws))
+    with _lock:
+        hit = _frames_cache.get(key)
+        if hit is not None:
+            _frames_cache.move_to_end(key)
+    if hit is None:
+        hit = {}
+        for k in C.TABLES:
+            f = ST.read(ws.path, k)
+            hit[k] = f if f is not None and not f.empty else None
+        # le manifeste a-t-il changé pendant la lecture ? alors ne rien garder (lecture rejouée au prochain appel)
+        if _manifest_digest(ws) == key[1]:
+            with _lock:
+                _frames_cache[key] = hit
+                while len(_frames_cache) > FRAMES_CACHE_MAX:
+                    _frames_cache.popitem(last=False)
+    return {k: (None if f is None else f.copy()) for k, f in hit.items()}
 
 
 def _series_units(ws) -> Dict[Tuple[str, str], str]:
@@ -237,10 +329,14 @@ def _build_index(ws, organization_id: str, rec) -> Dict[str, Any]:
             fr = pj.get("first_risk_date")
             row["coverage_days"] = int((pd.Timestamp(fr) - t).days) if fr and t is not None else None
             row["overstock"] = any(w.get("code") == "surstock_possible" for w in r.get("warnings") or [])
+            row["series_key"] = r.get("series_key")
         else:
             row.update(level=None, level_text="Non calculée", situation=None, situation_text=None, proposal=None,
                        primary_reason=None, first_risk_date=None, risk_before_receipt=None, coverage_days=None,
-                       overstock=None, supplier_id=None)
+                       overstock=None, supplier_id=None, series_key=None)
+        # M06-L05 : fraîcheur du relevé telle que PUBLIÉE par le calcul (motif `releve_trop_ancien`) ; aucun seuil ici
+        row["stock_freshness"] = ("inconnu" if row["available"] is None else "ancien" if r and any(
+            (x or {}).get("code") == "releve_trop_ancien" for x in r.get("reasons") or []) else "utilisable")
         flags = []
         if row["available"] is not None and row["available"] <= 0:
             flags.append("rupture")
@@ -313,7 +409,7 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
     out = [ind("references", "Références suivies", n, n)]
     out.append(ind("rupture", "En rupture", sum("rupture" in r["flags"] for r in with_stock), len(with_stock),
                    None if with_stock else "aucun relevé de stock", "rupture"))
-    out.append(ind("rupture_avant_livraison", "Rupture projetée avant livraison",
+    out.append(ind("rupture_avant_livraison", "Rupture projetée avant réception",
                    sum("rupture_avant_livraison" in r["flags"] for r in with_rec), len(with_rec),
                    None if with_rec else "recommandations non calculées", "rupture_avant_livraison"))
     out.append(ind("surstock", "Surstock possible", sum(bool(r["overstock"]) for r in with_rec), len(with_rec),
@@ -356,13 +452,47 @@ def summary(ws, organization_id: str) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------ liste
+FOLLOW_STATES = ("a_traiter", "declaree", "sans_decision")
+FRESH_STATES = ("inconnu", "ancien", "utilisable")
+
+
+def follow_states(ws, organization_id: str, rec, actor: Optional[str]) -> Dict[str, Dict[str, Any]]:
+    """M06-L05 (présentation, non scientifique) : état du suivi de chaque série du jeu COURANT, lu dans le journal M05.
+    `follow` = retour en vigueur (« sans_reponse » si aucun retour, « sans_decision » si le jeu n'est pas figé) ;
+    `seen` = fiche déjà consultée par CET utilisateur pour ce jeu. Consulter n'est pas traiter."""
+    from src.inventory import journal as J
+    if not rec:
+        return {}
+    sid = rec.get("set_id")
+    body = J._load_set(ws.path, sid) if sid else None
+    if not isinstance(body, dict) or body.get("organization_id") != organization_id:
+        return {}
+    ids = {d["decision_id"]: d["series_key"] for d in body.get("decisions") or []}
+    evs = [e for e in J.events(ws.path, organization_id)["events"] if e.get("decision_id") in ids]
+    fb = J.effective_feedback(evs)
+    seen = {e["decision_id"] for e in evs if e["type"] == "consultation" and actor and e.get("actor") == actor}
+    return {sk: {"follow": (fb.get(did) or {}).get("status", "sans_reponse"), "seen": did in seen,
+                 "decision_id": did} for did, sk in ids.items()}
+
+
 def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=None, flag=None,
-          sort="attention", page=1, size=50) -> Dict[str, Any]:
+          sort="attention", page=1, size=50, state=None, seen=None, fresh=None, actor=None) -> Dict[str, Any]:
     if sort not in SORTS:
         raise ViewError("tri_inconnu", "Tri inconnu.", 422)
     if flag is not None and flag not in FLAGS:
         raise ViewError("filtre_inconnu", "Filtre inconnu.", 422)
-    rows = _index(ws, organization_id)["rows"]
+    if state is not None and state not in FOLLOW_STATES:
+        raise ViewError("filtre_inconnu", "Filtre de suivi inconnu.", 422)
+    if fresh is not None and fresh not in FRESH_STATES:
+        raise ViewError("filtre_inconnu", "Filtre de fraîcheur inconnu.", 422)
+    if seen is not None and seen not in ("oui", "non"):
+        raise ViewError("filtre_inconnu", "Filtre de consultation inconnu.", 422)
+    ix = _index(ws, organization_id)
+    _prefetch_sales(ws, pd.Timestamp(ix["reference_date"]) if ix["reference_date"] else None)
+    fs = follow_states(ws, organization_id, ix["rec"], actor)
+    # copie superficielle : l'index en cache n'est jamais modifié
+    rows = [dict(r, follow=(fs.get(r.get("series_key")) or {}).get("follow", "sans_decision"),
+                 seen=bool((fs.get(r.get("series_key")) or {}).get("seen"))) for r in ix["rows"]]
     if q:
         ql = q.strip().lower()
         rows = [r for r in rows if ql in r["product_id"].lower() or ql in r["store_id"].lower()]
@@ -374,6 +504,16 @@ def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=
         rows = [r for r in rows if (r["level"] or "aucun") == level]
     if flag:
         rows = [r for r in rows if flag in r["flags"]]
+    if state == "a_traiter":
+        rows = [r for r in rows if r["follow"] == "sans_reponse"]
+    elif state == "declaree":
+        rows = [r for r in rows if r["follow"] not in ("sans_reponse", "sans_decision")]
+    elif state == "sans_decision":
+        rows = [r for r in rows if r["follow"] == "sans_decision"]
+    if fresh:
+        rows = [r for r in rows if r["stock_freshness"] == fresh]
+    if seen:
+        rows = [r for r in rows if r["seen"] == (seen == "oui")]
     key = {"attention": lambda r: (-r["attention"], r["product_id"], r["store_id"]),
            "produit": lambda r: (r["product_id"], r["store_id"]),
            "magasin": lambda r: (r["store_id"], r["product_id"]),
@@ -382,12 +522,19 @@ def items(ws, organization_id: str, *, q=None, store=None, supplier=None, level=
     rows = sorted(rows, key=key)
     total = len(rows)
     start = (page - 1) * size
-    all_rows = _index(ws, organization_id)["rows"]
-    facets = {"stores": sorted({r["store_id"] for r in all_rows})[:500],
-              "suppliers": sorted({r["supplier_id"] for r in all_rows if r.get("supplier_id")})[:500]}
-    return {"total": total, "page": page, "size": size, "pages": max(1, -(-total // size)),
-            "rows": rows[start:start + size], "facets": facets, "flags": list(FLAGS), "sorts": list(SORTS),
-            "reference_date": _index(ws, organization_id)["reference_date"]}
+    all_rows = ix["rows"]
+    stores = sorted({r["store_id"] for r in all_rows})
+    sups = sorted({r["supplier_id"] for r in all_rows if r.get("supplier_id")})
+    facets = {"stores": stores[:500], "suppliers": sups[:500],
+              "stores_total": len(stores), "suppliers_total": len(sups)}
+    return {"total": total, "population": len(all_rows), "page": page, "size": size,
+            "pages": max(1, -(-total // size)), "rows": rows[start:start + size], "facets": facets,
+            "flags": list(FLAGS), "sorts": list(SORTS), "states": list(FOLLOW_STATES), "fresh": list(FRESH_STATES),
+            "set_id": (ix["rec"] or {}).get("set_id"), "reference_date": ix["reference_date"],
+            # M06-L11 : même état que la fiche et le résumé ; une proposition d'un jeu non actuel n'est jamais actuelle
+            "stale": R.staleness(ws, ix["rec"]) if ix["rec"] else None,
+            "order_note": "Ordre « Priorité » : ruptures et ruptures projetées d'abord, puis retards, péremption et "
+                          "propositions (règle fixe publiée, aucun score statistique) ; à égalité, produit puis magasin."}
 
 
 # ------------------------------------------------------------------------------------------------ fiche
@@ -415,6 +562,9 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
         st = T.order_lines_as_of(lines, frames.get("receipt"), t)
         g = st[(st["store_id"].astype(str) == store) & (st["product_id"].astype(str) == product)]
         for r in g.to_dict("records"):
+            # M06-L06 : le moteur publie `received_known` (somme des réceptions connues à t) ; la fiche l'expose sous
+            # `received` (auparavant jamais renseigné : « Reçu » s'affichait « inconnue » malgré une réception connue)
+            r = {**r, "received": r.get("received_known")}
             orders.append({k: (str(v.date()) if isinstance(v, pd.Timestamp) else _num(v) if isinstance(
                 v, (float, np.floating)) else v) for k, v in r.items()
                 if k in ("order_id", "line_id", "supplier_id", "ordered_quantity", "received", "remaining",
@@ -422,16 +572,8 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
     rec = ix["rec"]
     r = next((x for x in (rec or {}).get("recommendations", []) if x["store_id"] == store and
               x["product_id"] == product), None)
-    sales = []
     try:
-        from src.data.load import load_sales
-        cfg = ws.config()
-        df = load_sales(cfg).df
-        g = df[(df["store_id"].astype(str) == store) & (df["product_id"].astype(str) == product)]
-        if t is not None:
-            g = g[(g[cfg.data.date_col] < t) & (g[cfg.data.date_col] >= t - pd.Timedelta(days=56))]
-        sales = [{"date": str(d.date()), "quantity": _num(v)} for d, v in zip(g[cfg.data.date_col],
-                                                                              g[cfg.data.target])]
+        sales = [dict(x) for x in _recent_sales(ws, t).get((store, product), [])]
     except Exception:
         sales = []
     missing = []
@@ -439,9 +581,25 @@ def item(ws, organization_id: str, store: str, product: str) -> Dict[str, Any]:
         missing = [x for x in r.get("reasons") or [] if x.get("missing")]
     elif row["available"] is None:
         missing.append(R._reason("stock_inconnu"))
+    # M06-L05 (présentation) : jours d'ouverture DÉCLARÉS sur la fenêtre projetée, tels que connus à t (même règle que
+    # la projection, `position._calendar`) ; un jour absent reste inconnu. Mode de rupture : celui du jeu calculé.
+    opening = {}
+    days = (r or {}).get("projection_days") or []
+    if t is not None and days:
+        cal = P._calendar(frames.get("calendar"), t, "ouverture")
+        for d in days:
+            st_ = cal.get((store, pd.Timestamp(d["date"]).normalize()))
+            if st_ is not None:
+                opening[d["date"]] = st_
+    mode_text = ((rec or {}).get("settings") or {}).get("text") or ""
+    stock_mode = None if not rec else ("commandes_en_attente" if "commandes en attente" in mode_text
+                                       else "ventes_perdues")
     return {"item": row, "reference_date": ix["reference_date"], "snapshots": history, "orders": orders,
-            "sales_recent": sales, "recommendation": r, "missing": missing,
+            "sales_recent": sales, "recommendation": r, "missing": missing, "opening": opening,
+            "stock_mode": stock_mode,
             "stale": R.staleness(ws, rec) if rec else None,
+            # M06-L11 : libellés d'affichage du fichier de ventes (jamais inventés) ; le code reste la clé
+            "labels": display_labels(ws.path, store, product),
             "chart_note": "Observations : relevés de stock réels seulement (aucun historique reconstitué). "
                           "Projection : stock projeté à partir de la prévision, distinct des observations."}
 
@@ -490,8 +648,18 @@ def suppliers(ws, organization_id: str) -> Dict[str, Any]:
             d["observed_lead"] = {"n": int(len(o)), "mediane": float(np.median(o)), "min": float(o.min()),
                                   "max": float(o.max()), "q25": float(np.quantile(o, .25)),
                                   "q75": float(np.quantile(o, .75)), "statut": "mesuré"}
+        # M06-L05 (présentation) : décomptes tirés de l'index des références (aucune note, aucune distribution)
+        mine = [r for r in ix["rows"] if r.get("supplier_id") == s]
+        d["references"] = len(mine)
+        d["references_missing_info"] = sum("donnees_manquantes" in r["flags"] or "a_examiner" in r["flags"]
+                                           for r in mine)
+        d["references_late"] = sum("retard" in r["flags"] for r in mine)
+        oc = frames.get("order_constraint")
+        d["constraints_declared"] = (int((oc["supplier_id"].astype(str) == s).sum())
+                                     if oc is not None and not oc.empty else 0)
         out.append(d)
     return {"reference_date": ix["reference_date"], "suppliers": out,
+            "unassigned_references": sum(1 for r in ix["rows"] if not r.get("supplier_id")),
             "note": "Aucune note de fournisseur : seulement des faits datés et leurs effectifs."}
 
 
@@ -784,6 +952,10 @@ def simulate(ws, organization_id: str, body: Mapping[str, Any]) -> Dict[str, Any
                                         scen_days["sellable_end"])] if scen_days is not None else [],
             "cost": cost or {"status": "inconnu", "purchase": None, "currency": None},
             "waste": {"status": "non_calculable", "reason": "durées de vie et lots non simulés dans ce scénario"},
+            # M06-L06-A : la base comparée est nommée (jamais « le calcul » sans précision)
+            "reference": {"kind": "sans_nouvelle_commande", "label": "Sans nouvelle commande",
+                          "text": "projection à partir du dernier relevé et des commandes déjà connues, sans la "
+                                  "commande simulée ni la proposition (ventes perdues, réceptions avant ventes)"},
             "policy_alternatives": [],
             "policy_note": "Aucune politique alternative n'est qualifiée (L08-B) : seule la politique de référence "
                            "est simulée.",
@@ -792,6 +964,9 @@ def simulate(ws, organization_id: str, body: Mapping[str, Any]) -> Dict[str, Any
 
 
 # ------------------------------------------------------------------------------------------------ export
+STATUS_LABEL = {"perimee": "périmé", "historique": "historique", "actuelle": "actuel"}
+
+
 def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
     """CSV protégé contre les formules. Une proposition non qualifiée ne remplit jamais une colonne de quantité ;
     l'export porte la mention « aide à la décision, pas un bon de commande »."""
@@ -802,9 +977,14 @@ def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
         if doc is None or doc.get("organization_id") != organization_id:
             raise ViewError("aucune_recommandation", "Aucune recommandation calculée.", 409)
         st = R.staleness(ws, doc)
-        head = ["Magasin", "Produit", "Unité", "Niveau", "Situation", "Besoin théorique",
-                "Quantité proposée (niveau A seulement)", "Motif principal", "Date de décision", "Jeu",
-                "Empreinte"]
+        status = st["freshness"]["status"]
+        # M06-L11 : l'état du jeu est porté par l'en-tête de la quantité ET par chaque ligne (un tri ou un filtre
+        # dans un tableur ne le fait pas disparaître) ; la valeur historique reste exportée
+        qty_head = ("Quantité proposée (niveau A seulement)" if st["freshness"]["actionable"] else
+                    f"Quantité calculée le {doc['decision_date']} (jeu {STATUS_LABEL.get(status, status)} : "
+                    "non utilisable comme décision actuelle)")
+        head = ["Magasin", "Produit", "Unité", "Niveau", "Situation", "Besoin théorique", qty_head,
+                "Motif principal", "Date de décision", "Jeu", "Empreinte", "État du jeu"]
         buf.write(";".join(head) + "\n")
         for r in doc["recommendations"]:
             qn = (r.get("quantities") or {})
@@ -812,7 +992,7 @@ def export(ws, organization_id: str, kind: str) -> Tuple[str, str]:
             cells = [r["store_id"], r["product_id"], r.get("unit") or "inconnue", r["level"], r["situation_text"],
                      "" if qn.get("theoretical_need") is None else qn.get("theoretical_need"),
                      "" if prop is None else prop, (r.get("primary_reason") or {}).get("text") or "",
-                     doc["decision_date"], doc["set_id"], r.get("digest") or ""]
+                     doc["decision_date"], doc["set_id"], r.get("digest") or "", status]
             buf.write(";".join(safe_cell(c).replace(";", ",") for c in cells) + "\n")
         buf.write(safe_cell("Aide à la décision : ce document n'est pas un bon de commande. "
                             + ("JEU PÉRIMÉ : " + ", ".join(st["changes"]) if st["stale"] else

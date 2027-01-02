@@ -1,0 +1,49 @@
+/* Styles communs des graphiques (valeurs de séries validées par validate_palette.js, voir DESIGN_SYSTEM_PROPOSE.md §3).
+   Chaque direction ne fournit que ses surfaces et ses encres ; les séries restent les mêmes rôles. */
+:root { --s1: #257de0; --s2: #f47230; --sim: #4a4f57; --band: rgba(244, 114, 48, .16); --future: rgba(20, 30, 50, .035); }
+:root[data-theme="dark"] { --s1: #338ced; --s2: #e76624; --sim: #c7cbd2; --band: rgba(231, 102, 36, .22); --future: rgba(255, 255, 255, .035); }
+.hzc { position: relative; }
+.hzc-plot { position: relative; border-radius: 6px; outline-offset: 3px; }
+.hzc-svg { display: block; overflow: visible; }
+.hzc-grid { stroke: var(--grid); stroke-width: 1; }
+.hzc-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hzc-future { fill: var(--future); }
+.hzc-today { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.hzc-today-l { fill: var(--muted); font-size: 11px; }
+.hzc-band { fill: var(--band); stroke: none; }
+.hzc-l1 { fill: none; stroke: var(--s1); stroke-width: 2; stroke-linejoin: round; }
+.hzc-l2 { fill: none; stroke: var(--s2); stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; }
+.hzc-sim { fill: none; stroke: var(--sim); stroke-width: 2; stroke-dasharray: 1.5 3.5; stroke-linecap: round; }
+.hzc-end { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+.hzc-cross { stroke: var(--ink); stroke-width: 1; opacity: .35; }
+.hzc-tip { position: absolute; pointer-events: none; background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); min-width: 170px; z-index: 3; }
+.hzc-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.hzc-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--s1); vertical-align: middle; margin-right: 6px; }
+.hzc-legend i.k2 { border-top: 2px dashed var(--s2); }
+.hzc-legend i.k2.solid { border-top-style: solid; border-top-width: 6px; border-radius: 2px; }
+.hzc-legend i.kb { height: 10px; border: 0; background: var(--band); border-radius: 2px; }
+.hzc-legend i.ks { border-top: 2px dotted var(--sim); }
+.hzc-none { font-style: italic; }
+.hzc-tbtn { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; min-height: 28px; }
+.hzc-t { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.hzc-t caption { text-align: left; color: var(--muted); padding: 4px 0; }
+.hzc-t th, .hzc-t td { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.hzc-t th[scope=row], .hzc-t thead th:first-child { text-align: left; font-weight: 500; }
+.hzc-table { max-height: 300px; overflow: auto; }
+.hzc-bars { display: grid; gap: 2px; }
+.hzc-bar { display: grid; grid-template-columns: minmax(90px, 32%) 1fr 84px; gap: 10px; align-items: center; background: none; border: 0;
+  border-radius: 6px; padding: 5px 6px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; min-height: 36px; }
+.hzc-bar:hover { background: var(--hover); }
+.hzc-bl { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hzc-bt { display: grid; gap: 2px; }
+.hzc-ba, .hzc-bb { display: block; height: 7px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
+.hzc-bb { background: var(--prev, #8a93a3); }
+.hzc-legend i.kp { border-top: 6px solid var(--prev, #8a93a3); border-radius: 2px; }
+.hzc-bv { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.hzc-bv span { color: var(--muted); }
+.hzc-spark { display: block; }
+.hzc-spark .s1 { fill: none; stroke: var(--s1); stroke-width: 1.5; }
+.hzc-spark .s2 { fill: none; stroke: var(--s2); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.synthetic-flag { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

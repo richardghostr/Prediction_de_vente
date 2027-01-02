@@ -40,6 +40,7 @@ os.environ["HORIZON_ENV"] = "test"
 os.environ["HORIZON_COOKIE_SECURE"] = "0"
 os.environ["HORIZON_ENFORCE_TRAINING_CONTEXT"] = "0"
 os.environ["HORIZON_WARMUP"] = "0"           # pas de préparation en arrière-plan pendant les tests
+os.environ["HORIZON_INVENTORY_PREFETCH"] = "0"   # idem pour les ventes récentes de la file (M06-L05)
 
 PERIODS = {"train": ("2023-01-01", "2023-08-31"),
            "validation": ("2023-09-01", "2023-10-31"),

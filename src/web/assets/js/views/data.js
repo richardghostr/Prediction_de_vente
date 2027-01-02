@@ -7,7 +7,8 @@
 import { api, ApiError } from "../api.js";
 import { $, $$, date, empty, errorCard, esc, icon, num, pct, plural, toast, toastError } from "../ui.js";
 import { trainWithConsent } from "./consent.js";
-import { planSlot, wirePlan } from "./plan.js";
+import { historyPage, importHub, overviewPage, qualityPage } from "./data_center.js";
+import { isoDatesFr } from "../format.js";
 
 // M03-L09 : un import guidé est une session serveur ; chaque écran fait avancer son état (le serveur refuse
 // toute étape sautée). Le récapitulatif précède toute publication ; l'autorisation d'entraîner vient après.
@@ -27,15 +28,28 @@ export async function render(el, c, alive) {
   const s = c.summary;
   if (s.error) throw new Error(s.error);
   const viewer = !c.readOnly && c.canWrite === false;
+  if (!s.has_data && (c.params.tab === "apercu" || (c.params.tab === "importer" && c.params.kind !== "ventes"))) {
+    return c.params.tab === "apercu" ? overviewPage(el, c, alive) : importHub(el, c, alive);
+  }
   if (!s.has_data) {
     if (c.readOnly || viewer) { el.innerHTML = `<div class="card">${empty({ ic: "data", title: "Aucune donnée",
       ...(viewer ? { text: "Votre rôle dans cet espace permet de consulter, pas d'importer des ventes." } : {}) })}</div>`; return; }
     return wizard(el, c);
   }
-  if (c.params.import === "1" && !c.readOnly && !viewer) return wizard(el, c);
+  if ((c.params.import === "1" || (c.params.tab === "importer" && c.params.kind === "ventes")) && !c.readOnly && !viewer) return wizard(el, c);
+  // M06-L08 : centre de données. `#/data` sans onglet garde la page historique (compatibilité des liens).
+  const tab = c.readOnly ? null : c.params.tab;           // démonstration : lecture seule, page historique
+  if (tab === "apercu") return overviewPage(el, c, alive);
+  if (tab === "importer") return importHub(el, c, alive);
+  if (tab === "historique") return historyPage(el, c, alive, { versionsCard });
   el.innerHTML = `<div class="card" style="padding:18px"><div class="skel" style="height:120px"></div></div>`;
   const q = await api.quality(c.space).catch((e) => ({ error: e.message }));
   if (!alive()) return;
+  if (tab === "qualite") {
+    el.innerHTML = `<div id="dq-res"></div><div id="dq-health"></div>`;
+    health($("#dq-health", el), c, q, { versions: false });
+    return qualityPage($("#dq-res", el), c, alive);
+  }
   health(el, c, q);
 }
 
@@ -231,7 +245,7 @@ async function prepare(c, btn) {
 // ======================================================================
 // Vue « Données » d'un espace alimenté
 // ======================================================================
-function health(el, c, q) {
+function health(el, c, q, { versions = true } = {}) {
   const s = c.summary;
   const viewer = !c.readOnly && c.canWrite === false;          // lecteur : consultation seule
   const st = s.stats || {};
@@ -241,15 +255,15 @@ function health(el, c, q) {
     <div class="page-head">
       <div><h1>Vos données</h1><p>${c.readOnly ? "Espace de démonstration, en lecture seule. Créez un espace pour importer vos propres ventes."
         : `${catalog(st, s.n_series)}, du ${date(s.data_start)} au ${date(s.data_end)}${s.upload ? ` · fichier « ${esc(s.upload)} »` : ""}`}</p></div>
-      ${c.readOnly || viewer ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { import: "1" })}">${icon("upload")}Importer des ventes plus récentes</a>
+      ${c.readOnly || viewer ? "" : `<div class="row wrap"><a class="btn" href="${c.href("data", { tab: "importer", kind: "ventes" })}">${icon("upload")}Importer des ventes plus récentes</a>
         <button class="btn primary" id="prep" ${running ? "disabled" : ""}>${icon(running ? "clock" : "refresh")}${running ? "Préparation en cours" : "Mettre à jour les prévisions"}</button></div>`}
     </div>`;
 
   if (q.error) {
-    el.innerHTML = head + `<div class="card"><div class="card-body small muted">${icon("info")} Analyse des données indisponible : ${esc(q.error)}</div></div>`;
+    el.innerHTML = (versions ? head : "") + `<div class="card"><div class="card-body small muted">${icon("info")} Analyse des données indisponible : ${esc(q.error)}</div></div>`;
   } else {
     const tech = technical(q, s, st);
-    el.innerHTML = head + `
+    el.innerHTML = (versions ? head : "") + `
       <div class="grid g-main" style="align-items:start;margin-bottom:16px">
         <div class="stack" id="dec">
           <div><h2>Vos choix sur ces données</h2><p class="small muted" style="margin-top:2px">Nous avons analysé vos ventes. ${c.readOnly ? "" : "Vous pouvez changer d'avis à tout moment."}</p></div>
@@ -259,15 +273,14 @@ function health(el, c, q) {
         </div>
         ${summaryCard(s, st)}
       </div>
-      ${c.readOnly || viewer ? "" : planSlot()}
+      ${c.readOnly || viewer ? "" : `<p class="small muted" style="margin:0 0 16px">Promotions et prix annoncés : <a href="${c.href("events")}">Prévoir › Événements à venir</a>.</p>`}
       ${c.readOnly ? "" : `<div id="calendar" style="margin-bottom:16px"></div>`}
-      ${c.readOnly ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
+      ${c.readOnly || !versions ? "" : `<div id="versions" style="margin-bottom:16px"></div>`}
       ${c.expert ? `<h2 style="margin:24px 0 12px">Détails techniques</h2>${tech}`
         : `<details class="card" style="padding:14px 18px"><summary class="strong" style="cursor:pointer">Détails techniques <span class="muted small" style="font-weight:400">— découpage, qualité série par série, mise de côté manuelle</span></summary>
           <div style="margin-top:16px">${tech}</div></details>`}`;
     wireDecisions(el, c, q);
     wireQuality(el, c, q);
-    wirePlan(el, c);
     if (!c.readOnly) calendarCard($("#calendar", el), c, viewer, running);
     if (!c.readOnly) versionsCard($("#versions", el), c, viewer, running);
   }
@@ -292,7 +305,7 @@ async function calendarCard(slot, c, viewer, running) {
   if (!slot) return;
   let v;
   try { v = await api.calendar(c.space); } catch (e) {
-    slot.innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Jours de fermeture indisponibles : ${esc(e.message)}</div></div>`;
+    slot.innerHTML = errorCard(e, "lire les jours de fermeture");      // M06-L10-J (UX-105) : annoncée, explication et action
     return;
   }
   const entries = v.calendar?.entries || [];
@@ -345,11 +358,11 @@ const MODEL_STATE = {
   unknown: "Le modèle en service est antérieur au suivi des versions : sa version de données est inconnue.",
 };
 
-async function versionsCard(slot, c, viewer, running) {
+export async function versionsCard(slot, c, viewer, running) {
   if (!slot) return;
   let v;
   try { v = await api.versions(c.space); } catch (e) {
-    slot.innerHTML = `<div class="card"><div class="card-body small muted">${icon("info")} Versions indisponibles : ${esc(e.message)}</div></div>`;
+    slot.innerHTML = errorCard(e, "lire l'historique des versions");      // M06-L10-J (UX-105) : annoncée, explication et action
     return;
   }
   if (v.status === "unversioned") {
@@ -370,7 +383,7 @@ async function versionsCard(slot, c, viewer, running) {
   }).join("");
   slot.innerHTML = `<div class="card"><div class="card-head"><div><h2>Versions de vos données</h2>
       <div class="sub">Chaque import est conservé tel quel. ${esc(MODEL_STATE[v.model_status?.state] || "")}</div></div></div>
-    <div class="table-wrap"><table class="t"><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="r">Lignes</th>
+    <div class="table-wrap"><table class="t"><caption class="sr-only">Versions de vos données</caption><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class="r">Lignes</th>
       <th>Période</th><th>Intégrité</th><th>Modèles liés</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${running ? `<div class="card-body small muted">${icon("clock")} Retour arrière indisponible pendant une préparation des prévisions.</div>` : ""}</div>`;
   slot.querySelectorAll("button[data-vid]").forEach((b) => b.addEventListener("click", async () => {
@@ -454,7 +467,7 @@ function technical(q, s, st) {
       <div class="card-body"><ul class="small" style="margin:0;padding-left:18px">${s.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div></div>` : ""}
     ${q.collapsed_total ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><div><h2>Périodes non enregistrées détectées</h2>
       <div class="sub">${plural(q.collapsed_total, "période", "périodes")} · ${plural(q.collapsed_series, "série", "séries")} · ${q.unreliable_applied ? `${num(q.unreliable_applied, 0)} ignorées` : "comptées comme zéro vente"}</div></div></div>
-      <div class="card-body flush"><div class="table-wrap" style="max-height:240px"><table class="t"><thead><tr><th>Début</th><th>Fin</th><th class="r">Séries</th></tr></thead>
+      <div class="card-body flush"><div class="table-wrap" style="max-height:240px"><table class="t"><caption class="sr-only">Périodes non enregistrées détectées</caption><thead><tr><th>Début</th><th>Fin</th><th class="r">Séries</th></tr></thead>
       <tbody>${q.collapsed_summary.map((r) => `<tr><td>${date(r.start)}</td><td>${date(r.end)}</td><td class="r">${num(r.series, 0)}</td></tr>`).join("")}</tbody></table></div></div></div>` : ""}
     ${qualityTable(q)}`;
 }
@@ -485,7 +498,7 @@ function qualityTable(q) {
       <div class="chips" id="qt-f"><button class="chip on" data-f="">Toutes</button><button class="chip" data-f="flag">À vérifier</button><button class="chip" data-f="ex">Mises de côté</button></div>
       ${q.editable ? `<button class="btn primary" id="qt-save" disabled>${icon("check")}Enregistrer</button>` : ""}
     </div>
-    <div class="table-wrap" style="max-height:520px"><table class="t" id="qt">
+    <div class="table-wrap" style="max-height:520px"><table class="t" id="qt"><caption class="sr-only">Séries contrôlées : état et mise de côté</caption>
       <thead><tr>${q.editable ? '<th style="width:40px"><span class="sr-only">Mise de côté</span></th>' : ""}<th>Série</th><th>État</th>
         <th class="r">Médiane / jour</th><th class="r">Max</th><th class="r">Jours à zéro</th><th class="r" title="Niveau rapporté aux autres magasins du même produit">vs autres magasins</th>
         <th class="r" title="Niveau des 90 derniers jours / 90 premiers">Évolution</th><th>Période</th></tr></thead>
@@ -540,6 +553,23 @@ function wireQuality(el, c, q) {
 // ======================================================================
 // Assistant d'import
 // ======================================================================
+/** M06-L08-J : ce que la publication change, et ce qu'elle ne change pas (rien n'est recalculé d'office). */
+function consequences(c, r, needConsent) {
+  const ms = r.model_status || {};
+  const items = [
+    [`Analyses des ventes : elles lisent déjà cette version.`, c.href("sales"), "Voir les analyses"],
+    [ms.state === "no_model" || !ms.state ? "Prévisions : aucune prévision n'est encore préparée."
+      : "Prévisions : celles en service sont inchangées ; elles ne tiendront compte de ces ventes qu'après une nouvelle préparation, que vous lancez vous-même.",
+      c.href("forecasts"), "Voir les prévisions"],
+    ["Stocks : les recommandations ne sont pas recalculées d'office ; elles restent datées et peuvent être signalées périmées jusqu'au prochain calcul que vous demandez.", c.href("stocks", { tab: "apercu" }), "Voir les stocks"],
+    [needConsent ? "Autorisation d'entraînement : à donner pour cette version (elle n'est jamais reprise d'une version précédente)."
+      : "Autorisation d'entraînement : vérifiée pour cette version.", c.href("models", { tab: "preparer" }), "Préparer les prévisions"],
+    ["Historique : la version précédente reste consultable et restaurable sur confirmation.", c.href("data", { tab: "historique" }), "Voir l'historique"],
+  ];
+  return `<section class="card" style="margin-bottom:16px" aria-labelledby="pub-csq"><div class="card-head"><div><h2 id="pub-csq">Ce que cette publication change</h2></div></div>
+    <div class="card-body"><ul class="list">${items.map(([t, h, l]) => `<li class="list-item"><span class="grow small">${esc(t)}</span> <a class="small" href="${h}">${esc(l)}</a></li>`).join("")}</ul></div></section>`;
+}
+
 function wizard(el, c) {
   const s = c.summary;
   // M03-L07 : un nouveau dépôt reprend les choix déjà faits pour cet espace (jours absents, calendrier) :
@@ -757,11 +787,11 @@ function wizard(el, c) {
     const cons = a.conservation || {};
     const qtxt = (qq) => Object.entries(qq || {}).map(([u, s]) => `${s.sum == null ? "—" : esc(num(+s.sum))}${u === "non précisée" ? "" : ` ${esc(u)}`}${s.status === "approximate" ? " (approx.)" : ""}`).join(" · ") || "—";
     const bilan = (cons.stages || []).length ? `<details style="margin-top:8px"><summary class="strong">Bilan : ce qui est gardé, ce qui est mis de côté</summary>
-      <div class="table-wrap" style="margin-top:6px"><table class="t"><thead><tr><th>Étape</th><th class="r">Lignes</th><th>Quantités</th><th class="r">Mises de côté</th><th>Contrôle</th></tr></thead><tbody>
+      <div class="table-wrap" style="margin-top:6px"><table class="t"><caption class="sr-only">Bilan par étape : lignes gardées et mises de côté</caption><thead><tr><th>Étape</th><th class="r">Lignes</th><th>Quantités</th><th class="r">Mises de côté</th><th>Contrôle</th></tr></thead><tbody>
       ${cons.stages.map((s) => `<tr><td class="small">${esc(s.label)}</td><td class="r num">${num(s.rows, 0)}</td><td class="small">${qtxt(s.quantity)}</td><td class="r num">${num((s.set_aside || {}).rows || 0, 0)}</td><td class="xs">${!s.check ? "" : s.check.status === "ok" ? "équilibré" : '<span style="color:var(--critical-ink)">écart</span>'}</td></tr>`).join("")}
       </tbody></table></div>
       ${Object.entries(cons.set_aside || {}).map(([why, v]) => `<div class="xs muted">${num(v.rows, 0)} ligne(s) : ${esc(why)}</div>`).join("")}
-      ${(a.relations || []).filter((r) => r.status).length ? `<div class="table-wrap" style="margin-top:6px"><table class="t"><thead><tr><th>Fichier complémentaire</th><th>Rattachement</th><th class="r">Ventes trouvées</th><th class="r">Codes en double</th></tr></thead><tbody>
+      ${(a.relations || []).filter((r) => r.status).length ? `<div class="table-wrap" style="margin-top:6px"><table class="t"><caption class="sr-only">Rattachement des fichiers complémentaires</caption><thead><tr><th>Fichier complémentaire</th><th>Rattachement</th><th class="r">Ventes trouvées</th><th class="r">Codes en double</th></tr></thead><tbody>
         ${a.relations.map((r) => `<tr><td class="small">${esc(r.source)}</td><td class="small">${esc({ used: "utilisé", not_used: "non utilisé", not_applied: "non appliqué", not_applicable: "sans objet" }[r.status] || r.status)}${r.reason ? ` · ${esc(r.reason)}` : ""}</td><td class="r num">${r.matched != null ? `${num(Math.round(r.matched * 100), 0)} %` : "—"}</td><td class="r num">${r.conflicting_keys != null ? num(r.conflicting_keys, 0) : "—"}</td></tr>`).join("")}
       </tbody></table></div>` : ""}</details>` : "";
     return `<div class="card" id="asm" style="margin-bottom:16px">
@@ -773,7 +803,7 @@ function wizard(el, c) {
         ${a.findings.length ? `<div class="alerts">${a.findings.map((f) => `<div class="alert ${LEVEL[f.level] || "info"}"><span class="ic">${icon(f.level === "good" ? "good" : f.level === "warning" ? "warning" : "info")}</span><div><div class="d" style="color:var(--ink-2)">${esc(f.text)}</div></div></div>`).join("")}</div>` : ""}
         ${q}
         ${bilan}
-        <div class="table-wrap" style="margin-top:8px"><table class="t"><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
+        <div class="table-wrap" style="margin-top:8px"><table class="t"><caption class="sr-only">Fichiers lus et leur interprétation</caption><thead><tr><th>Fichier</th><th>Ce que c'est</th><th>Comment nous le lisons</th><th class="r">Lignes</th><th></th></tr></thead><tbody>
         ${groups.map((g) => {
           const t = g[0], gid = ids(g);
           const name = g.length === 1 ? esc(t.name) : `${num(g.length, 0)} fichiers <span class="muted" style="font-weight:400">· ${esc(t.name)} … ${esc(g.at(-1).name)}</span>`;
@@ -879,7 +909,7 @@ function wizard(el, c) {
 
     const pv = () => {
       const used = new Map(Object.entries(w.mapping).filter(([, v]) => v).map(([k, v]) => [v, k]));
-      $("#pv", box).innerHTML = `<table class="t"><thead><tr>${u.columns.map((col) => `<th style="${used.has(col) ? "color:var(--accent)" : ""}">${esc(col)}${used.has(col) ? `<div class="xs" style="font-weight:500">→ ${esc(FIELD[used.get(col)].label)}</div>` : ""}</th>`).join("")}</tr></thead>
+      $("#pv", box).innerHTML = `<table class="t"><caption class="sr-only">Aperçu du fichier : colonnes et premières lignes</caption><thead><tr>${u.columns.map((col) => `<th style="${used.has(col) ? "color:var(--accent)" : ""}">${esc(col)}${used.has(col) ? `<div class="xs" style="font-weight:500">→ ${esc(FIELD[used.get(col)].label)}</div>` : ""}</th>`).join("")}</tr></thead>
         <tbody>${u.preview.map((r) => `<tr>${u.columns.map((col) => `<td class="nowrap" style="${used.has(col) ? "background:var(--accent-soft)" : "color:var(--ink-3)"}">${esc(r[col])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
       const live = $("#live", box);
       if (live) {
@@ -952,7 +982,7 @@ function wizard(el, c) {
       const alts = mine && (s.alternatives || []).length ? `Autres possibilités : ${s.alternatives.map((a) => `« ${a.column} »`).join(", ")}.` : "";
       const ex = examples(col);
       return `<tr><td class="nowrap">${esc(FIELD[f.key].label)}</td><td><span class="strong">« ${esc(col)} »</span>${ex.length ? `<div class="xs muted">ex. ${esc(ex.join(", "))}</div>` : ""}</td>
-        <td><span class="badge ${tone}">${lab}</span></td><td class="small">${esc(why.join(" ; "))}${alts ? `<div class="xs muted">${esc(alts)}</div>` : ""}</td></tr>`;
+        <td><span class="badge ${tone}">${lab}</span></td><td class="small">${isoDatesFr(esc(why.join(" ; ")))}${alts ? `<div class="xs muted">${esc(alts)}</div>` : ""}</td></tr>`;
     }).join("");
     const extra = [...(p.relations || []), ...(p.notes || [])];
     const recognized = (p.columns || []).filter((col) => !col.used_for && col.recognized_label);
@@ -1233,7 +1263,7 @@ function wizard(el, c) {
     const what = { excluded_series: "Série exclue", unreliable_periods: "Période peu fiable" };
     const box = frame(`<div class="banner warning">${icon("warning", "lg")}<div><b>Certains de vos réglages ne retrouvent pas leurs ventes</b>
         <div class="small">Le fichier n'utilise plus les mêmes codes de magasin ou de produit. Nous ne devinons pas : dites-nous quoi faire de ces réglages.</div></div></div>
-      <div class="card" style="margin-bottom:16px"><div class="card-body"><table class="t"><thead><tr><th>Réglage</th><th>Concerne</th><th>Correspondance proposée</th></tr></thead>
+      <div class="card" style="margin-bottom:16px"><div class="card-body"><table class="t"><caption class="sr-only">Réglages sans correspondance</caption><thead><tr><th>Réglage</th><th>Concerne</th><th>Correspondance proposée</th></tr></thead>
         <tbody>${problems.slice(0, 50).map((p) => `<tr><td>${esc(what[p.setting] || p.setting)}</td><td>${esc(p.series)}</td><td>${p.proposal ? esc(`${p.proposal.store_id} / ${p.proposal.product_id}`) : "aucune"}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="card"><div class="card-body stack">
         ${canLink ? `<button class="btn primary" id="rlink">${icon("check")}Oui : ${Object.entries(links).slice(0, 6).map(([a, b]) => `${esc(a)} est devenu ${esc(b)}`).join(", ")}</button>` : ""}
@@ -1337,6 +1367,7 @@ function wizard(el, c) {
       ? `<div class="small" style="margin-top:4px">Vos prévisions actuelles ont été préparées sur vos ventes précédentes ; elles restent consultables. Préparez-les à nouveau pour tenir compte de ces ventes.</div>` : "";
     const box = frame(`<div class="banner accent">${icon("good", "lg")}<div><b>${esc(head)}</b>
         <div class="small">${catalog(st)}, du ${date(st.start)} au ${date(st.end)} (${years(months(st.start, st.end))}).${r.mode && r.mode !== "replace" && r.outcome !== "initial" ? " Le reste de votre historique et vos réglages sont conservés." : ""}${r.mode === "replace" && r.outcome !== "initial" ? " Votre historique précédent reste restaurable." : ""}</div>${modelNote}</div></div>
+      ${consequences(c, r, needConsent)}
       ${(r.notes || []).length ? `<details class="card" style="padding:14px 18px;margin-bottom:16px"${r.notes.length <= 6 ? " open" : ""}>
         <summary class="strong" style="cursor:pointer">${icon("good")} Nettoyage fait sur votre fichier · ${plural(r.notes.length, "point", "points")}</summary>
         <div class="small muted" style="margin:8px 0 4px">Rien n'est inventé : une valeur douteuse est écartée ou laissée inconnue, et votre fichier d'origine est conservé tel quel.</div>

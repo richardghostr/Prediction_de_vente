@@ -1,0 +1,3 @@
+﻿date;date_connaissance;commande;ligne;fournisseur;magasin;produit;quantite_commandee;quantite_annulee;unite;date_commande;date_reception_prevue;statut
+2026-06-10;2026-06-10T09:00:00;CF-2026-001;1;F-SUD;M01;000123;60;;pièce;2026-06-10;2026-06-17;partiellement_recue
+2026-06-10;2026-06-10T09:00:00;CF-2026-001;2;F-SUD;M02;THE-VERT;24;0;pièce;2026-06-10;2026-06-18;ouverte

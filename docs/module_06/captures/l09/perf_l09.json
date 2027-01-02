@@ -1,0 +1,187 @@
+{
+ "date": "2027-01-01T02:50:25.520Z",
+ "fixture": "tests/performance/fixture_admin_l09.py (Perf L09, synthétique)",
+ "js_ouverture": {
+  "modules": 17,
+  "brut_kio": 232.3,
+  "gzip_kio": 79,
+  "limite_gzip_kio": 150
+ },
+ "js_ajoute_compte_administration": {
+  "modules": 2,
+  "brut_kio": 48.2,
+  "gzip_kio": 14.4,
+  "modules_ajoutes": [
+   "/assets/js/views/admin.js",
+   "/assets/js/admin_logic.js"
+  ]
+ },
+ "espaces_visibles_compte_perf": 1110,
+ "membres": {
+  "10": {
+   "premier_affichage_ms": {
+    "mediane": 125,
+    "max": 125,
+    "toutes": [
+     125,
+     125,
+     125
+    ]
+   },
+   "requetes_api": [
+    "/api/security/organizations",
+    "/api/security/organizations/{id}/members",
+    "/api/admin/organizations/{id}/invitations",
+    "/api/account/permissions",
+    "/api/admin/organizations/{id}/overview"
+   ],
+   "filtre_ms": 2,
+   "filtre_requetes_api": 0,
+   "fenetre_role_ms": 5
+  },
+  "100": {
+   "premier_affichage_ms": {
+    "mediane": 124,
+    "max": 124,
+    "toutes": [
+     124,
+     124,
+     124
+    ]
+   },
+   "requetes_api": [
+    "/api/security/organizations",
+    "/api/security/organizations/{id}/members",
+    "/api/admin/organizations/{id}/invitations",
+    "/api/account/permissions",
+    "/api/admin/organizations/{id}/overview"
+   ],
+   "filtre_ms": 3,
+   "filtre_requetes_api": 0,
+   "fenetre_role_ms": 2
+  },
+  "1000": {
+   "premier_affichage_ms": {
+    "mediane": 412,
+    "max": 428,
+    "toutes": [
+     428,
+     365,
+     412
+    ]
+   },
+   "requetes_api": [
+    "/api/security/organizations",
+    "/api/security/organizations/{id}/members",
+    "/api/admin/organizations/{id}/invitations",
+    "/api/account/permissions",
+    "/api/admin/organizations/{id}/overview"
+   ],
+   "filtre_ms": 15,
+   "filtre_requetes_api": 0,
+   "fenetre_role_ms": 1
+  }
+ },
+ "espaces": {
+  "10": {
+   "premier_affichage_ms": {
+    "mediane": 125,
+    "max": 126,
+    "toutes": [
+     125,
+     126,
+     124
+    ]
+   },
+   "lignes_affichees": 10,
+   "pagination": "une page",
+   "requetes_api": [
+    "/api/security/organizations",
+    "/api/admin/organizations/{id}/spaces"
+   ]
+  },
+  "100": {
+   "premier_affichage_ms": {
+    "mediane": 125,
+    "max": 125,
+    "toutes": [
+     125,
+     123,
+     125
+    ]
+   },
+   "lignes_affichees": 25,
+   "pagination": "Page 1 sur 4",
+   "requetes_api": [
+    "/api/security/organizations",
+    "/api/admin/organizations/{id}/spaces"
+   ]
+  },
+  "1000": {
+   "premier_affichage_ms": {
+    "mediane": 123,
+    "max": 125,
+    "toutes": [
+     123,
+     122,
+     125
+    ]
+   },
+   "lignes_affichees": 25,
+   "pagination": "Page 1 sur 40",
+   "requetes_api": [
+    "/api/security/organizations",
+    "/api/admin/organizations/{id}/spaces"
+   ]
+  }
+ },
+ "serveur_vu_du_navigateur_ms": {
+  "account": {
+   "n": 1,
+   "mediane": 14,
+   "max": 14
+  },
+  "spaces": {
+   "n": 1,
+   "mediane": 27,
+   "max": 27
+  }
+ },
+ "serveur_api_spaces_ms": [
+  3972,
+  3946,
+  3827
+ ],
+ "navigations": [
+  {
+   "navigation": 1,
+   "tas_mio": 5.2,
+   "noeuds": 6342,
+   "ecouteurs": 126
+  },
+  {
+   "navigation": 10,
+   "tas_mio": 5.3,
+   "noeuds": 6342,
+   "ecouteurs": 126
+  },
+  {
+   "navigation": 28,
+   "tas_mio": 5.3,
+   "noeuds": 6342,
+   "ecouteurs": 126
+  },
+  {
+   "navigation": 46,
+   "tas_mio": 5.4,
+   "noeuds": 6342,
+   "ecouteurs": 126
+  }
+ ],
+ "derive_10_46_meme_page": {
+  "tas_mio": 0.1,
+  "noeuds": 0,
+  "ecouteurs": 0
+ },
+ "erreurs_js": []
+}

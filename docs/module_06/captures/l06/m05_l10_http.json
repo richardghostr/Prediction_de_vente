@@ -1,0 +1,259 @@
+{
+ "seed": 50599,
+ "today": "2025-08-23",
+ "timings": {
+  "entrainement_s": 6.7,
+  "calcul_s": 3.1
+ },
+ "levels": {
+  "M1/007": "A",
+  "M1/FROM-KG": "B",
+  "M1/LAIT-001": "A",
+  "M1/PIECE-RARE": "C",
+  "M1/PROMO-1": "A",
+  "M1/YAOURT": "A",
+  "M2/BEURRE": "C",
+  "M2/LAIT-001": "A"
+ },
+ "annulation_observee": "annule",
+ "annulation_progression": 0.49,
+ "spaces": {
+  "principal": "recette-l10-supermarche",
+  "sans_inventaire": "recette-l10-sans-inventaire",
+  "org_b": "recette-l10-org-b"
+ },
+ "checks": [
+  {
+   "check": "préparation : entraînement M04 de l'espace principal",
+   "ok": true,
+   "detail": "{'etat': 'done', 'erreur': None, 'duree_s': 5.8}"
+  },
+  {
+   "check": "préparation : espaces secondaires",
+   "ok": true,
+   "detail": "({'etat': 'done', 'erreur': None, 'duree_s': 1.6}, {'etat': 'done', 'erreur': None, 'duree_s': 1.5})"
+  },
+  {
+   "check": "réglages déclarés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "relevés publiés",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"stock_snapshot\",\"rows\":14,\"rejected\":0,\"issues\":[],\"accepted\":14,\"status\":\"importe\",\"batch\":\"be88eb25005c57b1b007bcf3f28cfed1\"}"
+  },
+  {
+   "check": "réglages par article (dont capacités de stockage)",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"item_setting\",\"rows\":49,\"rejected\":0,\"issues\":[],\"accepted\":49,\"status\":\"importe\",\"batch\":\"6161b9b85c141b6c3096ac26b52f281d\"}"
+  },
+  {
+   "check": "tâche de fond : 202 et double clic = même tâche",
+   "ok": true,
+   "detail": "('{\"job_id\":\"7d0a0cdbf67645bd\",\"state\":\"en_cours\",\"step\":null,\"step_text\":\"Démarrage\",\"progress\":0.0,\"started_at\":\"2026-12-31T19:12:53+00:00\",\"finished_at\":null,\"by\":\"6cf1f415-5855-48df-a2d5-12284c8271e', '{\"job_id\":\"7d0a0cdbf67645bd\",\"state\":\"en_cours\",\"step\":null,\"step_text\":\"Démarrage\",\"progress\":0.0,\"started_at\":\"2026-12-31T19:12:53+00:00\",\"finished_at\":null,\"by\":\"6cf1f415-5855-48df-a2d5-12284"
+  },
+  {
+   "check": "tâche de fond : terminée, progression complète",
+   "ok": true,
+   "detail": "{'job_id': '7d0a0cdbf67645bd', 'state': 'termine', 'step': 'entete', 'step_text': 'Publication', 'progress': 1.0, 'started_at': '2026-12-31T19:12:53+00:00', 'finished_at': '2026-12-31T19:12:56+00:00', 'by': '6cf1f415-5855-48df-a2d5-12284c8271e3', 'pid': 33236, 'decision_date': None, 'previous_set': None, 'set_id': 'rec-20250823-271fced435ad', 'error': None, 'state_text': 'Calcul terminé', 'cancel_"
+  },
+  {
+   "check": "fraîcheur : décision du jour (dates distinctes publiées)",
+   "ok": true,
+   "detail": "{'status': 'actuelle', 'status_text': 'Décision actuelle', 'actionable': True, 'today': '2025-08-23', 'decision_date': '2025-08-23', 'computed_at': '2026-12-31T19:12:56+00:00', 'last_sales_date': '2025-08-22', 'latest_stock_date': '2025-08-22', 'decision_lag_days': 0, 'stock_age_days': 1, 'versions_coherent': True, 'action_lag_days': 1, 'message': 'Versions cohérentes ; décision du jour.'}"
+  },
+  {
+   "check": "A positive exécutable (supermarché)",
+   "ok": true,
+   "detail": "{'M1/007': 'A', 'M1/FROM-KG': 'B', 'M1/LAIT-001': 'A', 'M1/PIECE-RARE': 'C', 'M1/PROMO-1': 'A', 'M1/YAOURT': 'A', 'M2/BEURRE': 'C', 'M2/LAIT-001': 'A'}"
+  },
+  {
+   "check": "priorités : rupture actuelle (YAOURT à 0)",
+   "ok": true,
+   "detail": "{'key': 'rupture', 'title': 'Rupture actuelle', 'rule': 'le dernier relevé de stock disponible est nul ou négatif', 'count': 1, 'items': [{'store_id': 'M1', 'product_id': 'YAOURT', 'level': 'A', 'also': ['rupture_avant_livraison', 'peremption']}]}"
+  },
+  {
+   "check": "priorités : chaque produit une seule fois, règle explicite, aucun score",
+   "ok": true,
+   "detail": "[{'key': 'rupture', 'title': 'Rupture actuelle', 'rule': 'le dernier relevé de stock disponible est nul ou négatif', 'count': 1, 'items': [{'store_id': 'M1', 'product_id': 'YAOURT', 'level': 'A', 'also': ['rupture_avant_livraison', 'peremption']}]}, {'key': 'rupture_avant_livraison', 'title': 'Rupture projetée avant la réception', 'rule': \"la projection manque de stock avant qu'une commande passée"
+  },
+  {
+   "check": "périssables : lot proche de la péremption compté",
+   "ok": true,
+   "detail": "[{'key': 'references', 'label': 'Références suivies', 'value': 8, 'perimeter': 8, 'date': '2025-08-23', 'unavailable': None, 'flag': None}, {'key': 'rupture', 'label': 'En rupture', 'value': 1, 'perimeter': 7, 'date': '2025-08-23', 'unavailable': None, 'flag': 'rupture'}, {'key': 'rupture_avant_livraison', 'label': 'Rupture projetée avant réception', 'value': 6, 'perimeter': 8, 'date': '2025-08-23"
+  },
+  {
+   "check": "marge inconnue : M2/BEURRE sans relevé → aucune A",
+   "ok": true,
+   "detail": "{'M1/007': 'A', 'M1/FROM-KG': 'B', 'M1/LAIT-001': 'A', 'M1/PIECE-RARE': 'C', 'M1/PROMO-1': 'A', 'M1/YAOURT': 'A', 'M2/BEURRE': 'C', 'M2/LAIT-001': 'A'}"
+  },
+  {
+   "check": "Z1 / intermittent : PIECE-RARE jamais A",
+   "ok": true,
+   "detail": "{'M1/007': 'A', 'M1/FROM-KG': 'B', 'M1/LAIT-001': 'A', 'M1/PIECE-RARE': 'C', 'M1/PROMO-1': 'A', 'M1/YAOURT': 'A', 'M2/BEURRE': 'C', 'M2/LAIT-001': 'A'}"
+  },
+  {
+   "check": "suivie : quantité proposée retenue, double clic sans doublon",
+   "ok": true,
+   "detail": "('{\"schema\":1,\"type\":\"retour\",\"organization_id\":\"42d6cb7d-9cd2-4edd-be19-4a1fbf7d8b8e\",\"actor\":\"6cf1f415-5855-48df-a2d5-12284c8271e3\",\"set_id\":\"rec-20250823-271fced435ad\",\"decision_id\":\"2204420c656f1801', 200)"
+  },
+  {
+   "check": "commande déclarée après la décision",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"purchase_order_line\",\"rows\":1,\"rejected\":0,\"issues\":[],\"accepted\":1,\"status\":\"importe\",\"batch\":\"ed597a1a6a6512cc406af2bba7421944\"}"
+  },
+  {
+   "check": "rapprochement proposé, jamais forcé",
+   "ok": true,
+   "detail": "{'decision_id': '2204420c656f18011ef5', 'set_id': 'rec-20250823-271fced435ad', 'decision_date': '2025-08-23', 'series_key': 'M1 / 007', 'store_id': 'M1', 'product_id': '007', 'supplier_id': 'F1', 'unit': 'piece', 'level': 'A', 'situation': 'proposition_calculee', 'proposal': 132.0, 'profile': {'activite': 'active', 'anomalies': 'aucune', 'demande': 'regulier', 'historique': 'etabli', 'regime': 'au"
+  },
+  {
+   "check": "rapprochement explicite confirmé",
+   "ok": true,
+   "detail": "{\"schema\":1,\"type\":\"rapprochement\",\"organization_id\":\"42d6cb7d-9cd2-4edd-be19-4a1fbf7d8b8e\",\"actor\":\"6cf1f415-5855-48df-a2d5-12284c8271e3\",\"set_id\":\"rec-20250823-271fced435ad\",\"decision_id\":\"2204420c6"
+  },
+  {
+   "check": "réception partielle visible sur la décision",
+   "ok": true,
+   "detail": "{'decision_id': '2204420c656f18011ef5', 'set_id': 'rec-20250823-271fced435ad', 'decision_date': '2025-08-23', 'series_key': 'M1 / 007', 'store_id': 'M1', 'product_id': '007', 'supplier_id': 'F1', 'unit': 'piece', 'level': 'A', 'situation': 'proposition_calculee', 'proposal': 132.0, 'profile': {'activite': 'active', 'anomalies': 'aucune', 'demande': 'regulier', 'historique': 'etabli', 'regime': 'au"
+  },
+  {
+   "check": "modifiée, refusée et reportée enregistrées",
+   "ok": true,
+   "detail": "{'modifiee': 201, 'refusee': 201, 'reportee': 201}"
+  },
+  {
+   "check": "unités : 2,5 kg conservé et affiché « 2,5 kg »",
+   "ok": true,
+   "detail": "('{\"detail\":{\"code\":\"retour_existant\",\"message\":\"Un retour existe déjà : enregistrez une correction (il sera conservé).\"}}', [{'at': '2026-12-31T19:12:56+00:00', 'date': '2025-08-23', 'kind': 'decision', 'text': 'Proposition B : 144 kg', 'decision_id': 'fbfa1f472881bb77360a'}, {'at': '2026-12-31T20:12:57', 'date': '2026-12-31', 'kind': 'retour', 'text': 'Modifiée — 18 kg (motif : Place en réserve)"
+  },
+  {
+   "check": "Z1 : « suivie » refusée sans quantité proposée",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"aucune_proposition\",\"message\":\"Aucune quantité n'a été proposée : choisissez « modifiée », « refusée », « reportée » ou « commande externe ».\"}}"
+  },
+  {
+   "check": "retard : commande attendue non reçue signalée",
+   "ok": true,
+   "detail": "[{'store_id': 'M2', 'product_id': 'LAIT-001', 'unit': 'piece', 'stock': {'final': {'quantity': 25.0, 'date': '2025-08-22', 'unit': 'piece'}, 'reserve': {'quantity': 0.0, 'date': '2025-08-22', 'unit': 'piece'}}, 'available': 25.0, 'available_measure': 'final', 'snapshot_date': '2025-08-22', 'snapshot_age_days': 1, 'reserved': 0.0, 'in_transit': None, 'open_orders': 1, 'late_orders': 1, 'next_receip"
+  },
+  {
+   "check": "alerte : rupture observée (incident opérationnel)",
+   "ok": true,
+   "detail": "{'rupture_observee', 'releve_ancien'}"
+  },
+  {
+   "check": "alertes : sous l'effectif « Non évalué — historique insuffisant. », aucune action automatique",
+   "ok": true,
+   "detail": "[{'series_key': 'M1 / 007', 'store_id': 'M1', 'product_id': '007', 'rule': 'refus_frequents', 'n': 1, 'min_n': 8, 'result': 'Non évalué — historique insuffisant.'}, {'series_key': 'M1 / 007', 'store_id': 'M1', 'product_id': '007', 'rule': 'ruptures_frequentes', 'n': 0, 'min_n': 20, 'result': 'Non évalué — historique insuffisant.'}]"
+  },
+  {
+   "check": "métriques : population, effectif, dénominateur, provenance publiés",
+   "ok": true,
+   "detail": "{'value': 0.125, 'evaluated': True, 'text': None, 'unit': 'part', 'population': 'décisions figées (une par produit, magasin et jour), filtres appliqués', 'period': {'start': None, 'end': None, 'dates': ['2025-08-23', '2025-08-23']}, 'n': 1, 'denominator': 8, 'exclusions': {'recalculs_meme_jour': 0, 'rapprochements_proposes_non_confirmes': 0, 'rapprochements_ambigus': 0}, 'provenance': 'rapprocheme"
+  },
+  {
+   "check": "métriques : gaspillage et surstock non évalués (jamais 0)",
+   "ok": true,
+   "detail": "({'value': None, 'evaluated': False, 'text': \"Non évalué : aucune perte ni démarque n'est déclarée dans l'inventaire.\", 'unit': None, 'population': '—', 'period': {'start': None, 'end': None, 'dates': ['2025-08-23', '2025-08-23']}, 'n': 0, 'denominator': 0, 'exclusions': {}, 'provenance': 'déclaré', 'note': \"Non évalué : aucune perte ni démarque n'est déclarée dans l'inventaire.\"}, {'value': None,"
+  },
+  {
+   "check": "promotion annoncée importée",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"promotion\",\"rows\":1,\"rejected\":0,\"issues\":[],\"accepted\":1,\"status\":\"importe\",\"batch\":\"3c6bcf30c020b335f81f0f612b6f54e4\"}"
+  },
+  {
+   "check": "promotion : jeu courant signalé « plan promotionnel modifié » (périmé)",
+   "ok": true,
+   "detail": "['plan promotionnel modifié', 'nouvelles données de stock']"
+  },
+  {
+   "check": "recommandation périmée : réutilisation refusée (409)",
+   "ok": true,
+   "detail": "{\"detail\":{\"code\":\"recommandation_perimee\",\"message\":\"Recommandation périmée : plan promotionnel modifié, nouvelles données de stock. Recalculez avant toute décision.\"}}"
+  },
+  {
+   "check": "recalcul après promotion",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory.recommendations/2\",\"engine_version\":2,\"organization_id\":\"42d6cb7d-9cd2-4edd-be19-4a1fbf7d8b8e\",\"workspace\":\"recette-l10-supermarche\",\"decision_date\":\"2025-08-23\",\"computed"
+  },
+  {
+   "check": "informations du jour : comptées et signalées « non lues par ce calcul » (convention début de jour)",
+   "ok": true,
+   "detail": "{'decision_moment': {'fuseau': 'UTC', 'mode': 'debut_de_journee', 'texte': \"début de la journée de décision (00:00 UTC ; aucun fuseau horaire déclaré pour l'espace)\"}, 'note': \"Ce calcul décide comme au début de la journée : il ne lit que ce qui était connu avant ce moment (même règle que toutes les comparaisons historiques). Une information arrivée depuis, par exemple un relevé de ce matin, n'est"
+  },
+  {
+   "check": "promotion ignorée par le modèle : jamais A, motif publié, aucun effet chiffré",
+   "ok": true,
+   "detail": "{'level': 'B', 'promo': {'plan_used': False, 'model_reads_promotions': False, 'taken_into_account': False}}"
+  },
+  {
+   "check": "promotion annoncée le jour même : publiée « non lue par ce calcul », jamais ignorée en silence",
+   "ok": true,
+   "detail": "[{'active': True, 'description': 'Annonce du jour', 'end_date': '2025-08-29', 'known_at': '2025-08-23T07:00:00', 'promotion_id': 'PROMO-JOUR', 'start_date': '2025-08-23', 'status': 'prevue'}]"
+  },
+  {
+   "check": "décisions passées inchangées après recalcul (immuables)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "une décision par produit et par jour (recalcul du même jour non recompté)",
+   "ok": true,
+   "detail": "[{'decision_id': '9ab79a35c0d42d4e6f5f', 'set_id': 'rec-20250823-94dd6e245691', 'decision_date': '2025-08-23', 'series_key': 'M1 / PROMO-1', 'store_id': 'M1', 'product_id': 'PROMO-1', 'supplier_id': 'F1', 'unit': 'piece', 'level': 'B', 'situation': 'quantite_conditionnelle', 'proposal': 108.0, 'profile': {'activite': 'active', 'anomalies': 'aucune', 'demande': 'regulier', 'historique': 'etabli', '"
+  },
+  {
+   "check": "rupture pendant la promotion : relevé à 0 → alerte « rupture observée », aucune action automatique",
+   "ok": true,
+   "detail": "('{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"stock_snapshot\",\"rows\":1,\"rejected\":0,\"issues\":[],\"accepted\":1,\"status\":\"importe\",\"batch\":\"599094e426fac629601c073c1980d173\"}', [{'series_key': 'M1 / PROMO-1', 'store_id': 'M1', 'product_id': 'PROMO-1', 'rule': 'rupture_observee', 'date': '2025-08-23', 'message': 'Dernier relevé de stock à 0.', 'kind': 'incident_operationnel'}])"
+  },
+  {
+   "check": "correction antidatée acceptée, décision figée inchangée",
+   "ok": true,
+   "detail": "{\"schema\":\"horizon.inventory\",\"version\":\"1.2\",\"table\":\"stock_snapshot\",\"rows\":1,\"rejected\":0,\"issues\":[],\"accepted\":1,\"status\":\"importe\",\"batch\":\"7ab2c74c1cfa76783872fd88fc036384\"}"
+  },
+  {
+   "check": "export : fraîcheur indiquée",
+   "ok": true,
+   "detail": "﻿Magasin;Produit;Unité;Niveau;Situation;Besoin théorique;Quantité proposée (niveau A seulement);Motif principal;Date de décision;Jeu;Empreinte\nM1;007;piece;A;Proposition calculée (niveau A);127.379310"
+  },
+  {
+   "check": "autre organisation : journal introuvable (404)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "autre organisation : retour refusé (404)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "lecteur : lit le suivi, ne peut ni répondre ni rapprocher ni annuler",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "sans historique : aucune décision, mesures « non évaluées »",
+   "ok": true,
+   "detail": "{'value': None, 'evaluated': False, 'text': 'Non évalué — historique insuffisant.', 'unit': 'part', 'population': 'décisions figées (une par produit, magasin et jour), filtres appliqués', 'period': {'start': None, 'end': None, 'dates': None}, 'n': 0, 'denominator': 0, 'exclusions': {'recalculs_meme_jour': 0, 'rapprochements_proposes_non_confirmes': 0, 'rapprochements_ambigus': 0}, 'provenance': 'r"
+  },
+  {
+   "check": "annulation : calcul annulé sans publication (ou terminé avant l'annulation)",
+   "ok": true,
+   "detail": "({'job_id': '1ea64422c5504cf4', 'state': 'annule', 'step': 'donnees_etalonnage', 'step_text': \"Données d'étalonnage\", 'progress': 0.49, 'started_at': '2026-12-31T19:13:01+00:00', 'finished_at': '2026-12-31T19:13:01+00:00', 'by': '6cf1f415-5855-48df-a2d5-12284c8271e3', 'pid': 33236, 'decision_date': None, 'previous_set': 'rec-20250823-94dd6e245691', 'set_id': None, 'error': {'code': 'calcul_annule'"
+  },
+  {
+   "check": "M03 : qualité des données servie",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "M04 : prévisions servies",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "passed": 46,
+ "total": 46
+}

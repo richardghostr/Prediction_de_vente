@@ -1,0 +1,62 @@
+{
+ "login": {
+  "ms_ready": 950,
+  "requests": 12,
+  "kib": 413,
+  "echarts": true
+ },
+ "dashboard_cold": {
+  "ms_view": 595,
+  "ms_chart": 596,
+  "requests": 33,
+  "kib": 560,
+  "api": 4
+ },
+ "dashboard_warm": {
+  "ms_chart": 238,
+  "requests": 33,
+  "kib": 7
+ },
+ "navigation": {
+  "forecasts": {
+   "median_ms": 64,
+   "all": [
+    62,
+    64,
+    65
+   ]
+  },
+  "data": {
+   "median_ms": 63,
+   "all": [
+    57,
+    63,
+    71
+   ]
+  },
+  "stocks": {
+   "median_ms": 169,
+   "all": [
+    65,
+    169,
+    170
+   ]
+  },
+  "dashboard": {
+   "median_ms": 62,
+   "all": [
+    62,
+    62,
+    63
+   ]
+  }
+ },
+ "navigation_heap_mib": 18,
+ "theme_ms": [
+  19,
+  14,
+  15,
+  19
+ ],
+ "errors": []
+}

@@ -1,0 +1,88 @@
+{
+ "date": "2027-01-01T00:13:39.881Z",
+ "espace": "recette-l08-mille-references",
+ "js_ouverture": {
+  "modules": 17,
+  "brut_kio": 226.2,
+  "gzip_kio": 77.5,
+  "echarts_charge": true
+ },
+ "previsions_premier_affichage_ms": 390,
+ "js_apres_previsions": {
+  "modules": 20,
+  "brut_kio": 277.6,
+  "gzip_kio": 95.9,
+  "ajoutes": [
+   "/assets/js/views/forecasts.js",
+   "/assets/js/charts_fc.js",
+   "/assets/js/fc_logic.js"
+  ]
+ },
+ "fiche_ms": {
+  "n": 10,
+  "mediane": 130,
+  "p95": 233,
+  "max": 233,
+  "toutes": [
+   232,
+   233,
+   227,
+   231,
+   125,
+   125,
+   130,
+   126,
+   128,
+   129
+  ]
+ },
+ "serveur_vu_du_navigateur_ms": {
+  "overview": [
+   276
+  ],
+  "card": [
+   124,
+   110,
+   130,
+   124,
+   97,
+   100,
+   99,
+   105,
+   104,
+   103
+  ]
+ },
+ "navigations": [
+  {
+   "navigation": 1,
+   "tas_mio": 10.2,
+   "noeuds": 4588,
+   "ecouteurs": 56
+  },
+  {
+   "navigation": 10,
+   "tas_mio": 11.3,
+   "noeuds": 5865,
+   "ecouteurs": 74
+  },
+  {
+   "navigation": 25,
+   "tas_mio": 11.5,
+   "noeuds": 4588,
+   "ecouteurs": 56
+  },
+  {
+   "navigation": 50,
+   "tas_mio": 12,
+   "noeuds": 5865,
+   "ecouteurs": 74
+  }
+ ],
+ "derive_10_50": {
+  "tas_mio": 0.7,
+  "noeuds": 0,
+  "ecouteurs": 0
+ },
+ "erreurs_js": []
+}

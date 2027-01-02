@@ -82,7 +82,7 @@ def test_javascript_never_formats_an_object_as_a_number():
     root = Path(__file__).resolve().parents[2] / "src" / "web" / "assets" / "js"
     ui = (root / "ui.js").read_text(encoding="utf-8")
     assert 'typeof v !== "number" || !Number.isFinite(v)' in ui
-    st = (root / "views" / "stocks.js").read_text(encoding="utf-8")
+    st = "\n".join(f.read_text(encoding="utf-8") for f in [root / "views" / "stocks.js", *sorted((root / "views" / "stk").glob("*.js"))])
     assert "isNum(qn.step) ?" in st and "JSON.stringify(r.protection" not in st
     assert "qn.admissible.map" not in st and 'typeof qn.question === "string"' in st
 

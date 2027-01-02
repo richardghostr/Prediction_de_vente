@@ -1,0 +1,212 @@
+/* ==========================================================================
+   Horizon Pilotage — coque (M06-L02, D-M06-01)
+   Chargée après app.css. Mise en page de la coque seulement : barre latérale, barre de contexte,
+   barre des univers (écran compact), périmètre partagé. Aucun jeton ici (source unique : app.css).
+   ========================================================================== */
+/* ---------- Lien d'évitement ---------- */
+.skip-link {
+  position: absolute; left: 12px; top: -60px; z-index: 100; padding: 8px 14px; border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink); border: 2px solid var(--focus); font-weight: 600; text-decoration: none;
+  transition: top var(--t-fast) var(--ease);
+}
+.skip-link:focus { top: 10px; }
+
+/* ---------- Marque ---------- */
+.brand-symbol { width: 28px; height: 26px; flex: none; display: block; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 16px 18px 12px; color: #ffffff;
+  font-weight: 650; font-size: 16px; letter-spacing: -.01em; text-decoration: none; }
+.brand-compact { display: none; }
+
+/* ---------- Barre latérale ---------- */
+.sidebar {
+  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 0; padding: 0;
+  background: linear-gradient(167deg, var(--nav-top), var(--nav-bottom) 80%); color: var(--nav-ink);
+  border-right: 0; z-index: 30;
+}
+.side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 10px 12px; scrollbar-width: thin;
+  scrollbar-color: var(--nav-line) transparent; }
+.nav { display: flex; flex-direction: column; gap: 10px; }
+.nav-group { display: flex; flex-direction: column; gap: 1px; }
+.nav-label { font-size: 10px; font-weight: 650; text-transform: uppercase; letter-spacing: .08em; color: var(--nav-ink-2);
+  padding: 4px 10px 5px; }
+.sidebar .nav-link {
+  position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 10px; border: 0;
+  border-radius: var(--r-sm); background: none; color: var(--nav-ink); font: inherit; font-size: 13.5px; font-weight: 500;
+  text-align: left; text-decoration: none; cursor: pointer; transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.sidebar .nav-link svg.i { width: 16px; height: 16px; opacity: .78; }
+.sidebar .nav-link span { min-width: 0; }
+.sidebar .nav-link:hover { background: var(--nav-hover); color: #ffffff; }
+.sidebar .nav-link.active { background: var(--nav-active); color: var(--nav-active-ink); font-weight: 600; }
+.sidebar .nav-link.active svg.i { opacity: 1; }
+.sidebar .nav-link.active::after { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--nav-mark); }
+.sidebar :focus-visible { outline-color: var(--nav-mark); }
+
+.scope-side { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--nav-line); }
+.scope-side .scope-note { color: var(--nav-ink-2); padding: 2px 10px; margin: 0; font-size: 12px; }
+.scope-side .scope-search { display: block; padding: 0 4px 6px; }
+.scope-side .scope-search .input { width: 100%; height: 30px; font-size: 12.5px; background: rgba(255, 255, 255, .06);
+  border-color: var(--nav-line); color: #ffffff; }
+.scope-side .scope-search .input::placeholder { color: var(--nav-ink-2); }
+.scope-items { display: flex; flex-direction: column; gap: 1px; }
+.scope-opt {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--r-sm);
+  background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.scope-opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scope-opt::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; opacity: .55; }
+.scope-opt[aria-pressed="true"]::before { background: var(--nav-mark); border-color: var(--nav-mark); opacity: 1; }
+.scope-side .scope-opt:hover { background: var(--nav-hover); color: #ffffff; }
+.scope-side .scope-opt[aria-pressed="true"] { color: #ffffff; font-weight: 600; }
+
+.sidebar-foot { margin-top: 0; padding: 8px 10px; border-top: 1px solid var(--nav-line); display: flex; flex-direction: column; gap: 8px; }
+.sidebar .model-chip { display: block; padding: 9px 10px; border-radius: var(--r-sm); background: rgba(255, 255, 255, .05);
+  border: 1px solid var(--nav-line); color: var(--nav-ink); text-decoration: none; }
+.sidebar .model-chip:hover { background: rgba(255, 255, 255, .08); }
+.sidebar .model-chip .t { color: var(--nav-ink-2); font-size: 10px; letter-spacing: .08em; }
+/* fraîcheur du modèle conservée (D-M06-21) ; mise en page resserrée pour laisser voir le périmètre */
+.sidebar .model-chip .row { margin-top: 2px !important; flex-wrap: nowrap; gap: 6px; }
+.sidebar .model-chip .strong { font-size: 13px; white-space: nowrap; }
+.sidebar .model-chip .xs { color: var(--nav-ink-2); margin-top: 2px !important; font-size: 11px; line-height: 1.35; }
+.ident { display: flex; align-items: center; gap: 10px; padding: 4px 2px; }
+.monogram { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: #1d4b57; color: var(--nav-active-ink); font-weight: 650; font-size: 11.5px; }
+.ident-meta { min-width: 0; flex: 1; line-height: 1.3; }
+.ident-name { font-weight: 600; font-size: 13px; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ident-meta small { display: block; font-size: 11.5px; color: var(--nav-ink-2); white-space: normal; overflow-wrap: anywhere; }   /* M06-L04 : lisible en entier */
+.ident-out { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--nav-ink-2); cursor: pointer; }
+.ident-out:hover { background: var(--nav-hover); color: #ffffff; }
+
+/* ---------- Barre de contexte ---------- */
+.topbar {
+  height: var(--topbar); padding: 0 24px; gap: 14px; background: var(--surface); backdrop-filter: none;
+  border-bottom: 1px solid var(--border);
+}
+.crumb { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; color: var(--ink-3); font-size: 13px; }
+.crumb-org { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.crumb-sep { color: var(--border-strong); }
+.crumb-here { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.space-switch { position: relative; margin: 0; min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.space-btn {
+  width: auto; max-width: min(34ch, 100%); min-width: 0; display: flex; align-items: center; gap: 6px; padding: 4px 8px; height: 30px;
+  background: none; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink); font: inherit; font-weight: 600;
+  cursor: pointer; transition: border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.space-btn:hover, .space-btn[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border); }
+.space-btn .space-name { font-size: 13px; }
+.space-switch .menu { left: 0; right: auto; width: min(340px, calc(100vw - 24px)); }
+.menu-search { display: block; padding: 2px 2px 6px; }
+.menu-search .input { width: 100%; }
+.session { display: flex; align-items: center; gap: 10px; flex: none; }
+.session-note { font-size: 12px; color: var(--warning-ink); background: var(--warning-soft); padding: 3px 8px; border-radius: 999px;
+  white-space: nowrap; }
+.link-btn { border: 0; background: none; padding: 4px 2px; color: var(--ink-3); font: inherit; font-size: 13px; cursor: pointer;
+  white-space: nowrap; }
+.session-note .short { display: none; }
+.sidebar .side-theme, .sidebar .side-mode { display: none; }
+.link-btn:hover { color: var(--ink); text-decoration: underline; }
+
+/* ---------- Univers (écran compact seulement) ---------- */
+.unibar { display: none; }
+
+/* ---------- Périmètre et période ---------- */
+.scopebar { padding: 10px 24px 0; max-width: 1480px; width: 100%; }
+.scopebar:empty { display: none; }
+.scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; min-height: 30px; }
+.scope-row:empty { display: none; }
+.scope-field { position: relative; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+.scope-k { color: var(--ink-3); font-size: 12px; }
+.scope-val { font-weight: 600; color: var(--ink); }
+.scope-fresh { color: var(--ink-3); font-size: 12.5px; }
+.scope-btn {
+  display: none; align-items: center; gap: 6px; height: 30px; max-width: 28ch; padding: 0 10px; border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.scope-btn[aria-expanded="true"] { border-color: var(--accent); }
+.scope-warn { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 8px 12px; border-radius: var(--r-sm);
+  background: var(--warning-soft); color: var(--ink); font-size: 13px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); }
+.scope-warn svg.i { margin-top: 2px; color: var(--warning-ink); }
+.scope-pop {
+  position: absolute; z-index: 45; margin-top: 6px; width: min(320px, calc(100vw - 24px)); max-height: min(60vh, 420px); overflow: auto;
+  padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-lg);
+}
+.scope-pop .scope-search { display: block; padding-bottom: 6px; }
+.scope-pop .scope-search .input { width: 100%; }
+.scope-pop .scope-opt:hover { background: var(--surface-2); }
+.scope-pop .scope-opt[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.scope-pop .scope-opt[aria-pressed="true"]::before { background: var(--accent); border-color: var(--accent); }
+.scope-note { color: var(--ink-3); font-size: 12.5px; margin: 4px 0; }
+
+.content { padding: 18px 24px 48px; }
+.scrim { display: none; }
+
+@media (max-width: 1280px) {
+  :root { --sidebar: 232px; }
+}
+
+/* ---------- Écran compact : barre du haut + univers + tiroir ---------- */
+@media (max-width: 1080px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); transform: translateX(-100%); visibility: hidden;
+    transition: transform var(--t-panel) var(--ease), visibility 0s linear var(--t-panel); box-shadow: var(--shadow-lg); z-index: 60;
+  }
+  .app.nav-open .sidebar { transform: none; visibility: visible; transition: transform var(--t-panel) var(--ease); }
+  .app.nav-open .scrim { display: block; position: fixed; inset: 0; background: var(--overlay); z-index: 55; }
+  .scope-side { display: none; }
+  .sidebar .side-theme { display: flex; }
+  .menu-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 34px; height: 34px;
+    border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .brand-compact { display: flex; padding: 0; color: var(--ink); font-size: 15px; flex: none; }
+  .brand-compact .brand-symbol { width: 24px; height: 22px; }
+  .topbar { padding: 0 16px; gap: 10px; }
+  .crumb-here, .crumb-here-sep { display: none; }
+  .unibar { display: flex; gap: 2px; overflow-x: auto; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border);
+    scrollbar-width: none; }
+  .unibar a { flex: none; position: relative; padding: 11px 12px; color: var(--ink-3); font-weight: 550; font-size: 13.5px;
+    text-decoration: none; white-space: nowrap; }
+  .unibar a:hover { color: var(--ink); }
+  .unibar a.on { color: var(--ink); font-weight: 650; }
+  .unibar a.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0;
+    background: var(--accent); }
+  .scopebar { padding: 10px 16px 0; }
+  .scope-btn { display: inline-flex; }
+  .scope-val { display: none; }
+  .content { padding: 14px 16px 40px; }
+}
+@media (max-width: 720px) {
+  .crumb-org, .crumb-org + .crumb-sep { display: none; }
+  .session .link-btn, .session-note .long { display: none; }
+  .session-note .short { display: inline; }
+}
+/* M06-L03 (point B) : sous 480 px, les quatre univers se partagent la largeur (aucun défilement caché, aucun
+   libellé coupé) ; les destinations de chaque univers restent dans le tiroir « Toutes les rubriques ». */
+@media (max-width: 480px) {
+  .unibar { display: grid; grid-template-columns: auto auto minmax(0, max-content) auto; justify-content: space-between;
+    overflow: visible; padding: 0 6px; gap: 0; }
+  .unibar a { padding: 11px 6px; font-size: 12.5px; text-align: center; }
+  .unibar a.on::after { left: 4px; right: 4px; }
+}
+@media (max-width: 420px) {
+  .brand-compact span { display: none; }
+  .topbar { padding: 0 10px; gap: 6px; }
+  .mode-seg button { padding: 0 7px; }
+  .mode-seg { display: none; }
+  .sidebar .side-mode { display: flex; }
+  .scope-row { gap: 8px 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar, .skip-link { transition: none !important; }
+}
+@media print {
+  .unibar, .scopebar .scope-btn, .scope-pop, .skip-link { display: none !important; }
+}
+
+/* M06-L04 : logo compact ≥ 24 px */
+/* M06-L08 : même point de rupture que l'affichage du logo compact (1 080 px) ; à 1 024 px il mesurait 23 px (audit CI) */
+@media (max-width: 1080px) { .brand-compact { min-width: 24px; min-height: 24px; align-items: center; } }

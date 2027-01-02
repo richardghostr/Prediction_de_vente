@@ -1,0 +1,71 @@
+{
+  "schema": "mesure-ux76/1",
+  "repetitions": 5,
+  "cache_disque": "chaud",
+  "paliers": [
+    {
+      "espaces": 10,
+      "avant_ms": 39.9,
+      "apres_ms": 7.5,
+      "decomposition_avant": {
+        "sql_ms": 2.0,
+        "parcours_dossier_ms": 0.4,
+        "controles_et_metadonnees_ms": 7.4,
+        "role_par_espace_ms": 22.2,
+        "serialisation_json_ms": 0.0
+      },
+      "connexions_sqlite_avant": 11,
+      "connexions_sqlite_apres": 1,
+      "http_avant_ms": 41.4,
+      "http_apres_ms": 16.7
+    },
+    {
+      "espaces": 100,
+      "avant_ms": 392.7,
+      "apres_ms": 69.3,
+      "decomposition_avant": {
+        "sql_ms": 2.1,
+        "parcours_dossier_ms": 2.4,
+        "controles_et_metadonnees_ms": 75.1,
+        "role_par_espace_ms": 211.6,
+        "serialisation_json_ms": 0.1
+      },
+      "connexions_sqlite_avant": 101,
+      "connexions_sqlite_apres": 1,
+      "http_avant_ms": 325.4,
+      "http_apres_ms": 61.1
+    },
+    {
+      "espaces": 500,
+      "avant_ms": 1519.2,
+      "apres_ms": 251.5,
+      "decomposition_avant": {
+        "sql_ms": 2.7,
+        "parcours_dossier_ms": 11.2,
+        "controles_et_metadonnees_ms": 381.4,
+        "role_par_espace_ms": 1073.9,
+        "serialisation_json_ms": 0.4
+      },
+      "connexions_sqlite_avant": 501,
+      "connexions_sqlite_apres": 1,
+      "http_avant_ms": 1536.0,
+      "http_apres_ms": 267.0
+    },
+    {
+      "espaces": 1000,
+      "avant_ms": 3070.4,
+      "apres_ms": 507.1,
+      "decomposition_avant": {
+        "sql_ms": 2.9,
+        "parcours_dossier_ms": 22.7,
+        "controles_et_metadonnees_ms": 776.2,
+        "role_par_espace_ms": 2157.6,
+        "serialisation_json_ms": 0.9
+      },
+      "connexions_sqlite_avant": 1001,
+      "connexions_sqlite_apres": 1,
+      "http_avant_ms": 3159.4,
+      "http_apres_ms": 521.3
+    }
+  ]
+}

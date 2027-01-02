@@ -1,0 +1,175 @@
+{
+ "checks": [
+  {
+   "name": "liste : filtre « Épicerie » lu depuis l'URL",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ouverture : focus sur « Liste » (retour)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "état initial : 15 juin, aucune perte",
+   "ok": true,
+   "detail": "Réception le 15 juin : aucune vente perdue jusqu’au 22."
+  },
+  {
+   "name": "17 juin : juste suffisant, sans perte",
+   "ok": true,
+   "detail": "Réception le 17 juin : juste suffisant. Stock à 0 le 16 au soir, sans vente perdue."
+  },
+  {
+   "name": "19 juin : 12 ventes perdues les 17 et 18",
+   "ok": true,
+   "detail": "Réception le 19 juin : 12 ventes potentielles perdues, les 17 et 18 juin."
+  },
+  {
+   "name": "passé fixe entre scénarios",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "perte sous la ligne, zéro distinct (16 : zéro sans perte)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "inconnu et fermé distincts",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "annotation datée visible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "recommandation inchangée pendant la simulation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fourchette indisponible annoncée, aucune bande",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "détail du 17 : 6 ventes perdues",
+   "ok": true,
+   "detail": "false Stock du matin0RéceptionaucuneDemande prévue6Vendu (projeté)0Ventes potentielles perdues6Stock du soir0"
+  },
+  {
+   "name": "contrastes du texte (clair)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "Échap ferme le détail et rend le focus au jour",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flèches dans le graphique",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "flèches dans le choix de date (19 → 17)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "retour à l'état initial",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "fermeture : liste, filtres et focus retrouvés",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contrastes du texte (sombre)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "mobile : liste seule",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile : produit seul",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile : cibles tactiles ≥ 44 px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile : feuille de détail, focus dedans",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "mobile : retour liste, filtre conservé",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "aucun débordement horizontal à 320 px",
+   "ok": true,
+   "detail": "+0px "
+  },
+  {
+   "name": "aucun débordement horizontal à 375 px",
+   "ok": true,
+   "detail": "+0px "
+  },
+  {
+   "name": "aucun débordement horizontal à 390 px",
+   "ok": true,
+   "detail": "+0px "
+  },
+  {
+   "name": "aucun débordement horizontal à 768 px",
+   "ok": true,
+   "detail": "+0px "
+  },
+  {
+   "name": "aucun débordement horizontal à 1366 px",
+   "ok": true,
+   "detail": "+0px "
+  },
+  {
+   "name": "aucun débordement horizontal à 1920 px",
+   "ok": true,
+   "detail": "+0px "
+  },
+  {
+   "name": "mouvement réduit : aucune transition, jours modifiés marqués",
+   "ok": true,
+   "detail": "0s"
+  },
+  {
+   "name": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "errors": [],
+ "shots": [
+  "scene-liste-1366-clair",
+  "scene-1366-clair",
+  "scene-1366-sombre",
+  "scene-390-clair",
+  "scene-390-clair-complet",
+  "scene-390-detail",
+  "scene-320-clair"
+ ],
+ "frames": 88
+}

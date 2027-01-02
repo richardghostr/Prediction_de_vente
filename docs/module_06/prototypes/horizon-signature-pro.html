@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Horizon — Direction D, Horizon Signature Pro (prototype)</title>
+<meta name="description" content="Prototype de conception isolé, données synthétiques. Aucune donnée ni décision réelle.">
+<style>
+/* Direction D — « Horizon Signature Pro » (M06-L01). Prototype de conception isolé de la production.
+   Polices : pile système uniquement (aucun chargement externe, aucune police embarquée).
+   Couleurs : palette du propriétaire ; les encres de texte orange et bleu sont assombries en thème clair et
+   éclaircies en thème sombre pour tenir 4,5:1 (les aplats de graphique gardent les teintes de référence). */
+:root {
+  --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+  --blue: #2563eb; --blue-ink: #1d4ed8; --navy: #10213d; --orange: #ea580c; --orange-ink: #c2410c;
+  --green: #15803d; --amber: #b45309; --red: #dc2626; --red-ink: #b91c1c;
+  --bg: #f6f8fc; --surface: #ffffff; --surface-2: #f0f3f9; --line: #e2e7f0; --line-2: #cfd6e3;
+  --ink: #0f1a2e; --ink-2: #44506a; --ink-3: #5d6880;
+  --band: rgba(234, 88, 12, .16); --grid: #e9edf4; --ctx: #8a93a3;
+  --blue-soft: #e8efff; --orange-soft: #fff1e8; --green-soft: #e8f6ee; --amber-soft: #fff5e1; --red-soft: #fdecec;
+  --focus: 0 0 0 3px rgba(37, 99, 235, .45);
+  --r: 10px; --r-s: 6px; --side: 248px; --side-min: 68px;
+  --shadow: 0 1px 2px rgba(16, 33, 61, .06), 0 1px 1px rgba(16, 33, 61, .04);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --blue: #3b82f6; --blue-ink: #93b4fb; --orange: #f97316; --orange-ink: #fdba74;
+  --green: #4ade80; --amber: #fbbf24; --red: #f87171; --red-ink: #fca5a5;
+  --bg: #0b1220; --surface: #131e31; --surface-2: #192740; --line: #24334d; --line-2: #31425f;
+  --ink: #e8edf6; --ink-2: #b7c1d3; --ink-3: #9aa6bb;
+  --band: rgba(249, 115, 22, .22); --grid: #1f2c44; --ctx: #7d879a;
+  --blue-soft: #16264a; --orange-soft: #33200f; --green-soft: #0f2a1c; --amber-soft: #2e2410; --red-soft: #351818;
+  --shadow: none;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 14px/1.5 var(--font); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 24px; line-height: 1.25; font-weight: 680; letter-spacing: -.01em; }
+h2 { font-size: 16px; font-weight: 650; }
+h3 { font-size: 14px; font-weight: 650; }
+a { color: var(--blue-ink); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 50; background: var(--surface); padding: 8px 12px; border-radius: 6px; }
+.skip:focus { top: 8px; }
+svg.i { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.muted { color: var(--ink-3); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- Structure ---------- */
+.app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
+.app.collapsed { grid-template-columns: var(--side-min) minmax(0, 1fr); }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--navy); color: #dfe6f3;
+  display: flex; flex-direction: column; padding: 14px 10px; gap: 6px; }
+[data-theme="dark"] .side { background: #0e192c; border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; color: #fff; text-decoration: none; }
+.brand .word { font-size: 17px; font-weight: 700; letter-spacing: .01em; }
+.brand .word small { display: block; font-size: 11px; font-weight: 500; color: #9fb0cc; letter-spacing: 0; }
+.side .grp { margin: 14px 10px 4px; font-size: 11.5px; font-weight: 600; color: #8fa0bd; }
+.side a.nav, .side span.nav { display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 8px;
+  color: #dfe6f3; text-decoration: none; font-size: 13.5px; white-space: nowrap; }
+.side a.nav:hover { background: rgba(255, 255, 255, .07); }
+.side a.nav[aria-current="page"] { background: rgba(37, 99, 235, .28); color: #fff; box-shadow: inset 3px 0 0 #60a5fa; }
+.side span.nav { color: #7f8faa; cursor: default; }
+.side span.nav em { margin-left: auto; flex: none; font-style: normal; font-size: 10.5px; border: 1px solid #33496f; border-radius: 99px; padding: 0 6px; white-space: nowrap; }
+.side span.nav .lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .foot { margin-top: auto; display: grid; gap: 6px; padding-top: 10px; }
+.side .collapse { display: flex; align-items: center; gap: 10px; background: none; border: 0; color: #b9c6dc; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.side .collapse:hover { background: rgba(255, 255, 255, .07); }
+.collapsed .side .lbl, .collapsed .side .grp, .collapsed .side .word, .collapsed .side em { display: none; }
+.collapsed .side a.nav, .collapsed .side span.nav, .collapsed .side .collapse { justify-content: center; }
+.collapsed .side .collapse svg { transform: scaleX(-1); }
+
+.main { min-width: 0; display: flex; flex-direction: column; }
+.top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: none; border-bottom: 1px solid var(--line); }
+.top-in { display: flex; align-items: center; gap: 10px; padding: 10px 24px; }
+.ctxsw { display: flex; align-items: center; gap: 10px; min-width: 0; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 9px; padding: 5px 10px 5px 6px; cursor: pointer; text-align: left; }
+.ctxsw .av { width: 28px; height: 28px; border-radius: 7px; background: var(--navy); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 12px; }
+.ctxsw b { display: block; font-size: 13px; line-height: 1.2; }
+.ctxsw small { display: block; font-size: 11.5px; color: var(--ink-3); line-height: 1.2; }
+.search { flex: 1; max-width: 420px; position: relative; }
+.search input { width: 100%; height: 36px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 0 64px 0 36px; }
+.search svg { position: absolute; left: 11px; top: 9px; color: var(--ink-3); }
+.search kbd { position: absolute; right: 8px; top: 7px; font: 11px var(--font); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 6px; }
+.results { position: absolute; left: 0; right: 0; top: 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(16, 33, 61, .16); padding: 6px; max-height: 340px; overflow: auto; z-index: 30; }
+.results button { display: flex; width: 100%; gap: 10px; align-items: center; background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 7px; cursor: pointer; }
+.results button:hover, .results button[aria-selected="true"] { background: var(--surface-2); }
+.results small { color: var(--ink-3); margin-left: auto; }
+.tools { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.ib { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid transparent; background: none; border-radius: 9px; cursor: pointer; color: var(--ink-2); position: relative; }
+.ib:hover { background: var(--surface); border-color: var(--line); }
+.ib .dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 99px; background: var(--red); border: 2px solid var(--bg); }
+.seg { display: inline-flex; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 5px 11px; border-radius: 7px; cursor: pointer; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+[data-theme="dark"] .seg button[aria-pressed="true"] { background: #2b3f63; }
+.me { width: 34px; height: 34px; border-radius: 99px; background: #dbe4f6; color: var(--navy); font-weight: 700; font-size: 12px; display: grid; place-items: center; border: 0; cursor: pointer; }
+.pop { position: absolute; right: 0; top: 44px; width: 320px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(16, 33, 61, .18); padding: 8px; z-index: 40; }
+.pop h3 { padding: 6px 8px; }
+.pop .it { display: flex; gap: 10px; padding: 8px; border-radius: 8px; font-size: 13px; }
+.pop .it + .it { border-top: 1px solid var(--line); }
+.pop button.it { width: 100%; background: none; border: 0; text-align: left; cursor: pointer; }
+.pop button.it:hover { background: var(--surface-2); }
+
+/* Ligne d'horizon : la signature. Passé en bleu, aujourd'hui, prévision en orange pointillé. */
+.horizon { height: 3px; display: grid; grid-template-columns: 62fr 38fr; }
+.horizon i:first-child { background: var(--blue); }
+.horizon i:last-child { background: repeating-linear-gradient(90deg, var(--orange) 0 8px, transparent 8px 13px); }
+
+.page { padding: 22px 24px 48px; display: grid; gap: 18px; max-width: 1480px; width: 100%; }
+.crumb { display: flex; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); }
+.crumb a { color: var(--ink-3); text-decoration: none; }
+.crumb a:hover { color: var(--blue-ink); text-decoration: underline; }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.head p { color: var(--ink-2); margin-top: 4px; max-width: 70ch; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sel { height: 34px; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; padding: 0 30px 0 10px; font-size: 13px;
+  appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 15px, calc(100% - 10px) 15px; background-size: 5px 5px; background-repeat: no-repeat; }
+.btn { height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line-2);
+  background: var(--surface); cursor: pointer; font-weight: 560; font-size: 13px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.btn:hover { border-color: var(--ink-3); }
+.btn.pri { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.pri:hover { background: #1d4ed8; }
+.btn.ghost { border-color: transparent; background: none; color: var(--blue-ink); padding: 0 6px; }
+.btn[disabled] { opacity: .55; cursor: not-allowed; }
+
+/* ---------- Surfaces ---------- */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); min-width: 0; }
+.panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px 0; flex-wrap: wrap; }
+.panel > header p { color: var(--ink-3); font-size: 12.5px; margin-top: 2px; }
+.panel .body { padding: 14px 18px 18px; }
+.grid { display: grid; gap: 18px; }
+.g-hero { grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); }
+.g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Indicateurs hiérarchisés : un principal, trois secondaires en bande (pas de cartes identiques en série) */
+.kpis { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.kpi { padding: 16px 18px; display: grid; gap: 4px; align-content: start; text-decoration: none; color: inherit; border-radius: 0; }
+.kpi + .kpi { border-left: 1px solid var(--line); }
+a.kpi:hover { background: var(--surface-2); }
+.kpi .t { font-size: 12.5px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+.kpi .v { font-size: 22px; font-weight: 680; letter-spacing: -.01em; line-height: 1.2; }
+.kpi.main .v { font-size: 30px; }
+.kpi .v small { font-size: 13px; font-weight: 560; color: var(--ink-2); margin-left: 3px; }
+.kpi .v .sep { display: inline-block; width: 1px; height: .8em; margin: 0 10px; vertical-align: -.05em; background: var(--line-2); }
+.kpi .s { font-size: 12.5px; color: var(--ink-3); }
+.kpi .go { font-size: 12.5px; color: var(--blue-ink); margin-top: 4px; }
+.delta { font-weight: 600; font-size: 12.5px; }
+.delta.up { color: var(--green); } .delta.down { color: var(--red-ink); } .delta.flat { color: var(--ink-3); }
+
+.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 560; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.pill.red { background: var(--red-soft); color: var(--red-ink); }
+.pill.amber { background: var(--amber-soft); color: var(--amber); }
+.pill.green { background: var(--green-soft); color: var(--green); }
+.pill.blue { background: var(--blue-soft); color: var(--blue-ink); }
+.pill.grey { background: var(--surface-2); color: var(--ink-2); }
+.lvl { font-size: 11.5px; font-weight: 650; border: 1px solid var(--line-2); border-radius: 5px; padding: 0 5px; color: var(--ink-2); }
+
+/* File de travail (direction B) */
+.queue { display: grid; }
+.qi { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 18px; border-top: 1px solid var(--line);
+  background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; cursor: pointer; width: 100%; }
+.qi:hover { background: var(--surface-2); }
+.qi .bar { align-self: stretch; border-radius: 4px; }
+.qi .bar.red { background: var(--red); } .qi .bar.amber { background: var(--amber); } .qi .bar.grey { background: var(--line-2); } .qi .bar.blue { background: var(--blue); }
+.qi b { display: block; font-weight: 600; font-size: 13.5px; }
+.qi small { color: var(--ink-3); font-size: 12.5px; }
+.qi .r { text-align: right; font-size: 12.5px; color: var(--ink-2); }
+
+.note { display: flex; gap: 10px; padding: 12px 14px; border-radius: 9px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; }
+.note.info { background: var(--blue-soft); }
+.note.warn { background: var(--amber-soft); }
+.note.err { background: var(--red-soft); }
+.note b { color: var(--ink); }
+.explain { font-size: 13px; color: var(--ink-2); border-left: 3px solid var(--orange); padding: 2px 0 2px 12px; }
+
+/* Tableaux */
+.tw { overflow-x: auto; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.t th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.t td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.t .r { text-align: right; }
+.t tr.click { cursor: pointer; } .t tr.click:hover td { background: var(--surface-2); }
+
+/* ---------- Graphiques ---------- */
+.chart { position: relative; width: 100%; touch-action: pan-y; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart .ax { font-size: 11px; fill: var(--ink-3); }
+.chart .gl { stroke: var(--grid); }
+.chart .today { stroke: var(--ink-3); stroke-dasharray: 2 3; }
+.chart .hist { stroke: var(--blue); stroke-width: 2; fill: none; }
+.chart .prev { stroke: var(--ctx); stroke-width: 1.5; fill: none; stroke-dasharray: 1 0; }
+.chart .fc { stroke: var(--orange); stroke-width: 2; fill: none; stroke-dasharray: 5 4; }
+.chart .sim { stroke: var(--green); stroke-width: 2; fill: none; }
+.chart .band { fill: var(--band); }
+.chart .cross { stroke: var(--ink-3); }
+.chart .pt { stroke: var(--surface); stroke-width: 2; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px;
+  box-shadow: 0 10px 26px rgba(16, 33, 61, .18); font-size: 12.5px; min-width: 170px; z-index: 5; }
+.tip b { display: block; margin-bottom: 4px; }
+.tip .row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.tip .row span:first-child { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.sw { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+.sw.blue { background: var(--blue); } .sw.orange { background: var(--orange); } .sw.grey { background: var(--ctx); } .sw.green { background: var(--green); }
+.sw.band { height: 9px; background: var(--band); border: 1px solid var(--orange); }
+.legend { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin-top: 10px; align-items: center; }
+.legend button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 4px; border-radius: 6px; cursor: pointer; color: var(--ink-2); }
+.legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.hbar { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px;
+  background: none; border: 0; width: 100%; text-align: left; cursor: pointer; border-radius: 6px; }
+.hbar:hover { background: var(--surface-2); }
+.hbar .track { position: relative; height: 18px; }
+.hbar .b1, .hbar .b0 { position: absolute; left: 0; border-radius: 0 4px 4px 0; }
+.hbar .b1 { top: 0; height: 10px; background: var(--blue); }
+.hbar .b0 { top: 12px; height: 5px; background: var(--ctx); opacity: .8; }
+.hbar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.unit-h { font-size: 12px; font-weight: 650; color: var(--ink-2); margin: 10px 0 2px; display: flex; gap: 8px; align-items: center; }
+.unit-h::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.heat { display: grid; gap: 3px; font-size: 11px; }
+.heat .c { height: 26px; border-radius: 4px; display: grid; place-items: center; color: transparent; cursor: default; }
+.heat .c:hover, .heat .c:focus { color: var(--ink); outline: 1px solid var(--ink-3); }
+.heat .lab { color: var(--ink-3); display: flex; align-items: center; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal .d { border: 1px solid var(--line); border-radius: 7px; padding: 6px; min-height: 58px; font-size: 11.5px; display: grid; align-content: start; gap: 2px; background: var(--surface); }
+.cal .d.today { border-color: var(--ink-3); }
+.cal .d b { font-size: 12px; }
+.cal .d .ev { border-radius: 4px; padding: 1px 4px; background: var(--red-soft); color: var(--red-ink); font-weight: 600; cursor: pointer; border: 0; text-align: left; font-size: 11px; }
+.cal .d .ev.rec { background: var(--blue-soft); color: var(--blue-ink); }
+
+/* Fiche produit et simulation */
+.sim-box { display: grid; gap: 10px; }
+.sim-box input[type=range] { width: 100%; accent-color: var(--green); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; border: 1px solid var(--line); border-radius: 9px; }
+.facts div { padding: 10px 12px; }
+.facts div + div { border-left: 1px solid var(--line); }
+.facts dt { font-size: 12px; color: var(--ink-3); }
+.facts dd { margin: 0; font-weight: 640; font-size: 15px; }
+
+/* États (sélecteur de démonstration, séparé de l'interface métier) */
+.demo { position: fixed; right: 16px; bottom: 16px; z-index: 60; background: #fff7d6; color: #3d2c00; border: 1px dashed #b45309; border-radius: 10px;
+  padding: 8px 10px; font-size: 12.5px; display: flex; gap: 8px; align-items: center; box-shadow: 0 8px 24px rgba(0, 0, 0, .15); }
+.demo select { height: 30px; border-radius: 7px; border: 1px solid #d8b75c; background: #fff; color: #3d2c00; }
+.state { text-align: center; padding: 48px 24px; display: grid; justify-items: center; gap: 10px; }
+.state .ill { width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue-ink); }
+.state .ill.err { background: var(--red-soft); color: var(--red-ink); }
+.state h1 { font-size: 20px; }
+.state p { color: var(--ink-2); max-width: 56ch; }
+.progress { width: min(420px, 100%); display: grid; gap: 8px; text-align: left; }
+.progress li { list-style: none; display: flex; gap: 8px; align-items: center; color: var(--ink-3); font-size: 13px; }
+.progress li.done { color: var(--green); } .progress li.now { color: var(--ink); font-weight: 600; }
+.progress ul { padding: 0; margin: 0; display: grid; gap: 6px; }
+
+/* Mobile : navigation inférieure, panneau de filtres, zones sûres */
+.bnav { display: none; }
+.filt-btn { display: none; }
+@media (max-width: 1180px) {
+  .g-hero, .g-3 { grid-template-columns: minmax(0, 1fr); }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi:nth-child(3) { border-left: 0; }
+  .kpi:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 860px) {
+  .app, .app.collapsed { grid-template-columns: minmax(0, 1fr); }
+  .side { position: fixed; inset: 0 auto 0 0; width: min(300px, 86vw); z-index: 70; transform: translateX(-105%); transition: transform .2s ease; }
+  .app.menu-open .side { transform: none; box-shadow: 0 0 0 100vmax rgba(8, 14, 28, .45); }
+  .app.collapsed .side .lbl, .app.collapsed .side .grp, .app.collapsed .side .word, .app.collapsed .side em { display: initial; }
+  .side .collapse { display: none; }
+  .top-in { padding: 8px 12px; gap: 6px; }
+  .ctxsw small, .ctxsw b { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search { order: 5; flex-basis: 100%; max-width: none; }
+  .top-in { flex-wrap: wrap; }
+  .tools .seg, .tools .hide-m { display: none; }
+  .page { padding: 16px 14px calc(150px + env(safe-area-inset-bottom)); gap: 14px; }
+  .g-2 { grid-template-columns: minmax(0, 1fr); }
+  .filt-btn { display: inline-flex; }
+  .filters.collapsible { display: none; }
+  .filters.collapsible.open { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 75; background: var(--surface); padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 30px rgba(16, 33, 61, .2); flex-direction: column; align-items: stretch; }
+  .filters.collapsible.open .sel, .filters.collapsible.open .seg { width: 100%; }
+  .bnav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--surface);
+    border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .bnav a, .bnav button { display: grid; justify-items: center; gap: 2px; font-size: 11px; color: var(--ink-3); text-decoration: none; background: none; border: 0; padding: 6px 0; min-height: 48px; cursor: pointer; }
+  .bnav [aria-current="page"] { color: var(--blue-ink); font-weight: 650; }
+  .demo { bottom: calc(66px + env(safe-area-inset-bottom)); right: 8px; left: 8px; justify-content: space-between; }
+  .hide-t { display: none; }
+  .cal .d { min-height: 46px; padding: 4px; }
+  .cal .d .ev { font-size: 10px; }
+}
+@media (max-width: 520px) {
+  .kpis { grid-template-columns: minmax(0, 1fr); }
+  .kpi + .kpi { border-left: 0; border-top: 1px solid var(--line); }
+  .kpi.main .v { font-size: 26px; }
+  h1 { font-size: 20px; }
+  .hbar { grid-template-columns: minmax(80px, 110px) minmax(0, 1fr) auto; }
+  .t.stack thead { display: none; }
+  .t.stack tr { display: grid; grid-template-columns: 1fr auto; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .t.stack td { border: 0; padding: 2px 10px; }
+  .pop { width: min(320px, calc(100vw - 24px)); right: -40px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+@media (forced-colors: active) { .chart .band { fill: transparent; stroke: CanvasText; stroke-dasharray: 2 2; } }
+</style>
+</head>
+<body>
+<!-- Icônes : un seul jeu SVG au trait (1,8 px), dessiné pour le prototype ; aucune police d'icônes, aucun emoji. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10213d"/><path d="M5 20.5h22" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/><path d="M5.5 23.5 11 17l4.5 2.5" fill="none" stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 19.5 26 8.5" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3.2 2.6"/><circle cx="15.5" cy="19.5" r="2.3" fill="#ffffff"/></symbol>
+  <symbol id="logo-line" viewBox="0 0 32 32"><path d="M5 20.5h22" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 23.5 11 17l4.5 2.5" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 19.5 26 8.5" fill="none" stroke="#ea580c" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3.2 2.6"/><circle cx="15.5" cy="19.5" r="2.3" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-5"/></symbol>
+  <symbol id="i-forecast" viewBox="0 0 24 24"><path d="M3 17l5-5 4 3"/><path d="M12 15l9-8" stroke-dasharray="2.5 2.5"/><path d="M3 21h18"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 4v16M6 12c6 0 6-6 12-6M6 12c6 0 6 6 12 6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15M15 10l-2 2 2 2"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 10h17M3.5 14.5h17M10 10v9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5L20 15M20 20v-5h-5"/></symbol>
+</svg>
+
+<a class="skip" href="#page">Aller au contenu</a>
+<div class="app" id="app">
+  <aside class="side" id="side" aria-label="Navigation principale">
+    <a class="brand" href="#accueil" aria-label="Horizon, vue d'ensemble">
+      <svg width="32" height="32" aria-hidden="true"><use href="#logo"/></svg>
+      <span class="word">Horizon<small>Prévoir, décider, approvisionner</small></span>
+    </a>
+    <nav id="nav"></nav>
+    <div class="foot">
+      <button class="collapse" id="collapse" type="button" aria-expanded="true" aria-controls="side"><svg class="i"><use href="#i-side"/></svg><span class="lbl">Réduire le menu</span></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div class="top-in">
+        <button class="ib" id="menu" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="side" hidden><svg class="i"><use href="#i-menu"/></svg></button>
+        <div style="position:relative">
+          <button class="ctxsw" id="ctxsw" type="button" aria-haspopup="dialog" aria-expanded="false">
+            <span class="av" aria-hidden="true">ED</span>
+            <span><b>Épicerie Durand</b><small>Espace principal · 3 magasins</small></span>
+            <svg class="i" style="width:16px;color:var(--ink-3)"><use href="#i-down"/></svg>
+          </button>
+        </div>
+        <div class="search" role="search">
+          <svg class="i"><use href="#i-search"/></svg>
+          <label class="sr" for="q">Rechercher un produit ou un magasin</label>
+          <input id="q" type="search" placeholder="Rechercher un produit, un magasin…" autocomplete="off" aria-controls="results" aria-expanded="false">
+          <kbd aria-hidden="true">Ctrl K</kbd>
+          <div class="results" id="results" role="listbox" hidden></div>
+        </div>
+        <div class="tools">
+          <div class="seg" role="group" aria-label="Niveau de détail">
+            <button type="button" data-mode="simple" aria-pressed="true">Simple</button>
+            <button type="button" data-mode="expert" aria-pressed="false">Expert</button>
+          </div>
+          <button class="ib" id="theme" type="button" aria-label="Thème sombre" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg></button>
+          <div style="position:relative"><button class="ib" id="bell" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><svg class="i"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true"></span></button></div>
+          <div style="position:relative"><button class="me" id="me" type="button" aria-label="Profil : utilisateur de démonstration" aria-haspopup="dialog" aria-expanded="false">UD</button></div>
+        </div>
+      </div>
+      <div class="horizon" aria-hidden="true"><i></i><i></i></div>
+    </header>
+    <main class="page" id="page" tabindex="-1"></main>
+  </div>
+
+  <nav class="bnav" id="bnav" aria-label="Navigation rapide"></nav>
+</div>
+
+<div class="demo" role="region" aria-label="Démonstration (hors interface métier)">
+  <label for="demo-state"><b>Démonstration</b> · état affiché</label>
+  <select id="demo-state">
+    <option value="normal">Données présentes</option>
+    <option value="premiere">Première connexion</option>
+    <option value="vide">Aucun jeu de données</option>
+    <option value="traitement">Préparation en cours</option>
+    <option value="insuffisant">Informations insuffisantes</option>
+    <option value="erreur">Erreur récupérable</option>
+    <option value="sans-fourchette">Sans fourchettes</option>
+    <option value="rupture">Rupture en cours</option>
+    <option value="conditionnelle">Recommandation conditionnelle</option>
+  </select>
+</div>
+
+<script>
+// Données SYNTHÉTIQUES communes aux trois prototypes (M06-L00). Générées de façon déterministe (graine fixe) :
+// aucune donnée réelle, aucun résultat de modèle Horizon. La « prévision » est une moyenne par jour de semaine sur
+// 8 semaines, calculée ici pour l'illustration ; les fourchettes ne sont affichées que lorsqu'elles sont calculables.
+(function () {
+  "use strict";
+  let seed = 20260406;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const DAY = 86400000;
+  const REF = Date.UTC(2026, 3, 6);              // lundi 6 avril 2026 : jour de décision fictif
+  const HIST = 182, FUT = 28;
+  const STORES = [
+    { id: "N", name: "Magasin Nord" }, { id: "C", name: "Magasin Centre" }, { id: "G", name: "Magasin Gare" },
+  ];
+  const CATS = ["Crèmerie", "Épicerie", "Boissons", "Fruits et légumes"];
+  const PRODUCTS = [
+    ["LAIT-1L", "Lait demi-écrémé 1 L", "Crèmerie", "pièce", 42, 6], ["YAO-NAT", "Yaourt nature x4", "Crèmerie", "pièce", 28, 8],
+    ["BEU-250", "Beurre doux 250 g", "Crèmerie", "pièce", 15, 10], ["COMTE", "Comté à la coupe", "Crèmerie", "kg", 6.5, 0],
+    ["CAFE-250", "Café moulu 250 g", "Épicerie", "pièce", 11, 12], ["PATES-500", "Pâtes coquillettes 500 g", "Épicerie", "pièce", 19, 20],
+    ["RIZ-1K", "Riz long 1 kg", "Épicerie", "pièce", 8, 15], ["HUILE-1L", "Huile de colza 1 L", "Épicerie", "pièce", 5, 12],
+    ["EAU-6", "Eau plate 6 x 1,5 L", "Boissons", "pièce", 24, 4], ["JUS-ORA", "Jus d'orange 1 L", "Boissons", "pièce", 13, 6],
+    ["SODA-CAN", "Soda canette 33 cl", "Boissons", "pièce", 31, 24], ["BIERE-6", "Bière blonde 6 x 25 cl", "Boissons", "pièce", 7, 4],
+    ["POM-GOLD", "Pommes Golden", "Fruits et légumes", "kg", 18, 0], ["BAN", "Bananes", "Fruits et légumes", "kg", 21, 0],
+    ["TOM-GRAP", "Tomates grappe", "Fruits et légumes", "kg", 9, 0], ["SALADE", "Salade batavia", "Fruits et légumes", "pièce", 12, 0],
+    ["AVOCAT", "Avocat", "Fruits et légumes", "pièce", 3, 0], ["CONF-FR", "Confiture de fraises", "Épicerie", "pièce", 1.4, 6],
+  ].map(([id, name, cat, unit, base, pack], i) => ({ id, name, cat, unit, base, pack, i }));
+  const WEEK = [1.0, 0.86, 0.9, 0.94, 1.08, 1.32, 1.18];   // lundi → dimanche
+  const dateOf = (k) => new Date(REF + k * DAY);            // k < 0 : passé ; k >= 0 : futur
+  const series = [];
+  for (const s of STORES) {
+    for (const p of PRODUCTS) {
+      if (rnd() < 0.18) continue;                          // tous les magasins ne vendent pas tout
+      const scale = 0.55 + rnd() * 0.9, trend = (rnd() - 0.45) * 0.0016, noise = p.base < 4 ? 0.9 : 0.28;
+      const hist = [];
+      for (let k = -HIST; k < 0; k++) {
+        const wd = (dateOf(k).getUTCDay() + 6) % 7;
+        const season = p.cat === "Boissons" ? 1 + 0.18 * Math.sin((k + 40) / 58) : 1;
+        let v = p.base * scale * WEEK[wd] * season * (1 + trend * (k + HIST)) * (1 + (rnd() - 0.5) * 2 * noise);
+        if (p.base < 4) v = rnd() < 0.55 ? 0 : Math.max(1, Math.round(v * 1.6));
+        hist.push(Math.max(0, p.unit === "kg" ? Math.round(v * 10) / 10 : Math.round(v)));
+      }
+      // prévision illustrative : moyenne des 8 derniers mêmes jours de semaine
+      const fc = [];
+      for (let k = 0; k < FUT; k++) {
+        const vals = []; for (let w = 1; w <= 8; w++) vals.push(hist[HIST + ((k % 7) - 7 * w)] ?? 0);
+        fc.push(vals.reduce((a, b) => a + b, 0) / vals.length);
+      }
+      const intermittent = hist.filter((v) => v === 0).length / HIST > 0.3;
+      // écart habituel : erreur relative sur les 8 dernières semaines (prévision naïve rétrospective)
+      let err = 0, tot = 0;
+      for (let k = HIST - 56; k < HIST; k++) { const ref = hist[k - 7]; err += Math.abs(hist[k] - ref); tot += hist[k]; }
+      const wape = tot ? err / tot : null;
+      const band = intermittent ? null : fc.map((f) => [Math.max(0, f * (1 - wape * 0.9)), f * (1 + wape * 0.9)]);
+      const stockKnown = rnd() > 0.1;
+      const daily = fc.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
+      const onHand = stockKnown ? Math.round(daily * (rnd() < 0.15 ? 0 : rnd() * 16) * (p.unit === "kg" ? 10 : 1)) / (p.unit === "kg" ? 10 : 1) : null;
+      const lead = 2 + Math.floor(rnd() * 4);
+      const transit = rnd() < 0.3 ? Math.round(daily * 5) : 0;
+      series.push({ key: `${s.id}|${p.id}`, store: s, product: p, hist, fc, band, intermittent, wape, onHand, lead, transit,
+        promo: rnd() < 0.08 });
+    }
+  }
+  // Position de stock et niveau, avec les règles affichées par le prototype (illustration, pas le moteur M05).
+  for (const x of series) {
+    let cover = null;
+    if (x.onHand != null) { let left = x.onHand; cover = 0; for (let k = 0; k < x.fc.length; k++) { if (k === x.lead) left += x.transit; if (left - x.fc[k] < 0) break; left -= x.fc[k]; cover++; } }
+    x.cover = cover;
+    x.situation = x.onHand == null ? "Relevé de stock manquant" : x.onHand === 0 ? "Rupture actuelle"
+      : cover < x.lead ? "Rupture avant réception" : cover > 24 ? "Stock élevé" : cover < x.lead + 4 ? "À commander bientôt" : "Couvert";
+    x.level = x.onHand == null ? "C" : x.intermittent || x.promo || !x.band ? "B" : "A";
+    const need = x.fc.slice(0, x.lead + 7).reduce((a, b) => a + b, 0);
+    const raw = x.onHand == null ? null : Math.max(0, need - x.onHand - x.transit);
+    const pack = x.product.pack || 1;
+    x.qty = raw == null ? null : Math.ceil(raw / pack) * pack;
+    x.reason = x.level === "C" ? "Aucun relevé de stock récent : Horizon ne peut pas calculer de quantité."
+      : x.intermittent ? "Ventes irrégulières : la quantité dépend d'hypothèses à confirmer."
+      : x.promo ? "Promotion annoncée, non prise en compte par la prévision."
+      : "Données, étalonnage et contraintes suffisants pour un calcul.";
+  }
+  const PRIORITY = ["Rupture actuelle", "Rupture avant réception", "Relevé de stock manquant", "À commander bientôt", "Stock élevé", "Couvert"];
+  window.HZ = { REF, DAY, HIST, FUT, STORES, CATS, PRODUCTS, series, dateOf, PRIORITY, WEEK,
+    synthetic: "Données synthétiques — prototype de conception, aucune donnée ni décision réelle" };
+})();
+</script>
+<script>
+// Outils communs : formats français, filtres partagés, agrégats PAR UNITÉ (jamais de somme entre pièces et kg),
+// simulation d'une commande, routage par ancre. Aucune dépendance.
+(function () {
+  "use strict";
+  const H = window.HZ;
+  const nf = (d = 0) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const fmt = (v, unit, d) => v == null || Number.isNaN(v) ? "—"
+    : `${nf(d ?? (unit === "kg" ? 1 : 0)).format(v)}${unit ? "\u202f" + unitLabel(unit, v) : ""}`;
+  const unitLabel = (u, v = 2) => u === "kg" ? "kg" : u === "L" ? "L" : (Math.abs(v) >= 2 ? "pièces" : "pièce");
+  const pct = (v, d = 0) => v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${nf(d).format(Math.abs(v * 100))}\u202f%`;
+  const dfmt = (k, opt = { day: "numeric", month: "short" }) => H.dateOf(k).toLocaleDateString("fr-FR", { timeZone: "UTC", ...opt });
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const state = { store: "", cat: "", period: 28, horizon: 14, q: "" };
+  const filtered = (f = state) => H.series.filter((x) => (!f.store || x.store.id === f.store) && (!f.cat || x.product.cat === f.cat)
+    && (!f.q || (x.product.name + " " + x.product.id + " " + x.store.name).toLowerCase().includes(f.q.toLowerCase())));
+  const sum = (a) => a.reduce((s, v) => s + v, 0);
+  // Totaux par unité : renvoie { pièce: …, kg: … } ; une interface n'additionne jamais deux unités.
+  function totalsByUnit(rows, pick) {
+    const out = {};
+    for (const x of rows) out[x.product.unit] = (out[x.product.unit] || 0) + pick(x);
+    return out;
+  }
+  // Série journalière agrégée (une unité) : passé (period jours) et prévision (horizon jours)
+  function daily(rows, unit, period = state.period, horizon = state.horizon) {
+    const r = rows.filter((x) => x.product.unit === unit);
+    const past = [], fut = [], lo = [], hi = [];
+    for (let i = H.HIST - period; i < H.HIST; i++) past.push(sum(r.map((x) => x.hist[i])));
+    let bandOk = r.length > 0 && r.every((x) => x.band);
+    for (let k = 0; k < horizon; k++) {
+      fut.push(sum(r.map((x) => x.fc[k])));
+      if (bandOk) { lo.push(sum(r.map((x) => x.band[k][0]))); hi.push(sum(r.map((x) => x.band[k][1]))); }
+    }
+    return { past, fut, band: bandOk ? { lo, hi } : null, n: r.length, unit };
+  }
+  // Comparaison de périodes : derniers N jours vs N jours précédents (l'année précédente n'existe pas : 182 jours)
+  function compare(rows, unit, n = 28) {
+    const r = rows.filter((x) => x.product.unit === unit);
+    const cur = sum(r.map((x) => sum(x.hist.slice(H.HIST - n)))), prev = sum(r.map((x) => sum(x.hist.slice(H.HIST - 2 * n, H.HIST - n))));
+    const next = sum(r.map((x) => sum(x.fc.slice(0, Math.min(n, H.FUT)))));
+    return { cur, prev, next, delta: prev ? cur / prev - 1 : null, deltaNext: cur ? next / cur - 1 : null };
+  }
+  const byProduct = (rows, n = 28) => {
+    const m = new Map();
+    for (const x of rows) {
+      const e = m.get(x.product.id) || { product: x.product, cur: 0, prev: 0, next: 0, n: 0 };
+      e.cur += sum(x.hist.slice(H.HIST - n)); e.prev += sum(x.hist.slice(H.HIST - 2 * n, H.HIST - n));
+      e.next += sum(x.fc.slice(0, Math.min(n, H.FUT))); e.n++; m.set(x.product.id, e);
+    }
+    return [...m.values()].map((e) => ({ ...e, delta: e.prev ? e.cur / e.prev - 1 : null }));
+  };
+  const priorities = (rows) => H.PRIORITY.map((s) => ({ situation: s, rows: rows.filter((x) => x.situation === s) }));
+  // Simulation : stock projeté jour par jour si l'on commande `qty` aujourd'hui (réception au délai déclaré).
+  function simulate(x, qty) {
+    if (x.onHand == null) return null;
+    let s = x.onHand; const out = []; let firstOut = null;
+    for (let k = 0; k < H.FUT; k++) {
+      if (k === x.lead) s += qty + x.transit;
+      s -= x.fc[k]; if (s < 0 && firstOut == null) firstOut = k; out.push(Math.max(0, s));
+    }
+    return { stock: out, firstOut };
+  }
+  const LEVEL = {
+    A: { label: "Proposition calculée", help: "Calcul possible avec vos données. À vérifier avant toute commande : ce n'est pas une validation commerciale." },
+    B: { label: "Simulation sous hypothèses", help: "La quantité dépend d'hypothèses. Confirmez ou corrigez vous-même." },
+    C: { label: "Décision humaine", help: "Horizon ne peut pas proposer de quantité. Complétez l'information manquante ou décidez." },
+  };
+  function router(routes, fallback) {
+    const go = () => {
+      const [name, arg] = location.hash.replace(/^#\/?/, "").split("/");
+      (routes[name] || routes[fallback])(decodeURIComponent(arg || ""));
+    };
+    addEventListener("hashchange", go); return go;
+  }
+  function themeToggle(btn) {
+    const root = document.documentElement;
+    const set = (t) => { root.dataset.theme = t; try { localStorage.setItem("hz-proto-theme", t); } catch { /* local */ } if (btn) btn.setAttribute("aria-pressed", t === "dark"); };
+    let t = "light"; try { t = localStorage.getItem("hz-proto-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch { /* local */ }
+    set(t); btn?.addEventListener("click", () => set(root.dataset.theme === "dark" ? "light" : "dark"));
+  }
+  function exportCsv(name, head, rows) {
+    const cell = (v) => { const s = String(v ?? ""); const safe = /^[=+\-@]/.test(s) ? "'" + s : s; return /[;"\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
+    const csv = "\ufeff" + [head, ...rows].map((r) => r.map(cell).join(";")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  window.HZC = { nf, fmt, pct, dfmt, esc, unitLabel, state, filtered, totalsByUnit, daily, compare, byProduct, priorities, simulate, LEVEL, router, themeToggle, exportCsv, sum };
+})();
+</script>
+<script>
+// Graphiques du prototype D (SVG natif, sans dépendance). Historique en bleu, prévision en orange pointillé,
+// période précédente en gris, simulation en vert ; la fourchette n'est tracée que si elle existe.
+// Interactions : réticule et infobulle au survol et au toucher, flèches du clavier, légende cliquable.
+(function () {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs = {}, parent) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null) n.setAttribute(k, v);
+    if (parent) parent.appendChild(n);
+    return n;
+  };
+  const niceMax = (v) => {
+    if (!(v > 0)) return 1;
+    const p = 10 ** Math.floor(Math.log10(v)), m = v / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  };
+
+  /**
+   * o = { n, series: [{ id, label, cls, sw, values[n] }], band: { lo[n], hi[n] } | null, today: index,
+   *       xLabel(i), xTick(i) -> texte | null, fmt(v), height, title }
+   */
+  function line(host, o) {
+    host.innerHTML = "";
+    host.classList.add("chart");
+    const hidden = new Set(o.hidden || []);
+    const H = o.height || 260, PADL = 44, PADR = 12, PADT = 12, PADB = 26;
+    const wrap = document.createElement("div");
+    wrap.style.position = "relative";
+    host.appendChild(wrap);
+    const tip = document.createElement("div");
+    tip.className = "tip"; tip.hidden = true; tip.setAttribute("role", "status"); tip.setAttribute("aria-live", "polite");
+    let svg, W, x, y, cur = null;
+
+    const draw = () => {
+      W = Math.max(280, host.clientWidth || 600);
+      wrap.innerHTML = "";
+      svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": o.title || "Graphique", tabindex: 0 }, wrap);
+      wrap.appendChild(tip);
+      const vis = o.series.filter((s) => !hidden.has(s.id));
+      let max = 0;
+      for (const s of vis) for (const v of s.values) if (v != null && v > max) max = v;
+      if (o.band && !hidden.has("band")) for (const v of o.band.hi) if (v != null && v > max) max = v;
+      const ym = niceMax(max * 1.05);
+      x = (i) => PADL + (i / Math.max(1, o.n - 1)) * (W - PADL - PADR);
+      y = (v) => PADT + (1 - v / ym) * (H - PADT - PADB);
+      for (let k = 0; k <= 4; k++) {
+        const v = (ym * k) / 4;
+        el("line", { x1: PADL, x2: W - PADR, y1: y(v), y2: y(v), class: "gl" }, svg);
+        el("text", { x: PADL - 6, y: y(v) + 4, "text-anchor": "end", class: "ax" }, svg).textContent = o.fmtAxis ? o.fmtAxis(v) : Math.round(v);
+      }
+      let lastTick = -1e9;
+      for (let i = 0; i < o.n; i++) {
+        const t = o.xTick?.(i);
+        if (t && x(i) - lastTick > 54) {
+          el("text", { x: x(i), y: H - 6, "text-anchor": "middle", class: "ax" }, svg).textContent = t;
+          lastTick = x(i);
+        }
+      }
+      if (o.band && !hidden.has("band")) {
+        const pts = [], back = [];
+        for (let i = 0; i < o.n; i++) {
+          if (o.band.lo[i] == null || o.band.hi[i] == null) continue;
+          pts.push(`${x(i)},${y(o.band.hi[i])}`); back.unshift(`${x(i)},${y(o.band.lo[i])}`);
+        }
+        if (pts.length > 1) el("polygon", { points: pts.concat(back).join(" "), class: "band" }, svg);
+      }
+      if (o.today != null) {
+        el("line", { x1: x(o.today), x2: x(o.today), y1: PADT, y2: H - PADB, class: "today" }, svg);
+        el("text", { x: x(o.today) + 4, y: PADT + 10, class: "ax" }, svg).textContent = "aujourd'hui";
+      }
+      for (const s of vis) {
+        let d = "", pen = false;
+        s.values.forEach((v, i) => {
+          if (v == null) { pen = false; return; }
+          d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = true;
+        });
+        if (d) el("path", { d, class: s.cls }, svg);
+      }
+      el("line", { x1: 0, x2: 0, y1: PADT, y2: H - PADB, class: "cross", visibility: "hidden" }, svg);
+      bind();
+      if (cur != null) show(cur);
+    };
+
+    const show = (i) => {
+      cur = Math.max(0, Math.min(o.n - 1, i));
+      const cross = svg.querySelector(".cross");
+      cross.setAttribute("x1", x(cur)); cross.setAttribute("x2", x(cur)); cross.setAttribute("visibility", "visible");
+      svg.querySelectorAll(".pt").forEach((p) => p.remove());
+      let rows = "";
+      for (const s of o.series) {
+        if (hidden.has(s.id)) continue;
+        const v = s.values[cur];
+        if (v == null) continue;
+        el("circle", { cx: x(cur), cy: y(v), r: 4, class: "pt", style: `fill:var(--${s.sw === "grey" ? "ctx" : s.sw})` }, svg);
+        rows += `<div class="row"><span><i class="sw ${s.sw}"></i>${s.label}</span><b>${o.fmt(v)}</b></div>`;
+      }
+      if (o.band && !hidden.has("band") && o.band.lo[cur] != null) {
+        rows += `<div class="row"><span><i class="sw band"></i>${o.bandLabel || "Fourchette"}</span><span>${o.fmt(o.band.lo[cur])} – ${o.fmt(o.band.hi[cur])}</span></div>`;
+      }
+      tip.innerHTML = `<b>${o.xLabel(cur)}</b>${rows || '<span class="muted">aucune valeur ce jour</span>'}`;
+      tip.hidden = false;
+      const left = x(cur) / W * wrap.clientWidth;
+      tip.style.left = `${Math.min(Math.max(0, left + 12), wrap.clientWidth - 190)}px`;
+      tip.style.top = "6px";
+    };
+    const hide = () => { cur = null; tip.hidden = true; svg.querySelector(".cross")?.setAttribute("visibility", "hidden"); svg.querySelectorAll(".pt").forEach((p) => p.remove()); };
+    const idxAt = (clientX) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((clientX - r.left) / r.width) * W;
+      return Math.round(((px - PADL) / (W - PADL - PADR)) * (o.n - 1));
+    };
+    function bind() {
+      svg.addEventListener("pointermove", (e) => show(idxAt(e.clientX)));
+      svg.addEventListener("pointerdown", (e) => show(idxAt(e.clientX)));
+      svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hide(); });
+      svg.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); show((cur ?? o.today ?? 0) + (e.key === "ArrowRight" ? 1 : -1)); }
+        if (e.key === "Home") { e.preventDefault(); show(0); }
+        if (e.key === "End") { e.preventDefault(); show(o.n - 1); }
+        if (e.key === "Escape") hide();
+      });
+      svg.addEventListener("blur", hide);
+    }
+
+    // légende interactive (masquer / afficher une série)
+    if (o.legend !== false) {
+      const lg = document.createElement("div");
+      lg.className = "legend";
+      const items = o.series.map((s) => [s.id, s.label, s.sw]);
+      if (o.band) items.push(["band", o.bandLabel || "Fourchette", "band"]);
+      lg.innerHTML = items.map(([id, l, sw]) => `<button type="button" data-k="${id}" aria-pressed="${!hidden.has(id)}"><i class="sw ${sw}"></i>${l}</button>`).join("")
+        + (o.legendNote ? `<span class="muted">${o.legendNote}</span>` : "");
+      lg.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-k]"); if (!b) return;
+        const k = b.dataset.k;
+        if (hidden.has(k)) hidden.delete(k); else hidden.add(k);
+        b.setAttribute("aria-pressed", String(!hidden.has(k)));
+        draw();
+      });
+      host.appendChild(lg);
+    }
+    draw();
+    const ro = new ResizeObserver(() => { if (Math.abs((host.clientWidth || 0) - W) > 4) draw(); });
+    ro.observe(host);
+    host._dispose = () => ro.disconnect();
+  }
+
+  window.HZD = { line, niceMax };
+})();
+</script>
+<script>
+// Prototype D « Horizon Signature Pro » (M06-L01) — interactions. Isolé de la production : données synthétiques
+// partagées (../shared/data.js), aucun appel réseau, aucune donnée réelle. Les calculs (prévision moyenne par jour
+// de semaine, fourchettes, couverture) sont des illustrations, pas le moteur Horizon.
+(function () {
+  "use strict";
+  const H = window.HZ, C = window.HZC, D = window.HZD;
+  const { esc, fmt, dfmt, sum } = C;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const ic = (n, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const st = Object.assign(C.state, { period: 28, horizon: 14, unit: "pièce", compare: true, mode: "simple", view: "chart",
+    product: "", demo: "normal", qOpen: false });
+  const UNITS = ["pièce", "kg"];
+  const UNAME = { "pièce": "pièces", kg: "kg" };
+  const relPct = (v) => (v == null ? "—" : C.pct(v, 0));
+  const deltaCls = (v) => (v == null || Math.abs(v) < 0.005 ? "flat" : v > 0 ? "up" : "down");
+  const deltaWord = (v) => (v == null ? "" : v > 0 ? "en hausse" : v < 0 ? "en baisse" : "stable");
+  const dayName = (k) => dfmt(k, { weekday: "long", day: "numeric", month: "long" });
+  const median = (a) => { const s = a.filter((v) => v != null).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
+  const lastDay = dfmt(-1, { day: "numeric", month: "long", year: "numeric" });
+
+  // ------------------------------------------------------------------ navigation
+  const NAV = [
+    ["Piloter", [["accueil", "Vue d'ensemble", "home"], ["analyse", "Analyses", "chart"], [null, "Performances", "gauge"]]],
+    ["Prévoir", [["previsions", "Prévisions", "forecast"], [null, "Scénarios", "branch"], ["fiabilite", "Fiabilité", "target"]]],
+    ["Approvisionner", [["stocks", "Inventaire et priorités", "box"], [null, "Fournisseurs", "truck"], [null, "Suivi des décisions", "check"]]],
+    ["Données et modèles", [[null, "Importer", "upload"], [null, "Qualité des données", "shield"], [null, "Entraînements", "play"], [null, "Modèles", "layers"]]],
+    ["Administration", [[null, "Membres et paramètres", "settings"]]],
+  ];
+  function renderNav(route) {
+    $("#nav").innerHTML = NAV.map(([g, items]) => `<p class="grp">${g}</p>${items.map(([r, l, i]) => r
+      ? `<a class="nav" href="#${r}" ${route === r ? 'aria-current="page"' : ""} title="${esc(l)}">${ic(i)}<span class="lbl">${esc(l)}</span></a>`
+      : `<span class="nav" aria-disabled="true" title="${esc(l)} : écran non prototypé">${ic(i)}<span class="lbl">${esc(l)}</span><em>non prototypé</em></span>`).join("")}`).join("");
+    const bn = [["accueil", "Accueil", "home"], ["analyse", "Analyses", "chart"], ["previsions", "Prévisions", "forecast"], ["stocks", "Stocks", "box"]];
+    $("#bnav").innerHTML = bn.map(([r, l, i]) => `<a href="#${r}" ${route === r || (r === "previsions" && route === "fiabilite") ? 'aria-current="page"' : ""}>${ic(i)}${l}</a>`).join("")
+      + `<button type="button" id="more" aria-controls="side" aria-expanded="false">${ic("more")}Plus</button>`;
+    $("#more").addEventListener("click", () => openMenu(true));
+  }
+  function openMenu(on) {
+    $("#app").classList.toggle("menu-open", on);
+    $("#menu").setAttribute("aria-expanded", String(on));
+    if (on) $("#side a.nav")?.focus();
+  }
+
+  // ------------------------------------------------------------------ filtres communs
+  const rows = () => C.filtered(st);
+  const units = (r = rows()) => UNITS.filter((u) => r.some((x) => x.product.unit === u));
+  function filtersHtml({ period = true, unit = false, horizon = false, compare = false } = {}) {
+    const us = units(H.series);
+    return `<button class="btn filt-btn" type="button" data-act="filters" aria-expanded="false">${ic("filter")}Filtres</button>
+    <div class="filters collapsible" id="filters" role="group" aria-label="Filtres">
+      ${period ? `<label class="sr" for="f-period">Période observée</label><select class="sel" id="f-period">
+        ${[[28, "28 derniers jours"], [56, "8 dernières semaines"], [91, "13 dernières semaines"]].map(([v, l]) => `<option value="${v}" ${st.period === v ? "selected" : ""}>${l}</option>`).join("")}</select>` : ""}
+      <label class="sr" for="f-store">Magasin</label><select class="sel" id="f-store"><option value="">Tous les magasins</option>
+        ${H.STORES.map((s) => `<option value="${s.id}" ${st.store === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+      <label class="sr" for="f-cat">Rayon</label><select class="sel" id="f-cat"><option value="">Tous les rayons</option>
+        ${H.CATS.map((c) => `<option ${st.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      ${horizon ? `<div class="seg" role="group" aria-label="Horizon de prévision">${[7, 14, 28].map((h) => `<button type="button" data-h="${h}" aria-pressed="${st.horizon === h}">${h} j</button>`).join("")}</div>` : ""}
+      ${unit ? `<div class="seg" role="group" aria-label="Unité affichée">${us.map((u) => `<button type="button" data-unit="${u}" aria-pressed="${st.unit === u}">${UNAME[u]}</button>`).join("")}</div>` : ""}
+      ${compare ? `<div class="seg" role="group" aria-label="Comparaison"><button type="button" data-cmp="1" aria-pressed="${st.compare}">Comparer à la période précédente</button></div>` : ""}
+      <button class="btn ghost filt-btn" type="button" data-act="filters-close">Fermer</button>
+    </div>`;
+  }
+  function wireFilters(root) {
+    $("#f-period", root)?.addEventListener("change", (e) => { st.period = +e.target.value; render(); });
+    $("#f-store", root)?.addEventListener("change", (e) => { st.store = e.target.value; render(); });
+    $("#f-cat", root)?.addEventListener("change", (e) => { st.cat = e.target.value; render(); });
+    $$("[data-h]", root).forEach((b) => b.addEventListener("click", () => { st.horizon = +b.dataset.h; render(); }));
+    $$("[data-unit]", root).forEach((b) => b.addEventListener("click", () => { st.unit = b.dataset.unit; render(); }));
+    $$("[data-cmp]", root).forEach((b) => b.addEventListener("click", () => { st.compare = !st.compare; render(); }));
+    $$("[data-act=filters]", root).forEach((b) => b.addEventListener("click", () => { const f = $("#filters", root); f.classList.toggle("open"); b.setAttribute("aria-expanded", String(f.classList.contains("open"))); f.querySelector("select,button")?.focus(); }));
+    $$("[data-act=filters-close]", root).forEach((b) => b.addEventListener("click", () => { $("#filters", root).classList.remove("open"); $("[data-act=filters]", root)?.focus(); }));
+  }
+  const scopeText = () => [st.store ? H.STORES.find((s) => s.id === st.store).name : "3 magasins", st.cat || "tous les rayons"].join(" · ");
+  const crumb = (items) => `<nav class="crumb" aria-label="Fil d'Ariane">${items.map(([l, h], i) => (h && i < items.length - 1 ? `<a href="${h}">${esc(l)}</a>` : `<span ${i === items.length - 1 ? 'aria-current="page"' : ""}>${esc(l)}</span>`)).join("<span aria-hidden=\"true\">/</span>")}</nav>`;
+
+  // ------------------------------------------------------------------ éléments partagés
+  const bandAllowed = () => !["sans-fourchette", "insuffisant"].includes(st.demo);
+  function salesChart(host, rs, unit, { title } = {}) {
+    const p = st.period, h = st.horizon;
+    const d = C.daily(rs, unit, p, h);
+    const n = p + h;
+    const hist = [...d.past, ...Array(h).fill(null)];
+    const fc = Array(n).fill(null);
+    fc[p - 1] = d.past[p - 1];
+    d.fut.forEach((v, k) => { fc[p + k] = v; });
+    const series = [{ id: "hist", label: "Ventes réelles", cls: "hist", sw: "blue", values: hist },
+      { id: "fc", label: "Prévision", cls: "fc", sw: "orange", values: fc }];
+    if (st.compare) {
+      const prev = [];
+      for (let i = H.HIST - 2 * p; i < H.HIST - p; i++) prev.push(sum(rs.filter((x) => x.product.unit === unit).map((x) => x.hist[i])));
+      series.splice(1, 0, { id: "prev", label: "Période précédente", cls: "prev", sw: "grey", values: [...prev, ...Array(h).fill(null)] });
+    }
+    const band = d.band && bandAllowed() ? { lo: [...Array(p).fill(null), ...d.band.lo], hi: [...Array(p).fill(null), ...d.band.hi] } : null;
+    D.line(host, {
+      n, series, band, today: p - 0.5, height: host.dataset.height ? +host.dataset.height : 270, title,
+      fmt: (v) => fmt(v, unit, unit === "kg" ? 1 : 0), fmtAxis: (v) => C.nf(0).format(v),
+      xLabel: (i) => (i < p ? dayName(i - p) : `${dayName(i - p)} (prévision)`),
+      xTick: (i) => (H.dateOf(i - p).getUTCDay() === 1 ? dfmt(i - p) : null),
+      bandLabel: "Fourchette illustrative (80 % nominal)",
+      legendNote: band ? "" : `<span>${ic("info")} ${bandMotif(rs, unit)}</span>`,
+    });
+    return { d, band };
+  }
+  function bandMotif(rs, unit) {
+    if (st.demo === "insuffisant") return "Fourchette non disponible : historique trop court pour mesurer l'écart habituel.";
+    if (st.demo === "sans-fourchette") return "Fourchette non disponible : le modèle actif n'a pas été étalonné ; la prévision reste affichée seule.";
+    const irr = rs.filter((x) => x.product.unit === unit && !x.band).length;
+    return irr ? `Fourchette non disponible : ${irr} produit${irr > 1 ? "s ont" : " a"} des ventes irrégulières ; aucune fourchette commune n'est calculée.` : "Fourchette non disponible.";
+  }
+  function tableOf(d, unit, p) {
+    const lines = [];
+    for (let i = Math.max(0, p - 14); i < p; i++) lines.push(`<tr><td>${dfmt(i - p, { weekday: "short", day: "numeric", month: "short" })}</td><td class="r">${fmt(d.past[i], unit)}</td><td class="r muted">—</td><td class="r muted">—</td></tr>`);
+    d.fut.forEach((v, k) => lines.push(`<tr><td>${dfmt(k, { weekday: "short", day: "numeric", month: "short" })}</td><td class="r muted">—</td><td class="r"><b>${fmt(v, unit)}</b></td><td class="r">${d.band && bandAllowed() ? `${fmt(d.band.lo[k], unit)} – ${fmt(d.band.hi[k], unit)}` : "non disponible"}</td></tr>`));
+    return `<div class="tw"><table class="t"><caption class="sr">Ventes et prévision par jour, en ${UNAME[unit]}</caption><thead><tr><th>Jour</th><th class="r">Réel</th><th class="r">Prévision</th><th class="r">Fourchette (80 % nominal)</th></tr></thead><tbody>${lines.join("")}</tbody></table></div>`;
+  }
+  const SIT = {
+    "Rupture actuelle": ["red", "Rupture en ce moment"], "Rupture avant réception": ["red", "Rupture probable avant réception"],
+    "Relevé de stock manquant": ["grey", "Stock inconnu"], "À commander bientôt": ["amber", "À commander bientôt"],
+    "Stock élevé": ["blue", "Stock élevé"], Couvert: ["green", "Couvert"],
+  };
+  function queueItem(x) {
+    const [col, label] = SIT[x.situation];
+    const action = x.level === "C" ? "Relever le stock" : x.qty ? `Commander ${fmt(x.qty, x.product.unit)}` : "Vérifier";
+    return `<button class="qi" type="button" data-key="${esc(x.key)}"><i class="bar ${col}" aria-hidden="true"></i>
+      <span><b>${esc(x.product.name)}</b><small>${esc(x.store.name)} · ${label}${x.cover != null ? ` · couvert ${x.cover} j, délai ${x.lead} j` : ""}</small></span>
+      <span class="r">${esc(action)}<br><span class="lvl" title="${esc(C.LEVEL[x.level].help)}">${esc(C.LEVEL[x.level].label)}</span></span></button>`;
+  }
+  const urgent = (rs) => rs.filter((x) => H.PRIORITY.indexOf(x.situation) <= 3)
+    .sort((a, b) => H.PRIORITY.indexOf(a.situation) - H.PRIORITY.indexOf(b.situation) || (a.cover ?? -1) - (b.cover ?? -1));
+  const wireKeys = (root) => $$("[data-key]", root).forEach((n) => n.addEventListener("click", () => { location.hash = `#produit/${encodeURIComponent(n.dataset.key)}`; }));
+
+  // ------------------------------------------------------------------ états (sélecteur de démonstration)
+  function stateScreen(page, where) {
+    const s = st.demo;
+    if (s === "premiere" || s === "vide") {
+      page.innerHTML = `${crumb([[where]])}<section class="panel"><div class="state">
+        <div class="ill"><svg width="40" height="40" aria-hidden="true"><use href="#logo-line"/></svg></div>
+        <h1>${s === "premiere" ? "Bienvenue dans Horizon" : "Aucun jeu de données dans cet espace"}</h1>
+        <p>${s === "premiere" ? "Trois étapes pour vos premières prévisions : déposer l'historique de vos ventes (un export de caisse suffit), vérifier ce qu'Horizon a compris, puis lancer la préparation." : "Les prévisions et les priorités de stock apparaîtront après le premier import de ventes. Rien n'est calculé sans données."}</p>
+        <div class="progress"><ul><li class="now">${ic("upload")} Déposer l'historique des ventes</li><li>${ic("shield")} Vérifier les colonnes et la qualité</li><li>${ic("play")} Préparer les prévisions</li></ul></div>
+        <p class="muted" style="font-size:12.5px">L'import n'est pas prototypé ici.</p>
+        <button class="btn pri" type="button" data-demo="normal">Voir l'exemple avec des données synthétiques</button></div></section>`;
+      return true;
+    }
+    if (s === "traitement") {
+      page.innerHTML = `${crumb([[where]])}<section class="panel"><div class="state">
+        <div class="ill">${ic("play")}</div><h1>Préparation de vos prévisions</h1>
+        <p>Horizon compare plusieurs méthodes sur votre historique, comme si elles ne connaissaient pas la suite, et garde la plus fiable. Vous pouvez continuer à naviguer.</p>
+        <div class="progress"><ul><li class="done">${ic("check")} Données vérifiées</li><li class="now">${ic("refresh")} Comparaison des méthodes (étape en cours)</li><li>${ic("target")} Mesure de la fiabilité</li><li>${ic("forecast")} Prévisions</li></ul></div>
+        <p class="muted" style="font-size:12.5px">Aucune durée ni pourcentage n'est affiché : l'avancement réel n'est pas connu à l'avance.</p></div></section>`;
+      return true;
+    }
+    if (s === "erreur") {
+      page.innerHTML = `${crumb([[where]])}<section class="panel"><div class="state" role="alert">
+        <div class="ill err">${ic("alert")}</div><h1>Le serveur ne répond pas</h1>
+        <p>La connexion a été coupée avant la réponse. Vos données n'ont pas été modifiées. Réessayez ; si cela recommence, transmettez le détail technique depuis le mode expert.</p>
+        ${st.mode === "expert" ? '<p class="muted" style="font-family:ui-monospace,monospace;font-size:12px">pas de réponse · délai dépassé</p>' : ""}
+        <button class="btn pri" type="button" data-demo="normal">${ic("refresh")}Réessayer</button></div></section>`;
+      return true;
+    }
+    return false;
+  }
+  function stateBanner() {
+    if (st.demo === "insuffisant") return `<div class="note warn">${ic("alert")}<div><b>Informations insuffisantes.</b> 21 jours d'historique seulement : les prévisions sont indicatives, sans fourchette, et aucune quantité n'est proposée. Elles deviendront mesurables après 8 semaines de ventes.</div></div>`;
+    if (st.demo === "sans-fourchette") return `<div class="note info">${ic("info")}<div><b>Pas de fourchette pour cette prévision.</b> Le modèle actif n'a pas été étalonné : la prévision est affichée seule, sans zone d'incertitude ni probabilité.</div></div>`;
+    if (st.demo === "rupture") {
+      const r = rows().filter((x) => x.situation === "Rupture actuelle");
+      return `<div class="note err" role="status">${ic("alert")}<div><b>${r.length} produit${r.length > 1 ? "s" : ""} en rupture en ce moment.</b> ${esc(r.slice(0, 3).map((x) => `${x.product.name} (${x.store.name})`).join(", "))}${r.length > 3 ? "…" : ""} <a href="#stocks">Voir les priorités</a></div></div>`;
+    }
+    if (st.demo === "conditionnelle") return `<div class="note warn">${ic("info")}<div><b>Recommandations conditionnelles.</b> Une partie des quantités dépend d'hypothèses (ventes irrégulières, promotion annoncée) : elles sont présentées comme des simulations à confirmer, jamais comme des commandes.</div></div>`;
+    return "";
+  }
+
+  // ------------------------------------------------------------------ D1 Accueil
+  function accueil(page) {
+    if (stateScreen(page, "Vue d'ensemble")) return;
+    const rs = rows(), us = units(rs);
+    if (!us.includes(st.unit)) st.unit = us[0] || "pièce";
+    const cmp = Object.fromEntries(us.map((u) => [u, C.compare(rs, u, st.period)]));
+    const nextTot = Object.fromEntries(us.map((u) => [u, sum(C.daily(rs, u, st.period, st.horizon).fut)]));
+    const urg = urgent(rs);
+    const now = urg.filter((x) => x.situation === "Rupture actuelle" || x.situation === "Rupture avant réception");
+    const wape = median(rs.map((x) => x.wape));
+    const movers = C.byProduct(rs, st.period).filter((e) => e.prev > 0 && e.cur > 0).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 5);
+    const qv = (u, v) => `${C.nf(u === "kg" ? 1 : 0).format(v)}<small>${UNAME[u]}</small>`;
+    page.innerHTML = `
+      ${crumb([["Piloter", "#accueil"], ["Vue d'ensemble"]])}
+      <div class="head"><div><h1>Vue d'ensemble</h1>
+        <p>${esc(scopeText())} · ventes jusqu'au ${lastDay} · données synthétiques de démonstration</p></div>
+        ${filtersHtml({ compare: true })}</div>
+      ${stateBanner()}
+      <section class="kpis" aria-label="Indicateurs principaux">
+        <a class="kpi main" href="#analyse"><span class="t">${ic("chart")}Ventes des ${st.period} derniers jours</span>
+          <span class="v num">${us.map((u) => qv(u, cmp[u].cur)).join('<span class="sep" aria-hidden="true"></span>')}</span>
+          <span class="s">${us.map((u) => `<span class="delta ${deltaCls(cmp[u].delta)}">${relPct(cmp[u].delta)}</span> en ${UNAME[u]}`).join(" · ")} vs ${st.period} jours précédents</span>
+          <span class="go">Analyser l'activité</span></a>
+        <a class="kpi" href="#previsions"><span class="t">${ic("forecast")}Prévu sur ${st.horizon} jours</span>
+          <span class="v num">${us.map((u) => qv(u, nextTot[u])).join('<span class="sep" aria-hidden="true"></span>')}</span>
+          <span class="s">Unités jamais additionnées entre elles</span><span class="go">Voir les prévisions</span></a>
+        <a class="kpi" href="#stocks"><span class="t">${ic("box")}À traiter aujourd'hui</span>
+          <span class="v num">${urg.length}<small>produits</small></span>
+          <span class="s">${now.length ? `<span class="delta down">${now.length} rupture${now.length > 1 ? "s" : ""}</span> en cours ou avant réception` : "aucune rupture prévue"}</span><span class="go">Ouvrir les priorités</span></a>
+        <a class="kpi" href="#fiabilite"><span class="t">${ic("target")}Écart habituel des prévisions</span>
+          <span class="v num">${wape == null ? "—" : `± ${C.nf(0).format(wape * 100)}<small>%</small>`}</span>
+          <span class="s">médiane par produit, à la journée</span><span class="go">Comprendre la fiabilité</span></a>
+      </section>
+      <div class="grid g-hero">
+        <section class="panel" aria-labelledby="h-trend"><header><div><h2 id="h-trend">Comment évolue mon activité ?</h2>
+          <p>Ventes par jour en ${UNAME[st.unit]} : ${st.period} jours observés, ${st.horizon} jours prévus.</p></div>
+          <div class="filters">${us.length > 1 ? `<div class="seg" role="group" aria-label="Unité">${us.map((u) => `<button type="button" data-unit="${u}" aria-pressed="${st.unit === u}">${UNAME[u]}</button>`).join("")}</div>` : ""}
+          <div class="seg" role="group" aria-label="Affichage"><button type="button" data-view="chart" aria-pressed="${st.view === "chart"}">Graphique</button><button type="button" data-view="table" aria-pressed="${st.view === "table"}">Tableau</button></div></div></header>
+          <div class="body"><div id="c-main" ${st.view === "table" ? "hidden" : ""}></div><div id="t-main" ${st.view === "chart" ? "hidden" : ""}></div>
+          ${us.length > 1 ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Pièces et kilogrammes ne sont jamais tracés sur un même axe : choisissez l'unité ci-dessus.</p>` : ""}</div></section>
+        <section class="panel" aria-labelledby="h-prio"><header><div><h2 id="h-prio">Qu'est-ce qui demande mon attention ?</h2><p>File de travail du jour, la plus urgente en premier</p></div></header>
+          <div class="queue">${urg.slice(0, 6).map(queueItem).join("") || '<p class="body muted">Rien à traiter aujourd\'hui.</p>'}</div>
+          ${urg.length > 6 ? `<div class="body" style="padding-top:10px"><a class="btn" href="#stocks">Voir les ${urg.length} priorités${ic("right")}</a></div>` : ""}</section>
+      </div>
+      <div class="grid g-2">
+        <section class="panel" aria-labelledby="h-watch"><header><div><h2 id="h-watch">Produits à surveiller</h2><p>Plus fortes variations relatives, ${st.period} jours vs période précédente</p></div></header>
+          <div class="body"><div class="tw"><table class="t stack"><thead><tr><th>Produit</th><th class="r">Ventes</th><th class="r">Variation</th></tr></thead><tbody>
+          ${movers.map((e) => `<tr class="click" tabindex="0" data-prod="${esc(e.product.id)}"><td>${esc(e.product.name)}<br><span class="muted" style="font-size:12px">${esc(e.product.cat)}</span></td><td class="r">${fmt(e.cur, e.product.unit)}</td><td class="r"><span class="delta ${deltaCls(e.delta)}">${relPct(e.delta)}</span></td></tr>`).join("")}
+          </tbody></table></div></div></section>
+        <section class="panel" aria-labelledby="h-act"><header><div><h2 id="h-act">Quelle action puis-je entreprendre ?</h2><p>Suggestions tirées de la situation affichée</p></div></header>
+          <div class="body" style="display:grid;gap:10px">
+            ${now.length ? `<div class="explain"><b>${now.length} produit${now.length > 1 ? "s" : ""} risque${now.length > 1 ? "nt" : ""} la rupture avant la prochaine réception.</b> Commencez par ${esc(now[0].product.name)} (${esc(now[0].store.name)}) : ${now[0].qty ? `une commande de ${fmt(now[0].qty, now[0].product.unit)} couvrirait le délai, à vérifier.` : "relevez d'abord le stock."} <a href="#produit/${encodeURIComponent(now[0].key)}">Ouvrir la fiche</a></div>` : ""}
+            ${(() => { const m = urg.filter((x) => x.level === "C"); return m.length ? `<div class="explain"><b>${m.length} relevé${m.length > 1 ? "s" : ""} de stock manquant${m.length > 1 ? "s" : ""}.</b> Sans relevé, Horizon ne calcule aucune quantité : <a href="#stocks">voir la liste</a>.</div>` : ""; })()}
+            ${movers[0] ? `<div class="explain"><b>${esc(movers[0].product.name)}</b> est ${deltaWord(movers[0].delta)} de ${relPct(Math.abs(movers[0].delta)).replace("+", "")} : vérifiez si un événement l'explique avant d'ajuster vos commandes. <a href="#produit/${encodeURIComponent(rs.find((x) => x.product.id === movers[0].product.id).key)}">Voir le produit</a></div>` : ""}
+            <p class="muted" style="font-size:12.5px">Ces suggestions ne sont pas des commandes : Horizon ne passe aucune commande à votre place.</p>
+          </div></section>
+      </div>`;
+    wireFilters(page);
+    $$("[data-view]", page).forEach((b) => b.addEventListener("click", () => { st.view = b.dataset.view; render(); }));
+    if (st.view === "chart") salesChart($("#c-main", page), rs, st.unit, { title: `Ventes et prévision en ${UNAME[st.unit]}` });
+    else $("#t-main", page).innerHTML = tableOf(C.daily(rs, st.unit, st.period, st.horizon), st.unit, st.period);
+    wireKeys(page);
+    $$("[data-prod]", page).forEach((tr) => {
+      const go = () => { const x = rs.find((s) => s.product.id === tr.dataset.prod); if (x) location.hash = `#produit/${encodeURIComponent(x.key)}`; };
+      tr.addEventListener("click", go); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    });
+  }
+
+  // ------------------------------------------------------------------ D2 Analyse commerciale
+  function analyse(page) {
+    if (stateScreen(page, "Analyses")) return;
+    const rs = rows(), us = units(rs);
+    if (!us.includes(st.unit)) st.unit = us[0] || "pièce";
+    const bp = C.byProduct(rs, st.period);
+    const groups = us.map((u) => ({ u, items: bp.filter((e) => e.product.unit === u).sort((a, b) => b.cur - a.cur) }));
+    // carte thermique : jour de semaine × semaine (unité choisie), 8 dernières semaines
+    const ur = rs.filter((x) => x.product.unit === st.unit);
+    const W = 8, grid = [];
+    let hmax = 0;
+    for (let w = W; w >= 1; w--) {
+      const col = [];
+      for (let d = 0; d < 7; d++) {
+        const k = -7 * w + d; // lundi de la semaine w (REF est un lundi)
+        const v = sum(ur.map((x) => x.hist[H.HIST + k]));
+        col.push({ k, v }); hmax = Math.max(hmax, v);
+      }
+      grid.push(col);
+    }
+    const shade = (v) => `color-mix(in srgb, var(--blue) ${Math.round(12 + 78 * (v / (hmax || 1)))}%, var(--surface))`;
+    const cats = H.CATS.map((c) => ({ c, by: us.map((u) => ({ u, ...C.compare(rs.filter((x) => x.product.cat === c), u, st.period) })).filter((r) => r.cur || r.prev) }));
+    page.innerHTML = `
+      ${crumb([["Piloter", "#accueil"], ["Analyses"]])}
+      <div class="head"><div><h1>Analyse commerciale</h1><p>${esc(scopeText())} · ${st.period} derniers jours comparés aux ${st.period} jours précédents</p></div>
+        ${filtersHtml({ unit: true })}</div>
+      ${stateBanner()}
+      <div class="grid g-hero">
+        <section class="panel" aria-labelledby="h-prod"><header><div><h2 id="h-prod">Ventes par produit</h2><p>Barre pleine : ${st.period} derniers jours · trait gris : période précédente · un groupe par unité</p></div></header>
+          <div class="body">${groups.map((g) => {
+            const mx = Math.max(1, ...g.items.map((e) => Math.max(e.cur, e.prev)));
+            return `<p class="unit-h">En ${UNAME[g.u]}</p>${g.items.map((e) => `<button class="hbar" type="button" data-prod="${esc(e.product.id)}" aria-label="${esc(e.product.name)} : ${fmt(e.cur, g.u)}, ${relPct(e.delta)} vs période précédente">
+              <span class="nm">${esc(e.product.name)}</span><span class="track"><span class="b1" style="width:${(e.cur / mx) * 100}%"></span><span class="b0" style="width:${(e.prev / mx) * 100}%"></span></span>
+              <span class="num" style="font-size:12.5px">${fmt(e.cur, g.u)} <span class="delta ${deltaCls(e.delta)}">${relPct(e.delta)}</span></span></button>`).join("")}`;
+          }).join("")}</div></section>
+        <section class="panel" aria-labelledby="h-cat"><header><div><h2 id="h-cat">Tendances par rayon</h2><p>Variation relative ; quantités par unité</p></div></header>
+          <div class="body"><div class="tw"><table class="t"><thead><tr><th>Rayon</th><th class="r">Ventes</th><th class="r">Variation</th></tr></thead><tbody>
+          ${cats.map((c) => c.by.map((r, i) => `<tr><td>${i ? "" : esc(c.c)}</td><td class="r">${fmt(r.cur, r.u)}</td><td class="r"><span class="delta ${deltaCls(r.delta)}">${relPct(r.delta)}</span></td></tr>`).join("")).join("")}
+          </tbody></table></div></div></section>
+      </div>
+      <div class="grid g-2">
+        <section class="panel" aria-labelledby="h-heat"><header><div><h2 id="h-heat">Rythme de la semaine</h2><p>Ventes en ${UNAME[st.unit]} par jour, 8 dernières semaines · plus foncé = plus de ventes</p></div></header>
+          <div class="body"><div class="heat" style="grid-template-columns:54px repeat(${W},minmax(0,1fr))" role="table" aria-label="Carte thermique des ventes">
+            <span></span>${grid.map((col) => `<span class="lab" style="justify-content:center">${dfmt(col[0].k, { day: "numeric", month: "numeric" })}</span>`).join("")}
+            ${["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."].map((dn, d) => `<span class="lab">${dn}</span>${grid.map((col) => `<span class="c" tabindex="0" style="background:${shade(col[d].v)}" title="${esc(dayName(col[d].k))} : ${fmt(col[d].v, st.unit)}">${C.nf(0).format(col[d].v)}</span>`).join("")}`).join("")}
+          </div><p class="muted" style="font-size:12.5px;margin-top:8px">Survolez ou parcourez une case au clavier pour sa valeur exacte.</p></div></section>
+        <section class="panel" aria-labelledby="h-cmp"><header><div><h2 id="h-cmp">Comparaison de périodes</h2><p>Ventes quotidiennes en ${UNAME[st.unit]}, période courante et précédente superposées</p></div></header>
+          <div class="body"><div id="c-cmp"></div></div></section>
+      </div>`;
+    wireFilters(page);
+    const p = st.period, cur = [], prev = [];
+    for (let i = H.HIST - p; i < H.HIST; i++) { cur.push(sum(ur.map((x) => x.hist[i]))); prev.push(sum(ur.map((x) => x.hist[i - p]))); }
+    D.line($("#c-cmp", page), { n: p, height: 230, title: "Comparaison de périodes",
+      series: [{ id: "cur", label: `${p} derniers jours`, cls: "hist", sw: "blue", values: cur }, { id: "prev", label: "Période précédente", cls: "prev", sw: "grey", values: prev }],
+      fmt: (v) => fmt(v, st.unit), fmtAxis: (v) => C.nf(0).format(v), xLabel: (i) => `${dayName(i - p)} / ${dfmt(i - 2 * p)}`,
+      xTick: (i) => (H.dateOf(i - p).getUTCDay() === 1 ? dfmt(i - p) : null) });
+    $$("[data-prod]", page).forEach((b) => b.addEventListener("click", () => {
+      const x = rs.find((s) => s.product.id === b.dataset.prod); if (x) location.hash = `#produit/${encodeURIComponent(x.key)}`;
+    }));
+  }
+
+  // ------------------------------------------------------------------ D3 Prévisions et incertitude
+  function previsions(page, focusFiab = false) {
+    if (stateScreen(page, "Prévisions")) return;
+    const rs = rows(), us = units(rs);
+    if (!us.includes(st.unit)) st.unit = us[0] || "pièce";
+    const prods = [...new Map(rs.filter((x) => x.product.unit === st.unit).map((x) => [x.product.id, x.product])).values()];
+    if (st.product && !prods.some((p) => p.id === st.product)) st.product = "";
+    const sel = st.product ? rs.filter((x) => x.product.id === st.product) : rs;
+    const fiab = [...new Map(rs.map((x) => [x.product.id, x])).values()].map((x) => {
+      const all = rs.filter((s) => s.product.id === x.product.id);
+      const w = median(all.map((s) => s.wape));
+      return { p: x.product, w, irr: all.some((s) => s.intermittent), key: all[0].key };
+    }).sort((a, b) => (a.w ?? 9) - (b.w ?? 9));
+    const word = (w) => (w == null ? ["grey", "non mesurée"] : w < 0.15 ? ["green", "bonne"] : w < 0.3 ? ["blue", "correcte"] : w < 0.6 ? ["amber", "faible"] : ["red", "insuffisante"]);
+    page.innerHTML = `
+      ${crumb([["Prévoir", "#previsions"], [focusFiab ? "Fiabilité" : "Prévisions"]])}
+      <div class="head"><div><h1>${focusFiab ? "Fiabilité des prévisions" : "Prévisions et incertitude"}</h1><p>${esc(scopeText())} · prévision du ${dfmt(0)} au ${dfmt(st.horizon - 1)}</p></div>
+        ${filtersHtml({ period: true, unit: true, horizon: true })}</div>
+      ${stateBanner()}
+      <section class="panel" aria-labelledby="h-fc"><header><div><h2 id="h-fc">${st.product ? esc(prods.find((p) => p.id === st.product)?.name || "") : `Tous les produits en ${UNAME[st.unit]}`}</h2>
+        <p>Historique en bleu, prévision en orange pointillé${bandAllowed() ? ", zone orange claire quand une fourchette existe" : ""}.</p></div>
+        <div class="filters"><label class="sr" for="f-prod">Produit</label><select class="sel" id="f-prod"><option value="">Tous les produits (${UNAME[st.unit]})</option>
+          ${prods.map((p) => `<option value="${esc(p.id)}" ${st.product === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+          <div class="seg" role="group" aria-label="Affichage"><button type="button" data-view="chart" aria-pressed="${st.view === "chart"}">Graphique</button><button type="button" data-view="table" aria-pressed="${st.view === "table"}">Tableau</button></div></div></header>
+        <div class="body"><div id="c-fc" data-height="300" ${st.view === "table" ? "hidden" : ""}></div><div id="t-fc" ${st.view === "chart" ? "hidden" : ""}></div>
+          <div id="band-note" style="margin-top:12px"></div></div></section>
+      <section class="panel" id="fiabilite" aria-labelledby="h-fiab"><header><div><h2 id="h-fiab">Fiabilité par produit</h2><p>Écart habituel entre prévision et ventes, mesuré sur les 8 dernières semaines (illustration)</p></div></header>
+        <div class="body"><div class="tw"><table class="t stack"><thead><tr><th>Produit</th><th>Fiabilité</th><th class="r">Écart habituel</th><th>Lecture</th></tr></thead><tbody>
+        ${fiab.map((f) => { const [c, w] = word(f.w); return `<tr class="click" tabindex="0" data-key="${esc(f.key)}"><td>${esc(f.p.name)}</td><td><span class="pill ${c}">${w}</span></td><td class="r">${f.w == null ? "—" : `± ${C.nf(0).format(f.w * 100)} %`}</td><td class="muted" style="font-size:12.5px">${f.irr ? "Ventes irrégulières : raisonnez à la semaine." : f.w != null && f.w < 0.3 ? "Utilisable jour par jour." : "Plutôt à la semaine."}</td></tr>`; }).join("")}
+        </tbody></table></div>${st.mode === "expert" ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Méthode du prototype : moyenne des 8 derniers mêmes jours de semaine ; écart = WAPE rétrospectif d'une prévision naïve à 7 jours. Ce n'est pas le moteur Horizon.</p>` : ""}</div></section>`;
+    wireFilters(page);
+    $("#f-prod", page).addEventListener("change", (e) => { st.product = e.target.value; render(); });
+    $$("[data-view]", page).forEach((b) => b.addEventListener("click", () => { st.view = b.dataset.view; render(); }));
+    const title = `Prévision ${st.product ? "du produit" : "de l'ensemble"} en ${UNAME[st.unit]}`;
+    let band = null;
+    if (st.view === "chart") band = salesChart($("#c-fc", page), sel, st.unit, { title }).band;
+    else { const d = C.daily(sel, st.unit, st.period, st.horizon); band = d.band && bandAllowed(); $("#t-fc", page).innerHTML = tableOf(d, st.unit, st.period); }
+    $("#band-note", page).innerHTML = band
+      ? `<div class="note info">${ic("info")}<div><b>Lire la fourchette.</b> Niveau nominal 80 % : la zone vise à contenir les ventes 8 jours sur 10. ${st.mode === "expert" ? "Couverture observée au test : non mesurée dans ce prototype (données synthétiques) ; effectif et horizon d'étalonnage s'afficheront ici." : "Ce n'est pas une garantie : la couverture réellement observée est affichée quand elle a été mesurée."}</div></div>`
+      : `<div class="note">${ic("info")}<div><b>Pas de fourchette.</b> ${esc(bandMotif(sel, st.unit))} Aucune zone d'incertitude n'est dessinée et aucune probabilité n'est annoncée.</div></div>`;
+    wireKeys($("#fiabilite", page));
+    $$("#fiabilite tr[data-key]", page).forEach((tr) => tr.addEventListener("keydown", (e) => { if (e.key === "Enter") tr.click(); }));
+    if (focusFiab) $("#fiabilite", page).scrollIntoView({ block: "start" });
+  }
+
+  // ------------------------------------------------------------------ D4 Stocks et priorités
+  function stocks(page) {
+    if (stateScreen(page, "Inventaire et priorités")) return;
+    const rs = rows();
+    const groups = C.priorities(rs).filter((g) => g.rows.length);
+    // calendrier des ruptures projetées (14 jours) : premier jour sans stock, sans commande nouvelle
+    const days = Array.from({ length: 14 }, (_, k) => ({ k, out: [], rec: [] }));
+    for (const x of rs) {
+      if (x.onHand == null) continue;
+      const s = C.simulate(x, 0);
+      if (s.firstOut != null && s.firstOut < 14) days[s.firstOut].out.push(x);
+      if (x.transit && x.lead < 14) days[x.lead].rec.push(x);
+    }
+    const startPad = (H.dateOf(0).getUTCDay() + 6) % 7;
+    page.innerHTML = `
+      ${crumb([["Approvisionner", "#stocks"], ["Inventaire et priorités"]])}
+      <div class="head"><div><h1>Inventaire et priorités</h1><p>${esc(scopeText())} · situation au ${dfmt(0, { day: "numeric", month: "long" })} (stocks synthétiques)</p></div>
+        ${filtersHtml({ period: false })}</div>
+      ${stateBanner()}
+      <div class="grid g-hero">
+        <section class="panel" aria-labelledby="h-q"><header><div><h2 id="h-q">File de travail</h2><p>Regroupée par situation, la plus urgente en premier. Chaque ligne ouvre la fiche du produit.</p></div></header>
+          ${groups.map((g) => { const [c, l] = SIT[g.situation]; return `<details ${H.PRIORITY.indexOf(g.situation) <= 3 ? "open" : ""} style="border-top:1px solid var(--line)">
+            <summary style="padding:10px 18px;cursor:pointer;display:flex;gap:10px;align-items:center"><span class="pill ${c}">${esc(l)}</span><span class="muted">${g.rows.length} produit${g.rows.length > 1 ? "s" : ""}</span></summary>
+            <div class="queue">${g.rows.slice(0, 12).map(queueItem).join("")}</div>${g.rows.length > 12 ? `<p class="muted" style="padding:6px 18px 12px;font-size:12.5px">${g.rows.length - 12} autres : affinez avec les filtres ou la recherche.</p>` : ""}</details>`; }).join("")}
+        </section>
+        <section class="panel" aria-labelledby="h-cal"><header><div><h2 id="h-cal">Calendrier des ruptures</h2><p>Premier jour sans stock projeté si rien n'est commandé ; réceptions déjà prévues en bleu</p></div></header>
+          <div class="body"><div class="cal" role="grid" aria-label="Ruptures projetées sur 14 jours">
+            ${["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."].map((d) => `<span class="muted" style="font-size:11.5px;text-align:center">${d}</span>`).join("")}
+            ${Array(startPad).fill('<span></span>').join("")}
+            ${days.map((d) => `<div class="d ${d.k === 0 ? "today" : ""}" role="gridcell" aria-label="${esc(dayName(d.k))} : ${d.out.length} rupture(s), ${d.rec.length} réception(s)"><b>${dfmt(d.k, { day: "numeric" })}</b>
+              ${d.out.slice(0, 2).map((x) => `<button class="ev" type="button" data-key="${esc(x.key)}" title="${esc(x.product.name)} — ${esc(x.store.name)}">${esc(x.product.name.split(" ")[0])}</button>`).join("")}
+              ${d.out.length > 2 ? `<span class="muted">+${d.out.length - 2}</span>` : ""}${d.rec.length ? `<span class="ev rec">${d.rec.length} récept.</span>` : ""}</div>`).join("")}
+          </div><p class="muted" style="font-size:12.5px;margin-top:10px">Projection = stock actuel + réceptions prévues − ventes prévues. Elle ne tient pas compte des commandes que vous passerez.</p></div></section>
+      </div>`;
+    wireFilters(page);
+    wireKeys(page);
+  }
+
+  // ------------------------------------------------------------------ D5 Fiche produit et simulation
+  function produit(page, key) {
+    const x = H.series.find((s) => s.key === key);
+    if (!x) {
+      page.innerHTML = `${crumb([["Approvisionner", "#stocks"], ["Produit"]])}<section class="panel"><div class="state"><div class="ill err">${ic("alert")}</div>
+        <h1>Produit introuvable</h1><p>Ce produit n'existe pas dans cet espace ou n'est plus accessible. Aucune donnée d'un autre espace n'est affichée.</p><a class="btn pri" href="#stocks">Retour aux priorités</a></div></section>`;
+      return;
+    }
+    const u = x.product.unit, pack = x.product.pack || 1;
+    const [col, sitLabel] = SIT[x.situation];
+    const lvl = C.LEVEL[st.demo === "conditionnelle" && x.level === "A" ? "B" : x.level];
+    const lvlKey = st.demo === "conditionnelle" && x.level === "A" ? "B" : x.level;
+    const others = H.series.filter((s) => s.product.id === x.product.id && s.key !== x.key);
+    const stepMax = Math.max(pack * 10, Math.ceil(((x.qty || 0) * 2.5 || sum(x.fc.slice(0, 14))) / pack) * pack);
+    let qty = x.qty || 0;
+    page.innerHTML = `
+      ${crumb([["Approvisionner", "#stocks"], ["Inventaire et priorités", "#stocks"], [x.product.name]])}
+      <div class="head"><div><h1>${esc(x.product.name)}</h1><p>${esc(x.store.name)} · ${esc(x.product.cat)} · vendu en ${UNAME[u]}${pack > 1 ? ` · colis de ${pack}` : ""}</p></div>
+        <div class="filters">${others.length ? `<label class="sr" for="f-other">Autre magasin</label><select class="sel" id="f-other"><option value="">Voir dans un autre magasin…</option>${others.map((o) => `<option value="${esc(o.key)}">${esc(o.store.name)}</option>`).join("")}</select>` : ""}
+          <a class="btn" href="#previsions">${ic("forecast")}Prévisions</a></div></div>
+      ${stateBanner()}
+      <dl class="facts" aria-label="Situation">
+        <div><dt>Situation</dt><dd><span class="pill ${col}">${esc(sitLabel)}</span></dd></div>
+        <div><dt>Stock relevé</dt><dd>${x.onHand == null ? "inconnu" : fmt(x.onHand, u)}</dd></div>
+        <div><dt>Couverture</dt><dd>${x.cover == null ? "—" : `${x.cover} jour${x.cover > 1 ? "s" : ""}`}</dd></div>
+        <div><dt>Délai de réception</dt><dd>${x.lead} jours</dd></div>
+        <div><dt>En transit</dt><dd>${x.transit ? fmt(x.transit, u) : "rien"}</dd></div>
+      </dl>
+      <div class="grid g-hero">
+        <section class="panel" aria-labelledby="h-pfc"><header><div><h2 id="h-pfc">Ventes et prévision</h2><p>${st.period} jours observés, ${st.horizon} jours prévus</p></div></header>
+          <div class="body"><div id="c-pfc" data-height="240"></div></div></section>
+        <section class="panel" aria-labelledby="h-rec"><header><div><h2 id="h-rec">Recommandation</h2><p><span class="lvl">${esc(lvl.label)}</span></p></div></header>
+          <div class="body" style="display:grid;gap:10px">
+            <p class="explain">${esc(lvlKey === "B" && x.level === "A" ? "Mode démonstration : cette quantité est présentée comme une simulation à confirmer." : x.reason)}</p>
+            <p style="font-size:13px;color:var(--ink-2)">${esc(lvl.help)}</p>
+            ${x.qty != null && lvlKey !== "C" ? `<p><b style="font-size:20px">${fmt(x.qty, u)}</b> <span class="muted">${lvlKey === "A" ? "quantité calculée" : "quantité simulée sous hypothèses"} pour couvrir ${x.lead} jours de délai + 7 jours</span></p>` : `<p class="muted">Aucune quantité proposée.</p>`}
+            ${st.mode === "expert" ? `<p class="muted" style="font-size:12.5px">Besoin = prévision sur délai + 7 j ; quantité = besoin − stock − transit, arrondie au colis supérieur (${pack || 1}). Illustration, pas le moteur M05.</p>` : ""}
+          </div></section>
+      </div>
+      <section class="panel" aria-labelledby="h-sim"><header><div><h2 id="h-sim">Simuler une commande</h2><p>Stock projeté jour par jour si vous commandez aujourd'hui (réception dans ${x.lead} jours). Simulation : rien n'est commandé.</p></div></header>
+        <div class="body">${x.onHand == null ? `<div class="note warn">${ic("alert")}<div><b>Simulation impossible.</b> Le stock actuel est inconnu : relevez-le pour projeter la couverture.</div></div>` : `
+          <div class="sim-box"><label for="sim-q"><b>Quantité simulée :</b> <output id="sim-o" for="sim-q"></output></label>
+            <input id="sim-q" type="range" min="0" max="${stepMax}" step="${pack || 1}" value="${qty}">
+            <p id="sim-r" aria-live="polite" style="font-size:13.5px"></p></div>
+          <div id="c-sim" data-height="220" style="margin-top:8px"></div>`}</div></section>`;
+    $("#f-other", page)?.addEventListener("change", (e) => { if (e.target.value) location.hash = `#produit/${encodeURIComponent(e.target.value)}`; });
+    salesChart($("#c-pfc", page), [x], u, { title: `Ventes et prévision de ${x.product.name}` });
+    if (x.onHand != null) {
+      const base = C.simulate(x, 0);
+      const draw = () => {
+        const s = C.simulate(x, qty);
+        $("#sim-o", page).textContent = fmt(qty, u);
+        const fo = (r) => (r.firstOut == null ? `aucune rupture sur ${H.FUT} jours` : `rupture le ${dayName(r.firstOut)}`);
+        $("#sim-r", page).innerHTML = `Sans commande : <b>${fo(base)}</b>. Avec ${fmt(qty, u)} : <b style="color:var(--green)">${fo(s)}</b>. <span class="muted">Projection illustrative fondée sur la prévision, sans marge ni coût.</span>`;
+        D.line($("#c-sim", page), { n: H.FUT, height: 220, title: "Stock projeté", today: 0,
+          series: [{ id: "base", label: "Stock sans commande", cls: "prev", sw: "grey", values: base.stock },
+            { id: "sim", label: `Stock avec ${fmt(qty, u)}`, cls: "sim", sw: "green", values: s.stock }],
+          fmt: (v) => fmt(v, u), fmtAxis: (v) => C.nf(0).format(v), xLabel: (i) => dayName(i), xTick: (i) => (H.dateOf(i).getUTCDay() === 1 ? dfmt(i) : null) });
+      };
+      $("#sim-q", page).addEventListener("input", (e) => { qty = +e.target.value; draw(); });
+      draw();
+    }
+  }
+
+  // ------------------------------------------------------------------ coque : thème, mode, recherche, menus
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    const b = $("#theme");
+    b.setAttribute("aria-pressed", String(t === "dark"));
+    b.setAttribute("aria-label", t === "dark" ? "Thème clair" : "Thème sombre");
+    b.innerHTML = ic(t === "dark" ? "sun" : "moon");
+    try { localStorage.setItem("hz-proto-theme", t); } catch { /* fichier local */ }
+  }
+  function setMode(m) {
+    st.mode = m;
+    $$("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
+    render();
+  }
+  function popover(btn, html) {
+    closePops();
+    const p = document.createElement("div");
+    p.className = "pop"; p.setAttribute("role", "dialog"); p.innerHTML = html;
+    btn.parentElement.appendChild(p); btn.setAttribute("aria-expanded", "true");
+    p.querySelector("button, a")?.focus();
+    p.addEventListener("click", (e) => { if (e.target.closest("a,[data-close]")) closePops(); });
+  }
+  function closePops() {
+    $$(".pop").forEach((p) => p.remove());
+    $$("[aria-haspopup][aria-expanded=true]").forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+  function search() {
+    const inp = $("#q"), box = $("#results");
+    let items = [], sel = -1;
+    const draw = () => {
+      const q = inp.value.trim().toLowerCase();
+      if (!q) { box.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
+      items = H.series.filter((x) => `${x.product.name} ${x.product.id} ${x.store.name} ${x.product.cat}`.toLowerCase().includes(q)).slice(0, 8);
+      box.innerHTML = items.length ? items.map((x, i) => `<button type="button" role="option" id="r-${i}" aria-selected="${i === sel}" data-key="${esc(x.key)}">${ic("box")}<span>${esc(x.product.name)}</span><small>${esc(x.store.name)}</small></button>`).join("")
+        : `<p class="muted" style="padding:8px 10px">Aucun produit ni magasin ne correspond à « ${esc(inp.value)} ».</p>`;
+      box.hidden = false; inp.setAttribute("aria-expanded", "true");
+      $$("[data-key]", box).forEach((b) => b.addEventListener("mousedown", (e) => { e.preventDefault(); go(b.dataset.key); }));
+    };
+    const go = (k) => { inp.value = ""; box.hidden = true; inp.blur(); location.hash = `#produit/${encodeURIComponent(k)}`; };
+    inp.addEventListener("input", () => { sel = -1; draw(); });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!items.length) return; sel = (sel + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; draw(); inp.setAttribute("aria-activedescendant", `r-${sel}`); }
+      if (e.key === "Enter" && items.length) go(items[Math.max(0, sel)].key);
+      if (e.key === "Escape") { inp.value = ""; draw(); }
+    });
+    inp.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 120));
+  }
+
+  const ROUTES = { accueil, analyse, previsions, fiabilite: (p) => previsions(p, true), stocks, produit };
+  function render() {
+    const [r0, arg] = location.hash.replace(/^#\/?/, "").split("/");
+    const route = ROUTES[r0] ? r0 : "accueil";
+    renderNav(route === "produit" ? "stocks" : route);
+    openMenu(false);
+    const page = $("#page");
+    page.querySelectorAll(".chart").forEach((c) => c._dispose?.());
+    ROUTES[route](page, decodeURIComponent(arg || ""));
+    $$("[data-demo]", page).forEach((b) => b.addEventListener("click", () => { st.demo = b.dataset.demo; $("#demo-state").value = st.demo; render(); }));
+    document.title = `${page.querySelector("h1")?.textContent || "Horizon"} — Horizon (prototype D)`;
+  }
+  let lastRoute = null;
+  addEventListener("hashchange", () => {
+    render();
+    const r = location.hash.split("/")[0];
+    if (r !== lastRoute) { scrollTo(0, 0); $("#page").focus({ preventScroll: true }); }
+    lastRoute = r;
+  });
+
+  // initialisation
+  let t = "light";
+  try { t = localStorage.getItem("hz-proto-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch { /* local */ }
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("theme")) t = qs.get("theme");
+  if (qs.get("state")) st.demo = qs.get("state");
+  if (qs.get("mode")) st.mode = qs.get("mode");
+  setTheme(t);
+  $$("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === st.mode)));
+  $("#demo-state").value = st.demo;
+  $("#theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  $$("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  $("#demo-state").addEventListener("change", (e) => { st.demo = e.target.value; render(); });
+  $("#collapse").addEventListener("click", () => {
+    const on = $("#app").classList.toggle("collapsed");
+    $("#collapse").setAttribute("aria-expanded", String(!on));
+    $("#collapse .lbl").textContent = on ? "Déplier le menu" : "Réduire le menu";
+  });
+  const mq = matchMedia("(max-width: 860px)");
+  const syncMenu = () => { $("#menu").hidden = !mq.matches; };
+  mq.addEventListener("change", syncMenu); syncMenu();
+  $("#menu").addEventListener("click", () => openMenu(!$("#app").classList.contains("menu-open")));
+  $("#app").addEventListener("click", (e) => { if ($("#app").classList.contains("menu-open") && !e.target.closest("#side, #menu, #more")) openMenu(false); });
+  $("#ctxsw").addEventListener("click", (e) => popover(e.currentTarget, `<h3>Organisation et espace</h3>
+    <div class="it">${ic("check")}<div><b>Épicerie Durand</b><br><span class="muted">Espace principal · rôle : analyste</span></div></div>
+    <p class="muted" style="padding:6px 8px;font-size:12.5px">Une seule organisation de démonstration. Dans l'application, changer d'organisation vide les filtres, la recherche et les résultats affichés avant de charger le nouvel espace.</p>
+    <button class="btn" type="button" data-close style="margin:4px 8px 8px">Fermer</button>`));
+  $("#bell").addEventListener("click", (e) => {
+    const rs = H.series, r = rs.filter((x) => x.situation === "Rupture actuelle"), m = rs.filter((x) => x.onHand == null);
+    popover(e.currentTarget, `<h3>Notifications</h3>
+      <a class="it" href="#stocks" style="text-decoration:none;color:inherit">${ic("alert")}<div><b>${r.length} rupture${r.length > 1 ? "s" : ""} en cours</b><br><span class="muted">Priorités de stock</span></div></a>
+      <a class="it" href="#stocks" style="text-decoration:none;color:inherit">${ic("box")}<div><b>${m.length} relevé${m.length > 1 ? "s" : ""} de stock manquant${m.length > 1 ? "s" : ""}</b><br><span class="muted">Aucune quantité calculée sans relevé</span></div></a>
+      <a class="it" href="#fiabilite" style="text-decoration:none;color:inherit">${ic("target")}<div><b>Fiabilité recalculée</b><br><span class="muted">Ventes jusqu'au ${lastDay}</span></div></a>`);
+  });
+  $("#me").addEventListener("click", (e) => popover(e.currentTarget, `<h3>Utilisateur de démonstration</h3>
+    <div class="it">${ic("shield")}<div>Rôle : <b>analyste</b><br><span class="muted">Peut consulter, simuler et exporter ; ne peut pas supprimer.</span></div></div>
+    <button class="it" type="button" data-close id="pp-theme">${ic(document.documentElement.dataset.theme === "dark" ? "sun" : "moon")}Basculer le thème</button>
+    <button class="it" type="button" data-close id="pp-mode">${ic("layers")}Passer en mode ${st.mode === "simple" ? "expert" : "simple"}</button>`));
+  document.addEventListener("click", (e) => {
+    if (e.target.id === "pp-theme" || e.target.closest("#pp-theme")) setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+    if (e.target.id === "pp-mode" || e.target.closest("#pp-mode")) setMode(st.mode === "simple" ? "expert" : "simple");
+    if (!e.target.closest(".pop, [aria-haspopup]")) closePops();
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#q").focus(); }
+    if (e.key === "Escape") { closePops(); openMenu(false); $("#filters")?.classList.remove("open"); }
+  });
+  search();
+  render();
+})();
+</script>
+</body>
+</html>

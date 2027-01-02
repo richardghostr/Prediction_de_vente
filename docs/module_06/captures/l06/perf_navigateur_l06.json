@@ -1,0 +1,63 @@
+{
+ "date": "2026-12-31T19:25:14.589Z",
+ "ux21_ouverture": {
+  "modules": 17,
+  "brut_kio": 223,
+  "gzip_kio": 76,
+  "echarts": false
+ },
+ "analyses_premier_affichage_ms": 281,
+ "ux21_apres_analyses": {
+  "modules": 22,
+  "brut_kio": 1290,
+  "gzip_kio": 424,
+  "echarts": true,
+  "ajoutes": [
+   "/assets/js/views/sales.js",
+   "/assets/js/sales_analysis.js",
+   "/assets/js/stock_queue.js",
+   "/assets/js/views/stk/common.js",
+   "/assets/vendor/echarts.min.js"
+  ]
+ },
+ "filtres_ms": {
+  "?store=M1": 124,
+  "?unit=kg": 123,
+  "?compare=yoy": 122,
+  "?tab=product&sort=baisse": 125,
+  "?tab=product&tq=007": 124,
+  "(défaut)": 122
+ },
+ "ux22": [
+  {
+   "navigation": 1,
+   "tas_mio": 6.5,
+   "noeuds": 750,
+   "ecouteurs": 30
+  },
+  {
+   "navigation": 10,
+   "tas_mio": 8.3,
+   "noeuds": 2050,
+   "ecouteurs": 71
+  },
+  {
+   "navigation": 25,
+   "tas_mio": 7.2,
+   "noeuds": 750,
+   "ecouteurs": 30
+  },
+  {
+   "navigation": 50,
+   "tas_mio": 8.7,
+   "noeuds": 2050,
+   "ecouteurs": 71
+  }
+ ],
+ "ux22_derive": {
+  "tas_mio": 0.4,
+  "noeuds": 0,
+  "ecouteurs": 0
+ },
+ "erreurs_js": []
+}

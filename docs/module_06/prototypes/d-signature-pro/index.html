@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Horizon — Direction D, Horizon Signature Pro (prototype)</title>
+<meta name="description" content="Prototype de conception isolé, données synthétiques. Aucune donnée ni décision réelle.">
+<link rel="stylesheet" href="d.css">
+</head>
+<body>
+<!-- Icônes : un seul jeu SVG au trait (1,8 px), dessiné pour le prototype ; aucune police d'icônes, aucun emoji. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10213d"/><path d="M5 20.5h22" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/><path d="M5.5 23.5 11 17l4.5 2.5" fill="none" stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 19.5 26 8.5" fill="none" stroke="#f97316" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3.2 2.6"/><circle cx="15.5" cy="19.5" r="2.3" fill="#ffffff"/></symbol>
+  <symbol id="logo-line" viewBox="0 0 32 32"><path d="M5 20.5h22" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M5.5 23.5 11 17l4.5 2.5" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.5 19.5 26 8.5" fill="none" stroke="#ea580c" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3.2 2.6"/><circle cx="15.5" cy="19.5" r="2.3" fill="currentColor"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0M12 17l4-5"/></symbol>
+  <symbol id="i-forecast" viewBox="0 0 24 24"><path d="M3 17l5-5 4 3"/><path d="M12 15l9-8" stroke-dasharray="2.5 2.5"/><path d="M3 21h18"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 4v16M6 12c6 0 6-6 12-6M6 12c6 0 6 6 12 6"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5zM3 14l9 5 9-5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15M15 10l-2 2 2 2"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.5"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 10h17M3.5 14.5h17M10 10v9"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5L20 15M20 20v-5h-5"/></symbol>
+</svg>
+
+<a class="skip" href="#page">Aller au contenu</a>
+<div class="app" id="app">
+  <aside class="side" id="side" aria-label="Navigation principale">
+    <a class="brand" href="#accueil" aria-label="Horizon, vue d'ensemble">
+      <svg width="32" height="32" aria-hidden="true"><use href="#logo"/></svg>
+      <span class="word">Horizon<small>Prévoir, décider, approvisionner</small></span>
+    </a>
+    <nav id="nav"></nav>
+    <div class="foot">
+      <button class="collapse" id="collapse" type="button" aria-expanded="true" aria-controls="side"><svg class="i"><use href="#i-side"/></svg><span class="lbl">Réduire le menu</span></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div class="top-in">
+        <button class="ib" id="menu" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="side" hidden><svg class="i"><use href="#i-menu"/></svg></button>
+        <div style="position:relative">
+          <button class="ctxsw" id="ctxsw" type="button" aria-haspopup="dialog" aria-expanded="false">
+            <span class="av" aria-hidden="true">ED</span>
+            <span><b>Épicerie Durand</b><small>Espace principal · 3 magasins</small></span>
+            <svg class="i" style="width:16px;color:var(--ink-3)"><use href="#i-down"/></svg>
+          </button>
+        </div>
+        <div class="search" role="search">
+          <svg class="i"><use href="#i-search"/></svg>
+          <label class="sr" for="q">Rechercher un produit ou un magasin</label>
+          <input id="q" type="search" placeholder="Rechercher un produit, un magasin…" autocomplete="off" aria-controls="results" aria-expanded="false">
+          <kbd aria-hidden="true">Ctrl K</kbd>
+          <div class="results" id="results" role="listbox" hidden></div>
+        </div>
+        <div class="tools">
+          <div class="seg" role="group" aria-label="Niveau de détail">
+            <button type="button" data-mode="simple" aria-pressed="true">Simple</button>
+            <button type="button" data-mode="expert" aria-pressed="false">Expert</button>
+          </div>
+          <button class="ib" id="theme" type="button" aria-label="Thème sombre" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg></button>
+          <div style="position:relative"><button class="ib" id="bell" type="button" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false"><svg class="i"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true"></span></button></div>
+          <div style="position:relative"><button class="me" id="me" type="button" aria-label="Profil : utilisateur de démonstration" aria-haspopup="dialog" aria-expanded="false">UD</button></div>
+        </div>
+      </div>
+      <div class="horizon" aria-hidden="true"><i></i><i></i></div>
+    </header>
+    <main class="page" id="page" tabindex="-1"></main>
+  </div>
+
+  <nav class="bnav" id="bnav" aria-label="Navigation rapide"></nav>
+</div>
+
+<div class="demo" role="region" aria-label="Démonstration (hors interface métier)">
+  <label for="demo-state"><b>Démonstration</b> · état affiché</label>
+  <select id="demo-state">
+    <option value="normal">Données présentes</option>
+    <option value="premiere">Première connexion</option>
+    <option value="vide">Aucun jeu de données</option>
+    <option value="traitement">Préparation en cours</option>
+    <option value="insuffisant">Informations insuffisantes</option>
+    <option value="erreur">Erreur récupérable</option>
+    <option value="sans-fourchette">Sans fourchettes</option>
+    <option value="rupture">Rupture en cours</option>
+    <option value="conditionnelle">Recommandation conditionnelle</option>
+  </select>
+</div>
+
+<script src="../shared/data.js"></script>
+<script src="../shared/core.js"></script>
+<script src="d-charts.js"></script>
+<script src="d.js"></script>
+</body>
+</html>

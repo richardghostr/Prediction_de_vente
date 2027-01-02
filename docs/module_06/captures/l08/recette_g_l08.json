@@ -1,0 +1,115 @@
+{
+ "ok": 8,
+ "total": 8,
+ "results": [
+  {
+   "id": "G1",
+   "label": "double soumission d'entraînement : une seule tâche (la seconde est refusée ou rattachée à la première)",
+   "ok": true,
+   "detail": "(202, 409, '61ce16025d144718bae4aa37e6b08f34', None)"
+  },
+  {
+   "id": "G2",
+   "label": "annulation demandée : tâche annulée (ou trop tardive, dit explicitement)",
+   "ok": true,
+   "detail": "(200, 'cancelled', '{\"id\":\"61ce16025d144718bae4aa37e6b08f34\",\"state\":\"cancelled\"}')"
+  },
+  {
+   "id": "G2b",
+   "label": "après annulation : le modèle en service reste celui d'avant (aucune publication partielle)",
+   "ok": true,
+   "detail": {
+    "avant": "2027-01-01T01:08:18",
+    "apres": "2027-01-01T01:08:18",
+    "etat": "cancelled"
+   }
+  },
+  {
+   "id": "G3",
+   "label": "session révoquée (déconnexion) : écriture et lecture refusées",
+   "ok": true,
+   "detail": "(401, 401)"
+  },
+  {
+   "id": "G4",
+   "label": "entraînement impossible : refus explicite, jamais une erreur 500",
+   "ok": true,
+   "detail": "(409, '{\"detail\":\"Aucune donnée importée dans cet espace.\"}')"
+  },
+  {
+   "id": "E-recette-l07-promotions-et-replis",
+   "label": "cas M04 lus tels quels (E1 promotions, E2 abstentions, E3 fourchette d'agrégat)",
+   "ok": true,
+   "detail": {
+    "modele": {
+     "selected": "ets",
+     "label": "Lissage exponentiel (ETS)",
+     "run_id": "20261231-224602",
+     "created_at": "2026-12-31T22:46:18",
+     "stage": "production",
+     "active": true,
+     "trained_through": "2025-08-21",
+     "evaluated_horizon": 7,
+     "latest_run": "20261231-224602",
+     "latest_stage": "production",
+     "latest_differs": false
+    },
+    "E1_promotions": {},
+    "E2_abstentions": 0,
+    "E3_fourchette_entreprise": false,
+    "E3_magasin_sans_fourchette": true,
+    "mention_prises_en_compte": false
+   }
+  },
+  {
+   "id": "E-recette-l08-transversale-t3",
+   "label": "cas M04 lus tels quels (E1 promotions, E2 abstentions, E3 fourchette d'agrégat)",
+   "ok": true,
+   "detail": {
+    "modele": {
+     "selected": "ensemble",
+     "label": "Moyenne de plusieurs méthodes",
+     "run_id": "20270101-010811",
+     "created_at": "2027-01-01T01:08:18",
+     "stage": "production",
+     "active": true,
+     "trained_through": "2026-07-19",
+     "evaluated_horizon": 7,
+     "latest_run": "20270101-010811",
+     "latest_stage": "production",
+     "latest_differs": false
+    },
+    "E1_promotions": {},
+    "E2_abstentions": 0,
+    "E3_fourchette_entreprise": false,
+    "E3_magasin_sans_fourchette": true,
+    "mention_prises_en_compte": false
+   }
+  },
+  {
+   "id": "E-recette-l08-mille-references",
+   "label": "cas M04 lus tels quels (E1 promotions, E2 abstentions, E3 fourchette d'agrégat)",
+   "ok": true,
+   "detail": {
+    "modele": {
+     "selected": "lightgbm",
+     "label": "LightGBM",
+     "run_id": "20270101-010916",
+     "created_at": "2027-01-01T01:10:41",
+     "stage": "production",
+     "active": true,
+     "trained_through": "2025-08-22",
+     "evaluated_horizon": 7,
+     "latest_run": "20270101-010916",
+     "latest_stage": "production",
+     "latest_differs": false
+    },
+    "E1_promotions": {},
+    "E2_abstentions": 0,
+    "E3_fourchette_entreprise": false,
+    "E3_magasin_sans_fourchette": true,
+    "mention_prises_en_compte": false
+   }
+  }
+ ]
+}

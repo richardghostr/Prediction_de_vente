@@ -1,0 +1,1239 @@
+{
+ "name": "a11y_m06_l04",
+ "ok": 7,
+ "total": 13,
+ "configs": 58,
+ "seconds": 117,
+ "findings_by_rule": {
+  "cible": 39,
+  "graphique-alternative": 33,
+  "tableau-nom": 38,
+  "tronque": 19,
+  "contraste": 3,
+  "graphique-nom": 5,
+  "tableau-entetes": 2,
+  "debordement": 2,
+  "cible-mobile": 3
+ },
+ "checks": [
+  {
+   "id": "palette : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "menu des espaces : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "membres : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": false,
+   "detail": "{\"open\":true,\"focusIn\":false,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "raccourcis : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": false,
+   "detail": "{\"open\":true,\"focusIn\":false,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "fiche série : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": false,
+   "detail": "{\"open\":true,\"focusIn\":false,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "tiroir de navigation : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "raccourci « 2 » ignoré pendant une saisie",
+   "ok": false,
+   "detail": ""
+  },
+  {
+   "id": "Synthèse : tableau équivalent nommé, mêmes valeurs, contexte conservé",
+   "ok": true,
+   "detail": "{\"caption\":\"Ventes observées et prévues, en kg\",\"rows\":21}"
+  },
+  {
+   "id": "mouvement réduit : préférence lue, aucune transition ni animation",
+   "ok": true,
+   "detail": "{\"matches\":true,\"n\":31,\"moving\":0}"
+  },
+  {
+   "id": "plus de 2 000 magasins (simulé, 2500) : liste dite partielle, dernier magasin trouvé, choisi et conservé par lien",
+   "ok": false,
+   "detail": "{\"note\":\"Liste partielle : 2 000 premiers codes sur 2 500 ; la recher\",\"found\":false,\"h\":\"#/recette-l10-supermarche-2/forecasts\",\"kept\":true}"
+  },
+  {
+   "id": "régions d'annonce présentes (toasts, états)",
+   "ok": true,
+   "detail": "2"
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "audit : aucun écart bloquant",
+   "ok": false,
+   "detail": "125 erreur(s), 19 avertissement(s)"
+  }
+ ],
+ "findings": [
+  {
+   "rule": "cible",
+   "detail": "319 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "dashboard",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "contraste",
+   "detail": "3.83:1 < 4.5:1 (12.5px)",
+   "where": "span.n « 6 »",
+   "page": "forecasts",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "contraste",
+   "detail": "3.83:1 < 4.5:1 (12.5px)",
+   "where": "span.n « 1 »",
+   "page": "forecasts",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "contraste",
+   "detail": "1.67:1 < 4.5:1 (12px)",
+   "where": "span.arrow « ↕ »",
+   "page": "forecasts",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table#f-table.t « Magasin ↕Produit ↕28 derniers jours → pr »",
+   "page": "forecasts",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "forecasts",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\" id=\"f-table\"> <thead><tr><th class=\" sortable\" data-k=\"store\" tabindex=\"0\" aria-sort=",
+   "page": "forecasts",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "events",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "1017 × 22 px",
+   "where": "summary.strong « Détails techniques — méthodes comparées, »",
+   "page": "models",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-nom",
+   "detail": "rôle img et nom explicite requis",
+   "where": "div#s-wd.chart.short « 0 %5 %10 %15 %20 %25 %30 %35 %Lun.Mer.Ve »",
+   "page": "models",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#s-wd.chart.short « 0 %5 %10 %15 %20 %25 %30 %35 %Lun.Mer.Ve »",
+   "page": "models",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « ProduitÉcart habituel par jourFiabilité  »",
+   "page": "models",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "models",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Produit</th><th class=\"r\">Écart habituel par jour</th><th>Fiabilité</th></tr><",
+   "page": "models",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "1017 × 22 px",
+   "where": "summary.strong « Détails techniques — découpage, qualité  »",
+   "page": "data",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « DateOrigineFichiersLignes PériodeIntégri »",
+   "page": "data",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table#qt.t « Mise de côtéSérieÉtat Médiane / jourMaxJ »",
+   "page": "data",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "data",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Date</th><th>Origine</th><th>Fichiers</th><th class=\"r\">Lignes</th> <th>",
+   "page": "data",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "fill",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "871 × 17 px",
+   "where": "summary « Limites de ces propositions »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "64 × 19 px",
+   "where": "a.small « Voir la liste »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "23 × 15 px",
+   "where": "a « 007 »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "53 × 15 px",
+   "where": "a « LAIT-001 »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "73 × 15 px",
+   "where": "a « PIECE-RARE »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "49 × 15 px",
+   "where": "a « BEURRE »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "1021 × 17 px",
+   "where": "summary « Règles utilisées »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "stocks?tab=apercu",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "871 × 17 px",
+   "where": "summary « Limites de ces propositions »",
+   "page": "stocks?tab=produits",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t.stk-table « ProduitMagasinDisponible RéservéEn trans »",
+   "page": "stocks?tab=produits",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "stocks?tab=produits",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t stk-table\"> <thead><tr><th scope=\"col\">Produit</th><th scope=\"col\">Magasin</th><th cla",
+   "page": "stocks?tab=produits",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "871 × 17 px",
+   "where": "summary « Limites de ces propositions »",
+   "page": "stocks?tab=suivi",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "1055 × 19 px",
+   "where": "summary « Comment ces mesures sont calculées »",
+   "page": "stocks?tab=suivi",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "1021 × 17 px",
+   "where": "summary « Règles et effectifs »",
+   "page": "stocks?tab=suivi",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t.stk-table « DateProduitMagasin NiveauProposéVotre dé »",
+   "page": "stocks?tab=suivi",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "stocks?tab=suivi",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t stk-table\"><thead><tr><th scope=\"col\">Date</th><th scope=\"col\">Produit</th><th scope=\"col\">Mag",
+   "page": "stocks?tab=suivi",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "886 × 17 px",
+   "where": "summary « Limites de ces propositions »",
+   "page": "stocks?tab=fournisseurs",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « FournisseurLignes en attentePartiellesEn »",
+   "page": "stocks?tab=fournisseurs",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "stocks?tab=fournisseurs",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Fournisseur</th><th class=\"r\">Lignes en attente</th><th class=\"r\">Partielles</",
+   "page": "stocks?tab=fournisseurs",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "871 × 17 px",
+   "where": "summary « Limites de ces propositions »",
+   "page": "stocks?tab=preparation",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "486 × 21 px",
+   "where": "summary « Historique (1) »",
+   "page": "stocks?tab=preparation",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "stocks?tab=preparation",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "871 × 17 px",
+   "where": "summary « Limites de ces propositions »",
+   "page": "stocks?tab=imports",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « DateActionTableParRésultatLignes 2026-12 »",
+   "page": "stocks?tab=imports",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "stocks?tab=imports",
+   "config": "1366 light simple",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Date</th><th>Action</th><th>Table</th><th>Par</th><th>Résultat</th><th class=\"",
+   "page": "stocks?tab=imports",
+   "config": "1366 light simple",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "1021 × 19 px",
+   "where": "summary.small.muted « Étapes (11) »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-nom",
+   "detail": "rôle img et nom explicite requis",
+   "where": "div#hz-chart.chart.short « 0 %10 %20 %30 %40 %50 %J+1J+8J+15J+22J+2 »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#hz-chart.chart.short « 0 %10 %20 %30 %40 %50 %J+1J+8J+15J+22J+2 »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-nom",
+   "detail": "rôle img et nom explicite requis",
+   "where": "div#wd-chart.chart.short « 0 %5 %10 %15 %20 %25 %30 %35 %Lun.Mar.Me »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#wd-chart.chart.short « 0 %5 %10 %15 %20 %25 %30 %35 %Lun.Mar.Me »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-nom",
+   "detail": "rôle img et nom explicite requis",
+   "where": "div#mo-chart.chart.short « 0 %5 %10 %15 %20 %25 %30 %juin 2025juil. »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#mo-chart.chart.short « 0 %5 %10 %15 %20 %25 %30 %juin 2025juil. »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « 17:37:53validation 1/3 : naive 0 s17:37: »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-entetes",
+   "detail": "aucun en-tête de colonne",
+   "where": "table.t « 17:37:53validation 1/3 : naive 0 s17:37: »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « MéthodeErreur semaine (validation)BarreE »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « SérieVolume testErreurBiaisFiabilité M1  »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « NiveauCouverture jourCouverture semaine »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « ProfilSériesVolumeWAPE jourWAPE semaineB »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « HorizonStatutWAPE hebdoAbstentions 7 jév »",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"> <thead><tr><th>Méthode</th><th class=\"r\">Erreur semaine (validation)</th><th class=\"",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Série</th><th class=\"r\">Volume test</th><th class=\"r\">Erreur</th><th class=\"r\"",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Niveau</th><th class=\"r\">Couverture jour</th><th class=\"r\">Couverture semaine<",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Profil</th><th class=\"r\">Séries</th><th class=\"r\">Volume</th><th class=\"r\">WAP",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><thead><tr><th>Horizon</th><th>Statut</th><th class=\"r\">WAPE hebdo</th><th class=\"r\">Abstenti",
+   "page": "models",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M1 / 007 de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M1 / FROM-KG de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M1 / LAIT-001 de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M1 / PROMO-1 de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M1 / YAOURT de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M2 / BEURRE de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M2 / LAIT-001 de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "13 × 13 px",
+   "where": "input.qt-x « Mettre M1 / PIECE-RARE de côté »",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\" id=\"qt\"> <thead><tr><th style=\"width:40px\"><span class=\"sr-only\">Mise de côté</span></t",
+   "page": "data",
+   "config": "1366 dark expert",
+   "level": "erreur"
+  },
+  {
+   "rule": "debordement",
+   "detail": "page 343 px pour 320 px ; div.prio-head « Baisse attendue−18,5 % » | div.prio-what « M1 / LAIT-001 » | span.muted « · 7 prochains jours vs 7 précédents »",
+   "where": "div.prio-head « Baisse attendue−18,5 % »",
+   "page": "dashboard",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "24 × 22 px",
+   "where": "a.brand.brand-compact « Horizon, synthèse »",
+   "page": "dashboard",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible-mobile",
+   "detail": "32 px de haut (< 40 px) pour une commande principale",
+   "where": "a.btn.primary « Toutes les prévisions »",
+   "page": "dashboard",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "24 × 22 px",
+   "where": "a.brand.brand-compact « Horizon, synthèse »",
+   "page": "forecasts",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "24 × 22 px",
+   "where": "a.brand.brand-compact « Horizon, synthèse »",
+   "page": "data",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible-mobile",
+   "detail": "32 px de haut (< 40 px) pour une commande principale",
+   "where": "button#prep.btn.primary « Mettre à jour les prévisions »",
+   "page": "data",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "debordement",
+   "detail": "page 358 px pour 320 px ; span.badge.warning « Calcul annulé : le jeu précédent reste e »",
+   "where": "span.badge.warning « Calcul annulé : le jeu précédent reste e »",
+   "page": "stocks?tab=produits",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "24 × 22 px",
+   "where": "a.brand.brand-compact « Horizon, synthèse »",
+   "page": "stocks?tab=produits",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible-mobile",
+   "detail": "28 px de haut (< 40 px) pour une commande principale",
+   "where": "button.btn.primary « Recalculer »",
+   "page": "stocks?tab=produits",
+   "config": "320",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "319 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "palette",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "319 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "span.space-name « Boulangerie « Les Délices de l’Étang » — »",
+   "page": "menu des espaces",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "319 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "membres",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  },
+  {
+   "rule": "cible",
+   "detail": "319 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Ctrl K ou /Rechercher une série, une rub »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-entetes",
+   "detail": "aucun en-tête de colonne",
+   "where": "table.t « Ctrl K ou /Rechercher une série, une rub »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\"><tbody><tr><td class=\"nowrap\"><kbd class=\"kbd\">Ctrl K ou /</kbd></td><td>Rechercher une sér",
+   "page": "raccourcis",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "319 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "861 × 19 px",
+   "where": "summary.small.muted « Hypothèses de calcul (3) »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-nom",
+   "detail": "rôle img et nom explicite requis",
+   "where": "div#sd-chart.chart « 051015202528 juin3 juil.8 juil.13 juil.1 »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#sd-chart.chart « 051015202528 juin3 juil.8 juil.13 juil.1 »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table#sd-plan.t « Jour PrévisionFourchetteScénarioÉcart sa »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "rôle table sans nom",
+   "where": "<table class=\"t\" id=\"sd-plan\"> <thead><tr><th>Jour</th> <th class=\"r\" title=\"Prévision p",
+   "page": "fiche série",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "24 × 22 px",
+   "where": "a.brand.brand-compact « Horizon, synthèse »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "cible",
+   "detail": "324 × 19 px",
+   "where": "a.kc-link « Détail de la fiabilité »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-0.chart « Par produit, en kg : FROM-KG 79,75 kg »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-product-1.chart « Par produit, en pièces : LAIT-001 156 pi »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-0.chart « Par magasin, en kg : M1 79,75 kg »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "graphique-alternative",
+   "detail": "aucune alternative tabulaire dans le bloc",
+   "where": "div#bd-store-1.chart « Par magasin, en pièces : M1 304,5 pièces »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tableau-nom",
+   "detail": "ni caption ni aria-label",
+   "where": "table.t « Type de ventesPart des ventesPart des pr »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "erreur"
+  },
+  {
+   "rule": "tronque",
+   "detail": "texte coupé sans infobulle ni nom complet",
+   "where": "small « Administrateur · Synthetic L03 Org A »",
+   "page": "tiroir de navigation",
+   "config": "1366 ouvert",
+   "level": "avertissement"
+  }
+ ]
+}

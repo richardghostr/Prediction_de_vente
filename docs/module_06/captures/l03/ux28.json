@@ -1,0 +1,104 @@
+{
+ "name": "recette_m06_l03_ux28",
+ "ok": 8,
+ "total": 8,
+ "checks": [
+  {
+   "id": "entraînement soumis",
+   "ok": true,
+   "detail": "HTTP 202"
+  },
+  {
+   "id": "tâche réellement en cours (worker actif)",
+   "ok": true,
+   "detail": "état running, étape démarrage du worker"
+  },
+  {
+   "id": "tâche signalée sur la Synthèse",
+   "ok": true,
+   "detail": "Synthèse\nExporter CSV\nToutes les prévisions\nPériode prévue\ndim. 28 sept. – sam. 4 oct. (7 jours)\nPérimètre\nTout le réseau · 2 produits dans 40 magasins\nDernière"
+  },
+  {
+   "id": "écouteurs « job » bornés (≤ 1, celui de la vue affichée)",
+   "ok": true,
+   "detail": "Synthèse [0,0,0,0,0,0], Fiabilité [1,1,1,1,1,1]"
+  },
+  {
+   "id": "écouteurs du document stables",
+   "ok": true,
+   "detail": "6 → 6"
+  },
+  {
+   "id": "tas stable du tour 1 au tour 6 (≤ +25 % après ramasse-miettes)",
+   "ok": true,
+   "detail": "5975 (attente seule) → 14759 (tour 1) → 13128 Kio (tour 6)"
+  },
+  {
+   "id": "tâche encore en cours pendant les mesures",
+   "ok": true,
+   "detail": "running,running,running,running,running,running"
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "metrics": {
+  "rounds": [
+   {
+    "round": 1,
+    "job": 0,
+    "all": 6,
+    "job_on_models": 1,
+    "state": "running"
+   },
+   {
+    "round": 2,
+    "job": 0,
+    "all": 6,
+    "job_on_models": 1,
+    "state": "running"
+   },
+   {
+    "round": 3,
+    "job": 0,
+    "all": 6,
+    "job_on_models": 1,
+    "state": "running"
+   },
+   {
+    "round": 4,
+    "job": 0,
+    "all": 6,
+    "job_on_models": 1,
+    "state": "running"
+   },
+   {
+    "round": 5,
+    "job": 0,
+    "all": 6,
+    "job_on_models": 1,
+    "state": "running"
+   },
+   {
+    "round": 6,
+    "job": 0,
+    "all": 6,
+    "job_on_models": 1,
+    "state": "running"
+   }
+  ],
+  "start": {
+   "job": 0,
+   "all": 6,
+   "heap_kib": 5975
+  },
+  "after_round1_heap_kib": 14759,
+  "end": {
+   "job": 0,
+   "all": 6,
+   "heap_kib": 13128
+  }
+ }
+}

@@ -37,11 +37,13 @@ from src.evaluation import tracking as trk
 from src.features.build import FeatureSpec
 from src.forecasting.availability import carried_columns, planned_columns
 from src.models import uncertainty
+from src.serve import bands as band_state
 from src.models.registry import list_runs, load_json, load_model, save_json, uses_known_future
 from src.workspace import plan as plans
 from src.workspace.jobs import latest_job_status
 from src.workspace.store import Workspace, get_workspace, list_workspaces
 from src.data.keys import join_key
+from src.utils.clock import server_today
 from src.utils.logging import get_logger
 
 logger = get_logger("serve.service")
@@ -172,7 +174,7 @@ def _state(ctx: Ctx) -> Tuple:
             d / "run.json", d / "model_production.pkl", d / "tracking.json", d / "quantiles.json",
             d / "demand.json", ctx.cfg.reports_dir / run["run_id"] / "metrics_test.json"))
     meta = (_mt(ctx.ws.meta_path), _mt(ctx.ws.path / "quality.json")) if ctx.ws is not None else 0
-    return (_stamp(ctx), _plan_stamp(ctx), meta, run_part, _job_stamp(ctx), datetime.date.today().isoformat())
+    return (_stamp(ctx), _plan_stamp(ctx), meta, run_part, _job_stamp(ctx), server_today().isoformat())
 
 
 # ---------------------------------------------------------------------------
@@ -384,6 +386,7 @@ def cached_page(name: str, ctx: Ctx, fn):
     return _cached((name, ctx.id, _state(ctx)), fn)
 
 
+STORES_MAX = 2000        # M06-L02 : codes de magasin publiés dans le résumé (périmètre de l’interface)
 LONGEST = 28            # plus long horizon proposé par l'interface
 
 
@@ -536,7 +539,49 @@ def summary(ctx: Ctx) -> Dict[str, Any]:
                 "started_at", "finished_at", "resumed_from", "created_at", "position",
                 "cancelable", "dispatcher_available", "steps", "log_tail")
         out["job"] = clean({k: js.get(k) for k in keys}) if js else None
+    out["freshness"] = freshness(out)
     return out
+
+
+# M06-L03 (UX-18) : fraîcheur calculée par le serveur, à la date de référence du serveur (jamais celle du
+# navigateur). Seuils d'affichage (conventions d'interface, aucun effet sur les calculs) : à jour ≤ 2 jours,
+# à compléter ≤ 7 jours (même seuil que l'alerte « Vos ventes s'arrêtent »), ancienne au-delà.
+FRESH_DAYS, STALE_DAYS = 2, 7
+
+
+def freshness(s: Dict[str, Any]) -> Dict[str, Any]:
+    today = server_today()
+    end = s.get("data_end")
+    run = s.get("run") or {}
+    out: Dict[str, Any] = {"reference_date": today.isoformat(), "reference": "serveur", "data_end": end,
+                           "age_days": None, "status": "sans_donnees", "model_trained_through": run.get("trained_through"),
+                           "model_lag_days": None, "forecast_start": None}
+    if not end:
+        return out
+    last = datetime.date.fromisoformat(str(end)[:10])
+    age = (today - last).days
+    out.update(age_days=age, forecast_start=(last + datetime.timedelta(days=1)).isoformat(),
+               status="a_jour" if age <= FRESH_DAYS else "a_completer" if age <= STALE_DAYS else "ancienne")
+    if run.get("trained_through"):
+        out["model_lag_days"] = (last - datetime.date.fromisoformat(str(run["trained_through"])[:10])).days
+    return out
+
+
+def _store_codes(ctx: Ctx) -> List[str]:
+    cfg = ctx.cfg
+    if cfg is None or len(cfg.data.series_cols) < 2:
+        return []
+    return _cached(("stores", ctx.id, _state(ctx)),
+                   lambda: sorted(history(ctx)[cfg.data.series_cols[0]].astype(str).unique().tolist()))
+
+
+def store_search(ctx: Ctx, q: str = "", limit: int = 50) -> Dict[str, Any]:
+    """M06-L03 : recherche dans TOUS les codes de magasin de l'espace (le résumé n'en publie que 2 000)."""
+    codes = _store_codes(ctx)
+    needle = (q or "").strip().casefold()
+    hits = [c for c in codes if needle in c.casefold()] if needle else codes
+    return {"query": q or "", "n_stores": len(codes), "n_matches": len(hits), "stores": hits[:limit],
+            "partial": len(hits) > limit, "exact": bool(q) and q in set(codes)}
 
 
 def _summary_static(ctx: Ctx) -> Dict[str, Any]:
@@ -565,6 +610,13 @@ def _summary_compute(ctx: Ctx) -> Dict[str, Any]:
     out["data_end"] = str(h[cfg.data.date_col].max().date())
     out["data_start"] = str(h[cfg.data.date_col].min().date())
     out["n_series"] = int(h.groupby(cfg.data.series_cols).ngroups)
+    # M06-L02 : codes des magasins de l'historique, pour le périmètre partagé de l'interface (lecture seule,
+    # bornée ; aucun calcul). Un espace sans colonne magasin n'a pas cette dimension.
+    if len(cfg.data.series_cols) > 1:
+        codes = sorted(h[cfg.data.series_cols[0]].astype(str).unique().tolist())
+        out["n_stores"], out["stores"] = len(codes), codes[:STORES_MAX]
+    else:
+        out["n_stores"], out["stores"] = 0, []
     r = get_run(ctx)
     if r:
         run_dir, run = r
@@ -638,36 +690,63 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         "band_motif": "plusieurs unités : aucun total commun (voir les totaux par unité)",
         "evaluated_horizon": info.get("evaluated_horizon"),
         "partial": bool((info.get("totals") or {}).get("partial"))}
+    if mixed:
+        # M06-L03 : un total PAR UNITÉ (jamais additionné entre unités), pour un graphique consulté unité par unité ;
+        # même calcul que le total unique, restreint aux séries prévues de l'unité (fourchette étalonnée de l'unité).
+        total["by_unit"] = _total_by_unit(ctx, h, per, info, last)
 
-    # Répartition par produit et par magasin (par magasin ET unité si plusieurs unités : ML-32)
+    # Répartition par produit et par magasin. M06-L01 (UX-04) : avec plusieurs unités, une ligne par (élément, unité),
+    # classée À L'INTÉRIEUR de chaque unité ; jamais de classement ni d'axe communs à des quantités incompatibles.
+    single_unit = (str(per["unit"].dropna().iloc[0]) if "unit" in per and per["unit"].notna().any()
+                   and per["unit"].dropna().nunique() == 1 else None)
+    hwin = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
+
     def breakdown(col: str, n: int = 12):
-        if mixed and col == D.series_cols[0]:
-            hw = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)]
+        if mixed:
             umap = per.drop_duplicates("series_key").set_index("series_key")["unit"]
-            hw = hw.assign(unit=_key(hw, cfg).map(umap).fillna("inconnue"))
-            f = per.groupby([col, "unit"])["pred"].sum()
+            hw = hwin.assign(unit=_key(hwin, cfg).map(umap).fillna("inconnue"))
+            f = per.assign(unit=per["unit"].fillna("inconnue")).groupby([col, "unit"])["pred"].sum()
             p = hw.groupby([col, "unit"])[D.target].sum()
-            f.index = [f"{a} ({u})" for a, u in f.index]
-            p.index = [f"{a} ({u})" for a, u in p.index]
-        else:
-            f = per.groupby(col)["pred"].sum()
-            p = h[(h[D.date_col] >= last - span) & (h[D.date_col] <= last)].groupby(col)[D.target].sum()
+            df = pd.DataFrame({"forecast": f, "previous": p}).fillna(0)
+            rows, others = [], {}
+            for u, g in df.groupby(level=1, sort=True):
+                g = g.sort_values("forecast", ascending=False)
+                rows += [{"name": str(k[0]), "unit": str(u), "forecast": _f(r.forecast), "previous": _f(r.previous),
+                          "delta_pct": _f((r.forecast - r.previous) / r.previous) if r.previous > 0 else None}
+                         for k, r in g.head(n).iterrows()]
+                if len(g) > n:
+                    others[str(u)] = _f(g["forecast"].iloc[n:].sum())
+            return {"rows": rows, "others": None, "others_by_unit": others or None, "n": int(len(df)), "by_unit": True}
+        f = per.groupby(col)["pred"].sum()
+        p = hwin.groupby(col)[D.target].sum()
         df = pd.DataFrame({"forecast": f, "previous": p}).fillna(0).sort_values("forecast", ascending=False)
-        rows = [{"name": str(k), "forecast": _f(r.forecast), "previous": _f(r.previous),
+        rows = [{"name": str(k), "unit": single_unit, "forecast": _f(r.forecast), "previous": _f(r.previous),
                  "delta_pct": _f((r.forecast - r.previous) / r.previous) if r.previous > 0 else None}
                 for k, r in df.head(n).iterrows()]
-        return {"rows": rows, "others": _f(df["forecast"].iloc[n:].sum()), "n": int(len(df))}
+        return {"rows": rows, "others": _f(df["forecast"].iloc[n:].sum()), "n": int(len(df)), "by_unit": False}
 
-    # Plus fortes variations attendues (séries d'un volume significatif)
+    # Plus fortes variations attendues (séries d'un volume significatif). M06-L01 (UX-04) : avec plusieurs unités,
+    # le seuil de volume est calculé par unité et le classement se fait sur la variation RELATIVE (sans dimension),
+    # jamais sur un écart en quantités d'unités différentes ; l'unité de chaque ligne est publiée.
     f7 = per.groupby("series_key")["pred"].sum()
     mv = pd.DataFrame({"forecast": f7, "previous": prev}).dropna()
-    mv = mv[mv["previous"] >= mv["previous"].quantile(0.25)]
+    if "unit" in per:
+        mv["unit"] = per.drop_duplicates("series_key").set_index("series_key")["unit"].reindex(mv.index)
+    else:
+        mv["unit"] = None
+    if mixed:
+        q25 = mv.groupby(mv["unit"].fillna("inconnue"))["previous"].transform(lambda x: x.quantile(0.25))
+        mv = mv[mv["previous"] >= q25]
+    else:
+        mv = mv[mv["previous"] >= mv["previous"].quantile(0.25)]
     mv["delta"] = mv["forecast"] - mv["previous"]
     mv["delta_pct"] = mv["delta"] / mv["previous"].replace(0, np.nan)
+    rank = "delta_pct" if mixed else "delta"
 
     def movers(df):
-        return [{"series": k, "forecast": _f(r.forecast), "previous": _f(r.previous), "delta": _f(r.delta),
-                 "delta_pct": _f(r.delta_pct)} for k, r in df.iterrows()]
+        return [{"series": k, "unit": (None if pd.isna(r.unit) else str(r.unit)), "forecast": _f(r.forecast),
+                 "previous": _f(r.previous), "delta": _f(r.delta), "delta_pct": _f(r.delta_pct)}
+                for k, r in df.iterrows()]
 
     prof = extras(ctx)["profiles"]
     test = test_report(ctx, run_dir_id(ctx))
@@ -676,8 +755,8 @@ def _dashboard(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "profiles": prof["summary"] if prof else None,
             "store_total": clean(an.get("store_total")), "by_profile": clean(an.get("by_profile")),
             "by_product": breakdown(D.series_cols[-1]), "by_store": breakdown(D.series_cols[0]),
-            "movers_up": movers(mv.sort_values("delta", ascending=False).head(6)),
-            "movers_down": movers(mv.sort_values("delta").head(6)),
+            "movers_up": movers(mv.sort_values(rank, ascending=False).head(6)),
+            "movers_down": movers(mv.sort_values(rank).head(6)), "movers_rank": rank,
             "alerts": _with_partial_alert(alerts(ctx, warns), info), "data_end": str(last.date())}
 
 
@@ -719,18 +798,28 @@ def _total_chart(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, A
             "partial": bool((info.get("totals") or {}).get("partial"))}
 
 
+def _total_by_unit(ctx: Ctx, h: pd.DataFrame, per: pd.DataFrame, info: Dict[str, Any], last) -> Dict[str, Any]:
+    cfg = ctx.cfg
+    u_of = per.assign(unit=per["unit"].fillna("inconnue")).drop_duplicates("series_key").set_index("series_key")["unit"]
+    hk = _key(h, cfg).map(u_of)          # NaN pour une série sans prévision (abstention) : jamais rangée dans une unité
+    out: Dict[str, Any] = {}
+    for u, g in per.assign(unit=per["unit"].fillna("inconnue")).groupby("unit", sort=True):
+        out[str(u)] = _total_chart(ctx, h[(hk == u).to_numpy()], g, info, last)
+    return out
+
+
 def _with_partial_alert(out: List[Dict[str, str]], info: Dict[str, Any]) -> List[Dict[str, str]]:
     """M04-L06 : des séries sans prévision (abstention) rendent les totaux partiels ; on le dit."""
     t = info.get("totals") or {}
     if not t.get("partial"):
         return out
     n = int(t.get("series_excluded") or 0)
-    extra = {"level": "warning", "title": "Totaux partiels",
+    extra = {"level": "warning", "category": 3, "title": "Totaux partiels",
              "detail": f"{_int_fr(n)} produit(s) ou magasin(s) n'ont pas assez d'historique, ni de référence "
                        "comparable, pour être prévus : ils ne sont pas comptés dans les totaux affichés.",
              "expert": "Séries en abstention : " + ", ".join(map(str, (info.get("abstained_series") or [])[:20]))}
-    rank = {"critical": 0, "warning": 1, "info": 2}
-    return sorted([extra, *out], key=lambda a: rank.get(a["level"], 3))
+    rank = {"critical": 0, "serious": 1, "warning": 2, "info": 3}
+    return sorted([extra, *out], key=lambda a: (a.get("category", 5), rank.get(a["level"], 4)))
 
 
 def _plan_alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
@@ -785,21 +874,30 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     out: List[Dict[str, str]] = []
     s = summary(ctx)
     end = pd.Timestamp(s["data_end"])
-    age = (pd.Timestamp(datetime.date.today()) - end).days
-    if age > 7:
-        out.append({"level": "warning", "title": f"Vos ventes s'arrêtent au {end:%d/%m/%Y}",
-                    "detail": f"La dernière vente connue date d'il y a {_int_fr(age)} jours. "
-                              "Importez vos ventes récentes pour que les prévisions portent sur les jours à venir."})
+    age = (pd.Timestamp(server_today()) - end).days
+    stale = age > STALE_DAYS
+    if stale:
+        start = end + pd.Timedelta(days=1)
+        out.append({"level": "serious" if age > 28 else "warning", "category": 1,
+                    "title": f"Vos ventes s'arrêtent au {end:%d/%m/%Y}",
+                    "detail": f"La dernière vente connue date d'il y a {_int_fr(age)} jours : les prévisions affichées "
+                              f"commencent le {start:%d/%m/%Y}, une période "
+                              + ("déjà entièrement passée" if age > 28 else "déjà en partie passée")
+                              + ". Importez vos ventes récentes pour que les prévisions portent sur les jours à venir."})
     run = s.get("run")
     if run and run.get("trained_through") and run["trained_through"] < s["data_end"]:
-        out.append({"level": "warning", "title": "De nouvelles ventes n'ont pas encore été prises en compte",
-                    "detail": "Mettez à jour les prévisions (menu Fiabilité) pour qu'elles en tiennent compte."})
+        seen = pd.Timestamp(run["trained_through"])
+        lag = (end - seen).days
+        out.append({"level": "warning", "category": 2, "title": "De nouvelles ventes n'ont pas encore été prises en compte",
+                    "detail": f"Le modèle a appris jusqu'au {seen:%d/%m/%Y} : {_int_fr(lag)} jour{'s' if lag > 1 else ''} "
+                              "de ventes publiées ne sont pas encore vus. Mettez à jour les prévisions (menu Fiabilité) "
+                              "pour qu'elles en tiennent compte."})
     elif run:
         # M04-L10 : correction ou retour à une autre version à date égale — le modèle n'a pas vu les données publiées
         cur, st = dataset_pointer(ctx)
         rv = (get_run(ctx) or (None, {}))[1].get("dataset_version_id")
         if st == "illisible" or (cur and rv and cur != rv):
-            out.append({"level": "warning", "title": "Vos données ont changé depuis la préparation des prévisions",
+            out.append({"level": "warning", "category": 2, "title": "Vos données ont changé depuis la préparation des prévisions",
                         "detail": "Une correction ou un retour à une autre version des données a été publié : les "
                                   "prévisions affichées viennent d'un modèle appris sur l'ancienne version. Mettez-les "
                                   "à jour (menu Fiabilité).",
@@ -810,12 +908,14 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
         wk = run["test"].get("weekly_WAPE")
         if w is not None and w >= 1:
             b = run["test"].get("bias_pct")
-            totals = (f"Fiez-vous aux totaux : sur la semaine, l'écart moyen est de {_pct_fr(wk, 0)}. "
-                      if wk is not None else "Fiez-vous aux totaux de la semaine. ")
+            totals = (f"Sur la semaine, l'écart moyen est de {_pct_fr(wk, 0)} : raisonnez sur les totaux. "
+                      if wk is not None else "Raisonnez sur les totaux de la semaine. ")
+            if stale:
+                totals = "Importez d'abord vos ventes récentes : la période prévue est déjà passée. "
             tech = f"WAPE test jour × série = {w:.2f} ≥ 1,00 (prévision nulle)"
             tech += f" ; WAPE hebdomadaire = {wk:.2f}" if wk is not None else ""
             tech += f" ; biais = {b:+.1%}" if b is not None else ""
-            out.append({"level": "critical",
+            out.append({"level": "critical", "category": 4,
                         "title": "Produit par produit et jour par jour, vos ventes sont trop irrégulières",
                         "detail": "À ce niveau de détail, prévoir « aucune vente » se tromperait autant que nos "
                                   "prévisions. " + totals + "C'est fréquent pour des ventes rares et par grosses "
@@ -824,9 +924,10 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                                   "étalonnage commun sur la validation)."})
         elif w is not None and w > 0.3:
             fl = (test_report(ctx, run_dir_id(ctx)) or {}).get("analysis", {}).get("noise_floor")
-            item = {"level": "serious", "title": "Prévisions au jour le jour peu précises",
-                    "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel. "
-                              "Fiez-vous plutôt au total de la semaine et à sa fourchette."}
+            advice = (" Importez d'abord vos ventes récentes : la période prévue est déjà passée." if stale else
+                      " Raisonnez plutôt sur le total de la semaine (et sur sa fourchette lorsqu'elle est affichée).")
+            item = {"level": "serious", "category": 4, "title": "Prévisions au jour le jour peu précises",
+                    "detail": f"Jour par jour, nos prévisions s'écartent en moyenne de {_pct_fr(w, 0)} du réel." + advice}
             if fl and fl.get("WAPE") is not None and fl["WAPE"] >= 0.8 * w:
                 # l'écart vient surtout du hasard des achats, pas d'un défaut du modèle
                 per_day = f"{fl['mean_per_day']:.1f}".replace(".", ",")
@@ -835,8 +936,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                                     f"Avec environ {per_day} ventes par jour et par produit, "
                                     f"même une prévision parfaite de la demande s'écarterait d'environ "
                                     f"{_pct_fr(fl['WAPE'], 0)} : le hasard des achats d'un jour ne se prévoit pas. "
-                                    "Sur la semaine, ces hasards se compensent : fiez-vous au total de la semaine "
-                                    "et à sa fourchette."),
+                                    "Sur la semaine, ces hasards se compensent en partie." + advice),
                             expert=(f"WAPE test {w:.3f} ; plancher Poisson (prévision = demande moyenne) "
                                     f"{fl['WAPE']:.3f} au jour, {fl['weekly_WAPE']:.3f} sur 7 jours. "
                                     "Borne basse : une demande plus dispersée que Poisson relève le plancher."))
@@ -852,12 +952,12 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
         b = run["test"].get("bias_pct")
         if b is not None and abs(b) > 0.05:
             if b < 0:
-                out.append({"level": "warning", "title": "Nos prévisions sont un peu basses",
+                out.append({"level": "warning", "category": 3, "title": "Nos prévisions sont un peu basses",
                             "detail": f"Elles ont été en moyenne {_pct_fr(-b)} sous les ventes réelles : "
                                       "tenez-en compte avant de décider de vos commandes (stock présent, commandes en "
                                       "cours et délais ne sont pas connus d'Horizon)."})
             else:
-                out.append({"level": "warning", "title": "Nos prévisions sont un peu hautes",
+                out.append({"level": "warning", "category": 3, "title": "Nos prévisions sont un peu hautes",
                             "detail": f"Elles ont été en moyenne {_pct_fr(b)} au-dessus des ventes réelles : "
                                       "tenez-en compte avant de décider de vos commandes."})
     if s.get("excluded"):
@@ -877,7 +977,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
     tr = tracking(ctx)
     n = len(tr.get("weeks") or [])
     if tr.get("status") == "degraded":
-        out.append({"level": "critical", "title": "Les prévisions se dégradent",
+        out.append({"level": "critical", "category": 3, "title": "Les prévisions se dégradent",
                     "detail": f"Sur les {n} semaine(s) vendue(s) depuis la mise en service, nos prévisions se "
                               "trompent nettement plus que lors de nos vérifications : "
                               + " ; ".join(tr.get("reasons", [])) + ". Mettez à jour les prévisions (menu Fiabilité).",
@@ -885,7 +985,7 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
                               f"{tr['reference']['weekly_WAPE_mean']:.3f}, pire semaine "
                               f"{tr['reference']['weekly_WAPE_max']:.3f}." if tr.get("reference") else None})
     elif tr.get("status") == "watch":
-        out.append({"level": "warning", "title": "Prévisions à surveiller",
+        out.append({"level": "warning", "category": 4, "title": "Prévisions à surveiller",
                     "detail": "Depuis la mise en service : " + " ; ".join(tr.get("reasons", [])) + ". "
                               "Rien d'alarmant sur une seule semaine, mais une mise à jour peut aider."})
     elif tr.get("status") == "stable" and n >= trk.REFRESH_WEEKS:
@@ -897,10 +997,14 @@ def alerts(ctx: Ctx, warns: List[str]) -> List[Dict[str, str]]:
         out.append({"level": "info", "title": "Mise à jour des prévisions en cours",
                     "detail": "Les prévisions affichées seront remplacées dès qu'elle sera terminée."})
     if job and job["state"] in ("failed", "stale"):
-        out.append({"level": "critical", "title": "La dernière mise à jour des prévisions a échoué",
+        out.append({"level": "critical", "category": 2, "title": "La dernière mise à jour des prévisions a échoué",
                     "detail": "Les prévisions affichées restent celles d'avant. Détail dans le menu Fiabilité."})
-    rank = {"critical": 0, "warning": 1, "info": 2}
-    return sorted(out, key=lambda a: rank.get(a["level"], 3))     # le plus grave d'abord (tri stable)
+    # M06-L04 : ordre de lecture par nature (1 données inutilisables ou obsolètes, 2 action pour retrouver une situation
+    # exploitable, 3 risques opérationnels, 4 limites de fiabilité, 5 informations), puis par gravité (tri stable)
+    rank = {"critical": 0, "serious": 1, "warning": 2, "info": 3}
+    for a in out:
+        a.setdefault("category", 5 if a["level"] in ("info", "good") else 3)
+    return sorted(out, key=lambda a: (a["category"], rank.get(a["level"], 4)))
 
 
 def _int_fr(n) -> str:
@@ -957,6 +1061,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
     last = h[D.date_col].max()
     H = int(horizon)
     prev = _window_sum(h, cfg, last - pd.Timedelta(days=H - 1), last)
+    # M06-L08 (D-M06-81) : jours connus de la période précédente ; variation publiée seulement si elle est complète
+    _w = h[(h[D.date_col] >= last - pd.Timedelta(days=H - 1)) & (h[D.date_col] <= last)]
+    prev_obs = _w.groupby(_key(_w, cfg))[D.target].count()
     test = test_report(ctx, run["run_id"])
     by_series = {r["series_key"]: r for r in (test["analysis"]["by_series"] if test else [])}
 
@@ -969,6 +1076,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
            if "revenue_pred" in per else None)
     first = per.drop_duplicates("series_key").set_index("series_key")
 
+    # M06-L07 : méthodes de prévision de chaque série (modèle, repli, Z1, fermeture), pour filtrer et expliquer
+    meth = per.groupby("series_key")["fallback_method"].agg(lambda m: sorted(set(map(str, m)))) \
+        if "fallback_method" in per else None
     first7 = per[per["h"] <= 7].groupby("series_key")["pred"].sum()
     # profils et quantile 90 % des ventes sur 7 jours calculés une fois pour toutes les séries (et non ligne par ligne)
     ex = extras(ctx)
@@ -1000,7 +1110,9 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
         rows.append({
             "key": k, "store": first.at[k, D.series_cols[0]], "product": first.at[k, D.series_cols[-1]],
             "forecast": _f(f), "previous": _f(p), "revenue": _f(rev[k]) if rev is not None else None,
-            "delta_pct": _f((f - p) / p) if p and p > 0 else None,
+            "delta_pct": (_f((f - p) / p) if p and p > 0 else None) if int(prev_obs.get(k, 0)) == H else None,
+            "previous_days": int(prev_obs.get(k, 0)),
+            "delta_pct_available": (_f((f - p) / p) if p and p > 0 else None) if int(prev_obs.get(k, 0)) < H else None,
             "wape": _f(w), "bias": _f(t.get("bias_pct")), "reliability": reliability(_f(w)),
             "weekly_wape": _f(ww), "reliability_week": reliability(_f(ww)) if ww is not None else None,
             "profile": prof, "read_weekly": bool(prof and prof not in DAILY_OK),
@@ -1012,16 +1124,22 @@ def _forecast_table(ctx: Ctx, horizon: int = 7) -> Dict[str, Any]:
             "plan_price_days": int(planned.get("price", {}).get(k, 0)) if planned else 0,
             "spark": [_f(v) for v in (spark_hist.loc[k].tolist() if k in spark_hist.index else [])],
             "spark_fc": [_f(v) for v in spark_fc.loc[k].tolist()],
+            "methods": meth[k] if meth is not None else None,
         })
     return {"horizon": H, "start": str((last + pd.Timedelta(days=1)).date()),
             "rows": rows, "warnings": warns, "evaluated_horizon": info.get("evaluated_horizon"),
+            # M06-L07 : séries en abstention (aucune prévision, jamais un zéro), publiées à part du tableau
+            "abstained": list(info.get("abstained_series") or []),
             "stock_90_meaning": STOCK_90_MEANING}
 
 
-def export_csv(ctx: Ctx, horizon: int = 7) -> str:
+def export_csv(ctx: Ctx, horizon: int = 7, keep=None) -> str:
+    """`keep` (M06-L10-F) : filtre descriptif par classification sur le code produit ; aucune prévision modifiée."""
     per, info, _ = base_forecast(ctx, horizon)
     D = ctx.cfg.data
     out = per.copy()
+    if keep is not None:
+        out = out[keep(out[D.series_cols[-1]].to_numpy())]
     # M04-L09 : intervalles étalonnés (vides si non étalonnés : jamais 0, jamais tirés du test) ; médiane à côté
     # de la prévision ponctuelle ; unité de la série
     q = day_quantiles(ctx, out["pred"].to_numpy(float), out["h"].to_numpy(float), closed_of(out))
@@ -1117,11 +1235,19 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
     per = per.sort_values(D.date_col)
     lo, hi = day_band(ctx, key, per["pred"], per["h"], closed_of(per))
     w7 = per.loc[per["h"] <= 7, "pred"]
+    # M06-L01 (UX-01) : état réel de la fourchette (niveau nominal, étalonnage, couverture observée, motif)
+    qt = extras(ctx)["quantiles"]
+    qday = (qt or {}).get("day") or {}
+    test = test_report(ctx, run["run_id"])
+    band = band_state.summarize(lo, hi, per["h"].to_numpy(float), tables=qt,
+                           calibrated=bool(qt) and qt.get("method") in uncertainty.CALIBRATED,
+                           horizon=_calibrated_horizon(ctx, qday) if qday else None,
+                           test_qc=((test or {}).get("analysis") or {}).get("quantile_coverage"),
+                           run_id=run["run_id"])
     wq = week_quantiles(ctx, float(w7.sum()) if len(w7) == 7 and w7.notna().all() else None)
     prof = profile_of(ctx, key)
     last = s[D.date_col].max()
     past = s[s[D.date_col] > last - pd.Timedelta(days=120)]
-    test = test_report(ctx, run["run_id"])
     t = next((r for r in (test["analysis"]["by_series"] if test else []) if r["series_key"] == key), {})
     promo_pos = s.loc[s["on_promo"] > 0, "on_promo"] if "on_promo" in s else pd.Series(dtype=float)
     return {
@@ -1132,6 +1258,9 @@ def series_detail(ctx: Ctx, store: str, product: str, horizon: int = 7,
         # simulateur : seulement les variables planifiables ; le prix est toujours reporté (M04-L02, D-M04-21)
         "known_future": planned_columns(D), "carried_forward": carried_columns(D),
         "evaluated_horizon": run["spec"]["horizon"],
+        # M06-L01 (UX-03) : unité de la série (None = non déclarée, jamais devinée)
+        "unit": (str(per["unit"].dropna().iloc[0]) if "unit" in per and per["unit"].notna().any() else None),
+        "band": band,
         "promo_level": 1.0 if promo_pos.empty or promo_pos.max() <= 1 else _f(promo_pos.median()),
         "history": [{"date": str(r[D.date_col].date()), "y": _f(r[D.target]),
                      "price": _f(r.get("price")), "promo": _f(r.get("on_promo"))} for _, r in past.iterrows()],

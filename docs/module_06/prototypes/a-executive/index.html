@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon — Direction A, Executive Intelligence (prototype)</title>
+<link rel="stylesheet" href="../shared/charts.css">
+<link rel="stylesheet" href="a.css">
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#accueil" aria-label="Horizon, accueil"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M2 15h18" stroke="currentColor" stroke-width="2"/><path d="M4 11c3-5 11-5 14 0" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Horizon</span></a>
+    <nav class="nav" aria-label="Navigation principale">
+      <a href="#accueil" data-r="accueil">Accueil</a><a href="#ventes" data-r="ventes">Ventes</a><a href="#previsions" data-r="previsions">Prévisions</a><a href="#stocks" data-r="stocks">Stocks</a>
+      <span class="nav-off" title="Hors périmètre du prototype">Données</span><span class="nav-off" title="Hors périmètre du prototype">Modèles</span>
+    </nav>
+    <div class="top-r">
+      <span class="space" title="Espace de démonstration">Épicerie Durand <small>démonstration</small></span>
+      <button class="icon-btn" id="theme" type="button" aria-label="Thème sombre" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M14.5 11.5A6.5 6.5 0 0 1 6.5 3.5a6.5 6.5 0 1 0 8 8z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </div>
+  </div>
+  <p class="synth" role="note">Données synthétiques — prototype de conception, aucune donnée ni décision réelle.</p>
+</header>
+<div class="filters" id="filters" aria-label="Filtres partagés"></div>
+<main id="main" tabindex="-1"></main>
+<nav class="tabbar" aria-label="Navigation mobile">
+  <a href="#accueil" data-r="accueil">Accueil</a><a href="#ventes" data-r="ventes">Ventes</a><a href="#previsions" data-r="previsions">Prévisions</a><a href="#stocks" data-r="stocks">Stocks</a>
+</nav>
+<script src="../shared/data.js"></script>
+<script src="../shared/core.js"></script>
+<script src="../shared/charts.js"></script>
+<script src="a.js"></script>
+</body>
+</html>

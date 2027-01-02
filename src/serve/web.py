@@ -169,7 +169,11 @@ def new_space(body: NewSpace, request: Request):
         raise HTTPException(422, "Le nom de l'espace est obligatoire.")
     ws = create_workspace(name)
     try:
-        auth.create_workspace_binding(ws.slug, organization_id, principal.id)
+        auth.create_workspace_binding(ws.slug, organization_id, principal.id,
+                                      request_id=getattr(request.state, "request_id", None))
+    except auth.AuditUnavailable as exc:
+        raise HTTPException(503, "Journal d'audit indisponible : l'espace n'a pas été associé à l'organisation. "
+                                 "Réessayez plus tard.") from exc
     except auth.SecurityError as exc:
         raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
     request.state.workspace_slug = ws.slug
@@ -211,6 +215,15 @@ def delete_space(space: str, body: DeleteSpace):
 @router.get("/spaces/{space}", dependencies=[Depends(_require_workspace_read)])
 def space_summary(space: str):
     return svc.summary(ctx_or_404(space, need_data=False))
+
+
+@router.get("/spaces/{space}/stores", dependencies=[Depends(_require_workspace_read)])
+def space_stores(space: str, q: str = Query("", max_length=120), limit: int = Query(50, ge=1, le=200)):
+    """M06-L03 : recherche de magasins au-delà des 2 000 codes du résumé (lecture seule)."""
+    c = ctx_or_404(space, need_data=False)
+    if c.cfg is None:
+        return {"query": q, "n_stores": 0, "n_matches": 0, "stores": [], "partial": False, "exact": False}
+    return svc.store_search(c, q, limit)
 
 
 # ---------------------------------------------------------------------------
@@ -1430,6 +1443,38 @@ def _version_id_or_404(ws, vid: str) -> str:
     return vid
 
 
+# ---------------------------------------------------------------- M06-L08 : centre de données (lecture seule)
+@router.get("/spaces/{space}/data/overview", dependencies=[Depends(_require_workspace_read)])
+def data_overview(space: str, request: Request):
+    """Vue d'ensemble des données (`donnees-interface/1`) : domaines réellement fournis, version active, modèle,
+    autorisation, comptes de qualité publiés, lots d'inventaire. Aucun score global, aucune donnée brute."""
+    from src.serve import data_view
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    return _json_response(data_view.overview(c, _consent_status(ws, request)))
+
+
+@router.get("/spaces/{space}/data/imports", dependencies=[Depends(_require_workspace_read)])
+def data_import_catalog(space: str):
+    """Types d'import acceptés (formats, limites effectives, colonnes du contrat, règles de mise à jour)."""
+    from src.serve import data_view
+    workspace_or_403(ctx_or_404(space, need_data=False))
+    return _json_response(data_view.import_catalog())
+
+
+@router.get("/spaces/{space}/data/compare", dependencies=[Depends(_require_workspace_read)])
+def data_compare(space: str, a: str = Query(..., max_length=40), b: str = Query(..., max_length=40)):
+    """Comparaison descriptive de deux versions de ventes (aucune réécriture, aucune restauration)."""
+    from src.serve import data_view
+    c = ctx_or_404(space, need_data=False)
+    ws = workspace_or_403(c)
+    a, b = _version_id_or_404(ws, a), _version_id_or_404(ws, b)
+    try:
+        return _json_response(data_view.compare_versions(Path(ws.path), a, b))
+    except versions.VersionError as exc:
+        raise _version_error(exc) from exc
+
+
 @router.get("/spaces/{space}/versions", dependencies=[Depends(_require_workspace_read)])
 def list_dataset_versions(space: str, verify: bool = Query(False)):
     """Versions de l'espace (récentes d'abord) : active, provenance, modèles liés, intégrité (`verify=1` :
@@ -1636,17 +1681,48 @@ def dashboard(space: str, horizon: int = H):
     return _json_response(svc.dashboard(ctx_or_404(space, need_run=True), horizon))
 
 
+def _class_filters(request: Request, c) -> Tuple[Dict[str, str], Optional[Dict[str, Any]], Any]:
+    """M06-L10-F : filtres descriptifs par classification (`department`, `aisle`, `family`, `category`, `brand` ;
+    `__non_classe__` = non classé), lus sur la version ACTIVE du référentiel. Filtre d'affichage seulement."""
+    from src.catalog import contract as CC
+    from src.catalog import query as CQ
+    raw = {d: request.query_params.get(d) for d in CQ.FILTER_DIMENSIONS if d in request.query_params}
+    try:
+        f = CQ.parse_filters(raw)
+    except CC.CatalogError as e:
+        raise HTTPException(422, str(e))
+    if not f:
+        return {}, None, None
+    if c.ws is None:
+        raise HTTPException(422, "Le référentiel produits n'est pas disponible dans l'espace de démonstration.")
+    info, keep = CQ.selector(c.ws, f)
+    return f, info, keep
+
+
 @router.get("/spaces/{space}/forecasts", dependencies=[Depends(_require_workspace_read)])
-def forecasts(space: str, horizon: int = H):
-    return _json_response(svc.forecast_table(ctx_or_404(space, need_run=True), horizon))
+def forecasts(space: str, request: Request, horizon: int = H):
+    c = ctx_or_404(space, need_run=True)
+    tab = svc.forecast_table(c, horizon)
+    f, info, keep = _class_filters(request, c)
+    if c.ws is not None and request.query_params.get("facets") == "1":
+        from src.catalog import query as CQ
+        tab = {**tab, "classification_facets": CQ.facet_values(c.ws, [r["product"] for r in tab["rows"]])}
+    if f:
+        rows = tab["rows"]
+        m = keep([r["product"] for r in rows])
+        tab = {**tab, "rows": [r for r, k in zip(rows, m) if k],
+               "classification": {**info, "population": len(rows), "kept": int(m.sum())}}
+    return _json_response(tab)
 
 
 @router.get("/spaces/{space}/forecasts.csv", dependencies=[Depends(_require_workspace_export)])
-def forecasts_csv(space: str, horizon: int = H):
+def forecasts_csv(space: str, request: Request, horizon: int = H):
     c = ctx_or_404(space, need_run=True)
-    data = "\ufeff" + svc.export_csv(c, horizon)
+    f, _, keep = _class_filters(request, c)
+    data = "\ufeff" + svc.export_csv(c, horizon, keep=keep)
+    name = f"previsions_{space}_{horizon}j{'_filtre' if f else ''}.csv"
     return Response(data, media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="previsions_{space}_{horizon}j.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/spaces/{space}/series", dependencies=[Depends(_require_workspace_read)])
@@ -1655,6 +1731,36 @@ def series(space: str, store: str, product: str, horizon: int = H):
         return svc.series_detail(ctx_or_404(space, need_run=True), store, product, horizon)
     except KeyError as e:
         raise HTTPException(404, str(e))
+
+
+# M06-L07 : lectures de présentation de l'univers Prévoir (aucun calcul scientifique nouveau, aucun entraînement)
+@router.get("/spaces/{space}/forecasts/overview", dependencies=[Depends(_require_workspace_read)])
+def forecasts_overview(space: str, request: Request, horizon: int = H,
+                       store: Optional[str] = Query(None, max_length=200)):
+    from src.serve import forecast_view
+    c = ctx_or_404(space, need_run=True)
+    f, info, keep = _class_filters(request, c)
+    try:
+        return _json_response(forecast_view.overview(c, horizon, store or None,
+                                                     classes=(f, info, keep) if f else None))
+    except KeyError:
+        raise HTTPException(404, "Magasin inconnu dans cet espace.")
+
+
+@router.get("/spaces/{space}/forecasts/card", dependencies=[Depends(_require_workspace_read)])
+def forecasts_card(space: str, store: str = Query(..., max_length=200), product: str = Query(..., max_length=200),
+                   horizon: int = H):
+    from src.serve import forecast_view
+    try:
+        return _json_response(forecast_view.series_card(ctx_or_404(space, need_run=True), store, product, horizon))
+    except KeyError:
+        raise HTTPException(404, "Série inconnue dans cet espace.")
+
+
+@router.get("/spaces/{space}/forecasts/issued", dependencies=[Depends(_require_workspace_read)])
+def forecasts_issued(space: str, limit: int = Query(20, ge=1, le=100)):
+    from src.serve import forecast_view
+    return _json_response(forecast_view.issued(ctx_or_404(space, need_run=True), limit))
 
 
 class PlanDay(BaseModel):
@@ -1893,8 +1999,13 @@ def fill_download(space: str, fid: str):
 # Interface
 # ---------------------------------------------------------------------------
 def mount_ui(app) -> None:
+    import mimetypes
+
     from fastapi.staticfiles import StaticFiles
 
+    # M06-L08 : modèles de fichiers (assets/exemples) servis en text/csv sur tous les systèmes (le registre Windows
+    # associe .csv à application/vnd.ms-excel). Aucune autre extension n'est modifiée.
+    mimetypes.add_type("text/csv", ".csv")
     app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
 
     @app.get("/", include_in_schema=False)

@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- M06-L04 : page de DÉFAUTS VOLONTAIRES pour les contrôles négatifs de l'audit (a11y_m06_l04.mjs --negatif).
+     Chaque bloc doit être détecté par la règle indiquée ; aucune n'est utilisée par l'application. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Défauts volontaires</title>
+<style>
+  body { font: 14px/1.5 sans-serif; margin: 0; padding: 16px; background: #ffffff; color: #15263a; }
+  .faible { color: #b8c2cc; }                                  /* contraste : environ 1,8:1 sur blanc */
+  .petit { width: 14px; height: 14px; padding: 0; }           /* cible : 14 × 14 px */
+  .large { width: 1800px; height: 10px; background: #dde; }   /* débordement horizontal à 1366 px */
+  .sansfocus:focus { outline: none; box-shadow: none; }       /* focus invisible */
+  .coupe { width: 60px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .chart { width: 200px; height: 80px; background: #eef; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Défauts volontaires</h1>
+  <h4 id="d-titre">Niveau de titre sauté</h4>
+  <button id="d-nom" type="button"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg></button>
+  <p id="d-contraste" class="faible">Texte trop pâle pour être lu par tout le monde.</p>
+  <span><button id="d-cible" class="petit" type="button" aria-label="Petite cible"></button><button class="petit" type="button" aria-label="Petite cible voisine"></button></span>
+  <table id="d-tableau"><tr><td>1</td><td>2</td></tr></table>
+  <div id="d-graphique" class="chart"></div>
+  <a id="d-focus" class="sansfocus" href="#d-focus">Lien sans focus visible</a>
+  <div id="d-coupe" class="coupe">Texte beaucoup trop long pour sa boîte</div>
+  <div id="d-large" class="large"></div>
+  <input id="d-champ" type="text">
+  <div id="d-espacement" style="height: 21px; width: 260px; overflow: hidden">Une ligne de texte qui passe sur deux lignes dès que l'espacement est augmenté.</div>
+</main>
+</body>
+</html>

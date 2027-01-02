@@ -1,0 +1,76 @@
+{
+ "name": "a11y_m06_l04",
+ "ok": 13,
+ "total": 13,
+ "configs": 170,
+ "seconds": 189,
+ "findings_by_rule": {},
+ "checks": [
+  {
+   "id": "palette : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "menu des espaces : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "membres : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "raccourcis : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "fiche série : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "tiroir de navigation : ouvert, focus à l'intérieur, Échap ferme et rend le focus à son bouton",
+   "ok": true,
+   "detail": "{\"open\":true,\"focusIn\":true,\"closed\":true,\"restored\":true}"
+  },
+  {
+   "id": "raccourci « 2 » ignoré pendant une saisie (rubrique inchangée, caractère saisi)",
+   "ok": true,
+   "detail": "{\"v\":\"2\",\"inField\":true}"
+  },
+  {
+   "id": "Synthèse : tableau équivalent nommé, mêmes valeurs, contexte conservé",
+   "ok": true,
+   "detail": "{\"caption\":\"Ventes observées et prévues, en kg\",\"rows\":21}"
+  },
+  {
+   "id": "mouvement réduit : préférence lue, aucune transition ni animation",
+   "ok": true,
+   "detail": "{\"matches\":true,\"n\":31,\"moving\":0}"
+  },
+  {
+   "id": "plus de 2 000 magasins (simulé, 2500) : liste dite partielle, dernier magasin trouvé, choisi et conservé par lien",
+   "ok": true,
+   "detail": "{\"note\":\"Liste partielle : 2 000 premiers codes sur 2 500 ; la recher\",\"found\":true,\"h\":\"#/recette-l10-supermarche-2/forecasts?store=S2500\",\"kept\":true}"
+  },
+  {
+   "id": "régions d'annonce présentes (toasts, états)",
+   "ok": true,
+   "detail": "2"
+  },
+  {
+   "id": "aucune erreur JavaScript",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "id": "audit : aucun écart bloquant",
+   "ok": true,
+   "detail": "0 erreur(s), 0 avertissement(s)"
+  }
+ ],
+ "findings": []
+}

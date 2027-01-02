@@ -1,0 +1,37 @@
+{
+ "espace": "recette-l10-supermarche-2",
+ "reference": "M1|LAIT-001",
+ "erreurs_js": [],
+ "etapes": [
+  {
+   "capture": "d1-file.png",
+   "commentaire": "File « Produits à suivre » : une ligne par référence, situation, disponible, réception, proposition et suivi.",
+   "adresse": "#/recette-l10-supermarche-2/stocks?tab=produits"
+  },
+  {
+   "capture": "d2-fiche.png",
+   "commentaire": "Fiche ouverte depuis la file : pourquoi, quel risque, ce qui est connu, proposition, avec retour à la file et produit suivant.",
+   "adresse": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001"
+  },
+  {
+   "capture": "d3-simulation.png",
+   "commentaire": "Simulation « et si la réception avait 2 jours de retard ? » : Référence / Scénario / Différence, aucune donnée modifiée.",
+   "adresse": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001"
+  },
+  {
+   "capture": "d4-retour-reference.png",
+   "commentaire": "« Rétablir l'initial » : retour à la situation de référence, courbe simulée retirée.",
+   "adresse": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001"
+  },
+  {
+   "capture": "d5-decision.png",
+   "commentaire": "Décision humaine « reportée », déclarée seulement : aucune commande n'est passée ni transmise.",
+   "adresse": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|LAIT-001"
+  },
+  {
+   "capture": "d6-produit-suivant.png",
+   "commentaire": "Après l'enregistrement : confirmation, puis ouverture de la référence suivante de la file.",
+   "adresse": "#/recette-l10-supermarche-2/stocks?tab=produits&p=M1|FROM-KG"
+  }
+ ]
+}
