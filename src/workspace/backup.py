@@ -2,17 +2,24 @@
 
 Contenu : pour chaque espace, stockage brut (raw/), manifestes d'import (imports/), versions de données
 (datasets/, pointeur et journal d'audit compris), réglages (settings.yaml), configuration, rapports, modèles
-(runs/) et état des tâches (jobs/) ; à la racine, les bases SQLite (sécurité, mémoire des correspondances
-de colonnes, file d'entraînement).
+(runs/), état des tâches (jobs/), inventaire, décisions et journaux (inventory/), référentiel produits (catalog/) :
+TOUT le dossier de l'espace, sauf les préparations non publiées et les fichiers temporaires ; à la racine, les bases
+SQLite (sécurité, mémoire des correspondances de colonnes, file d'entraînement) et les vues d'analyse enregistrées
+(C00, TRV-04), même si la configuration les place hors de la racine. Ce qui n'est pas copié à la racine (verrous,
+tickets d'import en cours, dossiers inconnus) est nommé dans le manifeste (`not_copied`), jamais omis en silence.
+Une sauvegarde partielle (`slugs`) contient quand même les bases et les vues de TOUTES les organisations.
 
 Garanties :
 * une base SQLite est copiée par l'API de sauvegarde en ligne de SQLite (`Connection.backup`), jamais par
   copie brute de fichiers en mode WAL ; la copie est contrôlée par `PRAGMA integrity_check` ;
 * chaque espace est copié sous son verrou d'opération (aucune publication, aucun entraînement ne le modifie
   pendant la copie) ; une publication interrompue est d'abord achevée ou défaite (ING-05) ;
+* les fichiers écrits sans ce verrou (journal des décisions, recommandations, vues) sont recopiés jusqu'à ce que
+  la copie corresponde à un état réel ; sinon la sauvegarde est refusée ;
+* le manifeste est écrit en dernier : une sauvegarde interrompue n'est jamais vérifiable ni restaurable ;
 * un manifeste liste l'empreinte SHA-256 de chaque fichier ; la restauration vérifie tout AVANT d'écrire,
   n'écrit que dans un répertoire neuf (jamais par-dessus des données existantes, jamais sur la source),
-  puis revérifie les versions de données restaurées.
+  puis revérifie les versions de données restaurées ; le répertoire n'apparaît sous son nom qu'une fois complet.
 Liens symboliques et jonctions sont refusés. Aucune donnée ne quitte la machine.
 
 Limite (documentée, non testée ici) : la durabilité de la copie après une coupure de courant dépend du
@@ -26,15 +33,23 @@ import json
 import os
 import shutil
 import sqlite3
+import sys
+import time
+import uuid
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-SCHEMA = "horizon.backup/1.0"
+from src.workspace.publish import _retry
+
+SCHEMA = "horizon.backup/1.1"
+WITHOUT_VIEWS = "horizon.backup/1.0"          # antérieur à C00 : restaurable, sans les vues enregistrées
 MANIFEST = "backup-manifest.json"
 DATABASES = (".horizon-security.sqlite", ".horizon-mapping-memory.sqlite", ".training-queue.sqlite")
 # préparations et copies de transition : jamais sauvegardées (état non publié)
 SKIP_TOP = {".import-staging", ".import-backup"}
 SKIP_PARTS = {"_pending"}
+PREFERENCES = ".horizon-preferences"
+PASSES = 6                                    # relectures avant de déclarer qu'un dossier ne se stabilise pas
 
 
 class BackupError(RuntimeError):
@@ -107,18 +122,74 @@ def _workspace_dirs(root: Path, slugs: Optional[Iterable[str]]) -> List[Path]:
     return out
 
 
-def _copy_workspace(ws: Path, dest: Path, files: Dict[str, Dict[str, Any]], prefix: str) -> None:
-    for path in sorted(ws.rglob("*")):
-        rel = path.relative_to(ws)
-        if rel.parts[0] in SKIP_TOP or SKIP_PARTS.intersection(rel.parts):
+def _scan(folder: Path) -> Dict[str, Tuple[int, int]]:
+    """Fichiers durables du dossier : chemin relatif → (taille, date)."""
+    out = {}
+    for path in sorted(folder.rglob("*")):
+        rel = path.relative_to(folder)
+        if rel.parts[0] in SKIP_TOP or SKIP_PARTS.intersection(rel.parts) or path.name.startswith(".tmp-") \
+                or path.name.endswith(".tmp"):
             continue
         if _is_link(path):
             raise BackupError("link_refused", "Lien symbolique ou jonction refusé dans un espace.")
-        if path.is_dir():
-            continue
-        target = dest / prefix / rel
-        _copy_file(path, target)
-        files[f"{prefix}/{rel.as_posix()}"] = {"sha256": _sha(target), "size": target.stat().st_size}
+        try:
+            if path.is_file():
+                st = path.stat()
+                out[rel.as_posix()] = (st.st_size, st.st_mtime_ns)
+        except FileNotFoundError:
+            continue                                # retiré entre-temps : la passe suivante le constate
+    return out
+
+
+def _copy_folder(folder: Path, dest: Path, files: Dict[str, Dict[str, Any]], prefix: str) -> int:
+    """Copie le dossier jusqu'à ce qu'une relecture complète ne montre plus aucun changement."""
+    copied: Dict[str, Tuple[int, int]] = {}
+    for attempt in range(PASSES):
+        now = _scan(folder)
+        if now == copied:
+            for rel in copied:
+                target = dest / prefix / rel
+                files[f"{prefix}/{rel}"] = {"sha256": _sha(target), "size": target.stat().st_size}
+            return len(copied)
+        if attempt:
+            time.sleep(0.05 * attempt)
+        for rel in set(copied) - set(now):
+            (dest / prefix / rel).unlink(missing_ok=True)
+            del copied[rel]
+        for rel, stamp in now.items():
+            if copied.get(rel) == stamp:
+                continue
+            try:
+                _retry(_copy_file, folder / rel, dest / prefix / rel)
+                copied[rel] = stamp
+            except FileNotFoundError:
+                copied.pop(rel, None)
+            except PermissionError as exc:
+                raise BackupError("file_unreadable", f"Fichier illisible, sauvegarde abandonnée : {prefix}/{rel}",
+                                  {"path": f"{prefix}/{rel}"}) from exc
+    raise BackupError("changing_files", "Des fichiers changent sans cesse pendant la copie : attendez la fin des "
+                                        "calculs en cours, puis relancez la sauvegarde.", {"folder": prefix})
+
+
+def _sources(root: Path) -> Tuple[Dict[str, Path], Path]:
+    """Emplacement réel des bases et des vues : la configuration peut les placer hors des espaces."""
+    from src.workspace.store import workspaces_dir
+    bases, views = {name: root / name for name in DATABASES}, root / PREFERENCES
+    if root == workspaces_dir().resolve():
+        from src.analytics.saved_views import prefs_dir
+        from src.ingestion.memory import database_path as memory_path
+        from src.security.auth import database_path as security_path
+        bases[".horizon-security.sqlite"] = security_path()
+        bases[".horizon-mapping-memory.sqlite"] = memory_path()
+        views = prefs_dir()
+    return bases, views
+
+
+def _require_space(dest: Path, needed: int) -> None:
+    free = shutil.disk_usage(dest).free
+    if free < needed:
+        raise BackupError("insufficient_space", "Espace disque insuffisant : rien n'a été copié.",
+                          {"needed": needed, "free": free})
 
 
 def create_backup(root: Path, dest: Path, *, slugs: Optional[Iterable[str]] = None) -> Dict[str, Any]:
@@ -134,26 +205,37 @@ def create_backup(root: Path, dest: Path, *, slugs: Optional[Iterable[str]] = No
     dest.mkdir(parents=True, exist_ok=True)
     files: Dict[str, Dict[str, Any]] = {}
     databases = {}
-    for name in DATABASES:
-        src = root / name
+    sources, views = _sources(root)
+    folders = _workspace_dirs(root, slugs)
+    _require_space(dest, sum(size for f in [*folders, views] if f.is_dir() for size, _ in _scan(f).values())
+                   + sum(p.stat().st_size for p in sources.values() if p.is_file()))
+    for name, src in sources.items():
         if src.is_file():
             _backup_sqlite(src, dest / "databases" / name)
             databases[name] = {"sha256": _sha(dest / "databases" / name), "integrity": "ok"}
     spaces = []
-    for ws in _workspace_dirs(root, slugs):
+    for ws in folders:
         with workspace_operation_lock(ws / "pipeline.yaml", blocking=True), \
                 publication_lock(ws, blocking=True):
+            if not ws.is_dir():
+                continue                        # supprimé par son propriétaire depuis l'inventaire
             if needs_recovery(ws):
                 recover(ws)                     # jamais d'état à moitié publié dans une sauvegarde
             info = versions.lineage(ws)
-            _copy_workspace(ws, dest, files, f"workspaces/{ws.name}")
+            _copy_folder(ws, dest, files, f"workspaces/{ws.name}")
         spaces.append({"slug": ws.name, "dataset_version_id": info.get("dataset_version_id"),
                        "status": info["status"], "versions": versions.version_ids(ws)})
-    manifest = {"schema": SCHEMA, "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(
+    if _is_link(views):
+        raise BackupError("link_refused", "Lien symbolique ou jonction refusé pour les vues enregistrées.")
+    preferences = _copy_folder(views, dest, files, "preferences") if views.is_dir() else 0
+    kept = {s["slug"] for s in spaces} | set(databases) | {PREFERENCES}
+    not_copied = sorted(p.name for p in root.iterdir() if p.name not in kept and not p.name.endswith(("-wal", "-shm")))
+    manifest = {"schema": SCHEMA, "preferences": preferences, "not_copied": not_copied, "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(
         timespec="seconds"), "workspaces": spaces, "databases": databases, "files": files}
-    (dest / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True),
-                                 encoding="utf-8")
-    return {"workspaces": len(spaces), "files": len(files), "databases": sorted(databases),
+    partial = dest / f"{MANIFEST}.tmp"
+    partial.write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(partial, dest / MANIFEST)        # en dernier : sans lui, la sauvegarde n'est pas utilisable
+    return {"preferences": preferences, "not_copied": not_copied, "workspaces": len(spaces), "files": len(files), "databases": sorted(databases),
             "bytes": sum(f["size"] for f in files.values())}
 
 
@@ -165,16 +247,16 @@ def verify_backup(src: Path) -> List[Dict[str, str]]:
         manifest = json.loads((src / MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return [{"code": "manifest_unreadable", "path": MANIFEST}]
-    if manifest.get("schema") != SCHEMA:
+    if manifest.get("schema") not in (SCHEMA, WITHOUT_VIEWS):
         return [{"code": "manifest_schema", "path": MANIFEST}]
     for rel, entry in manifest["files"].items():
         path = src / rel
-        if ".." in Path(rel).parts or _is_link(path) or not path.is_file():
+        if ".." in Path(rel).parts or Path(rel).parts[0] not in ("workspaces", "preferences") or _is_link(path) or not path.is_file():
             problems.append({"code": "file_missing", "path": rel})
         elif _sha(path) != entry["sha256"]:
             problems.append({"code": "file_altered", "path": rel})
-    present = {p.relative_to(src).as_posix() for p in (src / "workspaces").rglob("*") if p.is_file()} \
-        if (src / "workspaces").is_dir() else set()
+    present = {p.relative_to(src).as_posix() for d in ("workspaces", "preferences") if (src / d).is_dir()
+               for p in (src / d).rglob("*") if p.is_file()}
     for rel in sorted(present - set(manifest["files"])):
         problems.append({"code": "file_unexpected", "path": rel})
     for name, entry in manifest.get("databases", {}).items():
@@ -187,8 +269,8 @@ def verify_backup(src: Path) -> List[Dict[str, str]]:
 
 
 def restore_backup(src: Path, target: Path) -> Dict[str, Any]:
-    """Restaure une sauvegarde VÉRIFIÉE dans `target`, répertoire neuf (jamais par-dessus des données)."""
-    from src.workspace import versions
+    """Restaure une sauvegarde VÉRIFIÉE dans `target`, répertoire neuf (jamais par-dessus des données). Les bases et
+    les vues y reprennent leur emplacement par défaut. `not_included` : ce que l'ancien format ne contenait pas."""
     src, target = Path(src).resolve(), Path(target).resolve()
     if target == src or src in target.parents or target in src.parents:
         raise BackupError("unsafe_destination", "La restauration doit viser un autre répertoire que la sauvegarde.")
@@ -198,11 +280,37 @@ def restore_backup(src: Path, target: Path) -> Dict[str, Any]:
     if problems:
         raise BackupError("backup_invalid", "Sauvegarde incomplète ou altérée : restauration refusée.", problems)
     manifest = json.loads((src / MANIFEST).read_text(encoding="utf-8"))
-    target.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    _require_space(target.parent, sum(p.stat().st_size for p in src.rglob("*") if p.is_file()))
+    partial = target.with_name(f".{target.name}.partiel-{uuid.uuid4().hex[:8]}")
+    try:
+        report = _restore_into(src, partial, manifest)
+        if target.exists():
+            target.rmdir()                      # vide, vérifié plus haut ; refusé par le système sinon
+        _retry(partial.rename, target)
+    except BaseException:
+        shutil.rmtree(partial, **({"onexc": _unlock} if sys.version_info >= (3, 12) else {"onerror": _unlock}))
+        raise
+    return report
+
+
+def _unlock(func, path, _exc) -> None:
+    """Fichiers immuables en lecture seule : protection levée, sur la copie partielle seulement."""
+    try:
+        os.chmod(path, 0o700)
+        func(path)
+    except OSError:
+        pass
+
+
+def _restore_into(src: Path, target: Path, manifest: Dict[str, Any]) -> Dict[str, Any]:
+    from src.workspace import versions
+    target.mkdir()
     for name in manifest.get("databases", {}):
         _copy_file(src / "databases" / name, target / name)
     for rel in manifest["files"]:
-        _copy_file(src / rel, target / Path(rel).relative_to("workspaces"))
+        top, *rest = Path(rel).parts
+        _copy_file(src / rel, target.joinpath(*((PREFERENCES,) if top == "preferences" else ()), *rest))
     report = []
     for space in manifest["workspaces"]:
         ws = target / space["slug"]
@@ -219,4 +327,5 @@ def restore_backup(src: Path, target: Path) -> Dict[str, Any]:
     for name in manifest.get("databases", {}):
         if _integrity(target / name) != "ok":
             raise BackupError("sqlite_integrity", f"Base restaurée invalide : {name}")
-    return {"workspaces": report, "databases": sorted(manifest.get("databases", {}))}
+    return {"workspaces": report, "databases": sorted(manifest.get("databases", {})),
+            "not_included": ["vues enregistrées"] if manifest["schema"] == WITHOUT_VIEWS else []}

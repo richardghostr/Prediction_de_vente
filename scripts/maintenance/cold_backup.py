@@ -34,6 +34,7 @@ SCHEMA = "horizon.cold-backup/1"
 ROOTS = ["workspaces", "models", "reports", "archive", "data", "configs", "notebooks", ".env"]
 EXCLUDED_DIRS = [".ipynb_checkpoints", "__pycache__"]
 SENSITIVE = [".env"]
+STATE_VARIABLES = ("HORIZON_SECURITY_DB", "HORIZON_PREFS_DIR", "HORIZON_MAPPING_MEMORY_DB")
 SQLITE_SUFFIXES = (".sqlite", ".sqlite3", ".db")
 LIVE_SUFFIXES = ("-wal", "-shm", "-journal")
 
@@ -92,6 +93,15 @@ def _manifest_digest(entries) -> str:
     return h.hexdigest()
 
 
+def _state_elsewhere(source: Path) -> list[str]:
+    """Variables qui placent une base ou les vues hors de CETTE installation (C00, TRV-04). Limite : seules les
+    variables du processus courant sont connues."""
+    spaces = source / "workspaces"
+    if Path(os.environ.get("WORKSPACES_DIR") or spaces).resolve() != spaces:
+        return []                               # la configuration courante décrit une autre installation
+    return [v for v in STATE_VARIABLES if os.environ.get(v) and source not in Path(os.environ[v]).resolve().parents]
+
+
 def backup(source: Path, dest: Path, git_sha: str | None = None, roots=ROOTS) -> dict:
     source, dest = Path(source).resolve(), Path(dest).resolve()
     if dest.exists():
@@ -101,6 +111,10 @@ def backup(source: Path, dest: Path, git_sha: str | None = None, roots=ROOTS) ->
     live = live_files(source, roots)
     if live:
         raise BackupError(f"base SQLite ouverte (fichiers {len(live)} -wal/-shm/-journal) : arrêter Horizon d'abord")
+    outside = _state_elsewhere(source)
+    if outside:
+        raise BackupError(f"des données durables sont placées hors de l'installation par {', '.join(outside)} : "
+                          "la sauvegarde serait incomplète")
     files_dir = dest / "files"
     files_dir.mkdir(parents=True)
     entries, problems, integrity = [], [], {}
