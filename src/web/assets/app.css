@@ -360,6 +360,8 @@ table.t .bar-cell { min-width: 120px; }
 }
 .drawer.open { transform: none; }
 .drawer-head { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.drawer-head > .btn.icon { flex: none; }                       /* UX-136 : un titre long ne comprime jamais « Fermer » */
+.drawer-head > .grow { min-width: 0; overflow-wrap: anywhere; }
 .drawer-body { flex: 1; overflow: auto; padding: 20px 22px 40px; }
 .modal { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); width: min(520px, calc(100vw - 32px)); z-index: 61;
   background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); border: 1px solid var(--border); }

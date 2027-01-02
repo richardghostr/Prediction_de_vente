@@ -77,7 +77,8 @@ for uid in sorted(rows, key=lambda x: int(x[3:])):
     proof = f"registre § {entries[-1][0]}"
     reserve = "—" if st == "résolu" else re.sub(r"[*|]", "", st_text)[:90].strip() + "…"
     owner = OWNER.get(uid, "—" if st == "résolu" else "propriétaire")
-    lines.append(f"| {uid} | {desc} | {prio(allc) if prio(allc) != "—" else "non classée"} | {first_section[uid]} | {commit} | {test} | {proof} | **{st}** | {reserve} | {owner} |")
+    grav = prio(allc) if prio(allc) != "—" else "non classée"
+    lines.append(f"| {uid} | {desc} | {grav} | {first_section[uid]} | {commit} | {test} | {proof} | **{st}** | {reserve} | {owner} |")
 open(out, "w", encoding="utf8", newline="\n").write("\n".join(lines) + "\n")
 print(counts, len(rows))
 for ln in lines[2:]:

@@ -1,4 +1,4 @@
-# M06 — Matrice de clôture des défauts UX (UX-01 à UX-135)
+# M06 — Matrice de clôture des défauts UX (UX-01 à UX-136)
 
 Date : 02/01/2027 (M06-L11). **Dérivée** de `REGISTRE_DEFAUTS_UX.md`, qui reste la source : chaque ligne reprend le
 dernier statut écrit pour le défaut, la gravité et le lot où il a été ouvert. Elle est générée par un script de
@@ -12,7 +12,7 @@ toujours ouvert. « Gravité » : priorité écrite au registre (« non classée
 
 | Statut | Nombre | Défauts |
 |---|---|---|
-| résolu | 131 | tous les autres |
+| résolu | 132 | tous les autres |
 | partiellement résolu | 1 | UX-26 (réinitialisation du mot de passe : PASSWORD-RESET, M02, reporté par le propriétaire) |
 | accepté sous réserve | 2 | UX-101 (tas JS et cache arrière / avant, non bloquant, V-PERF-01c non tenu), UX-117 (moteur du navigateur) |
 | reporté | 1 | UX-59 (lot M03 séparé, `NOTE_OPTIMISATION_M03_UX59.md`) |
@@ -21,7 +21,8 @@ toujours ouvert. « Gravité » : priorité écrite au registre (« non classée
 
 Aucun P0 n'a été observé de L00 à L11. Aucun P1 ouvert. Les P1 trouvés en L11 (UX-129, UX-133) sont résolus et
 testés ; pour UX-133, le test a été écrit avant la correction et vu en échec. UX-134 (P2) est une régression de
-L11 trouvée par l'audit d'accessibilité complet et corrigée avant le SHA final ; UX-135 (P3), suite d'UX-133, a été trouvé par le scénario dirigeant.
+L11 trouvée par l'audit d'accessibilité complet et corrigée avant le SHA final ; UX-135 (P3), suite d'UX-133, a été trouvé par le scénario dirigeant ;
+UX-136 (P2), régression d'UX-130, par la CI (`ui-a11y`, Linux).
 
 Un statut « résolu » veut dire corrigé et testé sur des **données synthétiques**, dans **un seul moteur de
 navigateur** (Edge), sans test avec de vrais utilisateurs ni lecteur d'écran réel (voir
@@ -168,3 +169,4 @@ Régénération : `python -X utf8 tests/validation/matrice_cloture_ux_m06.py doc
 | UX-133 | Analyses en CA : un groupe (famille, produit, magasin) ou un périmètre dont TOUTES les ventes sont sans prix é… | P1 | L10-BIS | 0b6e0a2 | `test_m06_l11_revenue_unpriced.py` | registre § L10-BIS | **résolu** | — | — |
 | UX-134 | Régression L11 (UX-131) : le libellé « 1re rupture · date » du graphique de projection prenait la couleur d'ét… | P2 | L11 | voir lot | recette du lot | registre § L11 | **résolu** | — | — |
 | UX-135 | Suite d'UX-133, trouvée par le scénario dirigeant (étape 3) : la ligne « Tomates » (aucune vente valorisée) af… | P3 | L11 | voir lot | recette du lot | registre § L11 | **résolu** | — | — |
+| UX-136 | Régression L11 (UX-130) : fiche prévisionnelle à 320 px, avec un titre commercial ou un code long, le bouton «… | P2 | L11 | 1e26e41, e77fe93 | recette du lot | registre § L11 | **résolu** | — | — |
