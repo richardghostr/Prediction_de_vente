@@ -143,7 +143,7 @@ function bodyHtml(c, st, a) {
 function classifShort(c, a) {
   const k = a.data.classification;
   if (!k) return "";
-  return ` · <span data-classif-version>classifications du référentiel publié le ${esc(date(k.published_at))}${k.active ? "" : " (version antérieure, figée par cette vue)"}, identiques pour les deux périodes${c.expert ? ` (version ${esc(k.id)})` : ""}</span>`;
+  return ` · <span data-classif-version>classifications du référentiel produits publié le ${esc(date(k.published_at))}${k.active ? "" : " (version antérieure, figée par cette vue)"}, identiques pour les deux périodes${c.expert ? ` (version ${esc(k.id)})` : ""}</span>`;
 }
 
 // M06-L09-BIS : chemin de navigation agrégé → détail

@@ -19,8 +19,9 @@ réel (SEC-07) : ils ne prédisent pas un déploiement. Étiquettes : [M] mesur�
 | UX-92 | Recherche dans le référentiel à ≈ 50 000 références, p95 | < 300 ms | 183-191 ms [M] | `8aa74cc` | **tenu** |
 | UX-59 | Première ouverture des analyses | pas de seuil | 1 045 ms à 1 000 réf., 2 167 ms à 5 000 [M] ; ≈ 4 s à 10 000 [E] | L10-BIS | **reporté** (lot M03) |
 
-Le SHA applicatif final `6c75320` ne diffère de `1e26e41` que par deux règles CSS de l'en-tête des fiches (UX-136) :
-V-PERF-01a et 01b n'ont pas été remesurés sur `6c75320` [NV] ; aucun JS n'a changé.
+Le SHA applicatif final `8d9d308` ne diffère de `1e26e41` que par deux règles CSS de l'en-tête des fiches (UX-136,
+`6c75320`) et un libellé de la fiche de stock (UX-137, `views/stk/item.js`, même nombre d'appels et de rendus) :
+V-PERF-01a et 01b n'ont pas été remesurés sur `8d9d308` [NV].
 
 ## 2. Lecture
 

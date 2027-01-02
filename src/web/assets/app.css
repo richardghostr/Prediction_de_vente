@@ -737,9 +737,9 @@ pre.log { background: var(--surface-2); border: 1px solid var(--border); border-
 .stk-more-btn { display: none; }
 /* L10-BIS (L10-10) : un bouton d'une carte, d'un dialogue ou du tiroir de la vue Stocks ne dépasse jamais la
    largeur utile : texte à la ligne si nécessaire, hauteur libre, jamais tronqué. */
-#stk-body .card .btn:not(.icon), #stk-item .btn:not(.icon) { max-width: 100%; white-space: normal; height: auto;
+#stk-body .card .btn:not(.icon), #stk-item .btn:not(.icon), #stk-detail .btn:not(.icon) { max-width: 100%; white-space: normal; height: auto;
   min-height: 28px; padding-top: 6px; padding-bottom: 6px; text-align: left; overflow-wrap: break-word; }
-#stk-body .card .btn svg, #stk-item .btn svg { flex: none; }
+#stk-body .card .btn svg, #stk-item .btn svg, #stk-detail .btn svg { flex: none; }
 @media (max-width: 600px) {
   .stk-opt { display: none; }
   .stk-tabs { overflow-x: auto; flex-wrap: nowrap !important; }

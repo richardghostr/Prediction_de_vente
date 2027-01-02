@@ -4,10 +4,13 @@ utilisait un compte à la fois administrateur de A et administrateur de platefor
 
   python tests/e2e/recette_m06_l11_isolation.py prepare CREDS.json OUT_CREDS.json   (environnement du serveur QA)
   python tests/e2e/recette_m06_l11_isolation.py run PORT OUT_CREDS.json OUT.json
+  python tests/e2e/recette_m06_l11_isolation.py release PORT CREDS.json OUT_CREDS.json
 
 `prepare` ajoute à la base de sécurité QA (jamais une base réelle) : un administrateur ordinaire de A, un analyste de A
 et un administrateur de plateforme sans aucune appartenance. Mots de passe aléatoires, jamais dans le dépôt.
 `run` n'écrit rien dans les espaces : les écritures testées sont celles qui doivent être refusées.
+`release` rétrograde ensuite l'administrateur ajouté en lecteur, par l'API (compte `a`) : les recettes L09 (B11, C8)
+exigent un seul administrateur actif dans A.
 """
 from __future__ import annotations
 
@@ -139,8 +142,24 @@ def run(port: int, creds_path: str, out: str) -> int:
     return 0 if ok == len(res) else 1
 
 
+def release(port: int, base_path: str, creds_path: str) -> int:
+    base, cr = (json.loads(Path(x).read_text(encoding="utf-8")) for x in (base_path, creds_path))
+    a = client(port, base["a"])
+    try:
+        url = f"/api/security/organizations/{cr['org_a']}/members"
+        uid = next(m["id"] for m in a.get(url).json()["members"] if m.get("email") == cr["aa"]["email"])
+        code = a.patch(f"{url}/{uid}", json={"role": "viewer"}).status_code
+        n = sum(m["role"] == "org_admin" and m["status"] == "active" for m in a.get(url).json()["members"])
+    finally:
+        a.close()
+    print(f"release : HTTP {code}, administrateurs actifs de A : {n}")
+    return 0 if code == 200 and n == 1 else 1
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "release":
+        sys.exit(release(int(sys.argv[2]), sys.argv[3], sys.argv[4]))
     else:
         sys.exit(run(int(sys.argv[2]), sys.argv[3], sys.argv[4]))

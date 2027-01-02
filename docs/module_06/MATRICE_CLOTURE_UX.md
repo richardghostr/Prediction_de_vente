@@ -1,4 +1,4 @@
-# M06 — Matrice de clôture des défauts UX (UX-01 à UX-137)
+# M06 — Matrice de clôture des défauts UX (UX-01 à UX-139)
 
 Date : 02/01/2027 (M06-L11). **Dérivée** de `REGISTRE_DEFAUTS_UX.md`, qui reste la source : chaque ligne reprend le
 dernier statut écrit pour le défaut, la gravité et le lot où il a été ouvert. Elle est générée par un script de
@@ -12,7 +12,7 @@ toujours ouvert. « Gravité » : priorité écrite au registre (« non classée
 
 | Statut | Nombre | Défauts |
 |---|---|---|
-| résolu | 133 | tous les autres |
+| résolu | 135 | tous les autres |
 | partiellement résolu | 1 | UX-26 (réinitialisation du mot de passe : PASSWORD-RESET, M02, reporté par le propriétaire) |
 | accepté sous réserve | 2 | UX-101 (tas JS et cache arrière / avant, non bloquant, V-PERF-01c non tenu), UX-117 (moteur du navigateur) |
 | reporté | 1 | UX-59 (lot M03 séparé, `NOTE_OPTIMISATION_M03_UX59.md`) |
@@ -23,7 +23,8 @@ Aucun P0 n'a été observé de L00 à L11. Aucun P1 ouvert. Les P1 trouvés en L
 testés ; pour UX-133, le test a été écrit avant la correction et vu en échec. UX-134 (P2) est une régression de
 L11 trouvée par l'audit d'accessibilité complet et corrigée avant le SHA final ; UX-135 (P3), suite d'UX-133, a été trouvé par le scénario dirigeant ;
 UX-136 (P2), régression d'UX-130, par la CI (`ui-a11y`, Linux) ;
-UX-137 (P2), régression de L10-BIS, par la recette globale rejouée en L11.
+UX-137 (P2) et UX-139 (P3), régressions de L10-BIS, par la recette globale rejouée en L11 ; UX-138 (P2), débordement
+à 320 px de la fiche de stock, par l'audit automatique sur `8d9d308`.
 
 Un statut « résolu » veut dire corrigé et testé sur des **données synthétiques**, dans **un seul moteur de
 navigateur** (Edge), sans test avec de vrais utilisateurs ni lecteur d'écran réel (voir
@@ -172,3 +173,5 @@ Régénération : `python -X utf8 tests/validation/matrice_cloture_ux_m06.py doc
 | UX-135 | Suite d'UX-133, trouvée par le scénario dirigeant (étape 3) : la ligne « Tomates » (aucune vente valorisée) af… | P3 | L11 | voir lot | recette du lot | registre § L11 | **résolu** | — | — |
 | UX-136 | Régression L11 (UX-130) : fiche prévisionnelle à 320 px, avec un titre commercial ou un code long, le bouton «… | P2 | L11 | 1e26e41, e77fe93 | recette du lot | registre § L11 | **résolu** | — | — |
 | UX-137 | Régression L10-BIS (UX-121, `5641a33`) : la fiche de stock d'une référence sans proposition (niveau B ou C) af… | P2 | L11 | 5641a33, 6c75320 | `recette_m06_l05.mjs` | registre § L11 | **résolu** | — | — |
+| UX-138 | Fiche d'une référence dans l'onglet Produits des stocks (`#stk-detail`), proposition périmée, 320 px : le bout… | P2 | L11 | 8d9d308 | recette du lot | registre § L11 | **résolu** | — | — |
+| UX-139 | Régression L10-BIS (lot D, `4af52e7`) : la mention de version des classifications des analyses disait « référe… | P3 | L11 | 4af52e7, 8d9d308 | `recette_m06_l09_bis.mjs` | registre § L11 | **résolu** | — | — |
