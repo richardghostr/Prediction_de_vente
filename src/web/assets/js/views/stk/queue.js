@@ -81,12 +81,13 @@ function listHtml(c, st, d) {
       <select class="select" name="flag" aria-label="Situation">${opt("", "Toutes les situations", st.flag)}${FLAG_ORDER.map((x) => opt(x, FLAGS[x], st.flag)).join("")}</select>
       <button class="btn ghost sm wq-more" type="button" data-more aria-expanded="${active.some((a) => !["q", "flag"].includes(a.key))}" aria-controls="wq-more">${icon("plus")}Plus de filtres${(n => n ? ` (${n} actif${n > 1 ? "s" : ""})` : "")(active.filter((a) => !["q", "flag"].includes(a.key)).length)}</button>
       <div class="wq-more-box" id="wq-more" ${active.some((a) => !["q", "flag"].includes(a.key)) ? "" : "hidden"}>
-        ${stores}${sups}
+        <fieldset class="wq-grp"><legend class="xs muted">Suivi</legend>${stores}${sups}
         <select class="select" name="level" aria-label="Niveau">${opt("", "Tous les niveaux", st.level)}${["A", "B", "C"].map((x) => opt(x, LEVELS[x].label, st.level)).join("")}${opt("aucun", "Non calculé", st.level)}</select>
         <select class="select" name="state" aria-label="État du suivi">${opt("", "Tout état de suivi", st.state)}${d.states.map((x) => opt(x, STATE_LABEL[x] || x, st.state)).join("")}</select>
         <select class="select" name="fresh" aria-label="Fraîcheur du relevé">${opt("", "Tout relevé", st.fresh)}${d.fresh.map((x) => opt(x, STOCK_FRESH[x] || x, st.fresh)).join("")}</select>
         <select class="select" name="seen" aria-label="Consultation">${opt("", "Consultées ou non", st.seen)}${opt("oui", SEEN_LABEL.oui, st.seen)}${opt("non", SEEN_LABEL.non, st.seen)}</select>
-        ${classSelects(d, st)}
+        </fieldset>
+        ${(cs => cs ? `<fieldset class="wq-grp"><legend class="xs muted">Référentiel produits</legend>${cs}</fieldset>` : "")(classSelects(d, st))}
       </div>
       <select class="select" name="sort" aria-label="Trier par">${d.sorts.map((x) => opt(x, `Tri : ${SORT_LABEL[x] || x}`, st.sort)).join("")}</select>
       <button class="btn sm" type="submit">${icon("search")}Appliquer</button>

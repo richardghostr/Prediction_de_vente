@@ -818,6 +818,9 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .wq-q { flex: 1 1 240px; max-width: 360px; }
 .wq-more-box { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; min-width: 0; }   /* M06-L10-BIS : une option longue ne fait plus déborder la page à 320 px */
 .wq-more-box[hidden] { display: none; }
+.wq-grp { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; flex-basis: 100%; min-width: 0; margin: 0; padding: 0; border: 0; }   /* M06-L11 (UX-116) : filtres alignés en grille, groupés */
+.wq-grp > legend { padding: 0 0 4px; }
+.wq-more-box .wq-grp .select, .wq-more-box .wq-grp .input { max-width: 100%; width: 100%; }
 .fc-more { display: contents; }   /* M06-L11 (UX-132) : filtres secondaires des prévisions, repliables sur mobile */
 .fc-more-btn { display: none; }
 @media (max-width: 640px) {
