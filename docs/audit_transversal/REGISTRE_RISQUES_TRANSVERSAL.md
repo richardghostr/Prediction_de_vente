@@ -9,6 +9,17 @@ détaillée de leurs défauts.
 - **Échéance** : A avant M07 · B pendant M07 · C avant un pilote · D avant une exposition publique.
 - **Bloquant** : pour l'étape de la colonne « Échéance ».
 
+## Suivi du lot C00 (02/01/2027)
+
+| Id | État | Ce qui reste |
+|---|---|---|
+| TRV-01 | corrigé sur la branche C00, non fusionné | jeux antérieurs annoncés périmés : un recalcul est nécessaire |
+| TRV-02 | corrigé sur la branche C00, non fusionné | pas de pointeur ni de retour arrière de modèle (TRV-08) |
+| TRV-03 | corrigé sur la branche C00, non fusionné | orphelins anciens signalés, à traiter par le propriétaire |
+| TRV-04 | corrigé sur la branche C00, non fusionné | sauvegarde toujours manuelle et sur la même machine (TRV-09) |
+
+Détail : [RAPPORT_C00.md](../consolidation_c00/RAPPORT_C00.md). Le tableau ci-dessous décrit l'état avant C00.
+
 ## Défauts et risques
 
 | Id | Module | Risque | Preuve | Impact utilisateur | Grav. | Prob. | Diff. | Dépend de | Recommandation | Éch. | Bloquant |

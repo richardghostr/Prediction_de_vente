@@ -53,6 +53,8 @@ remplacée par 0. Aucune somme de quantités entre produits (unités) ni de mont
 ## 5. Recommandations
 
 Voir `CONTRAT_RECOMMANDATIONS.md` (champs, empreintes, péremption, immutabilité).
+C00 : le calcul répond 409 `entrees_modifiees` si une entrée change pendant le calcul, 409 `modele_illisible` si le
+modèle en service est endommagé, 409 `configuration_illisible` ou `reglages_en_cours` ; rien n'est alors publié.
 
 ## 6. Caches
 
