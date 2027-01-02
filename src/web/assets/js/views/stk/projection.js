@@ -55,7 +55,7 @@ export function projectionHtml(d) {
       ${d.item?.first_risk_date ? '<li><i class="swatch dash" style="border-top-color:var(--critical);border-top-style:dotted"></i>Rupture projetée</li>' : ""}
       ${receiptsIn(days) ? '<li><i class="swatch" style="background:var(--ink-2);width:2px;height:12px"></i>Réception (tirets : prévue)</li>' : ""}
       ${unknownProj ? '<li><i class="swatch zone" style="background:var(--surface-2)"></i>Projection inconnue (prévision indisponible)</li>' : ""}
-      ${Object.values(d.opening || {}).includes("ferme") ? '<li><i class="swatch zone" style="background:var(--surface-2)"></i>Jour fermé (déclaré)</li>' : ""}
+      ${Object.values(d.opening || {}).includes("ferme") ? '<li><i class="swatch zone closed"></i>Jour fermé (déclaré)</li>' : ""}
     </ul>
     <p class="xs muted proj-note">${esc(d.chart_note || "")} Repères : décision, réceptions confirmées (trait plein) ou prévues (tirets), rupture projetée.
       ${anyNeg ? " Un relevé réel est négatif : il est affiché tel quel (incohérence à corriger dans vos données), jamais remplacé par 0." : ""}

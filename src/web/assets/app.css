@@ -780,6 +780,7 @@ ul.legend { list-style: none; margin: 6px 0 0; padding: 0; }
 .swatch.dot { width: 9px; height: 9px; border-radius: 50%; }
 .swatch.dash { background: transparent !important; border-top: 2px dashed var(--fc); height: 0; }
 .swatch.zone { width: 14px; height: 10px; border: 1px solid var(--border-strong); border-radius: 2px; }
+.swatch.zone.closed { background: color-mix(in srgb, var(--ink-3) 24%, transparent); border: 1px dashed color-mix(in srgb, var(--ink-3) 45%, transparent); }   /* M06-L11 : même teinte que la zone du graphique */
 ul.plain { list-style: none; margin: 0; padding: 0; }
 .check-row { display: flex; align-items: flex-start; gap: 8px; min-height: 24px; padding: 2px 0; cursor: pointer; }
 .check-row input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--accent); flex: none; }
