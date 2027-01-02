@@ -844,6 +844,15 @@ def workspace_slug_known(slug: str) -> bool:
             "SELECT 1 FROM audit_events WHERE workspace_slug=? LIMIT 1", (slug, slug)).fetchone() is not None
 
 
+def if_unbound(slug: str, action) -> bool:
+    """Exécute `action` seulement si l'espace n'est rattaché à personne ; aucun rattachement ne peut naître pendant."""
+    with connection(write=True) as db:
+        if db.execute("SELECT 1 FROM workspace_bindings WHERE workspace_slug=?", (slug,)).fetchone():
+            return False
+        action()
+    return True
+
+
 def release_workspace_binding(slug: str, organization_id: str, actor_id: str, *,
                               request_id: Optional[str] = None) -> None:
     """Retire le rattachement d'un espace supprimé et l'inscrit à l'audit, dans une seule transaction. Refusé si

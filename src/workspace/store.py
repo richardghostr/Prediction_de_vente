@@ -138,8 +138,21 @@ def get_workspace(slug: str) -> Workspace:
     return ws
 
 
+def _erase(folder: Path) -> None:
+    """Efface un dossier, fichiers en lecture seule compris ; un fichier bloqué reste, sans erreur."""
+    def _unlock(func, p, _exc):                   # fichier en lecture seule : on lève la protection
+        try:
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+    # Python 3.12+ : `onexc` ; 3.11 : `onerror` (même signature d'appel ici)
+    shutil.rmtree(folder, **({"onexc": _unlock} if sys.version_info >= (3, 12) else {"onerror": _unlock}))
+
+
 def discard_new_workspace(ws: Workspace) -> None:
-    """Retire le dossier d'un espace dont l'association vient d'échouer (jamais un espace déjà utilisé)."""
+    """Retire le dossier d'un espace dont l'association vient d'échouer (jamais un espace déjà utilisé). À appeler
+    par `auth.if_unbound` : un administrateur a pu le rattacher entre-temps."""
     if ws.path.resolve().parent == workspaces_dir().resolve() and not ws.has_data:
         shutil.rmtree(ws.path, ignore_errors=True)
 
@@ -180,14 +193,7 @@ def delete_workspace(slug: str, release: Optional[Callable[[], None]] = None) ->
                 _put_back(trash, path)
                 raise
 
-    def _unlock(func, p, _exc):                   # fichier en lecture seule : on lève la protection
-        try:
-            os.chmod(p, 0o700)
-            func(p)
-        except OSError:
-            pass
-    # Python 3.12+ : `onexc` ; 3.11 : `onerror` (même signature d'appel ici)
-    shutil.rmtree(trash, **({"onexc": _unlock} if sys.version_info >= (3, 12) else {"onerror": _unlock}))
+    _erase(trash)
     left = [str(p) for p in trash.rglob("*")] if trash.exists() else []
     if trash.exists() and not left:
         trash.rmdir()
@@ -202,7 +208,7 @@ def purge_leftovers(deletion_recorded: Optional[Callable[[str], bool]] = None) -
     root = workspaces_dir()
     n = 0
     for p in root.glob(".suppression-*") if root.exists() else []:
-        shutil.rmtree(p, ignore_errors=True)
+        _erase(p)
         n += not p.exists()
     if deletion_recorded is None or not root.exists():
         return n
@@ -215,7 +221,7 @@ def purge_leftovers(deletion_recorded: Optional[Callable[[str], bool]] = None) -
         try:
             with workspace_operation_lock(home / "pipeline.yaml", blocking=False):
                 if deletion_recorded(slug):
-                    shutil.rmtree(p, ignore_errors=True)
+                    _erase(p)
                     n += not p.exists()
                 elif not (home / "workspace.json").exists():
                     _put_back(p, home)
@@ -224,6 +230,6 @@ def purge_leftovers(deletion_recorded: Optional[Callable[[str], bool]] = None) -
     for p in root.iterdir():                         # dépôt arrivé après la suppression, prouvée par l'audit
         if p.is_dir() and not p.name.startswith(".") and not p.is_symlink() \
                 and not (p / "workspace.json").exists() and deletion_recorded(p.name):
-            shutil.rmtree(p, ignore_errors=True)
+            _erase(p)
             n += not p.exists()
     return n

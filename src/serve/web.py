@@ -150,6 +150,15 @@ def spaces(request: Request):
     return auth.accessible_spaces(request.state.principal)
 
 
+def _discard(ws) -> None:
+    """Création refusée : dossier retiré, sauf s'il a été rattaché entre-temps. Base indisponible : il reste, sans
+    accès pour personne, et `src.security.orphans` le signale."""
+    try:
+        auth.if_unbound(ws.slug, lambda: discard_new_workspace(ws))
+    except sqlite3.Error:
+        logging.getLogger("horizon.spaces").warning("création refusée : dossier conservé (base indisponible)")
+
+
 @router.post("/spaces", status_code=201)
 def new_space(body: NewSpace, request: Request):
     principal = request.state.principal
@@ -174,14 +183,14 @@ def new_space(body: NewSpace, request: Request):
         auth.create_workspace_binding(ws.slug, organization_id, principal.id,
                                       request_id=getattr(request.state, "request_id", None))
     except auth.AuditUnavailable as exc:
-        discard_new_workspace(ws)
+        _discard(ws)
         raise HTTPException(503, "Journal d'audit indisponible : l'espace n'a pas été associé à l'organisation. "
                                  "Réessayez plus tard.") from exc
     except auth.SecurityError as exc:
-        discard_new_workspace(ws)
+        _discard(ws)
         raise HTTPException(409, "Impossible d'associer l'espace à l'organisation.") from exc
     except BaseException:
-        discard_new_workspace(ws)
+        _discard(ws)
         raise
     request.state.workspace_slug = ws.slug
     return {"id": ws.slug, "name": ws.name, "organization_id": organization_id}

@@ -339,3 +339,29 @@ def test_long_names_can_be_created_again_after_deletion(world, length):
         sid = _create(world["admin_a"], name)
         assert len(sid) <= 40
         assert _delete(world["admin_a"], sid, name).status_code == 200
+
+
+def test_failed_creation_never_erases_a_space_assigned_meanwhile(world, monkeypatch):
+    """Un administrateur rattache le dossier à B entre sa création et son association à A."""
+    def taken(slug, *_a, **_k):
+        auth.assign_workspace(slug, world["b"], world["actor"])
+        raise auth.SecurityError("déjà rattaché")
+
+    monkeypatch.setattr(auth, "create_workspace_binding", taken)
+    before = _dirs()
+    assert world["admin_a"].post("/api/spaces", json={"name": "Course à la création"}).status_code == 409
+    new = _dirs() - before
+    assert len(new) == 1 and _bound(new.pop()) == world["b"]
+
+
+def test_recovery_erases_read_only_files(world):
+    import os
+    name = "Fichiers protégés"
+    sid = _create(world["admin_a"], name)
+    assert _delete(world["admin_a"], sid, name).status_code == 200
+    left = store.workspaces_dir() / f".retrait-{sid}~20270102-000000"
+    (left / "datasets").mkdir(parents=True)
+    (left / "datasets" / "v1.csv").write_text("x", encoding="utf-8")
+    os.chmod(left / "datasets" / "v1.csv", 0o444)
+    _startup()
+    assert not left.exists()
