@@ -44,7 +44,7 @@ from src.inventory import store as ST
 from src.inventory import temporal as T
 from src.inventory.policies import base as BS
 from src.inventory.policies import rules as RU
-from src.workspace.publish import _retry
+from src.workspace.publish import _retry, publication_lock, recover
 
 SCHEMA = "horizon.inventory.recommendations/2"   # /2 (L10) : quantités et délai publiés à plat, jamais un objet
 ENGINE_VERSION = 2
@@ -529,11 +529,16 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         raise RecommendationError("series_non_prises_en_charge", "Les recommandations exigent des séries magasin × "
                                                                  "produit.")
     run_id, rd, run = _active_run(ws)
-    dsv = (V.read_current(ws.path) or {}).get("dataset_version_id")
-    state = {**_input_state(ws), "dataset_version_id": dsv, "run_id": run_id, "configuration": conf,
-             "settings_revision": settings["revision"]}
-    inventory_version = inventory_digest(ws.path)
-    panel = load_sales(cfg).df
+    # aucune publication ne déplace les ventes ou l'inventaire pendant leur lecture : une activation défaite
+    # remettrait le même identifiant de version et échapperait au contrôle avant/après
+    with publication_lock(ws.path):
+        recover(ws.path)
+        dsv = (V.read_current(ws.path) or {}).get("dataset_version_id")
+        state = {**_input_state(ws), "dataset_version_id": dsv, "run_id": run_id, "configuration": conf,
+                 "settings_revision": settings["revision"]}
+        inventory_version = inventory_digest(ws.path)
+        panel = load_sales(cfg).df
+        frames_all = {k: ST.read(ws.path, k) for k in C.TABLES}
     lap("lecture_ventes")
     date_col = cfg.data.date_col
     t = pd.Timestamp(decision_date).normalize() if decision_date else \
@@ -550,7 +555,6 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         raise RecommendationError("trop_de_series", f"Plus de {MAX_SERIES} séries : calcul refusé.", 413)
     units = {k: v for k, v in (U.key_map(U.for_run(rd), cfg.data.series_cols) or {}).items()
              if v and v != U.UNKNOWN}                        # unité inconnue : absente, jamais supposée
-    frames_all = {k: ST.read(ws.path, k) for k in C.TABLES}
     frames = {k: _known(v if v is not None and not v.empty else None, k, t) for k, v in frames_all.items()}
     item_settings = _settings_by_item(frames.get("item_setting"))
     late_promos = _announced_after(frames_all.get("promotion"), t)
@@ -749,7 +753,8 @@ def compute(ws, *, organization_id: str, actor: str, decision_date: Optional[str
         if stored.get("recommendations") == json.loads(json.dumps(doc["recommendations"])):
             doc = stored
         else:                                          # une entrée non suivie a changé le résultat : jamais confondus
-            doc["set_id"] += f"-{_digest(doc['recommendations'])[:8]}"
+            other = _digest([doc["fingerprint"], doc["recommendations"]])[:12]
+            doc["set_id"] = doc["set_id"].rpartition("-")[0] + f"-{other}"
             path = path.with_name(f"{doc['set_id']}.json")
     if not path.exists():
         _atomic_write(path, json.dumps(doc, ensure_ascii=False, sort_keys=True))

@@ -43,6 +43,7 @@ from src.evaluation.metrics import by_group, mase_scales, measurable, summarize
 from src.features.build import FeatureSpec
 from src.models import uncertainty
 from src.models.ensemble import EnsembleForecaster, combine
+from src.models.published import is_published
 from src.models.registry import (library_versions, load_json, load_model, make_model, new_run_dir,
                                  get_run, save_json, save_model)
 from src.utils.logging import get_logger
@@ -388,6 +389,9 @@ def fit_production(cfg: Optional[Config] = None, run_id: Optional[str] = None, b
     if "dataset_version_id" in run:                 # M03-L06 ; run antérieur : historique, empreintes seules
         from src.workspace.versions import require_run_version
         require_run_version(cfg.source_file, run)
+    if is_published(run_dir, run):                  # immuable : une nouvelle version = un nouvel entraînement
+        logger.info("entraînement %s déjà publié : rien n'est réécrit", run_dir.name)
+        return run_dir
     from src.forecasting.target import policy_of_run, require_same_policy
     data = load_sales(cfg, policy=policy_of_run(run))      # M04-L02 : politique du run, jamais celle du jour
     changed = [k for k, v in run["data_checksums"].items() if data.checksums.get(k) != v]

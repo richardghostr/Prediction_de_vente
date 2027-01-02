@@ -271,3 +271,71 @@ def test_diagnostic_is_read_only_and_finds_every_mismatch(world, capsys):
     assert swapped in found["folders_newer_than_binding"] and broken in found["unreadable_metadata"]
     assert all(ok not in v for v in found.values() if isinstance(v, list))
     assert "Diagnostic" not in text and world["a"] not in text           # ni nom commercial, ni organisation
+
+
+# ------------------------------------------------------------------------------ constats de la revue Codex (C00)
+def test_reassignment_started_before_a_deletion_cannot_revive_the_space(world, monkeypatch):
+    name = "Réaffectation suspendue"
+    sid = _create(world["admin_a"], name)
+    real, done = auth.connection, []
+
+    def suspended(*, write=False):
+        if write and not done:                                           # dossier déjà vérifié, écriture pas commencée
+            done.append(1)
+            assert _delete(world["admin_a"], sid, name).status_code == 200
+        return real(write=write)
+    monkeypatch.setattr(auth, "connection", suspended)
+    with pytest.raises(auth.WorkspaceNotVisible):
+        auth.assign_workspace(sid, world["b"], world["actor"], reassign=True)
+    monkeypatch.undo()
+    assert done and _bound(sid) is None and auth.workspace_deletion_recorded(sid)
+
+
+@pytest.mark.parametrize("when", ["refus", "redemarrage"])
+def test_late_upload_does_not_prevent_the_restoration(world, monkeypatch, when):
+    """Un dépôt déjà autorisé recrée le dossier pendant une suppression qui échoue : l'espace revient quand même."""
+    name = f"Dépôt tardif {when}"
+    sid = _create(world["admin_a"], name)
+    root = store.workspaces_dir()
+    late = root / sid / "inventory" / "pending" / "x"
+    if when == "refus":
+        def release(*a, **k):
+            late.mkdir(parents=True)
+            raise auth.AuditUnavailable("audit")
+        monkeypatch.setattr(auth, "release_workspace_binding", release)
+        assert _delete(world["admin_a"], sid, name).status_code == 503
+    else:
+        (root / sid).rename(root / f".retrait-{sid}~20270102-120000")
+        late.mkdir(parents=True)
+        _startup()
+    assert sid in _seen(world["admin_a"]) and not late.exists()
+    aside = list(root.glob(f".conflit-{sid}~*"))
+    assert len(aside) == 1 and (aside[0] / "inventory" / "pending" / "x").is_dir()       # mis de côté, pas effacé
+
+
+def test_late_upload_after_a_deletion_is_erased_at_startup(world):
+    name = "Dépôt après suppression"
+    sid = _create(world["admin_a"], name)
+    assert _delete(world["admin_a"], sid, name).status_code == 200
+    ghost = store.workspaces_dir() / sid / "inventory" / "pending"
+    ghost.mkdir(parents=True)
+    _startup()
+    assert not (store.workspaces_dir() / sid).exists()
+
+
+def test_publication_waiting_for_a_deletion_does_not_recreate_the_folder(world):
+    from src.workspace.publish import ImportTransaction
+    gone = store.workspaces_dir() / "espace-disparu"
+    with pytest.raises(FileNotFoundError):
+        with ImportTransaction(gone):
+            pass
+    assert not gone.exists()
+
+
+@pytest.mark.parametrize("length", [38, 39, 40, 80])
+def test_long_names_can_be_created_again_after_deletion(world, length):
+    name = (f"n{length}" + "x" * 80)[:length]
+    for _ in range(3):
+        sid = _create(world["admin_a"], name)
+        assert len(sid) <= 40
+        assert _delete(world["admin_a"], sid, name).status_code == 200

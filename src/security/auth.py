@@ -882,10 +882,11 @@ def assign_workspace(slug: str, organization_id: str, actor_id: str, *, reassign
     l'événement d'audit ne peut pas être écrit, la transaction est annulée et `AuditUnavailable` est levée :
     aucun rattachement n'est appliqué sans sa trace. En cas de réaffectation, l'organisation de départ reçoit son
     propre événement (`transferred_out`), sans l'identifiant de l'organisation d'arrivée."""
-    if _workspace_path(slug) is None:
-        raise WorkspaceNotVisible("Workspace not visible")
     now = time.time()
     with connection(write=True) as db:
+        # dans la transaction : une suppression concurrente renomme le dossier AVANT de retirer le rattachement
+        if _workspace_path(slug) is None:
+            raise WorkspaceNotVisible("Workspace not visible")
         organization = db.execute("SELECT status FROM organizations WHERE id=?", (organization_id,)).fetchone()
         if not organization or organization["status"] != "active":
             raise WorkspaceNotVisible("Organization not visible")

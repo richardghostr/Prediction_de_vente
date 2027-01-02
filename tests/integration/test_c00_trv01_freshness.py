@@ -281,6 +281,9 @@ def test_different_content_never_shares_an_identifier(space):
     again = _compute(space)
     assert again["set_id"] != head["set_id"] and p.read_bytes() == frozen
     assert _doc(space, again)["recommendations"][0]["explanation"] != ["contenu différent"]
+    from src.inventory import journal as J
+    assert J._SET.match(again["set_id"])                                # accepté par le journal des décisions
+    assert _compute(space)["set_id"] == again["set_id"]                 # et stable d'un calcul à l'autre
     p.unlink()
 
 
@@ -323,3 +326,27 @@ def test_API_publishes_the_same_freshness_everywhere(space):
     for path in ("inventory/summary", "inventory/items", "inventory/recommendations"):
         body = c.get(f"/api/spaces/{sid}/{path}").json()
         assert "calendrier d'activité" in json.dumps(body, ensure_ascii=False), path
+
+
+def test_inputs_are_read_while_no_publication_can_move_them(space, monkeypatch):
+    """Revue Codex : une activation défaite remettrait le même identifiant de version après avoir montré d'autres
+    ventes. Ventes et inventaire sont donc lus sous le verrou de publication."""
+    from src.workspace.publish import publication_lock
+    import threading
+    free = []
+
+    def probe():
+        with publication_lock(_ws(space).path, blocking=False) as got:
+            free.append(got)
+    real = R.ST.read
+
+    def read(path, kind):
+        t = threading.Thread(target=probe)
+        t.start()
+        t.join()
+        return real(path, kind)
+    monkeypatch.setattr(R.ST, "read", read)
+    _compute(space)
+    assert free and not any(free)
+    probe()
+    assert free[-1]                                                     # verrou rendu

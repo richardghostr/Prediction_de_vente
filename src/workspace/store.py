@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from src.config import ROOT, Config, load_config
-from src.workspace.publish import _retry
+from src.workspace.publish import _retry, publication_lock
 
 
 def workspaces_dir() -> Path:
@@ -102,7 +102,8 @@ def create_workspace(name: str, reserved: Optional[Callable[[str], bool]] = None
                 break
             except FileExistsError:
                 pass
-        slug, i = f"{base}-{i}", i + 1
+        suffix = f"-{i}"                             # 40 caractères au plus, suffixe compris (règle de l'identité)
+        slug, i = base[:40 - len(suffix)].rstrip("-") + suffix, i + 1
     ws = Workspace(slug, root / slug)
     for sub in ("upload", "data/original", "data/sources", "runs", "reports", "jobs"):
         (ws.path / sub).mkdir(parents=True, exist_ok=True)
@@ -143,6 +144,14 @@ def discard_new_workspace(ws: Workspace) -> None:
         shutil.rmtree(ws.path, ignore_errors=True)
 
 
+def _put_back(hidden: Path, home: Path) -> None:
+    """Annule un retrait. Un dépôt déjà autorisé a pu recréer le dossier entre-temps : ces restes sont mis de côté
+    (« .conflit-… »), jamais effacés ni mélangés à l'espace."""
+    if home.exists() and not (home / "workspace.json").exists():
+        home.rename(home.with_name(f".conflit-{home.name}~{os.urandom(4).hex()}"))
+    _retry(hidden.rename, home)
+
+
 def delete_workspace(slug: str, release: Optional[Callable[[], None]] = None) -> Dict[str, Any]:
     """Efface un espace et TOUTES ses données : fichiers déposés, ventes importées, modèles,
     prévisions, plans, fichiers complétés. Irréversible.
@@ -162,13 +171,14 @@ def delete_workspace(slug: str, release: Optional[Callable[[], None]] = None) ->
     size = sum(p.stat().st_size for p in files)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     trash = root / f".retrait-{slug}~{stamp}"
-    path.rename(trash)
-    if release is not None:
-        try:
-            release()
-        except BaseException:
-            _retry(trash.rename, path)
-            raise
+    with publication_lock(path):                     # aucune publication ne commence ni ne finit pendant le retrait
+        path.rename(trash)
+        if release is not None:
+            try:
+                release()
+            except BaseException:
+                _put_back(trash, path)
+                raise
 
     def _unlock(func, p, _exc):                   # fichier en lecture seule : on lève la protection
         try:
@@ -207,8 +217,13 @@ def purge_leftovers(deletion_recorded: Optional[Callable[[str], bool]] = None) -
                 if deletion_recorded(slug):
                     shutil.rmtree(p, ignore_errors=True)
                     n += not p.exists()
-                elif not home.exists():
-                    p.rename(home)
+                elif not (home / "workspace.json").exists():
+                    _put_back(p, home)
         except (WorkspaceOperationBusy, OSError):
             continue                                 # occupé ou bloqué : au prochain démarrage
+    for p in root.iterdir():                         # dépôt arrivé après la suppression, prouvée par l'audit
+        if p.is_dir() and not p.name.startswith(".") and not p.is_symlink() \
+                and not (p / "workspace.json").exists() and deletion_recorded(p.name):
+            shutil.rmtree(p, ignore_errors=True)
+            n += not p.exists()
     return n

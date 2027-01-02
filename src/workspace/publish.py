@@ -280,6 +280,8 @@ class ImportTransaction:
         # transaction en cours dans le même espace : verrou de publication tenu jusqu'à la sortie.
         self._locks.enter_context(publication_lock(self.workspace, blocking=True))
         try:
+            if not self.workspace.is_dir():         # supprimé pendant l'attente du verrou : jamais recréé
+                raise FileNotFoundError(f"Espace inconnu : {self.workspace.name}")
             recover(self.workspace)
             self.root.mkdir(parents=True)
         except BaseException:

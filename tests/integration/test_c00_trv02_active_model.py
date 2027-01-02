@@ -239,3 +239,36 @@ def test_default_loading_never_uses_a_candidate(space):
     shutil.rmtree(_root(space) / "runs" / space["run"])
     with pytest.raises(FileNotFoundError):
         load_forecaster(cfg)
+
+
+# ------------------------------------------------------------------------------ constats de la revue Codex (C00)
+@pytest.mark.parametrize("path", ["forecasts/overview", "explain"])
+def test_model_published_during_a_response_is_never_mixed(space, monkeypatch, path):
+    """Quantités et identité d'une réponse viennent du même modèle, même si une publication tombe au milieu."""
+    from src.serve import explain as ex
+    from src.serve import forecast_view as FV
+    calls = []
+    module, name = (FV, "context") if path == "forecasts/overview" else (ex, "build")
+    real = getattr(module, name)
+
+    def publish_in_the_middle(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            _clone(space, NEWER, stage="production", pkl=True)
+        return real(*a, **k)
+    monkeypatch.setattr(module, name, publish_in_the_middle)
+    r = space["client"].get(f"/api/spaces/{space['sid']}/{path}")
+    assert r.status_code == 200 and len(calls) == 2                      # réponse jetée, lecture refaite
+    got = r.json()["context"]["model"] if path == "forecasts/overview" else r.json()["run"]
+    assert got.get("run_id", got.get("id")) == NEWER
+
+
+def test_a_published_training_is_immutable(space, monkeypatch):
+    """Relancer la publication du même entraînement ne réécrit ni le modèle ni ses métadonnées."""
+    from src.config import load_config
+    from src.models import train as T
+    run = _root(space) / "runs" / space["run"]
+    before = {n: (run / n).read_bytes() for n in ("run.json", PKL)}
+    monkeypatch.setattr(T, "save_model", lambda *a: pytest.fail("modèle publié réécrit"))
+    assert T.fit_production(load_config(_root(space) / "pipeline.yaml"), space["run"]) == run
+    assert {n: (run / n).read_bytes() for n in before} == before

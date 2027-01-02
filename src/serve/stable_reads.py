@@ -3,7 +3,7 @@
 Une publication (import, retour arrière) déplace plusieurs fichiers l'un après l'autre. Un lecteur sans
 verrou pouvait donc voir un mélange : nouvelles données avec l'ancien rapport, etc. Plutôt qu'un verrou
 global coûteux, chaque lecture GET d'un espace est encadrée par la *génération* de l'espace (journal de
-publication présent ?, empreinte du pointeur de version, empreinte de workspace.json) : si elle change
+publication présent ?, empreinte du pointeur de version, empreinte de workspace.json, modèle en service) : si elle change
 pendant la lecture, la réponse (mise en tampon, jamais envoyée) est jetée, le cache du service invalidé et
 la lecture refaite ; après plusieurs essais, réponse 503 `publication_in_progress` (le navigateur réessaie).
 La réponse envoyée provient donc toujours d'un seul état publié.
@@ -29,6 +29,16 @@ def _workspace_root(slug: str) -> Optional[Path]:
     except OSError:
         return None
     return root
+
+
+def _model(root: Path) -> Optional[str]:
+    """Modèle en service (C00, TRV-02) : une réponse ne mélange jamais deux modèles."""
+    from src.models.published import PublishedRunUnreadable, published_run
+    try:
+        found = published_run(root / "runs")
+    except (OSError, PublishedRunUnreadable) as exc:
+        return type(exc).__name__                   # l'application répond elle-même le motif
+    return found[0].name if found else None
 
 
 class StableReadMiddleware:
@@ -65,13 +75,14 @@ class StableReadMiddleware:
                 if before[0]:
                     await asyncio.sleep(0.05 * (attempt + 1))
                     continue
+            model = _model(root)
             messages = []
 
             async def capture(message):
                 messages.append(message)
 
             await self.app(scope, replay, capture)
-            if generation(root) == before:
+            if generation(root) == before and _model(root) == model:
                 for message in messages:
                     await send(message)
                 return

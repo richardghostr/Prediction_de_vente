@@ -41,7 +41,7 @@ def report() -> dict[str, list[str]]:
             "folders_without_binding": sorted(set(folders) - set(bound)),
             "folders_newer_than_binding": newer, "unreadable_metadata": unreadable,
             "interrupted_deletions": sorted(p.name for p in entries
-                                            if p.name.startswith((".retrait-", ".suppression-")))}
+                                            if p.name.startswith((".retrait-", ".suppression-", ".conflit-")))}
 
 
 def main() -> int:
